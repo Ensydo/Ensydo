@@ -21,6 +21,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -28,6 +29,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * server wants a fresh sign-in for asks the password, then is made and shown once; an agent is
  * removed once confirmed.
  */
+// (Tall: every row in sight.)
+@Config(qualifiers = "w360dp-h1600dp")
 class AccessComposeTest : NotesComposeTest() {
     /** The core: answers each event at once, as its flows would. */
     private class Fake(sessions: List<String>) : ScreenSource {

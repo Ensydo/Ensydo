@@ -14,16 +14,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.push.WakeState
+import com.ensydo.nativeapp.ui.WordRow
+import com.ensydo.nativeapp.ui.rowHeight
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
 import com.ensydo.nativeapp.ui.momentText
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 /** Where UnifiedPush distributors are listed, for phones without one (NativeHealth.svelte's). */
 private const val DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors/"
@@ -38,16 +38,19 @@ private const val DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors
 internal fun WakeRow(w: WakeState) {
     val c = LocalColors.current
     val uri = LocalUriHandler.current
+    val icon: @Composable () -> Unit = { Ico(if (w.ready) LucidePaths.Check else LucidePaths.TriangleAlert, if (w.ready) c.success else c.warning, 16.dp) }
+    val words: @Composable (Modifier) -> Unit = { Txt(wakeText(w), Type.row, c.foreground, it.testTag("native-wake-text"), maxLines = Int.MAX_VALUE) }
+    if (!w.fcmAvailable && w.distributors.isEmpty()) {
+        WordRow(stringResource(R.string.native_check_wake_get), "native-wake-get", Modifier.testTag("native-wake"), leading = icon, onClick = { runCatching { uri.openUri(DISTRIBUTORS_URL) } }) { words(Modifier) }
+        return
+    }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 8.dp).testTag("native-wake"),
+        Modifier.fillMaxWidth().heightIn(min = rowHeight(false)).padding(horizontal = 16.dp, vertical = 8.dp).testTag("native-wake"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Ico(if (w.ready) LucidePaths.Check else LucidePaths.TriangleAlert, if (w.ready) c.success else c.warning, 16.dp)
-        Txt(wakeText(w), Type.row, c.foreground, Modifier.weight(1f).testTag("native-wake-text"), maxLines = Int.MAX_VALUE)
-        if (!w.fcmAvailable && w.distributors.isEmpty()) {
-            QuietAction(stringResource(R.string.native_check_wake_get), "native-wake-get") { runCatching { uri.openUri(DISTRIBUTORS_URL) } }
-        }
+        icon()
+        words(Modifier.weight(1f))
     }
 }
 

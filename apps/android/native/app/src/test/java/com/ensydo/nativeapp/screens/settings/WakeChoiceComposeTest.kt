@@ -86,7 +86,7 @@ class WakeChoiceComposeTest : NotesComposeTest() {
     @Test
     fun noPushServiceOffersOneAndNoChoice() {
         show(WakeState())
-        rule.onNodeWithTag("native-wake-text").assertTextContains("every 15 minutes (no push service", substring = true)
+        rule.onNodeWithTag("native-wake-text", useUnmergedTree = true).assertTextContains("every 15 minutes (no push service", substring = true)
         rule.onNodeWithTag("native-wake-get").assertIsDisplayed()
         // Only Automatic and Off: nothing to choose.
         assertEquals(0, count("wake-choice"))

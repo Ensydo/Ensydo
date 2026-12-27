@@ -68,16 +68,17 @@ class SettingsGeneralComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("settings-date-format-dmy").assertTextEquals("15.10.2026")
         rule.onNodeWithTag("settings-date-format-mdy").assertTextEquals("10/15/2026")
         rule.onNodeWithTag("settings-date-format-ymd").assertTextEquals("2026-10-15")
-        rule.onNodeWithTag("settings-date-format-cancel").performClick()
+        rule.onNodeWithTag("settings-date-format-ymd").performClick()
+        rule.waitForIdle()
+        assertEquals(0, count("settings-date-format-dialog"))
         rule.onNodeWithTag("settings-week-start").performClick()
         // (Robolectric's region: the US, whose weeks start on Sunday.)
         rule.onNodeWithTag("settings-week-start-auto").assertTextEquals("Automatic (Sunday)")
-        rule.onNodeWithTag("settings-week-start-cancel").performClick()
+        rule.onNodeWithTag("settings-week-start-mon").performClick()
+        rule.waitForIdle()
         pick("settings-time-format", "12")
-        pick("settings-date-format", "ymd")
-        pick("settings-week-start", "mon")
         pick("settings-time-format", "auto")
-        assertEquals(listOf<Pair<String, Any>>("timeFormat" to "12", "dateFormat" to "ymd", "weekStart" to "mon", "timeFormat" to "auto"), sent)
+        assertEquals(listOf<Pair<String, Any>>("dateFormat" to "ymd", "weekStart" to "mon", "timeFormat" to "12", "timeFormat" to "auto"), sent)
     }
 
     // @feature:settings.formats

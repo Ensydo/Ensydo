@@ -46,11 +46,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
@@ -343,11 +343,7 @@ internal fun ColumnScope.CodesBody(codes: TwoStepEnd.Codes, onDone: () -> Unit) 
             }
         }
     }
-    QuietAction(
-        stringResource(if (copied) R.string.two_step_copied else R.string.two_step_copy_codes),
-        "two-step-copy-codes",
-        modifier = Modifier.align(Alignment.CenterHorizontally).padding(4.dp),
-    ) {
+    SecondaryButton(stringResource(if (copied) R.string.two_step_copied else R.string.two_step_copy_codes), "two-step-copy-codes", lines = 2) {
         scope.launch {
             copySensitive(clipboard, codes.codes.joinToString("\n"))
             copied = true
@@ -364,14 +360,7 @@ internal fun ColumnScope.ManageBody(state: TwoStepState, on: TwoStepActions) {
     val busy = state.busy
     SheetTitle(stringResource(R.string.two_step))
     PrimaryButton(stringResource(R.string.two_step_new_codes), "two-step-new-codes", enabled = !busy, onClick = on.newCodes)
-    QuietAction(
-        stringResource(R.string.two_step_turn_off),
-        "two-step-turn-off",
-        enabled = !busy,
-        destructive = true,
-        modifier = Modifier.align(Alignment.CenterHorizontally).padding(4.dp),
-        onClick = on.askTurnOff,
-    )
+    SecondaryButton(stringResource(R.string.two_step_turn_off), "two-step-turn-off", enabled = !busy, destructive = true, lines = 2, onClick = on.askTurnOff)
     state.error?.let { FormError(twoStepMessage(it), "two-step-manage-error") }
     Cancel(busy, "two-step-manage-cancel", on.close)
 }

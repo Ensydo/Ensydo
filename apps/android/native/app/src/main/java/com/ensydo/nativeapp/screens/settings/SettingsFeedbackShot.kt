@@ -8,12 +8,10 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -30,7 +28,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -58,10 +55,10 @@ import com.ensydo.nativeapp.picture.PictureEdit
 import com.ensydo.nativeapp.picture.PictureEditor
 import com.ensydo.nativeapp.picture.PicturePaint
 import com.ensydo.nativeapp.picture.PictureSource
+import com.ensydo.nativeapp.ui.ActionItem
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.PressBox
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -156,17 +153,16 @@ internal fun FeedbackScreenshot(shot: FeedbackShot?, words: () -> Set<String>, e
             }
         }
     }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth()) {
         if (shot == null) {
             val free = enabled && !busy && !taking
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (activity != null) QuietAction(stringResource(R.string.feedback_take_screenshot), "feedback-take-screenshot", enabled = free) { take() }
-                QuietAction(stringResource(R.string.feedback_add_screenshot), "feedback-add-screenshot", enabled = free) {
-                    notTaken = false
-                    pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }
+            if (activity != null) {
+                ActionItem(stringResource(R.string.feedback_take_screenshot), "feedback-take-screenshot", enabled = free, desc = stringResource(R.string.feedback_take_hint)) { take() }
             }
-            if (activity != null) Txt(stringResource(R.string.feedback_take_hint), Type.meta, c.mutedForeground, maxLines = 4)
+            ActionItem(stringResource(R.string.feedback_add_screenshot), "feedback-add-screenshot", enabled = free) {
+                notTaken = false
+                pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
         } else {
             // (Per copy: the one before never shows for this one, without what's now black.)
             val picture by key(shot.sent) {
@@ -176,28 +172,24 @@ internal fun FeedbackScreenshot(shot: FeedbackShot?, words: () -> Set<String>, e
                     if (read == null) { failed = true; changed(null) } else value = read
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val name = stringResource(R.string.feedback_screenshot)
-                PressBox(
-                    onClick = { editing = true },
-                    enabled = enabled && !busy,
-                    modifier = Modifier.height(THUMB).testTag("feedback-screenshot").semantics { contentDescription = name },
-                    shape = RoundedCornerShape(EnsydoTokens.radius.control),
-                    fill = c.fillQuiet,
-                ) {
-                    picture?.let { Image(it, null, Modifier.height(THUMB).widthIn(max = 160.dp).testTag("feedback-screenshot-picture"), contentScale = ContentScale.Fit) }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuietAction(stringResource(R.string.feedback_redact), "feedback-redact", enabled = enabled && !busy) { editing = true }
-                    QuietAction(stringResource(R.string.feedback_remove_screenshot), "feedback-screenshot-remove", enabled = enabled && !busy) {
-                        changed(null)
-                        scope.launch(Dispatchers.IO) { FeedbackShots.drop(shot) }
-                    }
-                }
+            val name = stringResource(R.string.feedback_screenshot)
+            PressBox(
+                onClick = { editing = true },
+                enabled = enabled && !busy,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).height(THUMB).testTag("feedback-screenshot").semantics { contentDescription = name },
+                shape = RoundedCornerShape(EnsydoTokens.radius.control),
+                fill = c.fillQuiet,
+            ) {
+                picture?.let { Image(it, null, Modifier.height(THUMB).widthIn(max = 160.dp).testTag("feedback-screenshot-picture"), contentScale = ContentScale.Fit) }
+            }
+            ActionItem(stringResource(R.string.feedback_redact), "feedback-redact", enabled = enabled && !busy) { editing = true }
+            ActionItem(stringResource(R.string.feedback_remove_screenshot), "feedback-screenshot-remove", enabled = enabled && !busy, destructive = true) {
+                changed(null)
+                scope.launch(Dispatchers.IO) { FeedbackShots.drop(shot) }
             }
         }
-        if (failed) Txt(stringResource(R.string.feedback_screenshot_failed), Type.meta, c.destructive, Modifier.announced().testTag("feedback-screenshot-failed"), maxLines = 3)
-        if (notTaken) Txt(stringResource(R.string.feedback_take_failed), Type.meta, c.destructive, Modifier.announced().testTag("feedback-take-failed"), maxLines = 3)
+        if (failed) Txt(stringResource(R.string.feedback_screenshot_failed), Type.meta, c.destructive, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).announced().testTag("feedback-screenshot-failed"), maxLines = 3)
+        if (notTaken) Txt(stringResource(R.string.feedback_take_failed), Type.meta, c.destructive, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).announced().testTag("feedback-take-failed"), maxLines = 3)
     }
     val open = taken ?: shot?.takeIf { editing }
     if (open != null) {

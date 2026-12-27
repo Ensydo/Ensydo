@@ -1,5 +1,12 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,12 +32,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.ExternalLink
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
@@ -56,22 +64,29 @@ internal fun Group(
     val c = LocalColors.current
     val shape = RoundedCornerShape(Radii.radiusPage)
     Column(modifier.padding(horizontal = 8.dp)) {
-        if (title != null) Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt(title, Type.meta.copy(fontWeight = FontWeights.fontMedium), c.mutedForeground, Modifier.weight(1f, fill = false).semantics { heading() }, maxLines = Int.MAX_VALUE)
-            if (scope != null) {
-                Txt(
-                    scope,
-                    Type.micro,
-                    c.mutedForeground,
-                    Modifier.clip(RoundedCornerShape(50)).background(c.fillQuiet).padding(horizontal = 8.dp, vertical = 1.dp).testTag("settings-scope"),
-                )
-            }
-        }
+        if (title != null) GroupTitle(title, scope)
         Column(
             Modifier.fillMaxWidth().clip(shape).background(c.item).padding(vertical = 4.dp),
             content = rows,
         )
         if (note != null) Txt(note, Type.meta, c.mutedForeground, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp), maxLines = Int.MAX_VALUE)
+    }
+}
+
+/** A group's name above it, and where it applies ([scope]). */
+@Composable
+private fun GroupTitle(title: String, scope: String? = null) {
+    val c = LocalColors.current
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Txt(title, Type.meta.copy(fontWeight = FontWeights.fontMedium), c.mutedForeground, Modifier.weight(1f, fill = false).semantics { heading() }, maxLines = Int.MAX_VALUE)
+        if (scope != null) {
+            Txt(
+                scope,
+                Type.micro,
+                c.mutedForeground,
+                Modifier.clip(RoundedCornerShape(50)).background(c.fillQuiet).padding(horizontal = 8.dp, vertical = 1.dp).testTag("settings-scope"),
+            )
+        }
     }
 }
 
@@ -95,11 +110,130 @@ internal fun GreyPage(on: Boolean = true, content: @Composable BoxScope.() -> Un
 
 /**
  * Settings' pages: on grey, and a pull down from the top opens no search, as on the web (Settings
- * has a search of its own; the pull is the views').
+ * has a search of its own; the pull is the views'). Rows ripple under the finger ([LocalRipples]).
  */
 @Composable
 internal fun SettingsFrame(content: @Composable BoxScope.() -> Unit) =
-    CompositionLocalProvider(LocalPullSearch provides null) { GreyPage(content = content) }
+    CompositionLocalProvider(LocalPullSearch provides null, LocalRipples provides true) { GreyPage(content = content) }
+
+/** A settings page's sheet opened from outside its [SettingsFrame]: its rows ripple, too. */
+@Composable
+internal fun Rippled(content: @Composable () -> Unit) = CompositionLocalProvider(LocalRipples provides true, content = content)
+
+/** How tall a row is at least, with a [second] line or without: on Settings' pages Android's own, where the whole row is tapped. */
+@Composable
+internal fun rowHeight(second: Boolean): Dp = when {
+    !LocalRipples.current -> ControlsTouch.control
+    second -> 64.dp
+    else -> 56.dp
+}
+
+/** A setting's name and controls straight on the page, no surface around them: a switcher that stands alone (Theme). */
+@Composable
+internal fun BareGroup(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        GroupTitle(title)
+        Column(Modifier.padding(horizontal = 8.dp), content = content)
+    }
+}
+
+/**
+ * A row that does something: the whole of it is the button, its words in the action's colour (red:
+ * [destructive]), with an optional [desc] below. A row that leads somewhere is [OpenRow].
+ */
+@Composable
+internal fun ActionItem(
+    text: String,
+    tag: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    desc: String? = null,
+    onClick: () -> Unit,
+) {
+    val c = LocalColors.current
+    val color = when {
+        !enabled -> c.mutedForeground
+        destructive -> c.destructive
+        else -> c.primaryText
+    }
+    Column(
+        modifier.fillMaxWidth().heightIn(min = rowHeight(desc != null)).rowTap(enabled = enabled, onClick = onClick).testTag(tag).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        Txt(text, Type.rowMedium, color, maxLines = Int.MAX_VALUE)
+        if (desc != null) Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
+    }
+}
+
+/**
+ * A row about one thing, the whole of it a button that does [word] (said at its end) to it: a check's
+ * Fix, a device's Log out. [row] tags the row, [tag] the button. The word goes under where it doesn't fit.
+ */
+@Composable
+internal fun WordRow(
+    word: String,
+    tag: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    leading: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+    words: @Composable () -> Unit,
+) {
+    val c = LocalColors.current
+    val color = when {
+        !enabled -> c.mutedForeground
+        destructive -> c.destructive
+        else -> c.primaryText
+    }
+    Box(modifier) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = rowHeight(true)).rowTap(enabled = enabled, label = word, onClick = onClick).testTag(tag).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            leading?.invoke()
+            TitleAndValue(Modifier.weight(1f), gap = 12.dp, title = words) { Txt(word, Type.rowMedium, color, maxLines = 2) }
+        }
+    }
+}
+
+/** The main button of a group, in its card's full width under what it's about. */
+internal val GROUP_BUTTON = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp).fillMaxWidth()
+
+/**
+ * Asks before something that can't be taken back, in a sheet: its [title], what happens ([text]),
+ * the red [action] across it and Cancel. Back, a pull down and a tap beside it cancel, too.
+ * [tag]`-dialog` is all of it, [yes] the button. [ready]: [text] is all there is to say. [more] comes
+ * under the text (a choice that goes with it).
+ */
+@Composable
+internal fun ConfirmSheet(
+    tag: String,
+    title: String,
+    text: String,
+    action: String,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+    yes: String = "$tag-confirm",
+    ready: Boolean = true,
+    destructive: Boolean = true,
+    more: @Composable ColumnScope.() -> Unit = {},
+) = EnsydoSheet(visible = true, onDismiss = onCancel) {
+    // Large text on a small phone: the words scroll (Tab stops at them then, for Page Down), the buttons stay in sight.
+    val scroll = rememberScrollState()
+    val scrolls by remember { derivedStateOf { scroll.maxValue in 1..<Int.MAX_VALUE } }
+    Column(Modifier.weight(1f, fill = false).fillMaxWidth().semantics { paneTitle = title }.testTag("$tag-dialog")) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).focusable(enabled = scrolls)) {
+            SheetTitle(title, maxLines = Int.MAX_VALUE)
+            Txt(text, Type.body, LocalColors.current.mutedForeground, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp), maxLines = Int.MAX_VALUE)
+            more()
+        }
+        PrimaryButton(action, yes, enabled = ready, destructive = destructive, onClick = onConfirm)
+        TextAction(stringResource(R.string.action_cancel), "$tag-cancel", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp), onClick = onCancel)
+    }
+}
 
 /** A row's action: a small quiet button (no outline: nothing in Settings has one). */
 @Composable
@@ -124,46 +258,13 @@ internal fun QuietAction(text: String, tag: String, enabled: Boolean = true, mod
     }
 }
 
-/**
- * A row with its [action] at the end, the [label] wrapping beside it. Where that would break the
- * label within a word (large text, a long button), the action goes under it.
- */
-@Composable
-internal fun ActionRow(modifier: Modifier = Modifier, vertical: Dp = 6.dp, label: @Composable () -> Unit, action: @Composable () -> Unit) {
-    Layout(
-        contents = listOf(label, action),
-        modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = vertical),
-    ) { (labels, actions), constraints ->
-        val text = labels.first()
-        val button = actions.first()
-        val width = constraints.maxWidth
-        val between = 12.dp.roundToPx()
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val left = width - between - button.maxIntrinsicWidth(Constraints.Infinity)
-        val beside = left >= text.minIntrinsicWidth(Constraints.Infinity)
-        val b = button.measure(loose)
-        val t = text.measure(if (beside) loose.copy(maxWidth = width - between - b.width) else loose)
-        val under = 6.dp.roundToPx()
-        val height = maxOf(if (beside) maxOf(t.height, b.height) else t.height + under + b.height, constraints.minHeight)
-        layout(width, height) {
-            if (beside) {
-                t.placeRelative(0, (height - t.height) / 2)
-                b.placeRelative(width - b.width, (height - b.height) / 2)
-            } else {
-                t.placeRelative(0, 0)
-                b.placeRelative(width - b.width, t.height + under)
-            }
-        }
-    }
-}
-
 /** A row that leads somewhere: its [icon] (or none), its name and a line below, and ↗ ([out]: the browser) or ›. */
 @Composable
 internal fun LinkRow(label: String, desc: String, tag: String, icon: List<String>? = null, out: Boolean = true, onClick: () -> Unit) {
     val c = LocalColors.current
     PressBox(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).testTag(tag),
+        modifier = Modifier.fillMaxWidth().heightIn(min = rowHeight(true)).testTag(tag),
         shape = RectangleShape,
         contentAlignment = Alignment.CenterStart,
     ) {

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,12 +34,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.AccountNote
-import com.ensydo.nativeapp.ui.ActionRow
+import com.ensydo.nativeapp.ui.ActionItem
+import com.ensydo.nativeapp.ui.GROUP_BUTTON
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
@@ -192,14 +191,14 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
             stringResource(R.string.settings_backup),
             note = stringResource(if (needsKey) R.string.local_backup_needs_key else R.string.backup_desc),
         ) {
-            ActionRow(label = { Txt(stringResource(R.string.backup_row), Type.row, c.foreground, maxLines = Int.MAX_VALUE) }) {
-                QuietAction(
-                    stringResource(if (backup.running) R.string.backup_running else R.string.backup_download_go),
-                    "backup-download",
-                    // A local profile's waits for the core to say whether its key is known.
-                    enabled = !backup.running && !recovery.busy && !(local && backup.recoveryKnown == null),
-                ) { if (needsKey) actions.onNewKey(KeyFor.Download) else save.launch(backupName()) }
-            }
+            Txt(stringResource(R.string.backup_row), Type.row, c.foreground, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), maxLines = Int.MAX_VALUE)
+            PrimaryButton(
+                stringResource(if (backup.running) R.string.backup_running else R.string.backup_download_go),
+                "backup-download",
+                // A local profile's waits for the core to say whether its key is known.
+                enabled = !backup.running && !recovery.busy && !(local && backup.recoveryKnown == null),
+                modifier = GROUP_BUTTON,
+            ) { if (needsKey) actions.onNewKey(KeyFor.Download) else save.launch(backupName()) }
             // @feature:backup.include-attachments
             SwitchRow(
                 stringResource(R.string.backup_with_files),
@@ -223,17 +222,13 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
         }
         // Local mode has no Sign-in & unlock part: a new recovery key is made here.
         if (local && backup.recoveryKnown == true) {
-            Group(stringResource(R.string.local_recovery_new), modifier = Modifier.padding(top = 16.dp)) {
-                ActionRow(vertical = 10.dp, label = { Txt(stringResource(R.string.local_recovery_new_desc), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE) }) {
-                    QuietAction(stringResource(R.string.keys_new), "local-recovery-new", enabled = !recovery.busy) { actions.onNewKey(KeyFor.Replace) }
-                }
+            Group(null, modifier = Modifier.padding(top = 16.dp), note = stringResource(R.string.local_recovery_new_desc)) {
+                ActionItem(stringResource(R.string.local_recovery_new), "local-recovery-new", enabled = !recovery.busy) { actions.onNewKey(KeyFor.Replace) }
             }
         }
         // @feature:backup.restore
         Group(stringResource(R.string.backup_restore), modifier = Modifier.padding(top = 16.dp, bottom = 24.dp), note = stringResource(R.string.backup_restore_merge_desc)) {
-            ActionRow(label = { Txt(stringResource(R.string.backup_row), Type.row, c.foreground, maxLines = Int.MAX_VALUE) }) {
-                QuietAction(stringResource(R.string.backup_pick), "backup-restore", onClick = actions.onRestore)
-            }
+            ActionItem(stringResource(R.string.backup_pick), "backup-restore", onClick = actions.onRestore)
         }
     }
     // The key shows once: only its own buttons close it, and the window stays out of screenshots.
@@ -286,18 +281,16 @@ private fun FolderRow(backup: BackupUi, actions: BackupActions, pick: () -> Unit
             Txt(stringResource(R.string.backup_last, date, Formatter.formatShortFileSize(context, backup.last.bytes)), Type.meta, c.mutedForeground, Modifier.testTag("backup-last"), maxLines = 2)
         }
         Txt(stringResource(R.string.backup_folder_desc), Type.meta, c.mutedForeground, maxLines = 5)
-        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            QuietAction(
-                stringResource(if (folder != null) R.string.backup_change_folder else R.string.backup_choose_folder),
-                "backup-choose-folder",
-                enabled = !backup.running,
-                onClick = pick,
-            )
-            if (folder != null) {
-                QuietAction(stringResource(if (backup.running) R.string.backup_running else R.string.backup_now), "backup-now", enabled = !backup.running, onClick = actions.onBackupNow)
-                TextAction(stringResource(R.string.backup_stop), "backup-stop", enabled = !backup.running, onClick = actions.onStopFolder)
-            }
-        }
+    }
+    ActionItem(
+        stringResource(if (folder != null) R.string.backup_change_folder else R.string.backup_choose_folder),
+        "backup-choose-folder",
+        enabled = !backup.running,
+        onClick = pick,
+    )
+    if (folder != null) {
+        ActionItem(stringResource(if (backup.running) R.string.backup_running else R.string.backup_now), "backup-now", enabled = !backup.running, onClick = actions.onBackupNow)
+        ActionItem(stringResource(R.string.backup_stop), "backup-stop", enabled = !backup.running, onClick = actions.onStopFolder)
     }
 }
 

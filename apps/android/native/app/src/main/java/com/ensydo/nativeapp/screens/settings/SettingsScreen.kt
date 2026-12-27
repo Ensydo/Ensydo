@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.settings
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -11,13 +12,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.runtime.Composable
@@ -39,9 +36,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.ensydo.nativeapp.ui.rowHeight
+import com.ensydo.nativeapp.ui.rowTap
+import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.BareGroup
+import com.ensydo.nativeapp.ui.SheetForm
+import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.SwitchRow
-import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.atLarge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -74,7 +76,6 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.rememberDeveloperList
-import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.isPlace
 import com.ensydo.nativeapp.ui.placeLabel
 import com.ensydo.nativeapp.ui.TextSizeChoice
@@ -82,7 +83,6 @@ import com.ensydo.nativeapp.ui.ThemeChoice
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
-import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Monitor
 import com.ensydo.nativeapp.ui.lucide.Moon
 import com.ensydo.nativeapp.ui.lucide.Sun
@@ -93,7 +93,6 @@ import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.DarkPages
 import com.ensydo.nativeapp.ui.tokens.LightPages
-import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * A section of Settings ([page], its id; the list is [SettingsHome]), the web's at phone width: its Appearance (AppearancePage.svelte), the
@@ -327,17 +326,16 @@ private fun LazyListScope.appearance(
 ) {
     item(key = "theme", contentType = "group") {
         val c = LocalColors.current
-        Group(stringResource(R.string.settings_theme)) {
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                // @feature:settings.theme
-                Choice(
-                    ThemeChoice.all,
-                    look.theme,
-                    "settings-theme",
-                    label = { themeLabel(it) },
-                    icon = { themeIcon(it) to c.mutedForeground },
-                ) { k -> onChange { a -> a.copy(theme = k) } }
-            }
+        // Straight on the page: a switcher that stands alone has no surface around it.
+        BareGroup(stringResource(R.string.settings_theme)) {
+            // @feature:settings.theme
+            Choice(
+                ThemeChoice.all,
+                look.theme,
+                "settings-theme",
+                label = { themeLabel(it) },
+                icon = { themeIcon(it) to c.mutedForeground },
+            ) { k -> onChange { a -> a.copy(theme = k) } }
         }
     }
     // The page colour in light and in dark, synced. No accent picker: the web hides it
@@ -462,9 +460,9 @@ private fun LazyListScope.bottomBar(bar: BarModel?, onPick: (Int, String) -> Uni
 }
 
 /**
- * A setting with more choices than fit in the row (SettingsSelect.svelte): its name, what's
- * picked and a chevron; a tap opens the choices (stock M3 dialog of radio buttons), and picking
- * one applies it and closes. `tag` is the row, `tag-dialog` the dialog, `tag-<option>` each choice.
+ * A setting with more choices than fit in the row (SettingsSelect.svelte): its name and what's
+ * picked below; a tap opens the choices in a sheet, with what the setting does ([desc]), and picking
+ * one applies it and closes. `tag` is the row, `tag-dialog` the sheet, `tag-<option>` each choice.
  */
 @Composable
 internal fun <T> SelectRow(
@@ -479,59 +477,50 @@ internal fun <T> SelectRow(
 ) {
     val c = LocalColors.current
     var open by rememberSaveable { mutableStateOf(false) }
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = ControlsTouch.control)
-            .tap(role = Role.DropdownList) { open = true }
+            .heightIn(min = rowHeight(true))
+            .rowTap(role = Role.DropdownList) { open = true }
             .testTag(tag)
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        TitleAndValue(Modifier.weight(1f), gap = 6.dp, title = { Titled(title, desc) }) {
-            Txt(label(on), Type.row, c.mutedForeground, Modifier.testTag("$tag-value"), maxLines = atLarge())
-        }
-        Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
+        Txt(title, Type.row, c.foreground, maxLines = Int.MAX_VALUE)
+        Txt(label(on), Type.meta, c.mutedForeground, Modifier.testTag("$tag-value"), maxLines = Int.MAX_VALUE)
     }
-    if (open) {
-        AlertDialog(
-            onDismissRequest = { open = false },
-            modifier = Modifier.testTag("$tag-dialog"),
-            title = { Txt(title, Type.sheetTitle, c.foreground, maxLines = atLarge(Int.MAX_VALUE)) },
-            text = {
-                // A long list (the overdue digest's) scrolls inside the dialog.
-                Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+    // (A long list, the overdue digest's, scrolls inside the sheet.)
+    EnsydoSheet(visible = open, onDismiss = { open = false }) {
+        SheetForm(title = title) {
+            Column(Modifier.testTag("$tag-dialog").padding(bottom = 12.dp)) {
+                SheetTitle(title)
+                if (desc != null) Txt(desc, Type.meta, c.mutedForeground, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp), align = TextAlign.Center, maxLines = Int.MAX_VALUE)
+                Column(Modifier.selectableGroup()) {
                     for (o in options) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = ControlsTouch.control)
-                                .clip(RoundedCornerShape(Radii.radiusMd))
+                                .heightIn(min = 52.dp)
                                 .selectable(o == on, role = Role.RadioButton) {
                                     open = false
                                     if (o != on) onPick(o)
                                 }
-                                .testTag("$tag-${key(o)}"),
+                                .testTag("$tag-${key(o)}")
+                                .padding(horizontal = 20.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             RadioButton(
                                 selected = o == on,
                                 onClick = null,
                                 colors = RadioButtonDefaults.colors(selectedColor = c.primary, unselectedColor = c.mutedForeground),
                             )
-                            Txt(label(o), Type.row, c.foreground, maxLines = atLarge(Int.MAX_VALUE))
+                            Txt(label(o), Type.row, c.foreground, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { open = false }, modifier = Modifier.testTag("$tag-cancel")) {
-                    Txt(stringResource(R.string.action_cancel), Type.rowMedium, c.primaryText)
-                }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -577,16 +566,6 @@ private fun animationsLabel(key: String): String = if (key == AnimationsChoice.O
 } else {
     val now = stringResource(if (systemAnimates()) R.string.animations_on else R.string.animations_off)
     "${stringResource(R.string.format_auto)} ($now)"
-}
-
-/** A row's name, and what it does under it ([desc], SettingsRow's `desc`). */
-@Composable
-private fun Titled(title: String, desc: String?, modifier: Modifier = Modifier) {
-    val c = LocalColors.current
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Txt(title, Type.row, c.foreground, maxLines = Int.MAX_VALUE)
-        if (desc != null) Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
-    }
 }
 
 /**

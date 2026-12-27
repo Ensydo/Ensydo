@@ -5,9 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -52,6 +50,10 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.calendar.eventLook
 import com.ensydo.nativeapp.screens.search.Ago
+import com.ensydo.nativeapp.ui.Rippled
+import com.ensydo.nativeapp.ui.ActionItem
+import com.ensydo.nativeapp.ui.rowHeight
+import com.ensydo.nativeapp.ui.rowTap
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.ColorChoice
 import com.ensydo.nativeapp.ui.ColorPanel
@@ -68,13 +70,11 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextAction
-import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -86,8 +86,6 @@ import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Info
-import com.ensydo.nativeapp.ui.lucide.RefreshCw
-import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.timeAgo
@@ -132,7 +130,7 @@ fun CalendarsScreen(
         adding = false
         vm.forgetCheck()
     }) {
-        AddCalendarBody(model?.freshColor ?: "blue", addCheck, colors, vm::add)
+        Rippled { AddCalendarBody(model?.freshColor ?: "blue", addCheck, colors, vm::add) }
     }
 
     val opened = openId?.let { id -> model?.calendars?.find { it.id == id } }
@@ -143,21 +141,23 @@ fun CalendarsScreen(
         vm.forgetCheck()
     }) {
         if (opened != null) {
-            CalendarBody(
-                opened,
-                model?.check?.takeIf { it.id == opened.id },
-                colors,
-                notifyChoices = model?.notifyChoices.orEmpty(),
-                allDayAt = model?.allDayAt ?: "09:00",
-                onChange = { vm.change(opened.id, it) },
-                onRelink = { vm.relink(opened.id, it) },
-                onLinked = vm::forgetCheck,
-                onRefresh = { vm.refresh(opened.id) },
-                onRemove = {
-                    openId = null
-                    onRemove(opened.id)
-                },
-            )
+            Rippled {
+                CalendarBody(
+                    opened,
+                    model?.check?.takeIf { it.id == opened.id },
+                    colors,
+                    notifyChoices = model?.notifyChoices.orEmpty(),
+                    allDayAt = model?.allDayAt ?: "09:00",
+                    onChange = { vm.change(opened.id, it) },
+                    onRelink = { vm.relink(opened.id, it) },
+                    onLinked = vm::forgetCheck,
+                    onRefresh = { vm.refresh(opened.id) },
+                    onRemove = {
+                        openId = null
+                        onRemove(opened.id)
+                    },
+                )
+            }
         }
     }
 }
@@ -186,17 +186,11 @@ fun CalendarsContent(
                     Txt(stringResource(R.string.calendars_none), Type.row, c.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("calendars-none"))
                 }
                 model.calendars.forEach { cal -> CalendarRow(cal, model.notifyChoices) { onOpen(cal.id) } }
-                FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    // @feature:calendars.add-ics
-                    QuietAction(stringResource(R.string.calendars_add), "calendars-add", onClick = onAdd)
-                    // @feature:calendars.manage
-                    if (model.calendars.any { !it.hidden }) {
-                        QuietAction(stringResource(R.string.calendars_refresh_all), "calendars-refresh-all", enabled = !model.refreshing, onClick = onRefreshAll)
-                    }
+                // @feature:calendars.add-ics
+                ActionItem(stringResource(R.string.calendars_add), "calendars-add", onClick = onAdd)
+                // @feature:calendars.manage
+                if (model.calendars.any { !it.hidden }) {
+                    ActionItem(stringResource(R.string.calendars_refresh_all), "calendars-refresh-all", enabled = !model.refreshing, onClick = onRefreshAll)
                 }
             }
         }
@@ -228,8 +222,8 @@ private fun CalendarRow(cal: CalendarItem, notifyChoices: List<NotifyChoice>, on
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .tap(onClick = onOpen)
+            .heightIn(min = rowHeight(true))
+            .rowTap(onClick = onOpen)
             .testTag("calendar-${cal.id}")
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -429,8 +423,8 @@ fun CalendarBody(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .tap { linking = true }
+                    .heightIn(min = rowHeight(true))
+                    .rowTap { linking = true }
                     .testTag("calendar-link")
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -442,19 +436,8 @@ fun CalendarBody(
                 Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
             }
         }
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            // Stock Material 3 text buttons with Lucide icons (ui/Material.kt styles them).
-            TextButton(onClick = onRefresh, enabled = !cal.hidden && !cal.loading, modifier = Modifier.testTag("calendar-refresh")) {
-                Ico(LucidePaths.RefreshCw, if (!cal.hidden && !cal.loading) c.foreground else c.mutedForeground, 16.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.calendars_refresh), color = if (!cal.hidden && !cal.loading) c.foreground else c.mutedForeground)
-            }
-            TextButton(onClick = onRemove, modifier = Modifier.testTag("calendar-remove")) {
-                Ico(LucidePaths.Trash2, c.destructive, 16.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.calendars_remove), color = c.destructive)
-            }
-        }
+        ActionItem(stringResource(R.string.calendars_refresh), "calendar-refresh", enabled = !cal.hidden && !cal.loading, onClick = onRefresh)
+        ActionItem(stringResource(R.string.calendars_remove), "calendar-remove", destructive = true, onClick = onRemove)
     }
 }
 
@@ -473,8 +456,8 @@ private fun NotifyRow(notify: String, choices: List<NotifyChoice>, onPick: (Stri
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .tap(role = Role.DropdownList) { open = true }
+                .heightIn(min = rowHeight(false))
+                .rowTap(role = Role.DropdownList) { open = true }
                 .testTag("calendar-notify")
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
