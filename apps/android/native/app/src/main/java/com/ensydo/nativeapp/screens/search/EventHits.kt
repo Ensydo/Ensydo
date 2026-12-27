@@ -45,12 +45,12 @@ internal fun EventHitRow(e: EventHit, onOpen: () -> Unit) {
     val tone = c.tone(e.color) ?: c.tone("blue")!!
     PressBox(
         onClick = onOpen,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("search-event"),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("search-event"),
         shape = RoundedCornerShape(EnsydoTokens.radius.row),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).background(tone.fill, CircleShape))
+            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(8.dp).background(tone.fill, CircleShape)) }
             Spacer(Modifier.width(12.dp))
             Txt(e.title.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground, Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))

@@ -40,9 +40,9 @@ class SearchViewModelTest {
 
         override fun send(event: () -> JSONObject) = Unit
 
-        fun compute(query: String) {
+        fun compute(query: String, filters: String = "[]") {
             val key = SearchViewModel.keyOf(query)
-            models[key] = """{"screen":"search","query":${JSONObject.quote(query)},"tasks":[],"hiddenTasks":0,"lists":[],"tags":[],"hiddenTags":0,"recent":${query.isEmpty()}}"""
+            models[key] = """{"screen":"search","query":${JSONObject.quote(query)},"tasks":[],"hiddenTasks":0,"lists":[],"tags":[],"hiddenTags":0,"filters":$filters,"recent":${query.isEmpty()}}"""
             changes[key]?.invoke()
         }
     }
@@ -155,6 +155,66 @@ class SearchViewModelTest {
         vm.clear()
         assertEquals(emptyList<FilterOption>(), vm.filters.value)
         waitFor { SearchViewModel.keyOf("") in core.watching }
+        vm.release()
+    }
+
+    // @feature:search.filters
+    @Test
+    fun aSuggestedFilterReplacesOnlyItsWords() {
+        val core = Fake()
+        val vm = SearchViewModel(core)
+        vm.hold()
+        val lisbon = FilterOption(FilterKind.List, "in:l1", "Trip to Lisbon")
+        vm.type("pack  trip to")
+        assertEquals("pack ", vm.pick(lisbon, Suggestion(lisbon, listOf("trip", "to"))))
+        assertEquals(listOf(lisbon), vm.filters.value)
+        waitFor { SearchViewModel.keyOf("in:l1 pack ") in core.watching }
+        val trip = Suggestion(lisbon, listOf("trip"))
+        vm.type("trip")
+        assertEquals("", vm.pick(lisbon, trip))
+        // Tapped twice, or after more was typed: only its words go.
+        vm.type("pack ")
+        assertEquals("pack ", vm.pick(lisbon, trip))
+        vm.type("trip passport")
+        assertEquals("passport", vm.pick(lisbon, trip))
+        vm.release()
+    }
+
+    // The page of a kind asks for all its filters; the words typed stay, whatever comes of it.
+    // @feature:search.filters
+    @Test
+    fun browsingAKindLeavesTheWords() {
+        val core = Fake()
+        val vm = SearchViewModel(core)
+        vm.hold()
+        vm.type("passport")
+        vm.browse(FilterKind.Tag)
+        waitFor { SearchViewModel.keyOf("passport #") in core.watching }
+        assertEquals("passport", vm.query)
+        vm.browse(null)
+        waitFor { SearchViewModel.keyOf("passport") in core.watching }
+        vm.browse(FilterKind.Tag)
+        assertEquals("passport", vm.pick(FilterOption(FilterKind.Tag, "#travel", "travel")))
+        waitFor { SearchViewModel.keyOf("#travel passport") in core.watching }
+        // A code left unfinished goes, one that's a filter stays.
+        val milk = FilterOption(FilterKind.List, "in:l1", "Trip")
+        vm.clear()
+        vm.type("milk in:")
+        vm.browse(FilterKind.List)
+        assertEquals("milk ", vm.pick(milk))
+        vm.clear()
+        vm.type("is:done")
+        vm.browse(FilterKind.List)
+        waitFor { SearchViewModel.keyOf("is:done in:") in core.watching }
+        core.compute("is:done in:", """[{"kind":"status","token":"is:done","name":"done","you":false}]""")
+        waitFor { (vm.state.value as? ScreenState.Ready)?.model?.let { it.query == "is:done in:" && it.filters.size == 1 } == true }
+        assertEquals("is:done", vm.pick(milk))
+        vm.clear()
+        vm.pick(FilterOption(FilterKind.Tag, "#travel", "travel"))
+        // Typing goes on with the search.
+        vm.browse(FilterKind.List)
+        vm.type("passports")
+        waitFor { SearchViewModel.keyOf("#travel passports") in core.watching }
         vm.release()
     }
 

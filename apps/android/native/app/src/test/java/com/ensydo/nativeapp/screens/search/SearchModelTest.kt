@@ -118,4 +118,22 @@ class SearchModelTest {
         assertEquals(null, none.typing)
         assertFalse(none.picking)
     }
+
+    // @feature:search.filters
+    @Test
+    fun readsTheFiltersTheWordsCouldMean() {
+        val json = """{"screen":"search","query":"pack trip to","tasks":[],"hiddenTasks":0,"lists":[],"tags":[],"hiddenTags":0,"recent":false,
+            "suggested":[{"kind":"list","token":"in:l1","name":"Trip to Lisbon","you":false,"replaces":2}]}"""
+        assertEquals(listOf(Suggestion(FilterOption(FilterKind.List, "in:l1", "Trip to Lisbon"), listOf("trip", "to"))), SearchModel.parse(JSONObject(json)).suggested)
+    }
+
+    // @feature:search.filters
+    @Test
+    fun knowsAPageOfFiltersFromAPrefixTyped() {
+        val page = SearchModel.parse(JSONObject("""{"screen":"search","query":"milk #","tasks":[],"hiddenTasks":0,"lists":[],"tags":[],"hiddenTags":0,"recent":false,"typing":"tag"}"""))
+        assertEquals(FilterKind.Tag, page.browsed)
+        assertTrue(page.browsedBesides("milk"))
+        assertFalse(page.browsedBesides("milk #"))
+        assertEquals(null, page.copy(query = "milk #tr").browsed)
+    }
 }
