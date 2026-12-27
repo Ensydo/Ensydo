@@ -84,6 +84,18 @@ object DevSwitches {
         unit = " dp",
     )
 
+    /** How high Browse opens, in percent of the screen ([browseHalf]). */
+    val BrowseHeight = DevSwitch(
+        "browse-height",
+        "How high Browse opens",
+        "Pull it up for the rest. Large text and small screens keep it from going as low.",
+        "XZb9lxV5",
+        range = 40..60,
+        usual = 50,
+        unit = " %",
+        listed = { it.isOn(BarTrial) },
+    )
+
     /** How bottom sheets look and move between their pages ([SheetLook], in its order). */
     val Sheets = DevSwitch(
         "sheets",
@@ -351,7 +363,7 @@ object DevSwitches {
         Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
     )
 
-    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, Sheets, PredictiveBack, BackgroundSync, Meaning) + listOf(
+    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, BrowseHeight, Sheets, PredictiveBack, BackgroundSync, Meaning) + listOf(
         BackPages, BackPageSide, BackPageFar, BackPageFade, BackPageReach,
     ) + backPagesSlide + listOf(
         BackSheets, BackSheetFar, BackSheetFade, BackSheetReach,

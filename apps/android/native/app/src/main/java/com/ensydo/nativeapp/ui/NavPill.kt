@@ -495,9 +495,10 @@ fun BarLayer(
         val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value * px
         cards.density = px
         cards.padPx = Bar.cardPad.value * px
-        // Browse, a sheet from the screen's bottom edge: half shows its head and a few lists (its
-        // top a little above the middle); tall reaches 0.5rem under the status bar.
-        cards.halfPx = min(h - status - 16f * px, max(h * 0.6f, 440f * px)) - cards.padPx
+        // Browse, a sheet from the screen's bottom edge: half shows its head and a few lists
+        // ([browseHalf]); tall reaches 0.5rem under the status bar.
+        val share = if (barShape.five) devValue(DevSwitches.BrowseHeight) else null
+        cards.halfPx = browseHalf(h, status, px, density.fontScale, share) - cards.padPx
         cards.tallPx = max(cards.halfPx, h - status - 8f * px - cards.padPx)
         val sheet = cards.shown == BarCard.Browse
         ui.picks.guard = if (sheet) Rect(0f, pillTop - Bar.plusLift.value * px, w, h) else Rect.Zero
