@@ -107,7 +107,7 @@ class BrowserSignInComposeTest : NotesComposeTest() {
     @Test
     fun signedInFromTheBrowserItSaysAsWhom() {
         val t = UndoToast(undo = 0, kind = "signedInAs", count = 0, call = "account", name = "ada@example.test", note = true)
-        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 8.dp, onUndo = {}, onGone = {}) } } }
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = {}, onGone = {}) } } }
         rule.onNodeWithText("Signed in as ada@example.test").assertExists()
     }
 
@@ -115,7 +115,7 @@ class BrowserSignInComposeTest : NotesComposeTest() {
     @Test
     fun aBackupCodeUsedSaysHowManyAreLeft() {
         val t = UndoToast(undo = 0, kind = "backupLeft", count = 1, call = "account", note = true)
-        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 8.dp, onUndo = {}, onGone = {}) } } }
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = {}, onGone = {}) } } }
         rule.onNodeWithText("Signed in with a backup code: 1 left. Make new ones in Settings › Privacy & security.").assertExists()
     }
 
@@ -123,7 +123,7 @@ class BrowserSignInComposeTest : NotesComposeTest() {
     @Test
     fun signedInAlreadyAStaleRedirectIsANote() {
         val t = UndoToast(undo = 0, kind = "handoffExpired", count = 0, call = "account", note = true)
-        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 8.dp, onUndo = {}, onGone = {}) } } }
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = {}, onGone = {}) } } }
         rule.onNodeWithText("That sign-in expired. Try again.").assertExists()
     }
 }

@@ -99,7 +99,7 @@ class RoutineCategoriesComposeTest : NotesComposeTest() {
             EnsydoTheme {
                 val host = remember { SnackbarHostState() }
                 ShowRoutineToast(RoutineToast.Checkin(end), host) {}
-                Box { RoutineToastHost(host, 0.dp, { undone += it }) {} }
+                Box { RoutineToastHost(host, null, { undone += it }) {} }
             }
         }
         rule.onNodeWithText("Category deleted; its routines stay").assertExists()

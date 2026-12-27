@@ -102,7 +102,7 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
     var open by remember { mutableStateOf(false) }
     val motion = LocalMotion.current
     // Fades and grows in and out as the web's does (at once with Animations off).
-    val seen = animateFloatAsState(if (shows || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "jump")
+    val seen = animateFloatAsState(if ((shows && !ui.messageUp) || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "jump")
     val scope = rememberCoroutineScope()
     val sections = remember(model) { jumpSections(model) }
     WatchLongScroll(listState, sections.size)

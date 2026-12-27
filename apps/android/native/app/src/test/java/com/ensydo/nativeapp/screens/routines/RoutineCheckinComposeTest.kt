@@ -189,7 +189,7 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
     private fun Toasts(toast: RoutineToast?, onUndo: (CheckinEnd) -> Unit) {
         val host = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
         ShowRoutineToast(toast, host) {}
-        Box { RoutineToastHost(host, 0.dp, onUndo) {} }
+        Box { RoutineToastHost(host, null, onUndo) {} }
     }
 
     // @feature:habits.slips
