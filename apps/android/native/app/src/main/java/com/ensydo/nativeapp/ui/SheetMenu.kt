@@ -97,9 +97,9 @@ data class SheetAction(
     val onClick: () -> Unit,
 )
 
-/** A page's head: its [title], and on a page under another one ([onBack]) the arrow back. */
+/** A page's head: its [title], and on a page under another one ([onBack]) the arrow back; [end] stands at its end. */
 @Composable
-fun SheetHead(title: String, onBack: (() -> Unit)? = null, tag: String? = null, icon: (@Composable () -> Unit)? = null) {
+fun SheetHead(title: String, onBack: (() -> Unit)? = null, tag: String? = null, icon: (@Composable () -> Unit)? = null, end: (@Composable () -> Unit)? = null) {
     val c = LocalColors.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (onBack != null) 8.dp else 20.dp, end = 20.dp, bottom = 8.dp),
@@ -114,6 +114,7 @@ fun SheetHead(title: String, onBack: (() -> Unit)? = null, tag: String? = null, 
         }
         icon?.invoke()
         Txt(title, Type.section, c.foreground, Modifier.weight(1f).semantics { heading() }.then(if (tag != null) Modifier.testTag(tag) else Modifier), maxLines = 1)
+        end?.invoke()
     }
 }
 

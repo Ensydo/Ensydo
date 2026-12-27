@@ -10,10 +10,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -66,7 +71,6 @@ class BrowseFavouritesTest : NotesComposeTest() {
     @Test
     fun holdingAListAddsItAndTakesItOut() {
         show()
-        rule.onNodeWithTag("browse-favourites").assertDoesNotExist()
         hold("list:garden")
         rule.onNodeWithTag("favourite-add").performClick()
         hold("list:work")
@@ -141,6 +145,55 @@ class BrowseFavouritesTest : NotesComposeTest() {
         show()
         hold("list:garden")
         rule.onNodeWithTag("favourite-add").assertIsNotEnabled()
+    }
+
+    /** Add is there from the start; it opens every place with its star, and the row shows what's picked (XZb9lxV5). */
+    // @feature:views.browse-favourites
+    @Test
+    fun addOpensTheStars() {
+        show()
+        rule.onNodeWithText("Add favourites").performClick()
+        rule.onNodeWithTag("list:garden").assertDoesNotExist()
+        rule.onNodeWithTag("star:today").assertDoesNotExist()
+        rule.onNodeWithTag("star:garden").assertIsOff().performClick().assertIsOn()
+        rule.onNodeWithTag("star:work").performClick()
+        rule.onNodeWithText("2 of 5").assertExists()
+        rule.onNodeWithTag("star:garden").performClick().assertIsOff()
+        assertEquals(listOf("work"), stored)
+        rule.runOnUiThread { backs.onBackPressed() }
+        rule.onNodeWithTag("list:garden").assertExists()
+        rule.onNodeWithTag("favourite:work").assertExists()
+        // The last cell adds more; no pencil yet.
+        rule.onNodeWithTag("favourites-edit").assertDoesNotExist()
+        rule.onNodeWithTag("favourites-add").performClick()
+        rule.onNodeWithTag("star:work").assertIsOn()
+    }
+
+    /** All five: a pencil in Add's place; a sixth star changes nothing and says why, until one is taken out. */
+    // @feature:views.browse-favourites
+    @Test
+    fun aSixthStarSaysFiveIsTheMost() {
+        stored = listOf("a", "b", "c", "d", "work")
+        show()
+        rule.onNodeWithTag("favourites-add").assertDoesNotExist()
+        rule.onNodeWithTag("favourites-edit").performClick()
+        rule.onNodeWithTag("star:garden").performClick().assertIsOff()
+        rule.onNodeWithTag("favourites-most").assertIsDisplayed()
+        assertEquals(5, stored.size)
+        rule.onNodeWithTag("star:work").performClick()
+        rule.waitUntil { rule.onAllNodesWithTag("favourites-most").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("star:garden").performClick().assertIsOn()
+        assertEquals(listOf("a", "b", "c", "d", "garden"), stored)
+    }
+
+    /** Two quick stars before the core has answered: still five at most; one hidden now (archived) takes no place. */
+    // @feature:views.browse-favourites
+    @Test
+    fun neverMoreThanFiveAreStored() {
+        val four = listOf("a", "b", "c", "d")
+        val five = BarModel.withFavourite(four, null, "e")
+        assertEquals(five, BarModel.withFavourite(five, null, "f"))
+        assertEquals(five + "f", BarModel.withFavourite(five, null, "f", hidden = setOf("a")))
     }
 
     /** TalkBack offers the hold by name; without the new navigation a list has none. */

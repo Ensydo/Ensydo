@@ -27,6 +27,10 @@ import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.MotionDurationScale
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.BarRow
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
+import com.ensydo.nativeapp.ui.lucide.BookOpen
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,7 +43,7 @@ class BrowseSheetComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private lateinit var sheet: BarCardState
 
-    private fun app(progress: ListProgress? = null, state: UiState = BrowseSheetScreenshotTest.SAMPLE, notesView: Boolean = true, still: Boolean = false) = rule.setContent {
+    private fun app(progress: ListProgress? = null, state: UiState = BrowseSheetScreenshotTest.SAMPLE, notesView: Boolean = true, still: Boolean = false, favourites: BrowseFavourites? = null) = rule.setContent {
         EnsydoTheme(Appearance(notesView = notesView)) {
             val scope = rememberCoroutineScope()
             val cards = remember { BarCardState(if (still) CoroutineScope(scope.coroutineContext + Still) else scope).apply { browseH = 3000f }.also { sheet = it } }
@@ -56,6 +60,7 @@ class BrowseSheetComposeTest : NotesComposeTest() {
                 onOpenPlace = { opened += "place:$it" },
                 onOpenSearch = { opened += "search" },
                 progress = progress,
+                favourites = favourites,
             )
         }
     }
@@ -201,10 +206,10 @@ class BrowseSheetComposeTest : NotesComposeTest() {
         override val scaleFactor = 0f
     }
 
-    private fun manyLists(still: Boolean = false) {
+    private fun manyLists(still: Boolean = false, favourites: BrowseFavourites? = null) {
         val browse = BrowseSheetScreenshotTest.SAMPLE.browse!!
         val many = (0 until 200).map { browse.areas.first().lists.first().copy(id = "many$it", name = "List $it") }
-        app(state = BrowseSheetScreenshotTest.SAMPLE.copy(browse = browse.copy(areas = listOf(browse.areas.first().copy(lists = many)))), still = still)
+        app(state = BrowseSheetScreenshotTest.SAMPLE.copy(browse = browse.copy(areas = listOf(browse.areas.first().copy(lists = many)))), still = still, favourites = favourites)
         rule.runOnIdle {
             sheet.halfPx = 1500f
             sheet.tallPx = 2300f
@@ -213,7 +218,7 @@ class BrowseSheetComposeTest : NotesComposeTest() {
         rule.waitForIdle()
     }
 
-    private fun scrolled(): Float = rule.onNodeWithTag("browse-rows").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+    private fun scrolled(tag: String = "browse-rows"): Float = rule.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
 
     // The owner: "sliding up the browse sheet should carry momentum into scroll" (MGk4MvrT).
     // @feature:views.browse-pull
@@ -224,6 +229,24 @@ class BrowseSheetComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertTrue(sheet.tall)
         assertTrue("scrolled ${scrolled()}", scrolled() > 0f)
+    }
+
+    // The page of stars takes the same flick on, from its rows and from Browse's head.
+    // @feature:views.browse-favourites
+    @Test
+    fun aFastFlickGoesOnIntoTheStars() {
+        val places = (0 until 100).map { BarRow(BarChoice("many$it", ChoiceKind.List, "List $it", ListGlyph.Lucide(LucidePaths.BookOpen), "pink"), null, "lists", 0, true) }
+        manyLists(favourites = BrowseFavourites(emptyList(), places))
+        rule.onNodeWithTag("favourites-add").performClick()
+        for (from in listOf("favourite-places", "browse-head")) {
+            rule.runOnIdle { sheet.browseH = 1500f }
+            rule.waitForIdle()
+            val before = scrolled("favourite-places")
+            rule.onNodeWithTag(from).performTouchInput { swipeWithVelocity(center, center - Offset(0f, 300f), 7000f, 80) }
+            rule.waitForIdle()
+            assertTrue(from, sheet.tall)
+            assertTrue("$from: from $before to ${scrolled("favourite-places")}", scrolled("favourite-places") > before)
+        }
     }
 
     // An everyday flick, whose finger alone nearly takes it there (or all the way).

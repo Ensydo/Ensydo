@@ -22,4 +22,11 @@
     <string name="favourite_change">Ändern</string>
     <string name="favourite_full">Alle Favoritenplätze sind belegt</string>
     <string name="favourite_hold">Favoriten-Optionen</string>
+    <!-- The last cell of the favourites, narrow: one short word (the web's browse_cell_add is longer in German). -->
+    <string name="favourites_add_short">Neu</string>
+    <string name="favourites_title">Favoriten</string>
+    <string name="favourites_add">Favoriten hinzufügen</string>
+    <string name="favourites_edit">Favoriten bearbeiten</string>
+    <string name="favourites_count">%1$d von %2$d</string>
+    <string name="favourites_most">Mehr als fünf geht nicht. Nimm erst einen heraus</string>
 </resources>
