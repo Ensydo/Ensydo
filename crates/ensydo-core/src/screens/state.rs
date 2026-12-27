@@ -685,8 +685,9 @@ impl Screens {
                 Screen::Upcoming(u) => {
                     let events =
                         week.get_or_insert_with(|| calendars::upcoming(&self.calendars, view, cx));
-                    if u.events != *events {
-                        u.events = events.clone();
+                    let had = u.events.clone();
+                    upcoming::set_events(u, events.clone());
+                    if u.events != had {
                         changed.push(key.clone());
                     }
                 }

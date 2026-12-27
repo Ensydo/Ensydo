@@ -165,26 +165,38 @@ internal fun ScheduleDayView(
     now: Long?,
     onOpen: (String) -> Unit,
     groups: PageGroups? = null,
+    /**
+     * The group the events are part of: null, a day of the Schedule's, under its own name; else
+     * a day's group among the tasks (Upcoming by date), under the group's heading ([DayInGroup]).
+     */
+    inGroup: DayInGroup? = null,
 ) {
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().testTag("schedule-day-$date")) {
-        // (A week's days are all this year's: the weekday names them.)
-        Txt(
-            dayLabel(date, days, thisYear = true),
-            DAY_HEADING,
-            c.mutedForeground,
-            Modifier.padding(start = if (groups != null) 24.dp else 16.dp, end = 16.dp, top = 4.dp).semantics { heading() },
-        )
+        if (inGroup == null) {
+            // (A week's days are all this year's: the weekday names them.)
+            Txt(
+                dayLabel(date, days, thisYear = true),
+                DAY_HEADING,
+                c.mutedForeground,
+                Modifier.padding(start = if (groups != null) 24.dp else 16.dp, end = 16.dp, top = 4.dp).semantics { heading() },
+            )
+        }
         // In groups each day is one, under its name.
-        val size = chips.size + rows.size
-        if (groups != null) Spacer(Modifier.height(6.dp))
-        chips.forEachIndexed { i, e -> Grounded(groups, SCHEDULE_GROUP, groupPlace(i, size)) { EventRowView(e, onOpen, "$date/${e.key}") } }
+        val group = inGroup?.key ?: SCHEDULE_GROUP
+        val size = inGroup?.size ?: (chips.size + rows.size)
+        val headed = inGroup?.headed == true
+        if (groups != null && inGroup == null) Spacer(Modifier.height(6.dp))
+        chips.forEachIndexed { i, e -> Grounded(groups, group, groupPlace(i, size, headed)) { EventRowView(e, onOpen, "$date/${e.key}") } }
         rows.forEachIndexed { i, e ->
-            if (now != null && nowBefore(rows, i, now)) Grounded(groups, SCHEDULE_GROUP, BETWEEN) { NowLine() }
-            Grounded(groups, SCHEDULE_GROUP, groupPlace(chips.size + i, size).afterLine(now != null && nowBefore(rows, i, now))) { EventRowView(e, onOpen, "$date/${e.key}") }
+            if (now != null && nowBefore(rows, i, now)) Grounded(groups, group, BETWEEN) { NowLine() }
+            Grounded(groups, group, groupPlace(chips.size + i, size, headed).afterLine(now != null && nowBefore(rows, i, now))) { EventRowView(e, onOpen, "$date/${e.key}") }
         }
     }
 }
+
+/** A day's events in a group among the tasks: its [key], its rows' count with the events' ([size]), whether a heading stands on it ([headed]). */
+internal class DayInGroup(val key: String, val size: Int, val headed: Boolean)
 
 /** The time now (ms), moved on at each minute's start (the web's once a minute): the "now" line's. */
 @Composable

@@ -41,6 +41,8 @@ data class UpcomingEvents(
     val nextChangeAt: Long? = null,
     /** How many events the days show (the core's): the Schedule heading's count; 0 shows no Schedule. */
     val count: Int = 0,
+    /** Each day's events go under its group among the tasks (grouped by date), not in a Schedule above them (the core's `byDay`). */
+    val byDay: Boolean = false,
 ) {
 
     companion object {
@@ -52,7 +54,7 @@ data class UpcomingEvents(
                 ScheduleDay(d.getString("date"), d.getLong("days"), TodayEvents.parse(d))
             }
             val next = if (json.isNull("nextChangeAt")) null else json.getLong("nextChangeAt")
-            return UpcomingEvents(days, next, json.optInt("count"))
+            return UpcomingEvents(days, next, json.optInt("count"), json.optBoolean("byDay"))
         }
     }
 }
@@ -131,7 +133,14 @@ data class UpcomingModel(
         return copy(parts = parts.take(at) + part + parts.drop(at), slots = emptyList())
     }
 
-    val empty: Boolean get() = parts.all { it.head == PartHead.Completed || it.rows.isEmpty() && !it.folded }
+    val empty: Boolean get() = parts.all { it.head == PartHead.Completed || it.rows.isEmpty() && !it.folded && eventsOf(it) == null }
+
+    /** The events under [part]'s heading: its day's, grouped by date ([UpcomingEvents.byDay]) and not folded; else null. */
+    fun eventsOf(part: ListPart): ScheduleDay? {
+        if (!events.byDay || part.folded) return null
+        val date = (part.head as? PartHead.Group)?.takeIf { it.kind == "day" }?.date ?: return null
+        return events.days.firstOrNull { it.date == date }
+    }
 
     companion object {
         /** Upcoming's options before the core sent any (its defaults: by date, by date). */

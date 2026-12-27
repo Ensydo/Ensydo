@@ -1037,6 +1037,10 @@ pub struct UpcomingEvents {
     pub count: usize,
     /// When one of them ends (and shows as past), or the day does: send a `tick` then.
     pub next_change_at: Option<i64>,
+    /// Each day's events go under that day's group among the tasks (grouped by date), not in a
+    /// Schedule of their own above them ([`super::upcoming::set_events`]).
+    #[serde(default)]
+    pub by_day: bool,
 }
 
 /// `localeCompare` without a locale: case-insensitive first, lowercase before uppercase.
