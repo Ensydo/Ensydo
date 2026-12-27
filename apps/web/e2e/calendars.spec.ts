@@ -5,6 +5,7 @@ import { createCalendar } from '@ensydo/kernel';
 import {
   account,
   emailOf,
+  localDay,
   now,
   phoneTool,
   phoneView,
@@ -15,6 +16,8 @@ import {
   test,
   setUp,
   toast,
+  viewChoice,
+  viewOptions,
 } from './helpers';
 
 /** A calendar file with events today: one all-day, a past and a coming one, and one tomorrow. */
@@ -259,10 +262,14 @@ test('calendars: add an ICS link in Settings, events in Today and Upcoming, deta
   await a.getByTestId('list').filter({ hasText: 'Inbox' }).click();
   await expect(tasks(a).filter({ hasText: 'Design review' })).toContainText('11:00');
 
-  // Upcoming: the week by day.
+  // Upcoming, by date: each day's events under its heading (6zRmgfRH), no Schedule of their own.
   await a.getByTestId('view').filter({ hasText: 'Upcoming' }).click();
-  await expect(a.getByTestId('schedule')).toContainText('Tomorrow');
-  await expect(a.getByTestId('schedule')).toContainText('Dentist');
+  const tomorrow = a
+    .getByTestId('smart-view')
+    .locator('[data-group-drop]')
+    .filter({ has: a.locator('[data-section-heading]', { hasText: 'Tomorrow' }) });
+  await expect(tomorrow.getByTestId('schedule-event')).toHaveText([/Dentist/]);
+  await expect(a.getByTestId('schedule')).toHaveCount(0);
 
   // Hidden: gone from the views.
   await account(a, 'Settings');
@@ -270,7 +277,7 @@ test('calendars: add an ICS link in Settings, events in Today and Upcoming, deta
   await a.getByTestId('calendar').click();
   await a.getByTestId('calendar-show').click();
   await a.keyboard.press('Escape');
-  await expect(a.getByTestId('schedule')).toHaveCount(0);
+  await expect(a.getByTestId('schedule-event')).toHaveCount(0);
 });
 
 // @feature:calendars.add-ics @feature:calendar.events
@@ -328,6 +335,58 @@ test('phone: the same events in two calendars show in each, Today, Upcoming and 
   await expect(a.getByTestId('calendar-span').filter({ hasText: 'Offsite' })).toHaveCount(2);
   await settled(a);
   await expect(a.getByTestId('crash-toast')).toHaveCount(0);
+});
+
+// 6zRmgfRH, JYUtw1eS: Upcoming showed the week's events in a block of day headings above the
+// groups, and then the same days again for the tasks.
+// @feature:calendars.events-under-day
+test('Upcoming by date: each day’s events under its heading, above its tasks; grouped otherwise, the Schedule ends the view', async ({
+  browser,
+}) => {
+  const a = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  await setUp(a, `e2e-calendars-by-day-${Date.now()}`, async (s) => {
+    const source = { kind: 'ics' as const, url: calendarUrl };
+    await createCalendar(s.engine, { name: 'Team', color: 'blue', source, order: 'a0' });
+    await s.tasks(s.inbox, [
+      { title: 'Pay rent', start: { date: localDay(1), time: null } },
+      { title: 'Water the plants', start: { date: localDay(2), time: null } },
+    ]);
+    s.open('/upcoming');
+  });
+  const view = a.getByTestId('smart-view');
+  const group = (heading: string | RegExp) =>
+    view
+      .locator('[data-group-drop]')
+      .filter({ has: a.locator('[data-section-heading]', { hasText: heading }) });
+  // Today has only events: its heading all the same, first; tomorrow's event above its task.
+  await expect(group('Today').getByTestId('schedule-event')).toHaveText([
+    /Offsite/,
+    /Design review/,
+  ]);
+  await expect(group('Today').getByTestId('task')).toHaveCount(0);
+  await expect(view.locator('[data-section-heading]').first()).toContainText('Today');
+  const tomorrow = group('Tomorrow');
+  await expect(tomorrow.getByTestId('schedule-event')).toHaveText([/Dentist/]);
+  await expect(tomorrow.getByTestId('task')).toHaveText([/Pay rent/]);
+  const event = (await tomorrow.getByTestId('schedule-event').boundingBox())!;
+  const task = (await tomorrow.getByTestId('task').boundingBox())!;
+  expect(event.y).toBeLessThan(task.y);
+  await expect(view.locator('[data-group-drop]')).toHaveCount(3);
+  await expect(view.getByTestId('schedule')).toHaveCount(0);
+
+  // Grouped by list: the Inbox's group first, the week's events after it, by day.
+  await viewOptions(a);
+  await viewChoice(a, 'Group', 'List');
+  await a.keyboard.press('Escape');
+  const schedule = view.getByTestId('schedule');
+  await expect(schedule.getByTestId('schedule-event')).toHaveText([
+    /Offsite/,
+    /Design review/,
+    /Dentist/,
+  ]);
+  await expect(schedule).toContainText('Tomorrow');
+  const last = (await view.getByTestId('task').last().boundingBox())!;
+  expect((await schedule.boundingBox())!.y).toBeGreaterThan(last.y);
 });
 
 // @feature:search.events

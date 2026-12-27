@@ -172,9 +172,10 @@ export interface TaskGroup {
 }
 
 /** A group shown with its heading (TaskGroups); the phone's jump menu lists these (uiGXiAgG) */
-export const headed = <G extends TaskGroup & { empty?: boolean }>(
+export const headed = <G extends TaskGroup & { empty?: boolean; events?: unknown }>(
   g: G,
-): g is G & { label: string } => g.label !== null && (g.tasks.length > 0 || !!g.empty);
+): g is G & { label: string } =>
+  g.label !== null && (g.tasks.length > 0 || !!g.empty || !!g.events);
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -455,6 +456,50 @@ function arrangeUnpinned(
     }
   }
   return [...groups.values()].sort((a, b) => cmp(a.order, b.order)).map(({ order: _, ...g }) => g);
+}
+
+/** Where a group of Upcoming by date goes: Pinned, Overdue, the days in order, Later, No date */
+const dayRank = (key: string) =>
+  key === PINNED
+    ? '0'
+    : key === OVERDUE
+      ? '1'
+      : /^\d{4}-\d\d-\d\d$/.test(key)
+        ? `2${key}`
+        : key === 'later'
+          ? '3'
+          : key === 'none'
+            ? '4'
+            : '5';
+
+/**
+ * Upcoming grouped by date (6zRmgfRH, JYUtw1eS): each day's calendar events go with that day's
+ * group, above its tasks, and a day with events and no tasks gets a group of its own (its
+ * heading) among the days, in date order. `days`: the days with events, as the Schedule has them.
+ */
+export function withEventDays<G extends TaskGroup, E extends { day: string }>(
+  groups: G[],
+  days: E[],
+  today: string,
+): (G | (TaskGroup & { events: E }))[] {
+  if (!days.length) return groups;
+  const byDay = new Map(days.map((d) => [d.day, d]));
+  const out: (G | (TaskGroup & { events: E }))[] = groups.map((g) => {
+    const events = byDay.get(g.key);
+    // A day with events is a group of its own, also while a drag adds the empty days: its full
+    // heading, not the thin one of a day shown only to drop on (as in the core).
+    return events
+      ? { ...g, events, ...('ghost' in g || 'empty' in g ? { ghost: false, empty: false } : {}) }
+      : g;
+  });
+  for (const d of days) {
+    if (groups.some((g) => g.key === d.day)) continue;
+    const rank = dayRank(d.day);
+    const at = out.findIndex((g) => dayRank(g.key) > rank);
+    const group = { key: d.day, label: dayLabel(d.day, today), tasks: [], events: d };
+    out.splice(at < 0 ? out.length : at, 0, group);
+  }
+  return out;
 }
 
 /**

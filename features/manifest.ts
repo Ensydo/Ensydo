@@ -143,7 +143,7 @@ export const FEATURES: Feature[] = [
   { id: 'calendar.views', title: 'Calendar Day, Week, Month, 4 days and Schedule; phone Schedule, Day, 3 days, Month', web: 'done', android: 'done' },
   { id: 'calendars.add-ics', title: 'Add a read-only calendar by its ICS link, with name and colour', web: 'done', android: 'done' },
   { id: 'calendars.events-in-today', title: 'Show calendar events in Today and Upcoming', web: 'done', android: 'done' },
-  { id: 'calendars.events-under-day', title: "Upcoming by date shows each day's events under that day", web: 'gap:JYUtw1eS', android: 'done' },
+  { id: 'calendars.events-under-day', title: "Upcoming by date shows each day's events under that day", web: 'done', android: 'done' },
   { id: 'calendars.manage', title: 'Show, refresh, change link, notify and remove subscribed calendars', web: 'done', android: 'done' },
   { id: 'calendars.notifications', title: 'Notifications for calendar events: off, as calendar sets, at start, all-day time', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'capture.desktop-background', title: 'Desktop app keeps running in the tray, starts at login', web: 'done', android: 'n/a:desktop app only' },
