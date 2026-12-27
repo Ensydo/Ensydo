@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { oneLine } from '#lib/one-line.js';
   import { areaLabel } from '#lib/areas.svelte.js';
   import { actionLabel } from '#lib/telemetry-span.js';
   import { ROW_TITLE } from '#lib/task-title.js';
@@ -381,7 +382,6 @@
       if (text) getSelection()?.collapse(text, at);
     });
   });
-  const oneLine = (t: string) => t.replace(/\s*\n\s*/g, ' ');
   /** Typed, not saved yet (saved after a pause, on leaving the field, or going away) */
   let typed: string | null = null;
   let typedTimer: ReturnType<typeof setTimeout> | undefined;
