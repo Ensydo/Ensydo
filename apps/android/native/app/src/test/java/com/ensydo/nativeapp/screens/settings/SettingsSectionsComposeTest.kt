@@ -427,9 +427,9 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
     fun showAllTipsAgainResetsThemOnceAndSaysSo() {
         page("help")
         scrollTo("settings-reset-tips")
-        rule.onNodeWithTag("settings-reset-tips-label", useUnmergedTree = true).assertTextEquals("Show all tips again")
+        rule.onNodeWithTag("settings-reset-tips").assertTextEquals("Show all tips again")
         rule.onNodeWithTag("settings-reset-tips").performClick()
-        rule.onNodeWithTag("settings-reset-tips-label", useUnmergedTree = true).assertTextEquals("Tips will show again")
+        rule.onNodeWithTag("settings-reset-tips").assertTextEquals("Tips will show again")
         rule.onNodeWithTag("settings-reset-tips").assertIsNotEnabled()
         assertEquals(1, resets)
     }

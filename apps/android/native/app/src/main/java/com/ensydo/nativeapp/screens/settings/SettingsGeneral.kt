@@ -3,34 +3,28 @@ package com.ensydo.nativeapp.screens.settings
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.movein.onlyInOldCopy
 import com.ensydo.nativeapp.regionWeekStart
-import com.ensydo.nativeapp.ui.ActionRow
-import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.ActionItem
+import com.ensydo.nativeapp.ui.ConfirmSheet
+import com.ensydo.nativeapp.ui.GROUP_BUTTON
+import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.QuietAction
-import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import java.util.Locale
@@ -136,7 +130,7 @@ internal val dataPage: SettingsPage = { a ->
 }
 
 /**
- * Settings › Your data › Export (ExportData.svelte): everything as one JSON file, one row whose
+ * Settings › Your data › Export (ExportData.svelte): everything as one JSON file: its
  * button sends the core's `exportAll` ([onExport], `AppViewModel.exportAll`); the core writes the
  * file and the system's picker asks where it goes, as a list's Export (ui/HeaderMenu.kt
  * `ExportSaver`), and a failure shows the web's `export_failed`.
@@ -149,68 +143,46 @@ internal fun LazyListScope.export(onExport: () -> Unit) {
             modifier = Modifier.padding(bottom = 24.dp).testTag("settings-export"),
             note = stringResource(R.string.export_desc),
         ) {
-            ActionRow(label = { Txt(stringResource(R.string.export_row), Type.row, c.foreground, maxLines = Int.MAX_VALUE) }) {
-                // @feature:backup.export-json
-                QuietAction(stringResource(R.string.export_go), "settings-export-button", onClick = onExport)
-            }
+            Txt(stringResource(R.string.export_row), Type.row, c.foreground, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), maxLines = Int.MAX_VALUE)
+            // @feature:backup.export-json
+            PrimaryButton(stringResource(R.string.export_go), "settings-export-button", modifier = GROUP_BUTTON, onClick = onExport)
         }
     }
 }
 
 /**
- * Settings › Your data (DataPage.svelte): Delete everything, one row whose button asks first (stock
- * M3 dialog), then deletes this device's tasks, lists and settings ([onDelete]: a local profile's
+ * Settings › Your data (DataPage.svelte): Delete everything, one red row that asks first (a
+ * sheet), then deletes this device's tasks, lists and settings ([onDelete]: a local profile's
  * store, key and profile go at once, `AppViewModel.deleteEverything`; signed in, the core's
  * sign-out, which syncs first, asks again with the count when changes haven't reached the server,
  * and clears the store). The backup ([SettingsPageArgs.backup]) and the export ([export]) come
  * first.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 internal fun LazyListScope.data(onDelete: () -> Unit) {
     item(key = "local-delete", contentType = "group") {
-        val c = LocalColors.current
         var asking by rememberSaveable { mutableStateOf(false) }
         Group(
-            stringResource(R.string.local_delete_group),
+            null,
             modifier = Modifier.padding(bottom = 24.dp).testTag("settings-local-delete"),
             note = stringResource(R.string.local_delete_group_desc),
         ) {
-            // The web's outline button (DataPage.svelte) at the row's end, as Help's Reset tips.
-            ActionRow(label = { Txt(stringResource(R.string.local_delete_row), Type.row, c.foreground, maxLines = Int.MAX_VALUE) }) {
-                // @feature:settings.local-delete
-                QuietAction(stringResource(R.string.local_delete_go), "settings-local-delete-button", destructive = true) { asking = true }
-            }
+            // @feature:settings.local-delete
+            ActionItem(stringResource(R.string.local_delete_group), "settings-local-delete-button", destructive = true) { asking = true }
         }
         if (asking) {
             val oldCopy = onlyInOldCopy(everything = true)
-            AlertDialog(
-                onDismissRequest = { asking = false },
-                // Its buttons by tag in the emulator's tests, as LogoutDialog's.
-                modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("settings-local-delete-dialog"),
-                shape = RoundedCornerShape(EnsydoTokens.radius.card),
-                containerColor = c.popover,
-                titleContentColor = c.foreground,
-                textContentColor = c.mutedForeground,
-                title = { Text(stringResource(R.string.local_delete_title)) },
-                text = { Text(listOfNotNull(stringResource(R.string.local_delete_text), oldCopy.text).joinToString("\n\n")) },
-                dismissButton = {
-                    TextButton(onClick = { asking = false }, modifier = Modifier.testTag("settings-local-delete-cancel")) {
-                        Text(stringResource(R.string.action_cancel), color = c.foreground)
-                    }
+            ConfirmSheet(
+                "settings-local-delete",
+                title = stringResource(R.string.local_delete_title),
+                text = listOfNotNull(stringResource(R.string.local_delete_text), oldCopy.text).joinToString("\n\n"),
+                action = stringResource(R.string.local_delete_action),
+                onConfirm = {
+                    asking = false
+                    onDelete()
                 },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            asking = false
-                            onDelete()
-                        },
-                        modifier = Modifier.testTag("settings-local-delete-confirm"),
-                        // What it takes from the old app's data is said first.
-                        enabled = oldCopy.known,
-                    ) {
-                        Text(stringResource(R.string.local_delete_action), color = c.destructive)
-                    }
-                },
+                onCancel = { asking = false },
+                // What it takes from the old app's data is said first.
+                ready = oldCopy.known,
             )
         }
     }

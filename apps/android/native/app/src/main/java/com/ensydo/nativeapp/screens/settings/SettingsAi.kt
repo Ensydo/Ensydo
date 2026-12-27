@@ -16,17 +16,16 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.meaning.MeaningHub
 import com.ensydo.nativeapp.meaning.MeaningStatus
-import com.ensydo.nativeapp.ui.ActionRow
+import com.ensydo.nativeapp.ui.ActionItem
+import com.ensydo.nativeapp.ui.rowHeight
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.NotYet
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.devOn
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import kotlin.math.roundToLong
 
 /**
@@ -56,29 +55,17 @@ internal fun MeaningGroup(status: MeaningStatus, onSwitch: (Boolean) -> Unit, on
             // A phone low on memory: it can't be turned on, and the row below says why (not the old app's: a native rule).
             val low = status is MeaningStatus.LowMemory
             SwitchRow(stringResource(R.string.ai_meaning), status !is MeaningStatus.Off && !low, "meaning-search", stringResource(R.string.ai_meaning_desc), enabled = !low) { onSwitch(it) }
-            val words = statusWords(status)
-            val label: @Composable () -> Unit = {
-                Txt(words, Type.row, LocalColors.current.foreground, Modifier.padding(vertical = 4.dp), maxLines = 3)
+            Box(Modifier.fillMaxWidth().heightIn(min = rowHeight(false)).padding(horizontal = 16.dp, vertical = 10.dp).testTag("meaning-status"), contentAlignment = Alignment.CenterStart) {
+                Txt(statusWords(status), Type.row, LocalColors.current.foreground, maxLines = Int.MAX_VALUE)
             }
-            val action: (@Composable () -> Unit)? = when (status) {
-                is MeaningStatus.Absent, is MeaningStatus.Failed -> {
-                    { QuietAction(stringResource(R.string.ai_download_now), "meaning-download", onClick = onDownload) }
-                }
+            when (status) {
+                is MeaningStatus.Absent, is MeaningStatus.Failed -> ActionItem(stringResource(R.string.ai_download_now), "meaning-download", onClick = onDownload)
                 // Only while it's off, as the web's: on, it would download the model again by itself.
-                is MeaningStatus.Off -> if (status.present) removeAction(onRemove) else null
-                else -> null
-            }
-            if (action != null) {
-                ActionRow(Modifier.testTag("meaning-status"), label = label, action = action)
-            } else {
-                Box(Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp).testTag("meaning-status"), contentAlignment = Alignment.CenterStart) { label() }
+                is MeaningStatus.Off -> if (status.present) ActionItem(stringResource(R.string.ai_remove_model), "meaning-remove", destructive = true, onClick = onRemove)
+                else -> Unit
             }
         }
     }
-}
-
-private fun removeAction(onRemove: () -> Unit): @Composable () -> Unit = {
-    QuietAction(stringResource(R.string.ai_remove_model), "meaning-remove", destructive = true, onClick = onRemove)
 }
 
 @Composable

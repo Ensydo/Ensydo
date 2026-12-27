@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 /**
  * Something that's on or off (the web's SettingsRow with a Switch): its name, what it does under
@@ -35,7 +34,7 @@ internal fun SwitchRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = ControlsTouch.control)
+            .heightIn(min = rowHeight(desc != null))
             .toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onToggle)
             .testTag(tag)
             .padding(horizontal = inset, vertical = 6.dp),

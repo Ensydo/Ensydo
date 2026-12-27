@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.feedback.FeedbackMessage
 import com.ensydo.nativeapp.feedback.FeedbackThread
+import com.ensydo.nativeapp.ui.rowTap
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
@@ -84,7 +85,7 @@ fun YourFeedback(threads: List<FeedbackThread>, actions: FeedbackThreadActions) 
 private fun ThreadRow(t: FeedbackThread, onOpen: () -> Unit) {
     val c = LocalColors.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).tap(onClick = onOpen).testTag("feedback-thread-row").padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).rowTap(onClick = onOpen).testTag("feedback-thread-row").padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

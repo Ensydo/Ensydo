@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens.settings
 
-import com.ensydo.nativeapp.ui.atLarge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +49,7 @@ import com.ensydo.nativeapp.feedback.FeedbackShot
 import com.ensydo.nativeapp.feedback.feedbackEmailOk
 import com.ensydo.nativeapp.feedback.feedbackLocale
 import com.ensydo.nativeapp.feedback.sameServer
+import com.ensydo.nativeapp.ui.LinkRow
 import com.ensydo.nativeapp.ui.DEFAULT_SERVER
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -58,7 +58,6 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.SwitchRow
@@ -93,19 +92,8 @@ internal val feedbackPage: SettingsPage = { a ->
 // @feature:feedback.send
 @Composable
 fun FeedbackSection(onWrite: () -> Unit) {
-    val c = LocalColors.current
-    Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag("help-feedback"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Txt(stringResource(R.string.feedback_send), Type.rowSemibold, c.foreground, maxLines = atLarge())
-                Txt(stringResource(R.string.feedback_card_desc), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
-            }
-            QuietAction(stringResource(R.string.feedback_card_go), "help-feedback-write") { onWrite() }
-        }
+    Group(null, modifier = Modifier.padding(bottom = 24.dp).testTag("help-feedback")) {
+        LinkRow(stringResource(R.string.feedback_send), stringResource(R.string.feedback_card_desc), "help-feedback-write", out = false, onClick = onWrite)
     }
 }
 

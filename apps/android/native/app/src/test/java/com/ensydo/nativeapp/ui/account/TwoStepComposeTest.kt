@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui.account
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -46,7 +47,10 @@ class TwoStepComposeTest : NotesComposeTest() {
         row(TwoStepState(info = TwoStepEnd.Info(true, 1_796_292_000_000, 1)))
         rule.onNodeWithText("Authenticator app · On").assertIsDisplayed()
         rule.onNodeWithText("1 backup code left", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("Manage").performClick()
+        // (The whole row is the button; TalkBack says what it does.)
+        val row = rule.onNodeWithTag("two-step-action")
+        assertEquals("Manage", row.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        row.performClick()
         assertEquals(listOf("shown", "manage"), taps)
     }
 
@@ -74,7 +78,7 @@ class TwoStepComposeTest : NotesComposeTest() {
     @Test
     fun cancelledSaysNothingChanged() {
         row(TwoStepState(info = TwoStepEnd.Info(false, null, 0), error = "reauth_cancelled"))
-        rule.onNodeWithTag("two-step-error").assertIsDisplayed()
+        rule.onNodeWithTag("two-step-error", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithText("Nothing was changed: confirm it's you to go on.").assertIsDisplayed()
     }
 

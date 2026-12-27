@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -290,11 +292,28 @@ private val dateFormats = ConcurrentHashMap<Pair<Locale, String>, DateTimeFormat
 internal fun dateFormat(locale: Locale, skeleton: String): DateTimeFormatter =
     dateFormats.getOrPut(locale to skeleton) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale) }
 
-/** A tap without a ripple (the web app has none; pressed states are fills), ringed while a keyboard has it in focus; TalkBack says [label] for what it does. */
+/**
+ * Whether a press shows Android's ripple here, from the finger, instead of a fill: on Settings'
+ * pages and their sheets ([SettingsFrame]), whose rows are actions of their own. Their buttons are
+ * round, too. Everywhere else the app's own look is the web's, without a ripple.
+ */
+internal val LocalRipples = staticCompositionLocalOf { false }
+
+/** [tap] for a whole row: with the ripple where the page has it ([LocalRipples]). */
+@Composable
+internal fun Modifier.rowTap(enabled: Boolean = true, role: Role? = Role.Button, label: String? = null, onClick: () -> Unit): Modifier {
+    if (!LocalRipples.current) return tap(enabled, role, label, onClick)
+    val source = remember { MutableInteractionSource() }
+    return this.then(FocusHome)
+        .indication(source, ripple(color = LocalColors.current.foreground))
+        .clickable(interactionSource = source, indication = FocusRing, enabled = enabled, onClickLabel = label, role = role, onClick = onClick)
+}
+
+/** A tap without a ripple (as on the web; pressed states are fills), ringed while a keyboard has it in focus; TalkBack says [label] for what it does. */
 fun Modifier.tap(enabled: Boolean = true, role: Role? = Role.Button, label: String? = null, onClick: () -> Unit): Modifier =
     this.then(FocusHome).clickable(interactionSource = null, indication = FocusRing, enabled = enabled, onClickLabel = label, role = role, onClick = onClick)
 
-/** A box that fills with [pressed] while a finger is on it. */
+/** A box that fills with [pressed] while a finger is on it, or ripples in [ripples] where the page has that ([LocalRipples]). */
 @Composable
 fun PressBox(
     onClick: () -> Unit,
@@ -302,6 +321,7 @@ fun PressBox(
     shape: Shape,
     fill: Color = Color.Transparent,
     pressed: Color = LocalColors.current.accent,
+    ripples: Color = LocalColors.current.foreground,
     contentAlignment: Alignment = Alignment.Center,
     enabled: Boolean = true,
     /** What holding it does, and its name for TalkBack. */
@@ -312,10 +332,12 @@ fun PressBox(
     val source = remember { MutableInteractionSource() }
     val ring = remember(shape) { ShapeRing(shape) }
     val down by source.collectIsPressedAsState()
+    val rippled = LocalRipples.current
     Box(
         modifier
             .clip(shape)
-            .background(if (down) pressed else fill)
+            .background(if (down && !rippled) pressed else fill)
+            .then(if (rippled) Modifier.indication(source, ripple(color = ripples)) else Modifier)
             .then(
                 if (onHold == null) {
                     Modifier.clickable(interactionSource = source, indication = ring, enabled = enabled, role = Role.Button, onClick = onClick)

@@ -39,7 +39,7 @@ class AccountSettingsComposeTest : NotesComposeTest() {
     fun anUnconfirmedEmailOffersConfirmAndMailsTheCode() {
         section(AccountSettingsState(emailVerified = false))
         rule.onNodeWithText("a@example.com").assertIsDisplayed()
-        rule.onNodeWithTag("settings-email-unconfirmed").assertIsDisplayed()
+        rule.onNodeWithTag("settings-email-unconfirmed", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithTag("settings-email-confirm").performClick()
         rule.onNodeWithTag("email-confirm-submit").assertIsDisplayed()
         assertEquals(listOf("shown", "opened", "send"), taps)

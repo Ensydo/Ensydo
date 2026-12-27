@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalRipples
+import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.account.DeviceName
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
@@ -29,8 +32,11 @@ import org.robolectric.annotation.GraphicsMode
 class AccessScreenshotTest {
     private fun capture(name: String, sheet: Boolean, body: @Composable ColumnScope.() -> Unit) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            val c = LocalColors.current
-            Column(Modifier.fillMaxWidth().background(if (sheet) c.popover else c.background).padding(vertical = 8.dp)) { body() }
+            // The page itself, or a sheet of it.
+            if (!sheet) SettingsFrame { Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), content = body) }
+            else CompositionLocalProvider(LocalRipples provides true) {
+                Column(Modifier.fillMaxWidth().background(LocalColors.current.popover).padding(vertical = 8.dp), content = body)
+            }
         }
     }
 

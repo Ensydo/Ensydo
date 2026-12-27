@@ -45,13 +45,13 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.Aside
 import com.ensydo.nativeapp.core.LostData
-import com.ensydo.nativeapp.ui.ActionRow
+import com.ensydo.nativeapp.ui.WordRow
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.DialogText
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.OutlinedButton
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -221,34 +221,21 @@ private fun how(lost: Aside.Lost): Int = when {
 }
 
 /** [button] asks once more, naming whose it is: nothing brings it back. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun Deleting(lost: Aside.Lost, onDelete: (Int) -> Unit, button: @Composable (() -> Unit) -> Unit) {
-    val c = LocalColors.current
     var asking by remember { mutableStateOf(false) }
     button { asking = true }
     if (!asking) return
-    AlertDialog(
-        onDismissRequest = { asking = false },
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("lost-delete-dialog"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(R.string.lost_delete_title)) },
-        text = { DialogText(listOfNotNull(whose(lost), lastUsed(lost), if (lost.kept) stringResource(R.string.lost_delete_kept) else null, stringResource(R.string.lost_delete_text)).joinToString("\n")) },
-        dismissButton = {
-            TextButton({ asking = false }, Modifier.testTag("lost-delete-cancel")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
+    ConfirmSheet(
+        "lost-delete",
+        title = stringResource(R.string.lost_delete_title),
+        text = listOfNotNull(whose(lost), lastUsed(lost), if (lost.kept) stringResource(R.string.lost_delete_kept) else null, stringResource(R.string.lost_delete_text)).joinToString("\n"),
+        action = stringResource(R.string.action_delete),
+        onConfirm = {
+            asking = false
+            onDelete(lost.n)
         },
-        confirmButton = {
-            TextButton(
-                {
-                    asking = false
-                    onDelete(lost.n)
-                },
-                Modifier.testTag("lost-delete-confirm"),
-            ) { Text(stringResource(R.string.action_delete), color = c.destructive) }
-        },
+        onCancel = { asking = false },
     )
 }
 
@@ -260,14 +247,14 @@ fun LostGroup(data: LostData, onDelete: (Int) -> Unit) {
     val c = LocalColors.current
     Group(stringResource(if (data.kept) R.string.lost_kept_title else R.string.lost_group), modifier = Modifier.padding(bottom = 24.dp).testTag("settings-lost"), note = stringResource(if (data.kept) R.string.lost_kept_note else R.string.lost_group_note)) {
         for (lost in data.stores) key(lost.n) {
-            ActionRow(label = {
-                Column {
-                    Txt(whose(lost), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
-                    Txt(lastUsed(lost), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
-                    if (data.problem?.n == lost.n) Problem(data.problem.kind)
+            Deleting(lost, onDelete) { ask ->
+                WordRow(stringResource(R.string.action_delete), "settings-lost-delete-${lost.n}", enabled = !data.busy, destructive = true, onClick = ask) {
+                    Column {
+                        Txt(whose(lost), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
+                        Txt(lastUsed(lost), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                        if (data.problem?.n == lost.n) Problem(data.problem.kind)
+                    }
                 }
-            }) {
-                Deleting(lost, onDelete) { ask -> QuietAction(stringResource(R.string.action_delete), "settings-lost-delete-${lost.n}", modifier = Modifier.named(R.string.action_delete, lost, data.stores), enabled = !data.busy, destructive = true, onClick = ask) }
             }
         }
     }

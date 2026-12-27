@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui.account
 
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -48,19 +50,20 @@ class DevicesComposeTest : NotesComposeTest() {
         rule.onNodeWithText("Firefox on Android").assertIsDisplayed()
         rule.onNodeWithText("Chrome on Windows").assertIsDisplayed()
         rule.onNodeWithText("Command line").assertIsDisplayed()
-        rule.onNodeWithTag("device-this").assertIsDisplayed()
+        rule.onNodeWithTag("device-this", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithText("Last active just now · logged in 3 days ago").assertIsDisplayed()
         rule.onNodeWithText("Last active 5 minutes ago · logged in 2 hours ago").assertIsDisplayed()
     }
 
-    /** Each "Log out" says of which device (eTJgNVCf). */
+    /** Each device's row is its button: it says which one and, for TalkBack, what a tap does (eTJgNVCf, B5TGSvA3). */
     // @feature:account.logout-others
     @Test
     fun logOutSaysWhichDevice() {
         section(AccountSettingsState(emailVerified = true, devices = sampleDevices))
-        val said = rule.onAllNodesWithTag("device-logout").fetchSemanticsNodes().mapNotNull { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }.firstOrNull() }
-        assertEquals(sampleDevices.rows.size, said.toSet().size)
-        assertEquals("Log out, Chrome on Windows", said[1])
+        val rows = rule.onAllNodesWithTag("device-logout")
+        assertEquals(sampleDevices.rows.size, rows.fetchSemanticsNodes().size)
+        rows[1].assertTextContains("Chrome on Windows")
+        assertEquals("Log out", rows[1].fetchSemanticsNode().config[SemanticsActions.OnClick].label)
     }
 
     // @feature:account.logout-others

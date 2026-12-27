@@ -22,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 class UnlockOtherScreenshotTest {
     private fun group(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            GreyPage {
+            SettingsFrame {
                 Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) { UnlockOtherGroup(camera = true, take = { LinkTake.NotALink }) }
             }
         }

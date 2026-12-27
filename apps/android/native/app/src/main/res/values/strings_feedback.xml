@@ -3,7 +3,6 @@
     <!-- Send feedback (apps/web/messages feedback_*). -->
     <string name="feedback_send">Send feedback</string>
     <string name="feedback_card_desc">Something broken, missing or odd? Tell us here: a person reads every message and replies in the app.</string>
-    <string name="feedback_card_go">Write</string>
     <string name="feedback_placeholder">What happened, or what’s missing?</string>
     <string name="feedback_device">Include device info</string>
     <string name="feedback_see_sent">See what’s sent</string>
