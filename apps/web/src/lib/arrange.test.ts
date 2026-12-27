@@ -4,6 +4,7 @@ import {
   arrange,
   arrangeNotes,
   arrangeToday,
+  defaultBoardConfig,
   defaultConfig,
   groupings,
   listView,
@@ -12,6 +13,9 @@ import {
   type Sorting,
   sortings,
   sortTasks,
+  storeChoices,
+  storedChoices,
+  viewConfig,
 } from './arrange';
 import type { List, Task } from './tasks';
 
@@ -406,5 +410,87 @@ describe('newestNote (a notebook opens on it)', () => {
       ])?.id,
     ).toBe('new');
     expect(newestNote([])).toBeNull();
+  });
+});
+
+describe('the views’ defaults and what this device keeps of their options (JYUtw1eS)', () => {
+  // @feature:views.today-default
+  it('Today starts by date, the most important first; its board by list, by date', () => {
+    expect(defaultConfig('today')).toEqual({ group: 'due', sort: 'priority', dir: 'asc' });
+    expect(defaultBoardConfig('today')).toEqual({ group: 'list', sort: 'due', dir: 'asc' });
+    expect(viewConfig('today', undefined)).toEqual(defaultConfig('today'));
+    expect(viewConfig('today', undefined, true)).toEqual(defaultBoardConfig('today'));
+    // Upcoming's stays by date; a board of another view starts as its list layout.
+    expect(defaultConfig('upcoming')).toEqual({ group: 'due', sort: 'due', dir: 'asc' });
+    expect(defaultBoardConfig('upcoming')).toEqual(defaultConfig('upcoming'));
+  });
+
+  it('by date, the day’s tasks go high priority first, Overdue still first', () => {
+    const ts = [
+      task('low', { priority: 1, start: { date: today, time: null } }),
+      task('high', { listId: 'b', priority: 3, start: { date: today, time: null } }),
+      task('late', { deadline: { date: '2026-10-01', time: null } }),
+      task('mid', { priority: 2, start: { date: today, time: null } }),
+    ];
+    const groups = arrangeToday(ts, viewConfig('today', undefined), { lists, today });
+    expect(groups.map((g) => [g.key, titles(g.tasks)])).toEqual([
+      [OVERDUE, ['late']],
+      [today, ['high', 'mid', 'low']],
+    ]);
+  });
+
+  it('the old default kept unmarked counts as not chosen: the new default shows', () => {
+    const old = { group: 'list', sort: 'due', dir: 'asc', lines: 2 } as const;
+    expect(storedChoices('today', old)).toEqual({ lines: 2 });
+    expect(viewConfig('today', old)).toEqual({ ...defaultConfig('today'), lines: 2 });
+    // Turned the other way round, it was chosen: all of it stays (as the core's `over`).
+    expect(viewConfig('today', { ...old, dir: 'desc' })).toMatchObject({
+      group: 'list',
+      sort: 'due',
+      dir: 'desc',
+    });
+  });
+
+  it('the old default chosen again after the change (marked) stays', () => {
+    const chosen = { group: 'list', sort: 'due', v: 2 } as const;
+    expect(viewConfig('today', chosen)).toEqual({ group: 'list', sort: 'due', dir: 'asc' });
+  });
+
+  it('any other stored choice stays, marked or not', () => {
+    expect(viewConfig('today', { group: 'priority', sort: 'due', dir: 'asc' })).toEqual({
+      group: 'priority',
+      sort: 'due',
+      dir: 'asc',
+    });
+    expect(viewConfig('today', { group: 'list', sort: 'title', dir: 'desc' })).toEqual({
+      group: 'list',
+      sort: 'title',
+      dir: 'desc',
+    });
+    // Another view's (its default didn't change) stays whole.
+    const upcoming = { group: 'list', sort: 'due', dir: 'asc' } as const;
+    expect(viewConfig('upcoming', upcoming)).toEqual(upcoming);
+    // On the board too: a choice wins over the board's default.
+    expect(viewConfig('today', { sort: 'title', v: 2 }, true)).toEqual({
+      group: 'list',
+      sort: 'title',
+      dir: 'asc',
+    });
+  });
+
+  it('only what was changed is stored, marked', () => {
+    expect(storeChoices('today', undefined, { sort: 'title' })).toEqual({ sort: 'title', v: 2 });
+    expect(storeChoices('today', { sort: 'title', v: 2 }, { group: 'list' })).toEqual({
+      sort: 'title',
+      group: 'list',
+      v: 2,
+    });
+    // From an unmarked old default: its other options stay, the default's parts don't.
+    expect(
+      storeChoices('today', { group: 'list', sort: 'due', dir: 'asc', lines: 1 }, { cards: true }),
+    ).toEqual({ lines: 1, cards: true, v: 2 });
+    // The old default picked again sticks.
+    const again = storeChoices('today', undefined, { group: 'list', sort: 'due' });
+    expect(viewConfig('today', again)).toEqual({ group: 'list', sort: 'due', dir: 'asc' });
   });
 });

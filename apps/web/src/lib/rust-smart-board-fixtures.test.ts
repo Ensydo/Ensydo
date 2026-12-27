@@ -19,7 +19,7 @@ import {
 import {
   arrange,
   arrangeToday,
-  defaultConfig,
+  defaultBoardConfig,
   groupings,
   SMART_BOARD_GROUPINGS,
   SORTINGS,
@@ -183,7 +183,7 @@ describe('smart-board.fixture.json', () => {
     expect(groupings('smart-board')).toEqual(SMART_BOARD_GROUPINGS);
     const cases: { view: Kind; config: ViewConfig; showDone: boolean; board: unknown }[] = [];
     for (const kind of ['today', 'upcoming', 'tag'] as const) {
-      const start = defaultConfig(kind);
+      const start = defaultBoardConfig(kind);
       for (const showDone of [false, true])
         cases.push({
           view: kind,

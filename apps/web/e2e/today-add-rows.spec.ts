@@ -37,6 +37,10 @@ test("desktop Today: Routines' row adds a routine, each list's group its own tas
   const routines = a.getByTestId('today-habits');
   await expect(routines).toContainText('Drink water');
   await expect(view.getByTestId('task')).toHaveCount(3);
+  // Grouped by list (Today's default is by date: JYUtw1eS)
+  await viewOptions(a);
+  await viewChoice(a, 'Group', 'List');
+  await a.keyboard.press('Escape');
 
   // Routines: Add a routine, no Add a task; and none loose in the view (it sat under Routines).
   const addRoutine = routines.getByTestId('habit-add-row');
@@ -99,7 +103,7 @@ test('desktop Today grouped by priority: no group keeps a new task, so one Add a
   });
   const view = a.getByTestId('smart-view');
   await expect(view.getByTestId('task')).toHaveCount(2);
-  // (Grouped by list: the Inbox's group has its own.)
+  // (By date, Today's default: the day's group has its own.)
   await expect(view.getByTestId('group-part')).toHaveCount(1);
   await viewOptions(a);
   await viewChoice(a, 'Group', 'Priority');

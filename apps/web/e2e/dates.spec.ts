@@ -165,7 +165,8 @@ test('start dates, deadlines, reminders, Today, Upcoming', async ({ browser }) =
   await expect(tasks(a)).toHaveText([/Overdue thing/, /Pay rent/]);
   await expect(a.getByTestId('group').first()).toContainText('Overdue');
   await add('Added from the view');
-  await expect(tasks(a)).toHaveText([/Overdue thing/, /Added from the view/, /Pay rent/]);
+  // Today is by date, most important first: the same priority keeps the list's order (6zRmgfRH).
+  await expect(tasks(a)).toHaveText([/Overdue thing/, /Pay rent/, /Added from the view/]);
   // Started yesterday, it joins Overdue: its date stays red there, like the heading (RlOgrnxn).
   const added = tasks(a).filter({ hasText: 'Added from the view' });
   await added.getByTestId('task-title').click();
