@@ -2881,7 +2881,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (gone != null) keptShares.loggedOut()
         val forgotten = viewModelScope.launch(Dispatchers.IO) {
             // (Its files before the session: after that nothing would come back for them.)
-            if (gone != null) runCatching { keptShares.clear() }
+            // Those of somebody else whose tasks were set aside here wait for them, as their quick adds do ([QuickAdds.clear]).
+            if (gone != null) {
+                val aside = if (all) emptySet() else runCatching { Aside.users(app) }.getOrNull()
+                val theirs = { user: String -> user != who?.userId && (aside == null || user in aside) }
+                runCatching { keptShares.clear(theirs.takeIf { aside == null || aside.isNotEmpty() }) }
+            }
             // A local profile's goes with its store (above), after it.
             if (!local) {
                 oldCopyGoes()
