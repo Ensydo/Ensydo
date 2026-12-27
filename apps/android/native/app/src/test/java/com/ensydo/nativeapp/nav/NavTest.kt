@@ -170,4 +170,21 @@ class NavTest {
         assertEquals("""{"screen":"notes"}""", Route.View(Route.ViewKind.Notes).coreKey)
         assertEquals(Route.View(Route.ViewKind.Notes), RouteCode.route(RouteCode.of(Route.View(Route.ViewKind.Notes))))
     }
+
+    // 7TLYPFDU: Back, and something else before the page has slid off.
+    // @feature:views.phone-bar
+    @Test
+    fun whatOpensWhileAPageLeavesOpensWithoutIt() {
+        fun leaving(vararg on: Route): Nav = Nav(on.toList()).also { it.leaving() }
+        assertEquals(stack(Route.Today, Route.Upcoming), leaving(Route.Today, garden).apply { go(Route.Upcoming) }.stack.value)
+        assertEquals(stack(Route.Today), leaving(Route.Today, garden).apply { go(Route.Today) }.stack.value)
+        assertEquals(stack(Route.Today, Route.Upcoming), leaving(Route.Today, garden).apply { open(stack(Route.Upcoming), fresh = false) }.stack.value)
+        assertEquals("another tab takes its place", stack(Route.Today, Route.Updates), leaving(Route.Today, garden).apply { swap(Route.Updates) }.stack.value)
+        // Once: neither the next view nor the page's end takes another one along.
+        val nav = leaving(Route.Today, garden).apply { go(Route.Upcoming); left(); go(Route.Calendar) }
+        assertEquals(stack(Route.Today, Route.Upcoming, Route.Calendar), nav.stack.value)
+        // Its screen went first (a rotation), or it got to the end.
+        assertEquals(stack(Route.Today), leaving(Route.Today, garden).apply { left(); left() }.stack.value)
+        assertEquals(stack(Route.Today), leaving(Route.Today, garden).apply { back(); left() }.stack.value)
+    }
 }

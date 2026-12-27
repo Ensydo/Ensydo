@@ -62,7 +62,7 @@ class PageStackTest : NotesComposeTest() {
             EnsydoTheme {
                 CompositionLocalProvider(LocalMotion provides motion, LocalDev provides dev, LocalSynced provides SettingsModel(swipes = mapOf("task" to RowSwipe("complete", "select")))) {
                     val stack by nav.stack.collectAsState()
-                    PageStack(stack, ui, onBack = { nav.back() }) { route, pageUi, under ->
+                    PageStack(stack, ui, onBack = { nav.back() }, onLeaving = nav::leaving, onLeft = nav::left) { route, pageUi, under ->
                         val list = rememberLazyListState()
                         DisposableEffect(Unit) {
                             made += route
@@ -507,5 +507,68 @@ class PageStackTest : NotesComposeTest() {
         step()
         assertEquals(listOf<Route>(Route.Today), nav.stack.value)
         assertEquals(emptyList<String>(), opened)
+    }
+
+    // A place of the bar tapped while the page slides off: that Back counts.
+    // @feature:views.phone-bar
+    @Test
+    fun aBackIsNotLostWhenAnotherViewOpensWhileThePageSlidesOff() {
+        twoPages(dev = trying(BackSlide.PICK))
+        back()
+        repeat(3) { step() }
+        step(80)
+        assertEquals("still leaving", garden, nav.current)
+        rule.runOnUiThread { nav.go(Route.Upcoming) }
+        repeat(3) { step(200) }
+        assertEquals(listOf(Route.Today, Route.Upcoming), nav.stack.value)
+        assertEquals(0f, left(Route.Upcoming), 0.01f)
+        back()
+        repeat(4) { step(200) }
+        assertEquals(listOf<Route>(Route.Today), nav.stack.value)
+    }
+
+    private fun twoBacks(style: String) {
+        twoPages(dev = trying(style))
+        rule.runOnUiThread { nav.go(Route.List("shed")) }
+        step()
+        step()
+        back()
+        repeat(4) { step() }
+        back()
+        repeat(4) { step(200) }
+        assertEquals(listOf<Route>(Route.Today), nav.stack.value)
+        assertEquals(0f, left(Route.Today), 0.01f)
+    }
+
+    @Test
+    fun aSecondBackInSlideIsForTheOneBelow() = twoBacks(BackSlide.PICK)
+
+    @Test
+    fun aSecondBackInSignalIsForTheOneBelow() = twoBacks(BackShift.PICK)
+
+    @Test
+    fun signalIsCaughtOnItsWayBack() {
+        twoPages(dev = trying(BackShift.PICK))
+        gesture(0.8f)
+        cancel()
+        step(48)
+        val caught = left(garden)
+        assertTrue("on its way back: $caught", caught in 1f..47f)
+        gesture(0.2f)
+        assertTrue("on from there: ${left(garden)} from $caught", left(garden) in 1f..48f)
+        cancel()
+        repeat(4) { step(200) }
+        assertEquals(0f, left(garden), 0.01f)
+        assertEquals(listOf(Route.Today, garden), nav.stack.value)
+    }
+
+    @Test
+    fun signalStaysStillWithReducedMotion() {
+        twoPages(Motion(reduced = true), dev = trying(BackShift.PICK))
+        gesture(1f)
+        assertEquals(0f, left(garden), 0f)
+        back()
+        step()
+        assertEquals(listOf<Route>(Route.Today), nav.stack.value)
     }
 }
