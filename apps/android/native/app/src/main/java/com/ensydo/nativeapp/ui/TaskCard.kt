@@ -133,14 +133,12 @@ import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.notes.editTitle
 import com.ensydo.nativeapp.notes.linkAt
 import com.ensydo.nativeapp.notes.linkTaps
-import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.ui.dates.QuickDay
 import com.ensydo.nativeapp.ui.dates.WhenButtons
 import com.ensydo.nativeapp.ui.dates.WhenButtonsComing
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
-import com.ensydo.nativeapp.ui.dates.repeatLabel
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.CircleSlash
@@ -1062,10 +1060,8 @@ fun TaskCardOverlay(
     val order = menuOrder()
     val canPriority = if (task == null) onDraftPriority != null else onPriority != null
     // @feature:tasks.priority
-    val priorities = if (!canPriority || !(priorityOpen || moreOpen)) emptyList() else listOf(3, 2, 1, 0).map { p ->
-        CardMenuEntry("priority-$p", priorityName(p), LucidePaths.Flag, tint = c.priority(p), checked = p == facts.priority, stays = true) {
-            if (task != null) onPriority?.invoke(task, p) else onDraftPriority?.invoke(p)
-        }
+    val priorities = if (!canPriority || !(priorityOpen || moreOpen)) emptyList() else priorityEntries(facts.priority) { p ->
+        if (task != null) onPriority?.invoke(task, p) else onDraftPriority?.invoke(p)
     }
     // Its sub-menus (CardPages.kt): the same page in ⋯'s sheet or, from a chip or a key, in one of its own.
     val pageOfPriority = priorityPage(priorities)

@@ -16,6 +16,8 @@ data class SelectionModel(
     val listId: String?,
     val open: Int,
     val pinned: Boolean,
+    /** The priority every one of them has (0: none); null when they differ. */
+    val priority: Int? = null,
     val toNote: Boolean = false,
     val toTask: Boolean = false,
     /** The When picker for all of them (nothing set, no tile on); null without one. */
@@ -32,6 +34,7 @@ data class SelectionModel(
                 listId = json.optString("listId").takeUnless { json.isNull("listId") || it.isEmpty() },
                 open = json.optInt("open"),
                 pinned = json.optBoolean("pinned"),
+                priority = if (json.isNull("priority")) null else json.getInt("priority"),
                 toNote = json.optBoolean("toNote"),
                 toTask = json.optBoolean("toTask"),
                 // The picker as a task card with nothing set has it.

@@ -28,6 +28,8 @@ pub struct Selection {
     pub open: u32,
     /// Whether every one is pinned: Pin unpins them then (`BatchBar`'s `pinned`).
     pub pinned: bool,
+    /// The priority every one of them has (0 none to 3 high), else `None`: Priority ticks it.
+    pub priority: Option<u64>,
     /// Whether some are open tasks: Turn into a note shows then (`BatchBar`'s `kinds.note`).
     pub to_note: bool,
     /// Whether some are notes: Turn into a task shows then (`kinds.task`).
@@ -50,6 +52,11 @@ pub fn build(view: &ViewData, cx: &Cx, ids: &[String]) -> Selection {
         .first()
         .and_then(|(_, t)| list(t))
         .filter(|first| tasks.iter().all(|(_, t)| list(t).as_ref() == Some(first)));
+    let priority_of = |t: &Obj| t.get("priority").and_then(Value::as_u64).unwrap_or(0);
+    let priority = tasks
+        .first()
+        .map(|(_, t)| priority_of(t))
+        .filter(|first| tasks.iter().all(|(_, t)| priority_of(t) == *first));
     let open = tasks
         .iter()
         .filter(|(_, t)| !truthy(t.get("completedAt")))
@@ -59,6 +66,7 @@ pub fn build(view: &ViewData, cx: &Cx, ids: &[String]) -> Selection {
         list_id,
         open: u32::try_from(open).unwrap_or(u32::MAX),
         pinned: !tasks.is_empty() && tasks.iter().all(|(_, t)| truthy(t.get("pinnedAt"))),
+        priority,
         to_note: tasks
             .iter()
             .any(|(_, t)| kind(t) == Some("task") && !truthy(t.get("completedAt"))),

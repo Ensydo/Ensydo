@@ -8,9 +8,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.ensydo.nativeapp.core.BrowseArea
-import com.ensydo.nativeapp.core.BrowseModel
-import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.selection.SelectionModel
 import com.ensydo.nativeapp.ui.BulkBar
@@ -46,11 +43,6 @@ class SelectionScreenshotTest {
         pinned = false,
         dates = WhenModel.parse(JSONObject("""{"row":{},"picker":{"quick":[{"kind":"today","date":"2026-12-17","on":false}]}}""")),
     )
-    private val lists = BrowseModel(
-        BrowsePlace("inbox", "Inbox", 0, 0),
-        listOf(BrowseArea(null, null, false, listOf(BrowsePlace("work", "Work", 0, 0)))),
-        false,
-    )
 
     private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
@@ -67,7 +59,7 @@ class SelectionScreenshotTest {
                         {}, { _, _ -> }, {}, {}, {}, {}, {},
                     )
                 }
-                BulkBar(selection, lists, {}, {}, {}, {}, {}, {}, {}, {}, {}, null, Modifier.align(Alignment.BottomCenter))
+                BulkBar(selection, {}, {}, {}, {}, {}, {}, {}, {}, {}, null, Modifier.align(Alignment.BottomCenter))
             }
         }
     }

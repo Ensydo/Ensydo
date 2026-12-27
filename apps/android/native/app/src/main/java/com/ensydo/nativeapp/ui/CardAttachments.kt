@@ -303,7 +303,7 @@ class AttachTaking(
 )
 
 /**
- * The card band's attach button (the web's AttachSourceSheet, its entries in its order): Take a
+ * The card band's and a comment's attach button, with the task menu's Attach sheet (its entries in its order): Take a
  * photo with the camera app, choose photos or videos with the system's Photo Picker, any files
  * with the Storage Access Framework, Scan a document with Google's scanner and Drawing ([taking]). The
  * camera and the scanner show only where this phone has them ([sources], the app's, worked out
@@ -340,16 +340,19 @@ fun CardAttachButton(
                 contentAlignment = Alignment.Center,
             ) { Ico(LucidePaths.Paperclip, c.mutedForeground, icon) }
         }
-        EnsydoMenu(open, { open = false }, Modifier.testTag("attach-menu")) {
-            // @feature:attachments.camera-scan
-            if (sources.camera) EnsydoMenuItem(stringResource(R.string.attach_camera), "attach-camera", icon = LucidePaths.Camera) { taking.takePhoto() }
-            EnsydoMenuItem(stringResource(R.string.attach_photos), "attach-photos", icon = LucidePaths.Images) { taking.choosePhotos() }
-            EnsydoMenuItem(stringResource(R.string.attach_files), "attach-files", icon = LucidePaths.FolderOpen) { taking.chooseFiles() }
-            // @feature:attachments.camera-scan
-            if (sources.scan) EnsydoMenuItem(stringResource(R.string.attach_scan), "attach-scan", icon = LucidePaths.ScanText) { taking.scan() }
+        val entries = attachEntries(taking, sources) + listOfNotNull(
+            // (In the task's menu it stands beside Attach.)
             // @feature:attachments.drawing
-            taking.draw?.let { draw -> EnsydoMenuItem(stringResource(R.string.attach_drawing), "attach-drawing", icon = LucidePaths.Signature) { draw() } }
-        }
+            taking.draw?.let { draw -> CardMenuEntry("attach-drawing", stringResource(R.string.attach_drawing), LucidePaths.Signature) { draw() } },
+        )
+        PageSheet(
+            open,
+            { open = false },
+            body = choicesPage(stringResource(R.string.tile_attach), "attach-menu", entries) { e ->
+                open = false
+                e.onClick()
+            },
+        )
     }
 }
 

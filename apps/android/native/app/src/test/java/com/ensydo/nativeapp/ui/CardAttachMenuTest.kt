@@ -66,27 +66,27 @@ class CardAttachMenuTest {
         .onAllNodes(SemanticsMatcher("tagged") { SemanticsProperties.TestTag in it.config }, useUnmergedTree = true)
         .fetchSemanticsNodes()
         .map { it.config[SemanticsProperties.TestTag] }
-        .filter { it.startsWith("attach-") && it != "attach-menu" }
+        .filter { it.startsWith("menu-attach-") }
 
     // @feature:attachments.camera-scan
     @Test
     fun offersTheCameraAndTheScannerWhereThePhoneHasThem() {
         open(AttachSources(camera = true, scan = true))
-        assertEquals(listOf("attach-camera", "attach-photos", "attach-files", "attach-scan", "attach-drawing"), entries())
+        assertEquals(listOf("menu-attach-camera", "menu-attach-photos", "menu-attach-files", "menu-attach-scan", "menu-attach-drawing"), entries())
     }
 
     // @feature:attachments.camera-scan
     @Test
     fun withoutACameraAppOrPlayServicesOnlyThePickers() {
         open(AttachSources())
-        assertEquals(listOf("attach-photos", "attach-files", "attach-drawing"), entries())
+        assertEquals(listOf("menu-attach-photos", "menu-attach-files", "menu-attach-drawing"), entries())
     }
 
     // @feature:attachments.drawing
     @Test
     fun drawingOpensANewOne() {
         open(AttachSources())
-        compose.onNodeWithTag("attach-drawing").performClick()
+        compose.onNodeWithTag("menu-attach-drawing").performClick()
         compose.waitForIdle()
         assertEquals(1, drew)
         assertEquals(emptyList<String>(), entries())

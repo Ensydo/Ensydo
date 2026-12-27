@@ -695,7 +695,8 @@ add's parser for nothing).
   Typing is a new key: hide the old one.
 - The selection (`{"screen":"selection","ids":[…]}`, `screens/selection.rs`) is what the bulk
   bar shows for the tasks selected (the web's `SelectionBar` over `sel.pickedTasks`): those
-  still there, their one list if they share it, how many are open and whether all are pinned.
+  still there, their one list and their one priority if they share it, how many are open and
+  whether all are pinned.
   The selection is the key: selecting another task is a new key (hide the old one), and the
   shell keeps one at a time, dropping it when the screen it was made on goes, as the web does.
   A row draws as selected when its id is in `ids`; only a change to a selected task works it

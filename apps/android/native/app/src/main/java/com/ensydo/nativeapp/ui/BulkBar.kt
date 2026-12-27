@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -24,9 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.core.BrowseArea
-import com.ensydo.nativeapp.core.BrowseModel
-import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.screens.selection.SelectionModel
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CircleCheck
@@ -45,24 +43,24 @@ import com.ensydo.nativeapp.ui.lucide.X
 /**
  * The bar at the bottom while tasks are selected (wACw0oRv; the web's `BatchBar` on a phone): a
  * stock Material 3 bottom app bar, styled from the tokens, in place of the nav pill, with a
- * hairline over it. Clear and the count (a number, as the web's; said in full), then Date (the When picker), Done (when some are open), Move to a list (their own one
- * marked), Delete, and
+ * hairline over it. Clear and the count (a number, as the web's; said in full), then Date (the When picker), Done (when some are open), Move (its sheet),
  * Tags (the tag sheet), Delete, and More: Pin (Unpin when every one is pinned), Assign (the member
- * picker, when their list is shared), a priority and Turn into a note or a task, which keep the
+ * picker, when their list is shared), Priority (its sheet) and Turn into a note or a task, which keep the
  * selection, as on the web.
  */
 // @feature:tasks.selection
 @Composable
 fun BulkBar(
     selection: SelectionModel,
-    lists: BrowseModel?,
     onClear: () -> Unit,
     onDate: () -> Unit,
     onDone: () -> Unit,
-    onMove: (String) -> Unit,
+    /** The Move sheet ([movePage]); null: they have no lists to go to. */
+    onMove: (() -> Unit)?,
     onDelete: () -> Unit,
     onPin: () -> Unit,
-    onPriority: (Int) -> Unit,
+    /** The priority sheet ([priorityPage]). */
+    onPriority: () -> Unit,
     onConvert: (note: Boolean) -> Unit,
     onTags: () -> Unit,
     /** Assign (the member picker), offered when their one list is shared; null: not offered. */
@@ -72,10 +70,10 @@ fun BulkBar(
     moreAsked: Int = 0,
 ) {
     val c = LocalColors.current
-    var moving by remember { mutableStateOf(false) }
-    if (lists != null) {
+    if (onMove != null) {
         val moveKey = LocalMoveKey.current
-        LaunchedEffect(moveKey) { moveKey.collect { moving = true } }
+        val move by rememberUpdatedState(onMove)
+        LaunchedEffect(moveKey) { moveKey.collect { move() } }
     }
     var more by remember { mutableStateOf(false) }
     // Only an ask made while the bar is there opens it: one from before (the bar shown again) doesn't.
@@ -106,22 +104,8 @@ fun BulkBar(
         if (selection.open > 0) {
             BarButton(stringResource(R.string.batch_done), "bulk-done", onDone) { Ico(LucidePaths.CircleCheck, c.mutedForeground) }
         }
-        if (lists != null) {
-            Box {
-                BarButton(stringResource(R.string.batch_move), "bulk-move", { moving = true }) { Ico(LucidePaths.FolderInput, c.mutedForeground) }
-                EnsydoMenu(moving, { moving = false }, Modifier.testTag("bulk-move-menu")) {
-                    val places = listOfNotNull(lists.inbox) + lists.areas.flatMap { it.lists }
-                    for (p in places) {
-                        EnsydoMenuItem(
-                            p.name,
-                            "bulk-move-" + p.id,
-                            picked = p.id == selection.listId,
-                            lead = { ListMark(inbox = p.id == lists.inbox?.id, color = p.color, glyph = p.icon, size = 18.dp) },
-                            lines = 1,
-                        ) { onMove(p.id) }
-                    }
-                }
-            }
+        if (onMove != null) {
+            BarButton(stringResource(R.string.batch_move), "bulk-move", onMove) { Ico(LucidePaths.FolderInput, c.mutedForeground) }
         }
         BarButton(stringResource(R.string.tags), "bulk-tags", onTags) { Ico(LucidePaths.Tag, c.mutedForeground) }
         BarButton(stringResource(R.string.action_delete), "bulk-delete", onDelete) { Ico(LucidePaths.Trash2, c.destructive) }
@@ -135,16 +119,7 @@ fun BulkBar(
                     onClick = onPin,
                 )
                 if (onAssign != null) EnsydoMenuItem(stringResource(R.string.assign), "bulk-assign", icon = LucidePaths.UserRound, onClick = onAssign)
-                MenuLine()
-                MenuHeading(stringResource(R.string.batch_priority))
-                for (p in listOf(3, 2, 1, 0)) {
-                    val tone = c.priority(p)
-                    EnsydoMenuItem(
-                        priorityName(p),
-                        "bulk-priority-$p",
-                        lead = { Ico(LucidePaths.Flag, tone ?: c.mutedForeground, 18.dp, fillAlpha = if (tone != null) 1f else 0f) },
-                    ) { onPriority(p) }
-                }
+                EnsydoMenuItem(stringResource(R.string.batch_priority), "bulk-priority", icon = LucidePaths.Flag, onClick = onPriority)
                 if (selection.toNote || selection.toTask) MenuLine()
                 if (selection.toNote) EnsydoMenuItem(stringResource(R.string.batch_to_note), "bulk-to-note", icon = LucidePaths.StickyNote) { onConvert(true) }
                 if (selection.toTask) EnsydoMenuItem(stringResource(R.string.batch_to_task), "bulk-to-task", icon = LucidePaths.SquareCheck) { onConvert(false) }
@@ -177,7 +152,6 @@ private fun BulkBarPreview() {
     EnsydoTheme {
         BulkBar(
             SelectionModel(listOf("a", "b", "c"), "work", open = 2, pinned = false),
-            BrowseModel(BrowsePlace("inbox", "Inbox", 0, 0), listOf(BrowseArea(null, null, false, listOf(BrowsePlace("work", "Work", 0, 0)))), false),
             {}, {}, {}, {}, {}, {}, {}, {}, {}, {},
         )
     }
