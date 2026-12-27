@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -137,7 +139,7 @@ private fun ColumnScope.Slip(d: RoutineDayModel, c: EnsydoColors, onLog: () -> U
     } else {
         stringResource(R.string.routine_card_slip_undo)
     }
-    Txt(note, Type.body, c.mutedForeground, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).testTag("routine-slip-note"), maxLines = Int.MAX_VALUE)
+    Txt(note, Type.body, c.mutedForeground, Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 12.dp).testTag("routine-slip-note"), maxLines = Int.MAX_VALUE)
     PrimaryButton(stringResource(R.string.routine_card_slip_log), "routine-slip-log", onClick = onLog)
     TextAction(
         stringResource(R.string.action_cancel), "routine-slip-cancel", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),

@@ -32,7 +32,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.LocalColors
@@ -145,7 +144,6 @@ fun ColumnScope.SectionMenu(name: String, count: Int, first: Boolean, last: Bool
         name.ifEmpty { stringResource(R.string.untitled) },
         // How many open tasks it has: the count the heading no longer shows (3KkysFsI), as information.
         end = { Txt(pluralStringResource(R.plurals.task_count, count, count), Type.body, LocalColors.current.mutedForeground, Modifier.testTag("section-count")) },
-        lines = atLarge(),
     )
     MenuGroups(sectionActions(first, last, sideways, adds, onPick), "section-menu-sheet")
 }

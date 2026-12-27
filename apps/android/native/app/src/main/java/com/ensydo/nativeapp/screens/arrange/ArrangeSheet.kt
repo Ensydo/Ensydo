@@ -65,7 +65,6 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.HeldSheet
 import com.ensydo.nativeapp.ui.joinedShape
 import com.ensydo.nativeapp.ui.lucide.GripVertical
@@ -120,7 +119,7 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
     }
 
     Column(Modifier.fillMaxWidth().navigationBarsPadding().testTag("arrange-sheet")) {
-        SheetHead(stringResource(R.string.arrange_title), lines = atLarge(), end = {
+        SheetHead(stringResource(R.string.arrange_title), end = {
             TextButton(onClick = onDone, modifier = Modifier.testTag("arrange-done")) {
                 Txt(stringResource(R.string.action_done), Type.rowMedium, c.primaryText)
             }

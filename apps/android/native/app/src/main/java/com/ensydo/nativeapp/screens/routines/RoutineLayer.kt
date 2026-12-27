@@ -30,7 +30,6 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
-import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.HeldSheet
@@ -314,7 +313,7 @@ fun BoxScope.RoutineLayer(
                 when (page) {
                     RoutinePage.Details -> details()
                     RoutinePage.Menu -> {
-                        SheetHead(name, back, lines = atLarge())
+                        SheetHead(name, back)
                         if (m != null) menuPage(m)
                     }
                     RoutinePage.Move -> {
@@ -322,7 +321,7 @@ fun BoxScope.RoutineLayer(
                         movePage()
                     }
                     RoutinePage.Share -> {
-                        SheetHead(stringResource(R.string.habit_share_title, name), back, lines = atLarge())
+                        SheetHead(stringResource(R.string.habit_share_title, name), back)
                         sharePage()
                     }
                 }

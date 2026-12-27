@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.tags
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -222,6 +223,7 @@ internal fun ColumnScope.TagRenameBody(tag: String, tags: List<String> = emptyLi
                 maxLines = 4,
             )
         }
+        // Scrolls with the field: on a phone held sideways the keyboard leaves room for one of them.
+        PrimaryButton(stringResource(R.string.action_save), "tag-rename-save", enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { onSave(name) }
     }
-    PrimaryButton(stringResource(R.string.action_save), "tag-rename-save", enabled = name.isNotBlank()) { onSave(name) }
 }
