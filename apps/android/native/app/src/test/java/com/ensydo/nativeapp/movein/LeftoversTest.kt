@@ -148,8 +148,10 @@ class LeftoversTest {
         assertArrayEquals(big, taken.own(d.lasting[0].path!!)!!.readBytes())
         assertEquals("content", d.lasting[0].uri.scheme)
         assertTrue(taken.leftovers().isEmpty())
-        // Not in the clear.
-        assertFalse("shed" in File(app.noBackupFilesDir, KeptDrafts.FILE).readText())
+        // Not in the clear. The whole title: a short word turns up in base64 by chance (Iwe9Er4F), its spaces never do.
+        val stored = File(app.noBackupFilesDir, KeptDrafts.FILE).readText()
+        assertTrue(Vault.isSealed(stored))
+        assertFalse(d.title in stored)
     }
 
     /** Files alone, sealed as the web seals them: a Blob inside the sealed value. */
