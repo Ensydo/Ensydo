@@ -622,8 +622,8 @@ internal fun RoutineRow(
     onOpen: () -> Unit,
 ) {
     val ink = c.routineInk(r.color)
-    // Light pages wash the row with the routine's colour (kit.css); dark ones leave it plain.
-    val wash = if (c.dark) Color.Transparent else ink.ink.copy(alpha = 0.05f)
+    // The row is washed with the routine's colour, light and dark (6zRmgfRH; dark as the cards' wash).
+    val wash = ink.ink.copy(alpha = if (c.dark) 0.07f else 0.05f)
     val actions = daysActions(table, pan) + moveToCategory(stringResource(R.string.habit_move_to_category), r, onFile)
     // The row is what's lifted; its name is what's held (its days move sideways).
     val whole = remember { arrayOfNulls<LayoutCoordinates>(2) }
