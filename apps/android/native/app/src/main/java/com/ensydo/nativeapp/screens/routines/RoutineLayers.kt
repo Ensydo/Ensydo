@@ -7,11 +7,14 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -32,6 +35,7 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -47,6 +51,7 @@ import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.joinedShape
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -102,16 +107,19 @@ internal fun RoutineLayers(
     folded: Set<String> = emptySet(),
     /** An area heading's chevron: folds it away or opens it; null: none. */
     onFold: ((String) -> Unit)? = null,
+    /** In a sheet (its head says the title): the rows lie in groups. */
+    sheet: Boolean = false,
 ) {
     val taps = RowTaps(onToggle, onSolo, onAct, onFold)
     val c = LocalColors.current
     val showAll = model.showAll.takeIf { model.hidden > 0 }
     Column(modifier.fillMaxWidth().testTag("habits-layers-content")) {
-        Txt(stringResource(R.string.habits_shown_title), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        if (!sheet) Txt(stringResource(R.string.habits_shown_title), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         // Quick filters: only what matters today, and each kind.
         val today = stringResource(R.string.routines_today_only)
+        Group(sheet) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 16.dp).testTag("routine-layers-today"),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (sheet) 16.dp else 20.dp, end = 16.dp).testTag("routine-layers-today"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -124,15 +132,20 @@ internal fun RoutineLayers(
             )
         }
         for (r in model.kinds) key(r.key) { LayerRowItem(r, showAll, taps) }
+        }
         if (model.categories.isNotEmpty()) {
             if (model.titled) Title(stringResource(R.string.routines_group_categories))
-            for (r in model.categories) key(r.key) { LayerRowItem(r, showAll, taps) }
+            else if (sheet) Spacer(Modifier.height(10.dp))
+            Group(sheet) { for (r in model.categories) key(r.key) { LayerRowItem(r, showAll, taps) } }
         }
         if (model.titled) Title(stringResource(R.string.routines_group_lists))
+        else if (sheet && model.lists.isNotEmpty()) Spacer(Modifier.height(10.dp))
+        Group(sheet && model.lists.isNotEmpty()) {
         for (r in model.lists) {
             // A folded area's lists go with it (the web's `isFolded`).
             if (r.under != null && r.under in folded) continue
             key(r.key) { LayerRowItem(r, showAll, taps, folded = r.key in folded) }
+        }
         }
         // How many are hidden with Show all, and Hide all (the web's ShowStatus).
         WordsAndActions(
@@ -155,6 +168,14 @@ internal fun RoutineLayers(
 /** What a row's taps do: its switch, its solo, and a whole act (Show only this, Show all). */
 @androidx.compose.runtime.Immutable
 private class RowTaps(val toggle: (RoutineLayerRow) -> Unit, val solo: (RoutineLayerRow) -> Unit, val act: (LayerAct) -> Unit, val fold: ((String) -> Unit)? = null)
+
+/** Rows that belong together: in a [sheet] on one surface. */
+@Composable
+private fun Group(sheet: Boolean, rows: @Composable ColumnScope.() -> Unit) {
+    if (!sheet) return Column(content = rows)
+    val shape = joinedShape(0, 1)
+    Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(shape).background(LocalColors.current.item).padding(vertical = 4.dp), content = rows)
+}
 
 @Composable
 private fun Title(text: String) {

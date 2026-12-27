@@ -6,18 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,12 +27,15 @@ import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Flame
 import com.ensydo.nativeapp.ui.lucide.SkipForward
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 
 /**
@@ -51,13 +46,9 @@ import com.ensydo.nativeapp.ui.tokens.FontWeights
 // @feature:habits.sidebar
 @Composable
 internal fun RoutinesLegendSheet(visible: Boolean, onDismiss: () -> Unit) {
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState()).testTag("routines-legend-sheet")) {
-            SheetTitle(stringResource(R.string.routines_legend))
-            RoutinesLegend(Modifier.padding(horizontal = 20.dp))
-            Spacer(Modifier.height(nav + 12.dp))
-        }
+    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = SheetLook.Tiles) {
+        SheetHead(stringResource(R.string.routines_legend))
+        SheetGroups(Modifier.testTag("routines-legend-sheet")) { RoutinesLegend() }
     }
 }
 
@@ -82,7 +73,7 @@ internal fun RoutinesLegend(modifier: Modifier = Modifier) {
     val c = LocalColors.current
     // A sample routine colour, so fills and pies show (the web's blue).
     val ink = c.routineInk("blue")
-    Column(modifier.fillMaxWidth().testTag("routines-legend"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxWidth().testTag("routines-legend"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Part(R.string.routines_legend_days) {
             Day(Sample.Done, R.string.routines_legend_done, ink, c)
             Day(Sample.Partial, R.string.routines_legend_partial, ink, c)
@@ -130,7 +121,7 @@ private val KINDS = listOf(
 @Composable
 private fun Part(@StringRes title: Int, rows: @Composable () -> Unit) {
     val c = LocalColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SheetGroup {
         Txt(stringResource(title), Type.label, c.mutedForeground, Modifier.semantics { heading() })
         rows()
     }

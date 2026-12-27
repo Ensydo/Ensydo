@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.filters
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -29,7 +30,7 @@ class FilterEditorComposeTest : NotesComposeTest() {
 
     private fun show(which: String) = rule.setContent {
         EnsydoTheme {
-            FilterEditor(FilterEditorModel.parse(sample.getJSONObject(which)), onChange = { changes += it().toString() }, onSave = { saved += it })
+            Column { FilterEditor(FilterEditorModel.parse(sample.getJSONObject(which)), onChange = { changes += it().toString() }, onSave = { saved += it }) }
         }
     }
 

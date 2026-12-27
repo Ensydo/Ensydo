@@ -1,14 +1,11 @@
 package com.ensydo.nativeapp.screens.routines
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -16,25 +13,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.SheetAction
 import com.ensydo.nativeapp.ui.SheetMenu
 import com.ensydo.nativeapp.ui.TextButton
-import com.ensydo.nativeapp.ui.Txt
-import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.ArchiveRestore
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.TextAlignStart
-import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.EyeOff
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.LogOut
@@ -42,6 +33,11 @@ import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.UserRoundGroup
+import com.ensydo.nativeapp.ui.PickGroup
+import com.ensydo.nativeapp.ui.PickRow
+import com.ensydo.nativeapp.ui.rowIcon
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.sheetLook
 
 /**
@@ -102,29 +98,17 @@ fun RoutineMenu(
  */
 // @feature:habits.watch @feature:habits.categories
 @Composable
-fun RoutineFile(choices: List<CategoryChoice>, current: String?, shared: Boolean = true, onPick: (String?) -> Unit) {
-    val c = LocalColors.current
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).testTag("routine-file")) {
-        Txt(
-            stringResource(R.string.habit_category),
-            Type.sheetTitle,
-            c.foreground,
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
-            maxLines = atLarge(),
+internal fun ColumnScope.RoutineFile(choices: List<CategoryChoice>, current: String?, shared: Boolean = true, onPick: (String?) -> Unit) {
+    SheetHead(stringResource(R.string.habit_category))
+    val untitled = stringResource(R.string.untitled)
+    val none = stringResource(if (shared) R.string.routines_shared_with_me else R.string.habit_drop_no_category)
+    val rows = listOf<Pair<String?, String>>(null to none) + choices.map { it.id to it.name.ifEmpty { untitled } }
+    SheetGroups(Modifier.testTag("routine-file")) {
+        PickGroup(
+            rows.map { (id, label) ->
+                PickRow("routine-file-${id ?: "none"}", label, checked = id == current, icon = rowIcon(if (id == null && shared) LucidePaths.UserRoundGroup else LucidePaths.Rows3)) { onPick(id) }
+            },
         )
-        val untitled = stringResource(R.string.untitled)
-        val none = stringResource(if (shared) R.string.routines_shared_with_me else R.string.habit_drop_no_category)
-        val rows = listOf<Pair<String?, String>>(null to none) + choices.map { it.id to it.name.ifEmpty { untitled } }
-        for ((id, label) in rows) {
-            DropdownMenuItem(
-                text = { Txt(label, Type.row, c.foreground, maxLines = atLarge()) },
-                onClick = { onPick(id) },
-                modifier = Modifier.testTag("routine-file-${id ?: "none"}").semantics { selected = id == current },
-                leadingIcon = { Ico(if (id == null && shared) LucidePaths.UserRoundGroup else LucidePaths.Rows3, c.mutedForeground, 18.dp) },
-                trailingIcon = if (id == current) ({ Ico(LucidePaths.Check, c.primaryText, 18.dp) }) else null,
-                contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
-            )
-        }
     }
 }
 

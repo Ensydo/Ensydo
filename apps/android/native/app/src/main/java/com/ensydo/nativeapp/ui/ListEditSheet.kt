@@ -235,7 +235,7 @@ private fun ListLookPage(
     Column(Modifier.testTag("list-icon-sheet")) {
         SheetHead(stringResource(R.string.icon_and_colour))
         SheetGroups(bottom = 4.dp) {
-            if (panel != null) SheetGroup { ColorSwatches(panel, onColor) }
+            if (panel != null) SheetGroup { ColorSwatches(panel, onPick = onColor) }
             SheetGroup { IconChooser(icon, if (color == null) c.foreground else c.tint(color), onIcon) }
         }
         PrimaryButton(stringResource(R.string.picker_done), "list-icon-done", onClick = onDone)

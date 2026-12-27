@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -53,14 +53,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.ui.AreaMark
 import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.arrangeMove
-import com.ensydo.nativeapp.ui.EnsydoSheet
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
@@ -69,9 +66,13 @@ import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.HeldSheet
+import com.ensydo.nativeapp.ui.joinedShape
 import com.ensydo.nativeapp.ui.lucide.GripVertical
 import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.lucide.Users
+import com.ensydo.nativeapp.ui.PICK_GAP
+import com.ensydo.nativeapp.ui.SheetHead
 import kotlinx.coroutines.delay
 
 /** How long a dropped order waits for the core's model to show it. */
@@ -119,20 +120,23 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
     }
 
     Column(Modifier.fillMaxWidth().navigationBarsPadding().testTag("arrange-sheet")) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt(stringResource(R.string.arrange_title), Type.sheetTitle, c.foreground, Modifier.weight(1f).semantics { heading() }, maxLines = atLarge())
+        SheetHead(stringResource(R.string.arrange_title), lines = atLarge(), end = {
             TextButton(onClick = onDone, modifier = Modifier.testTag("arrange-done")) {
                 Txt(stringResource(R.string.action_done), Type.rowMedium, c.primaryText)
             }
-        }
+        })
         Column(
             Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { val y = it.positionInRoot().y; view = Span(y, y + it.size.height) }
                 .verticalScroll(scroll)
-                .padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) {
+                .padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
             // One flat run of rows, so a list dragged into another area keeps its gesture.
-            for ((g, lists) in drag.shown(groups)) {
+            for ((at, shown) in drag.shown(groups).withIndex()) {
+                val (g, lists) = shown
+                // An area with its lists is one group: its heading first, where there are headings.
+                val head = if (browse.headings) 1 else 0
+                val rows = lists.size + head
                 val lifted = drag.dragging == "h:${g.key}"
                 // The key outside the `if`, so a heading keeps its gesture when areas reorder.
                 key("h:${g.key}") {
@@ -141,13 +145,11 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
                             Modifier
                                 .rowSpan("h:${g.key}", spans)
                                 .lift(lifted) { finger - grab - (spans["h:${g.key}"]?.top ?: 0f) }
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                                .height(48.dp)
+                                .surface(at, 0, rows, lifted)
                                 .testTag("arrange-area-${g.key}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(14.dp))
                             // An area's own mark, as in Browse (3KkysFsI); "Shared with you" and "Personal" have none.
                             val icon = g.icon
                             when {
@@ -182,7 +184,7 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
                         }
                     }
                 }
-                for (list in lists) {
+                for ((i, list) in lists.withIndex()) {
                     key("l:${list.id}") {
                         val me = drag.dragging == "l:${list.id}"
                         ListRow(
@@ -192,7 +194,8 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
                                 .rowSpan("l:${list.id}", spans)
                                 .lift(me || lifted) {
                                     if (me) finger - grab - (spans["l:${list.id}"]?.top ?: 0f) else finger - grab - (spans["h:${g.key}"]?.top ?: 0f)
-                                },
+                                }
+                                .surface(at, i + head, rows, me || lifted),
                             onStart = { y, top ->
                                 finger = y
                                 grab = y - top
@@ -231,10 +234,10 @@ private fun ListRow(
     val c = LocalColors.current
     val name = list.name.ifEmpty { stringResource(R.string.untitled) }
     Row(
-        modifier.fillMaxWidth().height(48.dp).padding(start = if (indent) 16.dp else 0.dp).testTag("arrange-list-${list.id}"),
+        modifier.testTag("arrange-list-${list.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(if (indent) 26.dp else 14.dp))
         ListMark(false, list.color, list.icon)
         Spacer(Modifier.width(10.dp))
         Txt(name, Type.row, c.foreground, Modifier.weight(1f))
@@ -324,23 +327,24 @@ private fun Modifier.rowSpan(key: String, spans: MutableMap<String, Span>): Modi
     if (spans[key] != span) spans[key] = span
 }
 
-/** A dragged row: drawn under the finger ([dy], read while drawing), over the others, on the card's fill. */
+/** A dragged row: drawn under the finger ([dy], read while drawing), over the others. */
+private fun Modifier.lift(on: Boolean, dy: () -> Float): Modifier = if (on) zIndex(1f).graphicsLayer { translationY = dy() } else this
+
+/** Row [row] of a group's [rows], the [group]th: its place under the one before and its surface, another tone while it's [lifted]. */
 @Composable
-private fun Modifier.lift(on: Boolean, dy: () -> Float): Modifier {
-    if (!on) return this
+private fun Modifier.surface(group: Int, row: Int, rows: Int, lifted: Boolean): Modifier {
     val c = LocalColors.current
-    return zIndex(1f)
-        .graphicsLayer { translationY = dy() }
-        .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.item))
+    val gap = if (row > 0) PICK_GAP else if (group > 0) 10.dp else 0.dp
+    return fillMaxWidth().padding(top = gap).background(if (lifted) c.accent.compositeOver(c.item) else c.item, joinedShape(row, rows)).height(52.dp)
 }
 
 /** Arrange in the app's sheet, while [visible] and Browse's model is there; a drop goes to the core. */
 @Composable
 internal fun ArrangeSheet(visible: Boolean, browse: BrowseModel?, vm: AppViewModel, onDismiss: () -> Unit) {
-    EnsydoSheet(visible = visible && browse != null, onDismiss = onDismiss) {
-        ArrangeBody(browse ?: return@EnsydoSheet, { m ->
+    HeldSheet(browse.takeIf { visible }, onDismiss) { shown ->
+        ArrangeBody(shown, { m ->
             when (m) {
-                is ArrangeMove.List -> browse?.let { arrangeMove(it, m.id, m.area, m.to) }?.let { vm.moveToArea(it) }
+                is ArrangeMove.List -> arrangeMove(shown, m.id, m.area, m.to)?.let { vm.moveToArea(it) }
                 is ArrangeMove.Area -> vm.moveArea(m.id, m.to)
             }
         }, onDismiss)

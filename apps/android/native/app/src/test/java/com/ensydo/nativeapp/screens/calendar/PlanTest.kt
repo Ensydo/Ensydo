@@ -24,6 +24,7 @@ import com.ensydo.nativeapp.screens.upcoming.ViewSwitch
 import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.LocalPageSearch
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.SheetSurface
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -227,6 +228,14 @@ class PlanScreenshotTest {
     }
 
     // The header's buttons on a narrow phone: search, Today, Plan and the ⋮ under a host's switch, and without one.
+    /** To schedule, in its sheet. */
+    // @feature:calendar.plan-mode
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun sheet() = captureRoboImage("screenshots/calendar-plan-sheet-light.png") {
+        EnsydoTheme { SheetSurface { PlanSheetBody(PlanUi(PlanState(on = true), { _, _, _ -> }) {}, ScreenState.Ready(toSchedule())) } }
+    }
+
     // @feature:calendar.plan-mode
     @Test
     @Config(qualifiers = "w360dp-h800dp-xxhdpi")

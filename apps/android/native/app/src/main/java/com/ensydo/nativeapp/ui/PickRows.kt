@@ -83,11 +83,13 @@ class PickRow(
     val enabled: Boolean = true,
     /** What stands before the label, 22 dp wide. */
     val icon: (@Composable () -> Unit)? = null,
+    /** A quiet mark at its end, before the check (a list with others in it). */
+    val end: (@Composable () -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
 /** A row's [icon], muted. */
-internal fun rowIcon(icon: List<String>): @Composable () -> Unit = { Ico(icon, LocalColors.current.mutedForeground, 22.dp) }
+internal fun rowIcon(icon: List<String>, size: Dp = 22.dp): @Composable () -> Unit = { Ico(icon, LocalColors.current.mutedForeground, size) }
 
 /** [rows] that belong together, joined into one rounded group. */
 @Composable
@@ -129,6 +131,7 @@ fun PickRowView(r: PickRow, shape: Shape) {
         // (A long one gives way to the label, not the other way round. It fills its half: at the row's end, whatever its length.)
         if (!narrow && !r.value.isNullOrEmpty()) value(Modifier.weight(1f))
         if (r.dot) Box(Modifier.size(8.dp).background(c.primary, CircleShape).testTag(r.tag + "-dot"))
+        r.end?.invoke()
         if (r.checked) Ico(LucidePaths.Check, c.primaryText, 20.dp)
         if (r.opens) Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
     }

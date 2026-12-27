@@ -121,14 +121,14 @@ object CoreColorPicker : ColorPicker {
 
 private const val HUE_STEP = 5
 
-/** No colour, the palette, Custom (its hue and strength below it when it's picked), eight to a row across the width. */
+/** No colour, the palette, Custom (its hue and strength below it when it's picked), eight to a row across the width; "Colour" above it unless what's around says so ([label] off). */
 // @feature:habits.create @feature:lists.create @feature:lists.edit
 @Composable
-fun ColorSwatches(panel: ColorPanel, onPick: (ColorPick) -> Unit) {
+fun ColorSwatches(panel: ColorPanel, label: Boolean = true, onPick: (ColorPick) -> Unit) {
     val c = LocalColors.current
     val custom = panel.custom
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("color-swatches")) {
-        Txt(stringResource(R.string.colour), Type.row, c.foreground)
+        if (label) Txt(stringResource(R.string.colour), Type.row, c.foreground)
         val noColour = stringResource(R.string.no_colour)
         val customLabel = stringResource(R.string.colour_custom)
         val cells: List<@Composable () -> Unit> = buildList {

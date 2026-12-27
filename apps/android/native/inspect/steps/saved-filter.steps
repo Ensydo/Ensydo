@@ -19,7 +19,7 @@ tap filter-priority-3
 shot editor-filled
 tap filter-icon-button
 shot editor-icon
-tap filter-icon-back
+tap page-back
 tap filter-save
 shot filter-page
 tap more

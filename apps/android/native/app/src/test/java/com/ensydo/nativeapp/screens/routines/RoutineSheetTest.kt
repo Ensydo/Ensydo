@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.core.ScreenSource
@@ -129,6 +130,7 @@ open class RoutineSheetLookTest : RoutineSheetTest() {
     fun shareIsAPageToo() {
         show()
         tap("routine-share-open", "routine-share-way-people")
+        rule.onNodeWithText("Share “Read”").assertExists()
         tap("page-back", "routine-details")
         assertEquals(0, count("routine-share-way-people"))
     }

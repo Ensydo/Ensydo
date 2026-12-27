@@ -4,19 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,7 +40,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -58,9 +56,16 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.WordsRow
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.ItemRow
+import com.ensydo.nativeapp.ui.joinedShape
 import com.ensydo.nativeapp.ui.lucide.CalendarClock
 import com.ensydo.nativeapp.ui.lucide.ListTodo
 import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.PICK_GAP
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.Radii
 import java.time.LocalDate
@@ -223,61 +228,57 @@ private fun BarAction(label: String, tag: String, onClick: () -> Unit) {
  */
 @Composable
 internal fun PlanSheet(plan: PlanUi, model: ScreenState<CalendarPlanModel>?) {
-    val today = (model as? ScreenState.Ready)?.model?.today
-    val c = LocalColors.current
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     EnsydoSheet(
         visible = plan.state.sheet,
         onDismiss = {
             plan.state.sheet = false
             plan.state.slot = null
         },
-    ) {
-        Column(Modifier.padding(horizontal = 12.dp).testTag("calendar-plan-sheet")) {
-            val slot = plan.state.slot
-            Txt(
-                if (slot != null) "${clock(slot.start)} · ${relativeDay(slot.day, today)}" else stringResource(R.string.calendar_to_schedule),
-                Type.sheetTitle,
-                c.foreground,
-                Modifier.padding(horizontal = 8.dp, vertical = 4.dp).semantics { heading() },
-                maxLines = atLarge(),
-            )
-            Txt(
-                stringResource(if (slot != null) R.string.calendar_place_slot else R.string.calendar_place_any),
-                Type.body,
-                c.mutedForeground,
-                Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-                maxLines = 2,
-            )
-            val tasks = (model as? ScreenState.Ready)?.model?.tasks.orEmpty()
-            if (model is ScreenState.Ready && tasks.isEmpty()) {
+        look = SheetLook.Tiles,
+    ) { PlanSheetBody(plan, model) }
+}
+
+/** What [PlanSheet] holds. */
+@Composable
+internal fun ColumnScope.PlanSheetBody(plan: PlanUi, model: ScreenState<CalendarPlanModel>?) {
+    val today = (model as? ScreenState.Ready)?.model?.today
+    val c = LocalColors.current
+    Column(Modifier.weight(1f, fill = false).testTag("calendar-plan-sheet")) {
+        val slot = rememberHeld(plan.state.sheet, plan.state.slot)
+        SheetHead(if (slot != null) "${clock(slot.start)} · ${relativeDay(slot.day, today)}" else stringResource(R.string.calendar_to_schedule), lines = atLarge())
+        Txt(
+            stringResource(if (slot != null) R.string.calendar_place_slot else R.string.calendar_place_any),
+            Type.body,
+            c.mutedForeground,
+            Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            maxLines = 2,
+        )
+        val tasks = (model as? ScreenState.Ready)?.model?.tasks.orEmpty()
+        if (model is ScreenState.Ready && tasks.isEmpty()) {
+            SheetGroup(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
                 Txt(
                     stringResource(R.string.calendar_plan_nothing),
                     Type.body,
                     c.mutedForeground,
-                    Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 14.dp),
                     align = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
-            LazyColumn(Modifier.heightIn(max = 480.dp)) {
-                items(tasks, key = { it.id }) { t ->
-                    PressBox(
-                        onClick = { plan.pick(t) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("tray-task"),
-                        shape = RoundedCornerShape(Radii.radiusLg),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Txt(t.title.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground)
-                                t.overdue?.let { Txt(relativeDay(it, today), Type.xs, c.destructive) }
-                            }
-                            t.duration?.let { Txt(hoursText(it), Type.xs, c.mutedForeground, Modifier.padding(start = 12.dp)) }
-                        }
+        }
+        LazyColumn(
+            Modifier.weight(1f, fill = false).heightIn(max = 480.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(PICK_GAP),
+        ) {
+            itemsIndexed(tasks, key = { _, t -> t.id }) { i, t ->
+                ItemRow(joinedShape(i, tasks.size), Modifier.testTag("tray-task"), onClick = { plan.pick(t) }) {
+                    Column(Modifier.weight(1f)) {
+                        Txt(t.title.ifEmpty { stringResource(R.string.untitled) }, Type.rowTitle, c.foreground)
+                        t.overdue?.let { Txt(relativeDay(it, today), Type.rowMeta, c.destructive) }
                     }
+                    t.duration?.let { Txt(hoursText(it), Type.rowMeta, c.mutedForeground) }
                 }
             }
-            Spacer(Modifier.height(nav + 20.dp))
         }
     }
 }
