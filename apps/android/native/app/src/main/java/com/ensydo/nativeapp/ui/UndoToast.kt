@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -236,6 +237,8 @@ fun BoxScope.UndoHost(
     elsewhere: (UndoToast) -> Boolean = { true },
     covered: () -> Boolean = { false },
     onMakeTask: (UndoToast) -> Unit = {},
+    /** Shown over the toast, or in its place while there is none. */
+    above: @Composable () -> Unit = {},
 ) {
     val host = remember { SnackbarHostState() }
     val text = toast?.let { undoText(it) }
@@ -273,12 +276,15 @@ fun BoxScope.UndoHost(
             else -> undo(t)
         }
     }
-    SnackbarHost(
-        host,
+    Column(
         Modifier
             .align(Alignment.BottomCenter)
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = bottom)
+            .padding(start = 16.dp, end = 16.dp, bottom = bottom),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) { above(); SnackbarHost(
+        host,
+        Modifier
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -326,7 +332,7 @@ fun BoxScope.UndoHost(
                 }
             },
         ) { Text(data.visuals.message) }
-    }
+    } }
 }
 
 /** Returns once [ms] have gone by, not counting the time while [held]. */

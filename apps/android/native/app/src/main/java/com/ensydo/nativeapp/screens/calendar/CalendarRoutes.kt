@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.ui.rememberPlaceAgain
 import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.screens.routines.RoutineLayer
 import com.ensydo.nativeapp.screens.routines.RoutineLayerViewModel
@@ -28,6 +29,7 @@ fun RouteScope.calendarRoutes() {
                 onRoutine = onRoutine,
                 keys = ui.keys,
                 onPlanBar = { ui.barOverPlus = it },
+                again = rememberPlaceAgain(ui),
             )
         }
     }

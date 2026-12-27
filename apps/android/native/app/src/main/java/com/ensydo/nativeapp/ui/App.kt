@@ -312,20 +312,21 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // Upcoming reached by tapping Today's place again: only then does that place stay lit there.
     var cycledToUpcoming by rememberSaveable { mutableStateOf(false) }
 
-    fun show(to: Route) = vm.nav.pick(to, places, state.inboxId)
+    fun show(to: Route) = vm.nav.pick(to, state.inboxId)
 
-    /** [cycled]: Upcoming by Today's place tapped again, a place of the bar then too. */
+    /** [cycled]: Upcoming by Today's place tapped again. */
     fun openPlace(p: Place, cycled: Boolean = false) {
         ui.barCard = null
         ui.headerMenu = null
-        cycledToUpcoming = cycled
+        // (Upcoming under another view stays as it was opened.)
+        if (p == Place.Upcoming) cycledToUpcoming = cycled
         val to = when (p) {
             Place.Inbox -> Route.Inbox
             Place.Today -> Route.Today
             Place.Upcoming -> Route.Upcoming
             Place.Routines -> Route.Routines
         }
-        if (cycled) vm.nav.start(to) else show(to)
+        show(to)
         // The Inbox is a list of its own, which the core's Browse names; the account's id until then.
         if (p == Place.Inbox) (state.inboxId ?: state.session?.userId)?.let { if (state.spaceId != it) vm.open(it) }
     }
@@ -389,22 +390,21 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // An accepted invitation opens its list (or Routines, for a routine's) once the sync brought it.
     if (invitations != null) OpenAccepted(invitations, state.browse, state.syncStatus == "syncing") { if (it.routines) openPlace(Place.Routines) else openList(it.spaceId) }
 
-    // A place of the bar tapped: what it opens (Today's again on Today: Upcoming).
+    // A place of the bar tapped: what it opens (Today's again on Today: Upcoming); on its own page, what that does then.
     fun openSlot(choice: BarChoice, cycle: Boolean = true) {
-        when (val r = barRoute(choice)) {
+        val r = barRoute(choice)
+        // (Under a card of the bar's, the tap only brings the page back.)
+        val again = ui.placeAgain.takeIf { cycle && ui.barCard == null && stack.last() == (if (r is Route.List) listRoute(r.id, state.inboxId) else r) }
+        when (r) {
             null -> {}
             Route.Inbox -> openPlace(Place.Inbox)
             Route.Today -> {
                 // (Upcoming has its own place in the trial.)
-                val again = cycle && !trial && stack.last() == Route.Today
-                openPlace(if (again) Place.Upcoming else Place.Today, cycled = again)
+                val on = cycle && !trial && stack.last() == Route.Today
+                openPlace(if (on) Place.Upcoming else Place.Today, cycled = on)
+                if (on) return
             }
-            Route.Upcoming -> {
-                // (Under a card of the bar's, the tap only brings the page back.)
-                val again = ui.upcomingAgain.takeIf { cycle && stack.last() == Route.Upcoming && ui.barCard == null }
-                openPlace(Place.Upcoming)
-                again?.invoke()
-            }
+            Route.Upcoming -> openPlace(Place.Upcoming)
             Route.Routines -> openPlace(Place.Routines)
             is Route.List -> openList(r.id)
             else -> {
@@ -413,6 +413,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 show(r)
             }
         }
+        again?.tap()
     }
     val search: SearchViewModel = viewModel { SearchViewModel(vm.screens, SearchStore.prefs(appContext), com.ensydo.nativeapp.meaning.MeaningHub) }
     // The trial's search, from a page's header and Browse's field: a new one each time, as the bar's Search starts it.
@@ -550,9 +551,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
 
+        val leave = remember { LeaveGuard() }
         // What the bar and Browse's sheet show when they're glass.
         val pages = rememberGlassSource((devOn(DevSwitches.GlassIslands) || devOn(DevSwitches.GlassSheets)) && blurs())
         Box(Modifier.fillMaxSize().glassSource(pages)) {
+            LeaveBack(leave, enabled = ready && stack.size == 1)
             PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
                 CompositionLocalProvider(
                     LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch, LocalPlusHost provides pageUi,
@@ -1259,6 +1262,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 }
             },
             onMakeTask = { BatchEvents.unnest(vm.screens, listOf(it.task)) },
+            // Back's word that another one closes the app.
+            above = { LeaveNote(leave) },
         )
         // The guide's bubble (guide/GuideHost.kt): at what its step asks for.
         // @feature:onboarding.guide

@@ -253,6 +253,8 @@ fun Page(
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     FingerScrolls(listState) { ui.listDragging = it }
+    // The bar's place tapped again: back to the top (a place with more to it has its own).
+    if (LocalTapAgain.current == null) BackToTop(rememberPlaceAgain(ui), listState)
     val back = steppedBack(ui)
     val look = islandLook()
     val behind = rememberGlassSource(look.clear > 0f && look.glass.blur > 0.dp && pills(flat) || flat == SUNK_STAYS && devPick(DevSwitches.HeaderThrough) in listOf("B", "D") && blurs())

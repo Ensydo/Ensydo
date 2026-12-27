@@ -6,9 +6,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * The back stack. A place of the nav bar starts a new one ([start]), so back leaves the app from
- * there; any other view goes on top ([go]) and back returns to the one before, as the web's history
- * does. Held by the app's view model, so a rotation keeps it, and saved with the app's state
+ * The back stack. Every view goes on top ([go]), a place of the nav bar too (7TLYPFDU), and back
+ * returns to the one before, as the web's history does; on the last one [com.ensydo.nativeapp.ui.LeaveGuard]
+ * asks before the app closes. [start] is for what has no way back: signing in or out. Held by the app's view model, so a rotation keeps it, and saved with the app's state
  * ([RouteCode]), so it's there again after Android ended the process.
  */
 class Nav(start: List<Route> = listOf(Route.Inbox)) {
@@ -19,7 +19,7 @@ class Nav(start: List<Route> = listOf(Route.Inbox)) {
 
     val current: Route get() = _stack.value.last()
 
-    /** Opens [route] in place of the stack: a place of the bar. */
+    /** Opens [route] in place of the stack. */
     fun start(route: Route) {
         _stack.value = listOf(route)
     }
@@ -39,7 +39,7 @@ class Nav(start: List<Route> = listOf(Route.Inbox)) {
 
     /**
      * A link's [routes] (views.url-links): on top of where the user is, so back returns there; with
-     * [fresh] (the app was opened with the link) in place of the stack, so back leaves the app.
+     * [fresh] (the app was opened with the link) in place of the stack.
      */
     fun open(routes: List<Route>, fresh: Boolean) {
         if (routes.isEmpty()) return
@@ -66,7 +66,7 @@ class Nav(start: List<Route> = listOf(Route.Inbox)) {
         _stack.update { s -> without(s, route).ifEmpty { listOf(Route.Inbox) } }
     }
 
-    /** Pops the top; false when there's nothing under it (the system's back leaves the app then). */
+    /** Pops the top; false when there's nothing under it ([com.ensydo.nativeapp.ui.LeaveGuard]'s turn). */
     fun back(): Boolean {
         if (_stack.value.size <= 1) return false
         _stack.update { it.dropLast(1) }
