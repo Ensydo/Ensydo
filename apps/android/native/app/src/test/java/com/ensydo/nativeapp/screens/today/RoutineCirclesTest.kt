@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.today
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,7 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** Today's routines as circles (the new navigation, j8hF0ROI): what each tap does, and what stands there without any. */
 class RoutineCirclesTest : NotesComposeTest() {
@@ -203,5 +205,26 @@ class RoutineCirclesTest : NotesComposeTest() {
         assertEquals(1, rule.onAllNodesWithTag("routine-circle").fetchSemanticsNodes().map { it.boundsInRoot.top }.toSet().size)
         model = named("Read")
         assertEquals(one, height())
+    }
+
+    /** The room above the routines' heading and above the one after them is every other section's (MGk4MvrT). */
+    // @feature:habits.today-strip
+    @Config(qualifiers = "w412dp-h1200dp")
+    @Test
+    fun theRoutinesStandAsFarFromTheSectionsRoundThemAsThoseFromEachOther() {
+        // Overdue goes above the routines, the lists below.
+        model = model.copy(options = model.options.copy(view = model.options.view.copy(overdue = "top")))
+        show()
+        assertTrue("a group stands above the routines", model.aboveRoutines > 0)
+        val circles = rule.onNodeWithTag("routine-circles").getUnclippedBoundsInRoot()
+        val groups = model.groups.map { it.key to rule.onAllNodes(hasTestTag("section-${it.key}") and inSight) }
+            .mapNotNull { (k, n) -> n.fetchSemanticsNodes().firstOrNull()?.let { k to with(rule.density) { it.boundsInRoot.top.toDp() } } }
+        fun task(id: String) = rule.onNodeWithTag("task-$id").getUnclippedBoundsInRoot()
+        val above = groups.last { it.second < circles.top }.first
+        val last = model.groups.first { it.key == above }.rows.last()
+        val (inbox, next) = groups.filter { it.second > circles.bottom }.let { it[0] to it[1] }
+        val usual = next.second - task(model.groups.first { it.key == inbox.first }.rows.last().id).bottom
+        assertEquals("above", usual.value, (circles.top - task(last.id).bottom).value, 1f)
+        assertEquals("below", usual.value, (inbox.second - circles.bottom).value, 1f)
     }
 }

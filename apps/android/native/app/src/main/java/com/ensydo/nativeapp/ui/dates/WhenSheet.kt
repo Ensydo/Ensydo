@@ -55,7 +55,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -106,7 +105,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.is24Hour
 import com.ensydo.nativeapp.ui.segmentColors
-import com.ensydo.nativeapp.ui.segmentTrack
+import com.ensydo.nativeapp.ui.Segments
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -489,7 +488,7 @@ private fun TimePage(time: String?, deadline: Boolean, onEdit: (WhenEdit) -> Uni
         onEdit(WhenEdit.Time(deadline, t))
     }
     PageHead(stringResource(if (deadline) R.string.deadline_time else R.string.start_time), deadline = deadline, onBack = back)
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp).segmentTrack().testTag(if (deadline) "deadline-timed" else "start-timed")) {
+    Segments(Modifier.padding(horizontal = 16.dp).testTag(if (deadline) "deadline-timed" else "start-timed")) {
         val options = listOf(false to R.string.all_day, true to R.string.time)
         options.forEachIndexed { i, (timed, label) ->
             SegmentedButton(

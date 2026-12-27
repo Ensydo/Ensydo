@@ -30,7 +30,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import com.ensydo.nativeapp.ui.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -85,7 +84,7 @@ import com.ensydo.nativeapp.ui.lucide.TextAlignStart
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.segmentColors
-import com.ensydo.nativeapp.ui.segmentTrack
+import com.ensydo.nativeapp.ui.Segments
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlin.math.abs
@@ -194,7 +193,7 @@ internal fun RoutinesGroupChoice(on: RoutinesGroupBy, onPick: (RoutinesGroupBy) 
     val c = com.ensydo.nativeapp.ui.LocalColors.current
     Column(Modifier.widthIn(min = 232.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Txt(stringResource(R.string.routines_group_by), Type.label, c.mutedForeground, Modifier.padding(bottom = 6.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().segmentTrack().testTag("routines-view-group")) {
+        Segments(Modifier.testTag("routines-view-group")) {
             for (b in RoutinesGroupBy.entries) {
                 SegmentedButton(
                     selected = b == on,

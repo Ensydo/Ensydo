@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -90,11 +92,24 @@ internal fun SegmentRow(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val (words, pad) = fitWords(labels, style, (maxWidth - SEGMENT_INSET * 2) / labels.size, if (icons) SEGMENT_ICON else 0.dp)
+        Segments(Modifier.testTag(tag)) { content(words, PaddingValues(horizontal = pad, vertical = 8.dp)) }
+    }
+}
+
+/**
+ * A segmented control's track with its parts, as wide as there's room: every one of them, so the
+ * track shows as much above and below the chosen part as beside it. (M3 keeps 48 dp free for each
+ * 40 dp part, which left 7 dp there and 3 beside it, MGk4MvrT; with the track it's 46 dp high, and
+ * Compose widens the touch to 48.)
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Segments(modifier: Modifier = Modifier, content: @Composable SingleChoiceSegmentedButtonRowScope.() -> Unit) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         SingleChoiceSegmentedButtonRow(
-            Modifier.fillMaxWidth().segmentTrack().testTag(tag),
-        ) {
-            content(words, PaddingValues(horizontal = pad, vertical = 8.dp))
-        }
+            modifier.fillMaxWidth().background(LocalColors.current.fillQuiet, CircleShape).padding(SEGMENT_INSET),
+            content = content,
+        )
     }
 }
 
@@ -124,11 +139,7 @@ internal fun fitWords(labels: List<String>, style: TextStyle, part: Dp, beside: 
     return words to SEGMENT_TIGHT
 }
 
-/** The quiet track a segmented control's parts lie on, for every one of them (after its margins). */
-@Composable
-internal fun Modifier.segmentTrack(): Modifier = background(LocalColors.current.fillQuiet, CircleShape).padding(SEGMENT_INSET)
-
-/** The segments' colours: the chosen part on `segment-on`, the rest see-through to the [segmentTrack]; no outlines. */
+/** The segments' colours: the chosen part on `segment-on`, the rest see-through to the track ([Segments]); no outlines. */
 @Composable
 internal fun segmentColors(): SegmentedButtonColors {
     val c = LocalColors.current

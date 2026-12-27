@@ -76,6 +76,7 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.PageFilter
 import com.ensydo.nativeapp.screens.list.rememberPageFilter
+import com.ensydo.nativeapp.screens.list.PageFilterInSight
 import com.ensydo.nativeapp.screens.list.underHead
 import com.ensydo.nativeapp.screens.calendar.EventSheet
 import com.ensydo.nativeapp.screens.calendar.ScheduleDayView
@@ -265,6 +266,7 @@ fun UpcomingContent(
 ) {
     val c = LocalColors.current
     val look = headerLook()
+    PageFilterInSight(pageFilter, listState)
     val head = PageHead(
         stringResource(R.string.view_upcoming),
         LucidePaths.CalendarRange,

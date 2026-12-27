@@ -1,5 +1,13 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.Stable
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -206,12 +214,12 @@ private fun ownPage(color: Color, c: EnsydoColors, tint: Int): Color {
     return if (own) Ok.mix(color, c.background, tint / 100f) else c.background
 }
 
-/** Fills with the header's surface down to the page's top edge, whose two round corners are left out at the bottom; they end [TUCK] below this. A [straight][HeaderTones.straight] one ends where they'd start. */
-internal fun Modifier.sunkGround(t: HeaderTones): Modifier = drawWithCache {
+/** Fills with the header's surface down to the page's top edge, whose two round corners are left out at the bottom; they end [TUCK] below this. A [straight][HeaderTones.straight] one ends where they'd start. It's drawn [up] px higher (its top is the screen's). */
+internal fun Modifier.sunkGround(t: HeaderTones, up: () -> Float = { 0f }): Modifier = drawWithCache {
     val bottom = size.height + TUCK.toPx()
     val corner = SUNK_CORNER.toPx()
     val path = Path().apply { if (t.straight) addRect(Rect(0f, 0f, size.width, bottom - corner)) else pageCut(size.width, bottom, corner) }
-    onDrawBehind { drawPath(path, t.surface) }
+    onDrawBehind { translate(top = -up()) { drawPath(path, t.surface) } }
 }
 
 /** The ground of the header that stays with the list showing [through] it; [pane]: that, blurred. */
@@ -240,6 +248,45 @@ internal fun Path.pageCut(w: Float, h: Float, r: Float) {
 @Composable
 internal fun SunkUnder(t: HeaderTones, above: Dp, below: Dp, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().sunkGround(t).padding(top = above, bottom = below + SUNK_CORNER - TUCK)) { content() }
+}
+
+/** Whether a page's header in [look] has what the page is right under its title ([SunkAbout]); one the list shows through hasn't: it would show there. */
+@Composable
+internal fun aboutInHeader(look: String?): Boolean = look == SUNK_STAYS && devPick(DevSwitches.HeaderThrough).let { it == null || it == THROUGH_STRAIGHT }
+
+/**
+ * What a page says about itself right under a title that stays (MGk4MvrT): its subtitle, its
+ * description. It's the list's and scrolls away, so at the top the header ends where it starts, and
+ * takes its room below the title back as that goes under it.
+ */
+@Stable
+internal class AboutPlace(private val list: LazyListState) {
+    /** How high it is, in px; 0: there's none. */
+    var height by mutableIntStateOf(0)
+
+    /** How much of its [room] below the title's line the header has now. */
+    fun taken(room: Int): Int = if (height == 0 || list.firstVisibleItemIndex > 0) room else minOf(room, list.firstVisibleItemScrollOffset)
+}
+
+/** [about] right under the header's line, which ends [above] below the top, and the [filters] under it; both on the header's ground. */
+@Composable
+internal fun SunkAbout(t: HeaderTones, place: AboutPlace, above: Dp, filters: (@Composable () -> Unit)?, about: @Composable () -> Unit) {
+    SunkUnder(t, above, if (filters == null) BELOW else BELOW_FILTERS) {
+        Layout(contents = listOf(about, { if (filters != null) HeaderFilters(t, filters) })) { (says, chips), k ->
+            val own = says.map { it.measure(k) }
+            val under = chips.map { it.measure(k) }
+            val high = own.sumOf { it.height }
+            place.height = high
+            // (Alone, the filters keep the room there is under a title.)
+            val gap = if (high == 0 && under.isNotEmpty()) BELOW.roundToPx() else 0
+            layout(k.maxWidth, high + gap + under.sumOf { it.height }) {
+                var y = 0
+                for (p in own) { p.placeRelative(0, y); y += p.height }
+                y += gap
+                for (p in under) { p.placeRelative(0, y); y += p.height }
+            }
+        }
+    }
 }
 
 /**

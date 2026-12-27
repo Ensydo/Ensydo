@@ -36,7 +36,7 @@ import kotlin.math.ceil
 /** A name's least tap area, the room above its words, and the room to see below them. */
 internal val NAME = 48.dp
 private val OVER = 4.dp
-private val UNDER = 14.dp
+private val UNDER = 8.dp
 
 private const val LINES = 2
 private val CHEVRON = 12.dp

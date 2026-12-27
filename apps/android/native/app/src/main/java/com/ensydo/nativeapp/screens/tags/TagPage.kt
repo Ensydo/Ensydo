@@ -92,11 +92,11 @@ class TagPage {
     }
 }
 
-/** The tag's page's own ⋮ rows (the web's `tagItems`): its colour, Rename, and Remove from all tasks. */
+/** The tag's page's own ⋮ rows (the web's `tagItems`): its colour and Rename; [TagRemoveRow] is the menu's last. */
 // @feature:tags.view
 @Composable
-internal fun TagMenuRows(page: TagPage, onClose: () -> Unit, onRemove: (String) -> Unit) {
-    val tag = page.tag ?: return
+internal fun TagMenuRows(page: TagPage, onClose: () -> Unit) {
+    if (page.tag == null) return
     // (On the web its colour is on the heading's icon; here it's a row, as a list's is in Edit list.)
     MenuRow(LucidePaths.Palette, stringResource(R.string.colour), tag = "tag-colour") {
         onClose()
@@ -106,6 +106,13 @@ internal fun TagMenuRows(page: TagPage, onClose: () -> Unit, onRemove: (String) 
         onClose()
         page.ask = TagAsk.Rename
     }
+}
+
+/** The tag's page's Remove from all tasks. */
+// @feature:tags.view
+@Composable
+internal fun TagRemoveRow(page: TagPage, onClose: () -> Unit, onRemove: (String) -> Unit) {
+    val tag = page.tag ?: return
     MenuRow(LucidePaths.X, stringResource(R.string.delete_tag), tag = "tag-remove-item", ink = LocalColors.current.destructive) {
         onClose()
         onRemove(tag)
