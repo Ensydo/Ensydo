@@ -51,7 +51,7 @@ import { keptEdits } from './kept-edits';
 import { storePending } from './unsaved';
 import { withReauth } from './reauth.svelte';
 import { saveToken } from './native/vault';
-import { moveWaiting } from './move';
+import { keepMovedIds, moveWaiting } from './move';
 import type { LocalTasks } from './local-tasks';
 import Dexie from 'dexie';
 import { DexieStorage, EnsydoDb } from './storage';
@@ -738,6 +738,11 @@ class App {
       // A sync still going (the start's) may write after this one's push, in its housekeeping:
       // this one starts once it's over.
       await this.loop.running?.catch(() => {});
+      // Before the sync: one the server refuses (the session ended) stops the engine.
+      if (this.engine && !this.local)
+        await keepMovedIds(this.engine, this.me!.id).catch((err: unknown) =>
+          reportError('keep moved ids', err),
+        );
       if (this.engine) await this.syncNow();
       // Local mode: everything is only here, so it always asks (LogoutDialog says so).
       const unsynced = this.local ? 1 : await this.unsynced();

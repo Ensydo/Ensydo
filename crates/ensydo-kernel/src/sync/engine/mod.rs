@@ -427,6 +427,9 @@ pub mod meta {
     pub const DEVICE: &str = "deviceId";
     /// `META_MOVES`
     pub const MOVES: &str = "backupMoves";
+    /// In a local profile's own store: the IDs its records got in the accounts it was added to
+    /// (`{ account: { old ID: new ID } }`), so adding it again after a log-out doesn't copy them.
+    pub const MOVED_INTO: &str = "movedInto";
     /// Which records a restore with [`super::RestoreOptions::keep`] brought (`Brought`).
     pub const BROUGHT: &str = "brought";
     /// `META_CLOCK`

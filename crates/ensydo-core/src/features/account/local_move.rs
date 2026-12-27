@@ -208,6 +208,9 @@ struct Bundle {
     /// Every record's version as packed ([`versions`]): the store is cleared only while it's
     /// still so.
     versions: Vec<(String, u64, u64)>,
+    /// The ids earlier Adds gave its lists, by account ([`meta::MOVED_INTO`]).
+    #[serde(default, skip_serializing_if = "Moves::is_empty")]
+    moved_into: Moves,
 }
 
 /// What [`Event::AddLocal`](super::Event::AddLocal) gives the shell to keep with the bundle, and
@@ -324,6 +327,7 @@ pub(super) async fn pack(ctx: &mut Ctx, files: bool) -> Result<Outcome, Failure>
             )
         })
         .collect();
+    let moved_into = moved_into(&ctx.meta).await?;
     let held = Held::default();
     bind_local(&mut ctx.rng, &held, &user_id, key.as_slice())
         .await
@@ -345,6 +349,7 @@ pub(super) async fn pack(ctx: &mut Ctx, files: bool) -> Result<Outcome, Failure>
         key: held.0.into_inner(),
         counts: counts(&all),
         versions: packed,
+        moved_into,
     };
     let counts = bundle.counts.clone();
     let user_id = bundle.user_id.clone();
@@ -409,8 +414,13 @@ pub(super) async fn leave(ctx: &mut Ctx, text: &Sensitive) -> Result<Outcome, Fa
 
 /// [`super::Event::RestoreLocal`]: the profile again, its key kept on this device, in a store
 /// that holds no other: one that's bound already is never written over (one bound to this very
-/// profile is kept as it is). Its attachments are kept on this device again.
-pub(super) async fn restore(ctx: &mut Ctx, text: &Sensitive) -> Result<Outcome, Failure> {
+/// profile is kept as it is). Its attachments are kept on this device again, and so is what an Add
+/// cut short gave back (`moved`): added to that account later, its lists aren't made again.
+pub(super) async fn restore(
+    ctx: &mut Ctx,
+    text: &Sensitive,
+    moved: Option<&str>,
+) -> Result<Outcome, Failure> {
     let bundle = Bundle::read(text)?;
     let key = bundle.master_key(ctx).await?;
     if is_bound(&ctx.meta).await.map_err(|e| engine_failure(&e))? {
@@ -422,6 +432,7 @@ pub(super) async fn restore(ctx: &mut Ctx, text: &Sensitive) -> Result<Outcome, 
         if here.is_none_or(|h| h.as_slice() != key.as_slice()) {
             return Err(Failure::code("bound"));
         }
+        keep_moved(ctx, &bundle, moved).await?;
         keep_master_key(ctx, key.as_slice())?;
         ctx.api.keep_files_here();
         return Ok(Outcome::LocalRestored {
@@ -432,6 +443,7 @@ pub(super) async fn restore(ctx: &mut Ctx, text: &Sensitive) -> Result<Outcome, 
     bind_local(&mut ctx.rng, &ctx.meta, &bundle.user_id, key.as_slice())
         .await
         .map_err(|e| engine_failure(&e))?;
+    keep_moved(ctx, &bundle, moved).await?;
     keep_master_key(ctx, key.as_slice())?;
     ctx.api.keep_files_here();
     Ok(Outcome::LocalRestored {
@@ -471,8 +483,11 @@ pub(super) async fn add(
             }));
         }
     }
-    if moving && let Some(moved) = moved {
-        remember_moves(&engine, &bundle.user_id, moved).await?;
+    if moving && let Some(ids) = known(&bundle, moved, engine.personal_space()) {
+        engine
+            .remember_moved(&bundle.user_id, ids)
+            .await
+            .map_err(|e| engine_failure(&e))?;
     }
     let key = bundle.master_key(ctx).await?;
     let records = bundle.records()?;
@@ -546,43 +561,46 @@ async fn gone(engine: &super::Engine, ids: &[String]) -> Result<u64, Failure> {
 
 type Moves = IndexMap<String, IndexMap<String, String>>;
 
-async fn read_moves(engine: &super::Engine) -> Result<Moves, Failure> {
-    match engine
-        .storage
-        .get_meta(meta::MOVES)
-        .await
-        .map_err(|e| engine_failure(&e.into()))?
-    {
-        Some(saved) => serde_json::from_str(&saved).map_err(|_| Failure::code("bad_moves")),
-        None => Ok(Moves::new()),
-    }
+/// What the open profile's store knows of earlier Adds.
+async fn moved_into<M: Meta>(store: &M) -> Result<Moves, Failure> {
+    let saved = store.get_meta(meta::MOVED_INTO).await;
+    // One that can't be read only means the lists come twice: never a reason to hold the profile.
+    Ok(saved
+        .map_err(|e| engine_failure(&e))?
+        .and_then(|saved| serde_json::from_str(&saved).ok())
+        .unwrap_or_default())
 }
 
-/// An earlier Add's ids (`moved`) for the profile `from`, into a store of the same account that
-/// has none for it (cleared since); one that has its own keeps them.
-async fn remember_moves(engine: &super::Engine, from: &str, moved: &str) -> Result<(), Failure> {
-    let Ok(moved) = serde_json::from_str::<Moved>(moved) else {
-        return Ok(());
-    };
-    if moved.into != engine.personal_space() || moved.map.is_empty() {
+/// The ids of earlier Adds, the bundle's and the shell's (`moved`, the newer), into the
+/// profile's store.
+async fn keep_moved(ctx: &Ctx, bundle: &Bundle, moved: Option<&str>) -> Result<(), Failure> {
+    let mut all = bundle.moved_into.clone();
+    if let Some(m) = moved.and_then(|m| serde_json::from_str::<Moved>(m).ok()) {
+        all.insert(m.into, m.map);
+    }
+    if all.is_empty() {
         return Ok(());
     }
-    let mut moves = read_moves(engine).await?;
-    if moves.contains_key(from) {
-        return Ok(());
-    }
-    moves.insert(from.to_owned(), moved.map);
-    let text = serde_json::to_string(&moves).map_err(|_| Failure::code("encode"))?;
-    engine
-        .storage
-        .set_meta(meta::MOVES, &text)
+    let text = serde_json::to_string(&all).map_err(|_| Failure::code("encode"))?;
+    ctx.meta
+        .set_meta(meta::MOVED_INTO, &text)
         .await
-        .map_err(|e| engine_failure(&e.into()))
+        .map_err(|e| engine_failure(&e))
+}
+
+/// The ids an earlier Add into the account `into` gave: the shell's (`moved`), else the bundle's.
+fn known(bundle: &Bundle, moved: Option<&str>, into: &str) -> Option<IndexMap<String, String>> {
+    moved
+        .and_then(|m| serde_json::from_str::<Moved>(m).ok())
+        .filter(|m| m.into == into && !m.map.is_empty())
+        .map(|m| m.map)
+        .or_else(|| bundle.moved_into.get(into).cloned())
 }
 
 /// The ids the profile `from`'s lists and records have in this account, for the shell to keep.
 async fn moves_of(engine: &super::Engine, from: &str) -> Result<Option<String>, Failure> {
-    let Some(map) = read_moves(engine).await?.shift_remove(from) else {
+    let ids = engine.moved_ids(from).await;
+    let Some(map) = ids.map_err(|e| engine_failure(&e))? else {
         return Ok(None);
     };
     let moved = Moved {

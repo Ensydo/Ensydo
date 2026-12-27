@@ -1215,6 +1215,28 @@ class LocalMoveTest {
         assertEquals(false, third.asked?.partly)
     }
 
+    /** ... and signed out by that Keep, the profile gets them back, for another Start syncing (NTAfPqfC). */
+    // @feature:sync.local-tasks-choice
+    @Test
+    fun theProfileGetsTheListsIdsBackWithItsTasks() {
+        val s = Setup()
+        s.started()
+        s.move.opened(account, newAccount = false)
+        s.move.add()
+        s.settle()
+        s.move.done(LocalAdded(synced = false, skipped = 1, moved = "{\"into\":\"account-1\"}"))
+        s.settle()
+        val again = Setup()
+        again.load()
+        again.move.opened(account, newAccount = false)
+        again.move.keep()
+        again.settle()
+        again.move.done(AccountNote.SignedOut)
+        again.settle()
+        assertEquals("restoreLocal", again.last)
+        assertEquals("{\"into\":\"account-1\"}", again.sent.last().getString("moved"))
+    }
+
     /** A kept move that doesn't read isn't "no move": Start syncing writes nothing over it (review H2). */
     // @feature:sync.start
     @Test

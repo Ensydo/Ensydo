@@ -531,6 +531,14 @@ export declare class SyncEngine {
     /** Joining: the backup's records that got new IDs here (theirs were taken), by their old ones */
     items: Record<string, string>;
   }>;
+  /** The IDs a restore of `from`'s backup gave its lists and records here, by their old ones. */
+  movedIds(from: string): Promise<Record<string, string> | null>;
+  /**
+   * What movedIds gave in an earlier store of this account (gone with a log-out), for the next
+   * restoreBackup of `from`'s backup: it merges into the same lists instead of making them again.
+   * A list deleted since (in the trash too), shared or handed over is made again.
+   */
+  rememberMoved(from: string, ids: Record<string, string>): Promise<void>;
   /**
    * The lists of a backup made by `from` that join this account's own (restoreBackup's join): its
    * Inbox (the list record marked as one that isn't deleted, the first by order, as the view picks
