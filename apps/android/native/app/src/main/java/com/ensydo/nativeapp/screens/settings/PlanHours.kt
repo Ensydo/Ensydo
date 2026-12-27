@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.regionWeekStart
+import com.ensydo.nativeapp.ui.rowTap
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LARGE_FONT
@@ -186,8 +188,9 @@ private fun TimeMenu(time: String, times: List<String>, label: String, tag: Stri
     Box {
         Row(
             Modifier
-                .heightIn(min = 40.dp)
-                .tap(role = Role.DropdownList) { open = true }
+                .clip(RoundedCornerShape(Radii.radiusControl))
+                .heightIn(min = 48.dp)
+                .rowTap(role = Role.DropdownList) { open = true }
                 .semantics {
                     contentDescription = label
                     stateDescription = said

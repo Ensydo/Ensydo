@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.screens.settings
 import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,12 +29,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.tips.helpTips
-import com.ensydo.nativeapp.ui.ActionRow
+import com.ensydo.nativeapp.ui.ActionItem
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LinkRow
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -171,12 +169,10 @@ internal fun LazyListScope.help(synced: SettingsModel?, onSync: (String, Any) ->
                 onSync("tips", it)
             }
             val label = stringResource(if (reset) R.string.settings_tips_reset_done else R.string.settings_tips_reset)
-            ActionRow(label = { Txt(label, Type.row, c.foreground, Modifier.testTag("settings-reset-tips-label"), maxLines = Int.MAX_VALUE) }) {
-                // @feature:settings.tips-reset
-                QuietAction(stringResource(R.string.tips_reset_go), "settings-reset-tips", enabled = !reset) {
-                    reset = true
-                    onResetTips()
-                }
+            // @feature:settings.tips-reset
+            ActionItem(label, "settings-reset-tips", enabled = !reset) {
+                reset = true
+                onResetTips()
             }
         }
     }

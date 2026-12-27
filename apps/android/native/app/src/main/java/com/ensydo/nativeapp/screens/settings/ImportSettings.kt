@@ -46,10 +46,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.routines.dayLabel
+import com.ensydo.nativeapp.ui.rowHeight
+import com.ensydo.nativeapp.ui.GROUP_BUTTON
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
-import com.ensydo.nativeapp.ui.largestLetters
 import com.ensydo.nativeapp.ui.tabLeaves
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.Group
@@ -58,7 +59,6 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -126,7 +126,7 @@ internal fun ImportSources(onPick: (String) -> Unit) {
 @Composable
 private fun SourceRow(name: String, tag: String, onClick: () -> Unit) {
     val c = LocalColors.current
-    PressBox(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).testTag(tag), shape = RectangleShape, contentAlignment = Alignment.CenterStart) {
+    PressBox(onClick = onClick, modifier = Modifier.fillMaxWidth().heightIn(min = rowHeight(false)).testTag(tag), shape = RectangleShape, contentAlignment = Alignment.CenterStart) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Txt(name, Type.row, c.foreground, Modifier.weight(1f))
             Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
@@ -196,14 +196,13 @@ fun PastedImportSection(
                         preview.sections.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.import_pasted_sections, it, it) },
                     ).joinToString(" · ")
                 }
-                FoundRow {
-                    Txt(summary, Type.row, c.foreground, it, maxLines = 3)
+                Found(summary) {
                     if (preview.count > 0) {
                         PrimaryButton(
                             if (running != null) stringResource(R.string.import_running) else pluralStringResource(R.plurals.import_pasted_start, preview.count, preview.count),
                             "import-pasted-start",
                             enabled = running == null,
-                            modifier = Modifier,
+                            modifier = Modifier.fillMaxWidth(),
                         ) { onImport(into?.id, listName, into?.name?.ifEmpty { untitled } ?: listName) }
                     }
                 }
@@ -222,14 +221,12 @@ fun PastedImportSection(
     }
 }
 
-/** What was found with the button that imports it at its end; under it with the largest letters, which leave the words no room. */
+/** What was found, and under it across the card the button that imports it. */
 @Composable
-private fun FoundRow(content: @Composable (words: Modifier) -> Unit) {
-    val m = Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp)
-    if (largestLetters()) {
-        Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) { content(Modifier) }
-    } else {
-        Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { content(Modifier.weight(1f)) }
+private fun Found(words: String, button: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Txt(words, Type.row, LocalColors.current.foreground, maxLines = 3)
+        button()
     }
 }
 
@@ -291,7 +288,7 @@ private fun TargetRow(lists: List<ImportTarget>, into: ImportTarget?, untitled: 
     var open by remember { mutableStateOf(false) }
     val newList = stringResource(R.string.new_list)
     Box {
-        PressBox(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).testTag("import-pasted-target"), shape = RectangleShape, contentAlignment = Alignment.CenterStart) {
+        PressBox(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = rowHeight(false)).testTag("import-pasted-target"), shape = RectangleShape, contentAlignment = Alignment.CenterStart) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TitleAndValue(Modifier.weight(1f), gap = 8.dp, title = { Txt(stringResource(R.string.import_pasted_into), Type.row, c.foreground, maxLines = atLarge()) }) {
                     Txt(into?.name?.ifEmpty { untitled } ?: newList, Type.row, c.mutedForeground, maxLines = atLarge())
@@ -344,21 +341,19 @@ fun TodoistImportSection(
     val read = { onRead(token) { token = "" } }
     Column(Modifier.testTag("import-todoist-page"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Group("Todoist", note = stringResource(R.string.import_todoist_desc), modifier = Modifier.testTag("import-todoist")) {
-            Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetField(
-                    null, token, { token = it }, "import-todoist-token",
-                    secret = true, ime = ImeAction.Done, onDone = read,
-                    placeholder = stringResource(R.string.import_todoist_token),
-                    description = stringResource(R.string.import_todoist_token),
-                    modifier = Modifier.weight(1f),
-                )
-                QuietAction(
-                    stringResource(if (reading) R.string.import_todoist_reading else R.string.import_todoist_read),
-                    "import-todoist-read",
-                    enabled = token.isNotBlank() && !reading && running == null,
-                    onClick = read,
-                )
-            }
+            SheetField(
+                null, token, { token = it }, "import-todoist-token",
+                secret = true, ime = ImeAction.Done, onDone = read,
+                placeholder = stringResource(R.string.import_todoist_token),
+                description = stringResource(R.string.import_todoist_token),
+            )
+            PrimaryButton(
+                stringResource(if (reading) R.string.import_todoist_reading else R.string.import_todoist_read),
+                "import-todoist-read",
+                enabled = token.isNotBlank() && !reading && running == null,
+                modifier = GROUP_BUTTON,
+                onClick = read,
+            )
         }
         failed?.let { f ->
             val said = when {
@@ -380,15 +375,14 @@ fun TodoistImportSection(
         if (running?.source == TODOIST) ImportProgressBar(running, "import-todoist-progress")
         if (found != null) {
             Group(null, modifier = Modifier.testTag("import-todoist-preview")) {
-                FoundRow {
-                    val lists = pluralStringResource(R.plurals.import_lists, found.lists, found.lists)
-                    val tasks = pluralStringResource(R.plurals.import_tasks, found.tasks, found.tasks)
-                    Txt(stringResource(R.string.import_found, lists, tasks), Type.row, c.foreground, it, maxLines = 3)
+                val lists = pluralStringResource(R.plurals.import_lists, found.lists, found.lists)
+                val tasks = pluralStringResource(R.plurals.import_tasks, found.tasks, found.tasks)
+                Found(stringResource(R.string.import_found, lists, tasks)) {
                     PrimaryButton(
                         stringResource(if (running != null) R.string.import_running else R.string.import_start),
                         "import-todoist-start",
                         enabled = running == null,
-                        modifier = Modifier,
+                        modifier = Modifier.fillMaxWidth(),
                         onClick = onImport,
                     )
                 }

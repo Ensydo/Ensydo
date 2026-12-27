@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,18 +17,19 @@ import com.ensydo.nativeapp.reminders.BackgroundRuns
 import com.ensydo.nativeapp.reminders.BackgroundSync
 import com.ensydo.nativeapp.reminders.DeviceHealth
 import com.ensydo.nativeapp.reminders.HealthFix
+import com.ensydo.nativeapp.ui.ActionItem
+import com.ensydo.nativeapp.ui.WordRow
+import com.ensydo.nativeapp.ui.rowHeight
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
 import com.ensydo.nativeapp.ui.momentText
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 /**
  * Settings › Notifications › On this phone (NativeHealth.svelte): what keeps reminders from coming
@@ -92,22 +92,26 @@ private fun FactLine(text: String, tag: String) =
 @Composable
 private fun Check(ok: Boolean, okText: Int, offText: Int, tag: String, onFix: () -> Unit) {
     val c = LocalColors.current
+    val icon: @Composable () -> Unit = { Ico(if (ok) LucidePaths.Check else LucidePaths.TriangleAlert, if (ok) c.success else c.warning, 16.dp) }
+    if (!ok) {
+        WordRow(stringResource(R.string.native_check_fix), "$tag-fix", Modifier.testTag(tag), leading = icon, onClick = onFix) {
+            Txt(stringResource(offText), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
+        }
+        return
+    }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 8.dp).testTag(tag),
+        Modifier.fillMaxWidth().heightIn(min = rowHeight(false)).padding(horizontal = 16.dp, vertical = 8.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Ico(if (ok) LucidePaths.Check else LucidePaths.TriangleAlert, if (ok) c.success else c.warning, 16.dp)
-        Txt(stringResource(if (ok) okText else offText), Type.row, c.foreground, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
-        if (!ok) QuietAction(stringResource(R.string.native_check_fix), "$tag-fix", onClick = onFix)
+        icon()
+        Txt(stringResource(okText), Type.row, c.foreground, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
     }
 }
 
 /** "Send a test reminder in a minute"; once asked, that it's coming. */
 @Composable
 private fun TestLater(sent: Boolean, onTestLater: () -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        QuietAction(stringResource(R.string.native_check_test), "native-test", onClick = onTestLater)
-        if (sent) Txt(stringResource(R.string.native_check_test_sent), Type.meta, LocalColors.current.mutedForeground, Modifier.announced().testTag("native-test-sent"), maxLines = 2)
-    }
+    ActionItem(stringResource(R.string.native_check_test), "native-test", onClick = onTestLater)
+    if (sent) Txt(stringResource(R.string.native_check_test_sent), Type.meta, LocalColors.current.mutedForeground, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).announced().testTag("native-test-sent"), maxLines = 2)
 }

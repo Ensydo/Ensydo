@@ -38,13 +38,11 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
-import com.ensydo.nativeapp.ui.ActionRow
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.largestLetters
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
@@ -89,7 +87,7 @@ private fun newKeyMessage(code: String): String = stringResource(
 )
 
 /**
- * The group "If you have nothing else" (KeySettings.svelte): the recovery key's row and its New key,
+ * The group "If you have nothing else" (KeySettings.svelte): the recovery key's row,
  * which opens the new key's form in a sheet ([NewRecoveryKeyBody]); a saved one is said below.
  */
 // @feature:backup.recovery-key-new
@@ -100,18 +98,13 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
     LaunchedEffect(state.saved) { if (state.saved) open = false }
     Column(modifier.testTag("settings-recovery")) {
         Group(stringResource(R.string.settings_backup_ways)) {
-            ActionRow(
-                vertical = 10.dp,
-                modifier = Modifier.testTag("key-recovery"),
-                label = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Txt(stringResource(R.string.recovery_key), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
-                        Txt(stringResource(if (unsaved) R.string.recovery_unsaved_desc else R.string.settings_recovery_desc_password), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
-                    }
-                },
-            ) {
-                QuietAction(stringResource(R.string.keys_new), "key-recovery-new") { open = true }
-            }
+            SettingRow(
+                stringResource(R.string.recovery_key),
+                stringResource(if (unsaved) R.string.recovery_unsaved_desc else R.string.settings_recovery_desc_password),
+                "key-recovery",
+                action = stringResource(R.string.keys_new) to { open = true },
+                actionTag = "key-recovery-new",
+            )
         }
         if (state.saved) {
             Row(

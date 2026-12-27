@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -35,6 +36,8 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.rememberCoreScreen
+import com.ensydo.nativeapp.ui.rowTap
+import com.ensydo.nativeapp.ui.rowHeight
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.LanguageChoice
@@ -331,8 +334,8 @@ internal fun SectionRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = ControlsTouch.control)
-            .tap(onClick = onClick)
+            .heightIn(min = rowHeight(under != null || face != null))
+            .rowTap(onClick = onClick)
             .testTag(tag)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -401,8 +404,9 @@ internal fun LazyListScope.backToSettings(onBack: () -> Unit, @StringRes label: 
         Box(Modifier.padding(start = 4.dp, bottom = 8.dp)) {
             Row(
                 Modifier
-                    .heightIn(min = ControlsTouch.control)
-                    .tap(onClick = onBack)
+                    .clip(RoundedCornerShape(24.dp))
+                    .heightIn(min = 48.dp)
+                    .rowTap(onClick = onBack)
                     .testTag("settings-back")
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

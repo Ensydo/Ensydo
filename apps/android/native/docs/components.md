@@ -17,8 +17,8 @@ Use the stock component and style it, don't rebuild it:
 - the `DatePicker` grid inside our date sheet
 - text buttons: ours (`ui/Material.kt`'s `TextButton`), never M3's, whose blue can't be read on a dark
   card (`StockButtonsTest`)
-- `SingleChoiceSegmentedButtonRow` (`ui/Choice.kt`) for a choice of a few, and `AlertDialog` with
-  `RadioButton`s for a longer one (Settings' text size)
+- `SingleChoiceSegmentedButtonRow` (`ui/Choice.kt`) for a choice of a few, and a sheet with
+  `RadioButton`s for a longer one (Settings' `SelectRow`: text size)
 
 They're styled in one place, `ui/Material.kt`: `EnsydoMaterial` (inside `EnsydoTheme`) gives
 `MaterialTheme` the web's colours (`ColorScheme`), type (`Typography`), corners (`Shapes`) and
@@ -43,7 +43,13 @@ Built from the tokens (`LocalColors.current`, `Type`, `EnsydoTokens`):
   buttons are stock `FilledTonalIconButton`s, `ui/ListHeader.kt`)
 - on trial, behind switches in Settings › Developer (`ui/DevSwitches.kt`): the other headers, and lists
   as groups of rounded rows (`ui/ListGroups.kt`: a page's `PageGroups`, `Grounded` round each row)
-- the settings' groups and rows (`screens/settings/`, SettingsGroup and SettingsRow.svelte)
+- the settings' groups and rows (`ui/SettingsGroup.kt`): the whole row is the button and ripples
+  ([decision](../../../../docs/decisions/2026-12-27-the-android-app-s-settings-rows-are-the-buttons.md)):
+  - an action: `ActionItem` (`destructive`: red); one about a thing in the row, with its word at the end: `WordRow`
+  - a choice: `SelectRow`; a switch: `SwitchRow`; a link: `LinkRow`
+  - a group's main button: `PrimaryButton` with `GROUP_BUTTON`
+  - asking first: `ConfirmSheet`; a switcher alone on the page: `BareGroup`
+  - a press of your own in there: `rowTap`, not `tap`
 - the bottom pill (`ui/NavPill.kt`): its surface morphs into the Browse and Search cards and the
   +'s hold menu grows from it, with the web's gliding highlight, which no stock bar or floating
   toolbar does (`NavigationBar` also fixes its 80 dp height and item layout); its items,

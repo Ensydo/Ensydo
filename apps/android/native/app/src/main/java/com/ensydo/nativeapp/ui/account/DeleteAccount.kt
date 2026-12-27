@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +41,7 @@ import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.movein.OnlyInOldCopy
 import com.ensydo.nativeapp.movein.onlyInOldCopy
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.ActionItem
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.QuietAction
@@ -54,7 +54,6 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.menuItemColors
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
@@ -82,20 +81,12 @@ fun SafetyCodeSection(code: String?, onShown: () -> Unit) {
     SafetyCodeGroup(code, Modifier.padding(top = 24.dp))
 }
 
-/** Delete account's group (the web's DeleteAccount, closed): what it does, and Delete… in red. */
+/** Delete account's group (the web's DeleteAccount, closed): one red row, and what it does. */
 // @feature:account.delete
 @Composable
 internal fun DeleteAccountGroup(onStart: () -> Unit, modifier: Modifier = Modifier) {
-    val c = LocalColors.current
-    Group(stringResource(R.string.delete_account), modifier = modifier) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).testTag("delete-account").padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Txt(stringResource(R.string.delete_account_desc), Type.meta, c.mutedForeground, Modifier.weight(1f), maxLines = 3)
-            QuietAction(stringResource(R.string.local_delete_go), "delete-account-start", destructive = true, onClick = onStart)
-        }
+    Group(null, modifier = modifier.testTag("delete-account"), note = stringResource(R.string.delete_account_desc)) {
+        ActionItem(stringResource(R.string.delete_account), "delete-account-start", destructive = true, onClick = onStart)
     }
 }
 

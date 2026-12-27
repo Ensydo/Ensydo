@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.movein
 
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
@@ -20,7 +21,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -206,7 +209,8 @@ class SwitchAccessibilityTest : NotesComposeTest() {
     @Test
     fun settingsDeletesSayWhoseTheyAre() {
         rule.setContent { EnsydoTheme { LostGroup(LostData(listOf(account, profile))) {} } }
-        rule.onNodeWithTag("settings-lost-delete-2").assert(hasContentDescription("Delete, Account at ensydo.example.org"))
+        val row = rule.onNodeWithTag("settings-lost-delete-2").assertTextContains("Account at ensydo.example.org")
+        assertEquals("Delete", row.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
     }
 
     // @feature:account.login
@@ -219,18 +223,18 @@ class SwitchAccessibilityTest : NotesComposeTest() {
     /** On a small phone on its side, German at 200 %: the text scrolls, by finger and by keyboard, and the buttons are in sight. */
     // @feature:app.lost-key
     @Test
-    @Config(qualifiers = "de-w568dp-h320dp-land-xhdpi", fontScale = 2f)
+    @Config(qualifiers = "de-w480dp-h270dp-land-xhdpi", fontScale = 2f)
     fun theQuestionBeforeDeletingIsReadableAt200() {
         rule.setContent { EnsydoTheme { LostScreen(LostData(listOf(account)), LostActions()) } }
         rule.onNodeWithTag("lost-delete-2").performScrollTo().performClick()
-        val dialog = rule.onAllNodes(isDialog()).fetchSemanticsNodes().single().boundsInRoot
+        val dialog = rule.onNode(isRoot() and hasAnyDescendant(hasTestTag("lost-delete-dialog"))).fetchSemanticsNode().boundsInRoot
         for (tag in listOf("lost-delete-cancel", "lost-delete-confirm")) {
             val at = rule.onNodeWithTag(tag).fetchSemanticsNode()
             assertEquals(tag, at.size.height.toFloat(), at.boundsInRoot.height)
             assertTrue("$tag ${at.boundsInRoot} in $dialog", at.boundsInRoot.bottom <= dialog.bottom)
         }
         // Tab goes to the text too, and Page Down shows its end.
-        val text = rule.onNode(hasScrollAction() and hasAnyAncestor(isDialog()))
+        val text = rule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("lost-delete-dialog")))
         val axis = text.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
         assertTrue("${axis.maxValue()} ${text.fetchSemanticsNode().boundsInRoot}", axis.maxValue() > 0f)
         text.performSemanticsAction(SemanticsActions.RequestFocus)

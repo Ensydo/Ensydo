@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui.account
 
+import androidx.compose.foundation.layout.Box
+import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -30,12 +32,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.ActionItem
+import com.ensydo.nativeapp.ui.rowHeight
+import com.ensydo.nativeapp.ui.rowTap
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
@@ -45,7 +49,6 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.lucide.Check
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 
 /**
@@ -190,19 +193,8 @@ fun AccountSettingsSection(
                 when {
                     state.emailChange.done != null -> Done(stringResource(R.string.email_change_done, state.emailChange.done), "settings-email-changed")
                     state.emailConfirmed -> Done(stringResource(R.string.email_verified), "settings-email-done")
-                    state.emailVerified == false -> {
+                    state.emailVerified == false ->
                         Txt(stringResource(R.string.email_not_confirmed), Type.meta, c.warning, Modifier.testTag("settings-email-unconfirmed"), maxLines = 3)
-                        TextAction(
-                            stringResource(R.string.email_confirm_action),
-                            "settings-email-confirm",
-                            style = Type.meta.copy(fontWeight = FontWeights.fontMedium),
-                            color = c.primaryText,
-                            inset = 0.dp,
-                        ) {
-                            onFormOpened()
-                            confirming = true
-                        }
-                    }
                     state.emailVerified == true -> Row(
                         Modifier.testTag("settings-email-confirmed"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -211,6 +203,12 @@ fun AccountSettingsSection(
                         Ico(LucidePaths.Check, c.success, 14.dp)
                         Txt(stringResource(R.string.email_confirmed), Type.meta, c.success)
                     }
+                }
+            }
+            if (state.emailVerified == false && !state.emailConfirmed && state.emailChange.done == null) {
+                ActionItem(stringResource(R.string.email_confirm_action), "settings-email-confirm") {
+                    onFormOpened()
+                    confirming = true
                 }
             }
             // @feature:account.change-password
@@ -420,8 +418,8 @@ private fun Done(text: String, tag: String) {
 }
 
 /**
- * A setting's row (the web's SettingsFold): its name, what it is ([desc]) and its state below
- * ([details]), its action as a small outlined button at the end.
+ * A setting that opens a form: its name, what it is ([desc]) and its state below ([details]), and ›.
+ * The whole row opens it; TalkBack says the [action]'s word for that. [tag] is the row, [actionTag] its button.
  */
 @Composable
 internal fun SettingRow(
@@ -429,24 +427,27 @@ internal fun SettingRow(
     desc: String,
     tag: String,
     action: Pair<String, () -> Unit>?,
-    details: @Composable ColumnScope.() -> Unit,
+    actionTag: String = "$tag-action",
+    details: @Composable ColumnScope.() -> Unit = {},
 ) {
     val c = LocalColors.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = ControlsTouch.control)
-            .testTag(tag)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            // ("Zwei-Faktor-Authentifizierung" beside its button at large text.)
-            Txt(title, Type.row.copy(hyphens = Hyphens.Auto), c.foreground, maxLines = Int.MAX_VALUE)
-            Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
-            details()
+    Box(Modifier.testTag(tag)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = rowHeight(true))
+                .then(if (action == null) Modifier else Modifier.rowTap(label = action.first, onClick = action.second).testTag(actionTag))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // ("Zwei-Faktor-Authentifizierung" at large text.)
+                Txt(title, Type.row.copy(hyphens = Hyphens.Auto), c.foreground, maxLines = Int.MAX_VALUE)
+                Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                details()
+            }
+            if (action != null) Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
         }
-        if (action != null) QuietAction(action.first, "$tag-action", onClick = action.second)
     }
 }

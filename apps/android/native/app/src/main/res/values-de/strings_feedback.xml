@@ -2,7 +2,6 @@
 <resources>
     <string name="feedback_send">Feedback senden</string>
     <string name="feedback_card_desc">Etwas kaputt, fehlt oder ist seltsam? Sag es uns hier: Ein Mensch liest jede Nachricht und antwortet in der App.</string>
-    <string name="feedback_card_go">Schreiben</string>
     <string name="feedback_placeholder">Was ist passiert, oder was fehlt?</string>
     <string name="feedback_device">Geräteinfos mitschicken</string>
     <string name="feedback_see_sent">Ansehen, was gesendet wird</string>

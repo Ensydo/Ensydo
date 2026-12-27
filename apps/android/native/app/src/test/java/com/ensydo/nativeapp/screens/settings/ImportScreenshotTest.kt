@@ -9,7 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.GreyPage
+import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.LocalColors
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 class ImportScreenshotTest {
     private fun capture(name: String, body: @Composable () -> Unit) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            GreyPage {
+            SettingsFrame {
                 Column(Modifier.fillMaxWidth().background(LocalColors.current.background).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { body() }
             }
         }
