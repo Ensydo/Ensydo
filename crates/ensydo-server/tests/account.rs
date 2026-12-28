@@ -32,6 +32,9 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+#[path = "common/bystanders.rs"]
+mod bystanders;
+
 const DATA_KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
 
 #[expect(
@@ -208,7 +211,9 @@ macro_rules! with_db {
             let (url, name) = fresh_db(&admin).await;
             let run: &dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> =
                 &|url| Box::pin($body(url));
+            let others = bystanders::Bystanders::move_in(&url).await;
             run(url).await;
+            others.are_untouched().await;
             admin_exec(
                 &admin,
                 &format!("drop database if exists {name} with (force)"),
@@ -1218,7 +1223,10 @@ with_db!(deleting_the_account, async |url: String| {
         .map(|r| r.get("id"))
         .collect();
     assert_eq!(deleted, [alone, gone]);
-    assert_eq!(left("select 1 from files").await, 1);
+    assert_eq!(
+        left("select 1 from files where id::text not like 'b0b0b0b0%'").await,
+        1
+    );
     assert!(!on_disk(stored[0]) && on_disk(stored[1]));
     assert_eq!(left("select 1 from billing_accounts").await, 0);
     // Carol's list and the one handed over: ann left them, so their keys are made again.
