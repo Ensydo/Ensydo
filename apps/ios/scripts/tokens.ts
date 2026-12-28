@@ -100,9 +100,9 @@ function type(value: string): string {
 
 /** The pages of a theme, its default first: name → its colours, those it doesn't change left out. */
 function pages(map: string): [string, string][] {
-  return [...block(`val ${map}: Map<String, EnsydoColors> = mapOf(`).matchAll(/"(\w+)" to (\w+)/g)].map(
-    ([, name, colors]) => [name!, block(`val ${colors} = `)],
-  );
+  return [
+    ...block(`val ${map}: Map<String, EnsydoColors> = mapOf(`).matchAll(/"(\w+)" to (\w+)/g),
+  ].map(([, name, colors]) => [name!, block(`val ${colors} = `)]);
 }
 
 const light = block('val LightColors = EnsydoColors(');
