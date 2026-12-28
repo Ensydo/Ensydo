@@ -20,4 +20,12 @@ extension XCUIApplication {
   @MainActor func field(_ id: String) -> XCUIElement {
     descendants(matching: .any).matching(identifier: id).firstMatch
   }
+  /// Whatever kind iOS gives it.
+  @MainActor func any(_ id: String) -> XCUIElement {
+    descendants(matching: .any).matching(identifier: id).firstMatch
+  }
+}
+
+extension XCUIElement {
+  @MainActor var stringValue: String? { value as? String }
 }
