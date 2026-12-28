@@ -792,6 +792,10 @@ pub async fn take_invitation<St: StorageAdapter, T: Transport, Sh: Shell>(
                 } else {
                     0
                 };
+                // This user themselves: from someone all the same, as below.
+                if owner.id == engine.personal_space() {
+                    note_list_owner(engine, &message.space_id, "", None, None, None, 0).await?;
+                }
                 note_list_owner(engine, &message.space_id, &owner.id, next, None, None, seen)
                     .await?;
             }
@@ -820,6 +824,10 @@ pub async fn take_invitation<St: StorageAdapter, T: Transport, Sh: Shell>(
                 }
             }
         }
+    } else if list_owner(engine, &message.space_id).await?.is_none() {
+        // It names none: noted all the same that the list came from someone, so it doesn't pass for
+        // one made here should this user become its owner (`ListOwners::with_personal`).
+        note_list_owner(engine, &message.space_id, "", None, None, None, 0).await?;
     }
     Ok(message)
 }
