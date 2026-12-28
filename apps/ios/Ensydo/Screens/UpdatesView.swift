@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Behind the bell: what's new for the user, and beside it the reminders.
 struct UpdatesPage: View {
-  enum Part: Hashable { case forYou, reminders }
+  nonisolated enum Part: Hashable { case forYou, reminders }
 
   let hub: ScreenHub
   @State var part: Part
