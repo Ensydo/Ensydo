@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   commentDraft,
   commentEdits,
@@ -9,6 +9,7 @@ import {
   keepCommentDraft,
   keepCommentEdit,
 } from './comment-drafts';
+import { keptEdits } from './kept-edits';
 import { sealed } from './sealed-store';
 import { EnsydoDb } from './storage';
 
@@ -79,6 +80,17 @@ describe('comments being edited', () => {
     await dropSavedEdit(db, edit('c1', 'saved'), savedAt);
     expect(await texts()).toEqual(['x']);
     db.close();
+  });
+
+  it('leave nothing after logging out with a field open', async () => {
+    const db = new EnsydoDb(`comment-drafts-${Math.random()}`);
+    await db.open();
+    const note = vi.spyOn(keptEdits, 'noteDraft');
+    db.close();
+    await keepCommentDraft(db, 'a', 'Half a thought');
+    await keepCommentEdit(db, edit('c1', 'Half an edit'));
+    expect(note).not.toHaveBeenCalled();
+    note.mockRestore();
   });
 
   it('are nothing without a database', async () => {
