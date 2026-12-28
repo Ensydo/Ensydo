@@ -623,6 +623,11 @@ export class RandomUser {
   network = async () => {
     this.#offline = !this.#offline;
     this.#told(this.#offline ? 'no connection' : 'the connection is back');
+    // (The app's copy for a reload is there a moment after the first start.)
+    if (this.#offline)
+      await this.page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {
+        timeout: 60_000,
+      });
     await this.#ctx.setOffline(this.#offline);
   };
 
