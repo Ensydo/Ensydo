@@ -41,7 +41,7 @@ struct RootView: View {
 }
 
 enum MainTab: Hashable {
-  case inbox, today, upcoming, browse, search
+  case inbox, today, upcoming, routines, browse
 
   /// Where the app opens.
   static var first: MainTab {
@@ -49,23 +49,37 @@ enum MainTab: Hashable {
     case "lists": .browse
     case "upcoming": .upcoming
     case "inbox": .inbox
-    case "search": .search
+    case "routines": .routines
     default: .today
     }
   }
 }
 
-/// What Browse and Search open.
+/// A page opened on a tab's own.
 enum Place: Hashable {
   case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
-  case routines, reminders, completed, archive, trash
+  case search, reminders, completed, archive, trash
 }
 
-/// Its page, on a stack of them.
-struct PlacePage: View {
+/// Which tab is open, and the pages on each.
+@Observable
+final class Ways {
+  var tab = MainTab.first
+  var pages: [MainTab: [Place]] = [:]
+
+  /// On the tab that shows.
+  func open(_ place: Place) { pages[tab, default: []].append(place) }
+
+  /// Back from it, while it's still in front.
+  func leave(_ place: Place) {
+    if pages[tab]?.last == place { pages[tab]?.removeLast() }
+  }
+}
+
+private struct PlacePage: View {
   let place: Place
   let hub: ScreenHub
-  @Binding var path: [Place]
+  @Environment(Ways.self) private var ways
 
   var body: some View {
     switch place {
@@ -73,19 +87,37 @@ struct PlacePage: View {
     case .assigned: GatheredView(.assigned, hub: hub)
     case .tag(let tag): GatheredView(.tag(tag), hub: hub)
     case .filter(let filter): GatheredView(.filter(filter.id), filter: filter, hub: hub)
-    case .routines: RoutinesView(hub: hub)
+    case .search: SearchView(hub: hub)
     case .reminders: RemindersView(hub: hub)
     case .completed: CompletedView(hub: hub)
-    case .archive: BinView(.archive, hub: hub) { path.append(.list($0)) }
+    case .archive: BinView(.archive, hub: hub) { ways.open(.list($0)) }
     case .trash: BinView(.trash, hub: hub) { _ in }
     }
   }
 }
 
+/// A tab's own page and what's opened on it.
+private struct TabStack<Root: View>: View {
+  let tab: MainTab
+  let hub: ScreenHub
+  @ViewBuilder let root: Root
+  @Environment(Ways.self) private var ways
+
+  private var pages: Binding<[Place]> {
+    Binding(get: { ways.pages[tab] ?? [] }, set: { ways.pages[tab] = $0 })
+  }
+
+  var body: some View {
+    NavigationStack(path: pages) {
+      root.navigationDestination(for: Place.self) { PlacePage(place: $0, hub: hub) }
+    }
+    .tint(Tone.primaryText)
+  }
+}
+
 private struct Tabs: View {
   @Environment(Session.self) private var session
-  @State private var tab = MainTab.first
-  @State private var path: [Place] = []
+  @State private var ways = Ways()
   /// `Launch.list` was opened.
   @State private var placed = false
   @State private var card = OpenCard()
@@ -93,49 +125,43 @@ private struct Tabs: View {
   @State private var stack = Stack()
 
   var body: some View {
-    TabView(selection: $tab) {
+    let hub = session.hub
+    TabView(selection: $ways.tab) {
       Tab(value: MainTab.inbox) {
-        NavigationStack {
+        TabStack(tab: .inbox, hub: hub) {
           if let inbox = session.browse.shown.model?.inbox {
-            ListPage(place: inbox, hub: session.hub, root: true)
+            ListPage(place: inbox, hub: hub, root: true)
           } else {
             Tone.background.ignoresSafeArea()
           }
         }
-        .tint(Tone.primaryText)
       } label: {
         label("Inbox", .inbox)
       }
       Tab(value: MainTab.today) {
-        NavigationStack { TodayView(hub: session.hub) }.tint(Tone.primaryText)
+        TabStack(tab: .today, hub: hub) { TodayView(hub: hub) }
       } label: {
         label("Today", .calendarCheck)
       }
       Tab(value: MainTab.upcoming) {
-        NavigationStack { UpcomingView(hub: session.hub) }.tint(Tone.primaryText)
+        TabStack(tab: .upcoming, hub: hub) { UpcomingView(hub: hub) }
       } label: {
         label("Upcoming", .calendarRange)
       }
+      Tab(value: MainTab.routines) {
+        TabStack(tab: .routines, hub: hub) { RoutinesView(hub: hub) }
+      } label: {
+        label("Routines", .routines)
+      }
       Tab(value: MainTab.browse) {
-        NavigationStack(path: $path) {
-          BrowseView(tab: $tab, path: $path)
-            .navigationDestination(for: Place.self) {
-              PlacePage(place: $0, hub: session.hub, path: $path)
-            }
-        }
-        .tint(Tone.primaryText)
+        TabStack(tab: .browse, hub: hub) { BrowseView() }
       } label: {
         label("Browse", .menu)
-      }
-      // iOS sets it apart from the others and puts the field where the bar was.
-      Tab(value: MainTab.search, role: .search) {
-        SearchView(hub: session.hub).tint(Tone.primaryText)
-      } label: {
-        label("Search", .search)
       }
     }
     // The bar alone: what's on the pages keeps the app's tint.
     .tint(Tone.foreground)
+    .environment(ways)
     .environment(card)
     .environment(routine)
     .sheet(item: $card.task) {
@@ -145,7 +171,7 @@ private struct Tabs: View {
     .sheet(item: $routine.routine) {
       RoutineSheet(id: $0.id, hub: session.hub).says().tint(Tone.primaryText)
     }
-    .says(above: 130)
+    .says(above: 72, besidePlus: true)
     .environment(stack)
     // The demo's lists appear one by one while it fills.
     .onChange(of: session.browse.shown.model, initial: true) { _, browse in
@@ -153,18 +179,18 @@ private struct Tabs: View {
         let place = Self.place(name, in: browse)
       else { return }
       placed = true
-      tab = .browse
-      path = [place]
+      ways.tab = .browse
+      ways.pages[.browse] = [place]
     }
     .onAppear {
       let places: [String: Place] = [
-        "routines": .routines, "completed": .completed, "archive": .archive, "trash": .trash,
+        "search": .search, "completed": .completed, "archive": .archive, "trash": .trash,
         "assigned": .assigned, "reminders": .reminders,
       ]
       guard let place = Launch.tag.map(Place.tag) ?? Launch.tab.flatMap({ places[$0] })
       else { return }
-      tab = .browse
-      path = [place]
+      ways.tab = .browse
+      ways.pages[.browse] = [place]
     }
   }
 
@@ -184,7 +210,9 @@ private struct Tabs: View {
 extension View {
   /// Says a write that failed, and what was just done with its Undo. On the pages and on every
   /// sheet that writes: only the one in front does, for iOS shows neither from under a sheet.
-  func says(above bottom: CGFloat = 20) -> some View { modifier(Says(bottom: bottom)) }
+  func says(above bottom: CGFloat = 20, besidePlus: Bool = false) -> some View {
+    modifier(Says(bottom: bottom, besidePlus: besidePlus))
+  }
 }
 
 /// A window's pages and the sheets over them, the front one last.
@@ -197,6 +225,8 @@ private struct Says: ViewModifier {
   @Environment(Session.self) private var session
   @Environment(Stack.self) private var stack
   let bottom: CGFloat
+  /// Left of a page's plus, else in the middle.
+  let besidePlus: Bool
   @State private var id = UUID()
   /// What a tap on a routine asks, while its sheet is open: that sheet is then the one in front.
   @State private var asked: RoutineAsk?
@@ -210,7 +240,12 @@ private struct Says: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-    .overlay(alignment: .bottom) { if here { UndoToast().padding(.bottom, bottom) } }
+    .overlay(alignment: besidePlus ? .bottomLeading : .bottom) {
+      if here {
+        UndoToast().padding(.bottom, bottom).padding(.leading, 16)
+          .padding(.trailing, besidePlus ? 96 : 16)
+      }
+    }
     // Again after a page above it in the same sheet went: the place in the stack stays.
     .onAppear { if !stack.open.contains(id) { stack.open.append(id) } }
     .onDisappear { stack.open.removeAll { $0 == id } }
@@ -245,6 +280,11 @@ private struct Says: ViewModifier {
   }
 }
 
+extension Tone {
+  /// A link on `state`.
+  fileprivate static let stateLink = Color(light: 0xFF77B5FB, dark: 0xFF0A66D6)
+}
+
 /// What was just done, with its Undo, for a few seconds.
 private struct UndoToast: View {
   @Environment(Session.self) private var session
@@ -254,7 +294,7 @@ private struct UndoToast: View {
     ZStack {
       if let done = session.undoable, let words = Words.undone(done) {
         HStack(spacing: 16) {
-          Text(words).foregroundStyle(Tone.stateForeground)
+          Text(words).foregroundStyle(Tone.stateForeground).lineLimit(2)
           if done.kind == "doneByYou", case .day(let id, let date, _) = done.routine {
             Button("Change") {
               session.forget(done)
@@ -265,13 +305,13 @@ private struct UndoToast: View {
           }
           Button("Undo") { session.undo(done) }
             .fontWeight(.semibold)
-            .foregroundStyle(Tone.stateForeground)
+            .foregroundStyle(Tone.stateLink)
             .accessibilityIdentifier("undo")
         }
         .font(.subheadline)
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
-        .background(Tone.state, in: .rect(cornerRadius: Corner.item, style: .continuous))
+        .background(Tone.state, in: .capsule)
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .id(done)
         .task(id: done) {
