@@ -3,10 +3,10 @@
 # leave a required check waiting forever. A red one is read before the pull request merges.
 name: Android unit
 
-# The native code's JVM unit tests (Robolectric, apps/android/android/app/src/test/, both flavors,
-# the Wear OS watch app's, :wear:testDebugUnitTest, and the shared module's, :shared:testDebugUnitTest; apps/android/scripts/unit-tests.sh), on pushes to main and pull requests that change
-# apps/android (6GBwymiv). Nothing else ran them: CI's check doesn't build Kotlin, the release's
-# android job only assembles. Its own workflow so the path filter leaves CI's other jobs alone,
+# The JVM unit tests (Robolectric) of the Wear OS watch app (:wear:testDebugUnitTest) and the
+# shared module (:shared:testDebugUnitTest), apps/android/scripts/unit-tests.sh, on pushes to main
+# and pull requests that change apps/android (6GBwymiv); the phone app's are native-app.yml's.
+# CI's check doesn't build Kotlin, the release's android job only assembles. Its own workflow so the path filter leaves CI's other jobs alone,
 # and so it costs nothing on the other ~95 % of pushes.
 permissions:
   contents: read
@@ -41,9 +41,8 @@ env:
 jobs:
   # main's push whose Android files a pull request's run already passed (A0PReBJ8): the same tests
   # on the same files, so they don't run again (packages/release src/same-tree.ts). The key, as the
-  # `test` job's marker names it: apps/android, this workflow, what the install reads (the lockfile,
-  # the workspace, patches, packages/kernel) and apps/desktop's serve.ts (`cap sync`'s CSP). Its output `pr_run` (that run's ID) skips `test`. Pull requests and Run workflow test. Only
-  # when main already has `test`'s Android SDK, Gradle and pnpm caches for these files (pull requests
+  # `test` job's marker names it: apps/android and this workflow. Its output `pr_run` (that run's ID) skips `test`. Pull requests and Run workflow test. Only
+  # when main already has `test`'s Android SDK and Gradle caches for these files (pull requests
   # read main's, and only main saves them): else the push runs to write them (packages/release
   # src/cache-warm.ts).
   reuse:
@@ -68,14 +67,12 @@ jobs:
       - name: The Android files' key
         if: github.event_name == 'push'
         id: key
-        run: echo "key=$(git rev-parse HEAD:apps/android HEAD:.github/workflows/android-unit.yml HEAD:pnpm-lock.yaml HEAD:pnpm-workspace.yaml HEAD:package.json HEAD:patches HEAD:packages/kernel HEAD:apps/desktop/src/serve.ts | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$(git rev-parse HEAD:apps/android HEAD:.github/workflows/android-unit.yml | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
 
       # As `test` works out its Gradle key.
       - name: The caches' keys
         if: github.event_name == 'push'
         id: caches
-        env:
-          LOCK: ${{ hashFiles('pnpm-lock.yaml') }}
         run: |
           files=$(find apps/android/android \( -name '*.gradle' -o -name '*.gradle.kts' -o -name '*.toml' -o -name gradle-wrapper.properties \) -not -path '*/build/*' | sort)
           # shellcheck disable=SC2086 # one file per word
@@ -83,7 +80,6 @@ jobs:
           {
             echo 'list<<EOF'
             echo "gradle $gradle"
-            echo "pnpm pnpm-android-$LOCK"
             echo "sdk android-sdk-13114758-36-35.0.0"
             echo EOF
           } >> "$GITHUB_OUTPUT"
@@ -98,7 +94,7 @@ jobs:
 
       - name: Same files as a passed run?
         id: same
-        if: github.event_name == 'push' && steps.missing.outputs.gradle == 'false' && steps.missing.outputs.pnpm == 'false' && steps.missing.outputs.sdk == 'false'
+        if: github.event_name == 'push' && steps.missing.outputs.gradle == 'false' && steps.missing.outputs.sdk == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           SAME_WORKFLOW: .github/workflows/android-unit.yml
@@ -141,7 +137,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /opt/android-sdk
-          # Same tools and packages as apps/android/Dockerfile (and release.yml's key); `reuse` checks main has it.
+          # Same tools and packages as release.yml's android job; `reuse` checks main has it.
           key: android-sdk-13114758-36-35.0.0
 
       - name: Android SDK
@@ -196,36 +192,6 @@ jobs:
           key: ${{ steps.gradle-key.outputs.key }}
           restore-keys: android-unit-
 
-      - name: Set up pnpm
-        timeout-minutes: 5
-        id: pnpm
-        run: |
-          git config --global --add safe.directory "$PWD"
-          corepack enable
-          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the pnpm store
-        id: pnpm-cache
-        timeout-minutes: 10
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm.outputs.store }}
-          key: pnpm-android-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-android-
-
-      # Only the Android app's packages: cap sync needs the Capacitor plugins, nothing else.
-      - name: Install
-        timeout-minutes: 10
-        run: pnpm install --frozen-lockfile --filter '@ensydo/android...'
-
-      - name: Save the pnpm store
-        timeout-minutes: 10
-        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm.outputs.store }}
-          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
-
       - name: Unit tests
         timeout-minutes: 20
         run: apps/android/scripts/unit-tests.sh
@@ -248,7 +214,6 @@ jobs:
         with:
           name: android-unit-reports
           path: |
-            apps/android/android/app/build/reports/tests
             apps/android/android/wear/build/reports/tests
             apps/android/android/shared/build/reports/tests
           if-no-files-found: ignore
@@ -260,7 +225,8 @@ jobs:
         if: github.event_name == 'pull_request'
         id: key
         run: |
-          echo "key=$(git rev-parse HEAD:apps/android HEAD:.github/workflows/android-unit.yml HEAD:pnpm-lock.yaml HEAD:pnpm-workspace.yaml HEAD:package.json HEAD:patches HEAD:packages/kernel HEAD:apps/desktop/src/serve.ts | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+          git config --global --add safe.directory "$PWD"
+          echo "key=$(git rev-parse HEAD:apps/android HEAD:.github/workflows/android-unit.yml | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
           echo ok > android-unit-pass.txt
 
       - name: Mark these Android files as passed

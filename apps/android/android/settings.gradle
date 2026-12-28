@@ -1,9 +1,4 @@
-include ':app'
-// The Wear OS watch app (wear/README section in apps/android/README.md)
+// The Wear OS watch app (apps/android/README.md, "The watch app")
 include ':wear'
-// Platform Kotlin the Capacitor app and the native app share (apps/android/README.md)
+// Platform Kotlin of the native app (apps/android/native, which includes it too): its own tests run here
 include ':shared'
-include ':capacitor-cordova-android-plugins'
-project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
-
-apply from: 'capacitor.settings.gradle'
