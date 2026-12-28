@@ -7,6 +7,8 @@ final class GuideMarks {
   static let shared = GuideMarks()
   private(set) var frames: [Guide.Mark: CGRect] = [:]
   @ObservationIgnored private var owners: [Guide.Mark: UUID] = [:]
+  /// All there is on screen of what the tip that's tried points at.
+  var spots: [UUID: CGRect] = [:]
 
   func place(_ mark: Guide.Mark, _ who: UUID, _ frame: CGRect) {
     owners[mark] = who
@@ -33,6 +35,7 @@ private struct GuideMarked: ViewModifier {
   let task: String?
   let beside: EdgeInsets
   @Environment(Session.self) private var session
+  @Environment(Ways.self) private var ways: Ways?
 
   /// Measured only while the guide runs.
   private var on: Bool {
@@ -40,11 +43,15 @@ private struct GuideMarked: ViewModifier {
   }
 
   func body(content: Content) -> some View {
-    content.background { if on { Spot(mark: mark).padding(beside) } }
+    content.background {
+      if on { Spot(mark: mark).padding(beside) }
+      if let ways, ways.tip?.mark == mark { Spot(mark: nil).padding(beside) }
+    }
   }
 
   private struct Spot: View {
-    let mark: Guide.Mark
+    /// Nil: a tip's.
+    let mark: Guide.Mark?
     @State private var who = UUID()
     @State private var frame: CGRect?
     /// A page under another keeps its views: only the one on screen counts.
@@ -54,17 +61,29 @@ private struct GuideMarked: ViewModifier {
       Color.clear
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
           frame = $0
-          if onScreen { GuideMarks.shared.place(mark, who, $0) }
+          if onScreen { place($0) }
         }
         .onAppear {
           onScreen = true
-          if let frame { GuideMarks.shared.place(mark, who, frame) }
+          if let frame { place(frame) }
         }
         .onDisappear {
           onScreen = false
-          GuideMarks.shared.forget(mark, who)
+          if let mark {
+            GuideMarks.shared.forget(mark, who)
+          } else {
+            GuideMarks.shared.spots[who] = nil
+          }
         }
         .allowsHitTesting(false)
+    }
+
+    private func place(_ frame: CGRect) {
+      if let mark {
+        GuideMarks.shared.place(mark, who, frame)
+      } else {
+        GuideMarks.shared.spots[who] = frame
+      }
     }
   }
 }
@@ -101,9 +120,7 @@ struct GuideHost: View {
           if let want, up == want.key {
             let origin = space.frame(in: .global).origin
             AtMark(at: want.mark.flatMap { marks[$0] }?.offsetBy(dx: -origin.x, dy: -origin.y)) {
-              RoundedRectangle(cornerRadius: 2).fill(Tone.primary)
-                .frame(width: 12, height: 12).rotationEffect(.degrees(45))
-                .opacity(want.mark == nil ? 0 : 1).accessibilityHidden(true)
+              BubbleArrow().opacity(want.mark == nil ? 0 : 1)
               GuideBubble(bubble: want, show: show)
             }
             .transition(.opacity)
@@ -188,7 +205,7 @@ struct GuideHost: View {
 
 /// Puts a bubble over what it points at, or under it where there's no room, with its arrow; without
 /// a place it's low in the middle.
-private struct AtMark: Layout {
+struct AtMark: Layout {
   let at: CGRect?
   nonisolated func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ())
     -> CGSize
@@ -216,13 +233,46 @@ private struct AtMark: Layout {
   }
 }
 
+struct BubbleArrow: View {
+  var body: some View {
+    RoundedRectangle(cornerRadius: 2).fill(Tone.primary)
+      .frame(width: 12, height: 12).rotationEffect(.degrees(45)).accessibilityHidden(true)
+  }
+}
+
+struct BubbleCard<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) { content }
+      .padding(.horizontal, 16).padding(.vertical, 12)
+      .background(Tone.primary, in: .rect(cornerRadius: Corner.card, style: .continuous))
+  }
+}
+
+struct BubbleButton: View {
+  let name: LocalizedStringKey
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Text(name).type(Typography.label).foregroundStyle(Tone.primary)
+        .padding(.horizontal, 14).frame(minHeight: 34)
+        .background(
+          Tone.primaryForeground, in: .rect(cornerRadius: Corner.control, style: .continuous))
+        .padding(.vertical, 5).contentShape(.rect).padding(.vertical, -5)
+    }
+    .buttonStyle(.plain)
+  }
+}
+
 private struct GuideBubble: View {
   let bubble: Guide.Bubble
   let show: () -> Void
   @Environment(Session.self) private var session
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    BubbleCard {
       Text(words).type(Typography.row).foregroundStyle(Tone.primaryForeground)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("guide says")
@@ -235,20 +285,11 @@ private struct GuideBubble: View {
         }
       }
     }
-    .padding(.horizontal, 16).padding(.vertical, 12)
-    .background(Tone.primary, in: .rect(cornerRadius: Corner.card, style: .continuous))
     .onAppear { AccessibilityNotification.Announcement(words).post() }
   }
 
   private func main(_ name: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Text(name).type(Typography.label).foregroundStyle(Tone.primary)
-        .padding(.horizontal, 14).frame(minHeight: 34)
-        .background(Tone.primaryForeground, in: .rect(cornerRadius: Corner.control, style: .continuous))
-        .padding(.vertical, 5).contentShape(.rect).padding(.vertical, -5)
-    }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier("guide ok")
+    BubbleButton(name: name, action: action).accessibilityIdentifier("guide ok")
   }
 
   private var words: String {

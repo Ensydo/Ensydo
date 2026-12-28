@@ -244,7 +244,7 @@ export const FEATURES: Feature[] = [
   // Android: the seven first steps, and the first week's offers (calendar, routine, board, lists)
   { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Android: the phone's cards with Try it, without the web's looping demo on each card
-  { id: 'onboarding.help-tips', title: 'Help section with tip cards and Try it', web: 'done', android: 'done' },
+  { id: 'onboarding.help-tips', title: 'Help section with tip cards and Try it', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Android: everything a local profile has on the web (no account or server, This device · Only on this device, Settings without the account's sections, backup with its recovery key, Delete everything). The web's backup reminder is Get started's backup step (onboarding.get-started).
   { id: 'onboarding.local-mode', title: 'Use every feature without an account or server, with a local-only banner', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'onboarding.plus-drag-demo', title: '+ shows once, by itself, that it can be dragged into the list', web: 'done', android: 'done' },
