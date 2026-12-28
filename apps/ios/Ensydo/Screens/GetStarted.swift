@@ -174,10 +174,7 @@ struct GetStarted: View {
     touring = true
     Task {
       defer { touring = false }
-      guard let id = await session.takeTour(personal: String(localized: "Personal")),
-        let list = session.browse.shown.model?.areas.flatMap(\.lists).first(where: { $0.id == id })
-      else { return }
-      ways.open(.list(list))
+      _ = await ways.tour(session)
     }
   }
 
@@ -286,5 +283,16 @@ struct FirstTask: View {
     .padding(.horizontal, 24).padding(.top, 80)
     .pageRow()
     .sheet(isPresented: $adding) { AddSheet(from: .list(inbox), session: session) { _ in } }
+  }
+}
+
+extension Ways {
+  /// Makes the tour's sample lists and opens the first. False: they couldn't be made.
+  func tour(_ session: Session) async -> Bool {
+    guard let id = await session.takeTour(personal: String(localized: "Personal")),
+      let list = session.browse.shown.model?.areas.flatMap(\.lists).first(where: { $0.id == id })
+    else { return false }
+    open(.list(list))
+    return true
   }
 }
