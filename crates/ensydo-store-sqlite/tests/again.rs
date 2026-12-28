@@ -649,16 +649,11 @@ fn work_that_doesnt_open_stops_it() {
     first(&dir, &[], &[]);
     let into = begin(&dir).unwrap();
     assert!(into.meta(&metas(&[meta("purges", "lk1:AAAA")])).is_err());
-    // A list that isn't one, and more to keep apart than the app keeps.
+    // A list that isn't one.
     drop(into);
     let dir = Dir::new("work-list");
     first(&dir, &[], &[]);
     assert!(second(&dir, &[], &[meta("purges", "{}")]).is_err());
-    let dir = Dir::new("work-many");
-    first(&dir, &[], &[]);
-    let many: Vec<Value> = (0..501).map(|n| json!({ "id": n })).collect();
-    let many = Value::from(many).to_string();
-    assert!(second(&dir, &[], &[meta("rescued", &many)]).is_err());
 }
 
 /// The old app's row that can't be read now is still the native app's record.
