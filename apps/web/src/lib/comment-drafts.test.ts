@@ -4,10 +4,12 @@ import {
   commentDraft,
   commentEdits,
   dropCommentEdit,
+  dropSavedEdit,
   editedComment,
   keepCommentDraft,
   keepCommentEdit,
 } from './comment-drafts';
+import { sealed } from './sealed-store';
 import { EnsydoDb } from './storage';
 
 describe('comment drafts', () => {
@@ -60,6 +62,23 @@ describe('comments being edited', () => {
     expect(editedComment(edit('c1', 'after'), 'moved', [])).toBeUndefined();
     // Its task didn't move: the comment was deleted elsewhere, and this one only says the same.
     expect(editedComment(edit('c1', 'after'), 'a', [copy])).toBeUndefined();
+  });
+
+  it('once saved, go only if not edited again since, here or in another tab', async () => {
+    const db = new EnsydoDb(`comment-drafts-${Math.random()}`);
+    const texts = async () => (await commentEdits(db, ['a'])).map((e) => e.text);
+    await keepCommentEdit(db, edit('c1', 'saved'));
+    const savedAt = Date.now();
+    await dropSavedEdit(db, edit('c1', 'saved'), savedAt - 1000);
+    expect(await texts()).toEqual(['saved']);
+    await dropSavedEdit(db, edit('c1', 'saved'), savedAt);
+    expect(await texts()).toEqual([]);
+    // (Another tab's: only its row says when.)
+    const key = 'comment-edit:a:c1';
+    await sealed(db).drafts.put({ key, draft: edit('c1', 'x'), files: [], at: savedAt + 1000 });
+    await dropSavedEdit(db, edit('c1', 'saved'), savedAt);
+    expect(await texts()).toEqual(['x']);
+    db.close();
   });
 
   it('are nothing without a database', async () => {

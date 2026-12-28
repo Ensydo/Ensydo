@@ -515,6 +515,43 @@ describe('acts the page went away with', () => {
     expect(await now()).toMatchObject({ fields: { body: 'Oat milk' } });
   });
 
+  it('a sent comment follows its task to another list, once', async () => {
+    const old = '00000000-0000-4000-8000-0000000000ee';
+    const { spaceId } = (await engine.storage.get(id))!;
+    await createItem(engine, spaceId, { title: 'Moved', order: 'a1', formerIds: [old] });
+    const comments = async () =>
+      (await engine.storage.all()).filter((r) => r.payload?.type === 'comment').length;
+    const at = '2026-12-28T10:00:00.000Z';
+    const start = async (task: string, commentId: string) => {
+      const page = new KeptEdits();
+      const comment = { id: commentId, body: 'Oat milk', author: 'u1', createdAt: at };
+      page.noteAct(DB, { id: task, op: 'comment', comment }, never);
+      page.keep();
+      await new KeptEdits().restore(DB, engine);
+      expect(Object.keys(storage)).toEqual([]);
+    };
+    await start(old, OTHER);
+    expect(await comments()).toBe(1);
+    // Stored before the move: what's there is its copy, under another ID.
+    await start(old, '00000000-0000-4000-8000-0000000000dd');
+    expect(await comments()).toBe(1);
+    // Its task is gone for good: not tried again at every start.
+    await start('00000000-0000-4000-8000-0000000000ff', '00000000-0000-4000-8000-0000000000dd');
+    expect(await comments()).toBe(1);
+  });
+
+  it("a comment's saved edit that fails again isn't kept: it's open as an edit, to save or cancel", async () => {
+    const at = '2026-12-28T10:00:00.000Z';
+    await createComment(engine, id, { id: OTHER, body: 'Milk', author: 'u1', createdAt: at });
+    const page = new KeptEdits();
+    const comment = { id: OTHER, was: 'Milk', body: 'Oat milk', editedAt: at };
+    page.noteAct(DB, { id, op: 'comment-edit', comment, draft: 'its row' }, never);
+    page.keep();
+    const full = { drop: vi.fn(), hasFiles: vi.fn(), put: () => Promise.reject(new Error('full')) };
+    await expect(new KeptEdits().restore(DB, engine, full)).rejects.toThrow('full');
+    expect(Object.keys(storage)).toEqual([]);
+  });
+
   it('a comment too large to sync goes back into the field', async () => {
     const page = new KeptEdits();
     const body = 'x'.repeat(600_000);
