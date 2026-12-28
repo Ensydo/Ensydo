@@ -13,15 +13,19 @@ plutil -lint "$manifest"
 declared=$(plutil -convert xml1 -o - "$manifest")
 
 names=$(mktemp)
-trap 'rm -f "$names"' EXIT
+messages=$(mktemp)
+trap 'rm -f "$names" "$messages"' EXIT
 while IFS= read -r file; do
   if file -b "$file" | grep -q Mach-O; then
     # What it takes from the system, and the Objective-C messages it sends.
-    nm -u "$file" 2>/dev/null | awk '{print $NF}' | sed -E 's/^_//; s/\$(INODE64|UNIX2003|DARWIN_EXTSN)$//' >>"$names" || true
-    otool -v -s __TEXT __objc_methname "$file" 2>/dev/null | awk '{print $NF}' >>"$names" || true
+    nm -u "$file" | awk '{print $NF}' | sed -E 's/^_//; s/\$(INODE64|UNIX2003|DARWIN_EXTSN)$//' >>"$names"
+    otool -v -s __TEXT __objc_methname "$file" | awk '{print $NF}' >>"$messages"
   fi
 done < <(find "$app" -type f)
-[ "$(wc -l <"$names")" -gt 100 ] || { echo "found no names in $app" >&2; exit 1; }
+for list in "$names" "$messages"; do
+  [ "$(wc -l <"$list")" -gt 100 ] || { echo "found too few names in $app" >&2; exit 1; }
+done
+cat "$messages" >>"$names"
 
 wrong=0
 check() {
