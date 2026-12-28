@@ -1,7 +1,7 @@
 // xPVCgqqw: a task ticked (or changed) just as another device's move of it to another list came:
 // the edit named the record the move had taken away, failed with "No item …" and was lost. It goes
 // to the task where it is now.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   addAttachment,
   attachmentRefs,
@@ -451,6 +451,37 @@ describe('a description typed over an older one', () => {
     await expect(updateItem(a, id, { body: `${long}\n\nmilk` }, 'milk')).rejects.toThrow();
     await updateItem(a, id, { body: 'bread\n\nmilk' }, `${long}\n\nmilk`);
     expect(await body(a)).toBe('bread\n\nmilk\n\neggs');
+  });
+
+  it('keeps what a failed save had when something came in after it', async () => {
+    const { a, b, id, body } = await changedElsewhere('milk', 'milk');
+    const write = vi.spyOn(a.storage, 'modify').mockRejectedValue(new Error('disk'));
+    await expect(updateItem(a, id, { body: 'milk\n\ntea' }, 'milk')).rejects.toThrow();
+    write.mockRestore();
+    // Another task is typed in meanwhile.
+    const list = (await a.storage.get(id))!.spaceId;
+    const other = await createItem(a, list, { title: 'z', order: 'a1' });
+    await updateItem(a, other, { body: 'z' }, '');
+    await updateItem(b, id, { body: 'eggs\n\nmilk' });
+    await b.sync();
+    await a.sync();
+    await updateItem(a, id, { body: 'milk\n\ntea\n\njam' }, 'milk\n\ntea');
+    expect(await body(a)).toBe('eggs\n\nmilk\n\ntea\n\njam');
+  });
+
+  it('does not bring back what was deleted when a change spans several lines', async () => {
+    for (const [came, was, text, now] of [
+      ['a', 'a\nb\nc', 'a\nb\nc2', 'a\nc2'],
+      ['a\nB\nC', 'a\nb\nc', 'a\nb\nc2', 'a\nB\nC\nc2'],
+      ['a\n\nT\n\nm', 'a\n\nm', 'a', 'a\n\nT'],
+      ['a\n\nT\n\nm', 'a\n\nm', 'am', 'am\n\nT'],
+      ['', 'milk', 'milk 2', 'milk 2'],
+      ['oat milk', 'milk', '', 'oat milk'],
+    ] as const) {
+      const { a, id, body } = await changedElsewhere(was, came);
+      await updateItem(a, id, { body: text }, was);
+      expect(await body(a)).toBe(now);
+    }
   });
 
   it('goes to the task another device has moved meanwhile, with what it wrote there', async () => {

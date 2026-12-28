@@ -1625,6 +1625,51 @@ fn typing_on_after_a_link_got_its_title_keeps_one_line() {
     assert_eq!(typed(&mut w, link, &more), more.as_str());
 }
 
+/// A link's title stays while another line is changed on both sides, whether the screen shows the
+/// title already or not (xPVCgqqw).
+#[test]
+fn a_links_title_stays_when_both_change_another_line() {
+    for (sep, shown) in [("\n", true), ("\n\n", true), ("\n", false), ("\n\n", false)] {
+        let mut w = World::new(SEED);
+        w.write("a", "A");
+        w.settle();
+        let typed = |w: &mut World, was: &str, text: &str| {
+            w.event(SyncEvent::WriteText {
+                now: T0,
+                record: at("a"),
+                field: "body".into(),
+                text: text.into(),
+                was: was.into(),
+            });
+            w.settle();
+            w.records["a"].payload.as_ref().unwrap()["fields"]["body"].clone()
+        };
+        let link = "https://example.com/on";
+        let page = "[Page](https://example.com/on)";
+        let raw = format!("{link}{sep}milk");
+        typed(&mut w, "", &raw);
+        w.step(Input::Event(Event::Add(AddEvent::LinkTitles {
+            now: T0,
+            id: "a".into(),
+            titles: BTreeMap::from([(link.to_owned(), "Page".to_owned())]),
+        })));
+        w.settle();
+        let titled = format!("{page}{sep}milk");
+        // Another device's change of the last line, which the screen here doesn't show.
+        typed(&mut w, &titled, &format!("{page}{sep}oat milk"));
+        let first = if shown { page } else { link };
+        assert_eq!(
+            typed(
+                &mut w,
+                &format!("{first}{sep}milk"),
+                &format!("{first}{sep}milk 2")
+            ),
+            format!("{page}{sep}oat milk\nmilk 2"),
+            "{sep:?}, shown: {shown}"
+        );
+    }
+}
+
 /// A description typed over a text that changed since (another device's lines, stored and not on
 /// the screen yet) keeps those lines; one that's stored already, or a text nobody else changed,
 /// is as typed (xPVCgqqw).

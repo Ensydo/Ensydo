@@ -1,5 +1,5 @@
 import {
-  mergeText,
+  mergeTyped,
   randomUuid,
   updateItem,
   type ItemValues,
@@ -21,7 +21,7 @@ type TextField = 'title' | 'body';
 interface TextEdit {
   id: string;
   field: TextField;
-  /** What the task had when this was typed */
+  /** What this was typed over */
   from: string;
   to: string;
 }
@@ -64,17 +64,20 @@ export class KeptEdits {
 
   /**
    * Notes a task's title or description being stored in `db` until `write` is done. One that
-   * fails stays noted: a page going away can make it fail.
+   * fails stays noted: a page going away can make it fail. `was`: the description it was typed
+   * over, when the task has had another since.
    */
   note(
     db: string,
     task: { id: string; title: string; body: string },
     changes: Partial<ItemValues>,
     write: Promise<unknown>,
+    was?: string,
   ) {
+    const had = { title: task.title, body: was ?? task.body };
     const edits = (['title', 'body'] as const).flatMap((field): TextEdit[] => {
       const to = changes[field];
-      return to === undefined ? [] : [{ id: task.id, field, from: task[field], to }];
+      return to === undefined ? [] : [{ id: task.id, field, from: had[field], to }];
     });
     if (!edits.length) return;
     const all = this.#writing.get(db) ?? new Set();
@@ -129,14 +132,22 @@ export class KeptEdits {
       const payload = (await engine.storage.get(id))?.payload;
       if (payload?.type !== 'item') continue;
       const now = payload.fields[field] ?? '';
-      const at = edits.findLastIndex((e) => e.to === now || e.from === now);
-      // None matches: from the last text they were typed over on, not from a failed edit before it.
+      // Not the ones stored after all, up to the last of them: a description's (merged with what
+      // came in) is when making its change again changes nothing.
+      const stored = edits.findLastIndex((e) =>
+        field === 'body' ? mergeTyped(now, e.from, e.to) === now : e.to === now,
+      );
+      // None: from the last text they were typed over on, not from a failed edit before it.
       const run = edits.findLastIndex((e, i) => i === 0 || e.from !== edits[i - 1]!.to);
-      const left = edits.slice(at < 0 ? run : edits[at]!.to === now ? at + 1 : at);
+      const from = field === 'body' ? -1 : edits.findLastIndex((e) => e.from === now);
+      const left = edits.slice(stored < 0 && from < 0 ? run : Math.max(stored + 1, from));
       if (!left.length) continue;
-      const from = left[0]!.from;
-      const to = left.at(-1)!.to;
-      const text = now === from ? to : field === 'body' ? mergeText(now, from, to) : now;
+      const text =
+        field === 'body'
+          ? left.reduce((text, e) => mergeTyped(text, e.from, e.to), now)
+          : now === left[0]!.from
+            ? left.at(-1)!.to
+            : now;
       if (text === now) continue;
       // Noted as what it's about to become: a start cut off here doesn't merge it in again.
       byField.set(of, [{ id, field, from: now, to: text }]);

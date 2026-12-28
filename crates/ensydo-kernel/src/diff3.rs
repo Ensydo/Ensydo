@@ -504,6 +504,7 @@ fn few_edits(
 }
 
 /// One mismatch of `diffIndices` (`buffer1: [start, length]`, `buffer2: [start, length]`).
+#[derive(Clone, Copy)]
 struct DiffHunk {
     b1_start: usize,
     b1_len: usize,
@@ -707,22 +708,34 @@ pub fn diff3_merge<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> Vec<Block
 }
 
 /// What the change from `o` to `b` makes of `a`, itself made from `o` with `b`'s earlier changes in
-/// it; and whether both changed the same lines. Unlike in [`diff3_merge`], changes that only touch
-/// (a line written below the one the other side is changing) are two changes, not one of both
-/// sides. Where both changed the same lines, one side is enough when it has all of the other's;
-/// else both are there, `a`'s first.
+/// it; and in how many places both wrote something else for the same lines. Unlike in
+/// [`diff3_merge`], changes that only touch (a line written below the one the other side is
+/// changing) are two changes, not one of both sides. Where both changed the same lines, what
+/// either took out is gone, and of what they wrote one side's is enough when it has all of the
+/// other's; else both are there.
 #[must_use]
-pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s str>, bool) {
+pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s str>, usize) {
+    let (of_a, of_b) = (diff_indices(o, a), diff_indices(o, b));
     let mut hunks: Vec<(Side, DiffHunk)> = Vec::new();
-    for (side, buffer) in [(Side::A, a), (Side::B, b)] {
-        hunks.extend(diff_indices(o, buffer).into_iter().map(|h| (side, h)));
+    for (side, buffer, own, other) in [(Side::A, a, &of_a, &of_b), (Side::B, b, &of_b, &of_a)] {
+        hunks
+            .extend((0..own.len()).filter_map(|i| Some((side, beside(i, own, other, buffer, o)?))));
     }
     // (Of two at one place, a line put in before it goes first.)
     crate::sorted::sort_shared(&mut hunks, |(_, x), (_, y)| {
         (x.b1_start, x.b1_len > 0).cmp(&(y.b1_start, y.b1_len > 0))
     });
+    let written = |side: Side, h: &DiffHunk| {
+        let buffer = match side {
+            Side::A => a,
+            Side::B => b,
+        };
+        buffer
+            .get(h.b2_start..h.b2_start + h.b2_len)
+            .unwrap_or_default()
+    };
     let mut out: Vec<&'s str> = Vec::new();
-    let (mut at, mut both) = (0usize, false);
+    let (mut at, mut clashes) = (0usize, 0usize);
     let mut hunks = hunks.into_iter().peekable();
     while let Some((side, hunk)) = hunks.next() {
         let start = hunk.b1_start;
@@ -736,40 +749,63 @@ pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s
         }
         out.extend(o.get(at..start).unwrap_or_default());
         at = end;
-        // The region as each side has it.
-        let of = |side: Side, buffer: &[&'s str]| {
-            let (mut lines, mut from, mut changed) = (Vec::new(), start, false);
-            for (_, h) in region.iter().filter(|(s, _)| *s == side) {
-                changed = true;
-                lines.extend(o.get(from..h.b1_start).unwrap_or_default());
-                lines.extend(
-                    buffer
-                        .get(h.b2_start..h.b2_start + h.b2_len)
-                        .unwrap_or_default(),
-                );
-                from = h.b1_start + h.b1_len;
-            }
-            lines.extend(o.get(from..end).unwrap_or_default());
-            changed.then_some(lines)
+        // Every line of the region was taken out or changed by one side at least: what's left of
+        // it is what they wrote.
+        let of = |side: Side| -> Vec<&'s str> {
+            let own = region.iter().filter(|(s, _)| *s == side);
+            own.flat_map(|(s, h)| written(*s, h)).copied().collect()
         };
-        match (of(Side::A, a), of(Side::B, b)) {
-            (Some(theirs), Some(mine)) => {
-                if has_all(&theirs, &mine) {
-                    out.extend(theirs);
-                } else if has_all(&mine, &theirs) {
-                    out.extend(mine);
-                } else {
-                    both = true;
-                    out.extend(theirs);
-                    out.extend(mine);
-                }
-            }
-            (Some(lines), None) | (None, Some(lines)) => out.extend(lines),
-            (None, None) => {}
+        let (theirs, mine) = (of(Side::A), of(Side::B));
+        if has_all(&theirs, &mine) {
+            out.extend(theirs);
+        } else if has_all(&mine, &theirs) {
+            out.extend(mine);
+        } else {
+            clashes += 1;
+            out.extend(region.iter().flat_map(|(s, h)| written(*s, h)));
         }
     }
     out.extend(o.get(at..).unwrap_or_default());
-    (out, both)
+    (out, clashes)
+}
+
+/// `own[i]`, moved out of the change of the other side it's in the middle of, when it's lines put
+/// in that can be said to be put in elsewhere: a paragraph written below another is as much the
+/// empty line and the paragraph as the paragraph and the empty line below it.
+fn beside(
+    i: usize,
+    own: &[DiffHunk],
+    other: &[DiffHunk],
+    buffer: &[&str],
+    o: &[&str],
+) -> Option<DiffHunk> {
+    let hunk = *own.get(i)?;
+    let within = |h: &&DiffHunk| {
+        h.b1_start < hunk.b1_start && hunk.b1_start < h.b1_start + h.b1_len && hunk.b1_len == 0
+    };
+    let Some(around) = other.iter().find(within) else {
+        return Some(hunk);
+    };
+    let before = i.checked_sub(1).and_then(|i| own.get(i));
+    let first = before.map_or(0, |h| h.b1_start + h.b1_len);
+    let last = own.get(i + 1).map_or(o.len(), |h| h.b1_start);
+    let mut up = hunk;
+    while up.b1_start > first.max(around.b1_start)
+        && o.get(up.b1_start - 1) == buffer.get(up.b2_start + up.b2_len - 1)
+    {
+        up.b1_start -= 1;
+        up.b2_start -= 1;
+    }
+    let end = around.b1_start + around.b1_len;
+    let mut down = hunk;
+    while up.b1_start > around.b1_start
+        && down.b1_start < last.min(end)
+        && o.get(down.b1_start) == buffer.get(down.b2_start)
+    {
+        down.b1_start += 1;
+        down.b2_start += 1;
+    }
+    Some(if down.b1_start == end { down } else { up })
 }
 
 /// Whether `lines` has all of `part`, in its order, and `part` has more than empty lines (nothing
@@ -816,10 +852,10 @@ mod tests {
     #[test]
     fn a_change_applied_to_a_text_that_changed_too() {
         let apply = |a: &str, o: &str, b: &str| {
-            let (lines, both) = apply_change(&chars(a), &chars(o), &chars(b));
-            (lines.concat(), both)
+            let (lines, clashes) = apply_change(&chars(a), &chars(o), &chars(b));
+            (lines.concat(), clashes)
         };
-        let one = |s: &str| (s.to_owned(), false);
+        let one = |s: &str| (s.to_owned(), 0);
         // Nothing changed on one side.
         assert_eq!(apply("abc", "abc", "aXc"), one("aXc"));
         assert_eq!(apply("aXc", "abc", "abc"), one("aXc"));
@@ -832,12 +868,23 @@ mod tests {
         assert_eq!(apply("abX", "ab", "abX"), one("abX"));
         assert_eq!(apply("abXY", "ab", "abX"), one("abXY"));
         // The same line, or two lines at the same place.
-        assert_eq!(apply("aY", "ab", "aX"), ("aYX".to_owned(), true));
-        assert_eq!(apply("abY", "ab", "abX"), ("abYX".to_owned(), true));
+        assert_eq!(apply("aY", "ab", "aX"), ("aYX".to_owned(), 1));
+        assert_eq!(apply("abY", "ab", "abX"), ("abYX".to_owned(), 1));
         // Changed there, deleted here, and the other way round.
         assert_eq!(apply("aYc", "abc", "ac"), one("aYc"));
         assert_eq!(apply("ac", "abc", "aYc"), one("aYc"));
         assert_eq!(apply("", "ab", ""), one(""));
+        // Several lines changed or deleted on one side, one of them on the other: nothing that was
+        // taken out is back.
+        assert_eq!(apply("a", "abc", "abX"), one("aX"));
+        assert_eq!(apply("abX", "abc", "a"), one("aX"));
+        assert_eq!(apply("aYZ", "abc", "abX"), ("aYZX".to_owned(), 1));
+        // A paragraph (- is the empty line) written at the end, while the last one is deleted, or
+        // joined with the one above it, and while the first one is deleted.
+        assert_eq!(apply("a-T-m", "a-m", "a"), one("a-T"));
+        assert_eq!(apply("a-T-m", "a-m", "X"), ("X-T".to_owned(), 1));
+        assert_eq!(apply("a-T-m", "a-m", "m"), one("T-m"));
+        assert_eq!(apply("a", "a-m", "a-T-m"), one("a-T"));
     }
 
     #[test]

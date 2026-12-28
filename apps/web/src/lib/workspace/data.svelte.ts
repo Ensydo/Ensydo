@@ -6,6 +6,7 @@ import { feedback } from '#lib/feedback.svelte.js';
 import { m } from '#lib/i18n.js';
 import {
   isCold,
+  mergeTyped,
   parentOf,
   pauseForPage,
   readHot,
@@ -1182,10 +1183,15 @@ export class LocalData {
   updateItem = (id: string, changes: Partial<ItemValues>, was?: string) => {
     // (As it was before this change shows.)
     const task = this.view.tasks.get(id);
+    // (Typed over an older description, it shows as the write merges it.)
+    const shown =
+      task && was !== undefined && changes.body !== undefined
+        ? { ...changes, body: mergeTyped(task.body, was, changes.body) }
+        : changes;
     const write = this.edit(() => updateItem(this.engine(), id, changes, was), {
-      shows: this.shownAlong([{ id, changes }]),
+      shows: this.shownAlong([{ id, changes: shown }]),
     });
-    if (task && app.db) keptEdits.note(app.db.name, task, changes, write);
+    if (task && app.db) keptEdits.note(app.db.name, task, changes, write, was);
     return write;
   };
   /** Several tasks' fields in one write (core's updateItems) */

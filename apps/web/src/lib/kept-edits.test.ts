@@ -145,6 +145,24 @@ describe('text edits the page went away with', () => {
     expect((await stored())!.body).toBe('Juice\nMilk\nRemote\nBread');
   });
 
+  it('leave the lines that came in unseen while it was typed, stored or not', async () => {
+    const page = new KeptEdits();
+    const came = 'Milk\nEggs';
+    await updateItem(engine, id, { body: came });
+    // The field shows no eggs yet; the task has them.
+    page.note(DB, task('', came), { body: 'Milk 2' }, never, 'Milk');
+    page.note(DB, task('', came), { body: 'Milk 2 l' }, never, 'Milk 2');
+    page.keep();
+    const [key, value] = Object.entries(storage)[0]!;
+    // None stored, the first, both
+    for (const body of [came, 'Milk 2\nEggs', 'Milk 2 l\nEggs']) {
+      storage[key] = value;
+      await updateItem(engine, id, { body });
+      await new KeptEdits().restore(DB, engine);
+      expect((await stored())!.body).toBe('Milk 2 l\nEggs');
+    }
+  });
+
   it('are merged once when the start that writes them is cut off', async () => {
     const page = new KeptEdits();
     page.note(DB, task(), { body: 'Milk\nEggs' }, never);

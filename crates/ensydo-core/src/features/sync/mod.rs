@@ -898,6 +898,7 @@ fn write(host: &mut Host, now: i64, record: RecordRef, fields: Obj, over: Option
     // keeps no time, so an older edit made elsewhere would win over it (merge.ts
     // `setFields`).
     host.spawn_as(call, move |e| async move {
+        let save = over.map(|o| (e.typing(&record.id, &o.field, &o.was, &o.text), o.field));
         let (record, fields) = match here(&e, record, fields).await {
             Ok(here) => here,
             Err(err) => return (None, Err(err)),
@@ -913,9 +914,9 @@ fn write(host: &mut Host, now: i64, record: RecordRef, fields: Obj, over: Option
             e.write(&record, |cur| {
                 let clock = e.edit_clock();
                 let base = cur.cloned().unwrap_or_else(new_task);
-                if let Some(Over { field, text, was }) = &over {
+                if let Some((save, field)) = &save {
                     let stored = base.get("fields").and_then(|f| f.get(field));
-                    let text = e.typed_over(&record.id, field, stored, was, text);
+                    let text = e.typed_over(save, &record.id, stored);
                     changes = vec![(field.clone(), Some(Value::String(text)))];
                 }
                 let next = set_fields(&base, &changes, &mut |previous| clock(previous))?;
@@ -923,8 +924,8 @@ fn write(host: &mut Host, now: i64, record: RecordRef, fields: Obj, over: Option
                 Ok(next)
             })
             .await?;
-            if over.is_some() {
-                e.typed_stored();
+            if let Some((save, _)) = &save {
+                e.typed_stored(save);
             }
             Ok(())
         };

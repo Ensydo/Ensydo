@@ -158,15 +158,18 @@ pub async fn update_item_typed<St: StorageAdapter, T: Transport, Sh: Shell>(
     was: &str,
 ) -> Result<()> {
     let changes = stored_values(&changes);
+    let Some(text) = changes.get("body").and_then(Value::as_str) else {
+        return update_fields(engine, "item", id, changes).await;
+    };
+    let save = engine.typing(id, "body", was, text);
     update_fields_with(engine, "item", id, |fields| {
         let mut changes = changes.clone();
-        if let Some(Value::String(body)) = changes.get_mut("body") {
-            *body = engine.typed_over(id, "body", fields.get("body"), was, body);
-        }
+        let text = engine.typed_over(&save, id, fields.get("body"));
+        changes.insert("body".into(), Value::String(text));
         changes
     })
     .await?;
-    engine.typed_stored();
+    engine.typed_stored(&save);
     Ok(())
 }
 
