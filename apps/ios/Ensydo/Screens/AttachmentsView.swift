@@ -94,7 +94,6 @@ struct FilesView: View {
   let files: [Attachment]
   /// The task or comment they're on.
   let item: String
-  var small = false
   var remove: ((Attachment) -> Void)?
   @Environment(Session.self) private var session
   @State private var opened: OpenedFile?
