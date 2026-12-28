@@ -196,15 +196,26 @@ export class SyncedSettings {
    * Takes the settings from the settings record (null: none yet). One the record doesn't have
    * yet keeps this device's choice, which is saved to the record, so a choice made while it was
    * per device carries over.
+   *
+   * One changed here since the start isn't taken from a record that says something else: it may
+   * have been read before that change was stored and come after it (the view held it), and put
+   * the older choice back, with the next click working from that (xDzlhfj8). The stored record says
+   * which it is.
    */
   load(fields: SettingsFields | null) {
     const carry: Partial<PrefValues> = {};
+    const check = new Map<SettingName, number>();
     for (const name of NAMES) {
       if (this.#writing.has(name)) {
         this.#skipped.add(name);
         continue;
       }
       const synced = fields?.[name];
+      const started = this.#started.get(name);
+      if (started && !this.#shows(name, synced)) {
+        check.set(name, started);
+        continue;
+      }
       if (!isPref(name) || synced !== undefined) {
         this.#take(name, synced);
         continue;
@@ -217,6 +228,33 @@ export class SyncedSettings {
       this.#carried = true;
       this.#save(carry);
     }
+    if (check.size) void this.#takeStored(check);
+  }
+
+  /** Whether a setting shows what a record has for it (undefined: nothing) */
+  #shows(name: SettingName, synced: unknown): boolean {
+    if (isPref(name) && synced === undefined) return true; // This device's choice stays.
+    const now = isFormat(name) ? formats[FORMATS[name]] : $state.snapshot(this.values[name]);
+    const then = !isPref(name) && synced === undefined ? OTHERS[name] : synced;
+    return now === then || JSON.stringify(now) === JSON.stringify(then);
+  }
+
+  /**
+   * Takes settings from the record as stored now, which has every write so far, unless another
+   * write of one started since `names` counted them.
+   */
+  async #takeStored(names: Map<SettingName, number>) {
+    const engine = this.engine();
+    if (!engine) return;
+    let fields: SettingsFields | null;
+    try {
+      fields = await settingsFields(engine);
+    } catch {
+      return; // Unreadable: what shows stays, and the next record brings it.
+    }
+    if (!fields) return;
+    for (const [n, started] of names)
+      if (!this.#writing.has(n) && this.#started.get(n) === started) this.#take(n, fields[n]);
   }
 
   /** Shows what the record has for a setting (undefined: nothing) */
@@ -319,19 +357,9 @@ export class SyncedSettings {
     // A record that came while it was written (another device's change merged in) counts once it's
     // done, but not as it came: it may be an earlier write's, read before this one was stored, and
     // put that older choice back (Teeth's routines hidden again after quick switches, 3kophPod).
-    // The record as stored now has every write so far. One refused keeps what shows until the page goes.
-    if (settle.size) {
-      let fields: SettingsFields | null;
-      try {
-        fields = await settingsFields(engine);
-      } catch {
-        fields = null; // Unreadable: what shows stays, and the next record brings it.
-      }
-      for (const [n, started] of settle) {
-        if (this.#writing.has(n) || this.#started.get(n) !== started) continue;
-        if (fields) this.#take(n, fields[n]);
-      }
-    }
+    // The record as stored now has every write so far. One refused keeps what shows until the next
+    // record: it disagrees, so the stored value is read and shown again.
+    if (settle.size) await this.#takeStored(settle);
     this.changed();
   }
 }

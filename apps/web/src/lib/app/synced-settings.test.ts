@@ -1,4 +1,10 @@
-import { generateKey, MemoryStorage, SyncEngine, type Transport } from '@ensydo/kernel';
+import {
+  generateKey,
+  MemoryStorage,
+  SyncEngine,
+  updateSettings,
+  type Transport,
+} from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SyncedSettings } from './synced-settings.svelte';
 import { allSaved } from '../saving';
@@ -176,8 +182,10 @@ describe('synced preferences', () => {
     expect(s.calendarHidden.current).toEqual([]);
     await s.update({ calendarHidden: ['list:abc', 'deadlines'] });
     expect((await settingsFields(e))?.calendarHidden).toEqual(['list:abc', 'deadlines']);
+    // Changed on another device: stored, then read.
+    await updateSettings(e, { calendarHidden: ['habit:x'] });
     s.load({ calendarHidden: ['habit:x'] });
-    expect(s.calendarHidden.current).toEqual(['habit:x']);
+    await vi.waitFor(() => expect(s.calendarHidden.current).toEqual(['habit:x']));
   });
 
   // ruEDnnlU (calendar-view.spec JzEIUm07): the record as stored by an earlier change came back
@@ -213,8 +221,9 @@ describe('synced preferences', () => {
     await vi.waitFor(() => expect(s.calendarHidden.current).toEqual(['habit:x']));
     vi.restoreAllMocks();
     // …and every record after that.
+    await updateSettings(e, { calendarHidden: ['habit:y'] });
     s.load({ calendarHidden: ['habit:y'] });
-    expect(s.calendarHidden.current).toEqual(['habit:y']);
+    await vi.waitFor(() => expect(s.calendarHidden.current).toEqual(['habit:y']));
   });
 
   // 3kophPod (habits-sidebar.spec): a record that came while a later change was written was the
@@ -234,6 +243,29 @@ describe('synced preferences', () => {
     await second;
     expect(s.habitsHidden.current).toEqual([]);
     expect((await settingsFields(e))?.habitsHidden).toEqual([]);
+  });
+
+  // xDzlhfj8 (calendar-view.spec, "Show all, an area's switch"): the earlier change's record can
+  // also come after the later one is stored: read before it, held (a motion, a busy page), shown
+  // after it. Nothing was being written any more, so it put the earlier choice back.
+  it('keep a stored choice when a record read before it comes late', async () => {
+    const e = await engine();
+    const s = new SyncedSettings(
+      () => e,
+      () => {},
+    );
+    s.load({});
+    await s.update({ calendarHidden: ['list:q4'], accent: 'red', timeFormat: '24' });
+    await s.update({ calendarHidden: [], accent: 'green', timeFormat: '12' });
+    s.load({ calendarHidden: ['list:q4'], accent: 'red', timeFormat: '24' });
+    expect(s.calendarHidden.current).toEqual([]);
+    expect(s.values.accent).toBe('green');
+    expect(formats.time).toBe('12');
+    // Nor once the stored record was looked at.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.calendarHidden.current).toEqual([]);
+    expect(s.values.accent).toBe('green');
+    expect(formats.time).toBe('12');
   });
 
   // I6pQ6eQD: these were taken from every record as it came, past the guard, so a tag colour
@@ -258,8 +290,14 @@ describe('synced preferences', () => {
     expect(s.values.tagColors).toEqual(all);
     expect((await settingsFields(e))?.tagColors).toEqual(all);
     // None picked any more (a record without them): the defaults.
+    const rec = (await e.storage.all()).find((r) => r.payload?.type === 'settings')!;
+    await e.storage.modify([rec.id], (r) =>
+      r?.payload?.type === 'settings' ? { ...r, payload: { ...r.payload, fields: {} } } : r,
+    );
     s.load({});
-    expect(s.values).toMatchObject({ tagColors: {}, accent: DEFAULT_ACCENT });
+    await vi.waitFor(() =>
+      expect(s.values).toMatchObject({ tagColors: {}, accent: DEFAULT_ACCENT }),
+    );
     expect(formats.week).toBe('auto');
   });
 });
