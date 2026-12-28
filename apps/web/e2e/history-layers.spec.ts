@@ -55,6 +55,8 @@ async function layers(page: Page, cdp: CDPSession) {
     parts.push(who);
   }
   await cdp.send('LayerTree.disable');
+  // (No layer at all: the tree was never reported, and few of them would prove nothing.)
+  expect(parts.length, 'layers reported').toBeGreaterThan(0);
   return parts;
 }
 

@@ -63,6 +63,7 @@ test('phone: the room of + glides on the compositor while a finger sweeps', asyn
   const nodes = new Map<string, string>();
   for (const e of trace.traceEvents)
     if (e.name === 'Animation' && e.args?.data?.nodeName) nodes.set(id(e), e.args.data.nodeName);
+  expect(nodes.size, 'animations traced').toBeGreaterThan(0);
   const failed = trace.traceEvents
     .filter(
       (e) =>

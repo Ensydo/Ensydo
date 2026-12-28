@@ -666,6 +666,7 @@ async function plusInPlace(page: Page, late: number) {
   expect(up, `the list made the card's room: ${shownRows}`).toBeLessThan(before - 100);
   expect(rows.at(-1)![0], `back where it was: ${shownRows}`).toBeCloseTo(before, -1);
   const upAt = rows.findIndex(([, kb]) => kb === KEYBOARD_TOP);
+  expect(upAt, `the keyboard was seen up: ${shownRows}`).toBeGreaterThan(0);
   // Making the room: not in one step.
   const steps = rows.slice(1, upAt + 1).map(([y], i) => Math.abs(y - rows[i]![0]));
   expect(Math.max(...steps), `moved in one frame: ${shownRows}`).toBeLessThan((before - up) / 2);

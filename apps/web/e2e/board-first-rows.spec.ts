@@ -98,6 +98,7 @@ test('desktop: a board builds about the cards that fit in its first frame, and t
   // The first frame: the cards on the screen and a few more each column, not ~3× them.
   expect(first, report).toBeLessThanOrEqual(onScreen + 6 * columns.length);
   // A chunk at a time after it.
+  expect(Math.max(0, ...chunkSteps), `chunks came after it; ${report}`).toBeGreaterThan(0);
   expect(Math.max(...chunkSteps), report).toBeLessThanOrEqual(1);
   await ctx.close();
 });

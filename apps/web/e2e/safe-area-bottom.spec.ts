@@ -31,6 +31,7 @@ async function underBar(page: Page, root: Locator): Promise<string[]> {
   return root.evaluate((el, bar) => {
     const limit = innerHeight - bar;
     const finds: string[] = [];
+    let looked = 0;
     const controls = 'button,input,textarea,select,a[href],[role=button],[role=menuitem],svg';
     for (const e of [el, ...el.querySelectorAll<HTMLElement>('*')]) {
       if (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') continue;
@@ -48,12 +49,14 @@ async function underBar(page: Page, root: Locator): Promise<string[]> {
         }
         if (p === el) break;
       }
-      if (bottom - top >= 1 && bottom > limit + 0.5)
+      if (bottom - top < 1) continue;
+      looked++;
+      if (bottom > limit + 0.5)
         finds.push(
           `${e.tagName.toLowerCase()} '${(e.textContent ?? '').trim().slice(0, 30)}' ${Math.round(bottom)}`,
         );
     }
-    return finds;
+    return looked ? finds : ['nothing drawn to look at'];
   }, BAR);
 }
 
