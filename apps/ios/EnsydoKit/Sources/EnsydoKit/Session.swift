@@ -842,9 +842,9 @@ public final class Session {
   /// Makes an account on a server that takes sign-ups, and signs in. A server that mails sends a
   /// code to the address first (`.mailedCode`): the same again with it.
   // @feature:account.sign-up
-  public func signUp(server: URL, email: String, password: String, code: String? = nil) async
-    -> SignIn
-  {
+  public func signUp(
+    server: URL, email: String, password: String, code: String? = nil, invitation: Invitation? = nil
+  ) async -> SignIn {
     guard phase == .welcome, !signingIn else { return .failed("busy") }
     signingIn = true
     defer { signingIn = false }
@@ -853,11 +853,13 @@ public final class Session {
     }
     guard let p = pending else { return .failed("closed") }
     let language = JSON.string(locality().language)
+    // Told to the server it came from only.
+    let invite = JSON(invitation?.server == p.profile.server ? invitation?.token : nil)
     if code == nil {
       let asked = await run(
         [
           "feature": "account", "event": "signUpCode", "now": now, "email": .string(p.email),
-          "locale": language,
+          "locale": language, "invite": invite,
         ], call: "signUpCode")
       guard case .account(_, let result) = asked, result["outcome"] == "codeSent" else {
         return await signedIn(asked)
@@ -868,9 +870,38 @@ public final class Session {
       run(
         [
           "feature": "account", "event": "signUp", "now": now, "email": .string(p.email),
-          "password": .string(password), "locale": language,
+          "password": .string(password), "locale": language, "invite": invite,
           "code": JSON(code.map { $0.filter { !$0.isWhitespace } }),
         ], call: "signUp"))
+  }
+
+  /// Reads an invitation's link and asks its server whose it is: `not_an_invitation`,
+  /// `invalid_invite` (used, expired or withdrawn), `unreachable`, …
+  // @feature:account.sign-up-invite-only
+  public func invitation(_ text: String) async -> Result<Invitation, AccountError> {
+    guard phase == .welcome, !signingIn else { return .failure(AccountError("busy")) }
+    let links = text.split(whereSeparator: \.isWhitespace).lazy.compactMap { joinLink(url: String($0)) }
+    guard let link = links.first, let server = URL(string: link.server) else {
+      return .failure(AccountError("not_an_invitation"))
+    }
+    signingIn = true
+    defer { signingIn = false }
+    if let problem = await prepare(server, "") { return .failure(AccountError(problem)) }
+    defer { dropPending() }
+    let end = await run(
+      ["feature": "account", "event": "invitation", "now": now, "token": .string(link.token)],
+      call: "invitation")
+    guard case .account(_, let result) = end else { return .failure(AccountError("closed")) }
+    guard result["outcome"] == "invitation" else {
+      return .failure(AccountError(result["code"]?.string ?? "failed"))
+    }
+    guard let told = result["invitation"], let email = told["email"]?.string else {
+      return .failure(AccountError("invalid_invite"))
+    }
+    return .success(
+      Invitation(
+        server: server, from: told["from"]?.string.flatMap { $0.isEmpty ? nil : $0 }, email: email,
+        token: link.token))
   }
 
   /// Mails a link to set a new password; nil when the server took it, else the core's word for
