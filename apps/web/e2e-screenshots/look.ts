@@ -139,6 +139,9 @@ export async function lookOf(page: Page): Promise<Buffer> {
       if (/^(script|style|link|meta|title|head)$/.test(tag)) return;
       // (SvelteKit's, for screen readers: the page's title, there at a moment of its own)
       if (el.id === 'svelte-announcer') return;
+      // (Put at the page's end at a moment of their own, nothing of them on screen: drag and
+      // drop's texts for screen readers, and the hidden box where the card measures text.)
+      if (el.id.startsWith('dnd-kit-') || el.matches('[data-text-measure]')) return;
       const style = getComputedStyle(el);
       // (A closed card's faded-out scrollbar stays as it was when the card was last open.)
       const leftover = style.opacity === '0' && el.matches('[data-testid=sheet-scroll-indicator]');
