@@ -236,24 +236,26 @@ object BackupFolder {
     /**
      * A backup this install made in the folder: its document ID, when, whether it was finished
      * ([written]; one that isn't was cut off), and whether it's [complete] (no attachment missing,
-     * no record skipped). [files]: attachments were to be in it (one from before this was noted
-     * counts as such).
+     * no record skipped). [files]: attachments were to be in it. Not [sure]: noted by a version that
+     * called one complete whose attachments couldn't be fetched or were left out.
      */
-    data class Made(val id: String, val at: Long, val written: Boolean, val complete: Boolean, val files: Boolean = true)
+    data class Made(val id: String, val at: Long, val written: Boolean, val complete: Boolean, val files: Boolean = true, val sure: Boolean = true)
 
     /**
      * Which of [made] (in the order they were made) go once [newest] is written: all but it, the
      * finished one before it, and the newest complete one, which a backup with something missing
      * never pushes out, nor one without attachments (switched off) the newest complete one with
-     * them; one that was cut off goes too. Only this install's: backups another
-     * install or a download put in the folder are never touched.
+     * them. Until there's one of those that's [Made.sure], every one that may be it stays. One that
+     * was cut off goes too. Only this install's: backups another install or a download put in the
+     * folder are never touched.
      */
     internal fun toDrop(made: List<Made>, newest: String): List<String> {
         val written = made.filter { it.written }.asReversed()
         val keep = mutableSetOf(newest)
         written.firstOrNull { it.id != newest }?.let { keep += it.id }
         written.firstOrNull { it.complete }?.let { keep += it.id }
-        written.firstOrNull { it.complete && it.files }?.let { keep += it.id }
+        val whole = written.filter { it.complete && it.files }
+        whole.firstOrNull { it.sure }?.let { keep += it.id } ?: whole.forEach { keep += it.id }
         return made.map { it.id }.filterNot { it in keep }
     }
 
@@ -262,7 +264,7 @@ object BackupFolder {
         val a = JSONArray(prefs(c).getString(MADE + owner, "[]"))
         List(a.length()) { i ->
             val o = a.getJSONObject(i)
-            Made(o.getString("id"), o.optLong("at"), o.optBoolean("written"), o.optBoolean("complete"), o.optBoolean("files", true))
+            Made(o.getString("id"), o.optLong("at"), o.optBoolean("written"), o.optBoolean("complete"), o.optBoolean("files", true), sure = o.has("files"))
         }
     } catch (_: Exception) {
         emptyList()
@@ -271,7 +273,10 @@ object BackupFolder {
     /** Written at once: the ID of a file about to be filled must be there if the process dies. */
     private fun saveMade(c: Context, owner: String, made: List<Made>) {
         val a = JSONArray()
-        for (m in made) a.put(JSONObject().put("id", m.id).put("at", m.at).put("written", m.written).put("complete", m.complete).put("files", m.files))
+        for (m in made) {
+            val o = JSONObject().put("id", m.id).put("at", m.at).put("written", m.written).put("complete", m.complete)
+            a.put(if (m.sure) o.put("files", m.files) else o)
+        }
         prefs(c).edit().putString(MADE + owner, a.toString()).commit()
     }
 
