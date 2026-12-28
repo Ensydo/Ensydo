@@ -320,6 +320,8 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
     public let name: String
   }
   public let row: TaskRow
+  /// Its tags' colours as stored, by tag.
+  public let tagColors: [String: String]?
   /// What stands for it in its link (`/t/<code>`).
   public let code: String
   /// What its menu offers: Won't do (which asks first, for one that repeats) and Skip this one.
@@ -700,6 +702,8 @@ public struct SearchResults: Hashable, Sendable, Decodable {
   /// The kind being typed at the end, and what can follow it.
   public let typing: FilterKind?
   public let options: [Filter]
+  /// The colours of the tags it names as stored, by tag.
+  public let tagColors: [String: String]?
 
   /// A filter other than a tag is being typed: only what can follow it shows.
   public var picking: Bool { typing != nil && typing != .tag }
@@ -740,6 +744,14 @@ public struct QuickAdd: Hashable, Sendable, Decodable {
   public let listId: String?
   /// What to mark in the field.
   public let spans: [Span]
+}
+
+/// How many routines the user takes part in, how many today asks for and how many of those are done
+/// (screens/tiles.rs).
+public struct Tiles: Hashable, Sendable, Decodable {
+  public let routines: Int
+  public let due: Int
+  public let done: Int
 }
 
 /// The tag sheet: the tags there are and what a tap on each does.
