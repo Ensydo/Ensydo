@@ -312,7 +312,9 @@ public final class ScreenModel<Model: Decodable & Sendable> {
       do {
         let decoder = JSONDecoder()
         if let named = try RowPerson.Named(text) { decoder.userInfo[RowPerson.Named.key] = named }
-        return .model(try decoder.decode(Model.self, from: Data(text.utf8)))
+        let data = Data(text.utf8)
+        if let linked = try TitleLink.Tasks(text, data) { decoder.userInfo[TitleLink.Tasks.key] = linked }
+        return .model(try decoder.decode(Model.self, from: data))
       } catch {
         assertionFailure("a screen didn't decode: \(error)")
         return nil
