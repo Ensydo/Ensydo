@@ -62,6 +62,9 @@ struct Edit {
     sure: bool,
     /// How often a repeating task had moved on then.
     occurrence: u64,
+    /// The lists whose copies of the task had it at the last look before one was deleted for
+    /// good ([`Run::look_at_going`]).
+    held: BTreeSet<String>,
 }
 
 /// What the user did to one task, wherever it went.
@@ -73,8 +76,8 @@ struct Task {
     comments: BTreeMap<String, Vec<Edit>>,
     lines: BTreeMap<String, Vec<Edit>>,
     moves: usize,
-    /// Who moved it out of which list (user, space), themselves or by a sync that took it along
-    /// after its parent.
+    /// Who moved it out of and into which lists (user, space), themselves or by a sync that took
+    /// it along after its parent.
     left: BTreeSet<(String, String)>,
     /// One of several copies was deleted for good.
     fewer: bool,
@@ -117,6 +120,9 @@ pub struct Run {
     /// The tasks the server had in a list deleted for good when last looked at before it went,
     /// also those a device had moved out of it (by the list, their keys).
     left_there: BTreeMap<String, BTreeSet<String>>,
+    /// The tasks moved into a list deleted for good on the same device before the server heard of
+    /// the move (by the list, their keys): the originals go too, with what others wrote there.
+    moved_in: BTreeMap<String, BTreeSet<String>>,
     /// The key of every task a device has held, by its ID.
     keys: BTreeMap<String, String>,
     /// What [`Run::watch`] logged last, by device.
@@ -403,6 +409,7 @@ impl Run {
             comment_on: BTreeMap::new(),
             lists_purged: Vec::new(),
             left_there: BTreeMap::new(),
+            moved_in: BTreeMap::new(),
             keys: BTreeMap::new(),
             watched: BTreeMap::new(),
             tokens: 0,
@@ -469,7 +476,9 @@ impl Run {
             for (space, copies) in d.moving_out() {
                 for item in copies.iter().filter_map(|c| held.get(c)) {
                     let t = self.tasks.entry(item.key.clone()).or_default();
-                    t.left.insert((users[d.person].clone(), space.clone()));
+                    for list in [&space, &item.space] {
+                        t.left.insert((users[d.person].clone(), list.clone()));
+                    }
                 }
             }
         }
@@ -571,6 +580,7 @@ impl Run {
             pushed: false,
             sure: sure.get(space).copied().unwrap_or(true),
             occurrence: 0,
+            held: BTreeSet::new(),
         };
         for (id, item) in &new {
             // What it was: itself, or what it was moved from.
@@ -1050,7 +1060,11 @@ impl Run {
         // Also what only this device has there.
         let here = items(&self.devices[d].records());
         let here = here.into_iter().filter(|(_, i)| i.space == id);
-        let here = here.map(|(id, i)| (id, i.key)).collect();
+        let here: BTreeMap<String, String> = here.map(|(id, i)| (id, i.key)).collect();
+        let moving = self.devices[d].moving_out().into_iter();
+        let moved_in = moving.flat_map(|(_, copies)| copies);
+        let moved_in = moved_in.filter_map(|c| here.get(&c).cloned()).collect();
+        self.moved_in.insert(id.clone(), moved_in);
         self.lists_purged.push((id.clone(), here));
         self.look_at_going();
         if self.rng.chance(20) {
@@ -1086,12 +1100,52 @@ impl Run {
         if self.lists_purged.iter().all(|(l, _)| gone.contains(l)) {
             return;
         }
+        let live = self.server.text(
+            "select coalesce(string_agg(id::text, ','), '') from records \
+             where ciphertext is not null",
+        );
+        let live: BTreeSet<&str> = live.split(',').collect();
         let mut held: BTreeMap<String, (Item, bool)> = BTreeMap::new();
-        for d in &self.devices {
+        // What the server has, or only a device yet, with its times (and all it says).
+        let mut texts: Vec<(usize, bool, LocalRecord, String)> = Vec::new();
+        for (n, d) in self.devices.iter().enumerate() {
             let records = d.records();
+            for r in records.values() {
+                let kinds = ["item", "comment"];
+                if let Some(p) = &r.payload
+                    && kinds.iter().any(|k| is(p, k))
+                {
+                    let there = r.seq == 0 || live.contains(r.id.as_str());
+                    texts.push((n, there, r.clone(), Value::Object(p.clone()).to_string()));
+                }
+            }
             for (id, item) in items(&records) {
                 let synced = records[&id].seq > 0;
                 held.entry(id).or_insert((item, false)).1 |= synced;
+            }
+        }
+        for (key, task) in &mut self.tasks {
+            let edits = task.fields.values_mut().chain(task.comments.values_mut());
+            for e in edits.chain(task.lines.values_mut()).flatten() {
+                let line = e.value.as_str().filter(|v| v.starts_with('n'));
+                let now: BTreeSet<String> = texts
+                    .iter()
+                    .filter(|(d, there, ..)| *there || !e.pushed && *d == e.phone)
+                    // The record of a day done has its repeating task's times.
+                    .filter(|(_, _, r, _)| {
+                        let p = r.payload.as_ref().filter(|p| is(p, "item"));
+                        p.is_none_or(|p| key_of(p).as_ref() == Some(key))
+                    })
+                    .filter(|(_, _, _, text)| {
+                        text.contains(&e.stamp) || line.is_some_and(|l| text.contains(l))
+                    })
+                    .map(|(_, _, r, _)| r.space_id.clone())
+                    .collect();
+                // Held nowhere: where it was last, as the device that deleted the list has none
+                // of it any more.
+                if !now.is_empty() {
+                    e.held = now;
+                }
             }
         }
         for (list, going) in &mut self.lists_purged {
@@ -1289,6 +1343,7 @@ impl Run {
                 space: now.space,
                 pushed: false,
                 occurrence: 0,
+                held: BTreeSet::new(),
             };
             let task = self.tasks.entry(item.key).or_default();
             task.fields.entry("title").or_default().push(e);
@@ -1504,8 +1559,11 @@ impl Run {
             let split = t.cut || went.contains(key);
             let there = |edits: &[Edit]| -> Vec<Edit> {
                 let went = |e: &Edit| {
-                    let there = self.left_there.get(&e.space);
-                    gone.contains(&e.space) && (split || there.is_some_and(|k| k.contains(key)))
+                    let own = BTreeSet::from([e.space.clone()]);
+                    let held = if e.held.is_empty() { &own } else { &e.held };
+                    let there =
+                        |l: &String| self.left_there.get(l).is_some_and(|k| k.contains(key));
+                    held.iter().all(|l| gone.contains(l)) && (split || held.iter().any(there))
                 };
                 // An earlier one may have given way to it before it went.
                 let last = edits.iter().filter(|e| went(e)).map(|e| &e.stamp).max();
@@ -1540,7 +1598,8 @@ impl Run {
                 // A day ticked on two devices, of which one had moved the task: each has its copy.
                 let base = key.split_once('@').and_then(|(b, _)| self.tasks.get(b));
                 // One moved out of a list its mover could no longer write in stays there too, and
-                // one moved into a list its mover may only view stays until that changes. A
+                // one moved into a list its mover may only view stays until that changes, or for
+                // good if the mover lost that list before they knew the copy had arrived. A
                 // subtask can be moved by itself while another device takes it along after its
                 // parent: that copy's ID is worked out from the old one (UUID version 8).
                 let stays = t.left.iter().any(|l| self.shut_out.contains(l))
@@ -1559,7 +1618,9 @@ impl Run {
                 }
             }
             // What was written to the copy that was deleted for good went with it.
-            if t.fewer {
+            let gone_in =
+                |(l, keys): (&String, &BTreeSet<String>)| gone.contains(l) && keys.contains(key);
+            if t.fewer || self.moved_in.iter().any(gone_in) {
                 counted.push("one of its copies deleted for good");
                 continue;
             }
