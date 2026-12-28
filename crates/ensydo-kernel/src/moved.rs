@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Value, json};
 
+use crate::diff3::common_lines;
 use crate::hlc::{format_hlc, parse_hlc};
 use crate::js::{canonical_json, cmp_utf16};
 use crate::keys::moved_record_id;
@@ -266,7 +267,8 @@ fn oldest(p: &Obj) -> String {
 /// copied (a value cleared before is there, empty), so it comes over whatever `synced.t` is
 /// (Le10P01t). A value that was itself brought over is compared by when it was written ([`BROUGHT_AT`]),
 /// so of two changes made before the move the later one stays, whichever came here first
-/// (BN754RI5). Text merges line by line against the synced version; entries keep their own
+/// (BN754RI5). Text merges line by line against the synced version, or
+/// what both have where there's none; entries keep their own
 /// times, so they merge as always. Tests: below, and packages/kernel/test `sync/engine.test.ts`
 /// `mergeIntoMoved`.
 ///
@@ -338,9 +340,19 @@ pub fn merge_into_moved(
             None | Some(Value::Null) => Value::String(String::new()),
             Some(v) => v.clone(),
         });
+        let theirs = copy_fields.get(name);
+        // Without one (this device never heard that the task it made had arrived), what both have:
+        // the one written earlier would go otherwise, and nobody took it out (xPVCgqqw).
+        let was = match (&was, strategy, theirs, value) {
+            (None, Some(Strategy::Text), Some(Value::String(t)), Value::String(v)) => {
+                let (t, v): (Vec<&str>, Vec<&str>) =
+                    (t.split('\n').collect(), v.split('\n').collect());
+                Some(Value::String(common_lines(&t, &v).join("\n")))
+            }
+            _ => was,
+        };
         let was_text = was.as_ref().and_then(Value::as_str);
         let merges = strategy == Some(Strategy::Text) && was_text.is_some();
-        let theirs = copy_fields.get(name);
         let their_time = time_of(copy, name);
         // Of two changes brought over, the one written later, whichever got here first.
         let there = brought(copy, name);
@@ -1724,6 +1736,34 @@ mod tests {
         let checklist = field(&merged, "checklist").unwrap();
         assert_eq!(checklist["l1"]["fields"]["text"], json!("oat milk"));
         assert_eq!(checklist["l2"]["fields"]["text"], json!("eggs"));
+    }
+
+    #[test]
+    fn merge_into_moved_keeps_both_texts_without_a_synced_version() {
+        for (theirs, ours, t, both) in [
+            ("bread", "milk", "t4", "bread\nmilk"),
+            ("bread", "milk", "t2", "milk\nbread"),
+            ("eggs\nbread", "eggs\nmilk", "t4", "eggs\nbread\nmilk"),
+            ("eggs\nbread", "eggs", "t4", "eggs\nbread"),
+        ] {
+            let copy = payload(
+                json!({ "title": "a", "body": theirs, "formerIds": ["old"] }),
+                "t1",
+                json!({ "formerIds": "t3", "body": "t3" }),
+            );
+            let kept = payload(
+                json!({ "title": "a", "body": ours }),
+                "t1",
+                json!({ "body": t }),
+            );
+            let merged = merge_into_moved(&copy, &kept, None, &mut clock()).unwrap();
+            let merged = merged.as_ref().unwrap_or(&copy);
+            assert_eq!(
+                field(merged, "body"),
+                Some(&json!(both)),
+                "{theirs:?} {ours:?}"
+            );
+        }
     }
 
     #[test]

@@ -22,15 +22,19 @@ import {
   updateItems,
   updateList,
 } from '@ensydo/kernel';
-import type { FileTransport } from '../../src/types/sync/transport';
+import type { FileTransport, Transport } from '../../src/types/sync/transport';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 
-async function two(server: FakeServer, files?: FileTransport) {
+async function two(
+  server: FakeServer,
+  files?: FileTransport,
+  transport: Transport = server.transport(),
+) {
   const masterKey = await generateKey();
   const device = () =>
     SyncEngine.create({
       storage: new MemoryStorage(),
-      transport: { ...server.transport(), ...(files ? { files } : {}) },
+      transport: { ...transport, ...(files ? { files } : {}) },
       userId: FAKE_USER_ID,
       masterKey,
       historyHoldMs: 0,
@@ -121,6 +125,42 @@ describe('an edit of a task another device has just moved', () => {
     const { a, x, items } = await moved();
     await purgeItems(a, [(await items())[0]!.id]);
     await expect(completeItem(a, x)).rejects.toThrow(/No item/);
+  });
+});
+
+describe('a task whose device never heard that it had arrived', () => {
+  it('keeps the lines of both when it is moved meanwhile', async () => {
+    const server = new FakeServer();
+    const transport = server.transport();
+    let cut = false;
+    const { a, b } = await two(server, undefined, {
+      ...transport,
+      push: async (request) => {
+        const answer = await transport.push(request);
+        if (cut) throw new Error('cut off');
+        return answer;
+      },
+    });
+    const from = await createList(a, { name: 'From', order: 'a0' });
+    const to = await createList(a, { name: 'To', order: 'a1' });
+    await a.sync();
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    // It gets there, its answer doesn't.
+    cut = true;
+    await a.sync().catch(() => {});
+    cut = false;
+    expect((await a.storage.get(x))?.synced ?? null).toBeNull();
+    await b.sync();
+    const moved = await moveTree(b, x, to);
+    await updateItem(b, moved, { body: 'bread' });
+    await b.sync();
+    await updateItem(a, x, { body: 'milk' });
+    await a.sync();
+    await b.sync();
+    for (const e of [a, b])
+      expect((await e.storage.get(moved))?.payload).toMatchObject({
+        fields: { body: 'bread\nmilk' },
+      });
   });
 });
 
