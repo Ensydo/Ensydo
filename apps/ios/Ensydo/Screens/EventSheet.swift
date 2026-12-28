@@ -25,7 +25,7 @@ struct EventSheet: View {
         {
           VStack(alignment: .leading, spacing: 4) {
             if let place = event.location ?? event.locationUrl {
-              line(.place) { link(place, event.locationUrl).lineLimit(4) }
+              line(.place, to: event.locationUrl) { Text(verbatim: place).lineLimit(4) }
                 .accessibilityIdentifier("event place")
             }
             if event.organizer != nil || !event.guests.isEmpty { people(event) }
@@ -40,7 +40,7 @@ struct EventSheet: View {
         if !event.attachments.isEmpty {
           VStack(alignment: .leading, spacing: 4) {
             ForEach(event.attachments, id: \.self) { file in
-              line(.attachment) { link(file.name, file.url).lineLimit(2) }
+              line(.attachment, to: file.url) { Text(verbatim: file.name).lineLimit(2) }
             }
           }
         }
@@ -84,26 +84,26 @@ struct EventSheet: View {
     return all.joined(separator: " · ")
   }
 
-  private func line(_ icon: Icon, @ViewBuilder words: () -> some View) -> some View {
-    HStack(alignment: .top, spacing: 12) {
+  /// The whole line opens what it links to.
+  private func line(_ icon: Icon, to: String? = nil, @ViewBuilder words: () -> some View)
+    -> some View
+  {
+    let url = Self.url(to)
+    return HStack(alignment: .top, spacing: 12) {
       Glyph(icon, 16).foregroundStyle(Tone.mutedForeground).onFirstLine(of: Typography.body)
-      words().type(Typography.body).foregroundStyle(Tone.foreground)
+      words().type(Typography.body)
+        .foregroundStyle(url == nil ? Tone.foreground : Tone.primaryText)
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     .padding(.vertical, 10)
     .frame(minHeight: 44)
     .contentShape(.rect)
+    .opening(url)
   }
 
   /// The core lets only web and mail addresses through.
-  @ViewBuilder private func link(_ words: String, _ to: String?) -> some View {
-    if let url = to.flatMap(URL.init(string:)) {
-      Link(destination: url) { Text(verbatim: words).foregroundStyle(Tone.primaryText) }
-    } else {
-      Text(verbatim: words)
-    }
-  }
+  private static func url(_ to: String?) -> URL? { to.flatMap(URL.init(string:)) }
 
   // MARK: Who
 
@@ -134,12 +134,14 @@ struct EventSheet: View {
           Array(([event.organizer].compactMap { $0 } + event.guests).enumerated()), id: \.offset
         ) { _, guest in
           HStack(spacing: 8) {
-            link(guest.name, guest.mail).type(Typography.body).foregroundStyle(Tone.foreground)
-              .lineLimit(1)
+            Text(verbatim: guest.name).type(Typography.body).lineLimit(1)
+              .foregroundStyle(Self.url(guest.mail) == nil ? Tone.foreground : Tone.primaryText)
             Spacer(minLength: 0)
             Text(about(guest)).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
           }
-          .frame(minHeight: 40)
+          .frame(minHeight: 44)
+          .contentShape(.rect)
+          .opening(Self.url(guest.mail))
         }
       }
       .padding(.leading, 28)
@@ -203,5 +205,12 @@ struct EventSheet: View {
         WideButton("Open link", quiet: true) { openURL(url) }
       }
     }
+  }
+}
+
+extension View {
+  /// The whole of it as a link, if there's one.
+  @ViewBuilder fileprivate func opening(_ url: URL?) -> some View {
+    if let url { Link(destination: url) { self } } else { self }
   }
 }
