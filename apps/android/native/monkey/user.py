@@ -147,6 +147,9 @@ class User:
     # --- what a person does; each raises Missed when the screen has nothing for it
 
     def plus(self, node):
+        # (There + makes a note at once, no card to type into first, and notes aren't in the model.)
+        if self.phone.last.text("list-title") == "Notes":
+            raise Missed("a page where + adds a task")
         self.pluses += 1
         self.phone.tap(node)
 
