@@ -37,6 +37,16 @@ struct AccountTests {
     var text: String { String(decoding: bytes, as: UTF8.self) }
   }
 
+  /// Whether a request is there with its whole body.
+  nonisolated private static func whole(_ request: [UInt8]) -> Bool {
+    let parts = String(decoding: request, as: UTF8.self).components(separatedBy: "\r\n\r\n")
+    guard parts.count > 1 else { return false }
+    let length = parts[0].lowercased().components(separatedBy: "\r\n")
+      .first { $0.hasPrefix("content-length:") }
+      .flatMap { Int($0.dropFirst(15).trimmingCharacters(in: .whitespaces)) } ?? 0
+    return parts.dropFirst().joined(separator: "\r\n\r\n").utf8.count >= length
+  }
+
   /// Answers whatever it's asked with this.
   private func answering(_ status: Int, _ body: String) throws -> (URL, Told) {
     let (url, s) = try listening()
@@ -48,10 +58,15 @@ struct AccountTests {
         let one = accept(s, nil, nil)
         guard one >= 0 else { return }
         asked.it = true
-        // Its request, as far as it's there: closed over unread bytes the answer would be lost.
+        // All of its request first, its body too: that often comes on its own.
         var bytes = [UInt8](repeating: 0, count: 65536)
-        let first = recv(one, &bytes, bytes.count, 0)
-        asked.bytes += bytes.prefix(max(first, 0))
+        var request: [UInt8] = []
+        while !Self.whole(request) {
+          let n = recv(one, &bytes, bytes.count, 0)
+          guard n > 0 else { break }
+          request += bytes.prefix(n)
+        }
+        asked.bytes += request
         _ = send(one, answer, answer.count, 0)
         #if canImport(Glibc)
           shutdown(one, Int32(SHUT_WR))
