@@ -31,4 +31,14 @@ class WhenGoneTest : NotesComposeTest() {
         to(ScreenState.Missing)
         assertEquals(1, gone)
     }
+
+    /** Deleted elsewhere while Android had ended the app: the card that came back stayed open on nothing (8nq2R9Xq). */
+    // @feature:tasks.delete
+    @Test
+    fun aCardThatCameBackGoesWithoutItsTask() {
+        rule.setContent { WhenGone(state, had = true) { gone++ } }
+        assertEquals(0, gone)
+        to(ScreenState.Missing)
+        assertEquals(1, gone)
+    }
 }

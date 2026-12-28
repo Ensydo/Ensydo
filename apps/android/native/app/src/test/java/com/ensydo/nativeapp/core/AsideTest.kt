@@ -6,6 +6,7 @@ import android.util.Base64
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.CardLines
 import com.ensydo.nativeapp.KeptDrafts
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.capture.KeptShares
@@ -494,6 +495,7 @@ class AsideTest {
         File(app.filesDir, "taken").mkdirs()
         File(app.filesDir, "taken/photo").writeText("a photo")
         DeviceKeys(app).writeSealed(File(app.noBackupFilesDir, KeptDrafts.FILE), "a draft")
+        DeviceKeys(app).writeSealed(File(app.noBackupFilesDir, CardLines.FILE), "a line")
         return PendingActions.add(app, done()).qid
     }
 
@@ -502,6 +504,7 @@ class AsideTest {
         assertEquals(there, File(own, "one.local").exists())
         assertEquals(there, File(app.filesDir, "taken/photo").exists())
         assertEquals(there, File(app.noBackupFilesDir, KeptDrafts.FILE).exists())
+        assertEquals(there, File(app.noBackupFilesDir, CardLines.FILE).exists())
         assertEquals(if (there) listOf(tap) else emptyList<String>(), PendingActions.all(app).map { it.qid })
     }
 
