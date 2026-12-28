@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { holdKeys } from './held-keys';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { holdKeys, pressKept } from './held-keys';
 
 /** A key as the browser sends it to the window (node has no KeyboardEvent) */
 function press(target: EventTarget, key: string, init: Partial<KeyboardEvent> = {}) {
@@ -91,5 +91,69 @@ describe('keys held while a dialog loads', () => {
         { key: 'Escape', code: '', shiftKey: false },
       ],
     });
+  });
+
+  // xDzlhfj8 (app-menu.spec's flake): Enter on the account button while Completed loaded was taken.
+  it("a view's keys aren't what the focused control takes itself", () => {
+    const win = new EventTarget();
+    const held = holdKeys(win, { replay: true });
+    /** A key on an element inside one that matches only `is` */
+    const on = (is: string | null, key: string) => {
+      const closest = (all: string) => (is && all.split(', ').includes(is) ? {} : null);
+      const e = Object.assign(new Event('keydown', { cancelable: true }), { key, code: '' });
+      Object.defineProperty(e, 'target', { value: Object.assign(new EventTarget(), { closest }) });
+      win.dispatchEvent(e);
+      return !e.defaultPrevented;
+    };
+    expect(on(null, 'Tab')).toBe(true);
+    for (const key of ['Enter', ' ']) {
+      expect(on('button', key)).toBe(true);
+      expect(on('a[href]', key)).toBe(true);
+      expect(on(null, key)).toBe(false);
+    }
+    expect(on('[aria-haspopup]', 'ArrowDown')).toBe(true);
+    for (const key of ['Escape', 'ArrowDown', 'h']) expect(on('[role=menu]', key)).toBe(true);
+    // The button just clicked keeps the focus: the letters and arrows are the view's all the same.
+    expect(on('button', 'p')).toBe(false);
+    expect(on('button', 'ArrowRight')).toBe(false);
+    expect(held.stop().keys.map((k) => k.key)).toEqual(['Enter', ' ', 'p', 'ArrowRight']);
+  });
+});
+
+describe("a view's keys pressed once it's there", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The keys an element that matches only `is` gets of those kept */
+  function pressedOn(is: string | null, keys: string[]) {
+    // (Node has no KeyboardEvent.)
+    vi.stubGlobal(
+      'KeyboardEvent',
+      class extends Event {
+        key: string;
+        constructor(type: string, init: KeyboardEventInit) {
+          super(type, init);
+          this.key = init.key!;
+        }
+      },
+    );
+    const got: string[] = [];
+    const closest = (all: string) => (is && all.split(', ').includes(is) ? {} : null);
+    const activeElement = Object.assign(new EventTarget(), { closest });
+    activeElement.addEventListener('keydown', (e) => got.push((e as KeyboardEvent).key));
+    pressKept(
+      { activeElement } as unknown as Document,
+      keys.map((key) => ({ key })),
+    );
+    return got;
+  }
+
+  // xDzlhfj8: Enter held for Completed ran the first item of the account menu opened after it.
+  it("isn't for what has the focus by then: an open menu, a popover, a field, a button", () => {
+    const keys = ['Enter', 'ArrowDown', 'p'];
+    expect(pressedOn(null, keys)).toEqual(keys);
+    expect(pressedOn('[role=menu]', keys)).toEqual([]);
+    expect(pressedOn('[data-slot=popover-content]', keys)).toEqual([]);
+    expect(pressedOn('input', keys)).toEqual([]);
+    expect(pressedOn('button', keys)).toEqual(['ArrowDown', 'p']);
   });
 });
