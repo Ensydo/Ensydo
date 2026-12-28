@@ -44,7 +44,7 @@ struct CalendarFetchTests {
     (#"https:\\cal.example\a.ics"#, nil),
     ("https://bücher.example/a%2Fb.ics", "https://xn--bcher-kva.example/a%2Fb.ics"),
     ("https://ann:p%40s@cal.example:8443/a.ics", "https://ann:p%40s@cal.example:8443/a.ics"),
-    ("http://192.168.1.4:5232/me/", "http://192.168.1.4:5232/me/"),
+    ("http://cal.example:5232/me/", "http://cal.example:5232/me/"),
     ("ftp://cal.example/a.ics", nil), ("cal.example/a.ics", nil), ("https:///a.ics", nil), ("", nil),
     ("javascript://cal.example/%0aalert(1)", nil),
   ]) func aLinkIsReadAsBrowsersDo(_ raw: String, _ url: String?) {
