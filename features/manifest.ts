@@ -304,7 +304,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.sections-nav', title: 'Settings sections, search and drill-in on phones, linkable by URL', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.sidebar-counts', title: 'Show task counts and list progress in the sidebar', web: 'done', android: 'done', ios: 'done' },
   { id: 'settings.support', title: 'Support Ensydo row and toggle', web: 'done', android: 'n/a:the released app is the Play build, where the web hides Support too (billing.sells is false: no links to pay); the F-Droid build isn\'t released' },
-  { id: 'settings.swipe-actions', title: 'Choose what swiping right and left does on a task', web: 'done', android: 'done' },
+  { id: 'settings.swipe-actions', title: 'Choose what swiping right and left does on a task', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.templates', title: 'Manage templates (save a list as a template, use it, delete it)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.text-size', title: 'Choose text size from extra small to extra large', web: 'done', android: 'done' },
   { id: 'settings.theme', title: 'Choose Light, Dark or System theme', web: 'done', android: 'done', ios: 'done' },

@@ -933,6 +933,9 @@ public struct Settings: Hashable, Sendable, Decodable {
   public struct Prefs: Hashable, Sendable, Decodable {
     /// Counts beside the lists.
     public let showCounts: Bool
+    /// What swiping a task does, of `Settings.swipeOptions`.
+    public let swipeRight: String
+    public let swipeLeft: String
     /// When a day can be planned, Sunday first; nil: not on that day.
     public let planHours: [PlanDay?]
   }
@@ -987,7 +990,16 @@ public struct Settings: Hashable, Sendable, Decodable {
     /// As others see it.
     public let avatar: Avatar
   }
+  /// What swiping a row does; `none`: nothing on one like that.
+  public struct Swipes: Hashable, Sendable, Decodable {
+    public let right: String
+    public let left: String
+  }
   public let prefs: Prefs
+  /// What a swipe can do, in the order offered.
+  public let swipeOptions: [String]
+  /// On a `task` and on a `note`.
+  public let swipes: [String: Swipes]
   /// `auto`, `12` or `24`.
   public let timeFormat: String
   /// `auto`, `mon` or `sun`.
