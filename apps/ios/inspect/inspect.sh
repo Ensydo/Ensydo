@@ -101,6 +101,9 @@ else
   status=1
 fi
 
+# What's readable of the account's files goes into no backup of the phone's.
+swift inspect/backup.swift "$(xcrun simctl get_app_container "$sim" com.ensydo.ios data)" || status=1
+
 # No server: a cold start shows the same Today.
 kill "$(cat "$server/server.pid")"
 look today-offline

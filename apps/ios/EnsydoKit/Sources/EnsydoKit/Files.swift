@@ -84,6 +84,8 @@ public struct CommentFiles: Hashable, Sendable {
   /// finish once it's left.
   @ObservationIgnored var onBusy: (@MainActor (Bool) -> Void)?
   @ObservationIgnored private var busy = false
+  /// Told which plaintext files a transfer that ended had open.
+  @ObservationIgnored var onEnded: (@MainActor ([String]) -> Void)?
   /// Sends a `files` event; false when no core takes it.
   @ObservationIgnored private let send: @MainActor ([String: JSON]) -> Bool
   @ObservationIgnored private let clock: () -> Date
@@ -102,6 +104,16 @@ public struct CommentFiles: Hashable, Sendable {
 
   /// What an earlier run left: nothing reads it any more. Before a core is opened.
   nonisolated static func sweep(_ folder: URL) { try? FileManager.default.removeItem(at: folder) }
+
+  /// A folder for plaintext, there when this returns and in no backup of the phone's, in iCloud or on
+  /// a computer: not what's in it either.
+  nonisolated static func plain(_ folder: URL) throws {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    var folder = folder
+    var facts = URLResourceValues()
+    facts.isExcludedFromBackup = true
+    try folder.setResourceValues(facts)
+  }
 
   // MARK: Picking
 
@@ -194,8 +206,7 @@ public struct CommentFiles: Hashable, Sendable {
     let to = given ?? folder.appendingPathComponent(UUID().uuidString + ".picked")
     let id = to.lastPathComponent
     do {
-      try FileManager.default.createDirectory(
-        at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try Self.plain(to.deletingLastPathComponent())
       try write(to)
       #if os(iOS)
         // A copy has its own protection, not the one the app writes with.
@@ -304,6 +315,7 @@ public struct CommentFiles: Hashable, Sendable {
     let from = folder.appendingPathComponent(plain)
     let to = folder.appendingPathComponent(transfer).appendingPathComponent(Self.bare(file.name))
     do {
+      try Self.plain(folder)
       try FileManager.default.createDirectory(
         at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
       try FileManager.default.moveItem(at: from, to: to)
@@ -418,6 +430,9 @@ public struct CommentFiles: Hashable, Sendable {
   /// A flow ended.
   func ended(_ call: JSON, _ result: JSON) {
     guard let transfer = call["transfer"]?.string, call["call"] != "cancel" else { return }
+    onEnded?(
+      [transfer + ".plain"] + uploads.filter { $0.id == transfer }.map(\.file.id)
+        + comments.values.filter { $0.transfer == transfer }.flatMap(\.files).map(\.id))
     settle(transfer, result)
     guard let upload = uploads.first(where: { $0.id == transfer }) else { return }
     let code = result["code"]?.string
