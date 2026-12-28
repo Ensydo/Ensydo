@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateKey } from '@ensydo/kernel';
+import { deriveOldReminderKey, deriveReminderKey, generateKey, storedIdKey } from '@ensydo/kernel';
 import { setFields } from '@ensydo/kernel';
 import { PAYLOAD_SCHEMA } from '@ensydo/kernel';
 import type { ItemPayload } from '../../src/types/schema';
@@ -45,6 +45,27 @@ const twoDevices = async (second: Partial<SyncEngineOptions>, tasks = 1) => {
     (await other.storage.all()).filter((r) => r.payload?.type === 'item').length;
   return { other, title, statuses, tasksHere };
 };
+
+/** The service worker has no engine: with a wrong key here a push names no task, and one seen on
+ * another device rings again. */
+it('the keys a notification finds its task with are the same with the app closed', async () => {
+  const masterKey = await generateKey();
+  const storage = new MemoryStorage();
+  expect(await storedIdKey(storage)).toBeNull();
+  const engine = await SyncEngine.create({
+    storage,
+    transport: new FakeServer().transport(),
+    userId,
+    masterKey,
+  });
+  const idKey = await engine.idKey();
+  expect(idKey).toHaveLength(32);
+  expect(await storedIdKey(storage)).toEqual(idKey);
+  // The second time from the one it remembers.
+  for (let i = 0; i < 2; i++)
+    expect(await engine.reminderKey()).toEqual(await deriveReminderKey(masterKey));
+  expect(await engine.oldReminderKey()).toEqual(await deriveOldReminderKey(masterKey));
+});
 
 /** A store that merges a big page in steps of 100, pausing between them (the web's). */
 class SteppedStorage extends MemoryStorage {

@@ -1494,6 +1494,21 @@ mod tests {
         assert!(!is(&|k| k.context = Some(true)), "a comment's task");
     }
 
+    /// As the server's own version or as none at all (0) the purge would go through, and with it
+    /// what others wrote that this device can't read yet.
+    #[test]
+    fn a_purge_of_what_cannot_be_read_yet_names_an_older_version() {
+        for seq in 2..5 {
+            assert!((1..seq).contains(&older_than(seq)));
+        }
+    }
+
+    /// The known exception: nothing is older than the first record a space ever got.
+    #[test]
+    fn a_purge_of_a_space_s_first_record_has_no_older_version_to_name() {
+        assert_eq!(older_than(1), 1);
+    }
+
     #[test]
     fn logged_times_are_written_as_js_numbers() {
         let entry = Logged {
