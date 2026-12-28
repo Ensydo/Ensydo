@@ -90,7 +90,7 @@ export async function perform(page: Page, g: Gesture, phone: boolean): Promise<M
     // + for a new task (the stage's `new`: the only tap with a text) where it is once it's the
     // one there to tap (below).
     const at = g.type === 'tap' && g.text ? await fabAt(page) : g;
-    await page.touchscreen.tap(at.x, at.y);
+    await tap(page, at, (globalThis as unknown as { late_?: number }).late_ ?? 0);
   } else await page.mouse.click(g.x, g.y);
   if ((g.type === 'tap' || g.type === 'key') && g.text) await writeNew(page, g.text);
   return [];
@@ -204,13 +204,55 @@ function mouse(page: Page) {
 
 const sessions = new WeakMap<Page, CDPSession>();
 
-/** One finger, by CDP's touch events (the context needs `hasTouch`) */
-async function touch(page: Page) {
+async function session(page: Page) {
   let cdp = sessions.get(page);
   if (!cdp) {
     cdp = await page.context().newCDPSession(page);
     sessions.set(page, cdp);
   }
+  return cdp;
+}
+
+/** The page's clock less this machine's, in ms (an emulator has its own) */
+const clocks = new WeakMap<Page, number>();
+
+/** How long a tap's finger is down, in ms: well short of a hold (250 ms, src/lib/dnd.ts) */
+const TAP_MS = 50;
+
+/**
+ * A finger's quick tap. Its touch and lift carry their times: `touchscreen.tap` leaves them to
+ * when the browser gets each, up to 124 ms apart on a loaded emulator, and from 250 ms on the app
+ * rightly takes it for a hold, which opens nothing (phone-card-bar's step 3, 5Pc6Ajlu).
+ * `late`: the lift is sent that much later, as on a machine that stalls between the two.
+ */
+export async function tap(page: Page, at: Point, late = 0) {
+  const cdp = await session(page);
+  let clock = clocks.get(page);
+  if (clock === undefined) {
+    // (Read before it gets here, so a touch is never made in the page's future.)
+    clock = (await page.evaluate(() => performance.timeOrigin + performance.now())) - Date.now();
+    clocks.set(page, clock);
+  }
+  const made = Date.now() + clock;
+  const down = cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: at.x, y: at.y }],
+    timestamp: made / 1000,
+  });
+  if (late) await new Promise((r) => setTimeout(r, late));
+  await Promise.all([
+    down,
+    cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+      timestamp: (made + TAP_MS) / 1000,
+    }),
+  ]);
+}
+
+/** One finger, by CDP's touch events (the context needs `hasTouch`) */
+async function touch(page: Page) {
+  const cdp = await session(page);
   const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', p?: Point) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p.x, y: p.y }] : [] });
   return {

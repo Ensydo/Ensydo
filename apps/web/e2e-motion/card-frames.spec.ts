@@ -227,8 +227,10 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
             w.hold_ = hold;
             w.say_(`--- ${a} hold ${hold}`);
           },
-          [`${i + 1} ${action}`, i === 2 && test.info().repeatEachIndex % 2 ? 1200 : 0] as const,
+          [`${i + 1} ${action}`, 0] as const,
         );
+      (globalThis as unknown as { late_?: number }).late_ =
+        i === 2 && test.info().repeatEachIndex % 2 ? 400 : 0;
       const gesture = await stage.gesture(action);
       const name = `${String(i + 1).padStart(2, '0')}-${action}`;
       if (!gesture) {
