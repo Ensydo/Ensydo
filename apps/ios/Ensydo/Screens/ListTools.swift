@@ -130,6 +130,10 @@ struct ListTools: View {
         label("Duplicate", .copy)
       }
     }
+    // @feature:settings.templates
+    Button { session.saveTemplate(list, name: name, look: page.look) } label: {
+      label("Save as template", .template)
+    }
     if !list.inbox, list.member != true {
       Button {
         session.archiveList(list.id, !list.archived)

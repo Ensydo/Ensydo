@@ -1595,13 +1595,16 @@ public final class Session {
     }.value
   }
 
-  /// A new list's id; its icon as stored (`lucide:house`), its colour by name.
+  /// A new list's id; its icon as stored (`lucide:house`), its colour by name. `template`: the one
+  /// it's made from, with its sections and tasks, and its name when this one is empty.
   @discardableResult
-  public func createList(_ name: String, icon: String? = nil, color: String? = nil) async -> String? {
+  public func createList(
+    _ name: String, icon: String? = nil, color: String? = nil, template: String? = nil
+  ) async -> String? {
     let end = await run(
       [
         "feature": "lists", "event": "create", "now": now, "name": .string(name), "icon": JSON(icon),
-        "color": JSON(color),
+        "color": JSON(color), "template": JSON(template),
       ], call: "lists", fits: Self.madeList)
     guard case .done(let call, nil) = end, let made = call["made"]?.string else { return nil }
     await shown { $0.areas.contains { $0.lists.contains { $0.id == made } } }
@@ -1733,6 +1736,14 @@ public final class Session {
       ], call: "lists", fits: Self.madeList)
     guard case .done(let call, nil) = end else { return nil }
     return call["made"]?.string
+  }
+
+  /// Its look, sections and open tasks, to make new lists from; `look`: how it's shown here.
+  public func saveTemplate(_ list: ListScreen, name: String, look: ListLook) {
+    var fields: [String: JSON] = ["id": .string(list.id), "name": .string(name)]
+    if let layout = list.layout { fields["layout"] = .string(layout) }
+    if let view = look.view { fields["view"] = view }
+    send("lists", "saveTemplate", fields)
   }
 
   // MARK: Routines

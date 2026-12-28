@@ -291,6 +291,8 @@ enum Words {
     case "listDuplicated":
       ([String(localized: "\(done.count) open tasks copied")] + stayed(done.left))
         .joined(separator: "\n")
+    case "templateSaved": String(localized: "Saved \(listName(done)) as a template")
+    case "templateDeleted": String(localized: "Template \(listName(done)) deleted")
     case "taskPurged": String(localized: "Task deleted for good")
     case "listPurged": String(localized: "List deleted for good")
     case "sectionDeleted": String(localized: "Section deleted")
