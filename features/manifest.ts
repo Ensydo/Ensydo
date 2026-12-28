@@ -241,7 +241,7 @@ export const FEATURES: Feature[] = [
   { id: 'offline.use', title: 'Use everything offline, with cold starts opening unlocked', web: 'done', android: 'done' },
   { id: 'onboarding.empty-states', title: 'Empty Inbox, Today and lists offer what to start with', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Android: first task, tour, reminders, date, import, and a local profile's backup and Other devices steps; the apps' steps are the web's only
-  { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'done', ios: 'done' },
   // Android: the seven first steps, and the first week's offers (calendar, routine, board, lists)
   { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Android: the phone's cards with Try it, without the web's looping demo on each card

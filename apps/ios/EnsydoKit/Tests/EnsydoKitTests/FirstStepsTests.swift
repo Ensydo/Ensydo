@@ -56,9 +56,11 @@ struct FirstStepsTests {
     await s.add("Renew the passport", from: .other)
     let m = try await steps(s) { $0.shown && $0.fresh.isEmpty }
     // No notifications without iOS's: that step isn't offered.
-    #expect(m.steps.map(\.id) == ["task", "showcase", "date", "backup", "import"])
+    #expect(m.steps.map(\.id) == ["task", "showcase", "date", "devices", "backup", "import"])
     #expect(state(m, "task") == "done")
     #expect(m.card == "showcase")
+    // Other devices aren’t the card on the first day, only in the list.
+    #expect(state(m, "devices") == "open")
     #expect(m.dateTask != nil)
 
     s.first.skip("showcase")
@@ -100,6 +102,9 @@ struct FirstStepsTests {
     for i in 1...2 { await s.add("Task \(i) tomorrow", from: .other) }
     s.first.skip("showcase")
     s.first.skip("import")
+    // Asked first: where the tasks also are decides whether a backup is needed.
+    try await steps(s) { state($0, "import") == "skipped" && $0.card == nil }
+    s.first.onlyHere()
     try await steps(s) { $0.card == "backup" && $0.tasks == 2 }
     s.first.later()
     #expect(s.undoable?.kind == "startLater")
