@@ -7,9 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import com.ensydo.nativeapp.ui.LocalWritten
 import kotlinx.coroutines.delay
 
-/** How long a page waits for a thing the core doesn't have yet: a list just made is there with the next reread. */
+/** Once the store answered, how long a page waits for a thing the core doesn't have yet: a list just made is there with the next reread. */
 private const val NOT_YET_MS = 1_000L
 
 /**
@@ -24,9 +25,13 @@ fun <T> LeaveWhenGone(state: ScreenState<T>, below: Boolean, onGone: () -> Unit,
     var seen by remember { mutableStateOf(false) }
     val missing = state is ScreenState.Missing
     val left = missing || model != null && gone(model)
+    val written by rememberUpdatedState(LocalWritten.current)
     LaunchedEffect(left, below, model != null) {
         if (left && !below) {
-            if (missing && !seen) delay(NOT_YET_MS)
+            if (missing && !seen) {
+                written()
+                delay(NOT_YET_MS)
+            }
             leave()
         } else if (model != null) {
             seen = true

@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,9 +22,13 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 
 /** Where a lifted card would go: [slot] in column [key], its line at [lineY] (root px). */
 data class BoardSlot(val key: String, val slot: DropSlot, val lineY: Float)
+
+/** A place on a column: [by] from its cards' top left, or from the card [item] there. */
+private class Anchor(val column: String, val item: Any?, val by: Offset)
 
 /**
  * A card dragged across a board (the web's touch drag, `drag.svelte.ts`, between `BoardColumn`s):
@@ -38,6 +43,13 @@ class BoardDrag {
         private set
     var from by mutableStateOf<String?>(null)
         private set
+
+    /** The card let go in a new place: it stays there until the core's next board has it ([settle]). */
+    var dropped by mutableStateOf<BoardCard?>(null)
+        private set
+
+    /** What [dropped] lies on: the board snaps to a column and scrolls under it meanwhile. */
+    private var on: Anchor? = null
 
     /** The finger, in root px, and the lifted card's offset from its top-left. */
     var finger by mutableStateOf(Offset.Zero)
@@ -61,6 +73,7 @@ class BoardDrag {
     var pad = 0f
 
     fun lift(card: BoardCard, column: String, at: Offset, cardTopLeft: Offset) {
+        dropped = null
         this.card = card
         from = column
         finger = at
@@ -69,6 +82,39 @@ class BoardDrag {
 
     /** The finger is off the board (on Quick edit, or Browse): nothing is dropped on it. */
     var away by mutableStateOf(false)
+
+    /** Let go at [slot]: it stays there meanwhile, unless that's where it already is (no new board comes). */
+    fun stay(slot: BoardSlot) {
+        val lifted = card ?: return
+        val cards = columns.firstOrNull { it.key == from }?.cards.orEmpty()
+        val next = cards.getOrNull(cards.indexOfFirst { it.id == lifted.id } + 1)?.id
+        if (slot.key == from && slot.slot.before == next) return
+        val at = finger - grip
+        val box = bounds[slot.key] ?: return
+        val info = lists[slot.key]?.layoutInfo
+        val y = finger.y - box.top + (info?.viewportStartOffset ?: 0)
+        val item = info?.visibleItemsInfo?.minByOrNull { abs(it.offset + it.size / 2f - y) }
+        on = Anchor(slot.key, item?.key, at - box.topLeft - Offset(0f, item?.offset?.toFloat() ?: 0f))
+        dropped = lifted
+    }
+
+    /** The copy's top left (root px): under the finger, or, [dropped], where it lies on its column. Null: that place scrolled away. */
+    fun copyAt(): Offset? {
+        if (dropped == null) return finger - grip
+        val a = on ?: return null
+        val box = bounds[a.column] ?: return null
+        if (a.item == null) return box.topLeft + a.by
+        val item = lists[a.column]?.layoutInfo?.visibleItemsInfo?.firstOrNull { it.key == a.item } ?: return null
+        return box.topLeft + a.by + Offset(0f, item.offset.toFloat())
+    }
+
+    /** [dropped]'s place scrolled away: its copy isn't there then, or it would take the touches of what it covers. */
+    val outOfSight: Boolean by derivedStateOf { dropped != null && copyAt() == null }
+
+    /** The core's new board is here, or the drop is written and brought none (refused). */
+    fun settle() {
+        dropped = null
+    }
 
     fun clear() {
         card = null
@@ -213,7 +259,12 @@ private fun Modifier.boardDragInput(
                     val took = listDrop?.end(!cancelled && card != null) == true
                     // @feature:board.completed-column
                     if (!took && slot != null && card != null) {
-                        if (slot.slot == CHECKS_OFF) listDrop?.checkOff(card.id) else onDrop(card.id, slot.slot)
+                        if (slot.slot == CHECKS_OFF) {
+                            listDrop?.checkOff(card.id)
+                        } else {
+                            drag.stay(slot)
+                            onDrop(card.id, slot.slot)
+                        }
                     }
                     break
                 }

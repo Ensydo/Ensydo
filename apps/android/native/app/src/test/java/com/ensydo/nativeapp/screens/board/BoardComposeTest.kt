@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.screens.board
 
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.click
 import com.ensydo.nativeapp.ui.LocalListDrop
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -36,8 +41,10 @@ import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.sampleList
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.sampleListRoutines
+import com.ensydo.nativeapp.testing.HeldStore
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.HeaderMenu
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -52,6 +59,7 @@ import org.robolectric.annotation.Config
 /** A board's cards open their task, and the column in view is where the bottom bar's + adds. */
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class BoardComposeTest : NotesComposeTest() {
+    private val store = HeldStore()
     private val opened = mutableListOf<String>()
     private val dropped = mutableListOf<String>()
     private val checked = mutableListOf<String>()
@@ -76,7 +84,7 @@ class BoardComposeTest : NotesComposeTest() {
         boardNow: (() -> BoardModel)? = null,
     ) = rule.setContent {
         EnsydoTheme {
-            CompositionLocalProvider(LocalListDrop provides ui.listDrop) {
+            CompositionLocalProvider(LocalListDrop provides ui.listDrop, LocalWritten provides store::written) {
             ListContent(
                 ScreenState.Ready(list),
                 emptySet(),
@@ -296,6 +304,76 @@ class BoardComposeTest : NotesComposeTest() {
     @Config(qualifiers = "w900dp-h915dp-xxhdpi")
     fun aCardDraggedToAnotherColumnIsDroppedThere() {
         page()
+        dragToTheNextColumn()
+        // (No new board comes here: a moment after the store answered, the copy goes.)
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        rule.onNodeWithTag("lifted-n1").assertDoesNotExist()
+    }
+
+    /** A store that takes 3 seconds to write the drop: the card stays where it was let go until the board has it there (8nq2R9Xq). */
+    // @feature:board.cards
+    @Test
+    @Config(qualifiers = "w900dp-h915dp-xxhdpi")
+    fun aDroppedCardStaysUntilASlowStoreHasIt() {
+        store.hold()
+        var board by mutableStateOf(sampleBoard)
+        page(boardNow = { board })
+        dragToTheNextColumn()
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        rule.onNodeWithTag("lifted-n1").assertExists()
+        store.answer()
+        val card = sampleBoard.columns.flatMap { it.cards }.single { it.id == "n1" }
+        board = sampleBoard.copy(
+            columns = sampleBoard.columns.map { col -> col.copy(cards = (if (col.part == "sec:s1") listOf(card) else emptyList()) + col.cards.filter { it.id != "n1" }) },
+        )
+        rule.waitForIdle()
+        rule.onNodeWithTag("lifted-n1").assertDoesNotExist()
+        assertEquals(rule.onNodeWithTag("card-a").getBoundsInRoot().left, rule.onNodeWithTag("card-n1").getBoundsInRoot().left)
+    }
+
+    /** Meanwhile it lies on its column, which may move sideways and scroll, and it's only a picture: a tap does nothing, TalkBack reads the card once (8nq2R9Xq). */
+    // @feature:board.cards
+    @Test
+    @Config(qualifiers = "w900dp-h915dp-xxhdpi")
+    fun aDroppedCardMovesWithItsColumnAndIsOnlyAPicture() {
+        store.hold()
+        val long = (1..30).map { sampleBoard.columns[1].cards.last().let { c -> c.copy(row = c.row.copy(task = c.row.task.copy(id = "x$it", title = "Card $it"))) } }
+        page(threeColumns.copy(columns = threeColumns.columns.map { if (it.key == "sec:s1") it.copy(cards = it.cards + long) else it }))
+        dragToTheNextColumn()
+        rule.onAllNodesWithText("Call the landlord").assertCountEquals(1)
+        rule.onNodeWithTag("lifted-n1").performTouchInput {
+            click(Offset(20f * density, 20f * density))
+            click(center)
+        }
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), checked + opened)
+
+        fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().let { it.positionInRoot }
+        val card = bounds("card-b")
+        val apart = bounds("lifted-n1") - card
+        rule.onNodeWithTag("board").performSemanticsAction(SemanticsActions.ScrollBy) { it(90f, 0f) }
+        rule.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("column-sec:s1"))).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 60f) }
+        rule.waitForIdle()
+        val now = bounds("card-b")
+        assertTrue("the column moved: $card to $now", now.x < card.x - 30 && now.y < card.y - 30)
+        assertEquals(apart.x, (bounds("lifted-n1") - now).x, 1.5f)
+        assertEquals(apart.y, (bounds("lifted-n1") - now).y, 1.5f)
+
+        // Its place scrolled out of sight, nothing of it is left over the board to take a touch.
+        fun scroll(by: Float) {
+            rule.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("column-sec:s1"))).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }
+            rule.waitForIdle()
+        }
+        scroll(5_000f)
+        rule.onNodeWithTag("lifted-n1").assertDoesNotExist()
+        scroll(-5_000f)
+        rule.onNodeWithTag("lifted-n1").assertExists()
+    }
+
+    /** Holds the card n1 and lets it go one column to the right. */
+    private fun dragToTheNextColumn() {
         rule.waitForIdle()
         val board = rule.onNodeWithTag("board").fetchSemanticsNode().boundsInRoot
         val card = rule.onNodeWithTag("card-n1").fetchSemanticsNode().boundsInRoot
@@ -314,7 +392,6 @@ class BoardComposeTest : NotesComposeTest() {
         }
         rule.waitForIdle()
         assertEquals(listOf("n1 sec:s1 a false"), dropped)
-        rule.onNodeWithTag("lifted-n1").assertDoesNotExist()
     }
 
     // Let go over the Completed column, a card is checked off, not moved.

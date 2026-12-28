@@ -29,12 +29,14 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.PhoneTouch
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.testing.HeldStore
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DragCopyLayer
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalListDrop
 import com.ensydo.nativeapp.ui.LocalRowSelection
+import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.RowSelection
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -58,6 +60,7 @@ import org.robolectric.annotation.Config
 // A phone's window: on a smaller one the rows are where a drag scrolls the page.
 @Config(qualifiers = "w412dp-h915dp-mdpi")
 class ListDragComposeTest : NotesComposeTest() {
+    private val store = HeldStore()
     private val drops = mutableListOf<Pair<String, DropSlot>>()
     private var shown by mutableStateOf(sampleList)
     // The core's answer to a drop, as the app shows it: its toast, and an Undo pressed.
@@ -72,7 +75,7 @@ class ListDragComposeTest : NotesComposeTest() {
     private fun show(ui: Chrome = Chrome(), height: Dp = Dp.Unspecified, selection: RowSelection = RowSelection()) = rule.setContent {
         view = LocalView.current
         PhoneTouch { EnsydoTheme {
-            CompositionLocalProvider(LocalListDrop provides ui.listDrop, LocalRowSelection provides selection) {
+            CompositionLocalProvider(LocalListDrop provides ui.listDrop, LocalRowSelection provides selection, LocalWritten provides store::written) {
                 Box(Modifier.fillMaxSize().testTag("screen").heightIn(max = height).background(LocalColors.current.background)) {
                     ListContent(
                         ScreenState.Ready(shown),
@@ -116,6 +119,49 @@ class ListDragComposeTest : NotesComposeTest() {
         assertTrue(drops[0].second.part, drops[0].second.part.startsWith("sec:"))
     }
 
+    /** The sample list once the core has [id], of its first rows, at [slot]. */
+    private fun after(id: String, slot: DropSlot): ListModel {
+        val row = sampleList.parts.first { it.key == "none" }.rows.single { it.task.id == id }
+        return sampleList.copy(
+            parts = sampleList.parts.map { p ->
+                val rows = p.rows.filter { it.task.id != id }
+                if (p.key != slot.part) return@map p.copy(rows = rows)
+                val at = if (slot.end) rows.size else rows.indexOfFirst { it.task.id == slot.before }.coerceAtLeast(0)
+                p.copy(rows = rows.take(at) + row + rows.drop(at))
+            },
+        )
+    }
+
+    /** A store that takes 3 seconds to write the drop: the row stays where it was dropped, and is there after (8nq2R9Xq). */
+    // @feature:tasks.move
+    @Test
+    fun aDroppedRowStaysUntilASlowStoreHasIt() {
+        store.hold()
+        show()
+        rule.waitForIdle()
+        fun top() = rule.onNode(hasTestTag("task-n1") and inSight).getUnclippedBoundsInRoot().top.value
+        val was = top()
+        rule.onNodeWithTag("task-n1").performTouchInput {
+            down(Offset(300f, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            moveBy(Offset(0f, 60f))
+            moveBy(Offset(0f, 60f))
+            up()
+        }
+        rule.waitForIdle()
+        val (id, slot) = drops.single()
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        val held = top()
+        assertTrue("jumped back to $was: $held", held > was + 20f)
+        store.answer()
+        shown = after(id, slot)
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        assertEquals(held, top(), 1f)
+    }
+
     /** The rows keep the room they made until the new order comes, then stand still: no glide back and forth (dZMelzwY). */
     // @feature:tasks.move
     @Test
@@ -140,15 +186,7 @@ class ListDragComposeTest : NotesComposeTest() {
         repeat(40) { frame ->
             // The core answers a few frames later.
             if (frame == 4) {
-                val row = sampleList.parts.first { it.key == "none" }.rows.single { it.task.id == id }
-                shown = sampleList.copy(
-                    parts = sampleList.parts.map { p ->
-                        val rows = p.rows.filter { it.task.id != id }
-                        if (p.key != slot.part) return@map p.copy(rows = rows)
-                        val at = if (slot.end) rows.size else rows.indexOfFirst { it.task.id == slot.before }.coerceAtLeast(0)
-                        p.copy(rows = rows.take(at) + row + rows.drop(at))
-                    },
-                )
+                shown = after(id, slot)
             }
             rule.mainClock.advanceTimeByFrame()
             for ((tag, y) in was) assertEquals("$tag in frame $frame", y, top(tag), 1f)

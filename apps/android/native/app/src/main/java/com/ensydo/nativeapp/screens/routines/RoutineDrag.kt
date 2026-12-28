@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,19 +31,21 @@ import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.ensydo.nativeapp.screens.list.DROP_ANSWER_MS
 import com.ensydo.nativeapp.screens.list.DragScroll
 import com.ensydo.nativeapp.screens.list.LaidOut
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LIFT_SCALE
+import com.ensydo.nativeapp.ui.LocalWritten
+import com.ensydo.nativeapp.ui.onlyDrawn
 import com.ensydo.nativeapp.ui.pageInset
 import com.ensydo.nativeapp.ui.rememberHaptics
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /*
  * A routine dragged onto a category on the Routines page (`HabitsPage.svelte`'s drag, grouped by
@@ -60,6 +64,10 @@ internal class RoutineDrag(
 ) {
     /** The routine held; none: nothing. */
     var held by mutableStateOf<Routine?>(null)
+        private set
+
+    /** The routine let go and filed: it stays where it was let go until the core's groups have it there ([settle]). */
+    var dropped by mutableStateOf<Routine?>(null)
         private set
 
     /** The key of the group it would go to: one of its `drops`, under the finger. */
@@ -82,6 +90,9 @@ internal class RoutineDrag(
 
     /** The page's list in the root (its top), set as it's placed. */
     var listTop by mutableFloatStateOf(0f)
+
+    /** What [dropped] lies on: an item of the page, and the finger's y less that item's top. */
+    private var on: Pair<Any, Float>? = null
 
     /** The overlay's top left in the root, set as it's placed. */
     var overlay = Offset.Zero
@@ -113,6 +124,7 @@ internal class RoutineDrag(
         this.copy = copy
         moved = false
         over = null
+        dropped = null
         held = r
     }
 
@@ -130,15 +142,36 @@ internal class RoutineDrag(
         over = to?.takeIf { it in r.drops }
     }
 
-    /** Let go: files it where it's over, once it moved. */
+    /** Let go: files it where it's over, once it moved; it stays there until [settle]. */
     internal fun drop() {
         val r = held
         val to = over
-        if (r != null && to != null && moved) onFile(r.id, (groups.firstOrNull { it.key == to }?.head as? GroupHead.Category)?.id)
-        cancel()
+        if (r == null || to == null || !moved) return cancel()
+        onFile(r.id, (groups.firstOrNull { it.key == to }?.head as? GroupHead.Category)?.id)
+        val y = (finger.y - listTop).roundToInt()
+        on = items().firstOrNull { y >= it.top && y < it.bottom }?.let { it.key to finger.y - it.top }
+        dropped = r
+        held = null
+        over = null
+    }
+
+    /** The finger, or, [dropped], where it let go, on the page as it scrolls since. Null: that place scrolled away. */
+    internal fun copyAt(): Offset? {
+        if (dropped == null) return finger
+        val (key, by) = on ?: return finger
+        return items().firstOrNull { it.key == key }?.let { Offset(finger.x, it.top + by) }
+    }
+
+    /** [dropped]'s place scrolled away: its copy isn't there then, or it would take the touches of what it covers. */
+    internal val outOfSight: Boolean by derivedStateOf { dropped != null && copyAt() == null }
+
+    /** The core's new groups are here, or the filing is written and brought none (refused). */
+    internal fun settle() {
+        if (dropped != null) cancel()
     }
 
     internal fun cancel() {
+        dropped = null
         held = null
         over = null
         copy = null
@@ -183,7 +216,7 @@ internal fun Modifier.lifts(drag: RoutineDrag?, r: Routine, skip: ((Offset) -> B
     val self = remember { arrayOfNulls<LayoutCoordinates>(1) }
     return this
         .onPlaced { self[0] = it }
-        .graphicsLayer { alpha = if (drag.held?.id == r.id) HELD_ALPHA else 1f }
+        .graphicsLayer { alpha = if ((drag.held ?: drag.dropped)?.id == r.id) HELD_ALPHA else 1f }
         .pointerInput(drag) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -226,22 +259,33 @@ internal fun Modifier.lifts(drag: RoutineDrag?, r: Routine, skip: ((Offset) -> B
 @Composable
 internal fun RoutineDragLayer(drag: RoutineDrag, groups: List<RoutineGroup>, listState: LazyListState) {
     drag.groups = groups
+    // In the same frame as its new place, so it isn't drawn twice.
+    remember(groups) {
+        drag.settle()
+        groups
+    }
+    val written by rememberUpdatedState(LocalWritten.current)
+    LaunchedEffect(drag.dropped) {
+        if (drag.dropped == null) return@LaunchedEffect
+        written()
+        delay(DROP_ANSWER_MS)
+        drag.settle()
+    }
     drag.items = { listState.layoutInfo.let { info -> info.visibleItemsInfo.map { LaidOut(it.key, it.offset - info.viewportStartOffset, it.offset - info.viewportStartOffset + it.size) } } }
     drag.noneRoom = with(LocalDensity.current) { HEADING_ROOM.roundToPx() }
     val inset = with(LocalDensity.current) { pageInset().roundToPx() }
     DragScroll(listState, inset, { drag.listTop }, { drag.finger.y.takeIf { drag.held != null } }, drag::aim)
-    val copy = drag.copy ?: return
+    val copy = drag.copy?.takeUnless { drag.outOfSight } ?: return
     val width = with(LocalDensity.current) { drag.width.toDp() }
     Box(
         Modifier
             .zIndex(2f)
-            .offset { (drag.finger - drag.grab - drag.overlay).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
+            .offset { ((drag.copyAt() ?: Offset.Zero) - drag.grab - drag.overlay).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
             .width(width)
-            .graphicsLayer { scaleX = LIFT_SCALE; scaleY = LIFT_SCALE }
+            .graphicsLayer { scaleX = LIFT_SCALE; scaleY = LIFT_SCALE; alpha = if (drag.copyAt() == null) 0f else 1f }
             .shadow(8.dp, RoundedCornerShape(EnsydoTokens.radius.row))
             .background(com.ensydo.nativeapp.ui.LocalColors.current.background, RoundedCornerShape(EnsydoTokens.radius.row))
-            // Only drawn: TalkBack and the tests see the routine in its place.
-            .clearAndSetSemantics { testTag = "routine-lifted" },
+            .onlyDrawn("routine-lifted"),
     ) { copy() }
 }
 

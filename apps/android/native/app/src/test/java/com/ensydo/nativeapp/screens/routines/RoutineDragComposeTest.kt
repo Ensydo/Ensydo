@@ -1,10 +1,15 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -21,6 +26,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -29,9 +36,11 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.LaidOut
+import com.ensydo.nativeapp.testing.HeldStore
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalWritten
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -67,16 +76,19 @@ class RoutineDragComposeTest : NotesComposeTest() {
         return base.copy(groups = groups)
     }
 
+    private val store = HeldStore()
     private val filed = mutableListOf<Pair<String, String?>>()
     private val opened = mutableListOf<String>()
     private val sheets = mutableListOf<String>()
     private val held = mutableListOf<String>()
 
-    private fun show(m: RoutinesModel) = rule.setContent {
-        EnsydoTheme {
+    private fun show(m: RoutinesModel) = show { m }
+
+    private fun show(m: () -> RoutinesModel) = rule.setContent {
+        EnsydoTheme { CompositionLocalProvider(LocalWritten provides store::written) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 RoutinesContent(
-                    ScreenState.Ready(m),
+                    ScreenState.Ready(m()),
                     remember { Chrome() },
                     rememberLazyListState(),
                     onHold = { held += it },
@@ -86,7 +98,7 @@ class RoutineDragComposeTest : NotesComposeTest() {
                     onOpen = { opened += it },
                 )
             }
-        }
+        } }
     }
 
     /** Routine [name]'s node tagged [tag] (its row's name, a line or a card), on screen. */
@@ -127,9 +139,58 @@ class RoutineDragComposeTest : NotesComposeTest() {
         snacks.letGo()
         rule.waitForIdle()
         assertEquals(listOf("s" to "health"), filed)
+        // (No new groups come here: a moment after the store answered, the copy goes.)
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
         rule.onNodeWithTag("routine-lifted").assertDoesNotExist()
         // The hold opened nothing.
         assertEquals(emptyList<String>(), opened)
+    }
+
+    /** A store that takes 3 seconds to write it: the routine stays where it was let go until the page has it there (8nq2R9Xq). */
+    // @feature:habits.categories
+    @Test
+    @Config(qualifiers = "w412dp-h500dp-xxhdpi")
+    fun aFiledRoutineStaysUntilASlowStoreHasIt() {
+        store.hold()
+        // Long enough that the heading scrolls away.
+        fun long(m: RoutinesModel) = m.copy(
+            groups = m.groups.map { g -> if (g.key == "home") g.copy(routines = (1..12).map { m.groups[1].routines[0].copy(id = "x$it", name = "More $it") }) else g },
+        )
+        var shown by mutableStateOf(long(model()))
+        show { shown }
+        val target = heading("Health").bounds().center
+        val snacks = routine("routine-name", "Snacks")
+        snacks.holdAndMove(target)
+        snacks.letGo()
+        rule.waitForIdle()
+        assertEquals(listOf("s" to "health"), filed)
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        rule.onNodeWithTag("routine-lifted").assertExists()
+        // It lies on the page, and scrolls with it.
+        fun copy() = rule.onNodeWithTag("routine-lifted").fetchSemanticsNode().positionInRoot.y
+        fun health() = heading("Health").fetchSemanticsNode().positionInRoot.y
+        val (copyWas, healthWas) = copy() to health()
+        rule.onAllNodes(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("routine-group"))).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 50f) }
+        rule.waitForIdle()
+        assertTrue("the page scrolled", health() < healthWas - 30)
+        assertEquals(healthWas - health(), copyWas - copy(), 1.5f)
+        // Its place scrolled out of sight, nothing of it is left over the page to take a touch.
+        fun scroll(by: Float) {
+            rule.onAllNodes(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("routine-name"))).onFirst().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }
+            rule.waitForIdle()
+        }
+        scroll(5_000f)
+        assertTrue("the heading is out of sight", rule.onAllNodes(hasTestTag("routine-group") and hasAnyDescendant(hasText("Health"))).fetchSemanticsNodes().none { it.boundsInRoot.height > 0f })
+        rule.onNodeWithTag("routine-lifted").assertDoesNotExist()
+        scroll(-5_000f)
+        rule.onNodeWithTag("routine-lifted").assertExists()
+        store.answer()
+        shown = long(model(none = false))
+        rule.waitForIdle()
+        rule.onNodeWithTag("routine-lifted").assertDoesNotExist()
+        assertTrue(routine("routine-name", "Snacks").bounds().top > heading("Health").bounds().top)
     }
 
     // @feature:habits.categories
