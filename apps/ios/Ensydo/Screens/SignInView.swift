@@ -7,6 +7,8 @@ import SwiftUI
 struct SignInView: View {
   enum Step: Hashable {
     case logIn, signUp
+    /// This server takes only who's invited: the invitation's link is pasted.
+    case invitation
     /// The code the server mailed to a new account's address.
     case mailed
     /// The second step: the authenticator app's code, or a backup code.
@@ -26,6 +28,9 @@ struct SignInView: View {
   @State private var password = ""
   @State private var code = ""
   @State private var key = ""
+  @State private var link = ""
+  /// The account is made with it.
+  @State private var invitation: Invitation?
   @State private var problem: String?
   /// Said quietly: why there's no sign-up here, that a new code is on its way.
   @State private var note: String?
@@ -48,6 +53,7 @@ struct SignInView: View {
     switch name {
     case "signup": .signUp
     case "mailed": .mailed
+    case "invitation": .invitation
     case "code": .code(backup: false)
     case "forgot": .forgot
     case "sent": .sent
@@ -64,6 +70,7 @@ struct SignInView: View {
         switch step {
         case .logIn: logIn
         case .signUp: signUp
+        case .invitation: invited
         case .mailed: mailed
         case .code(let backup): codes(backup)
         case .forgot: forgot
@@ -84,7 +91,13 @@ struct SignInView: View {
   private var title: LocalizedStringKey {
     switch step {
     case .logIn: "Log in"
-    case .signUp: "Create your account"
+    case .signUp:
+      if let invitation {
+        if let from = invitation.from { "\(from) invited you" } else { "You’re invited" }
+      } else {
+        "Create your account"
+      }
+    case .invitation: "Join with an invitation"
     case .mailed, .sent: "Check your email"
     case .code(let backup): backup ? "Backup code" : "Enter the code"
     case .forgot: "Reset your password"
@@ -97,7 +110,7 @@ struct SignInView: View {
   private var waits: Bool {
     switch step {
     case .mailed, .code, .unlock, .link: true
-    case .logIn, .signUp, .forgot, .sent: false
+    case .logIn, .signUp, .invitation, .forgot, .sent: false
     }
   }
 
@@ -154,7 +167,17 @@ struct SignInView: View {
   }
 
   @ViewBuilder private var signUp: some View {
-    serverCard
+    if let invitation {
+      let host = Self.host(invitation.server)
+      FormText("to Ensydo on \(host).")
+      if let own = Self.url(Self.firstServer), own != invitation.server {
+        FormText(
+          "This invitation is for another server than \(Self.host(own)). Your account and tasks would be kept on \(host). Continue only if you expected this."
+        )
+      }
+    } else {
+      serverCard
+    }
     FormCard {
       emailField.submitLabel(.next).onSubmit { focus = "password" }
       VStack(alignment: .leading, spacing: 6) {
@@ -169,7 +192,10 @@ struct SignInView: View {
       .disabled(!filled || password.count < 8)
       .accessibilityIdentifier("sign up now")
     VStack(spacing: 0) {
-      TextAction("Already have an account? Log in") { go(.logIn) }
+      TextAction(invitation == nil ? "Already have an account? Log in" : "I already have an account") {
+        invitation = nil
+        go(.logIn)
+      }
       privacyLink
     }
     .frame(maxWidth: .infinity)
@@ -208,11 +234,10 @@ struct SignInView: View {
   private func wantAccount() {
     guard let url = Self.url(server) else { return }
     ask(url) { offer in
-      if offer?.signUp == false {
-        note =
-          offer?.inviteOnly == true
-          ? String(localized: "New accounts need an invitation")
-          : String(localized: "This server doesn’t allow creating accounts.")
+      if offer?.inviteOnly == true {
+        go(.invitation)
+      } else if offer?.signUp == false {
+        note = String(localized: "This server doesn’t allow creating accounts.")
       } else {
         go(.signUp)
       }
@@ -221,7 +246,48 @@ struct SignInView: View {
 
   private func sendSignUp() {
     guard filled, password.count >= 8, let url = Self.url(server) else { return }
-    send { await session.signUp(server: url, email: email, password: password) }
+    send {
+      await session.signUp(server: url, email: email, password: password, invitation: invitation)
+    }
+  }
+
+  // MARK: An invitation
+
+  // @feature:account.sign-up-invite-only
+  @ViewBuilder private var invited: some View {
+    FormText(
+      "New accounts need an invitation here. Copy the link from the invitation you got, and paste it."
+    )
+    FormCard {
+      FormField("Invitation link", $link, .link, id: "invitation", focus: $focus)
+        .submitLabel(.go).onSubmit(sendInvitation)
+      FormError(words: problem)
+    }
+    FormButton("Continue", busy: busy, action: sendInvitation).disabled(link.isEmpty)
+      .onAppear { focus = "invitation" }
+    TextAction("Back to log in") { go(.logIn) }.frame(maxWidth: .infinity)
+  }
+
+  private func sendInvitation() {
+    guard !link.isEmpty, !busy else { return }
+    problem = nil
+    focus = nil
+    Task {
+      switch await session.invitation(link) {
+      case .success(let found):
+        invitation = found
+        server = found.server.absoluteString
+        if !found.email.isEmpty { email = found.email }
+        link = ""
+        go(.signUp)
+      case .failure(let error): problem = words(error.code)
+      }
+    }
+  }
+
+  private static func host(_ server: URL) -> String {
+    let host = server.host() ?? ""
+    return server.port.map { "\(host):\($0)" } ?? host
   }
 
   // MARK: Codes
@@ -248,7 +314,10 @@ struct SignInView: View {
 
   private func sendMailed() {
     guard !code.isEmpty, let url = Self.url(server) else { return }
-    send { await session.signUp(server: url, email: email, password: password, code: code) }
+    send {
+      await session.signUp(
+        server: url, email: email, password: password, code: code, invitation: invitation)
+    }
   }
 
   @ViewBuilder private func codes(_ backup: Bool) -> some View {
@@ -388,6 +457,10 @@ struct SignInView: View {
         back(to: .logIn)
       case .link(let reset): go(.unlock(reset: reset))
       case .signUp where why == "email_taken": go(.logIn)
+      case .signUp where why == "invite_only", .signUp where why == "invalid_invite",
+        .mailed where why == "invalid_invite":
+        invitation = nil
+        go(.invitation)
       default: break
       }
       // After the step changed, which clears it.
@@ -434,6 +507,11 @@ struct SignInView: View {
     case "email_taken": String(localized: "There’s already an account with this email.")
     case "signup_disabled": String(localized: "This server doesn’t allow creating accounts.")
     case "invite_only": String(localized: "New accounts need an invitation")
+    case "not_an_invitation":
+      String(localized: "That isn’t an invitation’s link. Copy the whole link and paste it again.")
+    case "invalid_invite":
+      String(
+        localized: "This invitation was used, has expired or was withdrawn. Ask for a new one.")
     case "password_login_disabled":
       String(localized: "This server doesn’t allow logging in with a password.")
     case "blocked": String(localized: "This account is blocked. Ask the server’s admin.")
