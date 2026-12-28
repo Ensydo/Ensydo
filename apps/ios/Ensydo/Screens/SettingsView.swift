@@ -199,8 +199,7 @@ private struct SettingsPageView: View {
         List { rows }.settingsList()
       }
     }
-    .navigationTitle(Text(verbatim: page.name))
-    .navigationBarTitleDisplayMode(.inline)
+    .modifier(SettingsHead(page: page))
   }
 
   @ViewBuilder private var rows: some View {
@@ -218,6 +217,21 @@ private struct SettingsPageView: View {
         case .calendars: CalendarsPage(settings: settings)
         default: TagsPage(tags: settings.tags)
         }
+      }
+    }
+  }
+}
+
+/// A page's name with its icon and what it's about; the first page has its search there instead.
+private struct SettingsHead: ViewModifier {
+  let page: SettingsPage
+
+  func body(content: Content) -> some View {
+    if page == .all {
+      content.navigationTitle(Text(verbatim: page.name)).navigationBarTitleDisplayMode(.inline)
+    } else {
+      content.header(page.name, about: page.words) {
+        Glyph(page.icon, 24).foregroundStyle(Tone.mutedForeground)
       }
     }
   }
