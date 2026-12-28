@@ -3,6 +3,8 @@
 // to the task where it is now.
 import { describe, expect, it } from 'vitest';
 import {
+  addAttachment,
+  attachmentRefs,
   changeItem,
   completeItem,
   createComment,
@@ -12,19 +14,21 @@ import {
   MemoryStorage,
   moveTree,
   purgeItems,
+  readAttachment,
   SyncEngine,
   trashTree,
   updateItem,
   updateItems,
 } from '@ensydo/kernel';
+import type { FileTransport } from '../../src/types/sync/transport';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 
-async function two(server: FakeServer) {
+async function two(server: FakeServer, files?: FileTransport) {
   const masterKey = await generateKey();
   const device = () =>
     SyncEngine.create({
       storage: new MemoryStorage(),
-      transport: server.transport(),
+      transport: { ...server.transport(), ...(files ? { files } : {}) },
       userId: FAKE_USER_ID,
       masterKey,
       historyHoldMs: 0,
@@ -217,5 +221,40 @@ describe("whose task it is, when a list's task claims to have been this one", ()
       { id, changes: { priority: 3 } },
     ]);
     expect(await items()).toMatchObject([{ id, title: 'typed', priority: 3 }]);
+  });
+
+  it('has the file that went up while it was moved, stored for its new list', async () => {
+    const stored = new Map<string, { item: string; data: Uint8Array }>();
+    const files: FileTransport = {
+      async put(space, id, item, data) {
+        stored.set(`${space}/${id}`, { item, data });
+        await b.sync();
+        await moveTree(b, x, to);
+        await b.sync();
+        await a.sync();
+      },
+      get: async (space, id) => stored.get(`${space}/${id}`)!.data,
+      delete: async (space, id) => void stored.delete(`${space}/${id}`),
+      copy: async (from, { space, item, id }) =>
+        void stored.set(`${space}/${id ?? from.id}`, {
+          item,
+          data: stored.get(`${from.space}/${from.id}`)!.data,
+        }),
+    };
+    const { a, b } = await two(new FakeServer(), files);
+    const from = await createList(a, { name: 'From', order: 'a0' });
+    const to = await createList(a, { name: 'To', order: 'a1' });
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await a.sync();
+    const data = new TextEncoder().encode('scan');
+    const id = await addAttachment(a, x, { name: 'scan.txt', type: '', data });
+    const [ref] = attachmentRefs(await a.storage.all());
+    expect(ref).toMatchObject({ id, space: to });
+    expect(stored.get(`${to}/${id}`)).toMatchObject({ item: ref!.item });
+    expect(ref!.item).not.toBe(x);
+    const { attachments } = (await a.storage.get(ref!.item))!.payload!.fields as unknown as {
+      attachments: Record<string, { fields: { key: string } }>;
+    };
+    expect(await readAttachment(a, to, id, attachments[id]!.fields.key)).toEqual(data);
   });
 });
