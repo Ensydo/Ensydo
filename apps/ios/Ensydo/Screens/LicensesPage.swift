@@ -36,24 +36,29 @@ struct LicensesPage: View {
 
   var body: some View {
     // @feature:settings.licenses
-    SettingsGroup {
-      ForEach(all.packages) { package in
-        let licenses = all.of(package)
-        NavigationLink {
-          LicenseText(package: package, licenses: licenses)
-        } label: {
-          VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-              Text(verbatim: package.name).type(Typography.row).foregroundStyle(Tone.foreground)
-              Text(verbatim: package.version).type(Typography.meta)
+    List {
+      SettingsGroup {
+        ForEach(all.packages) { package in
+          let licenses = all.of(package)
+          NavigationLink {
+            LicenseText(package: package, licenses: licenses)
+          } label: {
+            VStack(alignment: .leading, spacing: 0) {
+              HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: package.name).type(Typography.row).foregroundStyle(Tone.foreground)
+                Text(verbatim: package.version).type(Typography.meta)
+                  .foregroundStyle(Tone.mutedForeground)
+              }
+              Text(verbatim: licenses.map(\.name).joined(separator: ", ")).type(Typography.meta)
                 .foregroundStyle(Tone.mutedForeground)
             }
-            Text(verbatim: licenses.map(\.name).joined(separator: ", ")).type(Typography.meta)
-              .foregroundStyle(Tone.mutedForeground)
           }
+          .accessibilityIdentifier("license")
         }
       }
     }
+    .settingsList()
+    // On the list: on a group that's still empty it would never run.
     .task { if all.packages.isEmpty { all = await Licenses.read() } }
   }
 }
@@ -86,6 +91,7 @@ private struct LicenseText: View {
       .padding(16)
     }
     .background(Tone.ground.ignoresSafeArea())
+    .containerBackground(Tone.ground, for: .navigation)
     .navigationTitle(Text(verbatim: package.name))
     .navigationBarTitleDisplayMode(.inline)
   }
