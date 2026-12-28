@@ -369,6 +369,7 @@ struct HelpPage: View {
   @Environment(Session.self) private var session
   @Environment(Ways.self) private var ways
   @State private var touring = false
+  @State private var again = false
 
   var body: some View {
     SettingsGroup {
@@ -403,7 +404,27 @@ struct HelpPage: View {
       .accessibilityIdentifier("first steps")
       SettingsLink("Guide", "ensydo.com/guide", .guide, to: "https://ensydo.com/guide/")
     }
+    if let prefs = session.settings.shown.model?.prefs {
+      SettingsGroup {
+        Toggle(isOn: Binding { prefs.tips } set: { session.set(["tips": .bool($0)]) }) {
+          SettingsWithHint(
+            "Tips while you work", "Now and then a tip on a faster way to do what you just did")
+        }
+        .tint(Tone.primary)
+        .accessibilityIdentifier("tips")
+        // @feature:settings.tips-reset
+        if again {
+          Text("Tips will show again").foregroundStyle(Tone.mutedForeground)
+        } else {
+          SettingsAction("Show all tips again", id: "tips again") {
+            session.tips.reset()
+            again = true
+          }
+        }
+      }
+    }
     HelpTipCards { tip in
+      ways.tipCame = false
       ways.tip = tip
       // Those two have no tasks of their own.
       if ways.tab == .browse || ways.tab == .routines {

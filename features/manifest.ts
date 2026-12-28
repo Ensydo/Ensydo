@@ -252,7 +252,7 @@ export const FEATURES: Feature[] = [
   { id: 'onboarding.start-choice', title: 'First start: choose Sync my devices or Just this device', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'onboarding.support-offer', title: 'One-time request to support Ensydo, and a Support row in the sidebar', web: 'done', android: 'n/a:this app is the Play build, where the web never asks for support either (support.ts: no links to pay there)' },
   // Android: the bubbles at the faster way's button and Show all tips again; the quick-add tip comes only from its Help card, a board's jump menu isn't a tip's anchor, and nest-drag's bubble points at the computer's sidebar, which the phone doesn't have
-  { id: 'onboarding.tips', title: 'Occasional tips about faster ways, with a demo; reset all tips', web: 'done', android: 'done' },
+  { id: 'onboarding.tips', title: 'Occasional tips about faster ways, with a demo; reset all tips', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'onboarding.tour', title: 'Take the tour: sample lists to try every feature', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'onboarding.usage-stats-offer', title: 'Asked once whether to share anonymous usage statistics', web: 'done', android: 'done', ios: 'done' },
   { id: 'platform.android-download', title: 'Download page for the Android app', web: 'done', android: 'n/a:web page for getting the app' },
@@ -310,7 +310,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.templates', title: 'Manage templates (save a list as a template, use it, delete it)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.text-size', title: 'Choose text size from extra small to extra large', web: 'done', android: 'done', ios: 'n/a:the app follows iOS\'s own setting' },
   { id: 'settings.theme', title: 'Choose Light, Dark or System theme', web: 'done', android: 'done', ios: 'done' },
-  { id: 'settings.tips-reset', title: 'Show all tips again', web: 'done', android: 'done' },
+  { id: 'settings.tips-reset', title: 'Show all tips again', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'share.admin-invite', title: 'On invite-only servers ask the admin to invite them', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.agents', title: 'Add my agents to a list like members', web: 'done', android: 'done' },
   { id: 'share.area', title: 'Share a whole area', web: 'done', android: 'done' },
