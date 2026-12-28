@@ -73,6 +73,7 @@ struct SignInView: View {
         }
       }
       .disabled(busy)
+      if let pulled = session.firstSync { FirstSyncNote(pulled: pulled) }
     }
     .animation(.snappy(duration: Seconds.settle), value: step)
     // A tap beside it mustn't drop what the server already let in, nor what's being sent.
