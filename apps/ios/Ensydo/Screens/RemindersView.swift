@@ -12,11 +12,7 @@ struct RemindersView: View {
 
   var body: some View {
     List {
-      PageTitle(title: String(localized: "Reminders"), top: 0) {
-        Glyph(.bell, 24).foregroundStyle(Tone.mutedForeground)
-      }
       if let page = list.shown {
-        if !page.kinds.isEmpty { KindFilter(kinds: page.kinds, toggle: list.toggle) }
         missed(page.missed)
         ForEach(page.days) { DayLine(day: $0, done: done).pageRow() }
         if page.missed.isEmpty, page.days.isEmpty {
@@ -33,7 +29,12 @@ struct RemindersView: View {
     }
     .page()
     .animation(.snappy, value: list.shown)
-    .titled(String(localized: "Reminders"))
+    .header(
+      String(localized: "Reminders"),
+      below: list.shown.flatMap {
+        $0.kinds.isEmpty ? nil : AnyView(KindFilter(kinds: $0.kinds, toggle: list.toggle))
+      }
+    ) { Glyph(.bell, 24).foregroundStyle(Tone.mutedForeground) }
     .sensoryFeedback(.success, trigger: dealt)
     .sensoryFeedback(.selection, trigger: list.kinds)
     .task(id: list.kinds) { await list.run() }
@@ -125,7 +126,6 @@ private struct KindFilter: View {
     .scrollIndicators(.hidden)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Filter reminders")
-    .pageRow()
   }
 
   private static func says(_ kind: RemindersPage.Kind) -> (String, Icon) {
