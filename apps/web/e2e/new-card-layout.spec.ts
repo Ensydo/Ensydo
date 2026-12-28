@@ -201,3 +201,33 @@ test(
     await ctx.close();
   },
 );
+
+test("desktop: a new task whose place isn't in the list comes once, over the page (0eO9TSnX)", async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const a = await ctx.newPage();
+  const errors: string[] = [];
+  a.on('pageerror', (e) => errors.push(e.message));
+  await setUp(a, `e2e-new-card-once-${Date.now()}`, async (s) =>
+    s.open(await s.list('Project', { tasks: ['Existing'] })),
+  );
+  // The card's mark isn't there yet when T looks for it once, so the card goes over the page
+  // instead: it was made twice then, and two with one key crashed the page.
+  await a.evaluate(() => {
+    const was = document.querySelector.bind(document);
+    document.querySelector = ((q: string) => {
+      if (!q.includes('data-new-task-mark')) return was(q);
+      document.querySelector = was;
+      return null;
+    }) as typeof document.querySelector;
+  });
+  const card = await newCard(a);
+  await expect(card).toHaveCount(1);
+  await expect(card).toHaveAttribute('data-floating', 'true');
+  await a.keyboard.type('Once');
+  await a.keyboard.press('Enter');
+  await expect(tasks(a).filter({ hasText: 'Once' })).toHaveCount(1);
+  expect(errors).toEqual([]);
+  await ctx.close();
+});
