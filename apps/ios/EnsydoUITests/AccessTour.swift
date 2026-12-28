@@ -4,19 +4,21 @@ import XCTest
 /// audit (names for VoiceOver, contrast, text that grows, and nothing cut off or too small to hit).
 nonisolated extension TourTests {
   @MainActor func testAccessibleSettings() throws {
-    let start = ["-fresh", "YES"]
-    let demo = ["-demo", "YES", "-tab", "lists", "-settings"]
-    let screens: [(String, [String])] =
-      [("welcome", start)]
-      + ["YES", "signup", "mailed", "code", "forgot", "unlock", "invitation"].map {
-        ("signin \($0)", start + ["-signin", $0])
-      }
-      + [
-        "all", "account", "profile", "appearance", "notifications", "general", "calendars", "tags",
-        "templates", "data", "privacy", "import", "todoist", "yourfeedback", "help",
-        "about", "licenses",
-      ].map { ("settings \($0)", demo + [$0]) }
-      + [("settings plan", ["-plan", "trial"] + demo + ["plan"])]
+    // One by one: the compiler gives up on it as one expression.
+    var screens: [(name: String, arguments: [String])] = [("welcome", ["-fresh", "YES"])]
+    for part in ["YES", "signup", "mailed", "code", "forgot", "unlock", "invitation"] {
+      screens.append((name: "signin \(part)", arguments: ["-fresh", "YES", "-signin", part]))
+    }
+    let pages = [
+      "all", "account", "profile", "appearance", "notifications", "general", "calendars", "tags",
+      "templates", "data", "privacy", "import", "todoist", "plan", "yourfeedback", "help", "about",
+      "licenses",
+    ]
+    for page in pages {
+      let plan = page == "plan" ? ["-plan", "trial"] : []
+      let arguments = ["-demo", "YES", "-tab", "lists", "-settings", page] + plan
+      screens.append((name: "settings \(page)", arguments: arguments))
+    }
     var found: [String] = []
     for (name, arguments) in screens {
       let app = XCUIApplication()
