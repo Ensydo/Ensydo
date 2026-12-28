@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -22,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.RecoveryKey
 import com.ensydo.nativeapp.core.rust
-import com.ensydo.nativeapp.ui.account.FormLine
 import com.ensydo.nativeapp.ui.account.KeyBox
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActions
 import com.ensydo.nativeapp.UiState
@@ -46,29 +43,25 @@ internal fun signUpMessage(code: String, signUp: Boolean = true): String? = when
 @Composable
 internal fun ColumnScope.SignUpCodeBody(state: UiState, onSubmit: (String) -> Unit, onResend: () -> Unit, onBack: () -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
-    val muted = LocalColors.current.mutedForeground
-    SheetTitle(stringResource(R.string.signup_code_title))
-    Txt(
-        stringResource(R.string.signup_code_sub, state.signUpCodeTo.orEmpty()),
-        Type.body,
-        muted,
-        Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-        maxLines = 4,
-    )
-    SheetField(
-        stringResource(R.string.email_code_label),
-        code,
-        { code = it.trim() },
-        "signup-code",
-        ContentType.SmsOtpCode,
-        KeyboardType.NumberPassword,
-        ImeAction.Done,
-    )
-    // The two-step's "isn't right" is about an authenticator; this one is the email's.
-    if (state.signInError == "wrong_code") {
-        Txt(stringResource(R.string.email_code_wrong), Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"), maxLines = Int.MAX_VALUE)
-    } else {
-        SignInError(state.signInError, signUp = true)
+    SheetHead(stringResource(R.string.signup_code_title), lines = 3)
+    SheetText(stringResource(R.string.signup_code_sub, state.signUpCodeTo.orEmpty()))
+    FieldGroup {
+        SheetField(
+            stringResource(R.string.email_code_label),
+            code,
+            { code = it.trim() },
+            "signup-code",
+            ContentType.SmsOtpCode,
+            KeyboardType.NumberPassword,
+            ImeAction.Done,
+            inset = 0.dp,
+        )
+        // The two-step's "isn't right" is about an authenticator; this one is the email's.
+        if (state.signInError == "wrong_code") {
+            FormError(stringResource(R.string.email_code_wrong), "signin-error")
+        } else {
+            SignInError(state.signInError, signUp = true)
+        }
     }
     PrimaryButton(stringResource(R.string.action_continue), "signup-code-submit", enabled = !state.signingIn && code.isNotBlank()) {
         onSubmit(code)
@@ -107,36 +100,39 @@ internal fun ColumnScope.RecoveryKeyBody(
     val wrong = if (notSame) stringResource(R.string.rk_not_same) else null
     // Each step starts at its top.
     SheetForm(confirming, title) {
-        SheetTitle(title)
+        SheetHead(title, lines = 3)
         if (!confirming) {
-            Txt(stringResource(R.string.rk_desc_password), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 5)
+            SheetText(stringResource(R.string.rk_desc_password))
             KeyBox(key)
             RecoveryKeyActions(key, account, onError = { fileError = it })
-            fileError?.let { FormLine(it, "rk-file-error") }
+            fileError?.let { FormError(it, "rk-file-error", inset = 20.dp) }
             PrimaryButton(stringResource(R.string.rk_saved_next), "rk-next") {
                 typed = ""
                 notSame = false
                 confirming = true
             }
         } else {
-            Txt(stringResource(R.string.rk_confirm_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
-            // No autofill: a password manager would offer to save it as the account's password.
-            SheetField(
-                stringResource(R.string.rk_confirm),
-                typed,
-                {
-                    typed = it
-                    notSame = false
-                },
-                "rk-confirm",
-                null,
-                KeyboardType.Password,
-                ImeAction.Done,
-                capitals = KeyboardCapitalization.Characters,
-                autoCorrect = false,
-                error = wrong,
-            )
-            wrong?.let { FormLine(it, "rk-confirm-error") }
+            SheetText(stringResource(R.string.rk_confirm_desc))
+            FieldGroup {
+                // No autofill: a password manager would offer to save it as the account's password.
+                SheetField(
+                    stringResource(R.string.rk_confirm),
+                    typed,
+                    {
+                        typed = it
+                        notSame = false
+                    },
+                    "rk-confirm",
+                    null,
+                    KeyboardType.Password,
+                    ImeAction.Done,
+                    capitals = KeyboardCapitalization.Characters,
+                    autoCorrect = false,
+                    error = wrong,
+                    inset = 0.dp,
+                )
+                wrong?.let { FormError(it, "rk-confirm-error") }
+            }
             PrimaryButton(stringResource(R.string.rk_finish), "rk-save", enabled = typed.isNotBlank()) {
                 if (same(typed, key)) onDone() else notSame = true
             }

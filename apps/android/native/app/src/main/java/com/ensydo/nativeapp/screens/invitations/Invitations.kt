@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -42,14 +41,22 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
-import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.drawShadowLayers
+import com.ensydo.nativeapp.ui.FieldGroup
+import com.ensydo.nativeapp.ui.FieldHint
+import com.ensydo.nativeapp.ui.joinedShape
 import com.ensydo.nativeapp.ui.lucide.Mail
+import com.ensydo.nativeapp.ui.PICK_GAP
+import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.TextAction
 import kotlinx.coroutines.delay
 
 /**
@@ -89,10 +96,10 @@ fun InvitationBanner(vm: InvitationsViewModel, modifier: Modifier = Modifier) {
 fun InvitationSheets(vm: InvitationsViewModel) {
     val state by vm.state.collectAsState()
     val actions = remember(vm) { vm.actions() }
-    EnsydoSheet(visible = state.sheet, onDismiss = { vm.showAll(false) }) {
+    EnsydoSheet(visible = state.sheet, onDismiss = { vm.showAll(false) }, look = SheetLook.Tiles) {
         SheetForm {
-            SheetTitle(stringResource(R.string.nav_invitations))
-            InvitationList(state, actions, Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding())
+            SheetHead(stringResource(R.string.nav_invitations), lines = 3)
+            InvitationList(rememberHeld(state.sheet, state), actions, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 16.dp), inSheet = true)
         }
     }
     NameSheet(state, onSave = vm::saveName, onSkip = vm::skipName, onDismiss = vm::closeName)
@@ -214,19 +221,20 @@ private fun Answers(row: InvitationRow, busy: Boolean, actions: InvitationAction
 
 /**
  * Each invitation with Decline and Accept (Invitations.svelte): in the banner's sheet of all,
- * and on top of Browse.
+ * and on top of Browse. [inSheet]: joined into one of the sheet's groups.
  */
 // @feature:share.invitations
 @Composable
-fun InvitationList(state: InvitationsState, actions: InvitationActions, modifier: Modifier = Modifier) {
+fun InvitationList(state: InvitationsState, actions: InvitationActions, modifier: Modifier = Modifier, inSheet: Boolean = false) {
     val c = LocalColors.current
-    Column(modifier.fillMaxWidth().testTag("invitations"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (row in state.model.invitations) {
+    val rows = state.model.invitations
+    Column(modifier.fillMaxWidth().testTag("invitations"), verticalArrangement = Arrangement.spacedBy(if (inSheet) PICK_GAP else 8.dp)) {
+        rows.forEachIndexed { i, row ->
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
-                    .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 4.dp)
+                    .background(if (inSheet) c.item else c.fillQuiet, if (inSheet) joinedShape(i, rows.size) else RoundedCornerShape(EnsydoTokens.radius.control))
+                    .padding(start = if (inSheet) 16.dp else 12.dp, end = 8.dp, top = 10.dp, bottom = 4.dp)
                     .testTag("invitation"),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -268,11 +276,11 @@ fun InvitationRows() {
 // @feature:share.name-prompt
 @Composable
 fun NameSheet(state: InvitationsState, onSave: (String) -> Unit, onSkip: () -> Unit, onDismiss: () -> Unit) {
-    val row = state.naming
-    EnsydoSheet(visible = row != null, onDismiss = onDismiss) {
+    EnsydoSheet(visible = state.naming != null, onDismiss = onDismiss, look = SheetLook.Tiles) {
+        val s = rememberHeld(state.naming != null, state)
         SheetForm {
-            if (row == null) return@SheetForm
-            NameSheetContent(row, state.model.nameGuess, state.answering != null, onSave, onSkip)
+            val row = s.naming ?: return@SheetForm
+            NameSheetContent(row, s.model.nameGuess, s.answering != null, onSave, onSkip)
         }
     }
 }
@@ -280,19 +288,14 @@ fun NameSheet(state: InvitationsState, onSave: (String) -> Unit, onSkip: () -> U
 /** [NameSheet]'s inside. */
 @Composable
 fun NameSheetContent(row: InvitationRow, guess: String, busy: Boolean, onSave: (String) -> Unit, onSkip: () -> Unit) {
-    val c = LocalColors.current
     var name by remember(row.shareId) { mutableStateOf(guess) }
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp).testTag("name-prompt")) {
-        SheetTitle(if (row.name.isEmpty()) stringResource(R.string.name_prompt_they) else stringResource(R.string.name_prompt, row.name))
-        SheetField(stringResource(R.string.name_label), name, { name = it.take(100) }, "name-prompt-field", ime = ImeAction.Done, onDone = { onSave(name) })
-        Txt(stringResource(R.string.name_encrypted), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 3)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            TextButton(onClick = onSkip, enabled = !busy, modifier = Modifier.testTag("name-prompt-skip")) {
-                Text(stringResource(R.string.invite_accept), color = c.foreground)
-            }
-            Button(onClick = { onSave(name) }, enabled = !busy && name.isNotBlank(), modifier = Modifier.testTag("name-prompt-save")) {
-                Text(stringResource(R.string.action_save))
-            }
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("name-prompt")) {
+        SheetHead(if (row.name.isEmpty()) stringResource(R.string.name_prompt_they) else stringResource(R.string.name_prompt, row.name), lines = 3)
+        FieldGroup {
+            SheetField(stringResource(R.string.name_label), name, { name = it.take(100) }, "name-prompt-field", ime = ImeAction.Done, onDone = { onSave(name) }, inset = 0.dp)
+            FieldHint(stringResource(R.string.name_encrypted))
         }
+        PrimaryButton(stringResource(R.string.action_save), "name-prompt-save", enabled = !busy && name.isNotBlank()) { onSave(name) }
+        TextAction(stringResource(R.string.invite_accept), "name-prompt-skip", Modifier.align(Alignment.CenterHorizontally), enabled = !busy, color = LocalColors.current.foreground, onClick = onSkip)
     }
 }

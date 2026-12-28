@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -59,6 +60,28 @@ internal fun SheetTitle(text: String, maxLines: Int = 3) {
         align = TextAlign.Center,
         maxLines = maxLines,
     )
+}
+
+/** A white group of a sheet's form: its fields and what belongs to them (a hint, a link, what was wrong). */
+@Composable
+internal fun FieldGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = SheetGroup(modifier.padding(horizontal = 12.dp, vertical = 5.dp), content = content)
+
+/** What a form says under a field, inside its group. */
+@Composable
+internal fun FieldHint(text: String, tag: String? = null, modifier: Modifier = Modifier) {
+    Txt(text, Type.meta, LocalColors.current.mutedForeground, modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier), maxLines = Int.MAX_VALUE)
+}
+
+/** What a sheet says under its title, on the sheet itself. */
+@Composable
+internal fun SheetText(text: String, tag: String? = null, modifier: Modifier = Modifier) {
+    Txt(text, Type.body, LocalColors.current.mutedForeground, modifier.padding(horizontal = 20.dp, vertical = 4.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier), maxLines = Int.MAX_VALUE)
+}
+
+/** What went wrong, said by TalkBack as it comes: in the field's group ([inset] 0) or on the sheet itself (20 dp). */
+@Composable
+internal fun FormError(text: String, tag: String, inset: Dp = 0.dp) {
+    Txt(text, Type.meta, LocalColors.current.destructive, Modifier.padding(horizontal = inset).announced().testTag(tag), maxLines = Int.MAX_VALUE)
 }
 
 /** The app's field: its [label] above (null: none, its [placeholder] or the row says it), the quiet fill, no outline. */

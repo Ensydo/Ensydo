@@ -69,11 +69,11 @@ import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.dates.ReminderWord
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.HeldSheet
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
@@ -303,7 +303,7 @@ fun ColumnScope.AddCalendarBody(freshColor: String, check: CalendarCheck?, color
     SheetGroups(Modifier.testTag("calendar-new"), bottom = 4.dp) {
         SheetGroup {
             SheetField(stringResource(R.string.calendars_link), url, { url = it }, tag = "calendar-url", keyboard = KeyboardType.Uri, inset = 0.dp)
-            check?.error?.let { CheckError(it) }
+            check?.error?.let { FormError(calendarError(it), "calendar-check-error") }
             Txt(stringResource(R.string.calendars_link_hint), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
             SheetField(stringResource(R.string.calendars_name), name, { name = it }, tag = "calendar-name", ime = ImeAction.Done, inset = 0.dp)
         }
@@ -314,12 +314,6 @@ fun ColumnScope.AddCalendarBody(freshColor: String, check: CalendarCheck?, color
         "calendar-add",
         enabled = url.isNotBlank() && !checking,
     ) { onAdd(url, name, colour ?: "gray") }
-}
-
-/** Why a tried link can't be used. */
-@Composable
-private fun CheckError(code: String) {
-    Txt(calendarError(code), Type.meta, LocalColors.current.destructive, Modifier.announced().testTag("calendar-check-error"), maxLines = 3)
 }
 
 /**
@@ -408,7 +402,7 @@ fun ColumnScope.CalendarBody(
         if (linking) {
             SheetGroup {
                 SheetField(stringResource(R.string.calendars_link), link, { link = it }, tag = "calendar-link-input", keyboard = KeyboardType.Uri, ime = ImeAction.Done, inset = 0.dp)
-                check?.error?.let { CheckError(it) }
+                check?.error?.let { FormError(calendarError(it), "calendar-check-error") }
             }
             val checking = check?.checking == true
             PrimaryButton(

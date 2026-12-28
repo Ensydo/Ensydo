@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +29,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -36,7 +36,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -46,17 +45,20 @@ import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.WordsAndEnd
-import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.lucide.Bot
 import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
-import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
 import com.ensydo.nativeapp.ui.MenuLine
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -231,10 +233,13 @@ fun SharePeopleContent(
 ) {
     val c = LocalColors.current
     val p = state.people
-    Column(modifier.fillMaxWidth().testTag("share-people")) {
+    val onlyYou = !p.loading && !p.failed && p.people.isEmpty()
+    // (Nothing known yet: no empty group.)
+    if (!state.failed && !p.failed && !onlyYou && !p.canLeave && p.people.isEmpty() && p.pending.isEmpty()) return
+    SheetGroup(modifier.testTag("share-people"), inside = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
         if (state.failed || p.failed) {
             val why = if (state.noRoom) R.string.share_make_owner_no_room else R.string.settings_offline
-            Txt(stringResource(why), Type.body, c.destructive, Modifier.padding(vertical = 4.dp).announced().testTag("share-people-error"), maxLines = 3)
+            FormError(stringResource(why), "share-people-error")
         }
         state.stillIn?.let { still ->
             val lists = still.lists.map { stringResource(R.string.share_still_in_list, it.name, it.owner) }
@@ -270,7 +275,7 @@ fun SharePeopleContent(
                 }
             }
         }
-        if (!p.loading && !p.failed && p.people.isEmpty()) {
+        if (onlyYou) {
             Txt(stringResource(R.string.share_only_you), Type.body, c.mutedForeground, Modifier.padding(vertical = 4.dp).testTag("share-only-you"))
         }
         // @feature:share.leave
@@ -381,54 +386,23 @@ private fun KeyWarning(size: Int) {
  */
 // @feature:share.security-code
 @Composable
-fun PersonDetails(p: SharePerson, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun ColumnScope.PersonDetails(p: SharePerson, onBack: () -> Unit) {
     val c = LocalColors.current
     val name = nameOf(p)
-    Column(modifier.fillMaxWidth().testTag("share-person-details"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.testTag("share-details-back")) {
-            Ico(LucidePaths.ChevronLeft, c.foreground, 16.dp)
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.action_back), color = c.foreground)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PersonAvatar(p.avatar, 48.dp, Type.sheetTitle)
-            Spacer(Modifier.width(12.dp))
-            Column {
-                NameAndMarks(6.dp, name = { Txt(name, Type.rowMedium, c.foreground, it, maxLines = atLarge()) }) {
-                    if (p.agent) AgentBadge()
+    SheetHead(name, onBack = onBack, lines = atLarge())
+    SheetGroups(Modifier.testTag("share-person-details")) {
+        SheetGroup {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PersonAvatar(p.avatar, 48.dp, Type.sheetTitle)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    if (p.agent) AgentBadge() else p.email?.let { Txt(it, Type.body, c.foreground, maxLines = atLarge()) }
+                    Txt(roleWords(p.role), Type.meta, c.mutedForeground)
                 }
-                if (!p.agent) p.email?.let { Txt(it, Type.body, c.mutedForeground, maxLines = atLarge()) }
-                Txt(roleWords(p.role), Type.xs, c.mutedForeground)
             }
         }
-        if (p.keyChanged) {
-            Row(Modifier.testTag("share-details-key-changed"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Ico(LucidePaths.TriangleAlert, c.destructive, 16.dp)
-                Txt(stringResource(R.string.share_key_changed, p.email ?: name), Type.body, c.destructive, maxLines = 5)
-            }
-        }
-        if (p.fingerprint.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Txt(stringResource(R.string.share_security_code), Type.rowMedium, c.foreground)
-                // 8 groups of 4, two rows, as the web's (and Settings › Profile's).
-                val groups = p.fingerprint.split(' ')
-                Column(
-                    Modifier.fillMaxWidth()
-                        .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("share-security-code")
-                        .clearAndSetSemantics { contentDescription = p.fingerprint },
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    for (line in groups.chunked(4)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            for (g in line) Txt(g, Type.body.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), c.foreground)
-                        }
-                    }
-                }
-                if (!p.me) Txt(stringResource(R.string.share_security_hint), Type.xs, c.mutedForeground, maxLines = 3)
-            }
-        }
+        if (p.keyChanged) KeyChangedNote(stringResource(R.string.share_key_changed, p.email ?: name), "share-details-key-changed")
+        if (p.fingerprint.isNotEmpty()) SecurityCode(p.fingerprint, "share-security-code", hint = !p.me)
     }
 }
 

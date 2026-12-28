@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -50,13 +49,14 @@ import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.SheetGroup
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -211,21 +211,18 @@ fun ShareGroupsContent(state: ShareGroupsState, onAdd: (String) -> Unit, onAsk: 
     val c = LocalColors.current
     val m = state.model
     if (m.addable.isEmpty() && m.linked.isEmpty() && !state.failed) return
-    Column(modifier.fillMaxWidth().testTag("share-groups-part"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.failed) Txt(stringResource(R.string.settings_offline), Type.body, c.destructive, Modifier.announced().testTag("share-groups-error"), maxLines = 3)
+    SheetGroup(modifier.testTag("share-groups-part")) {
+        if (state.failed) FormError(stringResource(R.string.settings_offline), "share-groups-error")
         if (m.addable.isNotEmpty()) {
-            FlowRow(
-                Modifier.fillMaxWidth().testTag("share-groups"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Txt(stringResource(R.string.share_your_groups), Type.xs, c.mutedForeground, Modifier.semantics { heading() })
-                for (g in m.addable) {
-                    OutlinedButton(onClick = { onAdd(g.id) }, enabled = !state.busy, modifier = Modifier.testTag("share-add-group")) {
-                        Ico(LucidePaths.Plus, c.foreground, 14.dp)
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.share_add_group, g.name ?: stringResource(R.string.groups_unnamed)))
+            Column(Modifier.fillMaxWidth().testTag("share-groups")) {
+                SectionLabel(stringResource(R.string.share_your_groups))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (g in m.addable) {
+                        OutlinedButton(onClick = { onAdd(g.id) }, enabled = !state.busy, modifier = Modifier.testTag("share-add-group")) {
+                            Ico(LucidePaths.Plus, c.foreground, 16.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.share_add_group, g.name ?: stringResource(R.string.groups_unnamed)))
+                        }
                     }
                 }
             }
@@ -247,8 +244,8 @@ private fun GroupRow(g: LinkedGroup, owner: Boolean, busy: Boolean, onAsk: (Link
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("share-group"), verticalAlignment = Alignment.CenterVertically) {
         // Two of the others' circles, overlapping, in the space of one.
         Box(Modifier.size(36.dp)) {
-            g.faces.getOrNull(0)?.let { Box(Modifier.align(Alignment.TopStart).background(c.popover, CircleShape).padding(2.dp)) { PersonAvatar(it, 22.dp) } }
-            g.faces.getOrNull(1)?.let { Box(Modifier.align(Alignment.BottomEnd).offset(1.dp, 1.dp).background(c.popover, CircleShape).padding(2.dp)) { PersonAvatar(it, 22.dp) } }
+            g.faces.getOrNull(0)?.let { Box(Modifier.align(Alignment.TopStart).background(c.item, CircleShape).padding(2.dp)) { PersonAvatar(it, 22.dp) } }
+            g.faces.getOrNull(1)?.let { Box(Modifier.align(Alignment.BottomEnd).offset(1.dp, 1.dp).background(c.item, CircleShape).padding(2.dp)) { PersonAvatar(it, 22.dp) } }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

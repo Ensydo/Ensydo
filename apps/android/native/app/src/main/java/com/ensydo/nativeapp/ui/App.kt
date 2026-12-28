@@ -1512,7 +1512,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         EnsydoSheet(
             visible = ui.sheet == SheetKind.SignIn,
-            secure = state.recoverKey != null || state.linkShown != null,
+            look = SheetLook.Tiles,
+            // (Until it has ridden down: closing it drops the key it still shows.)
+            secure = rememberHeld(ui.sheet == SheetKind.SignIn, state.recoverKey != null || state.linkShown != null),
             onDismiss = {
                 // Closed without signing in: nothing for the password manager to save.
                 autofill?.cancel()
@@ -1523,35 +1525,37 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             },
         ) {
             val password = remember { mutableStateOf("") }
+            // (Held: what closes it drops the step it showed.)
+            val shown = rememberHeld(ui.sheet == SheetKind.SignIn, state)
             SheetForm {
                 when {
                     // @feature:account.sign-up-invite-only
-                    state.join?.expired == true -> JoinExpiredBody(
+                    shown.join?.expired == true -> JoinExpiredBody(
                         onStart = {
                             vm.dropJoin(signIn = false)
                             ui.sheet = null
                         },
                         onLogin = { vm.dropJoin(signIn = true) },
-                        onKeepThisDevice = if (state.localMoving) vm::keepThisDevice else null,
+                        onKeepThisDevice = if (shown.localMoving) vm::keepThisDevice else null,
                     )
                     // @feature:account.forgot-password
-                    state.reset != null -> ResetBody(
-                        state,
+                    shown.reset != null -> ResetBody(
+                        shown,
                         remember(vm) { ResetActions(onKey = vm::resetWithKey, onSave = vm::resetSave, onStep = vm::resetStep, onRetry = vm::checkResetAgain, onPasskey = vm::resetWithPasskey) },
                     )
-                    state.forgot?.sentTo != null -> ForgotSentBody(state, onAgain = vm::forgotAgain, onBack = vm::leaveForgot)
-                    state.forgot != null -> ForgotBody(state, onSend = vm::sendForgot, onBack = vm::leaveForgot)
-                    state.twoStep -> TwoStepBody(state, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
+                    shown.forgot?.sentTo != null -> ForgotSentBody(shown, onAgain = vm::forgotAgain, onBack = vm::leaveForgot)
+                    shown.forgot != null -> ForgotBody(shown, onSend = vm::sendForgot, onBack = vm::leaveForgot)
+                    shown.twoStep -> TwoStepBody(shown, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
                     // @feature:account.unlock-other-device
-                    state.linkShown != null -> DeviceLinkBody(state.linkShown, remember(vm) { DeviceLinkActions(onNew = vm::askLink, onBack = vm::dropLink) })
+                    shown.linkShown != null -> DeviceLinkBody(shown.linkShown, remember(vm) { DeviceLinkActions(onNew = vm::askLink, onBack = vm::dropLink) })
                     // @feature:account.unlock-recovery-key
-                    state.recoverKey != null ->
-                        RecoveryUnlockBody(state, state.recoverKey, onUnlock = vm::unlockWithRecoveryKey, onBack = vm::dropRecovery, onOtherDevice = vm::askLink)
+                    shown.recoverKey != null ->
+                        RecoveryUnlockBody(shown, shown.recoverKey, onUnlock = vm::unlockWithRecoveryKey, onBack = vm::dropRecovery, onOtherDevice = vm::askLink)
                     // @feature:account.sign-up
-                    state.signUpCodeTo != null ->
-                        SignUpCodeBody(state, onSubmit = vm::signUpWithCode, onResend = vm::resendSignUpCode, onBack = vm::signUpBack)
+                    shown.signUpCodeTo != null ->
+                        SignUpCodeBody(shown, onSubmit = vm::signUpWithCode, onResend = vm::resendSignUpCode, onBack = vm::signUpBack)
                     else -> SignInBody(
-                        state,
+                        shown,
                         onSubmit = { server, email, password -> vm.signIn(server, email, password) },
                         onSignUp = vm::signUp,
                         onMode = { signUp, server -> if (signUp) vm.startSignUp(server) else vm.toSignIn() },
@@ -1566,8 +1570,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
         // @feature:account.sign-up
         // Only the key typed in again closes it: a back press or a swipe would lose the one copy of the key.
-        EnsydoSheet(visible = state.recoveryKey != null, onDismiss = {}, dismissible = false) {
-            state.recoveryKey?.let { RecoveryKeyBody(it, state.session?.email.orEmpty(), onDone = vm::recoveryKeyDone) }
+        EnsydoSheet(visible = state.recoveryKey != null, onDismiss = {}, dismissible = false, look = SheetLook.Tiles) {
+            rememberHeld(state.recoveryKey != null, state.recoveryKey)?.let { RecoveryKeyBody(it, state.session?.email.orEmpty(), onDone = vm::recoveryKeyDone) }
         }
         // Start syncing packs the profile and clears its store: over everything, taking every tap.
         if (state.localMoveBusy || (state.startWay != null && !signedOut)) LocalMovingScreen()

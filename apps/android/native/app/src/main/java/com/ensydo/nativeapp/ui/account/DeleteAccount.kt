@@ -44,15 +44,18 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
-import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
+import com.ensydo.nativeapp.ui.FieldGroup
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.MenuLine
+import com.ensydo.nativeapp.ui.SheetRows
+import com.ensydo.nativeapp.ui.SheetText
 
 /**
  * Your safety code (the web's ProfilePage, `settings_fingerprint`): the code the core worked out
@@ -146,45 +149,46 @@ internal fun ColumnScope.DeleteAccountBody(
     var typedWrong by rememberSaveable { mutableStateOf(false) }
     val word = stringResource(R.string.delete_account_word)
     val busy = state.deleteBusy
-    SheetTitle(stringResource(R.string.delete_account))
+    SheetHead(stringResource(R.string.delete_account), lines = 3)
     // Its own scroll: the lists, two fields and the button outgrow a small phone with the keyboard up.
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-        Txt(stringResource(R.string.delete_account_what), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 8)
-        onlyInOldCopy.text?.let { Txt(it, Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("delete-account-old-copy"), maxLines = 8) }
+        SheetText(stringResource(R.string.delete_account_what))
+        onlyInOldCopy.text?.let { SheetText(it, "delete-account-old-copy") }
         val lists = model?.lists.orEmpty()
         if (lists.isNotEmpty()) {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                lists.forEach { l ->
-                    HandoverPick(l, enabled = !busy, onPick = { to -> onPick(l.id, to) })
-                }
-            }
+            SheetRows(
+                *lists.map<_, @Composable ColumnScope.() -> Unit> { l -> { HandoverPick(l, enabled = !busy, onPick = { to -> onPick(l.id, to) }) } }.toTypedArray(),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            )
         }
-        SheetField(
-            stringResource(R.string.settings_password_current),
-            password,
-            { password = it },
-            "delete-account-password",
-            ContentType.Password,
-            KeyboardType.Password,
-            ImeAction.Done,
-            secret = true,
-        )
-        SheetField(
-            stringResource(R.string.delete_account_type, word),
-            typed,
-            { typed = it; typedWrong = false },
-            "delete-account-word",
-            ime = ImeAction.Done,
-            keyboard = KeyboardType.Text,
-            capitals = KeyboardCapitalization.Characters,
-        )
         val error = when {
             typedWrong -> stringResource(R.string.delete_account_type_wrong, word)
             model?.failed == true -> stringResource(R.string.server_failed)
             else -> state.deleteError?.let { deleteMessage(it) }
         }
-        if (error != null) {
-            Txt(error, Type.xs, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("delete-account-error"), maxLines = 3)
+        FieldGroup {
+            SheetField(
+                stringResource(R.string.settings_password_current),
+                password,
+                { password = it },
+                "delete-account-password",
+                ContentType.Password,
+                KeyboardType.Password,
+                ImeAction.Done,
+                secret = true,
+                inset = 0.dp,
+            )
+            SheetField(
+                stringResource(R.string.delete_account_type, word),
+                typed,
+                { typed = it; typedWrong = false },
+                "delete-account-word",
+                ime = ImeAction.Done,
+                keyboard = KeyboardType.Text,
+                capitals = KeyboardCapitalization.Characters,
+                inset = 0.dp,
+            )
+            if (error != null) FormError(error, "delete-account-error")
         }
         PrimaryButton(
             stringResource(R.string.delete_account_confirm),
@@ -207,7 +211,7 @@ private fun HandoverPick(row: HandoverRow, enabled: Boolean, onPick: (to: String
     val label = row.heirs.firstOrNull { it.id == row.to }?.let { stringResource(R.string.delete_account_hand_to, it.name) }
         ?: stringResource(R.string.delete_account_delete_list)
     Row(
-        Modifier.fillMaxWidth().testTag("delete-account-list").padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().testTag("delete-account-list").padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

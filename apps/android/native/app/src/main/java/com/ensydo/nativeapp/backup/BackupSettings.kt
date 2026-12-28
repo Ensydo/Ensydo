@@ -42,7 +42,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
-import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
@@ -51,6 +51,11 @@ import com.ensydo.nativeapp.ui.account.NewRecoveryKeyBody
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
 import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.FieldGroup
+import com.ensydo.nativeapp.ui.FormError
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.SheetText
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -235,21 +240,23 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
     EnsydoSheet(
         visible = backup.keyFor != null && recovery.key != null,
         dismissible = false,
+        look = SheetLook.Tiles,
         onDismiss = actions.key.onClose,
     ) {
+        val (key, keyFor) = rememberHeld(backup.keyFor != null && recovery.key != null, recovery to backup.keyFor)
         NewRecoveryKeyBody(
-            recovery,
+            key,
             stringResource(R.string.local_only_here),
             actions.key,
             onCancel = actions.key.onClose,
             desc = stringResource(
-                when (backup.keyFor) {
+                when (keyFor) {
                     KeyFor.Download -> R.string.local_backup_key_desc
                     KeyFor.Folder -> R.string.local_backup_android_key_desc
                     else -> R.string.local_recovery_new_desc
                 },
             ),
-            save = stringResource(if (backup.keyFor == KeyFor.Replace) R.string.keys_recovery_save else R.string.local_backup_key_saved),
+            save = stringResource(if (keyFor == KeyFor.Replace) R.string.keys_recovery_save else R.string.local_backup_key_saved),
         )
     }
 }
@@ -327,9 +334,9 @@ private fun Line(text: String, color: androidx.compose.ui.graphics.Color, tag: S
 // @feature:backup.restore
 @Composable
 fun RestoreBackupSheet(restore: RestoreUi, actions: RestoreActions) {
-    EnsydoSheet(visible = restore.open, onDismiss = actions.onClose, dismissible = !restore.busy, secure = true) {
+    EnsydoSheet(visible = restore.open, onDismiss = actions.onClose, dismissible = !restore.busy, secure = true, look = SheetLook.Tiles) {
         SheetForm {
-            RestoreBody(restore, actions)
+            RestoreBody(rememberHeld(restore.open, restore), actions)
         }
     }
 }
@@ -341,38 +348,34 @@ internal fun ColumnScope.RestoreBody(restore: RestoreUi, actions: RestoreActions
     var key by remember { mutableStateOf("") }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) actions.onPick(uri) }
     val choose = { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
-    SheetTitle(stringResource(R.string.backup_restore_title))
-    Txt(
-        stringResource(if (restore.merge) R.string.backup_restore_merge_desc else R.string.local_restore_desc),
-        Type.body,
-        c.mutedForeground,
-        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("restore-desc"),
-        maxLines = 5,
-    )
+    SheetHead(stringResource(R.string.backup_restore_title), lines = 3)
+    SheetText(stringResource(if (restore.merge) R.string.backup_restore_merge_desc else R.string.local_restore_desc), "restore-desc")
     if (restore.picked) {
         val date = restore.createdAt?.let { at ->
             runCatching {
                 DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(Instant.parse(at).atZone(ZoneId.systemDefault()))
             }.getOrNull()
         }
-        if (date != null) Txt(stringResource(R.string.backup_file_info, date), Type.row, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).testTag("restore-info"), maxLines = Int.MAX_VALUE)
-        SheetField(
-            stringResource(R.string.recovery_key),
-            key,
-            { key = it },
-            "restore-key",
-            keyboard = KeyboardType.Password,
-            ime = ImeAction.Done,
-            capitals = KeyboardCapitalization.Characters,
-            enabled = !restore.busy,
-            onDone = { if (!restore.busy && key.isNotBlank()) actions.onRun(key) },
-        )
+        FieldGroup {
+            if (date != null) Txt(stringResource(R.string.backup_file_info, date), Type.row, c.foreground, Modifier.testTag("restore-info"), maxLines = Int.MAX_VALUE)
+            SheetField(
+                stringResource(R.string.recovery_key),
+                key,
+                { key = it },
+                "restore-key",
+                keyboard = KeyboardType.Password,
+                ime = ImeAction.Done,
+                capitals = KeyboardCapitalization.Characters,
+                enabled = !restore.busy,
+                inset = 0.dp,
+                onDone = { if (!restore.busy && key.isNotBlank()) actions.onRun(key) },
+            )
+            restore.error?.let { FormError(restoreMessage(it), "restore-error") }
+        }
     }
-    restore.error?.let {
-        Txt(restoreMessage(it), Type.xs, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("restore-error"), maxLines = 4)
-    }
+    if (!restore.picked) restore.error?.let { FormError(restoreMessage(it), "restore-error", inset = 20.dp) }
     restore.result?.let { r ->
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("restore-result")) {
+        FieldGroup(Modifier.announced().testTag("restore-result")) {
             Txt(stringResource(R.string.backup_restored, r.restored), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
             if (r.skipped > 0) Txt(stringResource(R.string.backup_restored_skipped, r.skipped), Type.meta, c.mutedForeground, maxLines = 3)
             if (restore.filesFailed > 0) {

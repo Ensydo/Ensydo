@@ -8,7 +8,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -33,10 +32,13 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
-import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.FieldGroup
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.SheetText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -118,7 +120,7 @@ internal fun UnlockOtherGroup(camera: Boolean, take: suspend (String) -> LinkTak
         },
         modifier = modifier,
     )
-    EnsydoSheet(visible = pasting, onDismiss = { pasting = false }) {
+    EnsydoSheet(visible = pasting, onDismiss = { pasting = false }, look = SheetLook.Tiles) {
         SheetForm {
             PasteLinkBody(take, onClose = { pasting = false })
         }
@@ -193,8 +195,8 @@ internal fun ColumnScope.PasteLinkBody(take: suspend (String) -> LinkTake, onClo
     var text by remember { mutableStateOf("") }
     var refused by remember { mutableStateOf<LinkTake?>(null) }
     var busy by remember { mutableStateOf(false) }
-    SheetTitle(stringResource(R.string.link_paste_title))
-    Txt(stringResource(R.string.link_paste_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
+    SheetHead(stringResource(R.string.link_paste_title), lines = 3)
+    SheetText(stringResource(R.string.link_paste_desc))
     val submit = submit@{
         if (busy || text.isBlank()) return@submit
         busy = true
@@ -214,20 +216,23 @@ internal fun ColumnScope.PasteLinkBody(take: suspend (String) -> LinkTake, onClo
         }
         Unit
     }
-    SheetField(
-        stringResource(R.string.link_paste_label),
-        text,
-        {
-            text = it
-            refused = null
-        },
-        "unlock-other-link",
-        keyboard = KeyboardType.Uri,
-        ime = ImeAction.Done,
-        onDone = submit,
-        autoCorrect = false,
-    )
-    refused?.let { Txt(takeText(it), Type.xs, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("unlock-other-refused"), maxLines = 5) }
+    FieldGroup {
+        SheetField(
+            stringResource(R.string.link_paste_label),
+            text,
+            {
+                text = it
+                refused = null
+            },
+            "unlock-other-link",
+            keyboard = KeyboardType.Uri,
+            ime = ImeAction.Done,
+            onDone = submit,
+            autoCorrect = false,
+            inset = 0.dp,
+        )
+        refused?.let { Txt(takeText(it), Type.meta, c.foreground, Modifier.announced().testTag("unlock-other-refused"), maxLines = Int.MAX_VALUE) }
+    }
     PrimaryButton(stringResource(R.string.link_paste_ok), "unlock-other-submit", enabled = !busy && text.isNotBlank(), onClick = submit)
     Cancel(busy, "unlock-other-cancel", onClose)
 }

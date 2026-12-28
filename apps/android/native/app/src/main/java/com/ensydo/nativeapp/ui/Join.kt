@@ -3,11 +3,9 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.Join
@@ -18,14 +16,8 @@ import com.ensydo.nativeapp.R
 // @feature:account.sign-up-invite-only
 @Composable
 internal fun ColumnScope.JoinHeader(join: Join) {
-    SheetTitle(join.from?.let { stringResource(R.string.join_title, it) } ?: stringResource(R.string.join_title_anon))
-    Txt(
-        stringResource(R.string.join_sub, join.host),
-        Type.body,
-        LocalColors.current.mutedForeground,
-        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("join-sub"),
-        maxLines = 2,
-    )
+    SheetHead(join.from?.let { stringResource(R.string.join_title, it) } ?: stringResource(R.string.join_title_anon), lines = 3)
+    SheetText(stringResource(R.string.join_sub, join.host), "join-sub")
 }
 
 /**
@@ -36,14 +28,8 @@ internal fun ColumnScope.JoinHeader(join: Join) {
 // @feature:account.sign-up-invite-only
 @Composable
 internal fun ColumnScope.JoinExpiredBody(onStart: () -> Unit, onLogin: () -> Unit, onKeepThisDevice: (() -> Unit)? = null) {
-    SheetTitle(stringResource(R.string.join_expired_title))
-    Txt(
-        stringResource(R.string.join_invalid),
-        Type.body,
-        LocalColors.current.mutedForeground,
-        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("join-expired"),
-        maxLines = 4,
-    )
+    SheetHead(stringResource(R.string.join_expired_title), lines = 3)
+    SheetText(stringResource(R.string.join_invalid), "join-expired")
     PrimaryButton(stringResource(R.string.join_expired_start), "join-expired-start", onClick = onStart)
     TextAction(stringResource(R.string.action_login), "join-expired-login", Modifier.align(Alignment.CenterHorizontally), onClick = onLogin)
     // @feature:account.app-handoff

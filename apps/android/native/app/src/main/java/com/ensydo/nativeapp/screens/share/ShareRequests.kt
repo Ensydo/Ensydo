@@ -1,17 +1,11 @@
 package com.ensydo.nativeapp.screens.share
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -21,29 +15,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Banner
-import com.ensydo.nativeapp.ui.Button
-import com.ensydo.nativeapp.ui.ButtonRow
 import com.ensydo.nativeapp.ui.EnsydoSheet
-import com.ensydo.nativeapp.ui.EnsydoTokens
-import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PersonAvatar
-import com.ensydo.nativeapp.ui.TextButton
-import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.announced
-import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Hourglass
-import com.ensydo.nativeapp.ui.lucide.TriangleAlert
+import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.SheetText
+import com.ensydo.nativeapp.ui.TextAction
 
 /** The app's share requests (App.kt provides them while signed in): the sheet, and the pages' "Joining …" banners. */
 val LocalShareRequests = staticCompositionLocalOf<ShareRequestsViewModel?> { null }
@@ -59,10 +46,11 @@ val LocalShareRequests = staticCompositionLocalOf<ShareRequestsViewModel?> { nul
 fun ShareRequestSheet(vm: ShareRequestsViewModel, active: Boolean) {
     LaunchedEffect(active) { vm.active(active) }
     val state by vm.state.collectAsState()
-    val row = state.asking
-    EnsydoSheet(visible = row != null, onDismiss = { row?.let(vm::later) }) {
-        if (row == null) return@EnsydoSheet
-        ShareRequestContent(row, state.answering != null, state.failed, onAccept = { vm.accept(row) }, onDecline = { vm.decline(row) }, refused = state.keyChanged)
+    val asking = state.asking
+    EnsydoSheet(visible = asking != null, onDismiss = { asking?.let(vm::later) }, look = SheetLook.Tiles) {
+        val s = rememberHeld(asking != null, state)
+        val row = s.asking ?: return@EnsydoSheet
+        ShareRequestContent(row, s.answering != null, s.failed, onAccept = { vm.accept(row) }, onDecline = { vm.decline(row) }, refused = s.keyChanged)
     }
 }
 
@@ -70,59 +58,24 @@ fun ShareRequestSheet(vm: ShareRequestsViewModel, active: Boolean) {
 @Composable
 fun ShareRequestContent(row: ShareRequestRow, busy: Boolean, failed: Boolean, onAccept: () -> Unit, onDecline: () -> Unit, refused: Boolean = false) {
     val c = LocalColors.current
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 12.dp).testTag("share-request"),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PersonAvatar(row.avatar, 40.dp, Type.label)
-            Column(Modifier.weight(1f)) {
-                Txt(stringResource(R.string.share_request_title, row.name.ifEmpty { "?" }), Type.rowSemibold, c.foreground, Modifier.semantics { heading() }.testTag("share-request-title"), maxLines = atLarge(6, usual = 3))
-                row.email?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
-            }
-        }
-        if (row.keyChanged) {
-            Row(Modifier.testTag("share-request-key-changed"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Ico(LucidePaths.TriangleAlert, c.destructive, 16.dp)
-                Txt(stringResource(R.string.invite_key_changed), Type.body, c.destructive, maxLines = atLarge(Int.MAX_VALUE, usual = 5))
-            }
-        }
-        if (row.fingerprint.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Txt(stringResource(R.string.share_security_code), Type.rowMedium, c.foreground)
-                // 8 groups of 4, two rows, as the web's: whole at any text size, it's there to be compared.
-                Column(
-                    Modifier.fillMaxWidth()
-                        .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("share-request-code")
-                        .clearAndSetSemantics { contentDescription = row.fingerprint },
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    for (line in row.fingerprint.split(' ').chunked(4)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            for (g in line) Txt(g, Type.body.copy(fontFamily = FontFamily.Monospace), c.foreground)
-                        }
-                    }
-                }
-                Txt(stringResource(R.string.share_security_hint), Type.xs, c.mutedForeground, maxLines = 3)
-            }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp).testTag("share-request")) {
+        SheetHead(
+            stringResource(R.string.share_request_title, row.name.ifEmpty { "?" }),
+            tag = "share-request-title",
+            icon = { PersonAvatar(row.avatar, 40.dp, Type.label) },
+            lines = Int.MAX_VALUE,
+        )
+        row.email?.let { SheetText(it) }
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (row.keyChanged) KeyChangedNote(stringResource(R.string.invite_key_changed), "share-request-key-changed")
+            if (row.fingerprint.isNotEmpty()) SecurityCode(row.fingerprint, "share-request-code")
         }
         // Refused: who asks or their key isn't what was shown; the core asks again, and the row shows what it is now.
-        if (refused) Txt(stringResource(R.string.share_request_changed), Type.xs, c.destructive, Modifier.announced().testTag("share-request-refused"), maxLines = 3)
-        if (failed) Txt(stringResource(R.string.settings_offline), Type.xs, c.destructive, Modifier.announced().testTag("share-request-failed"), maxLines = 3)
-        ButtonRow(Modifier.fillMaxWidth()) {
-            TextButton(onClick = onDecline, enabled = !busy, modifier = Modifier.testTag("share-request-decline")) {
-                Text(stringResource(R.string.invite_decline), color = c.foreground)
-            }
-            // No Accept before the code is on screen: it would trust a key unseen.
-            Button(
-                onClick = onAccept,
-                enabled = !busy && row.fingerprint.isNotEmpty(),
-                colors = if (row.keyChanged) ButtonDefaults.buttonColors(containerColor = c.destructive) else ButtonDefaults.buttonColors(),
-                modifier = Modifier.testTag("share-request-accept"),
-            ) { Text(stringResource(R.string.invite_accept)) }
-        }
+        if (refused) FormError(stringResource(R.string.share_request_changed), "share-request-refused", inset = 20.dp)
+        if (failed) FormError(stringResource(R.string.settings_offline), "share-request-failed", inset = 20.dp)
+        // No Accept before the code is on screen: it would trust a key unseen.
+        PrimaryButton(stringResource(R.string.invite_accept), "share-request-accept", enabled = !busy && row.fingerprint.isNotEmpty(), destructive = row.keyChanged, onClick = onAccept)
+        TextAction(stringResource(R.string.invite_decline), "share-request-decline", Modifier.align(Alignment.CenterHorizontally), enabled = !busy, color = c.foreground, onClick = onDecline)
     }
 }
 

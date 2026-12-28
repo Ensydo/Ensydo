@@ -1,8 +1,6 @@
 package com.ensydo.nativeapp.ui.account
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -10,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,9 +39,11 @@ import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Server
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.FontWeights
-import com.ensydo.nativeapp.ui.tokens.Radii
 
 // The privacy note (the web's PrivacyNote.svelte, PrivacyDialog.svelte, auth/EncryptedNote.svelte):
 // what's end-to-end encrypted and what the server still sees. What the server says about itself
@@ -79,12 +78,9 @@ internal fun ColumnScope.EncryptedNote(onPrivacy: () -> Unit) {
 @Composable
 internal fun PrivacySheet(visible: Boolean, info: InstanceInfo?, onDismiss: () -> Unit) {
     // @feature:views.sheet-drag
-    EnsydoSheet(visible = visible, onDismiss = onDismiss, half = true) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp).testTag("privacy-dialog"),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Txt(stringResource(R.string.privacy_title), Type.sheetTitle, LocalColors.current.foreground, Modifier.semantics { heading() }, maxLines = atLarge())
+    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = SheetLook.Tiles, half = true) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp).testTag("privacy-dialog")) {
+            SheetHead(stringResource(R.string.privacy_title))
             PrivacyNote(info)
         }
     }
@@ -121,8 +117,8 @@ private const val ENCRYPTION_PAGE = "https://ensydo.com/docs/encryption/"
 internal fun PrivacyNote(info: InstanceInfo?, modifier: Modifier = Modifier) {
     val c = LocalColors.current
     val context = LocalContext.current
-    Column(modifier.fillMaxWidth().testTag("privacy-note"), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.fillMaxWidth().testTag("privacy-note"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Txt(stringResource(R.string.privacy_intro), Type.body, c.foreground, maxLines = LINES)
             val name = info?.operatorName
             val email = info?.operatorEmail
@@ -146,7 +142,7 @@ internal fun PrivacyNote(info: InstanceInfo?, modifier: Modifier = Modifier) {
                 Txt(stringResource(R.string.privacy_operator_unknown), Type.body, c.mutedForeground, maxLines = LINES)
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NoteCard(
                 LucidePaths.Lock,
                 c.success,
@@ -181,8 +177,6 @@ internal fun PrivacyNote(info: InstanceInfo?, modifier: Modifier = Modifier) {
                 R.string.privacy_sees_code,
                 "privacy-sees",
             )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Section(R.string.privacy_account_title, R.string.privacy_account_text)
             Section(R.string.privacy_lists_title, R.string.privacy_lists_text)
             // Diagnostics as this server collects them (the web's `info?.telemetry`).
@@ -217,11 +211,7 @@ private fun NoteCard(
     tag: String,
 ) {
     val c = LocalColors.current
-    val shape = RoundedCornerShape(Radii.radiusPage)
-    Column(
-        Modifier.fillMaxWidth().background(c.item, shape).padding(16.dp).testTag(tag),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    SheetGroup(Modifier.testTag(tag)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Ico(icon, tint, 16.dp)
             Txt(stringResource(title), Type.body.copy(fontWeight = FontWeights.fontSemibold), c.foreground, Modifier.semantics { heading() }, maxLines = atLarge())
@@ -239,11 +229,11 @@ private fun NoteCard(
     }
 }
 
-/** A section below the cards: its title and paragraphs. */
+/** A section below the cards, a group of its own: its title and paragraphs. */
 @Composable
 private fun Section(@StringRes title: Int, @StringRes vararg paragraphs: Int, tag: String? = null) {
     val c = LocalColors.current
-    Column(if (tag != null) Modifier.testTag(tag) else Modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    SheetGroup(if (tag != null) Modifier.testTag(tag) else Modifier) {
         Txt(stringResource(title), Type.body.copy(fontWeight = FontWeights.fontSemibold), c.foreground, Modifier.semantics { heading() }, maxLines = atLarge())
         paragraphs.forEach { Txt(stringResource(it), Type.body, c.foreground, maxLines = LINES) }
     }
