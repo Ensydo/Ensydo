@@ -27,6 +27,9 @@ password="Inspect$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
 ENSYDO_PASSWORD=$password "${cli[@]}" signup "$url" "$email" </dev/null
 seed >"$out/seed.log" 2>&1 || { tail -20 "$out/seed.log" >&2; exit 1; }
 echo "seeded after $SECONDS s"
+# Another account, whose login the server ends in the middle (LockTests).
+ended="ended-$email"
+ENSYDO_PASSWORD=$password XDG_CONFIG_HOME=$server/cli-ended "${cli[@]}" signup "$url" "$ended" </dev/null
 
 cd apps/ios
 . scripts/sim.sh
@@ -47,14 +50,30 @@ other() {
 }
 other >"$out/other.log" 2>&1 &
 other=$!
+# As another device of the account logs this one out: the newest login, which is the phone's, is gone.
+end_login() {
+  for _ in $(seq 1 600); do
+    if (cd "$root" && XDG_CONFIG_HOME=$server/cli-ended "${cli[@]}" ls 2>/dev/null) | grep -qF "End this login"; then
+      "$(brew --prefix postgresql@17)/bin/psql" "postgres://ensydo@127.0.0.1:5433/ensydo" -v ON_ERROR_STOP=1 \
+        -c "delete from sessions where id = (select id from sessions order by created_at desc limit 1)"
+      return
+    fi
+    sleep 2
+  done
+  echo "the login to end never came"
+}
+end_login >"$out/ended.log" 2>&1 &
+ending=$!
 xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/login.mp4" 2>/dev/null &
 recorder=$!
 status=0
 # xcodebuild hands TEST_RUNNER_X to the tests as X.
 TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYDO_PASSWORD=$password \
+  TEST_RUNNER_ENSYDO_ENDED_EMAIL=$ended \
   xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
   -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO \
   -collect-test-diagnostics never -only-testing:EnsydoUITests/AccountTests \
+  -only-testing:EnsydoUITests/LockTests \
   -resultBundlePath "$out/login.xcresult" >"$out/login.log" 2>&1 || {
   status=1
   grep -E "error:|failed" "$out/login.log" | sort -u | head -20 || true
@@ -73,8 +92,8 @@ if [ "$status" != 0 ]; then
 fi
 kill -INT "$recorder" || true
 wait "$recorder" || true
-kill "$other" 2>/dev/null || true
-cat "$out/other.log"
+kill "$other" "$ending" 2>/dev/null || true
+cat "$out/other.log" "$out/ended.log"
 if [ "$status" != 0 ]; then
   # The screens are still taken, as far as it got; it fails at the end.
   xcrun simctl io "$sim" screenshot "$out/failed.png" 2>/dev/null || true
