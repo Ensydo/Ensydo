@@ -534,6 +534,7 @@ fn made(title: &str, list: Option<(&str, &str)>) -> MadeTask {
         list: list.map(|(id, name)| InList {
             id: id.into(),
             name: name.into(),
+            shared: false,
         }),
         date: None,
         note: None,
@@ -1075,6 +1076,23 @@ fn a_question_names_every_list_so_each_shared_one_needs_a_yes() {
     w.reply = says(&json!({"answer": "It's on.", "tasks": [], "make": []}));
     let outcome = w.question("What about the party?");
     assert!(matches!(outcome, Outcome::Answer { .. }), "{outcome:?}");
+}
+
+#[test]
+fn a_task_to_make_says_whether_others_would_see_it() {
+    let mut w = World::with_home();
+    w.share(&["l2"]);
+    w.agree(Provider::Ollama, HOME, &["l2"]);
+    w.reply = says(&json!({"answer": "", "tasks": [], "make": [
+        {"title": "One", "list": "l1", "date": null, "note": null},
+        {"title": "Two", "list": "l2", "date": null, "note": null},
+    ]}));
+    let outcome = w.question("Plan the party");
+    let Outcome::Answer { make, .. } = outcome else {
+        panic!("{outcome:?}")
+    };
+    let shared = make.iter().map(|t| t.list.as_ref().unwrap().shared);
+    assert_eq!(shared.collect::<Vec<_>>(), [false, true]);
 }
 
 #[test]
