@@ -128,6 +128,9 @@ export interface View {
   tasks: Task[];
   /** The lists as core projects them (with this user's placements), for core's sharing flows */
   coreLists: CoreList[];
+  /** The same with the archived and trashed ones, which keep their members: for taking someone
+   *  out, a new role and handing on */
+  everyCoreList: CoreList[];
   /** The areas with their lists, in the sidebar's order (core's areaGroups; no Inbox) */
   areas: AreaGroup<CoreList>[];
   /** (imoymxh4) Lists of routines and nothing else: only these can be watched (core routineOnlyList) */
@@ -226,6 +229,7 @@ export function project(records: LocalRecord[], spaces: SpaceInfo[]): View {
     sections: view.lists.flatMap((l) => l.sections),
     tasks,
     coreLists: view.lists,
+    everyCoreList: [...view.lists, ...view.archivedLists, ...view.trashedLists],
     areas,
     routineLists: new Set(view.lists.filter((l) => routineOnlyList(view, l.id)).map((l) => l.id)),
     members: new Map(),
