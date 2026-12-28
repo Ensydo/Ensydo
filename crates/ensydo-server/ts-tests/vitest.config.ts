@@ -1,5 +1,6 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import '../../../dev/test-instance';
+import { WORKERS } from './env';
 
 /**
  * The server's tests in TypeScript: the migrations' data (migration-data.test.ts) and the CLI
@@ -12,7 +13,7 @@ export default defineConfig({
     include: ['**/*.test.ts'],
     exclude: [...configDefaults.exclude, 'api/**'],
     globalSetup: ['global-setup.ts'],
-    fileParallelism: false,
+    maxWorkers: WORKERS,
     testTimeout: 20000,
     hookTimeout: 60000,
   },
