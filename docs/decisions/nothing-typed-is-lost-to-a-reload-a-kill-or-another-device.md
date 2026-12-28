@@ -25,8 +25,8 @@
   there, not a conflict as in sync's merge: else each save would leave a line half typed. Only a
   line both sides changed is there twice, once in each version; what either took out stays out.
   What a page going away keeps has the text it was typed over too, and the next start makes the
-  same changes again, but for those that were stored after all. Turning a description into a checklist and back, and list descriptions, still replace
-  what's stored.
+  same changes again, but for those that were stored after all. A list's description is saved the same way (`updateList`'s `was`).
+  Turning a description into a checklist and back still replaces what's stored.
 - **Edits in the details go to the task they were made in** when another task opens in their
   place: the comment field is emptied without an update event (else it's saved as the next task's
   empty draft, deleting it), a checklist write after its tick's pause or typing's goes to the

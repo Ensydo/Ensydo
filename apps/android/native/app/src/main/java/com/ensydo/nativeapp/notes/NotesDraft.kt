@@ -131,8 +131,8 @@ internal class NotesDraft {
     }
 
     /**
-     * What's typed and not saved yet, now to be saved, typed over [from]: with that a task's notes
-     * keep the lines of a change that waits (the core merges the two), a list's are replaced.
+     * What's typed and not saved yet, now to be saved, typed over [from]: with that the
+     * lines of a change that waits stay (the core merges the two).
      * Nothing while the note is handed over: the answer comes first ([typed]). Nor when it's what
      * was there before (typed and taken back): a change that waited is then shown.
      */

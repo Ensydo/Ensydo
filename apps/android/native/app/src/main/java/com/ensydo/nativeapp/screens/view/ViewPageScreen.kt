@@ -173,7 +173,7 @@ fun ViewPageScreen(
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
-    onDescribe: (String) -> Unit = {},
+    onDescribe: (String, String?) -> Unit = { _, _ -> },
     notesCore: NotesCore = UniffiNotesCore(""),
     /** The view is gone (a saved filter deleted elsewhere): the page leaves, as an area's does. */
     onMissing: () -> Unit = {},
@@ -258,7 +258,7 @@ fun ViewPageContent(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     onWindow: (Int, Int) -> Unit = { _, _ -> },
-    onDescribe: (String) -> Unit = {},
+    onDescribe: (String, String?) -> Unit = { _, _ -> },
     notesCore: NotesCore = UniffiNotesCore(""),
     /** The header's View button (View options); null: none. */
     onView: (() -> Unit)? = null,

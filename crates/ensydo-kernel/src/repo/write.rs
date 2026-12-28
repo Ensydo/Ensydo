@@ -165,6 +165,34 @@ pub async fn update_fields_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     .await
 }
 
+/// [`update_fields`] for a text (`field` of `changes`) typed over `was`: what came into it since
+/// stays ([`SyncEngine::typed_over`]).
+///
+/// # Errors
+/// As [`update_fields`].
+pub async fn update_fields_typed<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kind: &str,
+    id: &str,
+    field: &str,
+    changes: Obj,
+    was: &str,
+) -> Result<()> {
+    let Some(text) = changes.get(field).and_then(Value::as_str) else {
+        return update_fields(engine, kind, id, changes).await;
+    };
+    let save = engine.typing(id, field, was, text);
+    update_fields_with(engine, kind, id, |fields| {
+        let mut changes = changes.clone();
+        let text = engine.typed_over(&save, id, fields.get(field));
+        changes.insert(field.to_owned(), Value::String(text));
+        changes
+    })
+    .await?;
+    engine.typed_stored(&save);
+    Ok(())
+}
+
 /// Sets what `changes` makes of each record's current fields, all in one write.
 async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
