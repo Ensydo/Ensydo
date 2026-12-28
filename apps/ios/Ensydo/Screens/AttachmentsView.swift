@@ -1,5 +1,6 @@
 import EnsydoKit
 import QuickLook
+import ImageIO
 import SwiftUI
 
 /// A task's files on its card, and those on their way to it.
@@ -218,6 +219,7 @@ private struct FileTile: View {
   @Environment(Session.self) private var session
   @Environment(\.displayScale) private var scale
   @State private var picture: UIImage?
+  @State private var said = "waiting"
 
   private var page: Bool { file.group == .page }
 
@@ -233,8 +235,10 @@ private struct FileTile: View {
               Glyph(file.kind == .video ? .play : .picture, 24).foregroundStyle(Tone.mutedForeground)
             }
             if opening { ProgressView() }
+            Text(said).font(.system(size: 6)).foregroundStyle(.red)
           }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .init("tilesaid"))) { said = $0.object as? String ?? "?" }
         .overlay(alignment: .bottomTrailing) {
           if page {
             Text(file.label).type(Typography.chipMedium).foregroundStyle(.white)
@@ -290,8 +294,29 @@ private struct FileTile: View {
     let request = QLThumbnailGenerator.Request(
       fileAt: opened.url, size: CGSize(width: 160, height: 200), scale: scale,
       representationTypes: .thumbnail)
-    guard let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
-    else { return nil }
+    var said = ""
+    var got: QLThumbnailRepresentation?
+    for (n, kinds) in [QLThumbnailGenerator.Request.RepresentationTypes.thumbnail, .all, .thumbnail].enumerated() {
+      let start = Date()
+      let r = n == 0 ? request : QLThumbnailGenerator.Request(
+        fileAt: opened.url, size: CGSize(width: 160, height: 200), scale: scale, representationTypes: kinds)
+      do {
+        let m = try await QLThumbnailGenerator.shared.generateBestRepresentation(for: r)
+        said += "\(n): type \(m.type.rawValue) \(m.uiImage.size)"
+        if m.type == .thumbnail { got = m }
+      } catch {
+        let e = error as NSError
+        let under = e.userInfo[NSUnderlyingErrorKey] as? NSError
+        said += "\(n): \(e.domain) \(e.code) under \(under?.domain ?? "-") \(under?.code ?? 0)"
+      }
+      said += " \(Int(Date().timeIntervalSince(start) * 1000)) ms\n"
+      if n == 1 { try? await Task.sleep(for: .seconds(2)) }
+    }
+    said += "cancelled \(Task.isCancelled) there \(FileManager.default.fileExists(atPath: opened.url.path))\n"
+    said += "ImageIO \(CGImageSourceCreateWithURL(opened.url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }?.width ?? 0)"
+    UserDefaults.standard.set(said, forKey: "tilesaid")
+    NotificationCenter.default.post(name: .init("tilesaid"), object: said)
+    guard let made = got else { return nil }
     let picture = made.uiImage
     if self.files === files { pictures[file.id] = picture }
     return picture
