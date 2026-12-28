@@ -33,12 +33,14 @@ export declare const itemPayload: (
 ) => ItemPayload;
 /**
  * Changes a task. Put into another section, it takes along the subtasks that are with it
- * (`withSubtasksAlong`), in the same write.
+ * (`withSubtasksAlong`), in the same write. `was`: the description its `body` was typed over;
+ * what came into it since stays, merged line by line. (Not with a `section`.)
  */
 export declare const updateItem: (
   engine: SyncEngine,
   id: string,
   changes: Partial<ItemValues>,
+  was?: string,
 ) => Promise<void>;
 /**
  * Changes several items in one write: all of them land, or none (with `withSubtasksAlong`;

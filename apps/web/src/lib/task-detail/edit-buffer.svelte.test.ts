@@ -32,10 +32,14 @@ describe('createEditBuffer', () => {
     vi.advanceTimersByTime(299);
     expect(onchange).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(onchange).toHaveBeenCalledExactlyOnceWith('a', {
-      title: 'Milk and eggs',
-      body: 'fresh',
-    });
+    expect(onchange).toHaveBeenCalledExactlyOnceWith(
+      'a',
+      {
+        title: 'Milk and eggs',
+        body: 'fresh',
+      },
+      '',
+    );
   });
 
   it('saves at once on flush, and nothing twice', () => {
@@ -46,7 +50,7 @@ describe('createEditBuffer', () => {
     buf.flush();
     vi.runAllTimers();
     buf.flush();
-    expect(onchange).toHaveBeenCalledExactlyOnceWith('a', { title: 'Now' });
+    expect(onchange).toHaveBeenCalledExactlyOnceWith('a', { title: 'Now' }, undefined);
   });
 
   it('adds a new task on finish only once it has a title, saving what was typed first', () => {
@@ -56,7 +60,7 @@ describe('createEditBuffer', () => {
     buf.title = 'Call';
     buf.queue({ title: buf.title });
     buf.finish();
-    expect(onchange).toHaveBeenCalledExactlyOnceWith('n', { title: 'Call' });
+    expect(onchange).toHaveBeenCalledExactlyOnceWith('n', { title: 'Call' }, undefined);
     expect(onsubmit).toHaveBeenCalledExactlyOnceWith(false);
   });
 
@@ -86,7 +90,7 @@ describe('createEditBuffer', () => {
     buf.body = 'Only notes';
     buf.queue({ body: buf.body });
     buf.finish();
-    expect(p.onchange).toHaveBeenCalledExactlyOnceWith('n', { body: 'Only notes' });
+    expect(p.onchange).toHaveBeenCalledExactlyOnceWith('n', { body: 'Only notes' }, '');
     expect(onsubmit).toHaveBeenCalledOnce();
   });
 
