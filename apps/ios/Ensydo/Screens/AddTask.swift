@@ -15,7 +15,7 @@ extension View {
 extension Session {
   /// A new note is made at once: it's written in its card.
   func newNote(from: AddedFrom) async -> String? {
-    let day = Date.now.formatted(date: .numeric, time: .omitted)
+    let day = Formats.shared.day(.now)
     return await add(String(localized: "New note \(day)"), from: from, note: true)
   }
 }
