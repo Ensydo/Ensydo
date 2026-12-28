@@ -309,6 +309,40 @@ describe('a backup restored after its tasks were deleted for good', () => {
     for (const e of online ? devices : [a]) expect(await titled(e, 'new')).toHaveLength(1);
   });
 
+  it('only what was deleted comes back of tasks moved together, and a habit moved twice stays one', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a] = devices as [SyncEngine];
+    const [other, third] = [
+      await createList(a, { name: 'Other', order: 'a1' }),
+      await createList(a, { name: 'Third', order: 'a2' }),
+    ];
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    const sub = await createItem(a, list, { title: 'two', order: 'a0', parent: task });
+    for (const [item, body] of [
+      [task, 'on one'],
+      [sub, 'on two'],
+    ] as const)
+      await createComment(a, item, { body, author: userId, createdAt: '2026-10-01' });
+    const habit = await createHabit(a, { name: 'run', startDate: '2026-10-01', order: 'a0' }, null);
+    await settle(server, devices);
+    const before = await count(a);
+    const backup = await backupOf(a);
+
+    await moveTree(a, task, other);
+    await moveHabit(a, await moveHabit(a, habit, other), third);
+    const said = (await ofTypes(a, 'comment')).find((r) => fields(r).body === 'on two')!.id;
+    await purgeItems(a, [(await titled(a, 'two'))[0]!.id]);
+    if (await a.storage.get(said)) await a.purge([said]);
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    for (const e of devices) {
+      expect(await count(e)).toEqual(before);
+      const [two] = await titled(e, 'two');
+      const comments = await ofTypes(e, 'comment');
+      expect(fields(comments.find((r) => fields(r).body === 'on two')).item).toBe(two!.id);
+    }
+  });
+
   it('comes back when its deletion had not gone out yet', async () => {
     const { server, devices, list } = await setup(2);
     const [a] = devices as [SyncEngine];
@@ -956,7 +990,10 @@ describe('a backup restored after a list was deleted for good', () => {
     expect(await titled(a, 'one')).toMatchObject([{ id: one, spaceId: list }]);
   });
 
-  it('makes another copy when the last one is no longer theirs to write in', async () => {
+  it.each([
+    ['only theirs to read', 'viewer'],
+    ['somebody else’s', 'gone'],
+  ] as const)('makes another copy when the last one is %s by now', async (_, role) => {
     const { server, devices, list } = await setup(1);
     const [a] = devices as [SyncEngine];
     await createItem(a, list, { title: 'one', order: 'a0' });
@@ -966,10 +1003,12 @@ describe('a backup restored after a list was deleted for good', () => {
     await a.restoreBackup(backup, manifest);
     await settle(server, devices);
     const [copy] = await lists(a);
-    server.roles.set(copy!.id, 'viewer');
+    server.roles.set(copy!.id, role);
     await a.sync();
     await a.restoreBackup(backup, manifest);
     await settle(server, devices);
-    expect((await lists(a)).filter((l) => l.id !== copy!.id)).toHaveLength(1);
+    const more = (await lists(a)).filter((l) => l.id !== copy!.id);
+    expect(more).toHaveLength(1);
+    expect(server.records.get(`${more[0]!.id}/${more[0]!.id}`)?.ciphertext).toBeTruthy();
   });
 });

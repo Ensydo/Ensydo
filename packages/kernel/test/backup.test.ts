@@ -524,6 +524,46 @@ describe('backup', () => {
       }
     });
 
+    it("the account's Inbox and area keep their names and places, also when restored again", async () => {
+      const server = new FakeServer(500, account);
+      const accountKey = await generateKey();
+      const { b, inbox, area } = await accountDevice(server, accountKey);
+      const before = [await b.storage.get(inbox!), await b.storage.get(area!)];
+      // The profile's were named after the account's: newer, but not what was asked for.
+      const mk = await generateKey();
+      const a = await engine(alice, mk);
+      const localInbox = await createList(a, { name: 'Pile', order: 'b0', inbox: true });
+      const localArea = (await ensurePersonalArea(a, 'Mine'))!.id;
+      const backup = async () =>
+        (await read((await backupOf(a, await generateRecoveryKey(), mk, [])).bytes)).head;
+      const restore = async (head: BackupHead) =>
+        b.restoreBackup(head.records, head.manifest, { masterKey: mk, join: true });
+
+      const first = await createItem(a, localInbox, { title: 'one', order: 'a0' });
+      await restore(await backup());
+      const second = await createItem(a, localInbox, { title: 'two', order: 'a1' });
+      await updateList(a, localInbox, { name: 'Heap' });
+      const { spaces } = await restore(await backup());
+      expect(spaces).toMatchObject({ [localInbox]: inbox, [localArea]: area });
+      for (const [n, id] of [inbox, area].entries())
+        expect((await b.storage.get(id!))?.payload).toEqual(before[n]!.payload);
+      const inboxKey = await b.currentKeyId(inbox!);
+      for (const id of [first, second])
+        expect(await b.storage.get(id)).toMatchObject({ spaceId: inbox, keyId: inboxKey });
+
+      // Another device can open what came in second, too.
+      await b.sync();
+      const c = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId: account,
+        masterKey: accountKey,
+      });
+      await c.sync();
+      const there = (await c.storage.get(second))?.payload;
+      expect(there?.type === 'item' && there.fields.title).toBe('two');
+    });
+
     it("without an Inbox in the account, the backup's comes as it is, also when restored again", async () => {
       const local = await localProfile();
       const server = new FakeServer(500, account);
