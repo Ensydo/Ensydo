@@ -22,7 +22,12 @@ for (const line of code.split('\n')) {
     /"((?:\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\\[^(]|[^"\\])*)"/g,
   ))
     literals.add(
-      m[1]!.replaceAll(/\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '%').replaceAll('\\n', '\n'),
+      m[1]!
+        .replaceAll(/\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '\0')
+        // A real percent sign is written twice in a key.
+        .replaceAll('%', '%%')
+        .replaceAll('\0', '%')
+        .replaceAll('\\n', '\n'),
     );
 }
 

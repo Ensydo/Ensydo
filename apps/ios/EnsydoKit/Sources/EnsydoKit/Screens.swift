@@ -48,6 +48,8 @@ public enum ScreenKey: Hashable, Sendable {
   /// The week with a day in it; nil: today's.
   case week(String?)
   case browse
+  /// How far each list is: a screen of its own, as it counts every task there is.
+  case listProgress
   /// What Browse says about today's routines.
   case tiles
   /// Browse's favourites, as this device keeps them, and what else can be one.
@@ -107,6 +109,7 @@ public enum ScreenKey: Hashable, Sendable {
       day.map { ["screen": "calendarDays", "from": .string($0), "count": 7] }
         ?? ["screen": "calendarDays", "count": 7]
     case .browse: ["screen": "browse"]
+    case .listProgress: ["screen": "listProgress"]
     case .tiles: ["screen": "tiles"]
     case .favourites(let values):
       // What iOS has a page for, besides lists and views. Without favourites the core writes none.

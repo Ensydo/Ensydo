@@ -913,11 +913,21 @@ public struct TagPicker: Hashable, Sendable, Decodable {
   public let canCreate: Bool
 }
 
+/// How far each list is, in percent by its id.
+public struct ListProgress: Hashable, Sendable, Decodable {
+  public let lists: [String: Int]
+}
+
 /// The synced settings this app has a page for.
 public struct Settings: Hashable, Sendable, Decodable {
   public struct Prefs: Hashable, Sendable, Decodable {
     /// Counts beside the lists.
     public let showCounts: Bool
+    /// How far each list is, beside it.
+    public let showProgress: Bool
+    /// The page's colour in light and in dark, by name.
+    public let lightBackground: String
+    public let darkBackground: String
     /// What swiping a task does, of `Settings.swipeOptions`.
     public let swipeRight: String
     public let swipeLeft: String

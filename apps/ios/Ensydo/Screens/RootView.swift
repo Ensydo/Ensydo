@@ -5,6 +5,7 @@ struct RootView: View {
   @Environment(Session.self) private var session
   @Environment(\.scenePhase) private var scenePhase
   @AppStorage(Theme.key) private var theme = Theme.system
+  @AppStorage(Density.key) private var density = Density.normal
 
   var body: some View {
     Group {
@@ -39,12 +40,21 @@ struct RootView: View {
     }
     .tint(Tone.primaryText)
     .environment(\.locale, Formats.shared.locale)
+    .environment(\.density, density)
+    .onChange(of: pages, initial: true) { _, pages in
+      if let pages { Pages.shared.follow(light: pages[0], dark: pages[1]) }
+    }
     .onChange(of: session.settings.shown.model?.timeFormat, initial: true) { _, format in
       Formats.shared.time = format ?? "auto"
     }
     .onChange(of: theme, initial: true) { theme.apply() }
     // At a cold start there may be no window yet when the theme is read.
     .onChange(of: scenePhase) { if scenePhase == .active { theme.apply() } }
+  }
+
+  /// The page's colour in light and in dark, once the settings are read.
+  private var pages: [String]? {
+    session.settings.shown.model.map { [$0.prefs.lightBackground, $0.prefs.darkBackground] }
   }
 }
 

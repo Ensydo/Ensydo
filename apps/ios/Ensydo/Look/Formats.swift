@@ -15,6 +15,31 @@ final class Formats {
   }
 }
 
+/// How much air the rows of tasks have, on this device.
+enum Density: String, CaseIterable {
+  case compact, normal, roomy
+
+  static let key = "density"
+
+  /// Above and below a row.
+  var air: CGFloat {
+    switch self {
+    case .compact: RowPadding.compactTop
+    case .normal: RowPadding.normalTop
+    case .roomy: RowPadding.roomyTop
+    }
+  }
+}
+
+/// The Notes view among Browse's places, on this device.
+enum NotesPlace {
+  static let key = "notesView"
+}
+
+extension EnvironmentValues {
+  @Entry var density = Density.normal
+}
+
 /// Light, dark or as the phone is, on this device.
 enum Theme: String, CaseIterable {
   case light, dark, system
