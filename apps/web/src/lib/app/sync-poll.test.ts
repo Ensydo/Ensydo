@@ -3,6 +3,8 @@ import {
   BACKOFF_MS,
   CATCH_UP_SPREAD_MS,
   HIDDEN_SYNC_MS,
+  ONLINE_MS,
+  ONLINE_RETRY_MS,
   SHORT_CUT_MS,
   STALE_MS,
   SyncPoll,
@@ -101,8 +103,8 @@ describe('SyncPoll', () => {
     gate.resolve(false);
     await settle();
     expect(syncs).toBe(2);
-    // That one failed as well: the usual pauses from here.
-    expect(poll.delay).toBe(BACKOFF_MS[1]);
+    // That one failed as well: soon again, not at once.
+    expect(poll.delay).toBe(ONLINE_RETRY_MS);
     poll.stop();
   });
 
@@ -134,6 +136,37 @@ describe('SyncPoll', () => {
     // Worked: back to only watching the stream.
     poll.heard('ping');
     expect(poll.delay).toBe(STALE_MS);
+  });
+
+  it("the stream's pings don't put a retry off, however long the pause", async () => {
+    // The longest pauses: 45 s, 90 s, 180 s, and a ping every 25 s
+    const { poll, state } = setup(1);
+    state.ok = false;
+    poll.heard('ready');
+    await settle();
+    for (const pause of BACKOFF_MS) {
+      const before = state.syncs;
+      for (let t = 0; t < pause * 1.5; t += 5_000) {
+        expect(state.syncs).toBe(before);
+        if (t && t % 25_000 === 0) poll.heard('ping');
+        await vi.advanceTimersByTimeAsync(5_000);
+      }
+      expect(state.syncs).toBe(before + 1);
+    }
+  });
+
+  it('back online, a sync that fails is soon tried again, for a while', async () => {
+    const { poll, state } = setup();
+    poll.heard('ready');
+    await settle();
+    state.ok = false;
+    poll.online();
+    await settle();
+    expect(poll.delay).toBe(ONLINE_RETRY_MS);
+    await vi.advanceTimersByTimeAsync(ONLINE_MS);
+    expect(state.syncs).toBe(2 + ONLINE_MS / ONLINE_RETRY_MS);
+    // Still nothing: the usual pauses.
+    expect(poll.delay).toBe(BACKOFF_MS[2]);
   });
 
   it('a sync that throws counts as failed', async () => {
