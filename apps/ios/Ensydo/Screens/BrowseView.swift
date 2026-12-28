@@ -203,6 +203,8 @@ struct BrowseView: View {
           if session.syncTrouble {
             Circle().fill(Tone.destructive).frame(width: 8, height: 8)
               .accessibilityLabel("Not everything syncs")
+          } else if !session.feedback.unread.isEmpty {
+            NewReply()
           }
           Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground)
           Spacer(minLength: 0)

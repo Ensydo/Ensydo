@@ -398,6 +398,18 @@ public final class Session {
     start: { [weak self] in await self?.run($0, call: "import") ?? Self.closed },
     imported: { [weak self] in self?.send("settings", "startDone", ["ids": ["import"]]) },
     ask: todoist)
+  @ObservationIgnored public private(set) lazy var feedback = Feedback(
+    send: { [weak self] in self?.tellFeedback($0, $1) },
+    run: { @MainActor [weak self] in
+      guard let self else { return Self.closed }
+      return await run(.object(feedbackEvent("send", $0)), call: "feedback")
+    })
+  /// The server that takes feedback, wherever this app syncs.
+  @ObservationIgnored public var feedbackServer = "https://app.ensydo.com"
+  /// How a server that isn't the account's is reached: never with the account's login.
+  @ObservationIgnored public var elsewhere: @Sendable (URL) -> any Transport = {
+    Http(server: $0, token: nil)
+  }
   /// How Todoist is asked; the tests have their own.
   @ObservationIgnored var todoist: Todoist.Ask = Todoist.online
   /// The places, on show for as long as the session: the core adds a task to a list it has read.
@@ -1145,7 +1157,10 @@ public final class Session {
   }
 
   /// The network came back.
-  public func online() { poll?.online() }
+  public func online() {
+    poll?.online()
+    if phase == .open { tellFeedback("start") }
+  }
 
   // MARK: Opening
 
@@ -1203,6 +1218,7 @@ public final class Session {
     let mine = opened
     let transfers = makeTransfers(profile, transport)
     let (left, taken) = (files.folder, files.taken)
+    let elsewhere = elsewhere
     let onNote: @Sendable (Note) -> Void = { note in
       // What a closed core still says is dropped.
       Task { @MainActor [weak self] in if self?.opened == mine { self?.noted(note) } }
@@ -1215,7 +1231,7 @@ public final class Session {
       let store = try SqliteStore.open(path: file, key: profile.storageKey, seed: Self.random32())
       return Driver(
         core: try Core.withSeed(seed: Self.random32()), store: store, transport: transport,
-        transfers: transfers,
+        elsewhere: elsewhere, transfers: transfers,
         onScreens: { keys in Task { @MainActor in hub.changed(keys) } }, onNote: onNote)
     }.value
   }
@@ -1306,6 +1322,7 @@ public final class Session {
     await files.offerLeft()
     if profile.server != nil { await askLocalTasks() }
     phase = .open
+    tellFeedback("start")
   }
 
   /// The app syncs by itself from here on.
@@ -1424,6 +1441,7 @@ public final class Session {
     files.forget()
     sharing.forget()
     importer.forget()
+    feedback.forget()
     let left = waiting.values.flatMap { $0 }
     waiting = [:]
     for w in left { w.continuation.resume(returning: Self.closed) }
@@ -1517,6 +1535,26 @@ public final class Session {
   /// An event at the time of the tap.
   func send(_ feature: String, _ event: String, _ fields: [String: JSON]) {
     sent(feature, fields.merging(["event": .string(event)]) { $1 })
+  }
+
+  private func feedbackEvent(_ event: String, _ fields: [String: JSON]) -> [String: JSON] {
+    fields.merging([
+      "feature": "feedback", "event": .string(event), "now": now, "server": .string(feedbackServer),
+      "home": .string(server?.absoluteString ?? ""), "local": .bool(server == nil),
+    ]) { $1 }
+  }
+
+  private func tellFeedback(_ event: String, _ fields: [String: JSON] = [:]) {
+    driver?.send(.object(feedbackEvent(event, fields)))
+  }
+
+  /// The account the team can answer: only one of the server that feedback goes to.
+  public var feedbackEmail: String? {
+    func origin(_ s: String) -> String {
+      s.trimmingCharacters(in: .whitespaces).lowercased().trimmingCharacters(in: ["/"])
+    }
+    guard let server, origin(server.absoluteString) == origin(feedbackServer) else { return nil }
+    return email.flatMap { $0.isEmpty ? nil : $0 }
   }
 
   /// False when no core takes it: nothing will end.
@@ -1995,7 +2033,9 @@ public final class Session {
         stillShared = .init(list: list, inside: error == "still_in_lists")
       } else if let error {
         // An import says so on its page.
-        if name != "import" { problem = error }
+        if !["import", "feedback", "feedbackThreads"].contains(name) { problem = error }
+      } else if name == "feedbackThreads" {
+        feedback.told(call)
       } else if let end = CheckinEnd(call: call) {
         switch end {
         case .asks(let ask): routineAsk = ask
