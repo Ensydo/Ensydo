@@ -58,7 +58,18 @@ function descriptionOf(now: string, edits: TextEdit[]): string {
     if (i && last?.to.at(-1) === e.from) last.to.push(e.to);
     else typed.push({ from: e.from, to: [e.to] });
   }
-  return typed.reduce((text, { from, to }) => {
+  // One of those is there, with those before it: what it added is, and what it took out isn't.
+  const lines = (text: string) => new Set(text.split('\n'));
+  const there = lines(now);
+  const last = typed.findLastIndex(({ from, to }) => {
+    const [had, has] = [lines(typed[0]!.from), lines(to.at(-1)!)];
+    return (
+      mergeTyped(now, from, to.at(-1)!) === now &&
+      [...has].every((l) => had.has(l) || there.has(l)) &&
+      [...had].every((l) => has.has(l) || !there.has(l))
+    );
+  });
+  return typed.slice(last + 1).reduce((text, { from, to }) => {
     // The newest that's stored already: making its change again changes nothing.
     const stored = to.findLast((t) => mergeTyped(now, from, t) === now);
     return mergeTyped(text, stored ?? from, to.at(-1)!);

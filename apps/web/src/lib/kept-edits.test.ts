@@ -183,6 +183,17 @@ describe('text edits the page went away with', () => {
     }
   });
 
+  it('are not made again when stored, also after the field was left and another line came', async () => {
+    await updateItem(engine, id, { body: 'Milk 3\nEggs\nTea' });
+    const page = new KeptEdits();
+    const first = { was: 'Milk', made: 'Milk 2\nEggs' };
+    page.note(DB, task('', 'Milk\nEggs'), { body: 'Milk 2' }, never, first);
+    page.note(DB, task('', 'Milk 2\nEggs'), { body: 'Milk 3\nEggs' }, never);
+    page.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect((await stored())!.body).toBe('Milk 3\nEggs\nTea');
+  });
+
   it('are merged once when the start that writes them is cut off', async () => {
     const page = new KeptEdits();
     page.note(DB, task(), { body: 'Milk\nEggs' }, never);

@@ -1678,7 +1678,39 @@ fn a_links_title_stays_when_both_change_another_line() {
 /// (xPVCgqqw).
 #[test]
 fn overlapping_saves_of_a_description_are_there_once() {
-    for order in 0..256_usize {
+    // What's stored, what another device makes of it, the saves over the first, and the end.
+    let cases = [
+        (
+            "milk\neggs",
+            "oat milk\neggs",
+            &["milk 2\neggs", "milk 2 l\neggs", "milk 2 li\neggs"][..],
+            "oat milk\nmilk 2 li\neggs",
+        ),
+        // A line changed and then deleted
+        (
+            "milk\neggs",
+            "milk\neggs\ntea",
+            &["milk 1\neggs", "milk 2\neggs", "eggs"],
+            "eggs\ntea",
+        ),
+        // Typed, and back as it was
+        (
+            "a\nb\nmilk\nz",
+            "a\nb\nmilk\nz",
+            &["a\nb\nm1\nz", "a\nm1\nz", "a\nb\nmilk\nz"],
+            "a\nb\nmilk\nz",
+        ),
+        // Beside a line the other deleted
+        (
+            "a\nb\nmilk\nz",
+            "T\na\nb\nmilk",
+            &["a\nb\nmilk\nn1\nz", "a\nb\nn1\nz"],
+            "T\na\nb\nn1",
+        ),
+    ];
+    for (order, (first, theirs, saves, end)) in
+        (0..256_usize).flat_map(|order| cases.iter().map(move |c| (order, c)))
+    {
         let mut w = World::new(SEED);
         w.write("a", "A");
         w.settle();
@@ -1691,17 +1723,15 @@ fn overlapping_saves_of_a_description_are_there_once() {
                 was: was.into(),
             });
         };
-        typed(&mut w, "", "milk\neggs");
+        typed(&mut w, "", first);
         w.settle();
-        typed(&mut w, "milk\neggs", "oat milk\neggs");
+        typed(&mut w, first, theirs);
         w.settle();
-        // The screen still shows the text before.
-        for (was, text) in [
-            ("milk\neggs", "milk 2\neggs"),
-            ("milk 2\neggs", "milk 2 l\neggs"),
-            ("milk 2 l\neggs", "milk 2 li\neggs"),
-        ] {
+        // The screen still shows the first text.
+        let mut was = first;
+        for text in *saves {
             typed(&mut w, was, text);
+            was = text;
         }
         for bit in 0.. {
             let ids: Vec<_> = w.open.iter().filter_map(|r| r.id).collect();
@@ -1713,8 +1743,8 @@ fn overlapping_saves_of_a_description_are_there_once() {
         }
         assert_eq!(
             w.records["a"].payload.as_ref().unwrap()["fields"]["body"],
-            "oat milk\nmilk 2 li\neggs",
-            "order {order:08b}"
+            *end,
+            "{saves:?}, order {order:08b}"
         );
     }
 }

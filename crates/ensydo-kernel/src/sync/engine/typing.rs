@@ -19,12 +19,14 @@ pub(crate) struct Typing {
     last: u64,
     /// Saves that one typed over them was stored before: what they'd write is in it.
     passed: Vec<u64>,
+    /// What the last saves asked for made of what was stored: stored if it's what is.
+    made: Vec<(u64, String)>,
     /// What this device made of a save on its own.
     rewritten: Option<Rewritten>,
 }
 
-/// How many saves before it one remembers while none is stored, and how many passed ones are
-/// remembered: a write is made again or has failed long before.
+/// How many saves before it one remembers while none is stored, and how many passed and made ones
+/// are remembered: a write is made again or has failed long before.
 const MOST_TRIED: usize = 16;
 
 /// A text being saved ([`SyncEngine::typing`]).
@@ -35,6 +37,8 @@ pub struct Save {
     field: String,
     /// What it's typed over, as far as that's stored.
     was: String,
+    /// The save that stored that, if one did.
+    stored: Option<u64>,
     /// The saves typed over that before it and not stored the last this knew, oldest first.
     tried: Vec<(u64, String)>,
     text: String,
@@ -89,20 +93,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         *last += 1;
         let before = saves.iter().position(|s| s.is_of(id, field));
         let before = before.map(|i| saves.swap_remove(i));
-        let (was, tried) = match before {
+        let (was, stored, tried) = match before {
             Some(mut s) if s.text == was => {
                 s.tried.push((s.number, s.text));
                 let old = s.tried.len().saturating_sub(MOST_TRIED);
                 s.tried.drain(..old);
-                (s.was, s.tried)
+                (s.was, s.stored, s.tried)
             }
-            _ => (was.to_owned(), Vec::new()),
+            _ => (was.to_owned(), None, Vec::new()),
         };
         let save = Save {
             number: *last,
             id: id.to_owned(),
             field: field.to_owned(),
             was,
+            stored,
             tried,
             text: text.to_owned(),
         };
@@ -123,43 +128,55 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let Typing {
             saves,
             passed,
+            made,
             rewritten,
             ..
         } = &mut state.typing;
-        // Its change made again changes nothing.
-        let has = |was: &str, text: &str| merge_typed(stored, was, text).0 == stored;
-        // One typed on after it may be stored and not have said so yet.
-        let later = saves.iter().any(|s| {
-            let mut tried = s.tried.iter();
-            tried.any(|(n, _)| *n == save.number)
-                && (has(&s.was, &s.text) || tried.any(|(_, text)| has(&s.was, text)))
-        });
-        if passed.contains(&save.number) || later {
+        if passed.contains(&save.number) {
             return stored.to_owned();
         }
-        let save = saves
+        // The saves typed on from the same text, oldest first: this one, before and after it.
+        let line = saves
             .iter()
-            .find(|s| s.number == save.number)
+            .find(|s| s.number == save.number || s.tried.iter().any(|(n, _)| *n == save.number))
             .unwrap_or(save);
-        // Over the newest save before it that's stored after all.
-        let mut tried = save.tried.iter().rev().map(|(_, text)| text);
-        let was = tried.find(|text| has(&save.was, text)).unwrap_or(&save.was);
+        let tried = line.tried.iter().map(|(n, text)| (*n, text));
+        let typed: Vec<_> = tried.chain([(line.number, &line.text)]).collect();
+        let made_of = |n: u64| made.iter().find(|(m, _)| *m == n).map(|(_, text)| text);
+        // Which of them is stored, though it hasn't said so yet: what it made is there. Somebody
+        // else's change may be in it already: then the one whose change made again changes nothing.
+        let is = |n: u64| made_of(n).is_some_and(|text| text == stored);
+        let has = |text: &str| merge_typed(stored, &line.was, text).0 == stored;
+        let mut newest = typed.iter().rev();
+        let landed = newest.find(|(n, _)| is(*n)).or_else(|| {
+            let before = line.stored.is_some_and(is);
+            let mut newest = typed.iter().rev().filter(|_| !before);
+            newest.find(|(n, text)| made_of(*n).is_some() && has(text))
+        });
+        let was = match landed {
+            Some((n, _)) if *n > save.number => return stored.to_owned(),
+            Some((n, text)) if *n < save.number => text,
+            _ => &line.was,
+        };
         let (merged, clashes) = merge_typed(stored, was, &save.text);
-        let Some(r) = rewritten.take_if(|r| r.id == id && r.field == save.field) else {
-            return merged;
-        };
-        // Typed over the text this device has rewritten since: until the screen has that.
-        if merge_typed(was, &r.old, &r.new).0 == *was {
-            return merged;
+        let mut text = merged;
+        if let Some(r) = rewritten.take_if(|r| r.id == id && r.field == save.field)
+            // Typed over the text this device has rewritten since: until the screen has that.
+            && merge_typed(was, &r.old, &r.new).0 != *was
+        {
+            // Typed on in the very line it rewrote: that's not a change of somebody else's.
+            if clashes > 0
+                && let Some(best) = r.typed_on(stored, was, &save.text, clashes)
+            {
+                text = best;
+            }
+            *rewritten = Some(r);
         }
-        // Typed on in the very line it rewrote: that's not a change of somebody else's.
-        let best = if clashes > 0 {
-            r.typed_on(stored, was, &save.text, clashes)
-        } else {
-            None
-        };
-        *rewritten = Some(r);
-        best.unwrap_or(merged)
+        made.retain(|(n, _)| *n != save.number);
+        made.push((save.number, text.clone()));
+        let old = made.len().saturating_sub(MOST_TRIED);
+        made.drain(..old);
+        text
     }
 
     /// `save` is stored.
@@ -175,6 +192,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if let Some(i) = s.tried.iter().position(|(n, _)| *n == save.number) {
                 s.tried.drain(..=i);
                 s.was.clone_from(&save.text);
+                s.stored = Some(save.number);
             }
         }
     }
