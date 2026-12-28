@@ -633,7 +633,10 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
             bad.push(`${where} (save without the main check)`);
           if (
             /uses: Swatinem\/rust-cache@/.test(step) &&
-            !/save-if: (?:false|\$\{\{ github\.ref == 'refs\/heads\/main' \}\})$/m.test(step)
+            // Further `&&` conditions only narrow it; an `||` could let another ref save.
+            !/save-if: (?:false|\$\{\{ github\.ref == 'refs\/heads\/main'(?: && [^|{}\n]+)? \}\})$/m.test(
+              step,
+            )
           )
             bad.push(`${where} (rust-cache without save-if)`);
         }
