@@ -102,6 +102,7 @@ struct GuideHost: View {
   /// Leads to the task.
   var show: () -> Void = {}
   @Environment(Session.self) private var session
+  @Environment(Ways.self) private var ways: Ways?
   @Environment(\.horizontalSizeClass) private var width
   /// The bubble that's up, by its key.
   @State private var up: String?
@@ -151,8 +152,8 @@ struct GuideHost: View {
   }
 
   private var hidden: Bool {
-    // What was just done and its Undo stand where the bar's bubbles do.
-    covered || under
+    // A tip being tried has its own bubble; what was just done and its Undo stand where the bar's do.
+    covered || under || ways?.tip != nil
       || card == nil && session.undoable != nil && (guide.beat == .routines || guide.beat == .calendar)
   }
 
