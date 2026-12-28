@@ -5,6 +5,9 @@ import SwiftUI
 
 extension Tone {
   static let pin = Color(light: 0xFF7F22FE, dark: 0xFFA684FF)
+  static let star = Color(light: 0xFFE08A01, dark: 0xFFFFB02F)
+  static let anytime = Color(light: 0xFF009689, dark: 0xFF00BBA7)
+  static let someday = Color(light: 0xFF79716B, dark: 0xFFA6A09B)
   static let orange = Tints.color("orange")
   static let red = Tints.color("red")
 

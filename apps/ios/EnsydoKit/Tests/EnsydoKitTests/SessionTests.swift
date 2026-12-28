@@ -808,6 +808,68 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  /// Browse's favourites are this device's: five at most, one put on another's place swaps them, and
+  /// one that opens nothing for now keeps its own.
+  @Test func favouritesAreKeptHere() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home", icon: "lucide:house", color: "green"))
+    let suite = "favourites \(UUID().uuidString)"
+    let kept = try #require(UserDefaults(suiteName: suite))
+    defer { kept.removePersistentDomain(forName: suite) }
+
+    let mine = Favourites(kept: kept)
+    var run = Task { await mine.run(s.hub) }
+    await until { mine.shown != nil }
+    #expect(mine.shown == [])
+    let offered = mine.places.compactMap(\.choice?.value)
+    #expect(offered.contains(home) && offered.contains("anytime") && offered.contains("someday"))
+    #expect(!offered.contains("today"))
+    run.cancel()
+
+    mine.set(nil, to: home)
+    mine.set(nil, to: "anytime")
+    mine.set(nil, to: "anytime")
+    #expect(mine.stored == [home, "anytime"])
+    mine.set(home, to: "anytime")
+    #expect(mine.stored == ["anytime", home])
+    mine.set("anytime", to: "someday")
+    mine.set(nil, to: "gone")
+    run = Task { await mine.run(s.hub) }
+    await until { mine.shown?.count == 2 }
+    #expect(mine.shown?.map(\.value) == ["someday", home])
+    #expect(mine.shown?.last?.name == "Home")
+    run.cancel()
+
+    for more in ["anytime", "assigned", "filter:a"] { mine.set(nil, to: more) }
+    #expect(mine.stored.count == 6 && mine.full)
+    mine.set(nil, to: "filter:b")
+    #expect(!mine.has("filter:b"))
+    #expect(Favourites(kept: kept).stored == mine.stored)
+    mine.set("gone", to: nil)
+    #expect(!mine.has("gone"))
+    #expect(s.problem == nil)
+  }
+
+  /// What's put off is on Someday's page, the rest on Anytime's.
+  @Test func whatWaitsIsOnSomeday() async throws {
+    let s = try await started()
+    await s.add("Learn the ukulele", from: .someday)
+    await s.add("Fix the shelf", from: .anytime)
+    let suite = "someday \(UUID().uuidString)"
+    let kept = try #require(UserDefaults(suiteName: suite))
+    defer { kept.removePersistentDomain(forName: suite) }
+    for (page, only) in [(Gathering.someday, "Learn the ukulele"), (.anytime, "Fix the shelf")] {
+      let list = Listing(page, s.hub, kept: kept)
+      let run = Task { await list.run() }
+      func titles() -> [String] { list.shown.model?.groups.flatMap(\.rows).map(\.title) ?? [] }
+      await until { titles().contains(only) }
+      #expect(titles().contains(only))
+      #expect(!(titles().contains("Learn the ukulele") && titles().contains("Fix the shelf")))
+      run.cancel()
+    }
+    #expect(s.problem == nil)
+  }
+
   /// Tasks from every list: by a tag, by a saved filter, assigned to the user.
   @Test func tasksAreGatheredFromEveryList() async throws {
     let s = try await started()
