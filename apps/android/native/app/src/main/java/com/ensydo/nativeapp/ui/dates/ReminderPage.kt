@@ -55,13 +55,15 @@ internal fun ColumnScope.OtherReminderPage(r: Reminders, nav: SheetNav, deadline
     var o by remember(deadline) { mutableStateOf<OtherReminder?>(null) }
     var answeredFor by remember(deadline) { mutableStateOf<OtherWheel?>(null) }
     val set = remember(r.set) { r.set.map { it.minutes } }
-    LaunchedEffect(due, wheel, set) {
-        val asked = wheel
+    // (Asked for the wheel as drawn, which starts it: read inside, it could already stand elsewhere.)
+    val asked = wheel
+    LaunchedEffect(due, asked, set) {
         val answer = due?.let { other(it, asked, set) }
         o = answer
         answeredFor = asked
         // The core keeps the amount to what the unit allows (`wheel.amount = min(...)` on the web).
-        if (answer != null && answer.amount != asked.amount) wheel = asked.copy(amount = answer.amount)
+        // Turned on meanwhile: that stays, and is asked for next.
+        if (answer != null && answer.amount != asked.amount && wheel == asked) wheel = asked.copy(amount = answer.amount)
     }
     // The row waits for the wheels to rest and the core to answer for where they stand.
     var moving by remember { mutableStateOf(setOf<String>()) }
