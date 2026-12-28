@@ -182,6 +182,11 @@ enum Launch {
   static let event = UserDefaults.standard.string(forKey: "event")
   /// `-settings calendars -calendar <link>`: a calendar by link, if there's none yet.
   static let calendar = UserDefaults.standard.string(forKey: "calendar")
+  /// `-settings groups -group <name>`: that group, made if there's none yet; `-groupwith <address,
+  /// address>` invites them to a new one.
+  static let group = UserDefaults.standard.string(forKey: "group")
+  static let groupWith =
+    (UserDefaults.standard.string(forKey: "groupwith") ?? "").split(separator: ",").map(String.init)
 
   /// `-filter YES`: Today with its tag filter open.
   static let filter = UserDefaults.standard.bool(forKey: "filter")

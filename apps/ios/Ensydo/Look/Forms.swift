@@ -279,3 +279,59 @@ struct ShareWide: View {
     .buttonStyle(.plain)
   }
 }
+
+/// A line to type into with its button beside it.
+struct FieldAndButton: View {
+  let prompt: LocalizedStringKey
+  @Binding var text: String
+  let button: LocalizedStringKey
+  let ready: Bool
+  let quiet: Bool
+  let email: Bool
+  let id: String
+  let go: () -> Void
+
+  init(
+    _ prompt: LocalizedStringKey, _ text: Binding<String>, button: LocalizedStringKey, ready: Bool,
+    quiet: Bool = false, email: Bool = false, id: String, go: @escaping () -> Void
+  ) {
+    self.prompt = prompt
+    _text = text
+    self.button = button
+    self.ready = ready
+    self.quiet = quiet
+    self.email = email
+    self.id = id
+    self.go = go
+  }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      TextField(prompt, text: $text, prompt: .quiet(prompt))
+        .type(Typography.input)
+        .textContentType(email ? .emailAddress : nil)
+        .keyboardType(email ? .emailAddress : .default)
+        .textInputAutocapitalization(email ? .never : .sentences)
+        .autocorrectionDisabled(email)
+        .submitLabel(email ? .send : .done)
+        .onSubmit { if ready { go() } }
+        .accessibilityIdentifier(id)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 48)
+        .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+      Button(action: go) {
+        Text(button).type(Typography.rowMedium)
+          .foregroundStyle(quiet ? Tone.foreground : Tone.primaryForeground)
+          .opacity(quiet && !ready ? 0.5 : 1)
+          .padding(.horizontal, 18).frame(minHeight: 48)
+          .background(
+            quiet ? Tone.fillQuiet : Tone.primary.opacity(ready ? 1 : 0.5),
+            in: .rect(cornerRadius: Corner.control, style: .continuous))
+          .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .disabled(!ready)
+      .accessibilityIdentifier("go \(id)")
+    }
+  }
+}

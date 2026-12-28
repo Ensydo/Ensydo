@@ -1,0 +1,97 @@
+import Foundation
+
+// Family and friends to share with all at once, as the core has them (screens/groups.rs), and what
+// the user does about them (features/groups.rs).
+
+// @feature:groups.manage
+public struct Groups: Hashable, Sendable, Decodable {
+  public struct Person: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    /// Empty: the app words it.
+    public let name: String
+    public let email: String?
+    public let me: Bool
+    public let owner: Bool
+    /// Not in it yet.
+    public let invited: Bool
+    public let canManage: Bool
+    public let canWithdraw: Bool
+    public let avatar: Avatar
+  }
+  /// A list or an area it has, as far as the user sees them.
+  public struct Shared: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let name: String
+    public let area: Bool
+  }
+  public struct Group: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    /// Nil when it can't be read here.
+    public let name: String?
+    /// The user owns it.
+    public let mine: Bool
+    public let count: Int
+    public let ownerName: String
+    public let faces: [Avatar]
+    public let people: [Person]
+    public let pending: [Members.Pending]
+    public let shared: [Shared]
+  }
+  public let fetch: Fetch
+  /// The server wasn't reached the last time: what's shown may be old.
+  public let offline: Bool
+  public let groups: [Group]
+}
+
+/// Every change ends with what went wrong, nil once it's done: the groups screen shows it by itself.
+extension Sharing {
+  /// A list of the user's that the group has.
+  public struct Owned: Hashable, Sendable, Identifiable {
+    public let id: String
+    public let name: String
+  }
+
+  public func createGroup(_ name: String) async -> Inviting.Problem? {
+    await group("create", nil, ["name": .string(name)])
+  }
+
+  public func renameGroup(_ id: String, _ name: String) async -> Inviting.Problem? {
+    await group("rename", id, ["name": .string(name)])
+  }
+
+  /// Also takes back an invitation.
+  public func remove(_ user: String, fromGroup id: String) async -> Inviting.Problem? {
+    await group("remove", id, ["user": .string(user)])
+  }
+
+  /// Takes back an invitation by email.
+  public func withdraw(_ pending: String, fromGroup id: String) async -> Inviting.Problem? {
+    await group("withdrawPending", id, ["pending": .string(pending)])
+  }
+
+  public func makeOwner(_ user: String, ofGroup id: String) async -> Inviting.Problem? {
+    await group("makeOwner", id, ["user": .string(user)])
+  }
+
+  public func endGroup(_ id: String) async -> Inviting.Problem? { await group("end", id, [:]) }
+
+  /// What could go to the group's owner when the user leaves; none if that can't be asked: leaving
+  /// then says why.
+  public func owned(inGroup id: String) async -> [Owned] {
+    let end = await ask("owned", ["group": .string(id)], of: "groups")
+    return (end["lists"]?.array ?? []).compactMap { one in
+      one["id"]?.string.map { Owned(id: $0, name: one["name"]?.string ?? "") }
+    }
+  }
+
+  public func leaveGroup(_ id: String, handing lists: [String]) async -> Inviting.Problem? {
+    await group("leave", id, ["handOver": .array(lists.map(JSON.string))])
+  }
+
+  private func group(_ event: String, _ id: String?, _ rest: [String: JSON]) async
+    -> Inviting.Problem?
+  {
+    let end = await ask(event, id.map { ["group": .string($0)] } ?? [:], rest, of: "groups")
+    return end["outcome"] == "failed" ? Inviting.problem(end) : nil
+  }
+}
