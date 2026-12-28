@@ -145,15 +145,20 @@ test('Settings whose part can’t load are called off: the URL follows the views
   const a = await ctx.newPage();
   // Reloaded for it a moment ago (at most once a minute, lib/update.ts): this time it stays.
   await a.addInitScript(() => sessionStorage.setItem('ensydo:reloaded', String(Date.now())));
+  let refused = false;
   await a.route('**/_app/immutable/chunks/*.js', async (route) => {
     const got = await fetched(route);
     if (!got) return;
     const { response, body } = got;
-    if (body.includes('settings-sheet')) return route.abort();
+    if (body.includes('settings-sheet')) {
+      refused = true;
+      return route.abort();
+    }
     await route.fulfill({ response, body });
   });
   await setUp(a, `e2e-lazy-settings-gone-${Date.now()}`);
   await openSettings(a);
+  await expect.poll(() => refused, 'its part was asked for').toBe(true);
   await expect(a.getByRole('dialog')).toHaveCount(0);
   await a.getByRole('link', { name: 'Today' }).first().click();
   await expect(a).toHaveURL(/\/today$/);
