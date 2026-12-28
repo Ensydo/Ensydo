@@ -61,6 +61,14 @@ struct BrowseView: View {
             .pageRow()
           }
         }
+        row(String(localized: "Notes")) {
+          Glyph(.notebook, 20).foregroundStyle(Tone.mutedForeground)
+        } action: {
+          ways.open(.notes)
+        }
+        .modifier(FavouriteHold(value: "notes"))
+        .accessibilityIdentifier("notes")
+        .pageRow()
         if let mine = browse.smart.first(where: { $0.view == "assigned" }) {
           row(String(localized: "Assigned to me"), count: mine.count) {
             Glyph(.assigned, 20).foregroundStyle(Tone.mutedForeground)

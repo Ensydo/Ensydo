@@ -283,7 +283,8 @@ struct GroupHeading: View {
 
   /// Whether a group with this in common has one.
   static func shows(_ key: ListScreen.Key) -> Bool {
-    ["pinned", "list", "overdue", "day", "priority", "tag", "noTag", "later", "noDate"]
+    ["pinned", "list", "overdue", "day", "priority", "tag", "noTag", "later", "noDate", "week",
+      "earlier"]
       .contains(key.kind)
   }
 
@@ -319,6 +320,8 @@ struct GroupHeading: View {
         String(localized: "No tag"), icon: .tag, iconColor: Tone.mutedForeground,
         color: Tone.foreground)
     case (_, "later"): Heading(String(localized: "Later"))
+    case (_, "week"): Heading(String(localized: "This week"))
+    case (_, "earlier"): Heading(String(localized: "Earlier"))
     case (_, "noDate"): Heading(String(localized: "No date"))
     default: EmptyView()
     }
