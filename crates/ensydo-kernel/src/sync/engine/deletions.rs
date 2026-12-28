@@ -15,8 +15,8 @@ use serde_json::Value;
 
 use super::push::{MAX_REFUSED, REFUSED_MS};
 use super::{
-    DELETION_LOG_MS, EngineError, MAX_PUSH_ROUNDS, MAX_RESCUED, MoveBase, QueuedPurge,
-    RESCUED_TYPES, Rescued, Result, SyncEngine, js_number, meta,
+    DELETION_LOG_MS, EngineError, MAX_PUSH_ROUNDS, MoveBase, QueuedPurge, RESCUED_TYPES, Rescued,
+    Result, SyncEngine, js_number, meta,
 };
 use crate::ids::new_id;
 use crate::keys::record_ids;
@@ -372,7 +372,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     /// `addRescued`: keeps these, in place of what was kept of the same records before (a local
     /// partial apart). Changes kept before that were made to another synced version aren't in
-    /// these: they stay, as a draft with an ID of its own.
+    /// these: they stay, as a draft with an ID of its own. However many there are: only the
+    /// user lets a draft go.
     pub(crate) async fn add_rescued(&self, kept: Vec<Rescued>) -> Result<()> {
         let key = |k: &Rescued| {
             format!(
@@ -405,9 +406,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 })
                 .collect();
             next.extend(kept.iter().cloned());
-            // `.slice(-MAX_RESCUED)`
-            let skip = next.len().saturating_sub(MAX_RESCUED);
-            next.drain(..skip);
             next
         })
         .await

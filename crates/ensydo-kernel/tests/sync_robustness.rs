@@ -1075,6 +1075,28 @@ fn a_restored_draft_does_not_take_what_is_kept_of_the_task_later() {
     settle_first(&srv, &a);
 }
 
+/// The oldest went without a word past 500, though only the user lets a draft go (zrVb0iBW).
+#[test]
+fn every_change_to_many_tasks_deleted_elsewhere_is_a_draft() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    let add = |n: i32| task(&a, &l, json!({"title": format!("t{n}"), "order": "a0"}));
+    let mut tasks: Vec<String> = (0..501).map(add).collect();
+    sync(&a);
+    for t in &tasks {
+        edit(&a, t, json!({"title": "mine"}));
+    }
+    for t in &tasks {
+        srv.borrow_mut().put(&l, t, "", None);
+    }
+    sync(&a);
+    let mut kept = shown(&a);
+    kept.sort();
+    tasks.sort();
+    assert!(kept == tasks, "{} of {} kept", kept.len(), tasks.len());
+    settle_first(&srv, &a);
+}
+
 /// Sends what's left to send, then nothing more is written.
 fn settle_first(srv: &Rc<RefCell<Srv>>, e: &Eng) {
     sync(e);
