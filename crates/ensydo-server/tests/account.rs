@@ -376,6 +376,264 @@ with_db!(agents_pair_once_and_go, async |url: String| {
     assert!(left.is_empty());
 });
 
+with_db!(
+    a_change_to_one_agent_leaves_the_others_and_every_list_alone,
+    async |url: String| {
+        let w = world_with(&url, &[("ENSYDO_FEEDBACK", "true")]);
+        let (ann, token) = w.person("ann@example.com").await;
+        let (bob, bobs) = w.person("bob@example.com").await;
+        let id = |n: u128| Uuid::from_u128(0xA0 + n);
+        // Ann's two agents and Bob's one, each with two keys, two sign-ins and an open code.
+        let (bot, second, other) = (id(1), id(2), id(3));
+        // Lists of the first agent: one Ann is in, one only Bob is in; one of Ann's it's in; and
+        // one that isn't its at all.
+        let (shared, lone, anns, theirs) = (id(4), id(5), id(6), id(7));
+        let names = [
+            (bot, "bot"),
+            (second, "second"),
+            (other, "other"),
+            (shared, "shared"),
+            (lone, "lone"),
+            (anns, "anns"),
+            (theirs, "theirs"),
+            (ann, "ann"),
+            (bob, "bob"),
+        ];
+        let db = w.pool.get().await.unwrap();
+        // (The first person of a server is its admin.)
+        let mut sql = format!("update users set role = 'user' where id = '{ann}';");
+        for (agent, owner) in [(bot, ann), (second, ann), (other, bob)] {
+            sql += &format!(
+                "insert into users (id, owner_id) values ('{agent}', '{owner}');
+                 insert into user_keys (user_id, public_key) values ('{agent}', 'key of {agent}');
+                 insert into api_keys (id, user_id, auth_hash, sealed, name)
+                   select md5('{agent}' || n)::uuid, '{agent}', '{agent}' || n, '{{}}', '{{}}'
+                   from generate_series(1, 2) n;
+                 insert into sessions (token_hash, user_id, expires_at, id)
+                   select sha256(('{agent}' || n)::bytea), '{agent}', now() + interval '1 day',
+                     md5('{agent}' || n)::uuid
+                   from generate_series(1, 2) n;"
+            );
+        }
+        // Everyone's own space (it has its person's id).
+        for user in [ann, bot, second] {
+            sql += &format!(
+                "insert into spaces (id, kind) values ('{user}', 'personal') on conflict do nothing;
+                 insert into space_members (space_id, user_id, role)
+                   values ('{user}', '{user}', 'owner') on conflict do nothing;"
+            );
+        }
+        // The first agent's code ran out, the others' are open.
+        sql += &format!(
+            "insert into handshakes (kind, id, user_id, agent_id, data, expires_at)
+               values ('pairing', '{bot}', '{ann}', '{bot}', '{{}}', now() - interval '1 second');"
+        );
+        for (agent, owner) in [(second, ann), (other, bob)] {
+            sql += &format!(
+                "insert into handshakes (kind, id, user_id, agent_id, data, expires_at)
+                   values ('pairing', '{agent}', '{owner}', '{agent}', '{{}}',
+                     now() + interval '5 minutes');"
+            );
+        }
+        for (list, members) in [
+            (
+                shared,
+                vec![(bot, "owner"), (ann, "editor"), (bob, "editor")],
+            ),
+            (lone, vec![(bot, "owner"), (bob, "editor")]),
+            (anns, vec![(ann, "owner"), (bot, "editor"), (bob, "editor")]),
+            (
+                theirs,
+                vec![(bob, "owner"), (ann, "editor"), (second, "editor")],
+            ),
+        ] {
+            sql += &format!(
+                "insert into spaces (id, kind, key_version) values ('{list}', 'list', 3);
+                 insert into records (space_id, id, key_id, seq, ciphertext)
+                   values ('{list}', gen_random_uuid(), 'k:1', 1, 'x');"
+            );
+            for (user, role) in members {
+                sql += &format!(
+                    "insert into space_members (space_id, user_id, role)
+                       values ('{list}', '{user}', '{role}');"
+                );
+            }
+        }
+        db.batch_execute(&sql).await.unwrap();
+
+        let lines = async || {
+            let rows = db
+                .query(
+                    "select concat_ws(' ', owner_id, 'has agent', id,
+                         case when feedback_drafts then 'reading feedback' end)
+                       from users where owner_id is not null
+                     union all select concat_ws(' ', user_id, 'has', count(*), 'keys')
+                       from api_keys group by user_id
+                     union all select concat_ws(' ', user_id, 'is signed in', count(*), 'times')
+                       from sessions group by user_id
+                     union all select concat_ws(' ', agent_id, 'has a code') from handshakes
+                     union all select concat_ws(' ', space_id, 'has', user_id, role)
+                       from space_members
+                     union all select concat_ws(' ', id, kind,
+                         case when deleted_at is not null then 'deleted' end,
+                         'key', key_version, 'records',
+                         (select count(*) from records where space_id = s.id),
+                         case when rekey_at is not null then 'wants a new key' end)
+                       from spaces s",
+                    &[],
+                )
+                .await
+                .unwrap();
+            let mut lines: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+            for line in &mut lines {
+                for (id, name) in &names {
+                    *line = line.replace(&id.to_string(), name);
+                }
+            }
+            lines.sort();
+            lines
+        };
+        let changes = async |method: &str, path: String, body, by: &str, status| {
+            let before = lines().await;
+            let a = w.call(method, &path, body, by).await;
+            assert_eq!(a.status, status, "{method} {path}: {}", a.body);
+            let after = lines().await;
+            let gone = before.iter().filter(|l| !after.contains(l));
+            let new = after.iter().filter(|l| !before.contains(l));
+            gone.map(|l| format!("- {l}"))
+                .chain(new.map(|l| format!("+ {l}")))
+                .collect::<Vec<_>>()
+        };
+        let (done, not_found) = (StatusCode::NO_CONTENT, StatusCode::NOT_FOUND);
+        let nothing: [&str; 0] = [];
+        let of = async |agent: Uuid, n: u8| -> Uuid {
+            db.query_one(
+                "select md5($1 || $2)::uuid",
+                &[&agent.to_string(), &n.to_string()],
+            )
+            .await
+            .unwrap()
+            .get(0)
+        };
+
+        // The code that is open is shown at its own agent, not at the other one.
+        let listed = w.call("GET", "/api/agents", None, &token).await.json();
+        let open = |agent: Uuid| {
+            let all = listed["agents"].as_array().unwrap();
+            assert_eq!(all.len(), 2);
+            let one = all.iter().find(|a| a["id"] == json!(agent.to_string()));
+            one.unwrap()["pairingExpiresAt"].is_string()
+        };
+        assert_eq!((open(bot), open(second)), (false, true));
+
+        // One key, one sign-in: the path names both the agent and what is its.
+        let (key, strange) = (of(bot, 1).await, of(second, 1).await);
+        for what in ["keys", "sessions"] {
+            let path = format!("/api/agents/{bot}/{what}");
+            for (id, by) in [(strange, &token), (key, &bobs)] {
+                let none = changes("DELETE", format!("{path}/{id}"), None, by, not_found).await;
+                assert_eq!(none, nothing);
+            }
+        }
+        // (Each key's sessions would go with it; these were signed in with a code.)
+        let path = format!("/api/agents/{bot}/keys/{key}");
+        assert_eq!(
+            changes("DELETE", path, None, &token, done).await,
+            ["- bot has 2 keys", "+ bot has 1 keys"]
+        );
+        let path = format!("/api/agents/{bot}/sessions/{key}");
+        assert_eq!(
+            changes("DELETE", path, None, &token, done).await,
+            ["- bot is signed in 2 times", "+ bot is signed in 1 times"]
+        );
+
+        // Signed out everywhere: this agent.
+        let path = format!("/api/agents/{second}/sessions");
+        assert_eq!(
+            changes("DELETE", path, None, &token, done).await,
+            [
+                "- second has 2 keys",
+                "- second has a code",
+                "- second is signed in 2 times",
+            ]
+        );
+
+        // Reading feedback: only an admin's word, for an agent of theirs.
+        let on = || Some(json!({ "on": true }));
+        let path = |agent: Uuid| format!("/api/agents/{agent}/feedback");
+        let none = changes("PUT", path(bot), on(), &token, StatusCode::FORBIDDEN).await;
+        assert_eq!(none, nothing);
+        db.execute("update users set role = 'admin' where id = $1", &[&ann])
+            .await
+            .unwrap();
+        let none = changes("PUT", path(other), on(), &token, not_found).await;
+        assert_eq!(none, nothing);
+        assert_eq!(
+            changes("PUT", path(bot), on(), &token, done).await,
+            [
+                "- ann has agent bot",
+                "+ ann has agent bot reading feedback"
+            ]
+        );
+
+        // Removed: Ann keeps the list she shares with it, the one she isn't in goes as if its
+        // owner had deleted it, and it's out of the others'.
+        let path = format!("/api/agents/{bot}");
+        assert_eq!(
+            changes("DELETE", path, None, &token, done).await,
+            [
+                "- ann has agent bot reading feedback",
+                "- anns has bot editor",
+                "- bot has 1 keys",
+                "- bot has a code",
+                "- bot has bot owner",
+                "- bot is signed in 1 times",
+                "- bot personal key records 0",
+                "- lone has bob editor",
+                "- lone has bot owner",
+                "- lone list key 3 records 1",
+                "- shared has ann editor",
+                "- shared has bot owner",
+                "- shared list key 3 records 1",
+                "+ lone list deleted key 3 records 0",
+                "+ shared has ann owner",
+                "+ shared list key records 1",
+            ]
+        );
+    }
+);
+
+with_db!(only_ones_own_api_keys_are_revoked, async |url: String| {
+    let w = world(&url);
+    let (_, ann) = w.person("ann@example.com").await;
+    let (_, bob) = w.person("bob@example.com").await;
+    let sealed = json!({ "nonce": "AAAA", "ciphertext": "AAAAAA==" });
+    // Ann has as many as one may have, and Bob's one still fits.
+    for (n, token) in (0..11).map(|n| (n, if n < 10 { &ann } else { &bob })) {
+        let c = char::from(b'a' + n);
+        let key = json!({
+            "id": Uuid::from_u128(n.into()).to_string(), "auth": key32(c),
+            "sealed": sealed, "name": sealed,
+        });
+        let a = w.call("POST", "/api/api-keys", Some(key), token).await;
+        assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
+    }
+    let path = |n: u128| format!("/api/api-keys/{}", Uuid::from_u128(n));
+    let a = w.call("DELETE", &path(1), None, &bob).await;
+    assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+    let a = w.call("DELETE", &path(1), None, &ann).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    for (token, left) in [(&ann, 9), (&bob, 1)] {
+        let keys = w.call("GET", "/api/api-keys", None, token).await.json();
+        let keys = keys["keys"].as_array().unwrap().clone();
+        assert_eq!(keys.len(), left);
+        assert!(
+            keys.iter()
+                .all(|k| k["id"] != path(1).rsplit('/').next().unwrap())
+        );
+    }
+});
+
 with_db!(agents_are_limited_per_person, async |url: String| {
     let w = world(&url);
     let (_, token) = w.person("ann@example.com").await;
