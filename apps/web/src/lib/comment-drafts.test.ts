@@ -5,11 +5,9 @@ import {
   commentEdits,
   dropCommentEdit,
   dropSavedEdit,
-  dropSentDraft,
   editedComment,
   keepCommentDraft,
   keepCommentEdit,
-  onCommentSent,
 } from './comment-drafts';
 import { keptEdits } from './kept-edits';
 import { sealed } from './sealed-store';
@@ -32,37 +30,36 @@ describe('comment drafts', () => {
     db.close();
   });
 
-  it('once sent it goes, and every field is told after that (wfgdxuBA)', async () => {
+  it('emptied right after the last letter stays empty', async () => {
     const db = new EnsydoDb(`comment-drafts-${Math.random()}`);
-    const told: unknown[] = [];
-    const stop = onCommentSent((id, body) => told.push([id, body]));
-    await keepCommentDraft(db, 'a', 'With a file');
-    const sent = dropSentDraft(db, 'a', 'With a file');
-    expect(told).toEqual([]);
-    await sent;
+    void keepCommentDraft(db, 'a', 'Sent at once');
+    await keepCommentDraft(db, 'a', '');
+    await new Promise((r) => setTimeout(r, 20));
     expect(await commentDraft(db, 'a')).toBe('');
-    expect(told).toEqual([['a', 'With a file']]);
-    // What was written since stays.
-    await keepCommentDraft(db, 'a', 'And another thing');
-    await dropSentDraft(db, 'a', 'With a file');
-    expect(await commentDraft(db, 'a')).toBe('And another thing');
-    stop();
     db.close();
   });
 
-  it('emptied while it is read, it is read as empty (wfgdxuBA)', async () => {
+  it('is found under the IDs its task had before it moved, the last written one (wfgdxuBA)', async () => {
     const db = new EnsydoDb(`comment-drafts-${Math.random()}`);
-    await keepCommentDraft(db, 'a', 'With a file');
-    const { drafts } = sealed(db);
-    const get = drafts.get.bind(drafts);
-    let emptied: Promise<void> | undefined;
-    vi.spyOn(db.drafts, 'get').mockImplementationOnce(((k: string) =>
-      get(k).then((row) => {
-        emptied = keepCommentDraft(db, 'a', '');
-        return emptied.then(() => row);
-      })) as unknown as typeof db.drafts.get);
-    expect(await commentDraft(db, 'a')).toBe('');
-    expect(emptied).toBeDefined();
+    const put = (id: string, draft: string, at: number) =>
+      sealed(db).drafts.put({ key: `comment:${id}`, draft, files: [], at });
+    await put('a', 'Half a thought', 1);
+    expect(await commentDraft(db, 'b')).toBe('');
+    expect(await commentDraft(db, 'b', ['a'])).toBe('Half a thought');
+    await put('b', 'Half a thought more', 2);
+    // Moved back: a third ID.
+    expect(await commentDraft(db, 'c', ['a', 'b'])).toBe('Half a thought more');
+    // Sent or emptied, it doesn't come back from under the old ones.
+    await keepCommentDraft(db, 'c', '', ['a', 'b']);
+    expect(await commentDraft(db, 'c', ['a', 'b'])).toBe('');
+    expect(await db.drafts.count()).toBe(0);
+    db.close();
+  });
+
+  it('is read with the last letters, still being written', async () => {
+    const db = new EnsydoDb(`comment-drafts-${Math.random()}`);
+    void keepCommentDraft(db, 'a', 'typed');
+    expect(await commentDraft(db, 'b', ['a'])).toBe('typed');
     db.close();
   });
 
