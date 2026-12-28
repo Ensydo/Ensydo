@@ -264,6 +264,17 @@ describe('a file of the version that fails to load', () => {
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 
+  // `import('./groups').then((g) => g.sync())`: Vite sends what the `.then` threw through its event too.
+  it('leaves the page alone when the file loaded and what it did then failed (wfgdxuBA)', async () => {
+    await start();
+    const { NetworkError } = await import('@ensydo/client');
+    for (const error of [new NetworkError('Failed to fetch'), new Error('groups: 503')]) {
+      await expect(failing(error)()).rejects.toThrow(error.message);
+      await settle();
+    }
+    expect(reloadPage).not.toHaveBeenCalled();
+  });
+
   it('reloads for any other file', async () => {
     await start();
     await expect(failing(new TypeError('gone'))()).rejects.toThrow('gone');
