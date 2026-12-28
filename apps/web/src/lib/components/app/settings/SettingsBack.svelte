@@ -19,8 +19,8 @@
 
 <Button
   variant="ghost"
-  size="sm"
-  class="-mb-2 gap-1.5 self-start ps-1.5 text-sm font-medium max-sm:ms-2"
+  size="back"
+  class="-mb-2 gap-1.5 self-start ps-1.5 max-sm:ms-2"
   {onclick}
   data-testid={testid}
 >

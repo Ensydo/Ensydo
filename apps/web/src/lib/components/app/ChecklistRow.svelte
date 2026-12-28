@@ -167,13 +167,9 @@
     />
     <ChecklistField
       line
+      done={!!item.done}
       bind:ref={field}
-      class={cn(
-        !editing && 'pointer-coarse:pointer-events-none',
-        // Done reads muted, like a finished task or subtask (one convention, D3Z5jj6w).
-        // Open ones at 82 % ink: a step quieter than the title.
-        item.done ? 'text-muted-foreground' : 'text-foreground',
-      )}
+      class={cn(!editing && 'pointer-coarse:pointer-events-none')}
       aria-label={m.checklist_item()}
       enterkeyhint="next"
       bind:value={draft}

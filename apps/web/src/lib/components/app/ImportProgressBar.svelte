@@ -16,12 +16,7 @@
         <span class="font-medium">{m.import_running()}</span>
         <span class="text-muted-foreground text-meta tabular-nums">{m.import_progress(p)}</span>
       </div>
-      <Progress
-        value={p.done}
-        max={Math.max(p.total, 1)}
-        class="bg-fill-quiet h-1.5"
-        aria-label={m.import_running()}
-      />
+      <Progress value={p.done} max={Math.max(p.total, 1)} quiet aria-label={m.import_running()} />
     </SettingsRow>
   </SettingsGroup>
 {/if}

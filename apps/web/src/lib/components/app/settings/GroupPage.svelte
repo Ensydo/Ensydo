@@ -35,6 +35,7 @@
   import { Checkbox } from '#lib/components/ui/checkbox/index.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import * as InputGroup from '#lib/components/ui/input-group/index.js';
+  import { RowButton } from '#lib/components/ui/row-button/index.js';
   import AreaIcon from '../AreaIcon.svelte';
   import ListIcon from '../ListIcon.svelte';
   import MemberAvatar from '../MemberAvatar.svelte';
@@ -379,9 +380,9 @@
               {#each suggestions as c (c.userId)}
                 {@const name = app.nameOf(c.userId, c.email) || c.email!}
                 <li>
-                  <button
-                    type="button"
-                    class="hover:bg-accent active:bg-accent focus-ring -mx-2 flex w-[calc(100%+1rem)] min-w-0 items-center gap-3 rounded-control px-2 py-1.5 text-left"
+                  <RowButton
+                    look="person"
+                    class="w-[calc(100%+1rem)]"
                     disabled={busy}
                     onclick={() => {
                       email = c.email!;
@@ -401,7 +402,7 @@
                         >{/if}
                     </span>
                     <Plus class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
-                  </button>
+                  </RowButton>
                 </li>
               {/each}
             </ul>

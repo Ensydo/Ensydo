@@ -2,6 +2,7 @@
   import Merge from '@lucide/svelte/icons/merge';
   import Split from '@lucide/svelte/icons/split';
   import type { HabitMode } from '@ensydo/kernel';
+  import { ChoiceCard } from '#lib/components/ui/choice-card/index.js';
   import { m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';
 
@@ -29,16 +30,11 @@
   aria-label={m.habit_who_counts()}
 >
   {#each CHOICES as [id, label, desc, Icon] (id)}
-    <button
-      type="button"
+    <ChoiceCard
+      look="mode"
+      on={mode === id}
       role="radio"
       aria-checked={mode === id}
-      class={cn(
-        'rounded-surface p-2.5 text-left',
-        mode === id
-          ? 'bg-state/5 ring-state ring-mark ring-inset'
-          : 'bg-fill-quiet hover:bg-accent',
-      )}
       aria-describedby="habit-mode-{id}-desc"
       data-testid="habit-mode-{id}"
       onclick={() => onchange(id)}
@@ -49,6 +45,6 @@
       <span id="habit-mode-{id}-desc" class="text-muted-foreground block text-xs leading-snug"
         >{desc}</span
       >
-    </button>
+    </ChoiceCard>
   {/each}
 </div>
