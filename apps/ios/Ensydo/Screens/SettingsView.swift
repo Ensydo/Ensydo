@@ -46,7 +46,10 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .notifications: String(localized: "Reminders on this device.")
     case .general: String(localized: "Language, time and the first day of the week.")
     case .calendars: String(localized: "Events from other calendars, and the hours your days are planned in.")
-    case .tags: String(localized: "Rename a tag or change its colour.")
+    case .tags:
+      String(
+        localized:
+          "Rename a tag or change its colour. A rename changes it on every task that has it.")
     case .templates:
       String(
         localized:
@@ -742,6 +745,8 @@ extension View {
     listStyle(.insetGrouped)
       .scrollContentBackground(.hidden)
       .contentMargins(.horizontal, 8, for: .scrollContent)
+      // iOS's own is far, and more so over a group without a name.
+      .contentMargins(.top, 12, for: .scrollContent)
       .listSectionSpacing(24)
       .environment(\.defaultMinListRowHeight, ControlSize.control)
       // Also behind the head, whose room is the list's safe area.
