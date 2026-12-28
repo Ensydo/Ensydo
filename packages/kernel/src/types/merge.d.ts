@@ -24,9 +24,15 @@ export declare function normalize<P extends Payload>(p: P): P;
 /**
  * Two versions of a text both changed from `base`, merged line by line like git (node-diff3):
  * each side's edits are kept; where both changed the same lines, both versions are, the older
- * first. Also for text being typed while a change came in (the web app's task details).
+ * first.
  */
 export declare function mergeText(older: string, base: string, newer: string): string;
+/**
+ * What typing `text` over `was` makes of `stored`, which has what was typed before and may have
+ * more: lines that came in since, not shown in the field. They stay, below or above a line that's
+ * being typed too; only a line both sides changed is there in both versions, once.
+ */
+export declare function mergeTyped(stored: string, was: string, text: string): string;
 /** Merges two versions of an entry (a checklist line, an attachment), property by property. */
 export declare const mergeEntry: <S extends Stamped>(a: S, b: S) => S;
 /** The newest HLC timestamp in a payload. */

@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
-use crate::diff3::{Block, common_lines, diff3_merge};
+use crate::diff3::{Block, apply_change, common_lines, diff3_merge};
 use crate::js::{ByValue, canonical_ge, canonical_json, cmp_utf16, distinct, js_order, truthy};
 
 /// JSON object.
@@ -782,6 +782,28 @@ pub fn merge_text(older: &str, base: &str, newer: &str) -> String {
         }
     }
     lines.join("\n")
+}
+
+/// What typing `text` over `was` makes of `stored`, which has what was typed before and may have
+/// more (another device's lines, not shown where it's typed); and in how many places both wrote
+/// something else for the same lines. Only for text that's being typed: versions of a record
+/// merge with [`merge_text`].
+#[must_use]
+pub fn merge_typed(stored: &str, was: &str, text: &str) -> (String, usize) {
+    if stored == was || stored == text {
+        return (text.to_owned(), 0);
+    }
+    let (out, clashes) = apply_change(&lines_of(stored), &lines_of(was), &lines_of(text));
+    (out.join("\n"), clashes)
+}
+
+/// (An empty text has no lines, not an empty one: that would stay beside the other's.)
+fn lines_of(text: &str) -> Vec<&str> {
+    if text.is_empty() {
+        Vec::new()
+    } else {
+        text.split('\n').collect()
+    }
 }
 
 /// `mergeStamped`: two versions of a record or entry, value by value.
