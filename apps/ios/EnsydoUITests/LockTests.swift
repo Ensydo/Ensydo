@@ -1,11 +1,13 @@
 import XCTest
 
-/// A login the server ends while a new task is half typed. inspect/inspect.sh gives the account and
-/// ends its login once the account's task "End this login" is there. Without them: skipped.
+/// A login the server ends while a new task is half typed, and once more under a task's open card.
+/// inspect/inspect.sh gives the account and ends its login once a task "End this login" is there,
+/// then once one ends in "End it again". Without them: skipped.
 nonisolated final class LockTests: XCTestCase {
   override func setUp() { continueAfterFailure = false }
 
   // @feature:account.login
+  // @feature:tasks.unsaved-drafts
   @MainActor func testAnEndedLoginLocksAndLosesNothing() throws {
     let env = ProcessInfo.processInfo.environment
     guard let server = env["ENSYDO_SERVER"], let email = env["ENSYDO_ENDED_EMAIL"],
@@ -57,14 +59,35 @@ nonisolated final class LockTests: XCTestCase {
     picture.lifetime = .keepAlways
     add(picture)
 
-    app.buttons["sign in"].tap()
-    see(secret, "the password's field")
-    secret.tap()
-    secret.enter(password)
-    app.buttons["sign in now"].tap()
-    see(app.tabBars.buttons["Browse"], "the app itself again")
-    answered()
+    func again() {
+      app.buttons["sign in"].tap()
+      see(secret, "the password's field")
+      secret.tap()
+      secret.enter(password)
+      app.buttons["sign in now"].tap()
+      see(app.tabBars.buttons["Browse"], "the app itself again")
+      answered()
+    }
+    again()
     newTask()
     XCTAssertEqual(task.stringValue, "Half a thou", "the half typed task is lost")
+    task.typeText("\n")
+
+    // A card writes what's typed by itself, so it doesn't hold the lock: it goes, its words stay.
+    see(app.any("open Half a thou"), "the task")
+    app.any("open Half a thou").tap()
+    let title = app.field("title")
+    see(title, "its card")
+    let notes = app.field("notes")
+    notes.tap()
+    notes.enter("Take the blue folder")
+    title.tap()
+    title.typeText(" End it again\n")
+    see(app.buttons["remove ended"], "the start screen, with the card gone")
+    XCTAssertFalse(title.exists, "the card lies over the start screen")
+    again()
+    see(app.any("open Half a thou End it again"), "the task with its new title")
+    app.any("open Half a thou End it again").tap()
+    see(app.any("Take the blue folder"), "the note typed before the lock")
   }
 }
