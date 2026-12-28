@@ -129,7 +129,7 @@ import testGoogleTakeout
 appearance testAppearance
 feedback testFeedback
 licenses testLicenses
-notification testNotification
+notification testSettingsNotification
 help testTourFromHelp
 guide testGuide
 arranging testArrangingLists
