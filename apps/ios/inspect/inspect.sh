@@ -73,10 +73,11 @@ status=0
 # xcodebuild hands TEST_RUNNER_X to the tests as X.
 TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYDO_PASSWORD=$password \
   TEST_RUNNER_ENSYDO_ENDED_EMAIL=$ended \
+  TEST_RUNNER_ENSYDO_MAIL_SERVER=http://127.0.0.1:8082 TEST_RUNNER_ENSYDO_MAILS=$server/mails \
   xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
   -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO \
   -collect-test-diagnostics never -only-testing:EnsydoUITests/AccountTests \
-  -only-testing:EnsydoUITests/LockTests \
+  -only-testing:EnsydoUITests/LockTests -only-testing:EnsydoUITests/MailedCodeTests \
   -resultBundlePath "$out/login.xcresult" >"$out/login.log" 2>&1 || {
   status=1
   grep -E "error:|failed" "$out/login.log" | sort -u | head -20 || true
