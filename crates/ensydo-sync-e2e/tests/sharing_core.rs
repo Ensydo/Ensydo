@@ -2682,3 +2682,180 @@ fn removing_someone_from_an_area_says_which_lists_they_are_still_in() {
     // Cy's own list is theirs: nothing to say about it.
     assert_eq!(remove(&cy.user_id), []);
 }
+
+/// Bob adds a task whose push reaches the server while its answer gets lost, and Alice renames it.
+/// Carol is removed first (a new key, which Bob can't have yet) if `new_key`. Returns Alice, Bob
+/// (offline, thinking the task was never sent) and the list.
+fn renamed_after_a_lost_answer(server: &Server, new_key: bool) -> (Phone, Phone, String) {
+    let (mut alice, mut bob, list) = shared(server);
+    let carol = new_key.then(|| joined(server, &mut alice, &list, "carol"));
+    assert_eq!(alice.sync(server), None);
+    refreshed(&mut alice);
+    let now = bob.now();
+    bob.run(
+        server,
+        ensydo_core::Event::Lists(ensydo_core::features::lists::Event::EnsureInbox { now }),
+    );
+    assert_eq!(bob.sync(server), None);
+
+    bob.faults.push(("/sync/push".into(), Fault::LoseAnswer));
+    write_title(server, &mut bob, &list, "Bread");
+    let _ = bob.sync(server);
+    bob.offline = true;
+    assert_eq!(
+        bob.store.get(&task(2)).unwrap().unwrap().seq,
+        0,
+        "Bob knows"
+    );
+
+    if let Some(carol) = carol {
+        let now = alice.now();
+        let out = alice.sharing(
+            server,
+            &SharingEvent::Remove {
+                now,
+                list: list.clone(),
+                user: carol.user_id.clone(),
+            },
+        );
+        assert_eq!(out, removed());
+    }
+    assert_eq!(alice.sync(server), None);
+    assert_eq!(alice.title(&task(2)), Some(json!("Bread")));
+    (alice, bob, list)
+}
+
+fn write_title(server: &Server, phone: &mut Phone, list: &str, title: &str) {
+    let now = phone.now();
+    let write = ensydo_core::features::sync::Event::Write {
+        now,
+        record: ensydo_kernel::sync::engine::RecordRef {
+            space_id: list.to_owned(),
+            id: task(2),
+            key_id: String::new(),
+        },
+        fields: obj(json!({ "title": title, "order": "a1" })),
+    };
+    assert_eq!(phone.sync_call(server, write), None);
+    assert_eq!(phone.title(&task(2)), Some(json!(title)));
+}
+
+/// Bob moves the task to his inbox.
+fn move_to_inbox(server: &Server, bob: &mut Phone, list: &str) {
+    let now = bob.now();
+    let inbox = bob
+        .store
+        .all()
+        .unwrap()
+        .into_iter()
+        .find(|r| {
+            let fields = r.payload.as_ref().and_then(|p| p.get("fields"));
+            fields.is_some_and(|f| f["inbox"] == true)
+        })
+        .unwrap();
+    bob.run(
+        server,
+        ensydo_core::Event::Batch(ensydo_core::features::batch::Event::Move {
+            now,
+            ids: vec![task(2)],
+            list_id: inbox.id,
+            section: None,
+            notebook: false,
+            members: None,
+        }),
+    );
+    assert!(
+        bob.store.get(&task(2)).unwrap().is_none(),
+        "still in {list}"
+    );
+}
+
+/// Bob syncs until he has the list's keys: his moved task has Alice's title, once.
+fn has_the_rename(server: &Server, bob: &mut Phone, list: &str) {
+    for _ in 0..3 {
+        assert_eq!(bob.sync(server), None);
+        refreshed(bob);
+    }
+    let titles: Vec<(bool, Value)> = bob
+        .store
+        .all()
+        .unwrap()
+        .into_iter()
+        .filter_map(|r| {
+            let p = r.payload.filter(|p| p["type"] == "item")?;
+            Some((r.space_id == list, p.get("fields")?.get("title")?.clone()))
+        })
+        .collect();
+    assert!(titles.contains(&(false, json!("Rye bread"))), "{titles:?}");
+    assert_eq!(titles.len(), 2, "{titles:?}");
+    // The original is gone from the shared list.
+    assert_eq!(
+        server.count(&format!(
+            "select count(*) from records where id = '{}' and ciphertext is not null",
+            task(2)
+        )),
+        0
+    );
+}
+
+/// AfgZ1ESQ: Bob moves a task whose push he never heard back from. What Alice changed in it since
+/// is under a key he doesn't have at his next sync: the move's purge waits for it, instead of
+/// taking her change with it.
+#[test]
+fn a_move_after_a_lost_answer_keeps_a_change_under_a_key_that_comes_later() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = renamed_after_a_lost_answer(&server, true);
+    write_title(&server, &mut alice, &list, "Rye bread");
+    assert_eq!(alice.sync(&server), None);
+    move_to_inbox(&server, &mut bob, &list);
+    bob.offline = false;
+    has_the_rename(&server, &mut bob, &list);
+}
+
+/// The same, with Alice's change pulled (and not readable yet) before Bob moves the task.
+#[test]
+fn a_move_after_a_lost_answer_keeps_a_change_that_waits_for_its_key() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = renamed_after_a_lost_answer(&server, true);
+    write_title(&server, &mut alice, &list, "Rye bread");
+    assert_eq!(alice.sync(&server), None);
+    bob.offline = false;
+    // The pull goes through, and nothing after it: neither the keys nor a push.
+    for path in ["/shares", "/sync/push", "/shares", "/sync/push"] {
+        bob.faults.push((path.into(), Fault::Unavailable));
+    }
+    let _ = bob.sync(&server);
+    let held = bob.store.get(&task(2)).unwrap().unwrap();
+    assert!(held.pending.is_some() && held.seq == 0, "{held:?}");
+    bob.faults.clear();
+    bob.offline = true;
+    move_to_inbox(&server, &mut bob, &list);
+    bob.offline = false;
+    has_the_rename(&server, &mut bob, &list);
+}
+
+/// The same without a new key: Alice's change reaches the server between the pull and the purge of
+/// Bob's next sync.
+#[test]
+fn a_move_after_a_lost_answer_keeps_a_change_made_during_its_sync() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = renamed_after_a_lost_answer(&server, false);
+    move_to_inbox(&server, &mut bob, &list);
+    // (The first push has the copy, the second the purge.)
+    let to = list.clone();
+    bob.before = Some((
+        "/sync/push".into(),
+        Box::new(move |server| {
+            write_title(server, &mut alice, &to, "Rye bread");
+            assert_eq!(alice.sync(server), None);
+        }),
+    ));
+    bob.offline = false;
+    has_the_rename(&server, &mut bob, &list);
+}
