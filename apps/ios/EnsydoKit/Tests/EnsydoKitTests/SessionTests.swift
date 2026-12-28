@@ -11,17 +11,19 @@ struct SessionTests {
   /// Tuesday 2026-11-10, 9:41 in Berlin.
   nonisolated static let now = ISO8601DateFormatter().date(from: "2026-11-10T09:41:00+01:00")!
 
-  func session() -> Session {
+  func session(
+    calendars: any CalendarNet = CalendarHttp(), clock: @escaping @Sendable () -> Date = { Self.now }
+  ) -> Session {
     Session(
       keys: keys, folder: folder,
       locality: Locality(
         zone: "Europe/Berlin", language: "en", dayFirst: true, weekStartsOn: 1, inboxName: "Inbox"),
-      clock: { Self.now })
+      clock: clock, calendars: calendars)
   }
 
   /// A session with a new local profile.
-  func started() async throws -> Session {
-    let s = session()
+  func started(calendars: any CalendarNet = CalendarHttp()) async throws -> Session {
+    let s = session(calendars: calendars)
     await s.start()
     #expect(s.phase == .welcome)
     await s.startLocal()
@@ -968,6 +970,118 @@ struct SessionTests {
     let row = try await screen(s, .today, as: Today.self) { $0.groups.first?.list?.name == "Home" }
     #expect(row.groups.first?.rows.first?.progress == .init(done: 0, total: 1))
     #expect(s.problem == nil)
+  }
+
+  nonisolated static let work = """
+    BEGIN:VCALENDAR
+    X-WR-CALNAME:Work
+    BEGIN:VEVENT
+    UID:standup
+    DTSTART:20261110T090000Z
+    DTEND:20261110T093000Z
+    SUMMARY:Design review
+    LOCATION:Room 2
+    DESCRIPTION:Notes at https://notes.example/1
+    ORGANIZER;CN=Mira:mailto:mira@example.com
+    ATTENDEE;CN=Ben;PARTSTAT=ACCEPTED:mailto:ben@example.com
+    END:VEVENT
+    END:VCALENDAR
+    """.replacingOccurrences(of: "\n", with: "\r\n")
+
+  // @feature:calendars.add-ics
+  // @feature:calendars.manage
+  // @feature:calendar.events
+  @Test func aCalendarByLinkShowsItsEventsAndIsRemovedAndBack() async throws {
+    let hosts = CalendarFetchTests.Hosts {
+      $0.url.path == "/work.ics"
+        ? CalendarFetchTests.file(Self.work, ["etag": "\"1\""])
+        : .init(status: 404, headers: [:], body: Data())
+    }
+    let s = try await started(calendars: hosts)
+    let page = PageKey.calendars
+    #expect(try await screen(s, .page(page), as: WebCalendars.self).calendars.isEmpty)
+
+    s.addCalendar("https://cal.example/gone.ics", name: "", color: "blue")
+    let refused = try await screen(s, .page(page), as: WebCalendars.self) { $0.check?.error != nil }
+    #expect(refused.check?.error == "upstream:404" && refused.calendars.isEmpty)
+    s.forgetCalendarCheck()
+
+    s.addCalendar("webcal://cal.example/work.ics", name: "", color: "teal")
+    let added = try await screen(s, .page(page), as: WebCalendars.self) {
+      $0.check?.done == true && $0.calendars.first?.fetchedAt != nil
+    }
+    let one = try #require(added.calendars.first)
+    #expect(one.name == "Work" && one.color == "teal" && one.error == nil)
+
+    let shows: (CalendarDays) -> Bool = { $0.days.contains { !$0.blocks.isEmpty } }
+    let days = try await screen(
+      s, .page(.calendarDays(from: nil, count: 3)), as: CalendarDays.self, until: shows)
+    let item = try #require(days.days.flatMap(\.blocks).first?.item)
+    let event = try await screen(s, .page(.calendarEvent(item.key)), as: CalendarEvent.self)
+    #expect(event.title == "Design review" && event.calendar == "Work")
+    #expect(event.time == .between(10 * 60, 10 * 60 + 30))
+    #expect(event.location == "Room 2" && event.organizer?.name == "Mira")
+    #expect(event.guests.map(\.name) == ["Ben"] && event.answers.yes == 1)
+    #expect(event.description.compactMap(\.href) == ["https://notes.example/1"])
+
+    s.makeTask(ofEvent: item.key, untitled: "Untitled")
+    let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    let list = try await screen(s, .list(inbox.id), as: ListScreen.self) {
+      $0.parts.flatMap(\.rows).contains { $0.task.title == "Design review" }
+    }
+    #expect(list.parts.flatMap(\.rows).count == 1)
+
+    s.change(calendar: one.id, .name("Office"))
+    s.change(calendar: one.id, .shown(false))
+    let hidden = try await screen(s, .page(page), as: WebCalendars.self) {
+      $0.calendars.first?.hidden == true && $0.calendars.first?.name == "Office"
+    }
+    #expect(hidden.calendars.count == 1)
+
+    s.remove(calendar: one.id)
+    #expect(
+      try await screen(s, .page(page), as: WebCalendars.self) { $0.calendars.isEmpty }.calendars.isEmpty)
+    s.undo(try #require(s.undoable))
+    #expect(
+      try await screen(s, .page(page), as: WebCalendars.self) { !$0.calendars.isEmpty }
+        .calendars.first?.name == "Office")
+  }
+
+  // @feature:calendars.add-ics
+  @Test func aCalendarAddedOfflineSaysSo() async throws {
+    let s = try await started(
+      calendars: CalendarFetchTests.Hosts { _ in throw CalendarFetch.Failure.offline })
+    s.addCalendar("https://cal.example/work.ics", name: "", color: "teal")
+    let tried = try await screen(s, .page(.calendars), as: WebCalendars.self) { $0.check?.error != nil }
+    #expect(tried.check?.error == "offline" && tried.calendars.isEmpty)
+  }
+
+  // @feature:calendars.add-ics
+  /// Kept over a restart, and fetched again once it's due, asking after what it had.
+  @Test func aCalendarIsKeptAndAskedAfterADayLater() async throws {
+    let hosts = CalendarFetchTests.Hosts {
+      $0.headers["if-none-match"] == nil
+        ? CalendarFetchTests.file(Self.work, ["etag": "\"1\""])
+        : .init(status: 304, headers: [:], body: Data())
+    }
+    let first = try await started(calendars: hosts)
+    first.addCalendar("https://cal.example/work.ics", name: "", color: "teal")
+    _ = try await screen(first, .page(.calendars), as: WebCalendars.self) {
+      $0.calendars.first?.fetchedAt != nil
+    }
+    let before = hosts.asked.count
+    let later = Self.now.addingTimeInterval(86400)
+    let s = session(calendars: hosts, clock: { later })
+    await s.start()
+    let days = try await screen(
+      s, .page(.calendarDays(from: "2026-11-10", count: 1)), as: CalendarDays.self
+    ) { !($0.days.first?.blocks.isEmpty ?? true) }
+    #expect(days.days.first?.blocks.map(\.item.title) == ["Design review"])
+    await until { hosts.asked.count > before }
+    #expect(hosts.asked.count == before + 1)
+    #expect(hosts.asked.last?.headers["if-none-match"] == "\"1\"")
+    let after = try await screen(s, .page(.calendars), as: WebCalendars.self) { !$0.refreshing }
+    #expect(after.calendars.first?.error == nil && after.calendars.first?.updatedAgo == nil)
   }
 
   // @feature:calendar.add-task
