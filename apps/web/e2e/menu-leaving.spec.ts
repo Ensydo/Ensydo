@@ -46,11 +46,30 @@ async function moveToSection(a: Page, title: string, section: string, force = fa
   await row(a, title).getByTestId('task-title').click({ button: 'right' });
   await a.getByTestId('more-expand').click({ force });
   await a.getByRole('menuitem', { name: 'Move to section' }).click({ force });
-  await a.getByRole('menuitem', { name: section, exact: true }).click({ force });
-  await a.evaluate(() => {
-    for (const sub of document.querySelectorAll('[data-slot=dropdown-menu-sub-content]'))
-      for (const an of sub.getAnimations()) an.pause();
+  // Its submenus have begun to show: one closed before its first frame has nothing to fade from and
+  // is gone at once.
+  await a.waitForFunction(() => {
+    const subs = [...document.querySelectorAll('[data-slot=dropdown-menu-sub-content]')];
+    return subs.length > 1 && subs.every((sub) => Number(getComputedStyle(sub).opacity) > 0);
   });
+  // (Held from the click on, in the page: held only once the click had returned, a stalled runner
+  // found one gone already. The menu around them too: they go with it.)
+  await a.evaluate(() => {
+    const onclick = () => {
+      const menus = [
+        ...document.querySelectorAll(
+          '[data-slot=dropdown-menu-content], [data-slot=dropdown-menu-sub-content]',
+        ),
+      ];
+      const hold = () => {
+        for (const menu of menus) for (const an of menu.getAnimations()) an.pause();
+        if (menus.some((menu) => menu.isConnected)) requestAnimationFrame(hold);
+      };
+      hold();
+    };
+    addEventListener('click', onclick, { capture: true, once: true });
+  });
+  await a.getByRole('menuitem', { name: section, exact: true }).click({ force });
 }
 
 /** Right now (no retries: a wait would only see them gone): its submenus are still on the page */
