@@ -25,6 +25,8 @@ struct RecoveryKeySteps: View {
     FormText(about)
     FormCard {
       KeyBox(lines: KeyBox.lines(of: key))
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("key")
         .accessibilityLabel("Recovery key")
         .accessibilityValue(key)
       HStack(spacing: 8) {

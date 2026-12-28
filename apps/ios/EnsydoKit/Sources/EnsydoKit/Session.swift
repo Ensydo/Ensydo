@@ -369,6 +369,8 @@ public final class Session {
   /// The reminders to come, on show for as long as the session too.
   @ObservationIgnored private let alarms: ScreenModel<Alarms>
   @ObservationIgnored private var alarming: Task<Void, Never>?
+  @ObservationIgnored private var fronting: Task<Void, Never>?
+  private struct Front: Decodable, Sendable {}
   @ObservationIgnored private let reminders: Reminders?
   @ObservationIgnored private let keys: any KeyStore
   @ObservationIgnored private let folder: URL
@@ -1011,6 +1013,11 @@ public final class Session {
     setting = Task { [settings] in await settings.run() }
     if profile.server != nil { inviting = Task { [invitations] in await invitations.run() } }
     if reminders != nil { alarming = Task { [alarms] in await alarms.run() } }
+    if profile.server != nil {
+      // Shown while signed in, whatever page is open: by it the core knows the app itself is in
+      // front, and gives the account its profile (`in_front_for_account`).
+      fronting = Task { [front = ScreenModel<Front>(.invitations, hub)] in await front.run() }
+    }
   }
 
   private func tell(_ me: String) {
@@ -1125,6 +1132,7 @@ public final class Session {
     setting?.cancel()
     inviting?.cancel()
     alarming?.cancel()
+    fronting?.cancel()
     // One on its way out for good stays: its Undo can't be pressed any more.
     purging = []
     if undoable?.purge != nil { undoable = nil }
