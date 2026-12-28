@@ -58,6 +58,7 @@ both() {
 }
 xcrun simctl ui "$sim" appearance light
 both welcome -fresh YES
+both login-ended -fresh YES -ended YES
 both signin -fresh YES -signin YES
 both signup -fresh YES -signin signup
 both signin-mailed -fresh YES -signin mailed
