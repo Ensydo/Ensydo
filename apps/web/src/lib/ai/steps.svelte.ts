@@ -9,7 +9,7 @@ import { getLocale } from '../i18n';
 import type { Workspace } from '../workspace/workspace.svelte';
 import { agree, modelSetup, sendKept } from './ask.svelte';
 import { openAsk } from './ask-ui.svelte';
-import { context } from './ask-changes';
+import { sharedWith } from './ask-changes';
 import { AiError } from './client';
 import { stepDrafts } from './step-drafts.svelte';
 import { readSteps, stepsRequest } from './steps';
@@ -30,9 +30,8 @@ export async function suggestSteps(ws: Workspace, task: Task): Promise<void> {
   };
   const draft = stepDrafts[task.id]!;
   const list = ws.data.view.lists.find((l) => l.id === task.listId);
-  const people = context(ws).sharedWith(task.listId);
-  const shared =
-    list && people.length ? [{ id: list.id, name: list.name, sharedWith: people }] : [];
+  const people = sharedWith(task.listId);
+  const shared = list && people ? [{ id: list.id, name: list.name, sharedWith: people }] : [];
   const ok = await agree(setup, shared, (c) => (draft.consent = c));
   draft.consent = null;
   if (!ok) {
