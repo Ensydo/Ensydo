@@ -531,6 +531,11 @@ export declare class SyncEngine {
     /** Joining: the backup's records that got new IDs here (theirs were taken), by their old ones */
     items: Record<string, string>;
   }>;
+  /**
+   * The ID a backup's record has here in the list `spaceId`: its own, or the one it came back
+   * under because the server had deleted it for good; null if it's not here.
+   */
+  restoredAs(id: string, spaceId: string): Promise<string | null>;
   /** The IDs a restore of `from`'s backup gave its lists and records here, by their old ones. */
   movedIds(from: string): Promise<Record<string, string> | null>;
   /**

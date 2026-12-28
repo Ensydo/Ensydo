@@ -482,6 +482,7 @@ fn check<St: StorageAdapter, T: Transport, Sh: Shell>(
         },
         item: item.to_owned(),
         since: Some(engine.wall()),
+        give: false,
     }
 }
 
@@ -495,7 +496,7 @@ fn attachments_of(p: &Obj) -> Obj {
 }
 
 /// The IDs of a payload's attachments that weren't removed.
-fn live_files(p: &Obj) -> Vec<String> {
+pub(crate) fn live_files(p: &Obj) -> Vec<String> {
     attachments_of(p)
         .iter()
         .filter(|(_, a)| !truthy(a.get("fields").and_then(|f| f.get("deletedAt"))))

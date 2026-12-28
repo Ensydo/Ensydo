@@ -1,0 +1,608 @@
+/**
+ * A backup restored into the account after what's in it was deleted for good (zrVb0iBW,
+ * `sync/engine/revived.rs`): the server never takes those IDs again, so it comes back under new
+ * ones, the same on every device.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  addAttachment,
+  createComment,
+  createHabit,
+  createItem,
+  createList,
+  createSection,
+  generateKey,
+  habitPrefsRecordId,
+  HttpError,
+  MemoryStorage,
+  moveItem,
+  purgeItems,
+  readAttachment,
+  restoreFiles,
+  setCheckin,
+  SyncEngine,
+  updateItem,
+} from '@ensydo/kernel';
+import type { FileTransport, LocalRecord, Transport } from '@ensydo/kernel';
+import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
+
+const userId = FAKE_USER_ID;
+/** What the backup says of its lists: all the user's own */
+const manifest = { userId, spaces: [] };
+
+const setTransport = (e: SyncEngine, transport: Transport) =>
+  void ((e as unknown as { transport: Transport }).transport = transport);
+
+async function setup(n: number, page?: number) {
+  const server = new FakeServer(page);
+  const masterKey = await generateKey();
+  const newDevice = () =>
+    SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey,
+      historyHoldMs: 0,
+    });
+  const devices = await Promise.all(Array.from({ length: n }, newDevice));
+  const list = await createList(devices[0]!, { name: 'Trip', order: 'a0' });
+  return { server, devices, list, newDevice };
+}
+
+async function settle(server: FakeServer, devices: SyncEngine[]) {
+  for (let round = 0; round < 8; round++) {
+    const { seq } = server;
+    for (const e of devices) await e.sync();
+    const dirty = (await Promise.all(devices.map((e) => e.storage.dirty()))).flat();
+    if (server.seq === seq && !dirty.length) return;
+  }
+  throw new Error('devices still syncing changes after 8 rounds');
+}
+
+const TYPES = ['item', 'section', 'comment', 'habit', 'habitLog', 'habitPrefs'];
+const ofTypes = async (e: SyncEngine, ...types: string[]) =>
+  (await e.storage.all()).filter((r) => types.includes(r.payload?.type ?? ''));
+
+/** How many of each type there are here */
+async function count(e: SyncEngine) {
+  const out: Record<string, number> = {};
+  for (const r of await ofTypes(e, ...TYPES))
+    out[r.payload!.type] = (out[r.payload!.type] ?? 0) + 1;
+  return out;
+}
+
+const fields = (r: LocalRecord | undefined) =>
+  (r?.payload as { fields: Record<string, unknown> } | null | undefined)?.fields ?? {};
+
+/** The tasks here with this title */
+const titled = async (e: SyncEngine, title: string) =>
+  (await ofTypes(e, 'item')).filter((r) => fields(r).title === title);
+
+/** Deletes everything in `TYPES` for good on `e`, and syncs it */
+async function purgeAll(e: SyncEngine) {
+  await purgeItems(
+    e,
+    (await ofTypes(e, ...TYPES)).map((r) => r.id),
+  );
+  await e.sync();
+}
+
+const backupOf = async (e: SyncEngine) => (await e.backupRecords()).records;
+
+describe('a backup restored after its tasks were deleted for good', () => {
+  it.each([3, 600])(
+    'brings back %i tasks with their section and comment, and a habit with its check-ins',
+    async (n) => {
+      const { server, devices, list, newDevice } = await setup(1);
+      const [a] = devices as [SyncEngine];
+      const section = await createSection(a, list, { name: 'Pack', order: 'a0' });
+      const tasks: string[] = [];
+      for (let i = 0; i < n; i++)
+        tasks.push(await createItem(a, list, { title: `t${i}`, order: 'a0', section }));
+      const sub = await createItem(a, list, { title: 'sub', order: 'a0', parent: tasks[1]! });
+      await createComment(a, tasks[0]!, { body: 'hello', author: userId });
+      const habit = await createHabit(a, {
+        name: 'Run',
+        order: 'a0',
+        startDate: '2026-11-01',
+        goal: { per: 'day', count: 1 },
+        reminders: ['08:00'],
+      } as never);
+      await setCheckin(a, habit, '2026-12-01', { value: 1 } as never);
+      await settle(server, [a]);
+      const before = await count(a);
+      expect(before).toEqual({
+        item: n + 1,
+        section: 1,
+        comment: 1,
+        habit: 1,
+        habitLog: 1,
+        habitPrefs: 1,
+      });
+      const backup = await backupOf(a);
+      await purgeAll(a);
+      expect(await count(a)).toEqual({});
+
+      await a.restoreBackup(backup, manifest);
+      await settle(server, [a]);
+      expect(await count(a)).toEqual(before);
+      expect(await a.rescued()).toEqual([]);
+      // Another device gets the same, all of it hanging together.
+      const b = await newDevice();
+      await settle(server, [b]);
+      expect(await count(b)).toEqual(before);
+      for (const e of [a, b]) {
+        const [pack] = await ofTypes(e, 'section');
+        const [t0] = await titled(e, 't0');
+        const [t1] = await titled(e, 't1');
+        expect(t0!.id).not.toBe(tasks[0]);
+        expect(fields(t0)).toMatchObject({ section: pack!.id, formerIds: [tasks[0]] });
+        expect(fields((await titled(e, 'sub'))[0]).parent).toBe(t1!.id);
+        expect(fields((await ofTypes(e, 'comment'))[0])).toMatchObject({
+          item: t0!.id,
+          body: 'hello',
+        });
+        const [run] = await ofTypes(e, 'habit');
+        expect(run!.id).not.toBe(habit);
+        const [log] = await ofTypes(e, 'habitLog');
+        expect(fields(log).habit).toBe(run!.id);
+        const [mine] = await ofTypes(e, 'habitPrefs');
+        expect(mine!.id).toBe(await habitPrefsRecordId(await e.idKey(), run!.id));
+        expect(fields(mine)).toMatchObject({ habit: run!.id, reminders: ['08:00'] });
+      }
+      expect(await a.restoredAs(tasks[0]!, list)).toBe((await titled(a, 't0'))[0]!.id);
+      expect(sub).toBeTruthy();
+    },
+    30_000,
+  );
+
+  it('makes one of each when two devices restore it', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    await createComment(a, task, { body: 'hello', author: userId });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await purgeAll(a);
+    await settle(server, devices);
+    await a.restoreBackup(backup, manifest);
+    await b.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    for (const e of devices) {
+      expect(await count(e)).toEqual({ item: 1, comment: 1 });
+      expect(await e.rescued()).toEqual([]);
+    }
+  });
+
+  it('comes back each time, from one backup, and once when nothing was deleted between', async () => {
+    const { server, devices, list } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    await createComment(a, task, { body: 'hello', author: userId });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    const ids = new Set([task]);
+    for (let round = 0; round < 3; round++) {
+      await purgeAll(a);
+      await a.restoreBackup(backup, manifest);
+      await settle(server, devices);
+      await a.restoreBackup(backup, manifest);
+      await settle(server, devices);
+      expect(await count(a)).toEqual({ item: 1, comment: 1 });
+      ids.add((await titled(a, 'one'))[0]!.id);
+    }
+    expect(ids.size).toBe(4);
+  });
+
+  it.each([
+    ['at once', true],
+    ['one after the other', false],
+  ])(
+    'is one task when it and what it came back as are both restored, found %s',
+    async (_, heard) => {
+      const { server, devices, list } = await setup(1);
+      const [a] = devices as [SyncEngine];
+      const task = await createItem(a, list, { title: 'one', order: 'a0' });
+      await settle(server, devices);
+      const first = await backupOf(a);
+      await updateItem(a, task, { body: 'more' });
+      await settle(server, devices);
+      const second = await backupOf(a);
+      await purgeAll(a);
+      await a.restoreBackup(first, manifest);
+      await settle(server, devices);
+      const again = (await titled(a, 'one'))[0]!.id;
+      await updateItem(a, again, { title: 'two' });
+      await settle(server, devices);
+      const third = await backupOf(a);
+      await purgeAll(a);
+      // (Then only the push says that they're gone, of both; else a pull says it of one before.)
+      if (heard) await settle(server, devices);
+      await a.restoreBackup(second, manifest);
+      await a.restoreBackup(third, manifest);
+      await settle(server, devices);
+      const tasks = await ofTypes(a, 'item');
+      expect(tasks.map((t) => [fields(t).title, fields(t).body])).toEqual([['two', 'more']]);
+      expect([...(fields(tasks[0]).formerIds as string[])].sort()).toEqual([task, again].sort());
+    },
+  );
+
+  it('stays gone when it is deleted for good on another device after the restore', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    await createItem(a, list, { title: 'one', order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await purgeAll(a);
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    await purgeAll(b);
+    await settle(server, devices);
+    for (const e of devices) expect(await count(e)).toEqual({});
+  });
+
+  it('leaves alone what the server only deletes after it had it', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    // (Nothing to bring back: it's still there.)
+    await a.restoreBackup(backup, manifest);
+    await purgeItems(b, [task]);
+    await settle(server, devices);
+    for (const e of devices) expect(await count(e)).toEqual({});
+  });
+
+  it('comes back when its deletion had not gone out yet', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a] = devices as [SyncEngine];
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await purgeItems(a, [task]);
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    for (const e of devices) expect(await titled(e, 'one')).toHaveLength(1);
+  });
+
+  it.each([undefined, 2])(
+    'is not made a second time in the list it was moved to (pages of %s)',
+    async (page) => {
+      const { server, devices, list } = await setup(2, page);
+      const [a, b] = devices as [SyncEngine, SyncEngine];
+      const other = await createList(a, { name: 'Other', order: 'a1' });
+      const task = await createItem(a, list, { title: 'one', order: 'a0' });
+      await settle(server, devices);
+      const backup = await backupOf(a);
+      await moveItem(a, task, other);
+      for (let i = 0; i < 5; i++) await createItem(a, other, { title: `x${i}`, order: 'a0' });
+      await a.sync();
+      // b restores before it hears of the move.
+      await b.storage.remove([task]);
+      await b.restoreBackup(backup, manifest);
+      await settle(server, devices);
+      for (const e of devices) {
+        const now = await titled(e, 'one');
+        expect(now).toHaveLength(1);
+        expect(now[0]!.spaceId).toBe(other);
+      }
+    },
+  );
+
+  it('stays gone where the backup has it in the trash', async () => {
+    const { server, devices, list } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    await updateItem(a, task, { deletedAt: '2026-11-01T10:00:00.000Z' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await purgeAll(a);
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    expect(await count(a)).toEqual({});
+  });
+
+  it('comes back after the app was closed between the restore and its sync', async () => {
+    const { server, devices, list } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    await createItem(a, list, { title: 'one', order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await purgeAll(a);
+    await a.restoreBackup(backup, manifest);
+    // Closed, opened again: only what's stored is left.
+    const again = await SyncEngine.create({
+      storage: a.storage,
+      transport: server.transport(),
+      userId,
+      masterKey: (a as unknown as { masterKey: Uint8Array }).masterKey,
+      historyHoldMs: 0,
+    });
+    await settle(server, [again]);
+    expect(await titled(again, 'one')).toHaveLength(1);
+    expect(await again.rescued()).toEqual([]);
+  });
+
+  it('never makes a new record of a key', async () => {
+    const { server, devices, list } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    await createItem(a, list, { title: 'one', order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    const keys = async () => (await ofTypes(a, 'key', 'spaceKey')).map((r) => r.id).sort();
+    const before = await keys();
+    expect(before).not.toEqual([]);
+    await purgeAll(a);
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    expect(await keys()).toEqual(before);
+  });
+
+  describe('with a habit', () => {
+    async function withHabit() {
+      const { server, devices } = await setup(1);
+      const [a] = devices as [SyncEngine];
+      const habit = await createHabit(a, {
+        name: 'Run',
+        order: 'a0',
+        startDate: '2025-11-01',
+        goal: { per: 'day', count: 1 },
+        reminders: ['08:00'],
+      } as never);
+      await setCheckin(a, habit, '2025-12-01', { value: 1 } as never);
+      await settle(server, devices);
+      /** The habit here, and the days of its logs that name it */
+      const now = async () => {
+        const habits = await ofTypes(a, 'habit');
+        const logs = (await ofTypes(a, 'habitLog')).filter(
+          (r) => fields(r).habit === habits[0]?.id,
+        );
+        return { habits: habits.length, years: logs.map((r) => fields(r).year).sort() };
+      };
+      return { server, a, habit, now };
+    }
+
+    it('keeps a check-in of a new year, which the server takes for the old habit', async () => {
+      const { server, a, habit, now } = await withHabit();
+      const backup = await backupOf(a);
+      await purgeAll(a);
+      // (Heard of already: only the push says so again.)
+      await settle(server, [a]);
+      await a.restoreBackup(backup, manifest);
+      await setCheckin(a, habit, '2026-01-02', { value: 1 } as never);
+      await settle(server, [a]);
+      expect(await now()).toEqual({ habits: 1, years: [2025, 2026] });
+    });
+
+    it('keeps the check-ins when the push breaks off before the habit', async () => {
+      const { server, a, now } = await withHabit();
+      const backup = await backupOf(a);
+      await purgeAll(a);
+      // (Heard of already: only the push says so again.)
+      await settle(server, [a]);
+      await a.restoreBackup(backup, manifest);
+      const whole = server.transport();
+      let pushed = 0;
+      setTransport(a, {
+        ...whole,
+        push: async (req) => {
+          if (pushed++) throw new TypeError('Failed to fetch');
+          const habits = new Set((await ofTypes(a, 'habit')).map((r) => r.id));
+          return whole.push({ ...req, records: req.records.filter((r) => !habits.has(r.id)) });
+        },
+      });
+      await a.sync().catch(() => {});
+      await a.sync().catch(() => {});
+      expect(pushed).toBeGreaterThan(1);
+      setTransport(a, whole);
+      await settle(server, [a]);
+      expect(await now()).toEqual({ habits: 1, years: [2025] });
+      expect(fields((await ofTypes(a, 'habitPrefs'))[0]).reminders).toEqual(['08:00']);
+    });
+
+    it('keeps its parts without syncing in circles while the habit does not get there', async () => {
+      const { server, a, now } = await withHabit();
+      const backup = await backupOf(a);
+      await purgeAll(a);
+      await settle(server, [a]);
+      await a.restoreBackup(backup, manifest);
+      const whole = server.transport();
+      let pulls = 0;
+      setTransport(a, {
+        ...whole,
+        pull: (...args) => {
+          pulls++;
+          return whole.pull(...args);
+        },
+        push: async (req) => {
+          const habits = new Set((await ofTypes(a, 'habit')).map((r) => r.id));
+          return whole.push({ ...req, records: req.records.filter((r) => !habits.has(r.id)) });
+        },
+      });
+      await a.sync();
+      pulls = 0;
+      await a.sync();
+      expect(pulls).toBe(1);
+      setTransport(a, whole);
+      await settle(server, [a]);
+      expect(await now()).toEqual({ habits: 1, years: [2025] });
+    });
+  });
+
+  describe('with an attachment', () => {
+    /** Stored files as the server has them: each belongs to an item, `copy` gives it another's */
+    async function withFile() {
+      const { server, devices, list } = await setup(1);
+      const [a] = devices as [SyncEngine];
+      const stored = new Map<string, { item: string; data: Uint8Array }>();
+      const hooks: { copy?: () => Promise<void>; missing?: () => Promise<void> } = {};
+      const files: FileTransport = {
+        put: async (space, id, item, data) => {
+          if (!stored.has(`${space}/${id}`)) stored.set(`${space}/${id}`, { item, data });
+        },
+        get: async (space, id) => stored.get(`${space}/${id}`)!.data,
+        delete: async (space, id) => void stored.delete(`${space}/${id}`),
+        copy: async (from, to) => {
+          await hooks.copy?.();
+          const f = stored.get(`${from.space}/${from.id}`);
+          if (!f) throw new HttpError(404, 'not found');
+          stored.set(`${to.space}/${to.id ?? from.id}`, { ...f, item: to.item });
+        },
+        missing: async (asked) => {
+          await hooks.missing?.();
+          return asked.filter((f) => !stored.has(`${f.space}/${f.id}`));
+        },
+      };
+      setTransport(a, { ...server.transport(), files });
+      const task = await createItem(a, list, { title: 'one', order: 'a0' });
+      const data = new TextEncoder().encode('my passport');
+      const file = await addAttachment(a, task, {
+        name: 'scan.pdf',
+        type: 'application/pdf',
+        data,
+        addedAt: '2026-11-01T10:00:00.000Z',
+      });
+      await settle(server, devices);
+      /** The server's hourly look for files whose item has no record */
+      const cleanUp = () => {
+        for (const [k, f] of stored)
+          if (!server.records.get(`${list}/${f.item}`)?.ciphertext) stored.delete(k);
+      };
+      const read = async () => {
+        const [t] = await titled(a, 'one');
+        const key = (fields(t).attachments as Record<string, { fields: { key: string } }>)[file]!;
+        return readAttachment(a, list, file, key.fields.key);
+      };
+      return { server, a, list, task, file, data, stored, hooks, cleanUp, read };
+    }
+
+    it('keeps the file the server still had', async () => {
+      const { server, a, task, file, data, stored, cleanUp, read, list } = await withFile();
+      const backup = await backupOf(a);
+      await purgeAll(a);
+      await a.restoreBackup(backup, manifest);
+      await settle(server, [a]);
+      const now = (await titled(a, 'one'))[0]!.id;
+      expect(now).not.toBe(task);
+      expect(stored.get(`${list}/${file}`)?.item).toBe(now);
+      cleanUp();
+      expect(await read()).toEqual(data);
+    });
+
+    it('keeps the file when the server had trouble giving it to the task', async () => {
+      const { server, a, data, hooks, cleanUp, read } = await withFile();
+      const backup = await backupOf(a);
+      await purgeAll(a);
+      await a.restoreBackup(backup, manifest);
+      hooks.copy = async () => {
+        delete hooks.copy;
+        throw new HttpError(503, 'busy');
+      };
+      await expect(a.sync()).rejects.toThrow();
+      await settle(server, [a]);
+      cleanUp();
+      expect(await read()).toEqual(data);
+    });
+
+    it('comes back without waiting for a file the server never gives', async () => {
+      const { server, a, hooks } = await withFile();
+      const backup = await backupOf(a);
+      await purgeAll(a);
+      await a.restoreBackup(backup, manifest);
+      hooks.copy = async () => {
+        throw new HttpError(500, 'broken');
+      };
+      for (let i = 0; i < 4; i++) await a.sync().catch(() => {});
+      await settle(server, [a]);
+      expect(await titled(a, 'one')).toHaveLength(1);
+      expect(await a.storage.dirty()).toEqual([]);
+    });
+
+    it('keeps the file when the server had trouble for longer than the task waits', async () => {
+      const { server, a, data, hooks, cleanUp, read } = await withFile();
+      const backup = await backupOf(a);
+      await purgeAll(a);
+      await a.restoreBackup(backup, manifest);
+      hooks.copy = async () => {
+        throw new HttpError(503, 'busy');
+      };
+      for (let i = 0; i < 4; i++) await a.sync().catch(() => {});
+      expect(await titled(a, 'one')).toHaveLength(1);
+      // Not looked for yet: the server would say it has it.
+      expect(await a.filesToCheck()).toEqual([]);
+      delete hooks.copy;
+      await settle(server, [a]);
+      cleanUp();
+      expect(await read()).toEqual(data);
+      expect(await a.filesToCheck()).toHaveLength(1);
+    });
+
+    it('keeps the file when it was being looked for as the trouble began', async () => {
+      const { server, a, data, hooks, cleanUp, read } = await withFile();
+      const backup = await backupOf(a);
+      // (Added long before it was synced: on the list of files to look for since then.)
+      expect(await a.filesToCheck()).toHaveLength(1);
+      await purgeAll(a);
+      await a.restoreBackup(backup, manifest);
+      hooks.missing = async () => {
+        delete hooks.missing;
+        hooks.copy = async () => {
+          throw new HttpError(503, 'busy');
+        };
+        for (let i = 0; i < 4; i++) await a.sync().catch(() => {});
+      };
+      await restoreFiles(a, async () => undefined);
+      expect(hooks.missing).toBeUndefined();
+      delete hooks.copy;
+      await settle(server, [a]);
+      cleanUp();
+      expect(await read()).toEqual(data);
+    });
+
+    it('has what the user adds to it while the server gives it the file', async () => {
+      const { server, a, list, task, hooks } = await withFile();
+      const backup = await backupOf(a);
+      await purgeAll(a);
+      await a.restoreBackup(backup, manifest);
+      hooks.copy = async () => {
+        delete hooks.copy;
+        await createItem(a, list, { title: 'sub', order: 'a0', parent: task });
+        await createComment(a, task, { body: 'hello', author: userId });
+      };
+      await settle(server, [a]);
+      const now = (await titled(a, 'one'))[0]!.id;
+      expect(now).not.toBe(task);
+      expect(fields((await titled(a, 'sub'))[0]).parent).toBe(now);
+      expect(fields((await ofTypes(a, 'comment'))[0]).item).toBe(now);
+    });
+
+    it('stays gone when it is deleted for good while the server gives it the file', async () => {
+      const { server, a, task, hooks } = await withFile();
+      const backup = await backupOf(a);
+      await purgeAll(a);
+      await a.restoreBackup(backup, manifest);
+      let asked = 0;
+      hooks.copy = async () => {
+        if (!asked++) await purgeItems(a, [task]);
+      };
+      await settle(server, [a]);
+      expect(asked).toBe(1);
+      expect(await titled(a, 'one')).toEqual([]);
+    });
+
+    it('keeps the file the restore uploaded before the task had its new ID', async () => {
+      const { server, a, task, file, data, stored, cleanUp, read, list } = await withFile();
+      const backup = await backupOf(a);
+      const copy = stored.get(`${list}/${file}`)!.data;
+      await purgeAll(a);
+      cleanUp();
+      expect(stored.size).toBe(0);
+      await a.restoreBackup(backup, manifest);
+      stored.set(`${list}/${file}`, { item: task, data: copy });
+      await settle(server, [a]);
+      cleanUp();
+      expect(await read()).toEqual(data);
+    });
+  });
+});

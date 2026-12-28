@@ -393,3 +393,53 @@ async fn a_file_deleted_while_it_is_copied_again_leaves_nothing_stored() {
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
+
+/// A task restored from a backup after it was deleted for good goes on under a new ID, in the same
+/// list, with the file the server still has (zrVb0iBW).
+#[tokio::test]
+async fn a_file_goes_on_with_its_items_new_id_in_the_same_list() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let list = db.list(ann).await;
+    let (files, dir) = files();
+    let id = new_id();
+    let up = upload(list, id, ann);
+    put_file(&db.pool, &files, up, Body::from("sealed"))
+        .await
+        .unwrap();
+    let item = new_id();
+    let to_item = || Copy {
+        from: list,
+        source: id,
+        space: list,
+        id,
+        item,
+        user: ann,
+    };
+    copy_file_to(&db.pool, &files, to_item()).await.unwrap();
+    let at = dir.join(list.to_string()).join(id.to_string());
+    assert_eq!(std::fs::read(&at).unwrap(), b"sealed");
+    let row = "select 1 from files where space_id = $1 and id = $2 and item_id = $3";
+    let conn = db.pool.get().await.unwrap();
+    assert!(
+        conn.query_opt(row, &[&list, &id, &item])
+            .await
+            .unwrap()
+            .is_some()
+    );
+    drop(conn);
+    // The server can't look at it (here: its folder is a file): that isn't missing.
+    let (folder, aside) = (dir.join(list.to_string()), dir.join("aside"));
+    std::fs::rename(&folder, &aside).unwrap();
+    std::fs::write(&folder, "").unwrap();
+    assert!(copy_file_to(&db.pool, &files, to_item()).await.is_err());
+    assert_eq!(db.rows(list).await.len(), 1);
+    std::fs::remove_file(&folder).unwrap();
+    std::fs::rename(&aside, &folder).unwrap();
+    // The cleanup deleted the file and stopped before its row: missing, so the app uploads it.
+    std::fs::remove_file(&at).unwrap();
+    assert!(copy_file_to(&db.pool, &files, to_item()).await.is_err());
+    assert!(db.rows(list).await.is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
