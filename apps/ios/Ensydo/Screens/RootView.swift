@@ -49,6 +49,9 @@ struct RootView: View {
     .onChange(of: session.settings.shown.model?.timeFormat, initial: true) { _, format in
       Formats.shared.time = format ?? "auto"
     }
+    .onChange(of: session.settings.shown.model?.dateFormat, initial: true) { _, format in
+      Formats.shared.date = format ?? "auto"
+    }
     .onChange(of: theme, initial: true) { theme.apply() }
     // At a cold start there may be no window yet when the theme is read.
     .onChange(of: scenePhase) { if scenePhase == .active { theme.apply() } }
