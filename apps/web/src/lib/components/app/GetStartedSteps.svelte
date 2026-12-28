@@ -12,7 +12,7 @@
   import { cn } from '#lib/utils.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { app } from '#lib/app.svelte.js';
-  import { isDesktop, isNative } from '#lib/native/platform.js';
+  import { isDesktop } from '#lib/native/platform.js';
   import { funnel, offerButton, openSyncFlow } from '#lib/sync-flow.svelte.js';
   import type { SettingsSection } from './settings/section-ids.js';
 
@@ -28,10 +28,9 @@
   /** Where "Download" goes: the APK page, or Google Play where the server says so (vRcXnnYn) */
   let androidHref = $state(ANDROID_PAGE);
   if (android) void androidApp().then((kind) => kind === 'play' && (androidHref = appLink('play')));
-  /** A phone (the app, or a phone's browser): "Other devices" asks about a computer */
+  /** A phone (its browser): "Other devices" asks about a computer */
   const onPhone =
-    isNative ||
-    (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+    typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const btn = $derived(shell.phone ? 'default' : 'sm');
 
   function settings(section: SettingsSection) {

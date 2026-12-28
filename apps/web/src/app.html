@@ -49,10 +49,9 @@
         }
         // Nothing more of the app loads or runs: it leaves the device's data alone.
         window.stop();
-        var app = window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform();
         var root = document.documentElement;
         var req = new XMLHttpRequest();
-        req.open('GET', app ? '/webview-outdated.html' : '/browser-outdated.html');
+        req.open('GET', '/browser-outdated.html');
         req.onerror = function () {
           root.textContent = 'Please update your browser to use Ensydo.';
         };
@@ -163,14 +162,9 @@
           } catch {}
           html.dataset.shell = known ? 'app' : 'icon';
           // Someone logged in here: ask who (and the session's key) while the app's code loads;
-          // src/lib/api.ts takes the answers. Not in the Android app or the browser extension
+          // src/lib/api.ts takes the answers. Not in the browser extension
           // (another server, a token).
-          if (
-            known &&
-            !local &&
-            !window.Capacitor?.isNativePlatform?.() &&
-            location.protocol.startsWith('http')
-          ) {
+          if (known && !local && location.protocol.startsWith('http')) {
             const get = (path) => {
               const res = fetch(path, { signal: AbortSignal.timeout(15000) });
               res.catch(() => {});

@@ -2,9 +2,8 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { haveAccount, ownAddress, settled, setUp, test, touchAgain } from './helpers';
 
 /**
- * Android's status bar and 3-button navigation bar: from WebView 140 Capacitor 8 lays the page
- * under both and hands their heights to CSS as env(safe-area-inset-top/bottom) (the emulator's
- * WebView 133 shrank the window instead, so it never showed). The sign-in screens kept only the
+ * Android's status bar and 3-button navigation bar: a page laid under both
+ * gets their heights in CSS as env(safe-area-inset-top/bottom). The sign-in screens kept only the
  * bottom one: their Back sat under the status bar, out of sight (II1rrKAe: all pages must take the status bar and android bottom navigation into account). Here
  * CDP's safe-area override gives the page a phone's insets, and nothing a page draws (text or a
  * control) may be under a bar. Backgrounds and decoration (aria-hidden) may run under them.

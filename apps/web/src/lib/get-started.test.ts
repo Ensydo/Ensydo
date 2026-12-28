@@ -20,7 +20,6 @@ import {
 
 const web: StartEnv = {
   local: false,
-  native: false,
   extension: false,
   mobile: null,
   notifications: true,
@@ -49,8 +48,8 @@ describe('stepsFor', () => {
     ]);
   });
 
-  it('starts local mode in the app with the tour, then backups and import', () => {
-    expect(stepsFor({ ...web, local: true, native: true })).toEqual([
+  it('starts local mode in the desktop app with the tour, then backups and import', () => {
+    expect(stepsFor({ ...web, local: true, desktop: true })).toEqual([
       'task',
       'showcase',
       'reminders',
@@ -80,18 +79,15 @@ describe('stepsFor', () => {
     expect(stepsFor({ ...web, mobile: 'ios' })).toContain('phone');
   });
 
-  it('asks the app in local mode for backups, with nothing that needs an account', () => {
-    const steps = stepsFor({ ...web, local: true, native: true });
+  it('asks the desktop app in local mode for backups, with nothing that needs an account', () => {
+    const steps = stepsFor({ ...web, local: true, desktop: true });
     expect(steps).toContain('backup');
     expect(steps).not.toContain('phone');
     expect(steps).not.toContain('extension');
   });
 
-  it('leaves out the app in the app, and reminders where notifications cannot be had', () => {
-    const steps = stepsFor({ ...web, native: true, notifications: false });
-    expect(steps).not.toContain('phone');
-    expect(steps).not.toContain('extension');
-    expect(steps).not.toContain('reminders');
+  it('leaves out reminders where notifications cannot be had', () => {
+    expect(stepsFor({ ...web, notifications: false })).not.toContain('reminders');
   });
 });
 
@@ -102,7 +98,6 @@ describe('doneNow', () => {
       true,
     );
     expect(doneNow('phone', { ...none, homeScreen: true }, { ...web, mobile: 'ios' })).toBe(true);
-    expect(doneNow('phone', none, { ...web, native: true })).toBe(true);
   });
 
   it('ticks the extension off by an extension among the devices, or in the extension', () => {
@@ -229,12 +224,13 @@ describe('Other devices (gFiOFrVt)', () => {
 
   it('asks local mode after the date and before backups', () => {
     expect(stepsFor(local)).not.toContain('devices');
-    expect(stepsFor({ ...local, native: true, sync: true })).toEqual([
+    expect(stepsFor({ ...local, desktop: true, sync: true })).toEqual([
       'task',
       'showcase',
       'reminders',
       'date',
       'devices',
+      'extension',
       'backup',
       'import',
     ]);
@@ -246,7 +242,6 @@ describe('Other devices (gFiOFrVt)', () => {
     expect(stepsFor(local)).not.toContain('extension');
     expect(stepsFor({ ...local, sync: true })).toContain('extension');
     expect(stepsFor({ ...local, sync: true, mobile: 'android' })).not.toContain('extension');
-    expect(stepsFor({ ...local, sync: true, native: true })).not.toContain('extension');
   });
 
   it('is never ticked off by a fact, only by its answer', () => {

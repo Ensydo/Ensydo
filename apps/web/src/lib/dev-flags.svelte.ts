@@ -39,12 +39,6 @@ if (typeof localStorage !== 'undefined' && localStorage.getItem('ensydo:meaning-
 }
 
 // The flags of features in the making, one line each. Remove a line when its feature is done.
-export const playBillingFlag = devFlag(
-  'play-billing',
-  'Buy Sync in the Play build',
-  'Settings › Plan in the Play build sells Sync through Google Play Billing (prices, purchase, manage).',
-  'H4wPz55r',
-);
 export const askFlag = devFlag(
   'ask',
   'Ask',

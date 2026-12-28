@@ -1,6 +1,6 @@
 import { app } from '#lib/app.svelte.js';
 import { m } from '#lib/i18n.js';
-import { isExtension, isNative } from '#lib/native/platform.js';
+import { isExtension } from '#lib/native/platform.js';
 import type { SettingsSection } from './section-ids.js';
 import type { SettingsSectionDef } from './sections.js';
 
@@ -68,7 +68,7 @@ const ROWS: {
     section: 'privacy',
     label: () => m.link_titles(),
     words: 'url',
-    when: () => !!app.me && !isNative,
+    when: () => !!app.me,
   },
   { section: 'about', label: () => m.settings_get_apps(), words: 'android desktop download' },
 ];

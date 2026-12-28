@@ -1,7 +1,7 @@
 import ChartColumn from '@lucide/svelte/icons/chart-column';
 import { feedback } from './feedback.svelte';
 import { m } from './i18n';
-import { isDesktop, isExtension, isNative } from './native/platform';
+import { isDesktop, isExtension } from './native/platform';
 import { claimStart } from './offers';
 import { apiUrl } from './report';
 import * as stats from './usage-stats';
@@ -90,7 +90,7 @@ class UsageStats {
   async flush(now = false) {
     const s = store();
     if (!s || (!now && Date.now() - this.#flushed < FLUSH_MS)) return;
-    const report = stats.pending(s, isNative ? 'android' : isDesktop ? 'desktop' : 'web');
+    const report = stats.pending(s, isDesktop ? 'desktop' : 'web');
     if (!report) return;
     this.#flushed = Date.now();
     try {

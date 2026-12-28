@@ -1,8 +1,8 @@
 /**
- * A phone's task card and the Android app's keyboard (VmUyOShd, AVLE4wce, j0Fs50AU, bVTloLMN), with
+ * A phone's task card and the keyboard of an app around the page (VmUyOShd, AVLE4wce, j0Fs50AU, bVTloLMN), with
  * the app's keyboard played in Chromium (the stage's `appKeyboard`/`ime`): the app hears where the
- * keyboard ends, how long it takes and its curve as it starts (ImeMotion.kt), and its WebView
- * shrinks to the end at once unless something holds the keyboard over the page (`keyboardOverlay`).
+ * keyboard ends, how long it takes and its curve as it starts (the old Android app told it so), and its WebView
+ * shrinks to the end at once unless something holds the keyboard over the page (`holdOverlay`).
  * Every frame, as drawn:
  *
  * - The card stays put until the keyboard moves, then rides with it: on each frame as far along

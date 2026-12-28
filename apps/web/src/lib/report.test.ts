@@ -5,7 +5,6 @@ vi.mock('./native/platform', () => ({
   DEFAULT_SERVER: '',
   isBundled: false,
   isExtension: false,
-  isNative: false,
   serverUrl: () => '',
   token: () => null,
 }));

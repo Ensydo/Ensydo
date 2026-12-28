@@ -4,8 +4,6 @@ import {
   createItem,
   defaultReminder,
   createList,
-  markReminderSeen,
-  markSeen,
   inboxIdOf,
   LockedError,
   orderAtEnd,
@@ -14,17 +12,15 @@ import {
   checkInOnce,
   trashTree,
   UnsupportedSchemaError,
-  updateItem,
   withDefaultReminder,
   type Due,
   type LocalRecord,
   type SyncEngine,
 } from '@ensydo/kernel';
-import { noteOwnMarks } from '../activity';
 import { localDate } from '../dates';
 import { parseMarks, parseQuickAdd, silentReading } from '../quickadd';
 import { reportError } from '../report';
-import { sharedTask, withLink } from '../share';
+import { withLink } from '../share';
 import { hotListFromStorage } from '../tasks';
 import { native, type QueueEntry } from './bridge';
 
@@ -105,18 +101,6 @@ async function apply(
     await add(engine, e, await lists());
     return 'done';
   }
-  // Swiped away: seen, on every device (activity.ts, docs/decisions.md).
-  // This device's own: the other notices here stay (noteOwnMarks).
-  if (e.type === 'activitySeen') {
-    const marks = marksOf(e.marks);
-    noteOwnMarks(engine.personalSpace, marks);
-    await markSeen(engine, marks);
-    return 'done';
-  }
-  if (e.type === 'reminderSeen') {
-    if (e.fireAt > 0) await markReminderSeen(engine, e.itemId, e.fireAt);
-    return 'done';
-  }
   const record = await engine.storage.get(e.itemId);
   const p = record?.payload;
   if (!p) return 'wait';
@@ -130,37 +114,20 @@ async function apply(
     return 'done';
   }
   if (p.type === 'habit') {
-    if (e.type !== 'done') return 'done';
     // One more check-in that day, like tapping it (and not past the day's goal).
     await checkInOnce(engine, e.itemId, e.occ || localDate(new Date(e.at)));
     return 'done';
   }
   if (p.type !== 'item') return 'done';
-  if (e.type === 'done') {
-    // A repeating task already past this occurrence (done on another device, or this entry
-    // applied by a run whose ack didn't make it): not moved on once more.
-    const due = p.fields.start?.date;
-    if (p.fields.repeat && e.occ && due && due > e.occ) return 'done';
-    // A repeating task moves on to its next date, like ticking it off in the app.
-    // As of when it was tapped: an on-schedule repeat moves past what was due then.
-    if (!p.fields.completedAt && !p.fields.deletedAt)
-      await completeItem(engine, e.itemId, new Date(Math.min(e.at, Date.now())));
-  } else {
-    await updateItem(engine, e.itemId, { snoozedUntil: new Date(e.until).toISOString() });
-    // Snoozed: this reminder was seen (and goes away on other devices), up to when it was due: by
-    // this device's clock, one that runs ahead would hide a later one there (8O5Exzuz).
-    await markReminderSeen(engine, e.itemId, e.fireAt || e.at);
-  }
+  // A repeating task already past this occurrence (done on another device, or this entry
+  // applied by a run whose ack didn't make it): not moved on once more.
+  const due = p.fields.start?.date;
+  if (p.fields.repeat && e.occ && due && due > e.occ) return 'done';
+  // A repeating task moves on to its next date, like ticking it off in the app.
+  // As of when it was tapped: an on-schedule repeat moves past what was due then.
+  if (!p.fields.completedAt && !p.fields.deletedAt)
+    await completeItem(engine, e.itemId, new Date(Math.min(e.at, Date.now())));
   return 'done';
-}
-
-/** `[space, seq]` pairs as marks, the furthest per space */
-export function marksOf(pairs: [string, number][]): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const [space, seq] of pairs)
-    if (typeof space === 'string' && typeof seq === 'number' && seq > (out[space] ?? 0))
-      out[space] = seq;
-  return out;
 }
 
 /** An entry's start date; older entries call it `due` (docs/decisions.md) */
@@ -203,8 +170,7 @@ export async function add(
       ? [{ id: r.id, name: r.payload.fields.name }]
       : [],
   );
-  const shared = e.shared ? sharedTask({ ...e.shared, url: '' }) : null;
-  const title = e.title.trim() || shared?.title || '';
+  const title = e.title.trim();
   // A page's title as it is: "#1" or "tomorrow" in a headline aren't a tag or a date.
   const q = e.literal
     ? {
@@ -223,12 +189,7 @@ export async function add(
   const listId = known(e.list) ?? known(q.listId) ?? (await ensureInbox(engine, records));
   const inList = await hotListFromStorage(engine.storage, listId);
   const queued = queuedStart(e);
-  const fallback =
-    !e.literal && e.orStart && /^\d{4}-\d{2}-\d{2}$/.test(e.orStart) ? e.orStart : null;
-  // A deadline named in the title: no page date as well.
-  const start = queued
-    ? dueOf(queued)
-    : (q.when ?? (fallback && !q.deadline ? dueOf(fallback) : null));
+  const start = queued ? dueOf(queued) : q.when;
   // Added once only, also if the queue's ack got lost after a crash mid-way
   if (e.id && (await engine.storage.get(e.id))) return;
   const values = {
@@ -237,7 +198,7 @@ export async function add(
       (queued && !e.literal ? parseMarks(title, lists).rest.replace(/\s+/g, ' ').trim() : q.text) ||
         title,
       e.link ?? '',
-      e.body?.trim() || shared?.body || '',
+      e.body?.trim() ?? '',
     ),
     order: inList ? orderAtEnd(inList) : orderBetween(null, null),
     start,

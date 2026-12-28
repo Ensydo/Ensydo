@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { SettingsBanner, SettingsGroup, SettingsRow } from './settings/index.js';
+  import { SettingsGroup, SettingsRow } from './settings/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as api from '#lib/api.js';
   import { app } from '#lib/app.svelte.js';
-  import { billing, formatPrice, openPayment, planDay, type Price } from '#lib/billing.svelte.js';
+  import { billing, openPayment, planDay } from '#lib/billing.svelte.js';
   import { intlLocale, m } from '#lib/i18n.js';
   import { reportError } from '#lib/report.js';
   import PlanPicker from './PlanPicker.svelte';
@@ -14,23 +14,14 @@
   import { trialOffer } from '#lib/sync-perks.js';
   import TrialDays from './TrialDays.svelte';
   import EncryptionLink from './EncryptionLink.svelte';
-  import Check from '@lucide/svelte/icons/check';
-  import {
-    playHere,
-    manage as manageStore,
-    manageWhere,
-    boughtText,
-    type Bought,
-  } from '#lib/store/index.svelte.js';
+  import { manage as manageStore, manageWhere } from '#lib/store/index.svelte.js';
 
   /**
    * Settings › Account › Plan (servers with billing): what the plan is, and where plans may be
-   * sold the way to pay or to manage it on the provider's page; in the Play build through Google
-   * Play (`play-billing` flag, H4wPz55r).
+   * sold the way to pay or to manage it on the provider's page. One bought
+   * in the Android app is managed in Google Play.
    */
   const plan = $derived(app.me?.plan ?? null);
-  /** The Play build's store (Google Play); null elsewhere or with the flag off */
-  const play = $derived(playHere(() => app.me?.billingAccount));
   /** Where the running plan is managed (Play's page, the provider's, or only said) */
   const where = $derived(manageWhere(plan));
   /** The sync flow's trial (T0GEFYhj): its days and what follows, or the trial waiting */
@@ -66,28 +57,24 @@
   const playTrial = $derived(!billing.sells && !!plan?.trial && plan.syncs);
   const desc = $derived(
     playTrial
-      ? play
-        ? m.plan_play_in_sync()
-        : m.plan_trial_play()
+      ? m.plan_trial_play()
       : where === 'google_play' && plan?.syncs
         ? plan.ends
           ? m.plan_ends_play()
           : m.plan_paid_play()
-        : where === 'elsewhere' && play && plan?.syncs
-          ? m.plan_paid_web()
-          : !plan
-            ? m.plan_none_desc()
-            : plan.admin && plan.syncs
-              ? m.plan_free_admin()
-              : plan.given && plan.syncs
-                ? m.plan_free_given()
-                : !plan.syncs
-                  ? m.plan_paused_desc()
-                  : undefined,
+        : !plan
+          ? m.plan_none_desc()
+          : plan.admin && plan.syncs
+            ? m.plan_free_admin()
+            : plan.given && plan.syncs
+              ? m.plan_free_given()
+              : !plan.syncs
+                ? m.plan_paused_desc()
+                : undefined,
   );
   /** Paying is offered when nothing else syncs this account (a free plan that runs needs none) */
   const offerPay = $derived(
-    (billing.sells || !!play) &&
+    billing.sells &&
       trial?.kind !== 'offer' &&
       (!plan || !plan.syncs || (!!plan.trial && !!plan.until)),
   );
@@ -115,20 +102,6 @@
   }
   /** Paid during the trial, the paid time starts at its end (the picker says so) */
   const startsOn = $derived(plan?.trial && plan.syncs ? plan.until : null);
-  /** Monthly, bought in Play: a switch to yearly (Play credits what's left of the month) */
-  const canSwitch = $derived(
-    !!play && where === 'google_play' && plan?.plan === 'month' && !plan.ends && plan.syncs,
-  );
-  let playPrices = $state<Price[]>([]);
-  $effect(() => {
-    if (canSwitch && play)
-      play.prices().then(
-        (p) => (playPrices = p),
-        () => {},
-      );
-  });
-  const yearPrice = $derived(playPrices.find((p) => p.id === 'year') ?? null);
-
   $effect(() => void billing.load());
   // The plan as the server has it now: it may have changed on the payment page.
   $effect(() => void app.refreshMe());
@@ -151,34 +124,6 @@
     }, 3000);
   }
   onDestroy(() => clearInterval(timer));
-
-  /** Just bought in Play: said over the plan; `switchSaid`: what a switch to yearly came to */
-  let justBought = $state(false);
-  let switchSaid = $state<string | null>(null);
-  async function bought(r: Bought) {
-    justBought = false;
-    if (r.kind === 'bought' || r.kind === 'paid-elsewhere') await app.refreshMe().catch(() => null);
-    if (r.kind === 'bought') {
-      justBought = true;
-      void app.syncNow();
-    }
-  }
-  let switching = $state(false);
-  async function switchToYear() {
-    if (!play || !plan) return;
-    switching = true;
-    switchSaid = null;
-    try {
-      const r = await play.buy('year', plan);
-      switchSaid = boughtText(r);
-      await bought(r);
-    } catch (err) {
-      reportError('play switch', err);
-      switchSaid = m.plan_play_failed();
-    } finally {
-      switching = false;
-    }
-  }
 
   let manageFailed = $state(false);
   async function manage() {
@@ -205,16 +150,6 @@
     >
   </SettingsRow>
 </SettingsGroup>
-
-{#if justBought && plan?.syncs}
-  <SettingsBanner
-    icon={Check}
-    tone="info"
-    title={m.plan_play_bought()}
-    class="text-foreground"
-    testid="plan-bought">{m.plan_play_bought_desc()}</SettingsBanner
-  >
-{/if}
 
 {#if trial?.kind === 'trial'}
   <SettingsGroup testid="plan-trial">
@@ -266,7 +201,7 @@
   <SettingsGroup title={m.plan_choose()}>
     <SettingsRow class="items-stretch">
       <div class="w-full">
-        <PlanPicker onopened={wait} {startsOn} {play} {plan} onbought={bought} />
+        <PlanPicker onopened={wait} {startsOn} />
         {#if waiting}<p class="text-muted-foreground mt-2 text-xs" data-testid="plan-waiting">
             {m.plan_waiting()}
           </p>{/if}
@@ -275,20 +210,6 @@
   </SettingsGroup>
 {:else if where === 'google_play'}
   <SettingsGroup testid="plan-play-manage">
-    {#if canSwitch && yearPrice}
-      <SettingsRow
-        label={m.plan_switch_year()}
-        desc={m.plan_switch_year_note({ price: formatPrice(yearPrice, intlLocale()) })}
-      >
-        <Button
-          size="sm"
-          class="shrink-0 pointer-coarse:px-3.5 pointer-coarse:text-sm"
-          onclick={switchToYear}
-          disabled={switching}
-          data-testid="plan-switch-year">{m.plan_switch_go()}</Button
-        >
-      </SettingsRow>
-    {/if}
     <SettingsRow
       label={plan?.ends ? m.plan_resubscribe_play() : m.plan_manage_play()}
       desc={plan?.ends ? m.plan_resubscribe_play_note() : m.plan_manage_play_note()}
@@ -302,9 +223,6 @@
       >
     </SettingsRow>
   </SettingsGroup>
-  {#if switchSaid}<p class="text-muted-foreground px-4 text-sm" role="status">
-      {switchSaid}
-    </p>{/if}
 {:else if where === 'web'}
   <SettingsGroup>
     <SettingsRow label={m.plan_manage()} desc={m.plan_manage_note()}>

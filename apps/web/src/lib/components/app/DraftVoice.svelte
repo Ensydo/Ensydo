@@ -1,9 +1,9 @@
 <!--
   The new task sheet's mic, where its ↑ is while nothing is typed: speaks the title (and Ask's
   question, t0eCIQXR). A tap listens
-  (the button turns into a red pill with a stop square and the voice's level, the words go into the title as they're heard),
+  (the button turns into a red pill with a stop square and moving bars, the words go into the title as they're heard),
   a tap on the pill stops; a while without a word stops it too. The first time it explains where
-  the speech is turned into text, then the phone asks for the microphone (lib/voice.svelte.ts).
+  the speech is turned into text, then the browser asks for the microphone (lib/voice.svelte.ts).
 -->
 <script lang="ts">
   import Mic from '@lucide/svelte/icons/mic';
@@ -11,7 +11,7 @@
   import { m } from '#lib/i18n.js';
   import { tip } from '#lib/tip.js';
   import { Button } from '#lib/components/ui/button/index.js';
-  import { allowMicrophone, listen, voice, type VoiceEnd } from '#lib/voice.svelte.js';
+  import { listen, voice, type VoiceEnd } from '#lib/voice.svelte.js';
   import BottomSheet from './BottomSheet.svelte';
 
   let {
@@ -27,7 +27,6 @@
   } = $props();
 
   let stop: (() => void) | null = $state(null);
-  let level = $state(0);
   let explaining = $state(false);
   let note = $state('');
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
@@ -50,18 +49,16 @@
   function ended(end: VoiceEnd) {
     stop = null;
     listening = false;
-    level = 0;
     if (end === 'denied') say(m.voice_denied());
     else if (end === 'language') say(m.voice_language());
     else if (end === 'failed' || (end === 'silence' && !value.trim())) say(m.voice_failed());
   }
 
-  async function start() {
-    if (!(await allowMicrophone())) return say(m.voice_denied());
+  function start() {
     note = '';
     before = value.trim();
     listening = true;
-    stop = listen({ ontext: heard, onlevel: (l) => (level = l), onend: ended });
+    stop = listen({ ontext: heard, onend: ended });
   }
 
   function tap() {
@@ -70,30 +67,18 @@
       explaining = true;
       return;
     }
-    void start();
+    start();
   }
 
   function go() {
     voice.markExplained();
     explaining = false;
-    void start();
+    start();
   }
 
-  const explanation = $derived.by(() => {
-    const info = voice.info;
-    switch (info?.where) {
-      case 'device':
-        return m.voice_explain_device();
-      case 'service':
-        return m.voice_explain_service({ service: info.service ?? '' });
-      case 'google':
-        return m.voice_explain_google();
-      case 'browser':
-        return m.voice_explain_browser();
-      default:
-        return m.voice_explain_phone();
-    }
-  });
+  const explanation = $derived(
+    voice.info?.where === 'google' ? m.voice_explain_google() : m.voice_explain_browser(),
+  );
 
   /** Stops listening now (its sheet closing: the mic isn't left on while it slides away) */
   export function stopListening() {
@@ -126,12 +111,11 @@
     <span class="size-3.5 rounded bg-current"></span>
     <span class="sr-only" role="status">{m.voice_listening()}</span>
     <span class="flex h-4 items-center gap-0.5" aria-hidden="true">
-      {#each [0.55, 1, 0.75] as k, i (i)}
+      {#each [0, 1, 2] as i (i)}
         <span
           class="voice-bar w-[3px] rounded-full bg-current"
-          style:height="{Math.round(4 + 12 * Math.min(1, level * k + (level ? 0 : 0.25)))}px"
+          style:height="7px"
           style:animation-delay="{i * 140}ms"
-          class:idle={!level}
         ></span>
       {/each}
     </span>
@@ -177,7 +161,7 @@
 </BottomSheet>
 
 <style>
-  .voice-bar.idle {
+  .voice-bar {
     animation: voice-idle 900ms ease-in-out infinite alternate;
   }
   @keyframes voice-idle {

@@ -4,7 +4,6 @@
  * Mistral, Ollama, LM Studio and "Other" all speak it). Answers come back as JSON in a schema
  * (structured output), parsed here.
  */
-import { lanFetch, viaLan } from './lan';
 import type { Provider } from './providers';
 
 /** What a request needs: where, which model, the key (if any) */
@@ -104,8 +103,7 @@ export function requestBody(s: ModelSetup, req: ChatRequest): Record<string, unk
 async function send(s: ModelSetup, path: string, init: RequestInit, signal?: AbortSignal) {
   let res: Response;
   try {
-    // Plain http from the Android app (a home computer on the Wi-Fi): through the app (lan.ts)
-    res = await (viaLan(s.base) ? lanFetch : fetch)(`${trimBase(s.base)}${path}`, {
+    res = await fetch(`${trimBase(s.base)}${path}`, {
       ...init,
       headers: headers(s),
       signal,

@@ -27,7 +27,7 @@ vi.mock('./feedback.svelte', () => ({
   feedback: { warn: (w: (typeof t.warned)[number]) => void t.warned.push(w), clear: () => {} },
 }));
 vi.mock('./api', () => ({}));
-vi.mock('./native/platform', () => ({ isDesktop: false, isExtension: false, isNative: false }));
+vi.mock('./native/platform', () => ({ isDesktop: false, isExtension: false }));
 const local = new Map<string, string>();
 vi.stubGlobal('localStorage', {
   getItem: (k: string) => local.get(k) ?? null,

@@ -1,4 +1,4 @@
-import type { Place, QuickDraft } from '#lib/new-task.js';
+import type { Place } from '#lib/new-task.js';
 import type { Due } from '@ensydo/kernel';
 import { HABITS_VIEWS, type HabitsView } from '#lib/habits.js';
 import { prefs } from '#lib/prefs.svelte.js';
@@ -61,8 +61,6 @@ export class Shell {
   quickList = $state<string | null>(null);
   /** The date it starts with, when not the view's (+ dropped into a group, CvO3DsPp) */
   quickDue = $state<Due | null | undefined>(undefined);
-  /** What the phone's quick-add sheet starts with (the Android app's quick add) */
-  quickDraft = $state<QuickDraft | null>(null);
 
   /**
    * The calendar, Reminders and Activity: a task opens in the side panel (desktop) or a sheet

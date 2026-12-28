@@ -24,13 +24,12 @@ import {
 } from '@ensydo/kernel';
 import { randomBytes } from '@ensydo/kernel/host';
 import { call, createClient, NetworkError } from '@ensydo/client';
-import { registerPlugin } from '@capacitor/core';
-import { apiFetch, isBackground, isBundled, isNative, serverUrl } from './native/platform';
+import { apiFetch, isBundled } from './native/platform';
 
 /**
- * Passkeys for the server's domain (WebAuthn in the browser, Credential Manager in the Android
- * app; docs/architecture.md "Passkeys"): sign in, and with the PRF extension also unlock. The PRF output stays on the device: it's taken out of
- * every answer before that goes to the server.
+ * Passkeys for the server's domain (WebAuthn in the browser; docs/architecture.md
+ * "Passkeys"): sign in, and with the PRF extension also unlock. The PRF output stays on the
+ * device: it's taken out of every answer before that goes to the server.
  */
 
 const client = createClient('/', (input, init) =>
@@ -38,50 +37,27 @@ const client = createClient('/', (input, init) =>
 );
 
 /**
- * The Android app's passkeys: Credential Manager (PasskeyPlugin.kt), as WebViews have no
- * WebAuthn. Requests and answers are WebAuthn's JSON, as strings. Rejections carry a `code`:
- * cancelled, none (no passkey or provider here), exists, failed.
- */
-interface PasskeyPlugin {
-  create(o: { request: string }): Promise<{ response: string }>;
-  get(o: { request: string; immediate?: boolean }): Promise<{ response: string }>;
-}
-const plugin = isNative && !isBackground ? registerPlugin<PasskeyPlugin>('Passkey') : null;
-
-/** The host passkeys belong to: the server's (the app runs at https://localhost). */
-export const passkeyHost = (): string =>
-  plugin ? new URL(serverUrl() || 'https://invalid').hostname : location.hostname;
-
-/**
- * Passkeys work here: the Android app, or a browser with WebAuthn in a secure context on a host
+ * Passkeys work here: a browser with WebAuthn in a secure context on a host
  * name (an IP address can't be an RP ID). Not the browser extension.
  */
 export const passkeysAvailable = (): boolean =>
-  !!plugin ||
-  (!isBundled &&
-    isSecureContext &&
-    !/^[\d.]+$|^\[/.test(location.hostname) &&
-    browserSupportsWebAuthn());
+  !isBundled &&
+  isSecureContext &&
+  !/^[\d.]+$|^\[/.test(location.hostname) &&
+  browserSupportsWebAuthn();
 
 /**
- * Passkeys can be offered without a tap when the login screen opens: in the browser in the
- * email field's autofill (conditional mediation, waits for a pick); in the app as Credential
- * Manager's sheet, but only if this phone has one (else nothing shows).
+ * Passkeys can be offered without a tap when the login screen opens: in the
+ * email field's autofill (conditional mediation, waits for a pick).
  */
 export const passkeyAutofill = (): Promise<boolean> =>
-  plugin
-    ? Promise.resolve(true)
-    : passkeysAvailable()
-      ? browserSupportsWebAuthnAutofill()
-      : Promise.resolve(false);
+  passkeysAvailable() ? browserSupportsWebAuthnAutofill() : Promise.resolve(false);
 
 /**
  * The browser can ask for a passkey only if this device has one, showing nothing otherwise
  * (WebAuthn `mediation: 'immediate'`): the login screen opens the passkey sheet by itself then.
- * The app always can (Credential Manager's preferImmediatelyAvailableCredentials).
  */
 export async function passkeyImmediate(): Promise<boolean> {
-  if (plugin) return true;
   if (!passkeysAvailable()) return false;
   const pkc = PublicKeyCredential as unknown as {
     getClientCapabilities?: () => Promise<Record<string, boolean>>;
@@ -143,50 +119,10 @@ const base64url = async (bytes: Uint8Array) =>
 const fromBase64url = (text: string) =>
   Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
-/**
- * Whether `rpId`'s passkeys are for the server at `host`: its own domain or one above it, the
- * rule for a page's.
- */
-const isDomainOf = (rpId: unknown, host: string): boolean =>
-  typeof rpId === 'string' && !!rpId && (host === rpId || host.endsWith(`.${rpId}`));
-
-/** For the app's plugin: options for another domain than the server's fail. */
-function ownDomain(rpId: unknown) {
-  if (!isDomainOf(rpId, passkeyHost())) throw new PasskeyFailed('failed');
-}
-
-/** Options for the app's plugin: JSON, with the PRF input as base64url like the rest. */
-const nativeRequest = async (options: { extensions?: object }, both = false) =>
-  JSON.stringify({
-    ...options,
-    extensions: {
-      ...options.extensions,
-      prf: both ? await prfBothJson() : { eval: { first: await base64url(PASSKEY_PRF_INPUT) } },
-    },
-  });
-
-/** Runs the plugin; its error codes become ours. */
-async function native(run: () => Promise<{ response: string }>): Promise<unknown> {
-  try {
-    return JSON.parse((await run()).response) as unknown;
-  } catch (err) {
-    const code = (err as { code?: string }).code;
-    if (code === 'cancelled') throw new PasskeyCancelled();
-    if (code === 'none') throw new PasskeyFailed('none');
-    if (code === 'exists') throw new PasskeyFailed('exists');
-    throw err;
-  }
-}
-
-/** navigator.credentials.create(), in the browser or through the app's Credential Manager. */
+/** navigator.credentials.create(). */
 async function createCredential(
   options: PublicKeyCredentialCreationOptionsJSON,
 ): Promise<RegistrationResponseJSON> {
-  if (plugin) {
-    ownDomain(options.rp.id);
-    const request = await nativeRequest(options);
-    return (await native(() => plugin.create({ request }))) as RegistrationResponseJSON;
-  }
   return ceremony(() =>
     startRegistration({
       optionsJSON: { ...options, extensions: { ...options.extensions, ...prfExtension } },
@@ -194,32 +130,16 @@ async function createCredential(
   );
 }
 
-/**
- * navigator.credentials.get() (PasskeyMode). In the app, `autofill` and `immediate` both mean
- * only a passkey on this phone (no sheet otherwise: it fails as cancelled).
- */
+/** navigator.credentials.get() (PasskeyMode). */
 async function getCredential(
   options: PublicKeyCredentialRequestOptionsJSON,
   mode: PasskeyMode = 'modal',
 ): Promise<AuthenticationResponseJSON> {
-  const auto = mode !== 'modal';
-  if (plugin) {
-    ownDomain(options.rpId);
-    const request = await nativeRequest(options, true);
-    try {
-      return (await native(() =>
-        plugin.get({ request, immediate: auto }),
-      )) as AuthenticationResponseJSON;
-    } catch (err) {
-      if (auto && err instanceof PasskeyFailed && err.code === 'none') throw new PasskeyCancelled();
-      throw err;
-    }
-  }
   if (mode === 'immediate') return immediateGet(options);
   return ceremony(() =>
     startAuthentication({
       optionsJSON: { ...options, extensions: { ...options.extensions, ...prfBoth } },
-      useBrowserAutofill: auto,
+      useBrowserAutofill: mode !== 'modal',
     }),
   );
 }
@@ -259,7 +179,7 @@ function splitPrf<T extends RegistrationResponseJSON | AuthenticationResponseJSO
       results?: { first?: BufferSource | string; second?: BufferSource | string };
     };
   };
-  // The browser gives bytes; Credential Manager's JSON base64url.
+  // The answer gives bytes; its toJSON() (immediateGet) base64url.
   const bytes = (out: BufferSource | string | undefined) =>
     !out
       ? null
@@ -388,7 +308,7 @@ export async function openWithPasskey(unlock: PasskeyUnlock): Promise<Uint8Array
 
 /**
  * Signs in with a passkey, asked as `mode` says (an autofill request is cancelled when another
- * one starts, e.g. the button). Returns the session token (the app) and what unlocks.
+ * one starts, e.g. the button). Returns the session token (a bundled app) and what unlocks.
  */
 export async function signInWithPasskey(
   mode: PasskeyMode = 'modal',
@@ -419,7 +339,7 @@ export async function signInWithPasskey(
   if (!done.ok) {
     const failed = await failure(done);
     // Removed here (or its account is gone): ask the password manager to stop offering it.
-    if (failed.code === 'unknown_passkey' && !plugin) {
+    if (failed.code === 'unknown_passkey') {
       void sendSignal({
         signalName: 'unknownCredential',
         rpID: location.hostname,
@@ -434,9 +354,7 @@ export async function signInWithPasskey(
 }
 
 /** Stops waiting for an autofill pick (the login screen goes away). */
-export const cancelPasskeyRequest = () => {
-  if (!plugin) WebAuthnAbortService.cancelCeremony();
-};
+export const cancelPasskeyRequest = () => WebAuthnAbortService.cancelCeremony();
 
 export async function listPasskeys(): Promise<PasskeyInfo[]> {
   return (await call(client.api.passkeys.$get())).json() as Promise<PasskeyInfo[]>;
@@ -447,7 +365,7 @@ export async function listPasskeys(): Promise<PasskeyInfo[]> {
  * (Chrome's, for one) hide the ones removed here. Best effort; most browsers ignore it.
  */
 export function signalPasskeys(userId: string, passkeys: PasskeyInfo[]) {
-  if (!passkeysAvailable() || plugin) return;
+  if (!passkeysAvailable()) return;
   // The user handle the server registered: the user ID's 16 bytes, base64url.
   const bytes = new Uint8Array(
     userId
@@ -535,7 +453,7 @@ async function prfFor(
 ): Promise<{ id: string; prf: Uint8Array; prfOld: Uint8Array | null } | null> {
   const answer = await getCredential({
     challenge: await base64url(randomBytes(32)),
-    rpId: passkeyHost(),
+    rpId: location.hostname,
     userVerification: 'required',
     timeout: 5 * 60_000,
     allowCredentials: passkeys.map((p) => ({

@@ -3,7 +3,6 @@
   import { menuParts, type MenuKind } from './menu-sheet/index.js';
   import { m } from '#lib/i18n.js';
   import { openInNewTab } from '#lib/link.js';
-  import { isNative } from '#lib/native/platform.js';
 
   /**
    * Open in new tab, at the top of a sidebar item's menu: the right-click there opens ours, not
@@ -19,7 +18,7 @@
   const Separator = $derived(menuParts(menu).Separator);
 </script>
 
-{#if href && !isNative}
+{#if href}
   <Item onSelect={() => openInNewTab(href)} data-testid="open-new-tab">
     <SquareArrowOutUpRight />
     {m.open_new_tab()}

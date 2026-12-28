@@ -1,15 +1,11 @@
-import { CapacitorHttp } from '@capacitor/core';
-import { pageTitle } from '@ensydo/kernel/page-title';
 import { fetchLinkTitle } from './api';
-import { isNative } from './native/platform';
 import { addressLike, findLinks, type LinkForm } from './text-marks';
 
 /**
  * A link typed or pasted into what's being written (a new task's title, a description) becomes
  * `[page title](url)` once the page's title is known (u16iJLeB).
- * The Android app reads the page itself (native HTTP: no CORS, nobody else sees the link). On the
- * web only the server could (other sites don't let a browser read them), so there it's the
- * server's pass-through, and only when the user switched it on (Settings › Privacy, off by
+ * Other sites don't let a browser read them, so the title comes through the server's
+ * pass-through, and only when the user switched it on (Settings › Privacy, off by
  * default). Links already written as Markdown, or whose page has no title, stay as they are.
  * Neither links nor titles go into telemetry or error reports.
  */
@@ -62,25 +58,9 @@ export function withLinkTitles(text: string, titles: ReadonlyMap<string, string>
   return out + text.slice(last);
 }
 
-/** Whether links get titles here: always in the Android app, on the web when switched on. */
+/** Whether links get titles here: when switched on, with an account. */
 export function linkTitlesOn(serverOn: boolean, signedIn: boolean): boolean {
-  return isNative || (serverOn && signedIn);
-}
-
-/** Pages a native fetch reads at most (its whole answer is in memory) */
-const NATIVE_MAX_CHARS = 1024 * 1024;
-
-async function nativeTitle(url: string): Promise<string | null> {
-  const res = await CapacitorHttp.get({
-    url,
-    headers: { accept: 'text/html, application/xhtml+xml;q=0.9, */*;q=0.1' },
-    responseType: 'text',
-    connectTimeout: 8_000,
-    readTimeout: 8_000,
-  });
-  const type = Object.entries(res.headers ?? {}).find(([k]) => k.toLowerCase() === 'content-type');
-  if (res.status !== 200 || (type && !/html/i.test(String(type[1])))) return null;
-  return typeof res.data === 'string' ? pageTitle(res.data.slice(0, NATIVE_MAX_CHARS)) : null;
+  return serverOn && signedIn;
 }
 
 /** Titles found this session, by address (null: none), so a link typed twice is read once. */
@@ -90,7 +70,7 @@ const known = new Map<string, Promise<string | null>>();
 export function linkTitle(url: string): Promise<string | null> {
   let title = known.get(url);
   if (!title) {
-    title = (isNative ? nativeTitle(url) : fetchLinkTitle(url)).catch(() => {
+    title = fetchLinkTitle(url).catch(() => {
       // Offline or unreachable: asked again the next time it's typed.
       known.delete(url);
       return null;

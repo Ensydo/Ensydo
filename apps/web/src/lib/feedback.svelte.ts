@@ -3,7 +3,6 @@ import { SvelteSet } from 'svelte/reactivity';
 import { offerReport, withdrawReport } from './asked-report-hook';
 import { reportedBanner } from './asked-report';
 import { animationRate, slowed } from './animation-speed';
-import { noteProblem } from './review-prompt';
 
 /**
  * What the app tells about what just happened, one place for each kind (docs/decisions.md,
@@ -280,12 +279,9 @@ class Feedback {
 
   /** A banner at the top of the pane until it's closed (or fixed, see `clear`). */
   warn(notice: Notice) {
-    // A problem banner holds the store review prompt back for a few days (an offer doesn't).
-    // With diagnostics off it may ask for a report of it (only the key's stem goes: asked-report.ts).
-    if (isProblem(notice)) {
-      noteProblem();
-      if (reportedBanner(notice.key)) offerReport('banner', notice.key);
-    }
+    // With diagnostics off a problem may ask for a report of it (only the key's stem goes:
+    // asked-report.ts).
+    if (isProblem(notice) && reportedBanner(notice.key)) offerReport('banner', notice.key);
     this.notices = [...this.notices.filter((n) => n.key !== notice.key), notice];
   }
 

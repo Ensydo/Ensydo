@@ -5,7 +5,6 @@
   import * as Command from '#lib/components/ui/command/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
   import { app } from '#lib/app.svelte.js';
-  import { keyboardOnFocus } from '#lib/keyboard.svelte.js';
   import { Kbd, KbdGroup } from '#lib/components/ui/kbd/index.js';
   import {
     appCommands,
@@ -424,9 +423,7 @@
       .map((u) => app.nameOf(u.id, u.email) || u.email);
 
   // A fresh field each time; the cursor goes in it (the dialog's focus trap does that on
-  // desktop, the sheet needs telling). In the Android app only once the sheet is in (onopened):
-  // the keyboard comes with the focus there, and its resize mid-slide froze the slide.
-  const focusLater = $derived(phone && keyboardOnFocus);
+  // desktop, the sheet needs telling).
   // (Gone, a lock or a sign-out: what search kept of the tasks goes too)
   $effect(() => forgetSearch);
   const focusField = () => input?.focus({ preventScroll: true });
@@ -451,7 +448,7 @@
     untrack(() => prepareEventSearchIdle(view.calendars, ws.calendars.occurrences));
     // The model loaded for the first words (search by meaning, n232y15P)
     void import('#lib/meaning/meaning.svelte.js').then(({ meaning }) => meaning.warm());
-    if (!untrack(() => focusLater)) void tick().then(focusField);
+    void tick().then(focusField);
   });
 
   const words = $derived(queryWords(text));
@@ -1073,14 +1070,7 @@
 {/snippet}
 
 {#if phone}
-  <BottomSheet
-    bind:open
-    bind:expanded
-    detents
-    label={m.view_search()}
-    testid="search-sheet"
-    onopened={() => focusLater && focusField()}
-  >
+  <BottomSheet bind:open bind:expanded detents label={m.view_search()} testid="search-sheet">
     {@render palette()}
   </BottomSheet>
 {:else}

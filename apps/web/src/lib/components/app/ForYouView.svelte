@@ -4,11 +4,9 @@
   import type { HistoryEvent } from '@ensydo/kernel';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { app } from '#lib/app.svelte.js';
-  import { BACKGROUND_NEWS_DAYS, noteOwnMarks } from '#lib/activity.js';
   import { allEvents, tasksToRead, withoutAreasMade } from '#lib/history.js';
   import { m } from '#lib/i18n.js';
   import { scrollFade } from '#lib/scroll-fade.js';
-  import { isNative } from '#lib/native/platform.js';
   import {
     Look,
     eventSeen,
@@ -92,8 +90,6 @@
     const byId = snap.events.byId;
     if (!engine || !user || !news.length) return;
     const marks = lookedMarks(news, byId, await engine.cursors());
-    // As lib/seen.ts: the phone's own marks don't take its other notices away.
-    if (isNative) noteOwnMarks(user, marks);
     await data.edit(async () => {
       await markLooked(data.engine(), marks);
       await markSeen(data.engine(), marks);
@@ -102,10 +98,11 @@
 
   const isFresh = (e: HistoryEvent) => !eventSeen(e, snap.events);
 
+  const NEWS_DAYS = 7;
   /** Others' events of the last week, newest first */
   const fromOthers = $derived.by(() => {
     if (!me || !shared.length) return [];
-    const since = reminders.now - BACKGROUND_NEWS_DAYS * DAY;
+    const since = reminders.now - NEWS_DAYS * DAY;
     const out: HistoryEvent[] = [];
     // (Newest first: only up to the first one older than that.)
     const areas = new Set(data.view.lists.filter((l) => l.kind === 'area').map((l) => l.id));

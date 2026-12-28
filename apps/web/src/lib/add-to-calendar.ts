@@ -1,11 +1,10 @@
 /**
  * "Add to calendar" (Rv6Ratd8): a task or an event as an .ics file handed to the user's calendar
- * app, a one-off copy that works with every calendar (Proton too): the share sheet on phones (the
- * Android app, or a browser that shares such files), a download elsewhere (calendar apps import
+ * app, a one-off copy that works with every calendar (Proton too): the share sheet on phones (a
+ * browser that shares such files), a download elsewhere (calendar apps import
  * it, a phone's browser opens it in one). Loaded on first use: core's calendar code brings ical.js.
  */
 import type { IcsEvent } from '@ensydo/kernel/calendar';
-import { isNative } from './native/platform';
 import type { Task } from './tasks';
 
 /** A file name from a title: what's safe on every system, or "event" */
@@ -65,10 +64,9 @@ export async function addToCalendar(event: IcsEvent, phone: boolean): Promise<vo
   return files.download(blob, name);
 }
 
-/** The Android app shares any file; a browser only the types it lists (Chrome: not .ics) */
+/** A browser shares only the types it lists (Chrome: not .ics) */
 function canShareIcs(canShareFiles: () => boolean, name: string): boolean {
   if (!canShareFiles()) return false;
-  if (isNative) return true;
   if (typeof navigator === 'undefined' || !navigator.canShare) return true;
   try {
     return navigator.canShare({ files: [new File([''], name, { type: 'text/calendar' })] });

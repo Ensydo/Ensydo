@@ -1,6 +1,5 @@
 import type PhotoSwipe from 'photoswipe';
 import { backCloses, backEntry } from './back.svelte.js';
-import { holdDarkBars } from './dark-bars.js';
 import { m } from './i18n';
 import { touchOnly } from './pointer.js';
 import { VIEWER_BG_OPACITY, type ViewerActions, type ViewerItem } from './viewer.js';
@@ -184,10 +183,8 @@ export async function openViewer(
     pswp.close();
   };
   window.addEventListener('keydown', escape, true);
-  const bars = holdDarkBars();
   pswp.on('destroy', () => {
     window.removeEventListener('keydown', escape, true);
-    bars();
   });
   pswp.init();
   if (backCloses() || touchOnly()) {

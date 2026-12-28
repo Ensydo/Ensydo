@@ -8,7 +8,7 @@
   import { ownerOf, play } from '#lib/motion/runtime/play.js';
   import { EASE, MOTION, foldBlock, reducedMotion } from '#lib/motion.svelte.js';
   import { m } from '#lib/i18n.js';
-  import { keyboardOnFocus, primeKeyboard, releaseKeyboard } from '#lib/keyboard.svelte.js';
+  import { primeKeyboard, releaseKeyboard } from '#lib/keyboard.svelte.js';
   import { dragLabel } from '#lib/telemetry-span.js';
   import Plus from '@lucide/svelte/icons/plus';
   import Eye from '@lucide/svelte/icons/eye';
@@ -557,7 +557,7 @@
   async function addCategory() {
     // Phones: the keyboard opens only for a field focused in the tap; the new category's name
     // field comes once it's saved (YwdvASCZ: no keyboard came).
-    const primed = phone && !keyboardOnFocus;
+    const primed = phone;
     if (primed) primeKeyboard();
     const order = orderBetween(categories.at(-1)?.order ?? null, null);
     const id = await run((e) => createHabitCategory(e, { name: m.habit_category(), order }));

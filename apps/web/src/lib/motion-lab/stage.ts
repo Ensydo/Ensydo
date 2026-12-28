@@ -51,15 +51,7 @@ import { addShowcase } from '#lib/showcase.js';
 import { HOLD_MS } from '#lib/mobile-nav/add-drag.svelte.js';
 import { localDate } from '#lib/dates.js';
 import { touchOnly } from '#lib/pointer.js';
-import {
-  hasOverlayHost,
-  imeMotion,
-  imeStarted,
-  keyboardOverlaid,
-  setOverlayHost,
-} from '#lib/keyboard.svelte.js';
-import { isNative } from '#lib/native/platform.js';
-import { native } from '#lib/native/bridge.js';
+import { imeMotion, imeStarted, keyboardOverlaid, setOverlayHost } from '#lib/keyboard.svelte.js';
 import { anotherDevice } from './remote';
 import { seedBulk } from './bulk';
 import { MemoryServer } from './memory-server';
@@ -140,8 +132,8 @@ export interface MotionStage {
   /** Search's warm-up is waiting for its time or under way (lib/search-warm.ts) */
   searchWarming(): boolean;
   /**
-   * Plays the Android app's keyboard (ImeMotion.kt) in a browser from now on: something that rides
-   * the keyboard can hold it over the page (`keyboardOverlay`) instead of the page shrinking
+   * Plays the keyboard of an Android app around the page in a browser from now on: something that rides
+   * the keyboard can hold it over the page (`holdOverlay`) instead of the page shrinking
    */
   appKeyboard(): void;
   /**
@@ -1625,7 +1617,7 @@ export async function bootStage(app: {
       setOverlayHost(() => {});
     },
     ime(top, ms = 285) {
-      // Android's IME curve (PathInterpolator 0.2, 0, 0, 1), sampled as ImeMotion.kt sends it.
+      // Android's IME curve (PathInterpolator 0.2, 0, 0, 1), sampled as an app sends it.
       const curve = Array.from({ length: 25 }, (_, i) => {
         const t = i / 24;
         let [lo, hi] = [0, 1];
@@ -1733,12 +1725,6 @@ export async function bootStage(app: {
     },
   };
   window.motionStage = stage;
-  // On a phone's app (the emulator): its own keyboard, as the app's start wires it (native/index.ts).
-  if (isNative && native.plugin && !hasOverlayHost()) {
-    const plugin = native.plugin;
-    if (plugin.keyboardOverlay) setOverlayHost((on) => void plugin.keyboardOverlay?.({ on }));
-    void plugin.addListener('ime', (e) => imeStarted(e));
-  }
   await stage.ready;
 }
 

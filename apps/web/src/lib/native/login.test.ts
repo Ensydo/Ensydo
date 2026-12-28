@@ -2,38 +2,24 @@ import { deriveIdentity, sealForDevice } from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const opened: string[] = [];
-/** The desktop app (desktop.ts's bridge) instead of the Android app */
-const mode = { desktop: false };
 /** The states the desktop app was told to listen for (loopback.ts waits for its own). */
 const portStates: string[] = [];
 const routes = new Map<string, () => unknown>();
 let server = '';
 
-vi.mock('@capacitor/browser', () => ({
-  Browser: {
-    open: async ({ url }: { url: string }) => void opened.push(url),
-    close: async () => {},
-  },
-}));
 vi.mock('./vault', () => ({ saveToken: vi.fn(async () => {}) }));
 vi.mock('./desktop', () => ({
-  get desktop() {
-    return mode.desktop
-      ? {
-          openExternal: async (url: string) => void opened.push(`desktop:${url}`),
-          loginPort: async (state: string) => {
-            portStates.push(state);
-            return 51234;
-          },
-        }
-      : null;
+  desktop: {
+    openExternal: async (url: string) => void opened.push(url),
+    loginPort: async (state: string) => {
+      portStates.push(state);
+      return 51234;
+    },
   },
 }));
 vi.mock('./platform', () => ({
   isExtension: false,
-  get isDesktop() {
-    return mode.desktop;
-  },
+  isDesktop: true,
   serverUrl: () => server,
   setServerUrl: (s: string) => void (server = s),
   apiFetch: async (path: string) => {
@@ -58,7 +44,6 @@ describe("the app's sign-in with the browser's session", () => {
     });
     opened.length = 0;
     routes.clear();
-    mode.desktop = false;
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -80,7 +65,7 @@ describe("the app's sign-in with the browser's session", () => {
     const identity = (await deriveIdentity(masterKey)).publicKey;
     routes.set('/api/auth/app-token', () => ({ token: 't' }));
     routes.set(`/api/links/${LINK}`, () => ({ sealed, identity }));
-    const back = `com.ensydo.app://auth?code=c&link=${LINK}&state=${state}`;
+    const back = `http://127.0.0.1:51234/auth?code=c&link=${LINK}&state=${state}`;
     expect(await finishLogin(back)).toBeNull();
     expect(takeHandedKey()).toEqual(masterKey);
     // Taken once.
@@ -98,14 +83,14 @@ describe("the app's sign-in with the browser's session", () => {
     routes.set('/api/auth/app-token', () => ({ token: 't' }));
     routes.set(`/api/links/${LINK}`, () => (named ? { sealed, identity: other } : { sealed }));
     expect(
-      await finishLogin(`com.ensydo.app://auth?code=c&link=${LINK}&state=${state}`),
+      await finishLogin(`http://127.0.0.1:51234/auth?code=c&link=${LINK}&state=${state}`),
     ).toBeNull();
     expect(takeHandedKey()).toBeNull();
   });
 
   it("ignores a redirect that isn't its own login", async () => {
     await start();
-    expect(await finishLogin(`com.ensydo.app://auth?code=c&link=${LINK}&state=other`)).toBe(
+    expect(await finishLogin(`http://127.0.0.1:51234/auth?code=c&link=${LINK}&state=other`)).toBe(
       undefined,
     );
   });
@@ -121,17 +106,15 @@ describe("the desktop app's login", () => {
     });
     opened.length = 0;
     routes.clear();
-    mode.desktop = true;
   });
   afterEach(() => {
     vi.unstubAllGlobals();
-    mode.desktop = false;
   });
 
   it('asks the browser for its session and comes back to its port on 127.0.0.1', async () => {
     await startHandoff('https://ensydo.test');
     expect(opened).toHaveLength(1);
-    const url = new URL(opened[0]!.replace(/^desktop:/, ''));
+    const url = new URL(opened[0]!);
     expect(url.origin + url.pathname).toBe('https://ensydo.test/app-signin');
     const hash = new URLSearchParams(url.hash.slice(1));
     expect(hash.get('t')).toBe('desktop');
@@ -141,6 +124,7 @@ describe("the desktop app's login", () => {
     const back = `http://127.0.0.1:51234/auth?code=c&state=${state}`;
     expect(isLoginRedirect(back)).toBe(true);
     // Not a scheme any program can claim, nor another host.
+    expect(isLoginRedirect(`com.ensydo.app://auth?code=c&state=${state}`)).toBe(false);
     expect(isLoginRedirect(`ensydo://auth?code=c&state=${state}`)).toBe(false);
     expect(isLoginRedirect(`http://evil.test:51234/auth?code=c&state=${state}`)).toBe(false);
     expect(isLoginRedirect('http://127.0.0.1:51234/other?code=c')).toBe(false);

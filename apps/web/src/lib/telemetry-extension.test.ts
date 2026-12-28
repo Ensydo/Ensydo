@@ -6,7 +6,6 @@ vi.mock('./native/platform', () => ({
   DEFAULT_SERVER: 'https://ensydo.example',
   isBundled: true,
   isExtension: true,
-  isNative: false,
   serverUrl: () => 'https://ensydo.example',
   token: () => 'token',
 }));

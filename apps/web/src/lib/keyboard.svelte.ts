@@ -1,13 +1,4 @@
 import { untrack } from 'svelte';
-import { isNative } from '#lib/native/platform.js';
-
-/**
- * The Android app's WebView opens the keyboard on any `focus()` of a field, not only within a tap
- * (checked on the emulator's WebView). So a sheet there can take the focus once it has
- * slid in, instead of `primeKeyboard` during the tap: the WebView resizes for the keyboard as it
- * starts to rise, and a resize during the slide froze the screen for ~75 ms on a Galaxy S23.
- */
-export const keyboardOnFocus = isNative;
 
 /** Chromium's VirtualKeyboard API (not in TypeScript's DOM types yet) */
 type VirtualKeyboard = EventTarget & { overlaysContent: boolean; boundingRect: DOMRect };
@@ -251,8 +242,8 @@ export function rememberKeyboardTop(top: number) {
 }
 
 /**
- * The keyboard's motion as the OS tells it when it starts (the Android app: ImeMotion.kt, event
- * `ime`; iOS could send the same from keyboardWillShow): where its top ends in the page (null:
+ * The keyboard's motion as an app around the page tells it when it starts (none does now; the
+ * motion lab plays one): where its top ends in the page (null:
  * going away), how long it takes and its easing (Android's own curve, as CSS `linear()`). Null in
  * a browser, which only learns where the keyboard is once it's up. `at`: when it came
  * (performance.now()), so a consumer moving now can tell whether it's this motion.
@@ -290,12 +281,12 @@ export function imeStarted(e: { top: number | null; ms: number; curve: number[] 
 }
 
 /**
- * Who lays the keyboard over the page instead of shrinking it: the Android app (ImeMotion.hold,
- * `keyboardOverlay`), or the motion lab's stand-in for it. Null in a browser: there the page
+ * Who lays the keyboard over the page instead of shrinking it: only the motion lab's stand-in
+ * for an app that does. Null in a browser: there the page
  * resizes for the keyboard.
  */
 let overlayHost: ((on: boolean) => void) | null = null;
-/** Set by the app's start (native/index.ts) and by the motion lab's stage */
+/** Set by the motion lab's stage */
 export function setOverlayHost(host: ((on: boolean) => void) | null) {
   overlayHost = host;
 }
@@ -308,7 +299,7 @@ let overlayOff = 0;
 export const keyboardOverlaid = $state({ current: false });
 
 /**
- * The keyboard slides over the page instead of shrinking it, while held (the Android app). A
+ * The keyboard slides over the page instead of shrinking it, while held (where there's a host). A
  * WebView shrunk at the keyboard's start, at once to its end: what the keyboard hadn't covered yet
  * showed the window's background, an opaque band under the card while the keyboard rose, and the
  * list re-laid out behind it (VmUyOShd, bVTloLMN). Held, nothing behind changes; what sits on the

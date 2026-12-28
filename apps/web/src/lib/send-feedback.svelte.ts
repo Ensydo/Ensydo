@@ -9,12 +9,10 @@ import {
   isBundled,
   isDesktop,
   isExtension,
-  isNative,
   serverUrl,
   token,
 } from './native/platform';
 import { recentErrors } from './report';
-import { setFeedbackWaiting } from './review-prompt';
 
 /**
  * In-app feedback, the sender's side (ouzTWmji, designed in yXgpLgmS): Send feedback's sheet
@@ -152,13 +150,7 @@ function randomKey(): string {
 function platform(): { platform: string; device?: string } {
   const ua = navigator.userAgent;
   const android = /Android ([\d.]+);\s*([^;)]+?)(?:\s+Build\/|\))/.exec(ua);
-  const kind = isNative
-    ? 'Android app'
-    : isDesktop
-      ? 'desktop app'
-      : isExtension
-        ? 'extension'
-        : 'web';
+  const kind = isDesktop ? 'desktop app' : isExtension ? 'extension' : 'web';
   if (android) {
     const model = android[2]!.trim();
     return {
@@ -504,10 +496,3 @@ class SendFeedback {
 }
 
 export const sendFeedback = new SendFeedback();
-
-/** Waits for our answer: not fixed, and the newest message is the sender's (outbox too) */
-export const waitsForUs = (t: Thread) =>
-  t.status !== 'fixed' && t.status !== 'failed' && t.messages.at(-1)?.team === false;
-
-// No store review prompt while one of the sender's threads waits for our answer (BSEQ5pHl)
-setFeedbackWaiting(() => sendFeedback.threads.some(waitsForUs));

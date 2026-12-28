@@ -1,4 +1,3 @@
-import { registerPlugin } from '@capacitor/core';
 import {
   attachmentRefs,
   encryptedSize,
@@ -19,7 +18,6 @@ import { cache, cacheRoom } from './attachments';
 import { traceSpan } from './telemetry-span';
 import { backupProgress } from './backup-progress.svelte';
 import { desktop } from './native/desktop';
-import { isBackground, isNative } from './native/platform';
 import type { EnsydoDb } from './storage';
 
 /**
@@ -283,8 +281,7 @@ export function saveBackupFile(blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-// The Android app's folder (BackupFolderPlugin.kt), or the desktop app's (its main process,
-// apps/desktop/src/backups.ts, with the same calls)
+// The desktop app's folder (its main process, apps/desktop/src/backups.ts)
 
 interface FolderPlugin {
   folder(): Promise<{ uri?: string; name?: string }>;
@@ -303,15 +300,12 @@ interface FolderPlugin {
   closeRead(o: { handle: string }): Promise<void>;
 }
 
-const plugin: FolderPlugin | null =
-  isNative && !isBackground
-    ? registerPlugin<FolderPlugin>('BackupFolder')
-    : ((desktop?.backupFolder as FolderPlugin | undefined) ?? null);
+const plugin = (desktop?.backupFolder as FolderPlugin | undefined) ?? null;
 
 /** In the desktop app: its backups keep 7 daily + 4 weekly (the main process prunes them). */
 export const desktopBackups = !!desktop?.backupFolder;
 
-/** Backups to a folder: only in the apps (browsers can't write to one by themselves). */
+/** Backups to a folder: only in the desktop app (browsers can't write to one by themselves). */
 export const folderBackups = !!plugin;
 
 const DOWNLOADED_KEY = 'ensydo:backup-downloaded';

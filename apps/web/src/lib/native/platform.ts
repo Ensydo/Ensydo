@@ -1,30 +1,15 @@
 /// <reference types="chrome" />
 import { storePending } from '../unsaved';
 /**
- * The Android app (Capacitor), the desktop app, the extension or the web. In the apps, the web
- * app is bundled (in the APK at https://localhost, on the desktop at app://local), so API calls go
- * to the chosen server with a Bearer token instead of the page's own origin with a cookie (see
- * docs/decisions.md, v0.5).
+ * The desktop app, the extension or the web. In the first two the web app is bundled (on the
+ * desktop at app://local), so API calls go to the chosen server with a Bearer token instead of the
+ * page's own origin with a cookie (see docs/decisions.md, v0.5). The Android app is its own code
+ * (apps/android/native), nothing of this runs in it.
  */
 
-/** Capacitor injects its global before the app's scripts run. */
-const capacitor =
-  (
-    globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }
-  ).Capacitor?.isNativePlatform?.() === true;
-
 /**
- * The app's background page (/background, BackgroundRunner.kt): an off-screen WebView at the
- * app's origin with `window.EnsydoNative` instead of Capacitor.
- */
-export const isBackground: boolean = 'EnsydoNative' in globalThis;
-
-/** The Android app, in front or in the background. */
-export const isNative: boolean = capacitor || isBackground;
-
-/**
- * The browser extension (apps/extension): the web app bundled in it like in the Android app, at
- * its chrome-extension:// origin. Its popup, its background page and a tab for logging in.
+ * The browser extension (apps/extension): the web app bundled in it, at its chrome-extension://
+ * origin. Its popup, its background page and a tab for logging in.
  */
 export const isExtension: boolean = /^(chrome|moz)-extension:$/.test(
   globalThis.location?.protocol ?? '',
@@ -118,29 +103,27 @@ function reloadNow() {
  * its own (desktop.ts) put there by its preload script before anything here runs.
  */
 export const isDesktop: boolean = 'ensydoDesktop' in globalThis;
-/** Running as one of our apps (Android, desktop): "Get the apps" has nothing to offer there */
-export const inAnApp: boolean = isNative || isDesktop;
 
 /**
- * The app's files are bundled (Android, the extension or the desktop app): the server is chosen,
- * with a token.
+ * The app's files are bundled (the extension or the desktop app): the server is chosen, with a
+ * token.
  */
-export const isBundled: boolean = isNative || isExtension || isDesktop;
+export const isBundled: boolean = isExtension || isDesktop;
 
 /**
- * Which app this is, as telemetry names it (`ensydo.platform`): the Android app, the desktop
- * app, the extension or the web app.
+ * Which app this is, as telemetry names it (`ensydo.platform`): the desktop app, the extension
+ * or the web app.
  */
 export function appPlatform(
-  on = { native: isNative, desktop: isDesktop, extension: isExtension },
-): 'android' | 'desktop' | 'extension' | 'web' {
-  return on.native ? 'android' : on.desktop ? 'desktop' : on.extension ? 'extension' : 'web';
+  on = { desktop: isDesktop, extension: isExtension },
+): 'desktop' | 'extension' | 'web' {
+  return on.desktop ? 'desktop' : on.extension ? 'extension' : 'web';
 }
 
 const SERVER_KEY = 'ensydo:server';
 const TOKEN_KEY = 'ensydo:token';
 
-/** Suggested on the app's login screen; set when building the APK. */
+/** Suggested on the app's login screen; set when building it. */
 export const DEFAULT_SERVER: string = import.meta.env.VITE_DEFAULT_SERVER ?? '';
 
 function read(key: string): string | null {
@@ -169,12 +152,7 @@ export function setServerUrl(url: string) {
   if (isExtension) void chrome.permissions.request({ origins: [`${origin}/*`] }).catch(() => {});
 }
 
-/** Puts back the server serverUrl() said before (none: '') */
-export function restoreServerUrl(was: string) {
-  write(SERVER_KEY, was || null);
-}
-
-/** The token as opened from the Keystore (vault.ts); undefined: the plain one in localStorage. */
+/** The token as opened from the desktop's keyring (vault.ts); undefined: the plain one in localStorage. */
 let held: string | null | undefined;
 
 export function token(): string | null {
@@ -182,13 +160,13 @@ export function token(): string | null {
   return held !== undefined ? held : read(TOKEN_KEY);
 }
 
-/** The token in plain localStorage (the extension; the app goes through vault.ts's saveToken). */
+/** The token in plain localStorage (the extension; the desktop app goes through vault.ts's saveToken). */
 export function setToken(value: string | null) {
   held = undefined;
   write(TOKEN_KEY, value);
 }
 
-/** vault.ts: the token it opened (or none), so token() needn't wait for the Keystore. */
+/** vault.ts: the token it opened (or none), so token() needn't wait for the keyring. */
 export function holdToken(value: string | null | undefined) {
   held = value;
 }

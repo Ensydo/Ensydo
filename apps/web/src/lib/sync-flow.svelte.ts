@@ -9,7 +9,7 @@ import * as api from './api';
 import { billing, formatPrice } from './billing.svelte';
 import { feedback } from './feedback.svelte';
 import { getLocale, intlLocale, m } from './i18n';
-import { isDesktop, isExtension, isNative } from './native/platform';
+import { isDesktop, isExtension } from './native/platform';
 import { spanSinkOn, traceSpan } from './telemetry-span';
 import { syncStatus } from './trial-status';
 
@@ -235,7 +235,7 @@ export function entry(): TrialEntry | undefined {
 }
 
 export const platform = (): TrialPlatform =>
-  isExtension ? 'extension' : isDesktop ? 'desktop' : isNative ? 'android' : 'web';
+  isExtension ? 'extension' : isDesktop ? 'desktop' : 'web';
 
 /**
  * The new account's free trial (POST /api/billing/trial). The plan it has then: a trial, or none

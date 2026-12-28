@@ -10,7 +10,7 @@
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import ListIcon from './ListIcon.svelte';
-  import { keyboardOnFocus, releaseKeyboard } from '#lib/keyboard.svelte.js';
+  import { releaseKeyboard } from '#lib/keyboard.svelte.js';
   import type { ListChanges } from '#lib/lists.js';
   import type { List } from '#lib/tasks.js';
   import type { ListKind } from '#lib/workspace/list-actions.svelte.js';
@@ -113,15 +113,11 @@
       kind = 'list';
       // (The first area: where a list without one shows)
       into = areas.find((a) => a.id === startArea)?.id ?? areas[0]?.id ?? '';
-      // Straight to typing the name (on phones the keyboard was primed by the tap). In the
-      // Android app once the sheet is in (onopened): the keyboard comes with the focus there, and
-      // its resize mid-slide froze the slide (like search's, vPu5ecjo).
-      if (!focusLater) void tick().then(() => nameInput?.focus());
+      // Straight to typing the name (on phones the keyboard was primed by the tap).
+      void tick().then(() => nameInput?.focus());
     } else if (!list && !creating) editingId = '';
   });
 
-  /** The Android app's phone sheet: the name field takes the focus once the sheet is in */
-  const focusLater = $derived(phone && keyboardOnFocus);
   const inbox = $derived(list?.inbox ?? false);
   const preview = $derived({ icon, color, inbox });
   /** Marking needs a colour */
@@ -337,7 +333,6 @@
     label={title}
     class="px-4 pt-1 pb-[env(safe-area-inset-bottom)]"
     testid="list-editor"
-    onopened={() => focusLater && creating && nameInput?.focus({ preventScroll: true })}
     onclosed={() => void tick().then(releaseKeyboard)}
   >
     <form class="flex flex-col gap-4" onsubmit={save}>

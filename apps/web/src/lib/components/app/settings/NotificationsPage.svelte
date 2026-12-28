@@ -7,7 +7,6 @@
   import { reminderLabel, timeLabel, TIMED_REMINDERS } from '#lib/dates.js';
   import { unconfirmed } from '#lib/email-confirm.js';
   import { getLocale, m } from '#lib/i18n.js';
-  import { isNative } from '#lib/native/platform.js';
   import {
     disableNotifications,
     enableNotifications,
@@ -15,7 +14,6 @@
     sendTestNotification,
   } from '#lib/notifications.js';
   import { setReminderEmails } from '#lib/api.js';
-  import NativeHealth from '../NativeHealth.svelte';
   import { NUDGE_TIMES, STREAK_TIMES } from './choices.js';
   import { SettingsBanner, SettingsGroup, SettingsRow, SettingsSelect } from './index.js';
   import type { SettingsPageProps } from './sections.js';
@@ -120,7 +118,7 @@
     try {
       host.notifications =
         host.notifications === 'on' ? await disableNotifications() : await enableNotifications();
-      // The Android app: reminders on or off in the snapshot.
+      // Reminders on or off in the snapshot.
       app.snapshotSoon();
     } catch (e) {
       notifyError = pushFailed(e) ? m.notifications_push_failed() : m.settings_offline();
@@ -163,9 +161,9 @@
           {m.settings_notifications_unsupported()}
         {:else}
           {m.settings_notifications_blocked()}
-          {#if !isNative}<span class="mt-0.5 block text-xs opacity-80"
-              >{m.settings_notifications_blocked_fix()}</span
-            >{/if}
+          <span class="mt-0.5 block text-xs opacity-80"
+            >{m.settings_notifications_blocked_fix()}</span
+          >
         {/if}
       </SettingsBanner>
     </SettingsRow>
@@ -242,9 +240,6 @@
 </SettingsGroup>
 {#if notifyError}
   <p class="text-destructive px-4 text-sm" role="alert">{notifyError}</p>
-{/if}
-{#if isNative}
-  <NativeHealth notifications={host.notifications} />
 {/if}
 <!-- Worked out on each device (lib/activity.ts): the defaults; a list's menu can
      say otherwise. -->

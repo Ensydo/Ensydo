@@ -1,30 +1,28 @@
 import { DEVICE_COPY, type StorageAdapter } from '@ensydo/kernel';
 import { useKeyVault } from '../local-key';
 import { native } from './bridge';
-import { holdToken, isDesktop, isNative, setToken } from './platform';
+import { holdToken, isDesktop, setToken } from './platform';
 
 /**
- * The Android app (and the desktop app, with the OS keyring: apps/desktop/src/vault.ts) binds the
- * session token, the sealed master key and the device copy of its
- * session key to the phone (EZpT9AWT, docs/decisions.md): they're kept wrapped by a Keystore key
- * that never leaves it (Vault.kt), so
- * a copy of the app's files (root, a forensic copy, a device-to-device transfer) can't sign in
- * or unlock elsewhere. Moved to another phone, neither opens: the app asks to sign in and unlock
- * again, with the local data still there. The web and the extension keep them as before.
+ * The desktop app binds the session token, the sealed master key and the device copy of its
+ * session key to the computer (EZpT9AWT, docs/decisions.md): they're kept wrapped by the OS
+ * keyring (apps/desktop/src/vault.ts), so a copy of the app's files can't sign in or unlock
+ * elsewhere. Moved to another computer, neither opens: the app asks to sign in and unlock again,
+ * with the local data still there. The web and the extension keep them as they are.
  *
- * Values from before (plain) are wrapped on the first start after the update, and the plain copy
- * goes only once the wrapped one has read back. An APK without Vault keeps them plain.
+ * Plain values (from before the wrapping) are wrapped on the first start after the update, and the
+ * plain copy goes only once the wrapped one has read back. Without a keyring they stay plain.
  */
 
 const TOKEN_KEY = 'ensydo:token';
-/** Where values are wrapped: the Android app (Keystore) and the desktop app (keyring). */
-const VAULTED = isNative || isDesktop;
+/** Where values are wrapped: the desktop app (the OS keyring). */
+const VAULTED = isDesktop;
 /** The token, wrapped */
 const SEALED_TOKEN_KEY = 'ensydo:token-ks';
 /** Core's meta keys of the sealed master key and the device copy of its session key (account.ts) */
 const SEALED_MK = 'sealedMasterKey';
 const WRAPPED = new Set([SEALED_MK, DEVICE_COPY]);
-/** What Vault.seal writes in front */
+/** What the desktop's vault writes in front */
 const PREFIX = 'ks1:';
 
 /** Wraps `plain`, checked by opening it again: null if that doesn't give `plain` back. */
@@ -50,7 +48,7 @@ let loaded: Promise<void> | null = null;
 
 /**
  * Opens the token before anything asks for it (the app's boot, the background page); wraps a
- * plain one. Throws when the Keystore fails (the app shows its error, no logout).
+ * plain one. Throws when the keyring fails (the app shows its error, no logout).
  */
 export function loadToken(): Promise<void> {
   if (!VAULTED) return Promise.resolve();
@@ -70,7 +68,7 @@ async function openToken() {
       localStorage.removeItem(TOKEN_KEY);
       return;
     }
-    // Another phone's (moved here): no session on this one.
+    // Another computer's (moved here): no session on this one.
     localStorage.removeItem(SEALED_TOKEN_KEY);
   }
   const plain = localStorage.getItem(TOKEN_KEY);
@@ -112,7 +110,7 @@ type Meta = Pick<StorageAdapter, 'getMeta' | 'setMeta'>;
 
 /**
  * The local storage as core's session-bound unlock sees it (device.ts), with the sealed master key
- * wrapped in the app. One another phone's key can't open reads as none, so the app asks to unlock
+ * wrapped in the app. One another computer's key can't open reads as none, so the app asks to unlock
  * and binds anew.
  */
 export function vaultMeta(storage: Meta): Meta {

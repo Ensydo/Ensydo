@@ -4,9 +4,8 @@
  *
  *   E2E_BASE_URL=http://127.0.0.1:<port> pnpm exec playwright test -c dev/start-bench.config.ts
  *
- * Two setups. `phone app` is about the Android app: its files come from the APK through
- * Capacitor's asset handler at ~30 ms each (the telemetry's resourceFetch), no service
- * worker, a phone's CPU (4× slower). `desktop web`: full speed with the service worker. Each
+ * Two setups. `phone app` is a slow phone: ~30 ms for each file, no service worker, a phone's
+ * CPU (4× slower). `desktop web`: full speed with the service worker. Each
  * prints the median of START_RUNS (8) reloads after a first start that made the Inbox. `long
  * list`: a 1280×800 desktop window on a list of 160 tasks in 4 sections, opened at the list and
  * at a task near its end (a task link), with the phases between the marks.

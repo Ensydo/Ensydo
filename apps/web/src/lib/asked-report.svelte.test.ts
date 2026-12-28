@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ diagnostics: false }));
 vi.mock('$app/env', () => ({ version: 'test' }));
-vi.mock('./native/platform', () => ({ isDesktop: false, isExtension: false, isNative: false }));
+vi.mock('./native/platform', () => ({ isDesktop: false, isExtension: false }));
 vi.mock('./report', () => ({
   apiUrl: (path: string) => `http://app.test${path}`,
   wanted: () => state.diagnostics,

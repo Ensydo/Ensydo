@@ -1,8 +1,6 @@
 import type { PushSubscriptionJson } from '@ensydo/kernel';
 import * as api from './api';
-import { native } from './native/bridge';
-import { isDesktop, isNative } from './native/platform';
-import { disableLocal, enableLocal, localState } from './native/reminders';
+import { isDesktop } from './native/platform';
 import { m } from './i18n';
 import {
   localOnly,
@@ -44,7 +42,7 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
  * is subscribed: what Get started's reminders step asks for (uoHugVOz)
  */
 export function notificationsAllowed(): boolean {
-  return !isNative && 'Notification' in globalThis && Notification.permission === 'granted';
+  return 'Notification' in globalThis && Notification.permission === 'granted';
 }
 
 /** The browser refused the push subscription itself (Brave without Google's push service) */
@@ -53,7 +51,6 @@ export function pushFailed(e: unknown): boolean {
 }
 
 export async function notificationState(): Promise<NotificationState> {
-  if (isNative) return localState();
   const reg = await registration();
   if (!reg && !isDesktop) return 'unsupported';
   if (!notificationsSupported()) return 'unsupported';
@@ -71,7 +68,6 @@ function base64UrlToBytes(s: string): Uint8Array<ArrayBuffer> {
 
 /** Asks for permission and subscribes this device. Returns the resulting state. */
 export async function enableNotifications(): Promise<NotificationState> {
-  if (isNative) return enableLocal();
   const reg = await registration();
   if (!reg && !isDesktop) return 'unsupported';
   if (!notificationsSupported()) return 'unsupported';
@@ -98,7 +94,6 @@ export async function enableNotifications(): Promise<NotificationState> {
 }
 
 export async function disableNotifications(): Promise<NotificationState> {
-  if (isNative) return disableLocal();
   if (localOnly()) {
     setTabNotificationsOff(true);
     return notificationState();
@@ -123,7 +118,7 @@ function sameKey(sub: PushSubscription, key: string): boolean {
  * session starts without one). Quiet: does nothing unless notifications are on.
  */
 export async function refreshSubscription(): Promise<void> {
-  if (isNative || localOnly()) return;
+  if (localOnly()) return;
   // Notifications on means a worker registered before: none (a first start), nothing to refresh,
   // and the start's housekeeping doesn't register it ahead of its time (+layout.svelte).
   if (!isDesktop && notificationsSupported() && !(await navigator.serviceWorker.getRegistration()))
@@ -133,17 +128,13 @@ export async function refreshSubscription(): Promise<void> {
 }
 
 /**
- * Shows a notification that looks like a reminder (Settings' test button): through the Android
- * app's own notifications there, else the page's, like a reminder's from an open tab. False if
+ * Shows a notification that looks like a reminder (Settings' test button): the
+ * page's, like a reminder's from an open tab. False if
  * the device couldn't show one.
  */
 export async function sendTestNotification(): Promise<boolean> {
   const title = m.notif_test_title();
   const body = m.notif_test_body();
-  if (isNative) {
-    await native.notifyActivity({ key: 'test', title, body, quiet: false });
-    return true;
-  }
   return showNotification(title, {
     tag: 'test',
     body,

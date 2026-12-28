@@ -8,7 +8,7 @@ const SAFARI_IPHONE =
 const FIREFOX_LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
 
 describe('doneKind', () => {
-  const env = { native: false, standalone: false };
+  const env = { standalone: false };
 
   it('gives a computer the QR code, the desktop app and installed computer web apps too', () => {
     expect(doneKind({ ...env, userAgent: FIREFOX_LINUX })).toBe('computer');
@@ -25,8 +25,7 @@ describe('doneKind', () => {
     expect(doneKind({ ...env, userAgent: ipad, touchPoints: 0 })).toBe('computer');
   });
 
-  it('only goes back to the tasks in the app or a web app on the home screen', () => {
-    expect(doneKind({ ...env, native: true, userAgent: CHROME_ANDROID })).toBe('installed');
+  it('only goes back to the tasks in a web app on the home screen', () => {
     expect(doneKind({ ...env, standalone: true, userAgent: CHROME_ANDROID })).toBe('installed');
     expect(doneKind({ ...env, standalone: true, userAgent: SAFARI_IPHONE })).toBe('installed');
   });

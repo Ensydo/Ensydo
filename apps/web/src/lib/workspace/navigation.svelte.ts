@@ -706,26 +706,13 @@ export class Navigation {
       });
     });
 
-    // A view the Android app's widget or a notification asked for (its header: Today): menus,
-    // sheets and dialogs open from before close first.
+    // A view a notification asked for (Today, the calendar): menus, sheets and dialogs open from
+    // before close first.
     $effect(() => {
       const view = app.nativeView;
       if (!view || !this.settled) return;
       app.nativeView = null;
       untrack(() => this.fromOutside(() => this.show(view)));
-    });
-
-    // A section of Settings a notification asked for (the quick-add notification's question).
-    $effect(() => {
-      const section = app.nativeSettings;
-      if (section === null || !this.settled) return;
-      app.nativeSettings = null;
-      untrack(() =>
-        this.fromOutside(() => {
-          ui.settingsSection = parseSettingsSection(section);
-          ui.settings = true;
-        }),
-      );
     });
 
     // A task to show, e.g. one just saved from the share sheet.

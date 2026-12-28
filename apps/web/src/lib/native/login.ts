@@ -12,19 +12,12 @@ import { openExternal } from './external';
 import { apiFetch, isDesktop, isExtension, serverUrl, setServerUrl } from './platform';
 import { saveToken } from './vault';
 
-/** The login redirect into the app (APP_CALLBACK in the server's routes/auth.rs). */
-const CALLBACK = 'com.ensydo.app://auth';
 /**
  * The desktop app's: 127.0.0.1 at the port it listens on for this login (the server's
  * desktopCallback, apps/desktop/src/loopback.ts). Not a scheme of its own: any program can claim
  * one.
  */
 const LOOPBACK_CALLBACK = /^http:\/\/127\.0\.0\.1:\d{4,5}\/auth\?/;
-/**
- * The same as a verified App Link, on servers whose host the app verifies (APP_LINK_CALLBACK in
- * crates/ensydo-server/src/routes/auth.rs, AndroidManifest.xml). The server picks which one.
- */
-const LINK_CALLBACK = '/api/auth/app-callback';
 /** Where the extension's login ends, on the server (APP_DONE in its routes/auth.rs). */
 const EXTENSION_DONE = '/api/auth/app-done';
 /** The login in progress: `{ verifier, state }` (JSON). */
@@ -126,13 +119,7 @@ async function fetchHandedKey(id: string, key: NonNullable<Pending['key']>) {
 }
 
 export function isLoginRedirect(url: string) {
-  if (url.startsWith(CALLBACK) || LOOPBACK_CALLBACK.test(url)) return true;
-  try {
-    const { protocol, pathname } = new URL(url);
-    return protocol === 'https:' && pathname === LINK_CALLBACK;
-  } catch {
-    return false;
-  }
+  return LOOPBACK_CALLBACK.test(url);
 }
 
 /**
@@ -179,10 +166,6 @@ export async function finishLogin(url: string): Promise<string | null | undefine
   const login = pending();
   if (!login || params.get('state') !== login.state) return undefined;
   localStorage.removeItem(PENDING_KEY);
-  if (!isExtension && !isDesktop) {
-    const { Browser } = await import('@capacitor/browser');
-    void Browser.close().catch(() => {});
-  }
   const code = params.get('code');
   if (!code) return params.get('login_error') ?? 'failed';
   const { verifier } = login;
