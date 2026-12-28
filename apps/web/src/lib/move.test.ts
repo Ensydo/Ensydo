@@ -19,7 +19,11 @@ import {
   forgetMove,
   keepMove,
   moveBackup,
+  moveFilesLeft,
+  moveAdding,
   moveKeys,
+  moveRecordsLeft,
+  moveWaiting,
   pendingMove,
   type PendingMove,
 } from './move';
@@ -269,5 +273,25 @@ describe('forgetMove', () => {
     await forgetMove(true);
     expect(leftLocal()).toBeNull();
     expect(await left(id)).toEqual([]);
+  });
+
+  describe('logging out of the account before it has all the records', () => {
+    it('the next login goes on with the Add, not only with the attachments', async () => {
+      await keepMove(me('profile'), new Blob(['backup']));
+      moveAdding('account');
+      moveFilesLeft('account');
+      expect(moveWaiting()).toBe(false);
+      moveRecordsLeft('account');
+      expect(moveWaiting()).toBe(true);
+      expect(pendingMove()).toMatchObject({ me: { id: 'profile' }, adding: 'account' });
+      expect(await moveBackup()).not.toBeNull();
+    });
+
+    it("another account's move stays as it is", async () => {
+      await keepMove(me('profile'), new Blob(['backup']));
+      moveFilesLeft('account');
+      moveRecordsLeft('other');
+      expect(pendingMove()?.filesInto).toBe('account');
+    });
   });
 });

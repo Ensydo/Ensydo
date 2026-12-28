@@ -48,7 +48,7 @@ import { keptEdits } from './kept-edits';
 import { storePending } from './unsaved';
 import { withReauth } from './reauth.svelte';
 import { saveToken } from './native/vault';
-import { keepMovedIds, moveWaiting } from './move';
+import { keepMovedIds, moveRecordsLeft, moveWaiting } from './move';
 import { countWaiting } from './waiting';
 import type { LocalTasks } from './local-tasks';
 import Dexie from 'dexie';
@@ -703,7 +703,8 @@ class App {
       if (this.engine) await this.syncNow();
       // Local mode: everything is only here, so it always asks (LogoutDialog says so).
       // Files that aren't up yet are lost with it as well (waiting.ts).
-      const unsynced = this.local ? 1 : (await this.unsynced()) + (await countWaiting(this.db));
+      const changes = this.local ? 1 : await this.unsynced();
+      const unsynced = changes + (this.local ? 0 : await countWaiting(this.db));
       if (unsynced > 0 && !force) {
         this.logoutPending = unsynced;
         return false;
@@ -711,6 +712,7 @@ class App {
       this.logoutPending = null;
       const local = this.local;
       const email = this.me?.email;
+      if (!local && changes > 0) moveRecordsLeft(this.me!.id);
       this.stop();
       try {
         // Also deletes the session's local key, so this device's sealed master key is useless.
