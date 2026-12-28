@@ -190,6 +190,36 @@ test('several tasks moved at once take their subtasks along; Undo puts back only
 });
 
 // @feature:tasks.subtasks
+test('a task and its subtask’s subtask moved at once to another list are back in place after Undo', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const a = await ctx.newPage();
+  const { list } = await seedList(a, 'undo', 'list', { keys: true });
+  const todo = part(a, list, 'Todo');
+  const all = ['Kitchen', 'Cabinets', 'Worktop', 'Handles'];
+  await expect(titles(todo)).toHaveText(all);
+  for (const title of ['Kitchen', 'Handles'])
+    await row(a, title)
+      .getByTestId('task-title')
+      .click({ modifiers: ['ControlOrMeta'] });
+  await a.getByTestId('batch-bar').getByTestId('batch-move').click();
+  await a.getByRole('menuitem', { name: 'Inbox', exact: true }).click();
+  await expect(titles(todo)).toHaveCount(0);
+
+  await toast(a, 'moved to Inbox').getByRole('button', { name: /Undo/ }).click();
+  await expect(titles(todo)).toHaveText(all);
+  // Handles is Worktop's again: it goes to another section with it.
+  await moveToSection(a, 'Worktop', 'Doing');
+  await expect(titles(part(a, list, 'Doing'))).toHaveText(['Idea', 'Worktop', 'Handles']);
+  await saved(a);
+  await reload(a);
+  await expect(titles(todo)).toHaveText(['Kitchen', 'Cabinets']);
+  await expect(titles(part(a, list, 'Doing'))).toHaveText(['Idea', 'Worktop', 'Handles']);
+  await ctx.close();
+});
+
+// @feature:tasks.subtasks
 test('a subtask’s subtask made a normal task goes where it shows: below the subtask in another section', async ({
   browser,
 }) => {

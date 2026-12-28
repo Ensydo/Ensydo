@@ -229,8 +229,11 @@ export class BatchActions {
       const engine = this.#engine;
       const tasks = pickedTasks.filter((t) => t.listId !== listId || t.section !== section);
       picked.clear();
-      // Subtasks go along with their parent.
-      const roots = tasks.filter((t) => !tasks.some((p) => p.id === t.parent));
+      // Subtasks go along with their parent; to another list, all below a task do.
+      const tops = this.#roots(tasks);
+      const roots = tasks.filter((t) =>
+        t.listId === listId ? !tasks.some((p) => p.id === t.parent) : tops.includes(t),
+      );
       // (Marked before they show there: at once.)
       for (const t of roots)
         if (t.listId === listId) markRegrouping(t.id);
