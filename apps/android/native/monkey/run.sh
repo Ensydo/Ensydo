@@ -15,6 +15,9 @@ read -ra asked <<< "${MONKEY:-all}"
 part=${asked[0]}
 cases=() seed=$((RANDOM * 32768 + RANDOM)) minutes=20
 if [ "$part" = killed ]; then cases=("${asked[@]:1}"); else seed=${asked[1]:-$seed} minutes=${asked[2]:-$minutes}; fi
+# With swiftshader_indirect the emulator itself crashed (its old SwiftShader read past a texture) when the
+# search opened on a phone on its side, three times out of three (8nq2R9Xq); dev/android-smoke.sh uses this too.
+export SMOKE_GPU=swangle_indirect
 # shellcheck source=../smoke/lib.sh
 . "$HERE/../smoke/lib.sh"
 
