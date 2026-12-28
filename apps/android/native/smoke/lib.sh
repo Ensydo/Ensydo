@@ -266,7 +266,7 @@ type_text() { adb shell input text "$(printf '%s' "$1" | sed 's/ /%s/g')"; }
 # field before it), empties it and types, then reads it back and types again when keys were lost.
 # A secret field shows a dot for each character, so only its length is compared.
 fill() {
-  local tag=$1 want=$2 secret=${3:-} got focused
+  local tag=$1 want=$2 secret=${3:-} got focused last still
   for _ in $(seq 1 3); do
     tap "$tag"
     focused=
@@ -287,9 +287,17 @@ fill() {
     # shellcheck disable=SC2046 # one keycode per word
     adb shell input keyevent $(printf 'KEYCODE_DEL %.0s' $(seq 1 $((${#got} + 2))))
     type_text "$want"
-    dump > "$OUT/ui.xml"
-    got=$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" "$tag" text)
-    if [ -n "$secret" ]; then [ "${#got}" = "${#want}" ] && return 0; else [ "$got" = "$want" ] && return 0; fi
+    # On an emulator that draws slowly the keys are still arriving: it's read until it's whole, or stopped growing.
+    last= still=0
+    for _ in $(seq 1 30); do
+      dump > "$OUT/ui.xml"
+      got=$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" "$tag" text)
+      if [ -n "$secret" ]; then [ "${#got}" = "${#want}" ] && return 0; else [ "$got" = "$want" ] && return 0; fi
+      if [ "$got" = "$last" ]; then still=$((still + 1)); else still=0; fi
+      [ "$still" -ge 3 ] && break
+      last=$got
+      sleep 1
+    done
     echo "$tag: the typed text didn't arrive whole, again" >&2
   done
   echo "$tag: couldn't type into it" >&2
