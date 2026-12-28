@@ -724,6 +724,24 @@ struct AccountTests {
     #expect(phone.files.isEmpty)
   }
 
+  @Test func aCallThatIsRefusedFindsOutThatTheLoginEnded() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let s = await phone.session()
+    #expect(await s.signUp(server: server, email: email, password: password) == .signedIn)
+    #expect(await s.sync())
+    let profile = try JSON(text: String(decoding: #require(phone.keys.read("profile")), as: UTF8.self))
+    var request = URLRequest(url: server.appendingPathComponent("api/auth/logout"))
+    request.httpMethod = "POST"
+    let token = try #require(profile["token"]?.string)
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+    _ = try await URLSession.shared.data(for: request)
+    #expect(!s.sessionEnded)
+    #expect(await s.sharing.owned(inGroup: UUID().uuidString.lowercased()) == nil)
+    try await wait("the end of the login") { s.sessionEnded }
+    #expect(s.problem == nil)
+  }
+
   /// A login ended from another device, with a list the server never got.
   private func ended(_ phone: Device, _ server: URL) async throws -> (Session, list: String) {
     let s = await phone.session()
