@@ -1977,6 +1977,16 @@
         }
       }
     },
+    "%lld%% done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %% erledigt"
+          }
+        }
+      }
+    },
     "+%lld more": {
       "localizations": {
         "de": {
@@ -3023,6 +3033,16 @@
         }
       }
     },
+    "Ash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asche"
+          }
+        }
+      }
+    },
     "Ask the admin to invite %@": {
       "localizations": {
         "de": {
@@ -3443,6 +3463,16 @@
         }
       }
     },
+    "Background": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hintergrund"
+          }
+        }
+      }
+    },
     "Backing up…": {
       "localizations": {
         "de": {
@@ -3829,6 +3859,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ändern…"
+          }
+        }
+      }
+    },
+    "Charcoal": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kohle"
           }
         }
       }
@@ -4939,6 +4979,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konto löschen"
+          }
+        }
+      }
+    },
+    "Density": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dichte"
           }
         }
       }
@@ -6169,6 +6219,16 @@
         }
       }
     },
+    "Graphite": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graphit"
+          }
+        }
+      }
+    },
     "Gray": {
       "localizations": {
         "de": {
@@ -6771,6 +6831,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur mit ihm kommst du wieder rein, wenn du dein Passwort vergisst. Erstell einen neuen und bewahre ihn auf."
+          }
+        }
+      }
+    },
+    "Ivory": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elfenbein"
           }
         }
       }
@@ -8491,6 +8561,16 @@
         }
       }
     },
+    "Normal": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
+          }
+        }
+      }
+    },
     "Not %@": {
       "localizations": {
         "de": {
@@ -8567,6 +8647,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hier erscheinen die Notizen aus all deinen Listen."
+          }
+        }
+      }
+    },
+    "Notes view": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notizen-Ansicht"
           }
         }
       }
@@ -9297,6 +9387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Besitzer"
+          }
+        }
+      }
+    },
+    "Paper": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Papier"
           }
         }
       }
@@ -10151,6 +10251,16 @@
         }
       }
     },
+    "Roomy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luftig"
+          }
+        }
+      }
+    },
     "Rose": {
       "localizations": {
         "de": {
@@ -10757,6 +10867,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erledigte zeigen"
+          }
+        }
+      }
+    },
+    "Show list progress in Browse": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortschritt der Listen in der Übersicht zeigen"
           }
         }
       }
@@ -13577,6 +13697,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wann Erinnerungen fällig sind, nie zu welcher Aufgabe"
+          }
+        }
+      }
+    },
+    "White (page)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiß"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "White"
           }
         }
       }
