@@ -92,7 +92,7 @@ test(
     };
     await a.keyboard.press('Control+k');
     await expect(field).toBeFocused();
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 9; round++) {
       await a.keyboard.type('zq');
       await expect(popup.getByTestId('search-task')).toHaveCount(0);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -108,14 +108,18 @@ test(
       await expect(popup.getByTestId('search-mark').first()).toHaveText(/^m$/i);
       await clear();
     }
-    const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[xs.length >> 1]!;
     console.log('search-lag', JSON.stringify({ baseline, first }));
     // The letter paints about as soon as a keystroke that finds nothing (1x on the runners), and
     // the rows follow within a few of those. Before X5I8Y5Dw it waited 5-6x as long, for the
     // search and fifty rows in the keystroke's own task, and the rows came with it.
-    const base = median(baseline.map((x) => x.paint));
-    expect(median(first.map((x) => x.paint))).toBeLessThan(base * 2.5);
-    expect(median(first.map((x) => x.rows))).toBeLessThan(base * 3);
+    // The quickest round of each: a busy runner only ever adds time, in steps of the screen's
+    // frames, and the median of three went over the limit in 16 of 54 runs with nothing slower. A
+    // letter that waits for the search waits in every round, the quickest too (3-4x here).
+    const base = Math.min(...baseline.map((x) => x.paint));
+    expect(Math.min(...first.map((x) => x.paint))).toBeLessThan(base * 2.5);
+    // (The rows by their third quickest: now and then a frame says it began before the key.)
+    const third = (xs: number[]) => [...xs].sort((x, y) => x - y)[2]!;
+    expect(third(first.map((x) => x.rows))).toBeLessThan(third(baseline.map((x) => x.paint)) * 3);
   },
 );
 
