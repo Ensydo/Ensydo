@@ -9,7 +9,7 @@ import {
   toast,
   withServiceWorker,
   signedInOnly,
-  PASSWORD,
+  unlock,
 } from './helpers';
 
 /** Unique per run: `--repeat-each` copies start in the same millisecond and their accounts collided. */
@@ -460,8 +460,7 @@ test('the extension step ticks off once the extension signs in, not on the downl
   await shown(ext);
   const b = await ext.newPage();
   await signedInOnly(b, user);
-  await b.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await b.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await unlock(b);
   await expect(tasks(b).filter({ hasText: 'Read later' })).toBeVisible();
 
   // The computer's checklist ticks it off, with no press there.

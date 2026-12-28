@@ -35,7 +35,7 @@ import {
   viewOrder,
   withMotion,
   signedInOnly,
-  PASSWORD,
+  unlock,
 } from './helpers';
 
 // @feature:lists.create @feature:lists.edit @feature:lists.menu @feature:tasks.move
@@ -445,8 +445,7 @@ test('trash, another device, share target, settings', async ({ browser }) => {
   const ctxB = await browser.newContext({ serviceWorkers: 'block' });
   const b = await ctxB.newPage();
   await signedInOnly(b, user);
-  await b.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await b.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await unlock(b);
   await expect(b.getByTestId('list')).toHaveText([/Inbox/]);
   await expect(tasks(b)).toHaveCount(0);
   await openHistory(b, 'Trash');

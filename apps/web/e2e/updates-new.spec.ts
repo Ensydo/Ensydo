@@ -8,7 +8,7 @@ import {
   tasks,
   test,
   signedInOnly,
-  PASSWORD,
+  unlock,
 } from './helpers';
 
 /**
@@ -126,13 +126,8 @@ test('For you: news stays New while it is looked at, seen once For you is left, 
   const ctxB2 = await browser.newContext({ serviceWorkers: 'block' });
   const bob2 = await ctxB2.newPage();
   await signedInOnly(bob2, bobName);
-  await bob2.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await bob2.getByRole('button', { name: 'Unlock', exact: true }).click();
-  // A new device: the password's key, then its first sync (FirstSync stands in for the view
-  // until it's through) took over 5 s in a full release run (0.662.0, e0kL5I9e), as in setUp.
-  await expect(bob2.getByTestId('list').filter({ hasText: 'Weekend trip' })).toBeVisible({
-    timeout: 15_000,
-  });
+  await unlock(bob2);
+  await expect(bob2.getByTestId('list').filter({ hasText: 'Weekend trip' })).toBeVisible();
   await syncNow(bob2);
   await openForYou(bob2);
   const forYou2 = bob2.getByTestId('for-you-view');
