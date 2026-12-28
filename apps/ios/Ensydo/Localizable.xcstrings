@@ -91,6 +91,16 @@
         }
       }
     },
+    "%@ deleted it for good": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat sie endgültig gelöscht"
+          }
+        }
+      }
+    },
     "%@ extension": {
       "localizations": {
         "de": {
@@ -217,6 +227,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ mehr"
+          }
+        }
+      }
+    },
+    "%@ moved it to %@, which you can’t edit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hat sie nach %2$@ verschoben, wo du nichts bearbeiten kannst"
+          }
+        }
+      }
+    },
+    "%@ moved it to a list you can’t edit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat sie in eine Liste verschoben, die du nicht bearbeiten kannst"
           }
         }
       }
@@ -551,6 +581,86 @@
         }
       }
     },
+    "%lld checklist lines": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Checklisten-Punkt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Checklisten-Punkte"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld checklist line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld checklist lines"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld comments": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Kommentar"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Kommentare"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comments"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld days": {
       "localizations": {
         "de": {
@@ -704,6 +814,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld days without"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld files": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files"
                 }
               }
             }
@@ -1503,6 +1653,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld gesetzt"
+          }
+        }
+      }
+    },
+    "%lld subtasks": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Unteraufgabe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Unteraufgaben"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld subtask"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld subtasks"
+                }
+              }
+            }
           }
         }
       }
@@ -4383,6 +4573,16 @@
         }
       }
     },
+    "Changes kept on this phone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem iPhone behaltene Änderungen"
+          }
+        }
+      }
+    },
     "Changes that haven’t been synced yet are lost. Everything else stays in the account.": {
       "localizations": {
         "de": {
@@ -4689,6 +4889,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kommentarmenü"
+          }
+        }
+      }
+    },
+    "Comment on %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommentar zu %@"
+          }
+        }
+      }
+    },
+    "Comment: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommentar: %@"
           }
         }
       }
@@ -5653,6 +5873,16 @@
         }
       }
     },
+    "Deleted for good on another device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf einem anderen Gerät endgültig gelöscht"
+          }
+        }
+      }
+    },
     "Deleted for good within a day": {
       "localizations": {
         "de": {
@@ -5739,6 +5969,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beschreibung bearbeitet"
+          }
+        }
+      }
+    },
+    "Description: + %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschreibung: + %@"
           }
         }
       }
@@ -5889,6 +6129,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lade alle deine Daten als JSON-Datei herunter: Listen, Abschnitte, Aufgaben mit Unteraufgaben, Notizen, Datumsangaben, Wiederholungen, Erinnerungen, Tags, Checklisten, Kommentare, Anhang-Angaben (ohne die Dateien selbst), erledigte und gelöschte Aufgaben sowie Routinen. Die Datei entsteht auf diesem Gerät und wird nirgendwohin gesendet. Sie ist nicht verschlüsselt."
+          }
+        }
+      }
+    },
+    "Drafts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entwürfe"
           }
         }
       }
@@ -8481,6 +8731,26 @@
         }
       }
     },
+    "Let go": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loslassen"
+          }
+        }
+      }
+    },
+    "Let go of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ loslassen"
+          }
+        }
+      }
+    },
     "Letters": {
       "localizations": {
         "de": {
@@ -9361,6 +9631,26 @@
         }
       }
     },
+    "Moved to %@, which you can’t edit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach %@ verschoben, wo du nichts bearbeiten kannst"
+          }
+        }
+      }
+    },
+    "Moved to a list you can’t edit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In eine Liste verschoben, die du nicht bearbeiten kannst"
+          }
+        }
+      }
+    },
     "Moved to the trash": {
       "localizations": {
         "de": {
@@ -9807,6 +10097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Frist"
+          }
+        }
+      }
+    },
+    "No drafts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Entwürfe."
           }
         }
       }
@@ -10991,6 +11291,16 @@
         }
       }
     },
+    "Other changes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Änderungen"
+          }
+        }
+      }
+    },
     "Overdue": {
       "localizations": {
         "de": {
@@ -11951,6 +12261,16 @@
         }
       }
     },
+    "Restore %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wiederherstellen"
+          }
+        }
+      }
+    },
     "Restore from a backup": {
       "localizations": {
         "de": {
@@ -12797,6 +13117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anzeigen"
+          }
+        }
+      }
+    },
+    "Show Drafts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entwürfe zeigen"
           }
         }
       }
@@ -16693,6 +17023,46 @@
         }
       }
     },
+    "Your changes from %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Änderungen von %@"
+          }
+        }
+      }
+    },
+    "Your changes to tasks that were deleted for good or moved away on another device meanwhile. They’re only on this phone, until you restore them or let them go.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Änderungen an Aufgaben, die inzwischen auf einem anderen Gerät endgültig gelöscht oder weggeschoben wurden. Sie sind nur auf diesem iPhone, bis du sie wiederherstellst oder loslässt."
+          }
+        }
+      }
+    },
+    "Your changes to “%@” were kept: it was deleted on another device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Änderungen an „%@“ wurden behalten: Die Aufgabe wurde auf einem anderen Gerät gelöscht"
+          }
+        }
+      }
+    },
+    "Your changes to “%@” were kept: it was moved to a list you can’t edit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Änderungen an „%@“ wurden behalten: Die Aufgabe wurde in eine Liste verschoben, die du nicht bearbeiten kannst"
+          }
+        }
+      }
+    },
     "Your contacts": {
       "localizations": {
         "de": {
@@ -17009,6 +17379,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "am Tag"
+          }
+        }
+      }
+    },
+    "a list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "einer Liste"
           }
         }
       }

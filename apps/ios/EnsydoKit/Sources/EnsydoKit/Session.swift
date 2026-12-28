@@ -52,6 +52,7 @@ public struct Undoable: Hashable, Sendable {
   public var canUndo: Bool {
     ![
       "startDone", "startLater", "guideDone", "guideDoneAway", "usageThanks", "usageClosed",
+      "draftMoved", "draftDeleted",
     ].contains(kind)
   }
   public let count: Int
@@ -78,6 +79,8 @@ public struct Undoable: Hashable, Sendable {
   let purge: Purge?
   /// What a card lost, which comes back by itself.
   var lost: Lost?
+  /// The one kept in Drafts just now.
+  public private(set) var draft: String?
   /// Where the guide stood when it was skipped.
   var guide: JSON?
 
@@ -98,18 +101,24 @@ public struct Undoable: Hashable, Sendable {
     self.lost = lost
   }
 
+  init(kept: Drafts.Row) {
+    self.init(kind: kept.fate.moved == true ? "draftMoved" : "draftDeleted", name: kept.title)
+    draft = kept.id
+  }
+
   init(kind: String, guide: JSON?) {
     self.init(kind: kind)
     self.guide = guide
   }
 
-  init(kind: String) {
+  init(kind: String, name: String? = nil) {
     self.kind = kind
+    self.name = name
     undo = 0
     call = "card"
     count = 1
     (movedOn, inbox, archived) = (false, false, false)
-    (list, name, next, into, routine, purge) = (nil, nil, nil, nil, nil, nil)
+    (list, next, into, routine, purge) = (nil, nil, nil, nil, nil)
     left = []
     level = 0
   }
@@ -447,6 +456,13 @@ public final class Session {
   /// The synced settings, on show for as long as the session: every page tells times by them.
   public let settings: ScreenModel<Settings>
   @ObservationIgnored private var setting: Task<Void, Never>?
+  /// What was kept of tasks gone elsewhere, on show for as long as the session: Browse has a row
+  /// for it once there is some, and a new one is told.
+  public let drafts: ScreenModel<Drafts>
+  @ObservationIgnored private var drafting: Task<Void, Never>?
+  @ObservationIgnored private lazy var draftWatch = DraftWatch { [weak self] in
+    self?.say(Undoable(kept: $0))
+  }
   /// The lists others offer, on show for as long as an account is: meanwhile the core keeps the
   /// account's side of sharing going (its public key on the server, without which nobody can invite
   /// it, and the keys of its lists).
@@ -582,6 +598,7 @@ public final class Session {
     files = Files(folder: none, taken: none, clock: clock) { _ in false }
     browse = ScreenModel(.browse, hub)
     settings = ScreenModel(.settings, hub)
+    drafts = ScreenModel(.drafts, hub)
     invitations = ScreenModel(.page(.invitations), hub)
     alarms = ScreenModel(.alarms, hub)
     reminders = notices.map { 
@@ -589,6 +606,7 @@ public final class Session {
         center: $0, clock: clock, zone: { TimeZone(identifier: locality().zone) ?? .current })
     }
     alarms.onModel = { [reminders] in reminders?.show($0) }
+    drafts.onModel = { [weak self] in self?.draftWatch.look($0) }
   }
 
   var now: JSON { .int(Int64(clock().timeIntervalSince1970 * 1000)) }
@@ -1381,6 +1399,7 @@ public final class Session {
     hub.attach(driver)
     browsing = Task { [browse] in await browse.run() }
     setting = Task { [settings] in await settings.run() }
+    drafting = Task { [drafts] in await drafts.run() }
     if profile.server != nil { inviting = Task { [invitations] in await invitations.run() } }
     if reminders != nil { alarming = Task { [alarms] in await alarms.run() } }
     if profile.server != nil {
@@ -1550,6 +1569,8 @@ public final class Session {
     http = nil
     browsing?.cancel()
     setting?.cancel()
+    drafting?.cancel()
+    draftWatch.end()
     inviting?.cancel()
     alarming?.cancel()
     fronting?.cancel()

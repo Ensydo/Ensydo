@@ -41,6 +41,7 @@ enum Icon: String, CaseIterable {
   case deadline = "hourglass"
   case descending = "arrow-down-wide-narrow"
   case description = "notebook-text"
+  case drafts = "file-pen"
   case edit = "pencil"
   case feedback = "message-square-text"
   case file = "file"
