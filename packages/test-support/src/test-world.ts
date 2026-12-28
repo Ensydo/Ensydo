@@ -27,7 +27,7 @@ import type {
 } from '@ensydo/kernel';
 import { parseKeyId, SyncEngine } from '@ensydo/kernel';
 import { MemoryStorage } from '@ensydo/kernel';
-import type { Transport } from '@ensydo/kernel';
+import type { StorageAdapter, Transport } from '@ensydo/kernel';
 import { project } from '@ensydo/kernel';
 import { sodium } from '@ensydo/kernel/sodium';
 import { memoryFiles } from './random-account';
@@ -162,6 +162,7 @@ export class World {
           }
           this.spaces.delete(id);
           this.gone.add(id);
+          this.shares = this.shares.filter((s) => s.spaceId !== id);
           for (const [k, r] of this.records) if (r.space_id === id) this.records.delete(k);
           res.deleted_spaces.push(id);
         }
@@ -400,10 +401,10 @@ export class World {
       given(engine).giveIdentity(keys);
       given(engine).giveIdentityEpoch(1);
     }
-    /** Another device of this user */
-    const device = () =>
+    /** Another device of this user, or what `storage` holds opened again */
+    const device = (storage: StorageAdapter = new MemoryStorage()) =>
       SyncEngine.create({
-        storage: new MemoryStorage(),
+        storage,
         transport: this.transport(id),
         userId: id,
         masterKey,
