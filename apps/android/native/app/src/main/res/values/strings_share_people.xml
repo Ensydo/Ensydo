@@ -9,6 +9,8 @@
     <string name="share_remove_title">Remove %1$s from “%2$s”?</string>
     <string name="share_remove_desc">They lose its tasks. You can invite them again.</string>
     <string name="share_area_remove_desc">They lose its lists and their tasks. You can invite them again.</string>
+    <string name="share_still_in">%1$s is still in %2$s. Only a list’s owner can remove people from it.</string>
+    <string name="share_still_in_list">“%1$s” (owner: %2$s)</string>
     <string name="share_remove_confirm">Remove</string>
     <string name="share_only_you">Only you so far.</string>
     <string name="share_leave">Leave list</string>

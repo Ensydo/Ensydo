@@ -57,6 +57,16 @@ export async function removeFromList(view: View, list: List, userId: string): Pr
   return wasMember;
 }
 
+/** The lists inside `list` that someone just removed from it is still in: their owners' to change. */
+export async function stillInLists(view: View, list: List, userId: string) {
+  const lists = everyList(view);
+  const still = await core.stillInLists(sharer(), lists, list, userId);
+  return still.map((x) => ({
+    name: lists.find((l) => l.id === x.list)?.name ?? '',
+    owner: x.owner,
+  }));
+}
+
 /** Hands a list (and the lists shared inside it this user owns) to another member. */
 export async function makeOwner(view: View, list: List, userId: string): Promise<void> {
   await core.makeOwner(sharer(), everyList(view), list, userId);

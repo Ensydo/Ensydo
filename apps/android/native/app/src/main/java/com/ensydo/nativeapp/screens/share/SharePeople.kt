@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,6 +46,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.WordsAndEnd
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
@@ -79,7 +81,7 @@ enum class PeopleDone { Left, OwnerMade }
  * The people part's state: the core's [people]; the person whose details are shown ([details],
  * their id); the [ask] waiting for a confirm; [busy] while a change is on its way; [failed] when
  * the last one didn't go through, [noRoom] when that was because the next owner's account has no
- * room for the list.
+ * room for the list; [stillIn] when someone taken out of an area is still in lists of it.
  */
 @Immutable
 data class SharePeopleState(
@@ -89,10 +91,15 @@ data class SharePeopleState(
     val busy: Boolean = false,
     val failed: Boolean = false,
     val noRoom: Boolean = false,
+    val stillIn: StillInLists? = null,
 ) {
     /** The person whose details are shown, as the core has them now (roles change while it's open). */
     val shown: SharePerson? get() = details?.let { id -> people.people.firstOrNull { it.id == id } }
 }
+
+/** The person removed ([name]; empty: they have none) and the [lists] they're still in. */
+@Immutable
+data class StillInLists(val name: String, val lists: List<SharingDone.StillIn>)
 
 /**
  * A list's people in its Share sheet (the core's members screen, and the sharing flows
@@ -108,6 +115,10 @@ class SharePeopleViewModel(private val screens: ScreenSource, private val listId
 
     /** A leave or a hand-over that went through. */
     val done: SharedFlow<PeopleDone> = _done.asSharedFlow()
+
+    /** The name of the person the last [remove] was about: they're gone from [SharePeopleState.people] when it ends. */
+    @Volatile
+    private var removing = ""
 
     private val changed = MutableStateFlow(0L)
     private val key = ListPeople.key(listId)
@@ -132,6 +143,8 @@ class SharePeopleViewModel(private val screens: ScreenSource, private val listId
                 val failed = failure != null
                 _state.update { it.copy(busy = false, failed = failed, noRoom = d.call == "makeOwner" && failure?.status == 413) }
                 if (failed) return@collect
+                val still = (d.outcome as? SharingDone.Outcome.Removed)?.stillIn.orEmpty()
+                if (still.isNotEmpty()) _state.update { it.copy(stillIn = StillInLists(removing, still)) }
                 when (d.call) {
                     "leave" -> _done.emit(PeopleDone.Left)
                     "makeOwner" -> _done.emit(PeopleDone.OwnerMade)
@@ -160,6 +173,7 @@ class SharePeopleViewModel(private val screens: ScreenSource, private val listId
     /** Removes [person] from the list, or withdraws their invitation (no question for an invitation, as on the web). */
     fun remove(person: SharePerson) {
         if (_state.value.details == person.id) details(null)
+        if (!_state.value.busy) removing = person.name
         send("remove") { put("user", person.id) }
     }
 
@@ -169,7 +183,7 @@ class SharePeopleViewModel(private val screens: ScreenSource, private val listId
     private fun send(event: String, more: JSONObject.() -> Unit) {
         if (_state.value.busy) return
         val now = System.currentTimeMillis()
-        _state.update { it.copy(busy = true, failed = false, noRoom = false) }
+        _state.update { it.copy(busy = true, failed = false, noRoom = false, stillIn = null) }
         screens.send { JSONObject().put("feature", "sharing").put("event", event).put("now", now).put("list", listId).apply(more) }
     }
 
@@ -226,6 +240,12 @@ fun SharePeopleContent(
         if (state.failed || p.failed) {
             val why = if (state.noRoom) R.string.share_make_owner_no_room else R.string.settings_offline
             FormError(stringResource(why), "share-people-error")
+        }
+        state.stillIn?.let { still ->
+            val lists = still.lists.map { stringResource(R.string.share_still_in_list, it.name, it.owner) }
+            val all = android.icu.text.ListFormatter.getInstance(LocalConfiguration.current.locales[0]).format(lists)
+            val who = still.name.ifEmpty { stringResource(R.string.untitled) }
+            Txt(stringResource(R.string.share_still_in, who, all), Type.body, c.destructive, Modifier.padding(vertical = 4.dp).announced().testTag("share-still-in"), maxLines = Int.MAX_VALUE)
         }
         for (person in p.people) PersonRow(person, state.busy, onDetails, onAsk, onRemove)
         // @feature:share.withdraw

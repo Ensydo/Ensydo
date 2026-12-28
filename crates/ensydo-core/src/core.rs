@@ -354,8 +354,11 @@ impl Core {
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Sharing(e) => {
-                // The contacts are named as the profiles have them now.
-                if matches!(e, sharing::Event::Contacts { .. }) {
+                // The people in the answer are named as the profiles have them now.
+                if matches!(
+                    e,
+                    sharing::Event::Contacts { .. } | sharing::Event::Remove { .. }
+                ) {
                     self.sharing
                         .set_names(screens::members::profile_names(self.screens.view()));
                 }

@@ -441,7 +441,7 @@ fn invite_receive_accept_roles_and_remove() {
             user: bob.user_id.clone(),
         },
     );
-    assert_eq!(out, Outcome::Removed { was_member: true });
+    assert_eq!(out, removed());
     let (people, invited, _) = members(&server, &mut alice, &list);
     assert_eq!((people.len(), invited.len()), (1, 0));
     assert_eq!(
@@ -2435,7 +2435,7 @@ fn removing_someone_from_an_area_covers_every_list_in_it() {
             user: bob.user_id.clone(),
         };
         let out = alice.sharing(&server, &event);
-        assert_eq!(out, Outcome::Removed { was_member: true });
+        assert_eq!(out, removed());
         settle(&server, &mut [&mut alice]);
         assert_eq!(role_on_server(&server, &bob.user_id, &area), "");
         assert_eq!(
@@ -2514,6 +2514,14 @@ fn handing_an_area_on_takes_every_list_in_it_along() {
     }
 }
 
+/// The person was in the list, and is in none of the lists inside it.
+fn removed() -> Outcome {
+    Outcome::Removed {
+        was_member: true,
+        still_in: Vec::new(),
+    }
+}
+
 /// Alice takes Bob out of the area; `cut_off`: her app doesn't get to the list in it.
 fn take_out(server: &Server, alice: &mut Phone, bob: &str, area: &str, cut_off: Option<&str>) {
     if let Some(list) = cut_off {
@@ -2528,7 +2536,7 @@ fn take_out(server: &Server, alice: &mut Phone, bob: &str, area: &str, cut_off: 
     let out = alice.sharing(server, &event);
     assert!(alice.faults.is_empty(), "the fault didn't hit");
     match cut_off {
-        None => assert_eq!(out, Outcome::Removed { was_member: true }),
+        None => assert_eq!(out, removed()),
         Some(_) => assert!(format!("{out:?}").contains("still_in_lists"), "{out:?}"),
     }
 }
@@ -2623,4 +2631,54 @@ fn someone_in_a_list_stays_when_it_comes_into_an_area_they_left_before() {
     put(&server, &mut alice, &list, &list, into);
     settle(&server, &mut [&mut alice, &mut bob]);
     assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+}
+
+#[test]
+fn removing_someone_from_an_area_says_which_lists_they_are_still_in() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, bob, area, list) = area_with_a_list(&server, None);
+    let mut cy = sign_up(&server, &Clock::new(), "cy");
+    open(&server, &mut cy);
+    let out = invite(&server, &mut alice, &area, "cy", None);
+    assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+    let inv = invitation(&server, &mut cy);
+    let out = accept(&server, &mut cy, &inv.share_id);
+    assert!(matches!(out, Outcome::Joined { .. }), "{out:?}");
+    settle(&server, &mut [&mut alice, &mut cy]);
+    // The list alone goes to Cy: from now on only they can take someone out of it.
+    let event = SharingEvent::MakeOwner {
+        now: alice.now(),
+        list: list.clone(),
+        user: cy.user_id.clone(),
+    };
+    let out = alice.sharing(&server, &event);
+    assert_eq!(out, Outcome::OwnerMade { along: 0 });
+    settle(&server, &mut [&mut alice, &mut cy]);
+
+    let mut remove = |user: &str| {
+        let event = SharingEvent::Remove {
+            now: alice.now(),
+            list: area.clone(),
+            user: user.to_owned(),
+        };
+        match alice.sharing(&server, &event) {
+            Outcome::Removed {
+                was_member: true,
+                still_in,
+            } => still_in,
+            other => panic!("{other:?}"),
+        }
+    };
+    let still = remove(&bob.user_id);
+    assert_eq!(role_on_server(&server, &bob.user_id, &area), "");
+    assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+    assert_eq!(still.len(), 1, "{still:?}");
+    assert_eq!(still[0].id, list);
+    assert_eq!(still[0].name, "Projects");
+    assert_eq!(still[0].owner_id, cy.user_id);
+    assert!(still[0].owner.contains("cy"), "{still:?}");
+    // Cy's own list is theirs: nothing to say about it.
+    assert_eq!(remove(&cy.user_id), []);
 }

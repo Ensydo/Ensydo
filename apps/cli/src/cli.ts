@@ -41,6 +41,7 @@ import {
   PRIORITY_NAMES,
   makeOwner,
   removeFromList,
+  stillInLists,
   createArea,
   ensurePersonalArea,
   SHARED_WITH_YOU,
@@ -1412,6 +1413,13 @@ async function unshare(o: Opened, listQuery: string, email: string, out: (x: str
       ? `Removed ${email} from "${oneLine(list.name)}".`
       : `Withdrew the invitation to ${email}.`,
   );
+  const lists = view.everyCoreList;
+  for (const { list: id, owner } of await stillInLists(sharer(o), lists, list, person.id)) {
+    const name = oneLine(lists.find((l) => l.id === id)?.name ?? id);
+    out(
+      `${email} is still in "${name}": only its owner (${oneLine(owner.email ?? owner.id)}) can remove people from it.`,
+    );
+  }
 }
 
 /** Who is in a list or an area, with their roles. */

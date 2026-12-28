@@ -513,6 +513,32 @@ pub fn remove_from_list(
     })
 }
 
+/// `stillInLists(s, lists, list, userId)`: a Promise of `{ list, owner: { id, email } }[]`.
+#[wasm_bindgen(js_name = "nesting__stillInLists")]
+pub fn still_in_lists(
+    s: &JsValue,
+    lists: &JsValue,
+    list: &JsValue,
+    user_id: String,
+) -> js_sys::Promise {
+    let args = (|| Ok::<_, JsValue>((lists_in(lists)?.0, list_in(list)?.id)))();
+    let s = JsSharer::new(s).map(Rc::new);
+    promise(async move {
+        let s = s?;
+        let (lists, list) = args?;
+        let still = kernel::still_in_lists(&*s, &lists, &list, &user_id)
+            .await
+            .map_err(|e| sharing_error(&s.engine, e))?;
+        let out = js_sys::Array::new();
+        for x in still {
+            let email = x.owner.email.map_or(JsValue::NULL, Into::into);
+            let owner = object(&[("id", x.owner.id.into()), ("email", email)])?;
+            out.push(&object(&[("list", x.list.into()), ("owner", owner)])?);
+        }
+        Ok(out.into())
+    })
+}
+
 /// A [`RemoveError`] as what TS throws: `StillInListsError` is the core's class, with the first
 /// failure as its `cause`.
 pub(crate) fn remove_error(s: &JsSharer, err: RemoveError) -> Result<JsValue, JsValue> {

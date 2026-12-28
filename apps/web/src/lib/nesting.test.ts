@@ -6,6 +6,7 @@ const core = vi.hoisted(() => ({
   makeOwner: vi.fn(),
   removeFromList: vi.fn(),
   setRole: vi.fn(),
+  stillInLists: vi.fn(),
   sublistsDeep: vi.fn(),
 }));
 vi.mock('@ensydo/kernel', () => core);
@@ -13,10 +14,17 @@ vi.mock('./api', () => ({ sharing: {} }));
 vi.mock('./app.svelte', () => ({ app: { engine: {}, me: { id: 'me' }, changed: vi.fn() } }));
 vi.mock('./i18n', () => ({ m: {} }));
 
-import { inviteToList, leaveList, makeOwner, removeFromList, setRole } from './nesting';
+import {
+  inviteToList,
+  leaveList,
+  makeOwner,
+  removeFromList,
+  setRole,
+  stillInLists,
+} from './nesting';
 import type { List, View } from './tasks';
 
-const list = (id: string) => ({ id }) as List;
+const list = (id: string) => ({ id, name: `The ${id}` }) as List;
 const view = {
   lists: [list('area'), list('active')],
   archivedLists: [list('archived')],
@@ -41,4 +49,11 @@ test('the flows about people walk every list, those put away too', async () => {
 test('sharing along takes the active lists only', async () => {
   await inviteToList(view, list('area'), {} as Parameters<typeof inviteToList>[2]);
   expect(given(core.inviteToList)).toEqual(['area', 'active']);
+});
+
+test('the lists someone is still in come with their names, those put away too', async () => {
+  const owner = { id: 'cy', email: 'cy@example.org' };
+  core.stillInLists.mockResolvedValue([{ list: 'archived', owner }]);
+  expect(await stillInLists(view, list('area'), 'bob')).toEqual([{ name: 'The archived', owner }]);
+  expect(given(core.stillInLists)).toEqual(every);
 });

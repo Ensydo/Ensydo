@@ -960,6 +960,58 @@ pub async fn remove_from_list<S: Sharer>(
     Ok(was_member)
 }
 
+/// A list inside another one that someone stays in ([`still_in_lists`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StillIn {
+    /// The list's ID.
+    pub list: String,
+    /// Its owner, who alone can take people out of it.
+    pub owner: UserInfo,
+}
+
+/// `stillInLists`: the lists shared inside `list_id` that someone just removed from it
+/// ([`remove_from_list`]) is still in, or invited to, as the server has it now: those neither this
+/// user nor they own.
+///
+/// # Errors
+/// The engine's. A list whose people the server doesn't tell is left out.
+pub async fn still_in_lists<S: Sharer>(
+    s: &S,
+    lists: &[NestedList],
+    list_id: &str,
+    user_id: &str,
+) -> Result<Vec<StillIn>> {
+    let mut out: Vec<StillIn> = Vec::new();
+    for sub in sublists_deep(lists, list_id) {
+        if sub.shared_parent.is_none()
+            || sub.id == list_id
+            || out.iter().any(|o| o.list == sub.id)
+            || role_in(s.engine(), &sub.id).await? == SpaceRole::Owner
+        {
+            continue;
+        }
+        // The person is out already: a question the server doesn't answer doesn't undo that.
+        let Ok(people) = s.members(&sub.id).await else {
+            continue;
+        };
+        let owner = people
+            .members
+            .iter()
+            .find(|p| p.role == Some(SpaceRole::Owner));
+        if let Some(owner) = owner
+            && owner.user.id != s.me()
+            && owner.user.id != user_id
+            && people.everyone().any(|p| p.user.id == user_id)
+        {
+            out.push(StillIn {
+                list: sub.id.clone(),
+                owner: owner.user.clone(),
+            });
+        }
+    }
+    Ok(out)
+}
+
 /// `rotateListKey`: a new key version for a list this user owns, sent to the members who stay
 /// (those the list vouches for): after its read-only link was turned off or expired.
 ///
