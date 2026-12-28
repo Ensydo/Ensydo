@@ -120,6 +120,8 @@ fun undoText(t: UndoToast): String? {
         "noInboxYet" -> stringResource(R.string.add_no_inbox_yet)
         // A new task whose add failed: what was written is kept ([com.ensydo.nativeapp.NotAdded]).
         "notAdded" -> stringResource(R.string.task_not_saved, t.name) + " " + stringResource(R.string.task_not_saved_detail)
+        // Any other edit the full device didn't take ([com.ensydo.nativeapp.editDidNotFit]).
+        "notSavedFull" -> stringResource(R.string.change_not_saved) + " " + stringResource(R.string.change_not_saved_full)
         "attachFailed" -> attachFailedWord(t.code)?.let { stringResource(it) }
         "startHidden" -> stringResource(R.string.start_hidden)
         // English only, as Developer is.

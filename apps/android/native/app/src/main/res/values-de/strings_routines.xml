@@ -182,6 +182,7 @@
     <string name="toast_habit_archived">„%1$s“ archiviert</string>
     <string name="toast_habit_deleted">„%1$s“ gelöscht</string>
     <string name="change_not_saved">Deine letzte Änderung wurde nicht gespeichert.</string>
+    <string name="change_not_saved_full">Auf diesem Gerät ist kein Platz mehr. Mach etwas frei und versuch es dann noch mal.</string>
     <string name="change_not_saved_retry">Lade die App neu und versuch es dann noch mal.</string>
     <string name="habit_new">Neue Routine</string>
     <string name="habit_edit">Routine bearbeiten</string>
