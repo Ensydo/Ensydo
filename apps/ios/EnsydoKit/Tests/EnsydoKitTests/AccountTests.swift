@@ -30,7 +30,12 @@ struct AccountTests {
     }
   }
 
-  private final class Told: @unchecked Sendable { var it = false }
+  private final class Told: @unchecked Sendable {
+    var it = false
+    /// All it was sent.
+    var bytes: [UInt8] = []
+    var text: String { String(decoding: bytes, as: UTF8.self) }
+  }
 
   /// Answers whatever it's asked with this.
   private func answering(_ status: Int, _ body: String) throws -> (URL, Told) {
@@ -45,14 +50,15 @@ struct AccountTests {
         asked.it = true
         // Its request, as far as it's there: closed over unread bytes the answer would be lost.
         var bytes = [UInt8](repeating: 0, count: 65536)
-        _ = recv(one, &bytes, bytes.count, 0)
+        let first = recv(one, &bytes, bytes.count, 0)
+        asked.bytes += bytes.prefix(max(first, 0))
         _ = send(one, answer, answer.count, 0)
         #if canImport(Glibc)
           shutdown(one, Int32(SHUT_WR))
         #else
           shutdown(one, SHUT_WR)
         #endif
-        while recv(one, &bytes, bytes.count, 0) > 0 {}
+        while case let n = recv(one, &bytes, bytes.count, 0), n > 0 { asked.bytes += bytes.prefix(n) }
         close(one)
       }
     }
@@ -99,6 +105,43 @@ struct AccountTests {
       try await Task.sleep(for: .milliseconds(10))
     }
     Issue.record("never: \(what)")
+  }
+
+  // @feature:account.sign-up-invite-only
+  @Test func anInvitationIsReadFromItsLink() async throws {
+    let token = String(repeating: "a", count: 43)
+    func link(_ server: URL) -> String { "com.ensydo.app://join?server=\(server.absoluteString)&token=\(token)" }
+    let s = await Device().session()
+
+    let (host, asked) = try answering(200, #"{"from":"Ann","email":"ben@example.com"}"#)
+    let invitation = try await s.invitation("Join me: \n\(link(host)) ").get()
+    #expect(invitation.server == host)
+    #expect(invitation.from == "Ann")
+    #expect(invitation.email == "ben@example.com")
+    #expect(!"\(invitation) \(String(reflecting: invitation))".contains(token))
+    #expect(asked.text.contains("/api/auth/invitation"))
+    #expect(!s.signingIn && s.phase == .welcome)
+
+    // The sign-up hands it to its server, and to no other.
+    let before = asked.bytes.count
+    _ = await s.signUp(server: host, email: invitation.email, password: password, invitation: invitation)
+    #expect(String(decoding: asked.bytes.dropFirst(before), as: UTF8.self).contains(token))
+    let (other, others) = try answering(403, #"{"error":"invite_only"}"#)
+    #expect(
+      await s.signUp(server: other, email: email, password: password, invitation: invitation)
+        == .failed("invite_only"))
+    #expect(others.it && !others.text.contains(token))
+
+    #expect(await s.invitation("https://example.com/join") == .failure(AccountError("not_an_invitation")))
+    // The real server never made this one.
+    let server = try #require(server)
+    #expect(await s.invitation(link(server)) == .failure(AccountError("invalid_invite")))
+    #expect(
+      await s.signUp(
+        server: server, email: email, password: password,
+        invitation: Invitation(server: server, from: nil, email: email, token: token))
+        == .failed("invalid_invite"))
+    #expect(s.phase == .welcome)
   }
 
   @Test func twoDevicesOfAnAccountSeeEachOthersChanges() async throws {
