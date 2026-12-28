@@ -73,6 +73,8 @@ import { plainTitle } from '#lib/links.js';
 import { linkTitles, linkTitlesOn, linksToTitle, withLinkTitles } from '#lib/link-titles.js';
 import { taskLinkCode } from '#lib/task-links.svelte.js';
 import { reportError } from '#lib/report.js';
+import { keptEdits } from '#lib/kept-edits.js';
+import { saving } from '#lib/saving.js';
 import { reportAddLoss } from '#lib/add-trail.js';
 import type { NewTask } from '#lib/new-task.js';
 import { NOTE_PREFIX } from './views.js';
@@ -456,7 +458,10 @@ export class TaskActions {
         }
       : {};
     const reminder = note ? null : app.synced.defaultReminder.current;
-    const id = await this.#edit(async () => {
+    // Its ID chosen now, so one kept as the page goes away is told from one stored (kept-edits.ts).
+    const chosen = newIdNow() ?? undefined;
+    const written = withDefaultReminder(null, { ...values, someday, ...noteValues }, reminder);
+    const write = this.#edit(async () => {
       // From the view: the list's open tasks are always in it. Read from storage, the whole
       // list was opened (its comments and history too; a busy 12k-record space was a 0.5 s frame
       // before the card could close, c4PmPug6). Only a list the view doesn't have yet is read.
@@ -481,7 +486,8 @@ export class TaskActions {
       const id = await createItem(
         engine(),
         listId,
-        withDefaultReminder(null, { ...values, someday, ...noteValues, order }, reminder),
+        { ...written, section: values.section, order },
+        chosen,
       );
       // Its row unfolds (before the list is read again, so the row comes in with it).
       markMoving(id, QUICK_MARK_MS);
@@ -491,6 +497,13 @@ export class TaskActions {
         await updateChecklist(engine(), id, checklist);
       return id;
     });
+    if (chosen && app.db)
+      keptEdits.noteAct(
+        app.db.name,
+        { id: chosen, op: 'new', list: listId, values: { ...written }, checklist },
+        write,
+      );
+    const id = await write;
     // Lit once it has unfolded. Added from a card that closes into its row: the card lights it
     // as it lands (FloatTaskCard), as an open task's (0gxeVdzP).
     if (id && !into) revealTask(id, MOTION.move);
@@ -591,7 +604,6 @@ export class TaskActions {
     { undo = true }: { undo?: boolean } = {},
   ): Promise<(() => Promise<unknown>) | undefined> => {
     actionLabel(done ? 'check' : 'uncheck');
-    const engine = this.#engine;
     // The row slides from the open tasks to the completed ones, or back.
     markMoving(task.id);
     if (!done) {
@@ -599,6 +611,20 @@ export class TaskActions {
       return;
     }
     if (checking.has(task.id) || closingFirst.has(task.id)) return;
+    const write = this.#checkOff(task, undo);
+    // The box shows it ticked from now on, but it's stored only after the pause below: a reload
+    // of the app's own waits for it (`saving`), and a page that goes away hands it on (wfgdxuBA).
+    void saving(write.catch(() => undefined));
+    if (app.db) {
+      const at = new Date().toISOString();
+      keptEdits.noteAct(app.db.name, { id: task.id, op: 'done', start: task.start, at }, write);
+    }
+    return write;
+  };
+
+  /** `toggle`'s check-off: the pause that shows it, then the write and its Undo */
+  async #checkOff(task: Task, undo: boolean): Promise<(() => Promise<unknown>) | undefined> {
+    const engine = this.#engine;
     // The guide's first task ticked off: minute 1 is done (guide.svelte.ts).
     guide.send({ type: 'completed', id: task.id });
     // Open in place: its card shrinks back into its row first, where it's then checked off (it
@@ -653,7 +679,7 @@ export class TaskActions {
       });
     }
     return back;
-  };
+  }
 
   /** The repeating task whose Won't do asks first: this occurrence or the series (WontDoDialog) */
   wontDoAsking = $state<Task | null>(null);
@@ -824,7 +850,9 @@ export class TaskActions {
     // Closed once it's gone, not before: closed first, its row came back under the card for the
     // moment until the trash landed, everything below jumped down by a row and up again, and the
     // card shrank into that row before it went (1z9VTC32).
-    await this.#edit(() => trashTree(engine(), task.id));
+    const write = this.#edit(() => trashTree(engine(), task.id));
+    if (app.db) keptEdits.noteAct(app.db.name, { id: task.id, op: 'trash' }, write);
+    await write;
     if (all.some((t) => t.id === this.#ws.sel.selectedId)) this.#ws.sel.selectedId = null;
     undoable(
       as?.message ?? m.toast_task_trashed(),
@@ -1215,6 +1243,8 @@ export class TaskActions {
           }
         : {},
     );
+    if (id && app.db)
+      keptEdits.noteAct(app.db.name, { id, op: 'new', list: parent.listId, values }, asked);
     this.unfold(parent.id);
     await asked;
   };
