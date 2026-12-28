@@ -243,4 +243,29 @@ describe('Undo last Ask change (a9p7Ewvq)', () => {
       ['new', [{ field: 'tags', before: ['move'], after: [], on: true }], []],
     ]);
   });
+
+  it('a move back into a list shared since is unticked and said; one shared already is ticked', () => {
+    const undone = (before: string, shared?: boolean, now = 'home') =>
+      undoPreview(
+        {
+          at: 1_000,
+          tasks: [
+            {
+              id: 'milk',
+              title: 'milk',
+              fields: [{ field: 'list', before, after: 'home' }],
+              moved: { section: null, subs: [], ...(shared === undefined ? {} : { shared }) },
+            },
+          ],
+        },
+        cx([task('milk', { listId: now })]),
+      ).tasks[0]!.fields.map((f) => [f.on, f.why]);
+    expect(undone('family', false)).toEqual([[false, 'sharing']]);
+    // Its people aren't known yet; moved on since; a record from before `shared` was kept
+    expect(undone('new', false)).toEqual([[false, 'sharing']]);
+    expect(undone('family', false, 'errands')).toEqual([[false, 'sharing']]);
+    expect(undone('family')).toEqual([[false, 'sharing']]);
+    expect(undone('family', true)).toEqual([[true, undefined]]);
+    expect(undone('errands', false)).toEqual([[true, undefined]]);
+  });
 });

@@ -126,6 +126,7 @@ async function write(
     const was = back?.get(w.id)?.moved;
     const sections = new Map([t, ...ws.act.descendants(t.id)].map((x) => [x.id, x.section]));
     const subs: [string, string | null][] = [];
+    const shared = sharedWith(t.listId) !== null;
     const copy = await ws.data.edit(async () => {
       const engine = ws.data.engine();
       const to = await ws.act.moveTree(t.id, list.after as string, null, async (from, to) => {
@@ -145,7 +146,7 @@ async function write(
     // Open in the details, they follow it to its copy.
     if (ws.sel.selectedId === t.id) ws.sel.selectedId = copy;
     const entry = done.find((d) => d.id === t.id);
-    const moved = { section: t.section, subs };
+    const moved = { section: t.section, subs, shared };
     if (entry) {
       entry.id = copy;
       entry.fields.push(list);
