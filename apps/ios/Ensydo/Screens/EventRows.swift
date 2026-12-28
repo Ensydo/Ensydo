@@ -1,0 +1,117 @@
+import EnsydoKit
+import SwiftUI
+
+/// A day's events among the tasks: those over all of it, then the rest by their start, with a
+/// line where the time is now, on today.
+struct EventRows: View {
+  /// `YYYY-MM-DD`.
+  let date: String
+  let chips: [EventRow]
+  let rows: [EventRow]
+  let today: Bool
+
+  var body: some View {
+    ForEach(chips) { EventRowView(event: $0, date: date) }
+    ForEach(rows) { event in
+      VStack(spacing: 0) {
+        if today { NowAbove(event: event, rows: rows) }
+        EventRowView(event: event, date: date)
+      }
+      .pageRow()
+    }
+  }
+}
+
+/// The line for the time now, above the first event still to start.
+private struct NowAbove: View {
+  let event: EventRow
+  let rows: [EventRow]
+
+  var body: some View {
+    TimelineView(.everyMinute) { time in
+      if rows.next(after: Int64(time.date.timeIntervalSince1970 * 1000)) == event.key {
+        Capsule().fill(Tone.today).frame(height: 2)
+          .padding(.leading, 46).padding(.trailing, 16)
+      }
+    }
+    .accessibilityHidden(true)
+  }
+}
+
+/// An event's row, like a task's: its calendar's dot in the checkbox's place (hollow when it
+/// leaves the time free), a camera for a call, its time at the end. A tap opens its day.
+private struct EventRowView: View {
+  let event: EventRow
+  let date: String
+  @Environment(OpenCard.self) private var card
+
+  var body: some View {
+    Button { card.day = .init(id: date) } label: {
+      HStack(spacing: 0) {
+        dot.frame(width: 8, height: 8).padding(.leading, 4).frame(width: 30, alignment: .leading)
+        Text(event.title.isEmpty ? String(localized: "Untitled") : event.title)
+          .type(Typography.rowTitle)
+          .foregroundStyle(Tone.foreground)
+          .strikethrough(event.past)
+          .lineLimit(1)
+        Spacer(minLength: 8)
+        if event.joinUrl != nil {
+          Glyph(.video, 14).foregroundStyle(Tone.mutedForeground).padding(.trailing, 8)
+            .accessibilityLabel("Video call")
+        }
+        Text(Words.time(event.time)).type(Typography.xs).monospacedDigit()
+          .foregroundStyle(Tone.mutedForeground)
+          .lineLimit(1).layoutPriority(1)
+      }
+      .opacity(event.past ? 0.55 : 1)
+      .padding(.horizontal, 16)
+      .frame(minHeight: 44)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityIdentifier("event")
+    .pageRow()
+  }
+
+  @ViewBuilder private var dot: some View {
+    let color = Tints.color(event.color)
+    if event.free { Circle().strokeBorder(color, lineWidth: 1) } else { Circle().fill(color) }
+  }
+}
+
+/// Above events that go under no day's tasks.
+struct ScheduleHeading: View {
+  var body: some View {
+    Heading(
+      String(localized: "Schedule"), icon: .calendar, iconColor: Tone.mutedForeground,
+      color: Tone.foreground)
+  }
+}
+
+extension Words {
+  /// "09:00–10:00", "until 11:00", "all day".
+  static func time(_ time: EventRow.Time) -> String {
+    switch time {
+    case .allDay: String(localized: "all day")
+    case .until(let day, let days, let thisYear):
+      String(localized: "until \(last(day, days: days, thisYear: thisYear))")
+    case .untilTime(let end): String(localized: "until \(minute(end))")
+    case .between(let start, let end): "\(minute(start))–\(minute(end))"
+    case .at(let start): minute(start)
+    case .from(let start): "\(minute(start))–"
+    }
+  }
+
+  private static func last(_ day: String, days: Int, thisYear: Bool) -> String {
+    if days < 7 { return dayName(day, days: days) }
+    let form = Date.FormatStyle.dateTime.day().month(.abbreviated)
+    return date(day).formatted(thisYear ? form : form.year())
+  }
+
+  /// Minutes from midnight, as the phone tells times.
+  private static func minute(_ minute: Int) -> String {
+    time(String(format: "%02d:%02d", minute / 60 % 24, minute % 60))
+  }
+}
