@@ -362,7 +362,7 @@
     >
       <form class="flex min-w-0 flex-col gap-4" onsubmit={save}>
         <Dialog.Header>
-          <Dialog.Title class="text-lg font-semibold title-lg">{title}</Dialog.Title>
+          <Dialog.Title variant="large">{title}</Dialog.Title>
           <Dialog.Description class="sr-only">{m.list_edit_desc()}</Dialog.Description>
         </Dialog.Header>
         {@render fields()}

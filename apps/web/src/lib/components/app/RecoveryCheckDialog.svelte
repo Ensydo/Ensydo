@@ -82,7 +82,8 @@
             id="recovery-check-key"
             name="password"
             type={shown ? 'text' : 'password'}
-            class="pe-10 font-mono"
+            variant="key"
+            class="pe-10"
             autocomplete="current-password"
             autocapitalize="characters"
             spellcheck="false"

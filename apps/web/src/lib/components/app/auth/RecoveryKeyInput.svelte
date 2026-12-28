@@ -58,7 +58,8 @@
     bind:ref
     {value}
     {oninput}
-    class={[FIELD, 'font-mono tracking-wider uppercase placeholder:normal-case']}
+    variant="key-typed"
+    class={FIELD}
     autocomplete="off"
     autocapitalize="characters"
     spellcheck="false"

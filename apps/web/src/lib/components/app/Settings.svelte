@@ -570,7 +570,7 @@
           class="bg-muted/40 flex w-68 shrink-0 flex-col border-r px-3 pt-4 pb-3"
           aria-label={title}
         >
-          <Dialog.Title class="px-2 pb-3 text-lg font-semibold title-lg">{title}</Dialog.Title>
+          <Dialog.Title variant="large" class="px-2 pb-3">{title}</Dialog.Title>
           {#if !admin}<div class="pb-1">{@render search(false)}</div>{/if}
           <!-- The same groups as on phones, the profile on top, set apart by space alone (their names
                only for screen readers). (Room for the rings at its edges.) -->

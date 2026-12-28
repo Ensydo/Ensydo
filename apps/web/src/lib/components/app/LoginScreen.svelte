@@ -784,7 +784,8 @@
       {#if backupCode}
         <Input
           id="two-step-code"
-          class={[FIELD, 'font-mono tracking-widest']}
+          variant="code"
+          class={FIELD}
           inputmode="text"
           autocomplete="off"
           autocapitalize="none"

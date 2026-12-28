@@ -65,9 +65,8 @@
   </Button>
   {#if purge}
     <Button
-      variant="ghost"
+      variant="destructive-tint"
       size="icon-sm"
-      class="text-destructive hover:bg-destructive-soft hover:text-destructive"
       {...tip(m.purge())}
       aria-label={what === 'task' ? m.purge_task() : m.purge_list()}
       onclick={purge}

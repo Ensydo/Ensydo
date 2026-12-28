@@ -226,7 +226,8 @@
       {#if backupCode}
         <Input
           id="reset-code"
-          class={[FIELD, 'font-mono tracking-widest']}
+          variant="code"
+          class={FIELD}
           autocomplete="off"
           autocapitalize="none"
           maxlength={12}
