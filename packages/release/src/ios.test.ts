@@ -1,5 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test } from 'vitest';
@@ -134,9 +144,21 @@ test.each([
   }
 });
 
+const PRODUCTS = 'build/dd/Build/Products';
+/** A copy of apps/ios/scripts in `dir`, with an app as build.sh would have left it. */
+function built(dir: string) {
+  cpSync(join(root, 'apps/ios/scripts'), join(dir, 'scripts'), { recursive: true });
+  const app = join(dir, PRODUCTS, 'Debug-iphonesimulator/Ensydo.app');
+  mkdirSync(app, { recursive: true });
+  writeFileSync(join(app, 'Ensydo'), '#!/bin/sh\necho runs\n', { mode: 0o755 });
+  writeFileSync(join(dir, PRODUCTS, 'Ensydo.xctestrun'), 'how to run the tests');
+  return app;
+}
+
 /** What a part of shots.sh does, on stand-ins for the Mac's commands: its pictures and its tests. */
 function shots(part: string) {
   const dir = mkdtempSync(join(tmpdir(), 'ensydo-shots-'));
+  built(dir);
   const command = (name: string, body: string) =>
     writeFileSync(join(dir, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
   command('sleep', '');
@@ -157,7 +179,7 @@ function shots(part: string) {
   );
   const out = join(dir, 'out');
   try {
-    const printed = execFileSync('bash', [join(root, 'apps/ios/scripts/shots.sh'), out, part], {
+    const printed = execFileSync('bash', [join(dir, 'scripts/shots.sh'), out, part], {
       encoding: 'utf8',
       env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH}` },
     });
@@ -178,4 +200,59 @@ test('the parts of the iOS run take every picture and run every test, each once'
   expect(parts.map((p) => p.pictures.length)).toEqual([all.pictures.length, 0, 0]);
   expect(parts[0]!.tests).toEqual([]);
   expect(parts.flatMap((p) => p.tests).sort()).toEqual(all.tests.sort());
+
+  // The halves take about as long as each other, by the seconds in the list (40 where it has none).
+  const script = readFileSync(join(root, 'apps/ios/scripts/shots.sh'), 'utf8');
+  const slow = new Map(
+    [...script.matchAll(/ (test\w+) (\d+)\b/g)].map((m) => [m[1], Number(m[2])]),
+  );
+  const [one, two] = parts
+    .slice(1)
+    .map((p) => p.tests.reduce((n, t) => n + (slow.get(t) ?? 40), 0));
+  expect(slow.size).toBeGreaterThan(5);
+  expect(Math.abs(one! - two!)).toBeLessThan(60);
 }, 60_000);
+
+// ios.yml builds once and hands the app to its other jobs.
+test('the built app goes to another Mac whole, still executable, and only as it was built', () => {
+  const [from, to] = ['from', 'to'].map((n) => mkdtempSync(join(tmpdir(), `ensydo-${n}-`)));
+  const pack = join(from!, 'products.tgz');
+  const products = (dir: string, ...args: string[]) =>
+    execFileSync('bash', [join(dir, 'scripts/products.sh'), ...args], {
+      encoding: 'utf8',
+      stdio: 'pipe',
+    }).trim();
+  try {
+    writeFileSync(join(built(from!), '../Kit.swiftmodule'), 'for the compiler');
+    const sum = products(from!, 'pack', pack);
+    expect(sum).toMatch(/^[0-9a-f]{64}$/);
+
+    const app = built(to!);
+    writeFileSync(join(app, 'left-over'), 'of an older build');
+    expect(products(to!, 'unpack', pack, sum)).toBe(`${PRODUCTS}/Ensydo.xctestrun`);
+    expect(execFileSync(join(app, 'Ensydo'), { encoding: 'utf8' })).toBe('runs\n');
+    expect(existsSync(join(app, 'left-over'))).toBe(false);
+    expect(existsSync(join(app, '../Kit.swiftmodule'))).toBe(false);
+
+    appendFileSync(pack, 'x');
+    expect(() => products(to!, 'unpack', pack, sum)).toThrow(/isn't what was built/);
+    rmSync(join(from!, PRODUCTS), { recursive: true });
+    expect(() => products(from!, 'pack', pack)).toThrow(/run build.sh first/);
+  } finally {
+    for (const dir of [from!, to!]) rmSync(dir, { recursive: true });
+  }
+});
+
+test("the iOS workflow builds once, and its other jobs run that build and no other run's", () => {
+  const read = (name: string) => readFileSync(join(root, '.github/workflows', name), 'utf8');
+  const ios = read('ios.yml');
+  expect(ios.match(/scripts\/build\.sh/g)).toHaveLength(1);
+  expect(ios.match(/scripts\/core\.sh sim/g)).toHaveLength(1);
+  // The pictures and tests, and the inspection.
+  expect(ios.match(/products\.sh unpack .* "\$SUM"$/gm)).toHaveLength(2);
+  expect(ios.match(/SUM: \$\{\{ needs\.build\.outputs\.sum \}\}/g)).toHaveLength(2);
+  expect(ios).not.toMatch(/run-id:|github-token:/);
+  expect(read('ios-inspect.yml')).toMatch(
+    /uses: \.\/\.github\/workflows\/ios\.yml\n {4}with:\n {6}what: inspection\n$/,
+  );
+});

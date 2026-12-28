@@ -136,26 +136,27 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   xcrun simctl terminate "$sim" com.ensydo.ios || true
 fi
 
-# The UI tests, each with its video, <name>.mp4: `<name> <test>`.
+# The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
+# longer than most.
 tests="tour testTour
 restart testLocalProfileSurvivesARestart
-reminder testReminder
+reminder testReminder 120
 routines testRoutines
 routine-new testNewRoutine
 list-new testNewList
 dragging testDragging
 selecting testSelecting
-finding testFindingAndJumping
-history testHistory
+finding testFindingAndJumping 70
+history testHistory 75
 settings-search testSettingsSearch
 settings-search-early testSettingsSearchFromTheStart
-areas testAreas
-reminders testRemindersPage
+areas testAreas 90
+reminders testRemindersPage 70
 length testLengthAndOwnReminder
 import testGoogleTakeout
-backup-folder testBackupFolderAndRestore
+backup-folder testBackupFolderAndRestore 350
 appearance testAppearance
-access testAccessibleSettings
+access testAccessibleSettings 360
 feedback testFeedback
 licenses testLicenses
 notification testSettingsNotification
@@ -167,20 +168,23 @@ calendars testCalendarAndUpdates
 calendar-dragging testCalendarDragging
 calendar-layers testCalendarLayers
 comments testComments
-sharing-to-it testSharingToIt
+sharing-to-it testSharingToIt 120
 tile testTileByTheApp
 favourites testFavourites
-holding testHoldingATask
+holding testHoldingATask 400
 holding-add testHoldingAdd
 template testListFromATemplate
 notes testNotes
 upcoming-calendar testUpcomingAsCalendar
 tip testTipFromHelp
 crash testCrashReport"
-# Every other line, so a new test joins a half by itself.
+# The longest first, each to the half that has less to do so far: a new test joins one by itself.
+half() {
+  sort -k3,3nr -k2,2 <<<"$tests" | awk -v half="$1" '
+    { to = took[1] <= took[2] ? 1 : 2; took[to] += $3 ? $3 : 40; if (to == half) print }'
+}
 case $part in
-tests-1) tests=$(awk 'NR % 2 == 1' <<<"$tests") ;;
-tests-2) tests=$(awk 'NR % 2 == 0' <<<"$tests") ;;
+tests-1 | tests-2) tests=$(half "${part#tests-}") ;;
 esac
 
 recorder=
@@ -214,16 +218,16 @@ record_each() {
 }
 if [ "$part" != pictures ]; then
   only=()
-  while read -r _ test; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
+  while read -r _ test _; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
   # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
-  if ! xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
+  if ! xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
     "${only[@]}" -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
     status=1
     grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
   fi
   # A test that never ran would pass unseen.
-  while read -r _ test; do
+  while read -r _ test _; do
     if ! grep -q "TourTests $test\]' passed" "$out/tests.log"; then
       echo "$test didn't pass" >&2
       status=1
