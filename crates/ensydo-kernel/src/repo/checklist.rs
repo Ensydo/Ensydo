@@ -9,8 +9,9 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::gone::find_item;
 use super::items::update_checklist;
-use super::{Result, fail, fields_of, iso_string, truthy, type_of};
+use super::{Result, fail, fields_of, iso_string, truthy};
 use crate::ids::new_id;
 use crate::merge::Obj;
 use crate::order::{order_between, orders_between};
@@ -89,15 +90,15 @@ impl Change {
     }
 }
 
-/// The task's stored fields, unless it's gone, in the trash or no task.
+/// The task's stored fields, unless it's gone, in the trash or no task. Of a task moved
+/// meanwhile, those where it is now, which is where the write goes too.
 async fn task_fields<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
 ) -> Result<Option<Obj>> {
-    let record = engine.storage.get(id).await?;
-    Ok(record
+    Ok(find_item(engine, id)
+        .await?
         .and_then(|r| r.payload)
-        .filter(|p| type_of(p) == "item")
         .map(|p| fields_of(&p).clone())
         .filter(|f| !truthy(f.get("deletedAt"))))
 }

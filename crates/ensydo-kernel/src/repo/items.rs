@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::comments::comments_of;
+use super::gone::item_here;
 use super::write::{
     fresh, key_id_for, list_there, pruned, update_entries_and, update_fields, update_fields_many,
 };
@@ -1316,13 +1317,7 @@ pub async fn change_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     changes: &Obj,
 ) -> Result<()> {
-    let p = engine
-        .storage
-        .get(id)
-        .await?
-        .and_then(|r| r.payload)
-        .filter(|p| type_of(p) == "item")
-        .ok_or_else(|| fail(format!("No item {id}")))?;
+    let p = item_here(engine, id).await?.payload.unwrap_or_default();
     let f = fields_of(&p);
     let mut task = Obj::new();
     task.insert(

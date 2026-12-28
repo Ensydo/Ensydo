@@ -1,9 +1,12 @@
 //! Port of the TS core's `repo/write.ts`: writing fields and entries with fresh HLC stamps,
 //! defaults left out, tombstones for pruned entries. Tests: `sync/engine.test.ts` on the shim.
 
+use std::collections::BTreeMap;
+
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
+use super::gone::item_here;
 use super::{DAY_MS, Result, fail, field_defaults, fields_of, parse_date, type_of};
 use crate::js::{canonical_json, cmp_utf16};
 use crate::merge::{Obj, set_entry, set_fields};
@@ -170,13 +173,26 @@ async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
     changes: &mut dyn FnMut(&str, &Obj) -> Obj,
 ) -> Result<()> {
     let mut refs = Vec::with_capacity(ids.len());
+    // A task moved meanwhile, by the ID it has now: the one its changes were asked for.
+    let mut moved: BTreeMap<String, &str> = BTreeMap::new();
     for id in ids {
-        let record = engine.storage.get(id).await?;
-        let Some(record) =
-            record.filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == kind))
-        else {
-            return Err(fail(format!("No {kind} {id}")));
+        let record = if kind == "item" {
+            item_here(engine, id).await?
+        } else {
+            engine
+                .storage
+                .get(id)
+                .await?
+                .filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == kind))
+                .ok_or_else(|| fail(format!("No {kind} {id}")))?
         };
+        if record.id != *id {
+            // Changed under both IDs at once: what was asked of the one it has now holds.
+            if ids.contains(&record.id) || moved.contains_key(&record.id) {
+                continue;
+            }
+            moved.insert(record.id.clone(), id);
+        }
         // Writes use the space's newest key, so a rotated key takes over on the next edit.
         let key_id = engine
             .current_key_id(&record.space_id)
@@ -184,7 +200,7 @@ async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
             .unwrap_or(record.key_id);
         refs.push(RecordRef {
             space_id: record.space_id,
-            id: id.clone(),
+            id: record.id,
             key_id,
         });
     }
@@ -197,7 +213,7 @@ async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
                 let cur = cur
                     .filter(|c| type_of(c) == kind)
                     .ok_or_else(|| fail(format!("No {kind} {}", r.id)))?;
-                let asked = changes(&r.id, fields_of(cur));
+                let asked = changes(moved.get(&r.id).copied().unwrap_or(&r.id), fields_of(cur));
                 changed_by(&me, cur, &asked, &mut |p| next(p))
             },
             true,
@@ -358,8 +374,10 @@ pub async fn update_entries_and<St: StorageAdapter, T: Transport, Sh: Shell>(
     let kind = types.first().copied().unwrap_or("item");
     let fits = |p: &Obj| types.contains(&type_of(p));
     let record = engine.storage.get(id).await?;
-    let Some(record) = record.filter(|r| r.payload.as_ref().is_some_and(fits)) else {
-        return Err(fail(format!("No {kind} {id}")));
+    let record = match record.filter(|r| r.payload.as_ref().is_some_and(fits)) {
+        Some(record) => record,
+        None if kind == "item" => item_here(engine, id).await?,
+        None => return Err(fail(format!("No {kind} {id}"))),
     };
     let key_id = engine
         .current_key_id(&record.space_id)
@@ -370,7 +388,7 @@ pub async fn update_entries_and<St: StorageAdapter, T: Transport, Sh: Shell>(
     let me = engine.personal_space();
     let r = RecordRef {
         space_id: record.space_id,
-        id: id.to_owned(),
+        id: record.id,
         key_id,
     };
     engine
