@@ -57,8 +57,9 @@ metadata`, kept current by `rust-lint`'s `native-sees --check`; the Gradle build
   pull requests read from main (theirs and the queue's stay under their own refs), and only those main doesn't have yet
   (`packages/release/src/cache-warm.ts`): the pnpm stores by the lockfile, the app image's build
   cache by the build's sources (`dev/build-sources.sh`), the Dockerfile and `crates/` (the web app's scope `image-web` reads, and `image-server`'s compiled dependencies: the image's Rust server and its web app build on runners of their own, the server outside Docker with CI's cargo profile ([decision](decisions/2026-12-16-ci-builds-the-server-with-its-own-profile.md)), and `image` puts them together; the release builds the server in Docker with the shipping profile), the site image's by its dependencies, and the native app's Gradle and Robolectric caches (`warm-native` runs native-app.yml's `core` and `unit` with `warm`, whose failure there only leaves them unsaved).
-  Without such a run, the always-on part runs. A release of a given commit waits up to 90 min for
-  that commit's whole run, the `warm` jobs included.
+  Without such a run, the always-on part runs. A release doesn't
+  wait for the `warm` jobs: a push run whose `gate` is green with only them left has passed
+  (`onlyWarming` in `gh-release.ts`). For the checks of a given commit it waits up to 90 min.
 - **`next`'s pushes get a fast run, never a gate** ([decision](decisions/2026-12-22-next-has-a-fast-run-of-its-own.md)).
   When several agents work at once they push to the branch `next`, and one of them lands it on main
   in batches, as pull requests with the full gate. A push to `next` runs the always-on part, the
