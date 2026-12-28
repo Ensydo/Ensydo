@@ -1,3 +1,22 @@
+diff --git a/dist/bits/menu/components/menu-sub-content.svelte b/dist/bits/menu/components/menu-sub-content.svelte
+index d6f54ec81cd9ab87954386abb6901019c6a3724f..95197995bab7fe6e4ddaa4d87bc212f7b84b40c4 100644
+--- a/dist/bits/menu/components/menu-sub-content.svelte
++++ b/dist/bits/menu/components/menu-sub-content.svelte
+@@ -118,11 +118,14 @@
+ </script>
+ 
+ {#if forceMount}
++	<!-- Ensydo patch (HIcb4dmy): as below, a submenu closing gives no focus back to where it was
++		before (its trigger): the next submenu, open by then, took that for focus leaving it and closed. -->
+ 	<PopperLayerForceMount
+ 		{...mergedProps}
+ 		ref={subContentState.opts.ref}
+ 		{interactOutsideBehavior}
+ 		{escapeKeydownBehavior}
++		onCloseAutoFocus={handleCloseAutoFocus}
+ 		onOpenAutoFocus={handleOpenAutoFocus}
+ 		enabled={subContentState.parentMenu.opts.open.current}
+ 		onInteractOutside={handleInteractOutside}
 diff --git a/dist/bits/utilities/floating-layer/use-floating-layer.svelte.js b/dist/bits/utilities/floating-layer/use-floating-layer.svelte.js
 index dc1afb9856d69d3f4eb09c9a99034a4e1e71648f..7fb87f5567fba8bfb43edd42ba1ca7e264ce8f70 100644
 --- a/dist/bits/utilities/floating-layer/use-floating-layer.svelte.js
@@ -60,22 +79,23 @@ index 5d0c80f27382408a8599e9c4132c47d47c4b27fa..27ee519e5a10fb97b116736b17df955c
              }
          });
          onDestroyEffect(() => {
-diff --git a/dist/bits/menu/components/menu-sub-content.svelte b/dist/bits/menu/components/menu-sub-content.svelte
-index d6f54ec..9519799 100644
---- a/dist/bits/menu/components/menu-sub-content.svelte
-+++ b/dist/bits/menu/components/menu-sub-content.svelte
-@@ -118,11 +118,14 @@
- </script>
- 
- {#if forceMount}
-+	<!-- Ensydo patch (HIcb4dmy): as below, a submenu closing gives no focus back to where it was
-+		before (its trigger): the next submenu, open by then, took that for focus leaving it and closed. -->
- 	<PopperLayerForceMount
- 		{...mergedProps}
- 		ref={subContentState.opts.ref}
- 		{interactOutsideBehavior}
- 		{escapeKeydownBehavior}
-+		onCloseAutoFocus={handleCloseAutoFocus}
- 		onOpenAutoFocus={handleOpenAutoFocus}
- 		enabled={subContentState.parentMenu.opts.open.current}
- 		onInteractOutside={handleInteractOutside}
+diff --git a/dist/bits/utilities/popper-layer/popper-layer-inner.svelte b/dist/bits/utilities/popper-layer/popper-layer-inner.svelte
+index 0006e1347def2e231ddf006da959086f7b640336..03a0b8468d435aa4c9456c0f4e17a96c53f86fb2 100644
+--- a/dist/bits/utilities/popper-layer/popper-layer-inner.svelte
++++ b/dist/bits/utilities/popper-layer/popper-layer-inner.svelte
+@@ -87,11 +87,14 @@
+ 		{:else if !forceMount}
+ 			<ScrollLock preventScroll={resolvedPreventScroll} />
+ 		{/if}
++		<!-- Ensydo patch (xDzlhfj8): a tooltip never takes the focus, so it's no focus scope. As one
++			it paused the menu opening at the same moment, whose opening focus then never came: the
++			menu stood open with the focus on its trigger, no key reaching it. -->
+ 		<FocusScope
+ 			{onOpenAutoFocus}
+ 			{onCloseAutoFocus}
+ 			{loop}
+-			{enabled}
++			enabled={enabled && !tooltip}
+ 			{trapFocus}
+ 			{forceMount}
+ 			{ref}

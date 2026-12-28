@@ -337,7 +337,9 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   scrolling the page (LzhzdBEK, `e2e/fit-viewport.spec.ts`). It also keeps a FocusScope mounted
   when its watch runs again with the same element and still enabled: mounted again, it ran the
   close autofocus, and an open menu's focus jumped to its trigger now and then (VKap1GZ5,
-  `e2e/row-meta.spec.ts` keyboard part).
+  `e2e/row-meta.spec.ts` keyboard part). And a tooltip is no FocusScope: coming up as its button's
+  menu opened, it paused the menu's, whose opening focus then never came, so no key reached the
+  menu (xDzlhfj8, `e2e/menu-focus.spec.ts`).
 - **`prosemirror-view@1.42.6`** keeps ProseMirror's focus timer (`handlers.focus`, 20 ms after an
   editor gets focus) from putting its old selection back over one the user made: the click that
   focused it, or keys since. Running late on a busy page it came before the browser's
