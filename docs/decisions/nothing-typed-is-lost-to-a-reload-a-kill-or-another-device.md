@@ -13,14 +13,19 @@
   one that came in while it was typed in shows once the field is left. **Why:** if the field kept
   its text after the change came in, the next keystroke would save the old text and delete the
   other side's lines everywhere, before sync's three-way merge ever saw them.
-- **The write merges a task's description once more** (xPVCgqqw): each save, on the web and in the
-  phone apps, says what it was typed over (`updateItem`'s `was`, the core's `writeText`), and the
-  kernel merges it with what's stored at that moment, in the write's own transaction. **Why:** a
-  change can be stored and not shown yet (for a moment on the web; for as long as somebody types on
-  the phones), and a write over it would delete its lines on every device: it's based on them, so
-  sync has nothing left to merge. A description typed over one that's kept over a restart is
-  merged by the start itself and written without `was`: merging twice would double its lines.
-  List descriptions still replace what's stored.
+- **The write merges a task's description once more** (xPVCgqqw): what's typed in it, on the web
+  and in the phone apps, is saved with the text it was typed over (`updateItem`'s `was`, the core's
+  `writeText`), and the kernel merges it with what's stored at that moment, in the write's own
+  transaction. **Why:** a change can be stored and not shown yet (for a moment on the web; for as
+  long as somebody types on the phones), and a write over it would delete its lines on every device:
+  it's based on them, so sync has nothing left to merge. **While the typing goes on, every save is
+  merged from the texts the first one was** (the engine keeps them, for the description typed last,
+  in memory only): the screen doesn't show what was merged in, and merged from the save before, a
+  line both sides changed would be there once more with every save. A description typed over one
+  that's kept over a restart is merged by the start itself and written without `was`. If the app is
+  closed right after a save that was merged, the start can have such a line twice: rather that than
+  a line less. Turning a description into a checklist and back, and list descriptions, still replace
+  what's stored.
 - **Edits in the details go to the task they were made in** when another task opens in their
   place: the comment field is emptied without an update event (else it's saved as the next task's
   empty draft, deleting it), a checklist write after its tick's pause or typing's goes to the

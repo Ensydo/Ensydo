@@ -371,6 +371,50 @@ describe('a description typed over an older one', () => {
     expect(await body(a)).toBe('nothing');
   });
 
+  it('has a line both sides changed once, however long the typing goes on', async () => {
+    const { a, b, id, body } = await changedElsewhere('milk', 'oat milk\n\neggs');
+    let was = 'milk';
+    for (const text of ['milk 2', 'milk 2 l', 'milk 2 li', 'milk 2 litres']) {
+      await updateItem(a, id, { body: text }, was);
+      // (The same save once more: its answer was lost.)
+      await updateItem(a, id, { body: text }, was);
+      expect(await body(a)).toBe(`oat milk\n\neggs\n${text}`);
+      was = text;
+      await a.sync();
+    }
+    await b.sync();
+    expect(await body(b)).toBe('oat milk\n\neggs\nmilk 2 litres');
+    // The screen shows it all now, and typing goes on from there.
+    await updateItem(
+      a,
+      id,
+      { body: 'oat milk\n\neggs\nmilk 2 litres!' },
+      'oat milk\n\neggs\nmilk 2 litres',
+    );
+    expect(await body(a)).toBe('oat milk\n\neggs\nmilk 2 litres!');
+  });
+
+  it('does not bring back a line deleted elsewhere after it was typed', async () => {
+    const { a, b, id, body } = await changedElsewhere('milk', 'milk');
+    await updateItem(a, id, { body: 'milk\n\neggs' }, 'milk');
+    await updateItem(a, id, { body: 'milk\n\neggs\n\ntea' }, 'milk\n\neggs');
+    await a.sync();
+    await b.sync();
+    await updateItem(b, id, { body: 'eggs\n\ntea' });
+    await b.sync();
+    await a.sync();
+    await updateItem(a, id, { body: 'milk\n\neggs\n\ntea\n\nham' }, 'milk\n\neggs\n\ntea');
+    expect(await body(a)).toBe('eggs\n\ntea\n\nham');
+  });
+
+  it('keeps what came in when a save fails and a shorter text follows', async () => {
+    const { a, id, body } = await changedElsewhere('milk', 'milk\n\neggs');
+    const long = 'bread '.repeat(400_000);
+    await expect(updateItem(a, id, { body: `${long}\n\nmilk` }, 'milk')).rejects.toThrow();
+    await updateItem(a, id, { body: 'bread\n\nmilk' }, `${long}\n\nmilk`);
+    expect(await body(a)).toBe('bread\n\nmilk\n\neggs');
+  });
+
   it('goes to the task another device has moved meanwhile, with what it wrote there', async () => {
     const { a, b } = await two(new FakeServer());
     const from = await createList(a, { name: 'From', order: 'a0' });

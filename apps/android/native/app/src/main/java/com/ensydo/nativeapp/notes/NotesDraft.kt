@@ -128,7 +128,8 @@ internal class NotesDraft {
 
     /**
      * What's typed and not saved yet, now to be saved, typed over [from]: with that a task's notes
-     * keep the lines of a change that waits (the core merges the two), a list's are replaced. Nothing while the note is handed over: the answer comes first ([typed]).
+     * keep the lines of a change that waits (the core merges the two), a list's are replaced.
+     * Nothing while the note is handed over: the answer comes first ([typed]).
      */
     fun flush(): String? = pending?.takeUnless { handed }?.also {
         pending = null
@@ -187,6 +188,7 @@ internal class NotesDraft {
         saved.clear()
         replaced = stored
         handed = true
+        base = md
         return md
     }
 }

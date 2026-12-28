@@ -23,7 +23,6 @@ use ensydo_kernel::js::stringify;
 use ensydo_kernel::merge::{Obj, set_fields};
 use ensydo_kernel::repo::gone::{changes_here, id_here};
 use ensydo_kernel::repo::typed_edits;
-use ensydo_kernel::repo::write::typed_over;
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::{EngineError, Options, RecordRef, SyncEngine};
 use ensydo_kernel::sync::gate::Gate;
@@ -84,7 +83,7 @@ pub enum Event {
         fields: Obj,
     },
     /// `write` of a description, typed over the text `was`: what came into it since stays
-    /// ([`typed_over`]). It ends as a [`Call::Write`].
+    /// ([`SyncEngine::typed_over`]). It ends as a [`Call::Write`].
     WriteText {
         /// The time.
         now: i64,
@@ -916,7 +915,7 @@ fn write(host: &mut Host, now: i64, record: RecordRef, fields: Obj, over: Option
                 let base = cur.cloned().unwrap_or_else(new_task);
                 if let Some(Over { field, text, was }) = &over {
                     let stored = base.get("fields").and_then(|f| f.get(field));
-                    let text = typed_over(stored, was, text);
+                    let text = e.typed_over(&record.id, field, stored, was, text);
                     changes = vec![(field.clone(), Some(Value::String(text)))];
                 }
                 let next = set_fields(&base, &changes, &mut |previous| clock(previous))?;

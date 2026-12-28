@@ -102,6 +102,25 @@ describe('createEditBuffer, with what comes in from elsewhere', () => {
     stop();
   });
 
+  it('keeps a line both sides changed once, however long the typing goes on (xPVCgqqw)', async () => {
+    const { p, buf, saves, remote, type, leave, stop } = setUp('T', 'milk');
+    type('body', 'milk 2');
+    remote({ body: 'oat milk' });
+    for (const text of ['milk 2', 'milk 2 l', 'milk 2 li', 'milk 2 litres']) {
+      type('body', text);
+      vi.advanceTimersByTime(300);
+      flushSync();
+      expect(saves.at(-1)?.body).toBe(`oat milk\n${text}`);
+    }
+    // Left and typed on, in the text with both.
+    await leave();
+    expect(buf.body).toBe('oat milk\nmilk 2 litres');
+    type('body', 'oat milk\nmilk 2 litres!');
+    await leave();
+    expect(p.task.body).toBe('oat milk\nmilk 2 litres!');
+    stop();
+  });
+
   it('says what each description was typed over, so that the write keeps what came in since (xPVCgqqw)', async () => {
     const { over, saves, type, remote, leave, stop } = setUp('T', 'milk');
     type('body', 'milk\n\ntea');

@@ -11,6 +11,7 @@
 
 use std::collections::BTreeMap;
 
+use ensydo_core::features::add::Event as AddEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent, Waiting as SyncWaiting};
 use ensydo_core::{
     Answer, Core, Effect, Event, Input, Request, RequestId, Secrets, ServerOp, Step, StorageOp,
@@ -1590,6 +1591,38 @@ fn changes_the_server_refuses_are_told_after_the_sync() {
     w.settle();
     assert_eq!(left_out(&w.notes), Vec::<&str>::new());
     assert!(w.server.contains_key("b"));
+}
+
+/// Typing on in a description that this device put a link's title into: the line is there once,
+/// as typed (xPVCgqqw).
+#[test]
+fn typing_on_after_a_link_got_its_title_keeps_one_line() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    let typed = |w: &mut World, was: &str, text: &str| {
+        w.event(SyncEvent::WriteText {
+            now: T0,
+            record: at("a"),
+            field: "body".into(),
+            text: text.into(),
+            was: was.into(),
+        });
+        w.settle();
+        w.records["a"].payload.as_ref().unwrap()["fields"]["body"].clone()
+    };
+    let link = "https://example.com/on";
+    assert_eq!(typed(&mut w, "", link), link);
+    w.step(Input::Event(Event::Add(AddEvent::LinkTitles {
+        now: T0,
+        id: "a".into(),
+        titles: BTreeMap::from([(link.to_owned(), "Page".to_owned())]),
+    })));
+    w.settle();
+    let body = w.records["a"].payload.as_ref().unwrap()["fields"]["body"].clone();
+    assert_eq!(body, "[Page](https://example.com/on)");
+    let more = format!("{link} for Anna");
+    assert_eq!(typed(&mut w, link, &more), more.as_str());
 }
 
 /// A description typed over a text that changed since (another device's lines, stored and not on

@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use super::comments::comments_of;
 use super::gone::{changes_here, id_here, item_here};
 use super::write::{
-    fresh, key_id_for, list_there, pruned, typed_over, update_entries_and, update_fields,
-    update_fields_many, update_fields_with,
+    fresh, key_id_for, list_there, pruned, update_entries_and, update_fields, update_fields_many,
+    update_fields_with,
 };
 use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, truthy, type_of};
 use crate::ids::new_id;
@@ -147,7 +147,7 @@ pub async fn update_item<St: StorageAdapter, T: Transport, Sh: Shell>(
 }
 
 /// [`update_item`] for a description typed over `was`: what came into it since stays
-/// ([`typed_over`]).
+/// ([`SyncEngine::typed_over`]).
 ///
 /// # Errors
 /// As [`update_item`].
@@ -161,7 +161,7 @@ pub async fn update_item_typed<St: StorageAdapter, T: Transport, Sh: Shell>(
     update_fields_with(engine, "item", id, |fields| {
         let mut changes = changes.clone();
         if let Some(Value::String(body)) = changes.get_mut("body") {
-            *body = typed_over(fields.get("body"), was, body);
+            *body = engine.typed_over(id, "body", fields.get("body"), was, body);
         }
         changes
     })

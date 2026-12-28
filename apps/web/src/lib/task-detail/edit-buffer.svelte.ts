@@ -48,6 +48,12 @@ export function createEditBuffer(
    * merged with what came in meanwhile (knownBody) when it's saved.
    */
   let baseBody = seenBody;
+  /**
+   * The last save: what was typed, what it became, and the texts it was merged from. While the
+   * field still has what was typed and nothing came in, the next save is merged from the same
+   * texts: from the save before, a line both sides changed would be there once more every time.
+   */
+  let last = { typed: seenBody, saved: seenBody, from: seenBody, theirs: seenBody };
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   $effect(() => {
@@ -88,7 +94,15 @@ export function createEditBuffer(
       // is stored and not shown here yet, the write merges (`was`).
       const typed = changes.body;
       was = knownBody;
-      changes.body = knownBody = mergeText(was, baseBody, typed);
+      const { from, theirs } =
+        last.typed === baseBody && last.saved === was ? last : { from: baseBody, theirs: was };
+      const saved = mergeText(theirs, from, typed);
+      // (Nothing here that isn't in the field: from now on it's as typed.)
+      last =
+        saved === typed
+          ? { typed, saved, from: typed, theirs: typed }
+          : { typed, saved, from, theirs };
+      changes.body = knownBody = saved;
       baseBody = typed;
     }
     return p.onchange(pendingId, changes, was);
