@@ -75,65 +75,24 @@ struct TagFilter: View {
 struct TagFilterSheet: View {
   let offers: ListFilters?
   @Binding var filter: ListFilter
-  @Environment(\.dismiss) private var dismiss
+  @State private var path: [Int] = []
 
   var body: some View {
-    NavigationStack {
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          row(String(localized: "All"), on: filter.tags.isEmpty) { filter.clear() }
-          ForEach(offers?.tags ?? []) { tag in
-            let pick = filter.tags[tag.tag]
-            row(tag.tag, color: tag.color, count: tag.count, on: pick == .only, out: pick == .without) {
-              filter.tap(tag.tag)
-            }
-            .accessibilityIdentifier("filter \(tag.tag)")
-          }
-          Text("Choose again to leave them out")
-            .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
+    PickPages(first: 0, path: $path, title: { _ in "Tags" }) { _ in
+      PickGroup {
+        PickRow("All", checked: filter.tags.isEmpty, id: "filter all") { filter.clear() }
+        ForEach(offers?.tags ?? []) { tag in
+          let pick = filter.tags[tag.tag]
+          PickRow(
+            verbatim: tag.tag, dot: Tints.color(tag.color), checked: pick == .only,
+            out: pick == .without, count: tag.count, id: "filter \(tag.tag)"
+          ) { filter.tap(tag.tag) }
         }
-        .padding(16)
       }
-      .background(Tone.popover)
-      .navigationTitle("Tags")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar { Button("Done") { dismiss() } }
+      Text("Choose again to leave them out")
+        .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+        .padding(.horizontal, 8)
     }
-    .presentationDetents([.medium, .large])
     .sensoryFeedback(.selection, trigger: filter)
-  }
-
-  private func row(
-    _ name: String, color: String? = nil, count: Int? = nil, on: Bool, out: Bool = false,
-    tap: @escaping () -> Void
-  ) -> some View {
-    Button(action: tap) {
-      HStack(spacing: 10) {
-        if let color {
-          Circle().fill(Tints.color(color)).frame(width: 10, height: 10).frame(width: 20)
-        }
-        Text(name).strikethrough(out)
-          .type(on ? Typography.rowSemibold : Typography.row)
-          .foregroundStyle(out ? Tone.mutedForeground : Tone.foreground).lineLimit(1)
-        Spacer(minLength: 0)
-        if let count {
-          Text("\(count)").type(Typography.meta).foregroundStyle(Tone.mutedForeground)
-        }
-        ZStack {
-          if on { Glyph(.check, 18).foregroundStyle(Tone.foreground) }
-          if out { Glyph(.none, 18).foregroundStyle(Tone.mutedForeground) }
-        }
-        .frame(width: 18)
-      }
-      .padding(.horizontal, 12)
-      .frame(minHeight: 48)
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(out ? String(localized: "Not \(name)") : name)
-    .accessibilityValue(count.map { "\($0)" } ?? "")
-    .accessibilityAddTraits(on ? .isSelected : [])
   }
 }

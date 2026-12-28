@@ -1,8 +1,9 @@
 import EnsydoKit
 import SwiftUI
 
-/// A new list, or one's name, description, colour and icon. An area is made and changed here too:
-/// to the core it's a list of another kind.
+/// A new list, or one's name, description, colour and icon, which are on a page of their own
+/// (Android's ListEditSheet.kt). An area is made and changed here too: to the core it's a list of
+/// another kind.
 struct ListForm: View {
   /// As it was when this opened, so only what's changed here is written, not what another device
   /// changed meanwhile. Nil: a new one.
@@ -18,9 +19,17 @@ struct ListForm: View {
   @State private var icon: ListIcon?
   @State private var saving = false
   @State private var template: Browse.Template?
+  @State private var board = false
+  /// The area a new one goes in; nil: the first of `areas`.
+  @State private var into: String?
+  /// Its tasks show its colour; nil: not changed here.
+  @State private var marked: Bool?
+  @State private var path: [Page] = []
   /// The colour it started with.
   private let fresh: String?
   @FocusState private var focused: Bool
+
+  private enum Page: Hashable { case form, look }
 
   private struct Was {
     let id: String
@@ -74,97 +83,200 @@ struct ListForm: View {
     list == nil && !area ? session.browse.shown.model?.templates ?? [] : []
   }
 
+  /// The user's own, where a new list can go.
+  private var areas: [Browse.Place] {
+    guard list == nil, !area else { return [] }
+    return (session.browse.shown.model?.areas ?? [])
+      .filter { $0.mine == true && !$0.legacy && !$0.shared }.compactMap(\.place)
+  }
+  private var wasMarked: Bool {
+    guard let list, let areas = session.browse.shown.model?.areas else { return false }
+    return areas.contains { $0.lists.contains { $0.id == list.id && $0.marked == true } }
+  }
+
   var body: some View {
-    NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 20) {
-          VStack(spacing: 8) {
-            HStack(spacing: 10) {
-              if area {
-                AreaMark(icon: icon, color: color)
-              } else {
-                ListIconView(icon: icon ?? .usual, color: Tone.list(color), size: 22)
-              }
-              TextField("Name", text: $name, prompt: .quiet("Name"))
-                .type(Typography.input)
-                .focused($focused)
-                .submitLabel(.done)
-                .onSubmit { if ready { save() } }
-                .accessibilityIdentifier("list name")
-            }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 48)
-            .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-            if list != nil, !area {
-              TextField(
-                "Description", text: $about, prompt: .quiet("Add a description"), axis: .vertical
-              )
-              .type(Typography.input)
-              .lineLimit(1...6)
-              .padding(.horizontal, 14)
-              .padding(.vertical, 12)
-              .frame(minHeight: 48)
-              .background(
-                Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous)
-              )
-              .accessibilityIdentifier("list description")
-            }
-            // @feature:tasks.templates
-            if !templates.isEmpty { choice }
-          }
-          LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 4) {
-            Swatch(fill: Tone.list(nil), on: color == nil) { color = nil }
-              .accessibilityLabel("No colour")
-            ForEach(Tints.names, id: \.self) { value in
-              Swatch(fill: Tone.list(value), on: color == value) { color = value }
-                .accessibilityLabel(Words.color(value))
-            }
-          }
-          IconChooser(picked: icon, color: Tone.list(color)) { icon = $0 }
-        }
-        .padding(16)
-      }
-      .scrollDismissesKeyboard(.interactively)
-      .background(Tone.background)
-      .navigationTitle(title)
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-        ToolbarItem(placement: .confirmationAction) {
-          Button(list == nil ? "Create" : "Save", action: save)
-            .disabled(!ready || saving)
-            .accessibilityIdentifier("save list")
-        }
+    PickPages(first: Page.form, path: $path) {
+      $0 == .form ? title : "Icon and colour"
+    } content: { page in
+      switch page {
+      case .form: form
+      case .look: look
       }
     }
     .onAppear { if list == nil { focused = true } }
-    .presentationDetents([.large])
-    .interactiveDismissDisabled(list == nil ? ready : !changes.isEmpty)
+  }
+
+  @ViewBuilder private var form: some View {
+    FormCard {
+      HStack(alignment: .bottom, spacing: 10) {
+        Button {
+          focused = false
+          path = [.look]
+        } label: {
+          Group {
+            if area {
+              AreaMark(icon: icon, color: color)
+            } else {
+              ListIconView(icon: icon ?? .usual, color: Tone.list(color), size: 22)
+            }
+          }
+          .frame(width: 48, height: 48)
+          .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Icon and colour")
+        .accessibilityIdentifier("list look")
+        VStack(alignment: .leading, spacing: 6) {
+          label("Name")
+          TextField("Name", text: $name, prompt: Text(verbatim: ""))
+            .type(Typography.input)
+            .focused($focused)
+            .submitLabel(.done)
+            .onSubmit { if ready { save() } }
+            .accessibilityIdentifier("list name")
+            .padding(.horizontal, 14)
+            .frame(minHeight: 48)
+            .background(
+              Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+        }
+      }
+      if list != nil, !area {
+        TextField(
+          "Description", text: $about, prompt: .quiet("Add a description"), axis: .vertical
+        )
+        .type(Typography.input)
+        .lineLimit(1...6)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(minHeight: 48)
+        .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+        .accessibilityIdentifier("list description")
+      }
+    }
+    if list == nil, !area { kind }
+    let areas = areas
+    if areas.count > 1 || !templates.isEmpty {
+      FormCard {
+        if areas.count > 1 { place(areas) }
+        // @feature:tasks.templates
+        if !templates.isEmpty { choice }
+      }
+    }
+    // @feature:lists.color-on-tasks
+    if list != nil, !area {
+      Toggle(isOn: Binding { marked ?? wasMarked } set: { marked = $0 }) {
+        Text("Show the list colour on its tasks in Today and other mixed views")
+          .type(Typography.row).foregroundStyle(Tone.foreground)
+      }
+      .disabled(color == nil && !wasMarked)
+      .padding(.horizontal, 16)
+      .padding(.vertical, 12)
+      .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.card, style: .continuous))
+      .accessibilityIdentifier("list mark tasks")
+    }
+    WideButton(list != nil ? "Save" : area ? "Create area" : "Create list", action: save)
+      .disabled(!ready || saving)
+      .accessibilityIdentifier("save list")
+  }
+
+  private func label(_ words: LocalizedStringKey) -> some View {
+    Text(words).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+      .accessibilityHidden(true)
+  }
+
+  private static let boardIcon = ListIcon.lucide("square-kanban")
+
+  private var kind: some View {
+    FormCard {
+      Picker(
+        "Layout",
+        selection: Binding { board } set: { now in
+          // It takes the kind's icon, unless another was chosen already.
+          let usual = template?.icon.flatMap(ListIcon.init(stored:))
+          if usual == nil, icon == (board ? Self.boardIcon : nil) {
+            icon = now ? Self.boardIcon : nil
+          }
+          board = now
+        }
+      ) {
+        Text("List").tag(false)
+        Text("Board").tag(true)
+      }
+      .pickerStyle(.segmented)
+      Text(
+        board
+          ? "Cards in columns you drag between, like To do → Doing → Done. For projects with stages. You can change this any time under View."
+          : "Tasks in order, in sections if you like. For errands, shopping and everyday to-dos. You can change this any time under View."
+      )
+      .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+      .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
+  private func place(_ areas: [Browse.Place]) -> some View {
+    let picked = areas.first { $0.id == into } ?? areas[0]
+    return VStack(alignment: .leading, spacing: 6) {
+      label("Area")
+      Menu {
+        Picker("Area", selection: Binding { picked.id } set: { into = $0 }) {
+          ForEach(areas) { Text(verbatim: $0.name).tag($0.id) }
+        }
+      } label: {
+        field {
+          AreaMark(icon: picked.icon, color: picked.color)
+          Text(verbatim: picked.name).lineLimit(1).foregroundStyle(Tone.foreground)
+        }
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("list area")
+    }
+  }
+
+  private func field(@ViewBuilder _ shown: () -> some View) -> some View {
+    HStack(spacing: 10) {
+      shown()
+      Spacer(minLength: 8)
+      Glyph(.chevronDown, 18).foregroundStyle(Tone.mutedForeground)
+    }
+    .type(Typography.row)
+    .padding(.horizontal, 14)
+    .frame(minHeight: 48)
+    .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+    .contentShape(.rect)
+  }
+
+  @ViewBuilder private var look: some View {
+    FormCard {
+      LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 4) {
+        Swatch(fill: Tone.list(nil), on: color == nil) { color = nil }
+          .accessibilityLabel("No colour")
+        ForEach(Tints.names, id: \.self) { value in
+          Swatch(fill: Tone.list(value), on: color == value) { color = value }
+            .accessibilityLabel(Words.color(value))
+        }
+      }
+    }
+    FormCard { IconChooser(picked: icon, color: Tone.list(color)) { icon = $0 } }
   }
 
   private var choice: some View {
-    Menu {
-      Picker("Template", selection: Binding { template?.id } set: { take($0) }) {
-        Text("Empty list").tag(String?.none)
-        ForEach(templates) { Text(Self.word($0)).tag(String?.some($0.id)) }
+    VStack(alignment: .leading, spacing: 6) {
+      label("Template")
+      Menu {
+        Picker("Template", selection: Binding { template?.id } set: { take($0) }) {
+          Text("Empty list").tag(String?.none)
+          ForEach(templates) { Text(Self.word($0)).tag(String?.some($0.id)) }
+        }
+      } label: {
+        field {
+          Text(template.map(Self.word) ?? String(localized: "Empty list")).lineLimit(1)
+            .foregroundStyle(Tone.foreground)
+        }
       }
-    } label: {
-      HStack(spacing: 8) {
-        Text("Template").foregroundStyle(Tone.foreground)
-        Spacer(minLength: 8)
-        Text(template.map(Self.word) ?? String(localized: "Empty list"))
-          .lineLimit(1)
-          .foregroundStyle(Tone.mutedForeground)
-        Glyph(.chevronDown, 16).foregroundStyle(Tone.mutedForeground)
-      }
-      .type(Typography.row)
-      .padding(.horizontal, 14)
-      .frame(minHeight: 48)
-      .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-      .contentShape(.rect)
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("list template")
     }
-    .buttonStyle(.plain)
-    .accessibilityIdentifier("list template")
   }
 
   private static func word(_ template: Browse.Template) -> String {
@@ -174,7 +286,9 @@ struct ListForm: View {
   /// Its icon and colour come along, unless others were chosen already.
   private func take(_ id: String?) {
     let next = templates.first { $0.id == id }
-    let look = { (one: Browse.Template?) in one?.icon.flatMap(ListIcon.init(stored:)) }
+    let look = { (one: Browse.Template?) in
+      one?.icon.flatMap(ListIcon.init(stored:)) ?? (board ? Self.boardIcon : nil)
+    }
     if icon == look(template) { icon = look(next) }
     if color == (template?.color ?? fresh) { color = next?.color ?? fresh }
     template = next
@@ -195,7 +309,8 @@ struct ListForm: View {
         named, icon: icon?.stored, color: color, personal: String(localized: "Personal"))
     } else {
       await session.createList(
-        named, icon: icon?.stored, color: color, template: template?.id)
+        named, icon: icon?.stored, color: color, board: board, template: template?.id,
+        into: areas.count > 1 ? into ?? areas[0].id : nil)
     }
   }
 
@@ -225,6 +340,7 @@ struct ListForm: View {
     if color != list.color { changes.append(.color(color)) }
     if icon != list.icon { changes.append(.icon(icon)) }
     if about != list.about { changes.append(.description(about)) }
+    if let marked, marked != wasMarked { changes.append(.marked(marked)) }
     return changes
   }
 }
