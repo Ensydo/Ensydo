@@ -57,11 +57,14 @@ other() {
 other >"$out/other.log" 2>&1 &
 other=$!
 sql() {
-  "$(brew --prefix postgresql@17)/bin/psql" "postgres://ensydo@127.0.0.1:5433/ensydo" -v ON_ERROR_STOP=1 -c "$1"
+  "$(brew --prefix postgresql@17)/bin/psql" "postgres://ensydo@127.0.0.1:5433/ensydo" -v ON_ERROR_STOP=1 \
+    -c "set lock_timeout = '10s'" -c "$1"
 }
 # The server stands still while the phone changes the task, and goes on once it's deleted: as the
 # server itself stores that (its sync.rs, a purge).
 signals=$server/signals
+rm -rf "$signals"
+trap 'kill -CONT "$(cat "$server/server.pid")" 2>/dev/null || true' EXIT
 mkdir -p "$signals"
 delete_unseen() {
   local id=
@@ -86,17 +89,25 @@ delete_unseen() {
 delete_unseen "Gone elsewhere" >"$out/deleted.log" 2>&1 &
 deleting=$!
 # As another device of the account logs this one out: the newest login, which is the phone's, is gone.
+# Once the command given says so.
 end_login() {
   for _ in $(seq 1 600); do
-    if (cd "$root" && XDG_CONFIG_HOME=$server/cli-ended "${cli[@]}" ls 2>/dev/null) | grep -qF "$1"; then
+    if "$@"; then
       sql "delete from sessions where id = (select id from sessions order by created_at desc limit 1)"
       return
     fi
     sleep 2
   done
-  echo "the login to end never came: $1"
+  echo "the login to end never came: $*"
 }
-{ end_login "End this login" && end_login "End it again"; } >"$out/ended.log" 2>&1 &
+ended_has() {
+  (cd "$root" && XDG_CONFIG_HOME=$server/cli-ended "${cli[@]}" ls 2>/dev/null) | grep -qF "$1"
+}
+{
+  end_login ended_has "End this login"
+  end_login ended_has "End it again"
+  end_login test -e "$signals/end"
+} >"$out/ended.log" 2>&1 &
 ending=$!
 xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/login.mp4" 2>/dev/null &
 recorder=$!

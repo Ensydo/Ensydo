@@ -237,6 +237,7 @@ private struct EditCalendar: View {
       name = calendar?.name ?? ""
       sent = name
     }
+    .unsaved(!removed && ![sent, ""].contains(name.trimmingCharacters(in: .whitespacesAndNewlines)))
     .onDisappear(perform: rename)
     // Removed on another device meanwhile.
     .onChange(of: calendar == nil) { _, gone in if gone { dismiss() } }
@@ -330,10 +331,13 @@ private struct ChangeLink: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @State private var link: String
+  /// The one it has.
+  private let had: String
 
   init(calendar: WebCalendars.One, model: ScreenModel<WebCalendars>) {
     id = calendar.id
     self.model = model
+    had = calendar.url
     _link = State(initialValue: calendar.url)
   }
 
@@ -353,6 +357,7 @@ private struct ChangeLink: View {
         }
       }
       .onChange(of: check?.done == true) { _, done in if done { dismiss() } }
+      .unsaved(link != had && !link.allSatisfy(\.isWhitespace))
       .onDisappear { session.forgetCalendarCheck() }
   }
 
