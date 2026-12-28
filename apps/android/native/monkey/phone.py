@@ -147,8 +147,10 @@ class Phone:
     # The app's troubles, from the phone's log as they come.
     def _read_log(self):
         block = None
+        live = open(os.path.join(os.environ["MONKEY_OUT"], "live.txt"), "w")
         for line in self.log.stdout:
             line = line.rstrip()
+            print(line, file=live, flush=True)
             if ("am_anr" in line or "ANR in " in line) and PKG in line:
                 self.trouble.append(line)
             elif "FATAL EXCEPTION" in line or "Fatal signal" in line or "*** ***" in line:

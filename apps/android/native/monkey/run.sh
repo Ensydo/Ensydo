@@ -27,6 +27,14 @@ finish() {
     exit "$code"
   fi
   if ! timeout 60 adb wait-for-device; then
+    sleep 20
+    ls -la "$OUT"/core* >&2 || true
+    for c in "$OUT"/core*; do
+      sudo chmod a+r "$c"
+      timeout 400 gdb -batch -ex "info threads" -ex bt -ex "info registers" -ex "x/6i \$pc" -ex "info sharedlibrary" -ex "thread apply all bt 12" "$(readlink -f "$(command -v emulator)" | xargs dirname)/qemu/linux-x86_64/qemu-system-x86_64-headless" "$c" > "$OUT/backtrace.txt" 2>&1 || true
+      sudo rm -f "$c"
+    done
+    head -60 "$OUT/backtrace.txt" >&2 || true
     echo "the emulator itself is gone. Unless something above was broken before that, it says nothing about the app: run it again. Its last words:" >&2
     tail -5 "$OUT/emulator.log" >&2 || true
     exit $((code ? code : 1))
@@ -59,6 +67,9 @@ data() {
   done
   for n in Five Six Seven; do "${cli[@]}" add "Qu${n,,}Inboxx"; done
 }
+sudo apt-get install -y -q gdb > /dev/null 2>&1 || true
+sudo sysctl -w kernel.core_pattern="$(realpath "$OUT")/core.%p"
+ulimit -c unlimited
 new_account
 (hand && data) > "$OUT/setup.log" 2>&1 &
 setup=$!
