@@ -182,6 +182,7 @@
     <string name="toast_habit_archived">\"%1$s\" archived</string>
     <string name="toast_habit_deleted">\"%1$s\" deleted</string>
     <string name="change_not_saved">Your last change wasn\'t saved.</string>
+    <string name="change_not_saved_full">This device is out of space. Free some up, then try again.</string>
     <string name="change_not_saved_retry">Reload the app, then try again.</string>
     <string name="habit_new">New routine</string>
     <string name="habit_edit">Edit routine</string>
