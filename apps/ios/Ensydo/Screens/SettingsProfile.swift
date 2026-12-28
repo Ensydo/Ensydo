@@ -31,6 +31,7 @@ struct ProfilePage: View {
     .onChange(of: own, initial: true) { fill() }
     .onChange(of: typing) { was, _ in save(was) }
     .onDisappear { save(typing) }
+    .unsaved(typing != nil && own != nil && (name != own?.name ?? "" || letters != own?.initials ?? ""))
     .onChange(of: name) { name = String(name.prefix(100)) }
     .onChange(of: letters) { letters = String(letters.prefix(2)) }
     .task(id: picked) { await use(picked) }
