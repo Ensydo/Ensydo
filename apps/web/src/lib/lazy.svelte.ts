@@ -13,10 +13,22 @@ import { reachable } from './native/platform.js';
 
 const parts: Part<unknown>[] = [];
 
+/** Failed scripts of parts nobody had asked for yet, by their error */
+const unasked = new WeakSet<object>();
+
+/**
+ * Whether a script that failed was only being loaded ahead (`prefetchParts`): the page goes on as it
+ * is, and the part is asked for again when it's wanted (update.ts reloads the page only then).
+ */
+export const loadedAhead = (error: unknown) =>
+  typeof error === 'object' && error !== null && unasked.has(error);
+
 export class Part<T> {
   /** The module's default export once loaded */
   current = $state<T | null>(null);
   #loading: Promise<T> | null = null;
+  /** Someone waits for it, or did: not only the idle prefetch */
+  #asked = false;
   readonly #importer: () => Promise<{ default: T }>;
 
   constructor(importer: () => Promise<{ default: T }>, { first = false } = {}) {
@@ -26,6 +38,12 @@ export class Part<T> {
   }
 
   load(): Promise<T> {
+    this.#asked = true;
+    return this.ahead();
+  }
+
+  /** The idle prefetch: loads it though nothing shows it yet */
+  ahead(): Promise<T> {
     this.#loading ??= reachable()
       .then(() => this.#importer())
       .then(
@@ -34,6 +52,13 @@ export class Part<T> {
           // Failed anyway (the server away): asked again next time, though the browser may well
           // keep failing that file until a reload.
           this.#loading = null;
+          // Only a script (the browser's TypeError), which is fetched again when it's wanted. Vite
+          // never asks for a stylesheet again (its own Error): the part would open unstyled.
+          if (e instanceof TypeError) {
+            // (A module that throws as it runs fails with the same error every time.)
+            if (this.#asked) unasked.delete(e);
+            else unasked.add(e);
+          }
           throw e;
         },
       );
@@ -58,7 +83,7 @@ export function prefetchParts() {
   const next = () => {
     const p = parts[i++];
     if (!p) return;
-    whenIdle(() => void p.load().then(next, next));
+    whenIdle(() => void p.ahead().then(next, next));
   };
   next();
 }

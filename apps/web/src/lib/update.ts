@@ -1,6 +1,7 @@
 import { version } from '$app/env';
 import { feedback } from './feedback.svelte';
 import { m } from './i18n';
+import { loadedAhead } from './lazy.svelte';
 import { reloadPage } from './native/platform';
 
 /** How often an open page asks whether there's a new version */
@@ -99,11 +100,14 @@ export function reloadOnUpdate() {
     }
   });
   // A file of this version is gone anyway (Vite's event for a failed dynamic import): reload,
-  // at most once a minute so a broken deploy can't loop.
+  // at most once a minute so a broken deploy can't loop. Not for a script that was only being loaded
+  // ahead (one lost request in the background reloaded the page under the user): its error tells,
+  // once it has reached the part, so the event isn't prevented (that would swallow the error).
   window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault();
-    if (reloadedRecently()) return;
-    void reloadPage();
+    setTimeout(() => {
+      if (loadedAhead(event.payload) || reloadedRecently()) return;
+      void reloadPage();
+    });
   });
 }
 
