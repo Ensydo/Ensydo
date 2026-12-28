@@ -436,6 +436,8 @@ public final class Session {
     let storageKey: String
     /// Its first start went through. Until then a start does it again: the core keeps what's there.
     var begun = false
+    /// The account's recovery key was shown and not typed in again: the user may not have it.
+    var recoveryUnsaved: Bool?
   }
 
   public init(
@@ -574,7 +576,16 @@ public final class Session {
   /// A new account's recovery key, to show once: here only until the user has it
   /// (`keptRecoveryKey`), on no disk.
   public private(set) var newRecoveryKey: String?
-  public func keptRecoveryKey() { newRecoveryKey = nil }
+  /// The user typed it in again: they have it.
+  public func keptRecoveryKey() {
+    newRecoveryKey = nil
+    guard var profile = kept, profile.recoveryUnsaved == true else { return }
+    profile.recoveryUnsaved = nil
+    // Not written: asked again at the next start, which is the safe way round.
+    try? keep(profile)
+  }
+  /// The account was made here, and its recovery key was never typed in again.
+  public var recoveryUnsaved: Bool { kept?.recoveryUnsaved == true }
 
   /// Signs in and brings the account's data to this device. The password goes to the core and
   /// nowhere else; the server gets keys derived from it.
@@ -759,6 +770,7 @@ public final class Session {
       p.profile.token = token
       p.profile.email = p.email
       p.profile.begun = true
+      if newRecoveryKey != nil { p.profile.recoveryUnsaved = true }
       do {
         try keep(p.profile)
         try? keys.delete(Self.unfinished)
@@ -822,18 +834,23 @@ public final class Session {
       }
       return .failed(result["code"]?.string ?? "failed")
     }
-    await gone(profile)
+    await gone(profile, .loggedOut)
     return .signedOut
   }
 
+  /// How the last profile went, for the start screen to say.
+  public enum Left: Hashable, Sendable { case loggedOut, deleted }
+  public private(set) var left: Left?
+
   /// The core emptied the store: nothing of the profile stays here.
-  private func gone(_ profile: Profile) async {
+  private func gone(_ profile: Profile, _ why: Left? = nil) async {
     close()
     await reminders?.clear()
     remove(profile)
     try? keys.delete(Self.profile)
     kept = nil
     newRecoveryKey = nil
+    left = why
     phase = .welcome
   }
 
@@ -853,7 +870,7 @@ public final class Session {
       startSync()
       return error.code
     }
-    await gone(profile)
+    await gone(profile, .deleted)
     return nil
   }
 
