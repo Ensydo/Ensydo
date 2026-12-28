@@ -24,9 +24,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, test, type CDPSession, type Page } from './fixtures';
 import type { OverlapReport } from '../src/lib/motion-lab/overlap-probe';
-import { ALL_SCENARIOS, type MotionAction } from '../src/lib/motion-lab/scenarios';
+import type { MotionAction } from '../src/lib/motion-lab/scenarios';
 import { perform, touchOnlyPhone } from './perform';
-import { DESKTOP, openStage, PHONE } from './stage';
+import { DESKTOP, openStage, PHONE, scenarioOf } from './stage';
 
 const OUT = resolve('motion-results/title-glide');
 const ONLY = process.env.MOTION_ONLY?.split(',');
@@ -64,8 +64,8 @@ const FLOOR = 0.4;
 test.use({ channel: 'chromium' });
 
 for (const id of PATHS) {
-  const scenario = ALL_SCENARIOS.find((s) => s.id === id);
-  if (!scenario || (ONLY && !ONLY.includes(id))) continue;
+  const scenario = scenarioOf(id);
+  if (ONLY && !ONLY.includes(id)) continue;
   test(`title glide ${id}`, async ({ browser }) => {
     test.setTimeout(4 * 60_000);
     const context = await browser.newContext(scenario.viewport === 'phone' ? PHONE : DESKTOP);
@@ -109,8 +109,11 @@ for (const id of PATHS) {
         draft = null;
       } else if (LANDS.includes(action)) title = await openTitle(page);
       const gesture = await stage.gesture(action);
-      if (!gesture) continue;
       const name = `${String(i + 1).padStart(2, '0')}-${action}`;
+      if (!gesture) {
+        found.push(`${name}: nothing to do it on`);
+        continue;
+      }
       await page.evaluate(() => window.motionStage!.overlaps.start());
       if (!LANDS.includes(action) || !title) {
         await perform(page, gesture, stage.phone);

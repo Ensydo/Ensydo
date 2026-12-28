@@ -11,8 +11,7 @@
  * the letters.)
  */
 import { expect, test } from './fixtures';
-import { ALL_SCENARIOS } from '../src/lib/motion-lab/scenarios';
-import { openStage, PHONE } from './stage';
+import { openStage, PHONE, scenarioOf } from './stage';
 
 /** A title of two lines in its row, and one the row cuts (four lines there, more in the card) */
 const IDS = ['path-phone-two', 'path-phone-cut'];
@@ -22,7 +21,7 @@ test.use({ channel: 'chromium' });
 type Frame = { card: number[] | null; row: number[] | null };
 
 for (const id of IDS) {
-  const scenario = ALL_SCENARIOS.find((s) => s.id === id)!;
+  const scenario = scenarioOf(id);
   test(`a closing card's title lines land on its row's: ${id}`, async ({ browser }) => {
     const context = await browser.newContext(PHONE);
     const page = await context.newPage();

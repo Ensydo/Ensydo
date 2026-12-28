@@ -1175,6 +1175,13 @@ function writtenIn(card: Element) {
   ).trim();
 }
 
+/**
+ * How long something that goes by itself has left (`data-not-motion`, TimeLeft.svelte): waited for,
+ * the card it's on was gone, and the next step found nothing to swipe away
+ */
+const countdown = (a: Animation) =>
+  a.effect instanceof KeyframeEffect && !!a.effect.target?.closest('[data-not-motion]');
+
 /** Every animation is done and nothing has moved for `still` frames (at most `timeout` ms) */
 export function settled(
   titleOf: (id: string) => string,
@@ -1188,7 +1195,7 @@ export function settled(
       const now = JSON.stringify([sample(titleOf), sampleScrolls()]);
       const running = document
         .getAnimations()
-        .some((a) => a.playState === 'running' && !scrollDriven(a));
+        .some((a) => a.playState === 'running' && !scrollDriven(a) && !countdown(a));
       same = now === last && !running ? same + 1 : 0;
       last = now;
       if (same >= still || performance.now() - start > timeout) done();

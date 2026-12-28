@@ -12,8 +12,7 @@
  */
 import { expect, test, type Page } from './fixtures';
 import { perform, touchOnlyPhone } from './perform';
-import { openStage, PHONE } from './stage';
-import { ALL_SCENARIOS } from '../src/lib/motion-lab/scenarios';
+import { openStage, PHONE, scenarioOf } from './stage';
 
 declare global {
   interface Window {
@@ -27,7 +26,7 @@ const PATHS = ['phone-new', 'path-phone-one', 'phone-upcoming-up'];
 test.use({ channel: 'chromium' });
 
 for (const id of PATHS) {
-  const scenario = ALL_SCENARIOS.find((s) => s.id === id)!;
+  const scenario = scenarioOf(id);
   test(`rows in sight stay drawn: ${id}`, async ({ browser }) => {
     test.setTimeout(3 * 60_000);
     const context = await browser.newContext(PHONE);
@@ -38,8 +37,8 @@ for (const id of PATHS) {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
     for (const action of scenario.sequence) {
       const gesture = await stage.gesture(action);
-      if (!gesture) continue;
-      await perform(page, gesture, stage.phone);
+      expect(gesture, `${id}: ${action}`).toBeTruthy();
+      await perform(page, gesture!, stage.phone);
       await page.evaluate(() => window.motionStage!.settled());
       // (Past the put-back: drawn's timer runs out after the motion.)
       await page.waitForTimeout(800);

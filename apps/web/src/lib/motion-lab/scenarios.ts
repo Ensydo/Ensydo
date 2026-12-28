@@ -319,7 +319,7 @@ export const ACTION_LABELS: Record<MotionAction, string> = {
   'fab-hold': 'Hold +',
   'fab-note': 'Note, from +',
   'header-more': 'The header’s more button',
-  'header-page': 'Move to, in ⋯',
+  'header-page': 'Add, in ⋯',
   'sidebar-fold': 'Fold the sidebar',
   'panel-widen': 'Widen the task panel',
   'panel-narrow': 'Narrow the task panel',
@@ -2277,7 +2277,7 @@ const STAGED: Scenario[] = [
   {
     id: 'phone-header-menu',
     title: 'Phone: the header’s ⋯',
-    note: 'The header’s ⋯: the list’s sheet comes up from the bottom, closed by Back; Move to in it turns the sheet to its choices, and Back takes it back.',
+    note: 'The header’s ⋯: the list’s sheet comes up from the bottom, closed by Back; Add in it turns the sheet to its choices, and Back takes it back.',
     list: 'Groceries',
     task: 'Oat milk',
     other: 'Bananas',
