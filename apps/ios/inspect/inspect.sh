@@ -27,6 +27,8 @@ email=alex@example.test
 password="Inspect$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
 ENSYDO_PASSWORD=$password "${cli[@]}" signup "$url" "$email" </dev/null
 seed >"$out/seed.log" 2>&1 || { tail -20 "$out/seed.log" >&2; exit 1; }
+# For its page's picture: by then the logins are too old to add one without the password.
+"${cli[@]}" agent add Claude >/dev/null
 echo "seeded after $SECONDS s"
 # Another account, whose login the server ends in the middle (LockTests).
 ended="ended-$email"
