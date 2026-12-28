@@ -157,6 +157,8 @@ private struct Composer: View {
   @State private var text: String
   /// What the core has of it.
   @State private var kept: String
+  /// Files picked for it are still being copied: it waits for them.
+  @State private var copying = false
   @FocusState private var typing: Bool
 
   init(card: TaskCard) {
@@ -184,7 +186,7 @@ private struct Composer: View {
           .disabled(held.sending)
           .accessibilityIdentifier("add comment")
           if !held.sending {
-            AttachButton { files in
+            AttachButton(purpose: .init(task: card.id, comment: true), copying: $copying) { files in
               session.files.add(files, toCommentOn: card.id)
             } label: {
               Glyph(.attachment, 16).foregroundStyle(Tone.mutedForeground)
@@ -192,7 +194,7 @@ private struct Composer: View {
             }
             .accessibilityIdentifier("comment attach")
           }
-          SendButton(ready: !held.sending && (!words.isEmpty || !held.files.isEmpty), send: send)
+          SendButton(ready: !held.sending && !copying && (!words.isEmpty || !held.files.isEmpty), send: send)
             .accessibilityLabel("Send comment")
             .accessibilityIdentifier("send comment")
         }
@@ -226,7 +228,8 @@ private struct Composer: View {
       return empty()
     }
     keep()
-    Task { if await session.files.comment(on: card.id, words) { empty() } }
+    // The session lets the draft go, here or not: a card opened anew doesn't have it again.
+    Task { if await session.commentWithFiles(on: card.id, words) { empty() } }
   }
 
   private func empty() {
