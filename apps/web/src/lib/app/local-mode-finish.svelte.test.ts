@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /** The move as move.ts notes it, and whether its local profile was deleted */
 let move: { me: { id: string }; adding?: string; filesInto?: string } | null;
 let deleted: boolean;
+/** What happens while the backup's attachments go up */
+let meanwhile: () => void;
 
 vi.mock('@ensydo/kernel', async (actual) => ({
   ...(await actual<typeof import('@ensydo/kernel')>()),
@@ -14,14 +16,20 @@ vi.mock('../move', () => ({
     move = null;
     deleted = done;
   },
+  knowMovedIds: async () => {},
   moveAdding: () => {},
   moveBackup: async () => (move ? new Blob() : null),
   moveFilesLeft: (into: string) => void (move = { ...move!, filesInto: into }),
+  moveKeys: async () => ({ masterKey: new Uint8Array(32) }),
   pendingMove: () => move,
 }));
 vi.mock('../backup', () => ({
   backupKey: async () => new Uint8Array(32),
-  restoreFrom: async () => ({ synced: true, failedFiles: 0 }),
+  readHead: async () => ({ manifest: {}, records: [] }),
+  restoreFrom: async () => {
+    meanwhile();
+    return { synced: true, failedFiles: 0 };
+  },
   uploadMissing: async () => ({ uploaded: 0, failed: 0 }),
 }));
 vi.mock('./sync-loop.svelte', () => ({ noServer: () => ({}), syncFetch: () => {} }));
@@ -37,7 +45,8 @@ function setUp(unsynced: () => Promise<number>) {
   const host = {
     me: { id: 'me' } as { id: string } | null,
     db: {} as object | null,
-    engine: {} as object | null,
+    engine: { pulledAll: async () => true } as object | null,
+    localTasks: null,
     local: false,
     moving: true,
     unsynced,
@@ -56,6 +65,7 @@ describe('a move into an account ends only once the server has everything', () =
   beforeEach(() => {
     move = { me: { id: 'profile' }, adding: 'me', filesInto: 'me' };
     deleted = false;
+    meanwhile = () => {};
   });
 
   it('finishMove: nothing left to send, the local profile goes', async () => {
@@ -84,4 +94,18 @@ describe('a move into an account ends only once the server has everything', () =
     expect(deleted).toBe(gone);
     expect(move?.filesInto).toBe(gone ? undefined : 'me');
   });
+
+  it.each(['a new account', 'an account with data of its own'])(
+    'logged out while the attachments go into %s: the move stays as the logout left it',
+    async (into) => {
+      delete move!.filesInto;
+      const { host, local } = setUp(async () => 0);
+      meanwhile = () => (host.me = host.db = host.engine = null);
+      if (into === 'a new account')
+        await local.restoreNew(new Blob(), { manifest: {}, records: [] } as never, 'key');
+      else await local.addLocalTasks(undefined, { profile: { id: 'profile' } } as never);
+      expect(deleted).toBe(false);
+      expect(move).toEqual({ me: { id: 'profile' }, adding: 'me' });
+    },
+  );
 });

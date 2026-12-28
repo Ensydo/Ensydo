@@ -314,13 +314,15 @@ export class LocalMode {
     } finally {
       this.finishingMove = false;
     }
-    this.app.moving = false;
+    const left = await this.app.unsynced();
     this.app.localTasks = null;
+    // Logged out of meanwhile: that says how the move goes on (App.end).
+    if (this.app.engine !== engine) return null;
+    this.app.moving = false;
     feedback.clear('move');
     // Only once the server has everything: records held back (offline, paused, full) or
     // attachments left keep the local copy, and finishMove goes on after the next syncs.
-    if (done.synced && !done.failedFiles && (await this.app.unsynced()) === 0)
-      await forgetMove(true);
+    if (done.synced && !done.failedFiles && left === 0) await forgetMove(true);
     else moveFilesLeft(me.id);
     const what = asked.counts && countsText(asked.counts);
     feedback.note(what ? m.local_tasks_added({ what }) : m.local_tasks_added_some());
@@ -479,19 +481,21 @@ export class LocalMode {
       });
       await engine.restoreBackup(head.records, head.manifest);
     });
-    if (!started || !this.app.engine) return ((this.finishingMove = false), null);
+    const engine = this.app.engine;
+    if (!started || !engine) return ((this.finishingMove = false), null);
     // The records are in (this runs them again, changing nothing): now the attachments.
-    const done = await restoreFrom(file, this.app.engine, this.app.db, () => this.syncOrThrow());
+    const done = await restoreFrom(file, engine, this.app.db, () => this.syncOrThrow());
     const moved = this.finishingMove;
+    const left = await this.app.unsynced();
+    // (As in addLocalTasks: logged out of meanwhile, and a sync may leave records out.)
+    if (this.app.engine !== engine) return ((this.finishingMove = false), null);
     if (moved) {
       // Moved from local mode (Start syncing): the records are in the account now. The local
       // profile and the backup go once everything is on the server; until then the attachments
       // left are uploaded from the backup after a sync (finishMove).
       this.finishingMove = false;
       this.app.moving = false;
-      // (As in addLocalTasks: a sync may leave records out.)
-      if (done.synced && !done.failedFiles && (await this.app.unsynced()) === 0)
-        await forgetMove(true);
+      if (done.synced && !done.failedFiles && left === 0) await forgetMove(true);
       else moveFilesLeft(this.app.me!.id);
     }
     if (done.failedFiles)
