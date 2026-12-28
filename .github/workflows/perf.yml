@@ -3,12 +3,15 @@
 # screens (`screens_scale`), a cold start through the binding (`cold_start`) and what the core
 # holds in memory (`memory`, DR-4). Each writes
 # what a change, a reload or a start took (µs) and the bytes it hands the shell
-# (crates/dev/perf.rs); crates/dev/perf-check.mjs compares them with crates/perf-baseline.json
-# and fails above +25 % (a time also gets a few µs of slack), with a summary of the run. Like the
-# other nightlies it gates nothing on its own; a red run shows in Actions.
+# (crates/dev/perf.rs); crates/dev/perf-check.mjs fails above +25 % (a time also gets a few µs of
+# slack), with a summary of the run: the bytes against crates/perf-baseline.json, the times against
+# those of the baseline's commit (`timesOf`), whose tests run in turns with today's on the same
+# runner (runners differ by more than the 25 %, xDzlhfj8). Like the other nightlies it gates
+# nothing on its own; a red run shows in Actions.
 # A pull request that changes the baseline, this file or the comparison runs it too, so a new
 # baseline is checked on the runner before it lands. To refresh the baseline, take the run's
-# `perf-baseline` artifact (perf-check.mjs --write on the run's measurements).
+# `perf-baseline` artifact (perf-check.mjs --write on the run's measurements) and set `timesOf` to
+# the commit it measured (on main).
 name: Perf
 
 permissions:
@@ -24,7 +27,9 @@ on:
     paths:
       - 'crates/perf-baseline.json'
       - 'crates/dev/perf.rs'
+      - 'crates/dev/perf-build.sh'
       - 'crates/dev/perf-check.mjs'
+      - 'crates/dev/perf-run.sh'
       - '.github/workflows/perf.yml'
   workflow_dispatch:
 
@@ -42,15 +47,34 @@ env:
   PERF_SIZES: 20000,100000
 
 jobs:
-  scale:
+  # Today's tests and the baseline commit's, side by side; the latter are kept between runs.
+  build:
+    name: build (${{ matrix.of }})
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        of: [now, reference]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: The baseline's commit
+        id: reference
+        if: ${{ matrix.of == 'reference' }}
+        run: echo "sha=$(jq -er .timesOf perf-baseline.json)" >> "$GITHUB_OUTPUT"
+
+      - name: The baseline's tests, if they were built before
+        id: built
+        if: ${{ matrix.of == 'reference' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: crates/perf-tests
+          key: perf-tests-${{ steps.reference.outputs.sha }}-${{ hashFiles('crates/dev/perf-build.sh') }}
+
       - name: Cache
+        if: ${{ matrix.of == 'now' }}
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
@@ -58,21 +82,48 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build the scale tests
+        if: ${{ steps.built.outputs.cache-hit != 'true' }}
+        env:
+          REFERENCE: ${{ steps.reference.outputs.sha }}
         run: |
-          cargo test --locked --release -p ensydo-kernel --test view_scale --no-run
-          cargo test --locked --release -p ensydo-core --features screens --test screens_scale --no-run
-          cargo test --locked --release -p ensydo-core-uniffi --test cold_start --no-run
-          cargo test --locked --release -p ensydo-core --features screens --test memory --no-run
+          cp dev/perf-build.sh "$RUNNER_TEMP/"
+          if [ -n "$REFERENCE" ]; then
+            git fetch --depth=1 origin "$REFERENCE"
+            git checkout --detach "$REFERENCE"
+          fi
+          "$RUNNER_TEMP/perf-build.sh" perf-tests
 
-      # One test at a time, so they don't take each other's cores.
+      - name: Keep the baseline's tests for the next runs
+        if: github.ref == 'refs/heads/main' && matrix.of == 'reference' && steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: crates/perf-tests
+          key: ${{ steps.built.outputs.cache-primary-key }}
+
+      - name: Hand over the tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-tests-${{ matrix.of }}
+          path: crates/perf-tests
+          if-no-files-found: error
+          retention-days: 3
+
+  scale:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The tests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: perf-tests-*
+          path: crates
+
       - name: Measure
-        run: |
-          export PERF_OUT="$PWD/perf-measured.jsonl"
-          rm -f "$PERF_OUT"
-          cargo test --locked --release -p ensydo-kernel --test view_scale a_change_by_account_size -- --ignored --exact --nocapture --test-threads 1
-          cargo test --locked --release -p ensydo-core --features screens --test screens_scale a_change_to_the_screens_by_account_size -- --ignored --exact --nocapture --test-threads 1
-          cargo test --locked --release -p ensydo-core-uniffi --test cold_start cold_start_at_scale -- --exact --nocapture --test-threads 1
-          cargo test --locked --release -p ensydo-core --features screens --test memory -- --ignored --nocapture --test-threads 1
+        run: dev/perf-run.sh perf-tests-now perf-measured.jsonl perf-tests-reference perf-reference.jsonl
 
       - name: Compare with the baseline
         run: |
@@ -80,7 +131,7 @@ jobs:
           node dev/perf-check.mjs perf-measured.jsonl --write
           mv perf-baseline.json perf-baseline.proposed.json
           mv perf-baseline.before.json perf-baseline.json
-          node dev/perf-check.mjs perf-measured.jsonl
+          node dev/perf-check.mjs perf-measured.jsonl perf-reference.jsonl
 
       - name: Keep the measurements
         if: ${{ !cancelled() }}
@@ -89,6 +140,7 @@ jobs:
           name: perf-baseline
           path: |
             crates/perf-measured.jsonl
+            crates/perf-reference.jsonl
             crates/perf-baseline.proposed.json
           if-no-files-found: ignore
           retention-days: 30
