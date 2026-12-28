@@ -34,7 +34,7 @@ struct FeedbackPage: View {
   @State private var open: String?
 
   var body: some View {
-    Group {
+    List {
       SettingsGroup {
         Text(
           "Something broken, missing or odd? Tell us here: a person reads every message and replies in the app."
@@ -56,6 +56,7 @@ struct FeedbackPage: View {
         }
       }
     }
+    .settingsList()
     // Replies are asked for while the page is open, and at once as a thread opens; the core sees to
     // it that the server isn't asked too often.
     .task(id: open) {
