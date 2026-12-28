@@ -78,6 +78,8 @@ both settings-google -demo YES -tab lists -settings google -importfile "$PWD/Ens
 both settings-pasted -demo YES -tab lists -settings pasted -importtext $'# Packing\n\n## Clothes\n- Rain jacket !high\n- Hiking boots tomorrow\n  - Fresh laces\n\n## Papers\n- [x] Passport\n- Train tickets friday 9am #travel'
 both settings-data -demo YES -tab lists -settings data
 both settings-privacy -demo YES -tab lists -settings privacy
+both settings-feedback -demo YES -tab lists -settings yourfeedback
+both feedback -demo YES -tab lists -settings yourfeedback -feedback YES
 both today -demo YES
 both upcoming -demo YES -tab upcoming
 both card -demo YES -card "Order internet for the new flat"
@@ -114,7 +116,8 @@ areas testAreas
 reminders testRemindersPage
 length testLengthAndOwnReminder
 import testGoogleTakeout
-appearance testAppearance"
+appearance testAppearance
+feedback testFeedback"
 
 recorder=
 stop_recording() {
