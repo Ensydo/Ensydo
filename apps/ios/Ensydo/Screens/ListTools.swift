@@ -39,6 +39,7 @@ struct ListTools: View {
     .sheet(isPresented: $routine) {
       RoutineEditorSheet(session: session, list: list.id).says().tint(Tone.primaryText)
     }
+    .unsaved(adding)
     .alert("New section", isPresented: $adding) {
       TextField("Section name", text: $section)
       Button("Add") {
