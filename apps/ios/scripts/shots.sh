@@ -54,6 +54,12 @@ both() {
   xcrun simctl ui "$sim" appearance dark
   sleep 2
   picture "$name-dark"
+  # A busy simulator turns later.
+  for _ in 1 2 3 4 5 6; do
+    cmp -s "$out/$name-light.png" "$out/$name-dark.png" || break
+    sleep 2
+    picture "$name-dark"
+  done
   xcrun simctl ui "$sim" appearance light
 }
 xcrun simctl ui "$sim" appearance light
