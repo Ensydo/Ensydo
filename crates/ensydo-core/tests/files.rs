@@ -320,6 +320,11 @@ impl World {
     /// The open request, which must be an upload try; answers it with `status` and `body`. A
     /// 2xx stores the file on the server.
     fn upload(&mut self, status: u16, body: &[u8]) {
+        self.upload_to(USER, status, body);
+    }
+
+    /// [`Self::upload`] to list `space`.
+    fn upload_to(&mut self, space: &str, status: u16, body: &[u8]) {
         let r = self.next();
         let Effect::Transfer(TransferOp::Upload {
             file,
@@ -332,7 +337,7 @@ impl World {
         };
         assert_eq!(*method, Method::Put);
         assert!(
-            path.starts_with(&format!("/spaces/{USER}/files/")),
+            path.starts_with(&format!("/spaces/{space}/files/")),
             "{path}"
         );
         assert!(headers.iter().any(|(k, _)| k == "content-type"));
@@ -2241,10 +2246,16 @@ mod comment_files {
     /// [`World::with_task`] with the space's key, as a list has (a comment is written with it).
     fn world() -> World {
         let mut w = World::with_task();
+        give_key(&mut w, USER);
+        w
+    }
+
+    /// The key of list `space`, on this device.
+    fn give_key(w: &mut World, space: &str) {
         let id_key = derive_id_key(&[0x5c; 32]).unwrap();
-        let id = record_ids::key(id_key.as_slice(), USER, 1).unwrap();
+        let id = record_ids::key(id_key.as_slice(), space, 1).unwrap();
         let key = json!({
-            "type": "key", "schema": 4, "spaceId": USER, "version": 1,
+            "type": "key", "schema": 4, "spaceId": space, "version": 1,
             "key": to_base64(&[7; 32]), "t": "00000000100aadev1",
         });
         w.records.insert(
@@ -2261,9 +2272,48 @@ mod comment_files {
                 pending: None,
             },
         );
-        w
     }
     const B: &str = "src-b";
+    const OTHER: &str = "listOther111";
+    const MOVED: &str = "taskMoved111";
+
+    /// The task goes to the list [`OTHER`], as [`MOVED`].
+    fn move_task(w: &mut World) {
+        move_on(w, TASK, OTHER, MOVED);
+    }
+
+    /// Task `from` goes to the list `space`, as `to`.
+    fn move_on(w: &mut World, from: &str, space: &str, to: &str) {
+        give_key(w, space);
+        let mut task = w.records.remove(from).unwrap();
+        task.id = to.into();
+        task.space_id = space.into();
+        let former = &mut task.payload.as_mut().unwrap()["fields"]["formerIds"];
+        let mut ids = former.as_array().cloned().unwrap_or_default();
+        ids.push(json!(from));
+        *former = json!(ids);
+        w.records.insert(to.into(), task);
+    }
+
+    /// The one open request, a file's copy to another list: its path and what it says, answered
+    /// with `status`.
+    fn copied(w: &mut World, status: u16) -> (String, Value) {
+        let r = w.next();
+        let Effect::Server(ServerOp::Fetch {
+            method, path, body, ..
+        }) = &r.effect
+        else {
+            panic!("not a copy: {:?}", r.effect)
+        };
+        assert_eq!(*method, Method::Post);
+        let said = (path.clone(), serde_json::from_slice(body).unwrap());
+        let answer = Answer::Response {
+            status,
+            body: vec![],
+        };
+        w.answer(r.id.unwrap(), answer);
+        said
+    }
 
     fn picked(source: &str, name: &str, kind: &str, w: &World) -> Picked {
         Picked {
@@ -2437,6 +2487,107 @@ mod comment_files {
                 .all(|(_, done, total)| done <= total && *total == 70_006)
         );
         assert_eq!(w.pushes, before + 1);
+    }
+
+    // @feature:comments.add
+    // @feature:tasks.move
+    #[test]
+    fn a_task_moved_while_its_comments_files_go_up_has_them_in_its_new_list() {
+        let mut w = world();
+        send(&mut w);
+        let first = upload_path(&w);
+        w.upload(200, b"");
+        let second = upload_path(&w);
+        move_task(&mut w);
+        w.upload(200, b"");
+        // They went up to the list it was in: the server copies each over before it's written.
+        let mut copies = Vec::new();
+        for path in [&first, &second] {
+            assert!(comments(&w).is_empty());
+            let file = path.split('?').next().unwrap().rsplit('/').next().unwrap();
+            let (to, body) = copied(&mut w, 200);
+            assert_eq!(to, format!("/spaces/{OTHER}/files/{file}/copy"));
+            assert_eq!(body["from"], USER);
+            copies.push(body["item"].clone());
+        }
+        assert!(w.open.is_empty(), "{:?}", w.open);
+        let id = match w.flow_outcome() {
+            Outcome::Commented { id } => id.clone(),
+            other => panic!("not commented: {other:?}"),
+        };
+        assert_eq!(copies, [id.as_str(), id.as_str()]);
+        let record = &w.records[&id];
+        assert_eq!(record.space_id, OTHER);
+        let fields = &record.payload.as_ref().unwrap()["fields"];
+        assert_eq!(fields["item"], MOVED);
+        assert_eq!(fields["attachments"].as_object().unwrap().len(), 2);
+    }
+
+    // @feature:comments.add
+    // @feature:tasks.move
+    #[test]
+    fn a_task_moved_again_while_its_comments_files_are_copied_has_the_comment() {
+        // On to a third list, or back to the one the files are in.
+        for (space, copies) in [("listThird111", 2), (USER, 0)] {
+            let mut w = world();
+            send(&mut w);
+            w.upload(200, b"");
+            move_task(&mut w);
+            w.upload(200, b"");
+            copied(&mut w, 200);
+            move_on(&mut w, MOVED, space, "taskAgain111");
+            copied(&mut w, 200);
+            for _ in 0..copies {
+                assert!(comments(&w).is_empty());
+                let (to, body) = copied(&mut w, 200);
+                assert!(to.starts_with(&format!("/spaces/{space}/files/")), "{to}");
+                assert_eq!(body["from"], USER);
+            }
+            assert!(w.open.is_empty(), "{:?}", w.open);
+            let id = match w.flow_outcome() {
+                Outcome::Commented { id } => id.clone(),
+                other => panic!("not commented: {other:?}"),
+            };
+            let record = &w.records[&id];
+            assert_eq!(record.space_id, space);
+            let fields = &record.payload.as_ref().unwrap()["fields"];
+            assert_eq!(fields["item"], "taskAgain111");
+        }
+    }
+
+    // @feature:comments.add
+    // @feature:tasks.move
+    #[test]
+    fn a_comment_with_files_for_a_task_that_has_moved_goes_to_its_new_list() {
+        let mut w = world();
+        move_task(&mut w);
+        send(&mut w);
+        for _ in 0..2 {
+            w.upload_to(OTHER, 200, b"");
+        }
+        let id = match w.flow_outcome() {
+            Outcome::Commented { id } => id.clone(),
+            other => panic!("not commented: {other:?}"),
+        };
+        assert_eq!(w.records[&id].space_id, OTHER);
+    }
+
+    // @feature:comments.add
+    // @feature:tasks.move
+    #[test]
+    fn a_comments_file_that_cant_follow_its_task_writes_nothing() {
+        let mut w = world();
+        send(&mut w);
+        w.upload(200, b"");
+        move_task(&mut w);
+        w.upload(200, b"");
+        copied(&mut w, 403);
+        // Those up come back off, and the app keeps the text and the files.
+        w.expect_delete();
+        w.expect_delete();
+        assert!(w.open.is_empty(), "{:?}", w.open);
+        failed(w.flow_outcome());
+        assert!(comments(&w).is_empty());
     }
 
     #[test]

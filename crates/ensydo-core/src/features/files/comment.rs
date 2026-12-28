@@ -10,6 +10,7 @@ use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::attachments::file_entry;
 use ensydo_kernel::repo::comments::{CommentValues, create_comment};
+use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::sync::shell::ShellRandom;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
@@ -34,6 +35,10 @@ pub(super) async fn send(
     if files.is_empty() {
         return Err(Failure::code("no_files"));
     }
+    // Moved to another list meanwhile, it's a new task there.
+    let task_id = id_here(&engine, &task_id)
+        .await
+        .map_err(|e| failure_of(&e))?;
     let task = engine
         .storage
         .get(&task_id)
@@ -100,6 +105,7 @@ pub(super) async fn send(
         created_at: Some(created_at.clone()),
         id: Some(id.clone()),
         uploaded: uploaded.clone(),
+        uploaded_in: Some(space.clone()),
         ..CommentValues::default()
     };
     match create_comment(&engine, &task_id, values, &created_at).await {
