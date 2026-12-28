@@ -59,6 +59,12 @@ public struct CommentFiles: Hashable, Sendable {
   public var share = 0.0
   public var problem: String?
   public var sending: Bool { transfer != nil }
+
+  public init(files: [Picked] = [], transfer: String? = nil, problem: String? = nil) {
+    self.files = files
+    self.transfer = transfer
+    self.problem = problem
+  }
 }
 
 /// The files on their way and the ones opened, for the views. What a flow does is the core's;

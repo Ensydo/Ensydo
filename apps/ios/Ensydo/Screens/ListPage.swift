@@ -34,7 +34,7 @@ struct ListPage: View {
   var body: some View {
     List {
       let list = model.shown.model
-      if root { InvitationCard(hub: hub) { joined($0) } }
+      if root { InvitationCard { joined($0) } }
       if case .missing = model.shown {
         EmptyPage(title: "This list is gone", text: "It was deleted, here or on another device.")
       } else if let list {
