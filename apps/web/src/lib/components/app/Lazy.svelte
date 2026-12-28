@@ -1,7 +1,7 @@
 <script lang="ts" generics="T">
   import { tick, type Snippet } from 'svelte';
   import type { Part } from '#lib/lazy.svelte.js';
-  import { holdKeys, pressKey, type HoldKeys } from '#lib/held-keys.js';
+  import { holdKeys, pressKept, pressKey, type HoldKeys } from '#lib/held-keys.js';
 
   /**
    * Shows a part of the app that loads on its own (lib/lazy.svelte.ts) once it's there: asks for
@@ -26,19 +26,25 @@
     if (when) part.load().catch(() => keys?.cancel?.());
   });
 
+  let gone = false;
+  $effect(() => () => void (gone = true));
+
   $effect(() => {
     if (!keys || !when || part.current) return;
     const held = holdKeys(window, keys);
     return () => {
       const { enter, keys: kept } = held.stop();
-      // (Called off or gone: nothing to press.)
-      if ((!enter && !kept.length) || !part.current || !when) return;
+      if (!enter && !kept.length) return;
       // Once it's drawn and has put the focus in its field or its keys on the window (two
       // frames: its own tick, then the dialog's focus trap or the view's effects).
       void tick().then(() =>
         requestAnimationFrame(() =>
           requestAnimationFrame(() => {
-            for (const key of kept) pressKey(document, key);
+            // Called off or gone: nothing to press. (Looked at here, not above: in a teardown
+            // Svelte reads state as it was before the change, so the part read as not there yet
+            // and the keys were dropped; xDzlhfj8.)
+            if (gone || !part.current || !when) return;
+            pressKept(document, kept);
             if (enter) pressKey(document);
           }),
         ),
