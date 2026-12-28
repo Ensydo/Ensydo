@@ -6,11 +6,20 @@ public struct Typed: Hashable, Sendable {
   private var base: String
   /// Written, and not heard back yet.
   private var sent: String?
+  /// The text without what was typed since the field was entered: a link that isn't in it was
+  /// typed here.
+  private(set) var entered: String
+  /// Links typed here, until the text comes back with their titles.
+  var links: Set<String> = []
 
   public init(_ text: String = "") {
     self.text = text
     base = text
+    entered = text
   }
+
+  /// The field is about to be typed in.
+  public mutating func enter() { entered = text }
 
   /// Something was typed that isn't written yet.
   public var changed: Bool { text != sent ?? base }
@@ -22,6 +31,8 @@ public struct Typed: Hashable, Sendable {
       sent = nil
     }
     if !typing || (sent == nil && text == base) {
+      // Someone else's words, their links with them.
+      if stored != text { entered = stored }
       text = stored
       base = stored
       sent = nil
