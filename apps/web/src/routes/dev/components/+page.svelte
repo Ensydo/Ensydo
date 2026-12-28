@@ -1,6 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Button } from '#lib/components/ui/button/index.js';
+  import {
+    CalendarButton,
+    CalendarDayCell,
+    CalendarLayerButton,
+  } from '#lib/components/ui/calendar-button/index.js';
+  import { FileButton, FilePage } from '#lib/components/ui/file-button/index.js';
   import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { TextButton } from '#lib/components/ui/text-button/index.js';
@@ -28,7 +34,7 @@
   import { Kbd } from '#lib/components/ui/kbd/index.js';
   import { MenuRow } from '#lib/components/ui/menu-row/index.js';
   import { Segment } from '#lib/components/ui/segment/index.js';
-  // The two files, not the sidebar's index: that would split the whole sidebar off the app's start
+  // The files themselves, not the sidebar's index: that would split the whole sidebar off the app's start
   import SidebarFoldButton from '#lib/components/ui/sidebar/sidebar-fold-button.svelte';
   import SidebarGroupButton from '#lib/components/ui/sidebar/sidebar-group-button.svelte';
   import SidebarIconButton from '#lib/components/ui/sidebar/sidebar-icon-button.svelte';
@@ -73,6 +79,7 @@
     'quiet',
     'muted',
     'pager',
+    'tinted',
     'destructive',
     'destructive-ghost',
     'destructive-outline',
@@ -311,7 +318,7 @@
           >Opened by an icon (icon-sm in a narrow panel).</Popover.Content
         >
       </Popover.Root>
-      {#each ['icon-sm', 'icon-sm-on'] as const as variant (variant)}
+      {#each ['icon-sm', 'icon-sm-on', 'heading', 'ring'] as const as variant (variant)}
         <Popover.Root>
           <Popover.Trigger {variant} aria-label="variant {variant}"
             ><Settings class="size-4" /></Popover.Trigger
@@ -354,6 +361,7 @@
       <TextButton variant="more">more</TextButton>
       <TextButton variant="action">action</TextButton>
       <TextButton variant="action-accent">action-accent</TextButton>
+      <TextButton variant="strong">strong</TextButton>
     </p>
     {#each [false, true] as touch (touch)}
       <div class="flex flex-wrap items-center gap-1.5">
@@ -384,6 +392,66 @@
       {#each ['tool', 'choice', 'tab', 'swatch'] as const as look (look)}
         <MediaButton {look} on>on</MediaButton>
       {/each}
+    </div>
+    <div class="flex items-end gap-3">
+      {#each ['picture', 'drawing'] as const as look (look)}
+        <div class="group/att relative size-20">
+          <FileButton {look} aria-label="FileButton {look}"><Inbox class="size-5" /></FileButton>
+          <FileButton look="remove" class="top-1 right-1" aria-label="FileButton remove"
+            ><Plus class="size-3.5 rotate-45" /></FileButton
+          >
+        </div>
+      {/each}
+      {#each [false, true] as small (small)}
+        <FileButton look="page" class="w-20" aria-label="FileButton page">
+          <span class="block aspect-[3/4] overflow-hidden rounded-md border shadow-xs">
+            <FilePage {small} sheet={small} label="PDF" tint="bg-destructive" />
+          </span>
+          <span class="block truncate text-xs">FileButton page</span>
+        </FileButton>
+      {/each}
+      <FileButton look="page" class="w-20" aria-label="FileButton page, lines, loading">
+        <span class="block aspect-[3/4] overflow-hidden rounded-md border shadow-xs">
+          <FilePage lines={['FilePage', 'lines']} loading label="TXT" tint="bg-muted-foreground" />
+        </span>
+      </FileButton>
+      <FileButton look="play" aria-label="FileButton play"><ChevronRight /></FileButton>
+      <FileButton look="play-sm" aria-label="FileButton play-sm"><ChevronRight /></FileButton>
+    </div>
+    <div class="group/att flex text-sm">
+      <FileButton look="name">FileButton name</FileButton>
+      <Button variant="ghost" size="icon-xs" reveal="file" aria-label="Button reveal file"
+        ><Plus /></Button
+      >
+    </div>
+    <CalendarButton look="title">CalendarButton title</CalendarButton>
+    <div class="flex gap-2">
+      <CalendarButton look="plan">CalendarButton plan</CalendarButton>
+      <CalendarButton look="plan" on>on</CalendarButton>
+    </div>
+    <CalendarButton look="habit"><Inbox class="size-4" />CalendarButton habit</CalendarButton>
+    <CalendarButton look="task">CalendarButton task</CalendarButton>
+    {#each ['deadline', 'deadline-touch'] as const as look (look)}
+      <CalendarButton {look}>CalendarButton {look}</CalendarButton>
+      <CalendarButton {look} due>due</CalendarButton>
+    {/each}
+    {#each ['menu', 'sidebar', 'phone'] as const as place (place)}
+      <div class="group/head flex h-9 items-center gap-1 text-xs font-medium">
+        <CalendarLayerButton look="fold"
+          >CalendarLayerButton fold, action, eye: {place}</CalendarLayerButton
+        >
+        <CalendarLayerButton look="action" {place} aria-label="CalendarLayerButton action {place}"
+          ><Plus class="size-3.5" /></CalendarLayerButton
+        >
+        <CalendarLayerButton look="eye" {place} rest aria-label="CalendarLayerButton eye {place}"
+          ><Settings class="size-3.5" /></CalendarLayerButton
+        >
+      </div>
+    {/each}
+    <div class="grid h-14 grid-cols-3 text-xs" style:--cal-line="var(--border)">
+      <CalendarDayCell first>CalendarDayCell</CalendarDayCell>
+      <CalendarDayCell outside>outside</CalendarDayCell>
+      <CalendarDayCell target>target</CalendarDayCell>
     </div>
     {#each ['mouse', 'touch', 'dense'] as const as size (size)}
       <div class="bg-popover rounded-surface flex flex-wrap items-center gap-1.5 p-2">
@@ -457,6 +525,7 @@
       >
     </div>
     <SectionToggle warn>SectionToggle warn</SectionToggle>
+    <SectionToggle tone="text-primary-text">SectionToggle tone</SectionToggle>
     <SectionToggle ghost>SectionToggle ghost</SectionToggle>
   </div>
 
