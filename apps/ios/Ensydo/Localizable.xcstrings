@@ -171,6 +171,16 @@
         }
       }
     },
+    "%@ leaves what they have only through %@; each list gets a new key.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ verliert, was nur über %2$@ kam; jede Liste bekommt einen neuen Schlüssel."
+          }
+        }
+      }
+    },
     "%@ less": {
       "localizations": {
         "de": {
@@ -227,6 +237,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ am Monatsletzten"
+          }
+        }
+      }
+    },
+    "%@ owns the group: only they invite and remove people.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur %@ lädt Personen ein und entfernt sie, als Besitzer der Gruppe."
           }
         }
       }
@@ -407,6 +427,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%@’s account doesn’t have enough room for your lists. You’re still in the group.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Konto von %@ hat nicht genug Platz für deine Listen. Du bist noch in der Gruppe."
           }
         }
       }
@@ -1223,6 +1253,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld überfällig"
+          }
+        }
+      }
+    },
+    "%lld people": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Person"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Personen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld person"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld people"
+                }
+              }
+            }
           }
         }
       }
@@ -4753,6 +4823,16 @@
         }
       }
     },
+    "Create": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellen"
+          }
+        }
+      }
+    },
     "Create an account": {
       "localizations": {
         "de": {
@@ -5863,6 +5943,26 @@
         }
       }
     },
+    "End %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ auflösen?"
+          }
+        }
+      }
+    },
+    "End group": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe auflösen"
+          }
+        }
+      }
+    },
     "End the tour": {
       "localizations": {
         "de": {
@@ -6283,12 +6383,32 @@
         }
       }
     },
+    "Everyone here gets what’s shared with the group. Only you invite and remove people.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle hier bekommen, was mit der Gruppe geteilt ist. Nur du lädst Personen ein und entfernst sie."
+          }
+        }
+      }
+    },
     "Everyone in %@ will see “%@” and its tasks.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Alle in %1$@ sehen dann „%2$@“ und ihre Aufgaben."
+          }
+        }
+      }
+    },
+    "Everyone keeps what’s shared with them, as normal shares.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle behalten, was mit ihnen geteilt ist, als normale Freigaben."
           }
         }
       }
@@ -6369,6 +6489,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Export"
+          }
+        }
+      }
+    },
+    "Family and friends: share areas and lists with everyone in a group at once.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Familie und Freunde: Bereiche und Listen mit allen in einer Gruppe auf einmal teilen."
           }
         }
       }
@@ -6749,6 +6879,26 @@
         }
       }
     },
+    "Group name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name der Gruppe"
+          }
+        }
+      }
+    },
+    "Groups": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppen"
+          }
+        }
+      }
+    },
     "Guide": {
       "localizations": {
         "de": {
@@ -6760,6 +6910,16 @@
       }
     },
     "Hand over to %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An %@ übergeben"
+          }
+        }
+      }
+    },
+    "Hand them to %@": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -7771,6 +7931,36 @@
         }
       }
     },
+    "Leave": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlassen"
+          }
+        }
+      }
+    },
+    "Leave %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ verlassen?"
+          }
+        }
+      }
+    },
+    "Leave group": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe verlassen"
+          }
+        }
+      }
+    },
     "Leave list": {
       "localizations": {
         "de": {
@@ -8281,6 +8471,16 @@
         }
       }
     },
+    "Make %@ the owner of %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ zum Besitzer von %2$@ machen?"
+          }
+        }
+      }
+    },
     "Make %@ the owner?": {
       "localizations": {
         "de": {
@@ -8417,6 +8617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mittel"
+          }
+        }
+      }
+    },
+    "Member": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitglied"
           }
         }
       }
@@ -8657,6 +8867,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name"
+          }
+        }
+      }
+    },
+    "Name of a new group": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name einer neuen Gruppe"
           }
         }
       }
@@ -9027,6 +9247,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Dauer"
+          }
+        }
+      }
+    },
+    "No groups yet. Make one for your family or friends, then share areas and lists with all of them at once.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Gruppen. Mach eine für deine Familie oder Freunde und teile dann Bereiche und Listen mit allen auf einmal."
           }
         }
       }
@@ -9547,6 +9777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Woche gibt es nichts zu erinnern."
+          }
+        }
+      }
+    },
+    "Nothing yet. In the web app, share an area or list with “Everyone in %@” from its Share dialog.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nichts. Teile in der Web-App einen Bereich oder eine Liste über „Teilen“ mit „Alle in %@“."
           }
         }
       }
@@ -10721,6 +10961,16 @@
         }
       }
     },
+    "Remove %@ from %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ aus %2$@ entfernen?"
+          }
+        }
+      }
+    },
     "Remove %@ from “%@”?": {
       "localizations": {
         "de": {
@@ -11807,6 +12057,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mit Personen geteilt"
+          }
+        }
+      }
+    },
+    "Shared with this group": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit dieser Gruppe geteilt"
           }
         }
       }
@@ -13331,6 +13591,16 @@
         }
       }
     },
+    "The group is full: it has 50 people with the invitations.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Gruppe ist voll: Mit den Einladungen hat sie 50 Personen."
+          }
+        }
+      }
+    },
     "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task.": {
       "localizations": {
         "de": {
@@ -13571,12 +13841,32 @@
         }
       }
     },
+    "They get a link to sign up with that address. Once they have, the group’s invitation goes to them by itself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Person bekommt einen Link, um sich mit dieser Adresse anzumelden. Danach bekommt sie die Einladung zur Gruppe von selbst."
+          }
+        }
+      }
+    },
     "They get a link to sign up with that address. Once they have, the list’s invitation goes to them by itself.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Die Person bekommt einen Link, um sich mit dieser Adresse anzumelden. Danach bekommt sie die Einladung zur Liste von selbst."
+          }
+        }
+      }
+    },
+    "They invite and remove people from then on and can end the group. You stay in it, and what you shared with it stays yours.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Person lädt ab dann Personen ein, entfernt sie und kann die Gruppe auflösen. Du bleibst drin, und was du mit ihr geteilt hast, bleibt deins."
           }
         }
       }
@@ -13597,6 +13887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Person bekommt eine Einladung. Sobald sie annimmt, siehst du sie hier."
+          }
+        }
+      }
+    },
+    "They’re already in this group.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Person ist schon in dieser Gruppe."
           }
         }
       }
@@ -13891,6 +14191,16 @@
         }
       }
     },
+    "This server is invite-only: its admin decides who joins. Once they’re in, the group’s invitation goes to them by itself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Server kommt man nur mit Einladung rein: Der Admin entscheidet. Sobald die Person dabei ist, bekommt sie die Einladung zur Gruppe von selbst."
+          }
+        }
+      }
+    },
     "This server is invite-only: its admin decides who joins. Once they’re in, the list’s invitation goes to them by itself.": {
       "localizations": {
         "de": {
@@ -14047,6 +14357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Titelzeilen"
+          }
+        }
+      }
+    },
+    "To leave, make someone else the owner first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um die Gruppe zu verlassen, mach zuerst jemand anderen zum Besitzer."
           }
         }
       }
@@ -14497,6 +14817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entsperrt deine Daten, falls du dein Passwort vergisst."
+          }
+        }
+      }
+    },
+    "Unnamed group": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe ohne Namen"
           }
         }
       }
@@ -15283,6 +15613,16 @@
         }
       }
     },
+    "You leave what you have only through %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du verlierst, was du nur über %@ hast."
+          }
+        }
+      }
+    },
     "You were logged out": {
       "localizations": {
         "de": {
@@ -15569,6 +15909,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du bist dran"
+          }
+        }
+      }
+    },
+    "Yours, shared with the group:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine, mit der Gruppe geteilt:"
           }
         }
       }
