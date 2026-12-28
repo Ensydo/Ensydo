@@ -243,6 +243,59 @@ describe('no invitation for a list the device is in, or holds keys of, plants a 
     expect((await bob.engine.storage.get(task))?.keyId).toBe(spaceKeyId(list, 1));
   });
 
+  it('nor one from someone who was in the list, naming its real key and a made-up newer one', async () => {
+    const world = new World();
+    const [ann, bob, cy] = [
+      await world.user('ann'),
+      await world.user('bob'),
+      await world.user('cy'),
+    ];
+    const list = await sharedList(world, ann, [bob, cy]);
+    await bob.housekeeping();
+    await cy.housekeeping();
+    // The real key 1 confirms the invitation, so only being in the list already refuses it.
+    const message = {
+      spaceId: list,
+      version: 2,
+      key: await toBase64(await generateKey()),
+      keys: [{ version: 1, key: await toBase64((await cy.engine.spaceKey(list, 1))!) }],
+      name: 'Groceries',
+      owner: { id: cy.id, publicKey: cy.info.publicKey },
+    };
+    world.send(cy.id, bob.id, list, 'invite', await sealedBy(cy, bob, message));
+    const share = (await bob.acct.getShares()).find((s) => s.spaceId === list)!;
+    await expect(joinList(bob.acct, bob.engine, share, false)).rejects.toThrow(KeyConflictError);
+    // Else Bob would write under a key only Cy has, and the others couldn't read it.
+    expect(await version(bob, list)).toBe(1);
+    expect(await listOwner(bob.engine, list)).toMatchObject({ user: ann.id });
+  });
+
+  it('someone new joins a list whose oldest keys no longer fit in an invitation, to read but not write yet', async () => {
+    const world = new World();
+    const [ann, bob] = [await world.user('ann'), await world.user('bob')];
+    const list = await sharedList(world, ann, []);
+    const message = {
+      spaceId: list,
+      version: 401,
+      key: await toBase64(await generateKey()),
+      keys: [{ version: 400, key: await toBase64(await generateKey()) }],
+      name: 'Groceries',
+      owner: { id: ann.id, publicKey: ann.info.publicKey },
+    };
+    world.send(ann.id, bob.id, list, 'invite', await sealedBy(ann, bob, message));
+    const { invitations } = await receiveShares(bob.acct, bob.engine, { profiles: true });
+    await joinList(
+      bob.acct,
+      bob.engine,
+      invitations.find((i) => i.spaceId === list)!,
+      false,
+    );
+    expect(world.spaces.get(list)!.has(bob.id)).toBe(true);
+    expect(await bob.engine.spaceKey(list, 401)).toBeDefined();
+    // Nothing vouches for that key yet, so nothing is written under it.
+    expect(await bob.engine.currentKeyId(list)).toBeUndefined();
+  });
+
   it('a replayed old invitation inside a list one is in is not joined and doesn’t roll the owner back', async () => {
     const world = new World();
     const [ann, bob, cy, dan] = [
