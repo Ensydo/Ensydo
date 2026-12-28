@@ -8035,6 +8035,16 @@
         }
       }
     },
+    "Just this device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur dieses Gerät"
+          }
+        }
+      }
+    },
     "Just this one": {
       "localizations": {
         "de": {
@@ -13431,6 +13441,16 @@
         }
       }
     },
+    "Sync my devices": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meine Geräte synchronisieren"
+          }
+        }
+      }
+    },
     "Sync now": {
       "localizations": {
         "de": {
@@ -15851,6 +15871,16 @@
         }
       }
     },
+    "Use Ensydo on your computer too?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ensydo auch auf dem Computer nutzen?"
+          }
+        }
+      }
+    },
     "Use for new lists": {
       "localizations": {
         "de": {
@@ -16829,6 +16859,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Aufgaben sind noch mit deinem alten Passwort verschlossen: Der Wiederherstellungsschlüssel öffnet sie, und ab dann dein neues Passwort."
+          }
+        }
+      }
+    },
+    "Your tasks are only on this phone. Syncing brings them to your computer.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben sind nur auf diesem iPhone. Mit Sync kommen sie auf deinen Computer."
           }
         }
       }
