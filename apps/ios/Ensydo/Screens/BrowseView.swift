@@ -19,6 +19,7 @@ struct BrowseView: View {
   @Environment(Session.self) private var session
   @State private var adding = Launch.newList
   @State private var addingArea = false
+  @State private var arranging = false
   @State private var editing: Browse.Place?
   /// Whether an area's lists go along: asked before it's archived or deleted.
   @State private var asked: AreaAsk?
@@ -100,6 +101,15 @@ struct BrowseView: View {
         }
         .accessibilityIdentifier("new area")
         .pageRow()
+        if browse.areas.contains(where: { !$0.lists.isEmpty }) {
+          row(String(localized: "Arrange lists")) {
+            Glyph(.arrange, 20).foregroundStyle(Tone.mutedForeground)
+          } action: {
+            arranging = true
+          }
+          .accessibilityIdentifier("arrange")
+          .pageRow()
+        }
         past(String(localized: "Completed"), .completed, .completed)
         past(String(localized: "Archived lists"), .archive, .archive)
         past(String(localized: "Trash"), .trash, .trash).padding(.bottom, 24)
@@ -124,6 +134,7 @@ struct BrowseView: View {
       ListForm(new: nil, area: true) { ways.open(.list($0)) }.says()
     }
     .sheet(item: $editing) { ListForm(area: $0).says() }
+    .sheet(isPresented: $arranging) { ArrangeSheet().says().tint(Tone.primaryText) }
     .alert(
       asked?.delete == true
         ? "Delete “\(askedName)”?" : "Archive “\(askedName)”?",

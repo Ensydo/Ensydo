@@ -227,7 +227,7 @@ export const FEATURES: Feature[] = [
   { id: 'lists.menu', title: 'List menu: edit, description, filter, share, copy link, move to area, duplicate, archive, delete', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'lists.notifications', title: 'Per-list notification choice for shared activity', web: 'done', android: 'done' },
   { id: 'lists.progress', title: 'List progress pie and task counts in the sidebar', web: 'done', android: 'done' },
-  { id: 'lists.reorder', title: 'Reorder lists in the sidebar by dragging', web: 'done', android: 'done' },
+  { id: 'lists.reorder', title: 'Reorder lists in the sidebar by dragging', web: 'done', android: 'done', ios: 'done' },
   { id: 'notes.add', title: 'Add a note (an item without checkbox or dates) with N or note:', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'notes.list-description', title: 'Write a description for a list or saved filter', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'notes.notebook', title: 'Notebook layout: each note is a page with its own tasks', web: 'done', android: 'done' },
@@ -425,7 +425,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.layout-sync', title: 'A list\'s view type (list, board or notebook) follows you to your other devices; each member of a shared list keeps their own', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'views.options', title: 'View options: sort, order, group, widths, title lines, description, completed, overdue placement, reset or use for new lists', web: 'done', android: 'done', ios: 'partial:K5EMCfye' }, // Android: widths, alignment and a board's details placement are the web's desktop ones; a task opens as the card that grows from its row (Android's own), so there's no phone "Tasks open" choice
   { id: 'views.page-filter', title: 'Filter the tasks shown by typing (F)', web: 'done', android: 'done' },
-  { id: 'views.phone-arrange', title: 'Arrange lists and areas on a phone and create new ones', web: 'done', android: 'done' },
+  { id: 'views.phone-arrange', title: 'Arrange lists and areas on a phone and create new ones', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.phone-bar', title: 'Phone bottom bar: four places, slide to choose, Browse sheet, Search', web: 'done', android: 'done' },
   { id: 'views.phone-bar-edge-scroll', title: 'Hold the sliding finger at a card\'s edge to scroll it', web: 'done', android: 'done' },
   { id: 'views.phone-bar-hold-place', title: 'Hold a bar place to choose what it opens', web: 'done', android: 'n/a:its bar has the same five places for everyone (MGk4MvrT)' },
