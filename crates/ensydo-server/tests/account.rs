@@ -20,7 +20,7 @@ use axum::Router;
 use axum::body::Body;
 use deadpool_postgres::Pool;
 use ensydo_server::accounts::{DeleteError, DeleteOptions, Restart, delete_account};
-use ensydo_server::auth::{create_password_user, create_session, new_token};
+use ensydo_server::auth::{create_password_user, create_session, hash_token, new_token};
 use ensydo_server::config::{Env, load_config};
 use ensydo_server::http::AppState;
 use ensydo_server::mail::{MailSender, Outbox};
@@ -1787,6 +1787,15 @@ with_db!(
                 key32(c).get(..42)
             );
         }
+        // Sealed with the device's own token, which the database doesn't have: whoever could
+        // write there still can't read one device's key with another.
+        let db = w.pool.get().await.unwrap();
+        let swap = "update sessions set local_key = (select local_key from sessions
+             where token_hash = $1) where token_hash = $2";
+        let (from, to) = (hash_token(&bobs), hash_token(&phone));
+        assert_eq!(db.execute(swap, &[&from, &to]).await.unwrap(), 1);
+        let a = w.call("GET", "/api/session/key", None, &phone).await;
+        assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
 
         // The account's keys: a second device never writes over what it hasn't seen.
         let blob = |c: &str| {
@@ -1861,5 +1870,64 @@ with_db!(
             }
             assert_eq!(guess().await, StatusCode::TOO_MANY_REQUESTS, "{path}");
         }
+    }
+);
+
+with_db!(
+    keys_the_password_would_not_open_at_the_next_sign_in_are_refused,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, laptop) = w.person("ann@example.com").await;
+        let (bob, bobs) = w.person("bob@example.com").await;
+        let kdf = |mib: u64| json!({ "alg": "argon2id13", "opslimit": 3, "memlimit": mib << 20 });
+        let db = w.pool.get().await.unwrap();
+        let set = "update users set login_kdf = $2 where id = $1";
+        db.execute(set, &[&ann, &kdf(256)]).await.unwrap();
+        db.execute(set, &[&bob, &kdf(64)]).await.unwrap();
+        let slot = |c: &str, kdf: Option<Value>| {
+            let mut slot = json!({ "login": true, "nonce": "AAAA", "ciphertext": c });
+            if let Some(kdf) = kdf {
+                slot["kdf"] = kdf;
+            }
+            slot
+        };
+        let put = async |token: &str, slot: Value, recovery: &str, rev: u32| {
+            let blob = json!({ "v": 2, "passphrase": slot,
+                "recovery": { "nonce": "AAAA", "ciphertext": recovery } });
+            let body = json!({ "blob": blob, "rev": rev });
+            let a = w.call("PUT", "/api/keys", Some(body), token).await;
+            (a.status, a.body)
+        };
+        let stored = async |token: &str| {
+            let a = w.call("GET", "/api/keys", None, token).await.json();
+            a["blob"]["passphrase"].clone()
+        };
+        let refused = |(status, body): (StatusCode, String)| {
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert!(body.contains("login_kdf"), "{body}");
+        };
+        let mine = slot("AAAA", Some(kdf(256)));
+        refused(put(&laptop, slot("AAAA", Some(kdf(64))), "RRRR", 0).await);
+        refused(put(&laptop, slot("AAAA", None), "RRRR", 0).await);
+        let (status, body) = put(&laptop, mine.clone(), "RRRR", 0).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+
+        // An app from before login parameters makes a new recovery key: it sends the password's
+        // slot back as it knows it, and that still opens with the password.
+        let (status, body) = put(&laptop, slot("AAAA", None), "SSSS", 1).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(stored(&laptop).await, mine);
+        // One it sealed itself (with the weaker keys) doesn't.
+        refused(put(&laptop, slot("BBBB", None), "SSSS", 2).await);
+        let mut other = slot("AAAA", None);
+        other["nonce"] = json!("BBBB");
+        refused(put(&laptop, other, "SSSS", 2).await);
+        refused(put(&laptop, slot("AAAA", Some(kdf(64))), "SSSS", 2).await);
+        assert_eq!(stored(&laptop).await, mine);
+
+        // Each account by its own parameters.
+        let (status, body) = put(&bobs, slot("BBBB", None), "RRRR", 0).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(stored(&bobs).await, slot("BBBB", None));
     }
 );
