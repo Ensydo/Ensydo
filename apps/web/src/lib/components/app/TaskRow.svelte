@@ -493,6 +493,7 @@
     data-float-lit={litRows.has(task.id) || undefined}
     data-menu-open={menuOpen || undefined}
     data-dragging={sortable?.isDragging || undefined}
+    data-stays-put={(!!dragDisabled && !card) || undefined}
     data-nest-source={(sortable?.isDragging && nest === 'source') || undefined}
     {@attach sortable?.attach}
     {@attach card ? undefined : swipeRow}

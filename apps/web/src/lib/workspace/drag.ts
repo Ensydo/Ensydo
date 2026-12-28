@@ -1,4 +1,4 @@
-import type { Section } from '#lib/tasks.js';
+import { reorder, type Section, type Task } from '#lib/tasks.js';
 import { PINNED } from '#lib/arrange.js';
 
 /** The drag group of tasks without a section (an empty ID counts as none for dnd-kit). */
@@ -135,4 +135,30 @@ export function overlaySource() {
   let last: string | number | null = null;
   return (source: { id: string | number } | null | undefined) =>
     source ? (last = source.id) : last;
+}
+
+/**
+ * A part's rows with its completed ones in their places among the open ones (`open`, in the order
+ * shown). While task `moved` is dragged through them (and until saved) its stored order isn't its
+ * place: it counts with the one a drop there gives it (`stored`: the part's open tasks as saved),
+ * so the rows make room as they'll stay.
+ */
+export function withDone<T extends Pick<Task, 'id' | 'order'>>(
+  open: T[],
+  done: T[],
+  moved: { id: string; stored: T[] } | null = null,
+): T[] {
+  if (!done.length) return open;
+  const at = moved ? open.findIndex((t) => t.id === moved.id) : -1;
+  const dropped = new Map(
+    moved && at >= 0 ? reorder(moved.stored, moved.id, at).map((u) => [u.id, u.order]) : [],
+  );
+  const rest = [...done].sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
+  const rows: T[] = [];
+  for (const t of open) {
+    const order = dropped.get(t.id) ?? t.order;
+    while (rest[0] && rest[0].order < order) rows.push(rest.shift()!);
+    rows.push(t);
+  }
+  return [...rows, ...rest];
 }
