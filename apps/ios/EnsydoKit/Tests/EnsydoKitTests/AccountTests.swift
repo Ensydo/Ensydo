@@ -32,8 +32,37 @@ struct AccountTests {
 
   private final class Told: @unchecked Sendable { var it = false }
 
+  /// Answers whatever it's asked with this.
+  private func answering(_ status: Int, _ body: String) throws -> (URL, Told) {
+    let (url, s) = try listening()
+    let asked = Told()
+    let answer = Array(
+      "HTTP/1.1 \(status) No\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8)
+    Thread.detachNewThread {
+      while true {
+        let one = accept(s, nil, nil)
+        guard one >= 0 else { return }
+        asked.it = true
+        // Its request, as far as it's there: closed over unread bytes the answer would be lost.
+        var bytes = [UInt8](repeating: 0, count: 65536)
+        _ = recv(one, &bytes, bytes.count, 0)
+        _ = send(one, answer, answer.count, 0)
+        #if canImport(Glibc)
+          shutdown(one, Int32(SHUT_WR))
+        #else
+          shutdown(one, SHUT_WR)
+        #endif
+        while recv(one, &bytes, bytes.count, 0) > 0 {}
+        close(one)
+      }
+    }
+    return (url, asked)
+  }
+
   /// A socket that takes connections and never answers.
-  private func silence() throws -> URL {
+  private func silence() throws -> URL { try listening().url }
+
+  private func listening() throws -> (url: URL, socket: Int32) {
     #if canImport(Glibc)
       let s = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
     #else
@@ -49,7 +78,7 @@ struct AccountTests {
       }
     }
     try #require(s >= 0 && bound)
-    return try #require(URL(string: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))"))
+    return (try #require(URL(string: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))")), s)
   }
 
   /// The device's account, reached at another address from its next start on.
@@ -699,6 +728,74 @@ struct AccountTests {
     try await Task.sleep(for: .milliseconds(1200))
     #expect(s.phase == .open)
     s.close()
+  }
+
+  /// Not a word is lost to it: it waits for a form with text in it, and what a closed one left is
+  /// there after the log-in, for nobody else.
+  // @feature:account.login
+  @Test func anEndedLoginKeepsWhatIsBeingTyped() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let (s, _) = try await ended(phone, server)
+    s.keptRecoveryKey()
+    let form = UUID()
+    s.unsaved(form, true)
+    s.visible(true)
+    try await Task.sleep(for: .milliseconds(2200))
+    #expect(s.phase == .open && !s.locking, "locked over what's being typed")
+    // Closed with it, as the sheet of a new task does.
+    var rest = NewTask.Draft()
+    rest.notes = "the long one"
+    s.leave("Call the pl", rest, in: s.openStore)
+    s.feedback.text = "It would be ni"
+    s.unsaved(form, false)
+    try await wait("the log-in") { s.phase == .welcome }
+    #expect(s.takeUnadded() == nil)
+    #expect(s.feedback.text.isEmpty)
+    // Another account on this phone doesn't see it.
+    let other = "\(UUID().uuidString.lowercased())@example.com"
+    #expect(await s.signUp(server: server, email: other, password: password) == .signedIn)
+    #expect(s.takeUnadded() == nil)
+    #expect(s.feedback.text.isEmpty)
+    #expect(await s.signOut(force: true) == .signedOut)
+    #expect(await s.signIn(server: server, email: email, password: password) == .signedIn)
+    let left = try #require(s.takeUnadded())
+    #expect(left.title == "Call the pl")
+    #expect(left.rest == rest)
+    #expect(s.takeUnadded() == nil)
+    #expect(s.feedback.text == "It would be ni")
+    // Signed out for good, nothing of it stays.
+    s.leave("Call the pl", rest, in: s.openStore)
+    #expect(await s.signOut(force: true) == .signedOut)
+    #expect(s.unadded.isEmpty)
+    #expect(s.unsent.isEmpty)
+  }
+
+  /// Only the server's own "unauthenticated" ends a login, not a Wi-Fi's log-in page or a proxy.
+  // @feature:account.login
+  @Test(arguments: [
+    (401, ""), (401, "<html>Log in to the Wi-Fi</html>"), (401, #"{"error":"other"}"#),
+    (500, "unavailable"),
+  ])
+  func anotherErrorOfTheSyncEndsNoLogin(status: Int, body: String) async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let s = await phone.session()
+    #expect(await s.signUp(server: server, email: email, password: password) == .signedIn)
+    s.keptRecoveryKey()
+    s.close()
+    let (wifi, asked) = try answering(status, body)
+    try move(phone, to: wifi)
+    let there = await phone.session()
+    #expect(there.phase == .open)
+    there.visible(true)
+    #expect(await !there.sync())
+    #expect(asked.it, "nothing asked it")
+    try await Task.sleep(for: .milliseconds(1500))
+    #expect(!there.sessionEnded)
+    #expect(there.phase == .open)
+    #expect(try phone.keys.read("over") == nil)
+    there.close()
   }
 
   /// Stopped before it could lock, the app starts at the log-in, without asking the server.

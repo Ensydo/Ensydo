@@ -48,6 +48,7 @@ private struct AddButton: ViewModifier {
           .sheet(isPresented: $routine) {
             RoutineEditorSheet(session: session, list: list).says().tint(Tone.primaryText)
           }
+          .unsaved(naming)
           .alert("New section", isPresented: $naming) {
             TextField("Section name", text: $section)
             Button("Add") {
@@ -143,7 +144,6 @@ struct AddSheet: View {
   let from: AddedFrom
   let onAdd: (String) -> Void
   @Environment(Session.self) private var session
-  @Environment(OpenCard.self) private var open
   @Environment(\.dismiss) private var dismiss
   @State private var new: NewTask
   @State private var text = Launch.add ?? ""
@@ -203,8 +203,7 @@ struct AddSheet: View {
     .presentationBackground(Tone.card)
     .sensoryFeedback(.success, trigger: added)
     .onAppear {
-      if blank, !open.unadded.isEmpty {
-        let kept = open.unadded.removeFirst()
+      if blank, let kept = session.takeUnadded() {
         text = kept.title
         draft = kept.rest
         new.restore(kept.rest.picks)
@@ -213,6 +212,7 @@ struct AddSheet: View {
       focus = .title
     }
     .onDisappear(perform: keep)
+    .unsaved(ready)
     .onChange(of: text) {
       if !blank { failed = false }
       new.retitle(text)
@@ -419,6 +419,7 @@ struct AddSheet: View {
     rest.unnamed = String(localized: "Unnamed task")
     // What closes keeps its text until it's gone.
     if again { empty() } else { closing = true }
+    let store = session.openStore
     Task {
       rest.picks = await new.take()
       if let id = await session.add(title, from: from, draft: rest) {
@@ -428,7 +429,7 @@ struct AddSheet: View {
         return
       }
       // The page says it then; it's there when a new task is begun again.
-      if gone { return open.unadded.append((title, rest)) }
+      if gone { return session.leave(title, rest, in: store) }
       // Said here, over the page; what was written comes back, in front of anything new.
       session.problem = nil
       if closing {
@@ -461,9 +462,10 @@ struct AddSheet: View {
     guard ready, !closing else { return }
     let title = text
     var rest = written
+    let store = session.openStore
     Task {
       rest.picks = await new.take()
-      open.unadded.append((title, rest))
+      session.leave(title, rest, in: store)
     }
   }
 }
