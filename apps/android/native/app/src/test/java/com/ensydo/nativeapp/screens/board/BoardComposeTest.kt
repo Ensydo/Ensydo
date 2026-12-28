@@ -3,7 +3,9 @@ package com.ensydo.nativeapp.screens.board
 import com.ensydo.nativeapp.ui.LocalListDrop
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -52,6 +54,7 @@ import org.robolectric.annotation.Config
 class BoardComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private val dropped = mutableListOf<String>()
+    private val checked = mutableListOf<String>()
     private val sent = mutableListOf<String>()
     private val added = MutableSharedFlow<String>(extraBufferCapacity = 4)
     private val sections = SectionActions(
@@ -81,7 +84,7 @@ class BoardComposeTest : NotesComposeTest() {
                 PageHead("Work", LucidePaths.Kanban, LocalColors.current.foreground),
                 "route-list",
                 rememberLazyListState(),
-                { opened += it.id }, { _, _ -> }, {}, {}, {}, {}, {},
+                { opened += it.id }, { t, on -> checked += "${t.id} $on" }, {}, {}, {}, {}, {},
                 board = ScreenState.Ready(boardNow?.invoke() ?: board),
                 onDrop = { id, s -> dropped += "$id ${s.part} ${s.before} ${s.end}" },
                 sections = sections,
@@ -102,6 +105,27 @@ class BoardComposeTest : NotesComposeTest() {
             BoardColumn("sec:s3", "sec:s3", PartHead.Section("s3", "Someday", last = true), emptyList(), 0),
         ),
     )
+
+    /** A subtask above it goes (sync) while a tick is still animating: the ticked one is done, not the one in its place. */
+    // @feature:tasks.complete
+    @Test
+    fun aTickOnASubtaskStaysItsOwnWhenTheOneAboveGoes() {
+        var board by mutableStateOf(sampleBoard)
+        page(boardNow = { board })
+        rule.onNodeWithTag("board").performScrollToIndex(1)
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("check-a-0").performClick()
+        rule.mainClock.advanceTimeBy(60)
+        assertEquals(emptyList<String>(), checked)
+        rule.runOnUiThread {
+            board = sampleBoard.copy(columns = sampleBoard.columns.map { col ->
+                col.copy(cards = col.cards.map { card -> card.copy(subtasks = card.subtasks.filter { it.task.id != "a-0" }) })
+            })
+        }
+        rule.mainClock.advanceTimeBy(3_000)
+        assertEquals(listOf("a-0 true"), checked)
+    }
 
     // On a phone, the jump menu lists the board's columns: a tap brings one to the middle, and the
     // arrows go to the first and the last column (the web's, on a board).
