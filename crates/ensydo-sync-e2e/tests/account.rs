@@ -1573,3 +1573,28 @@ fn an_old_login_slot_opens_after_the_hash_was_renewed() {
         }
     }
 }
+
+#[test]
+fn starting_over_keeps_what_another_account_left_unsynced() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    // Ana's phone: a task that never reached the server, then her session ended.
+    let (mut phone, _) = signed_up(&server, &clock, "ana", false);
+    let ana = phone.user_id.clone();
+    let now = phone.now();
+    phone.account(&server, AccountEvent::EndSession { now, user_id: ana });
+    phone.token = None;
+    assert_eq!(phone.store.dirty().unwrap().len(), 1);
+    // Ben starts over there from his reset link: refused like his sign-in, and nothing was sent.
+    let ben = server.sign_up("ben");
+    let token = server.reset_token(&ben.email);
+    let out = reset(&mut phone, &server, &token, &ben.email, None, true, None);
+    assert_eq!(failed(&out), "bound");
+    assert_eq!(phone.store.dirty().unwrap().len(), 1);
+    // Set aside, the same link still works.
+    let mut free = Phone::new(&clock, "ben");
+    let out = reset(&mut free, &server, &token, &ben.email, None, true, None);
+    signed_in(&out);
+}

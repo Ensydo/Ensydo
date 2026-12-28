@@ -2772,6 +2772,20 @@ async fn refuse_owned(ctx: &Ctx, user_id: &str) -> Result<(), Failure> {
     }
 }
 
+/// Before starting over clears this device: a store no account is open in, with changes that never
+/// reached a server, fails as `bound`. Whose it is can't be compared (the reset doesn't say which
+/// account it's for), and the shell can set it aside, as before a sign-in.
+async fn refuse_kept(ctx: &Ctx) -> Result<(), Failure> {
+    if ctx.master_key.borrow().is_some() {
+        return Ok(());
+    }
+    match unsynced_changes(&ctx.meta.0).await {
+        Ok(0) => Ok(()),
+        Ok(_) => Err(Failure::code("bound")),
+        Err(e) => Err(Failure::from_engine(&e)),
+    }
+}
+
 fn keep_master_key(ctx: &Ctx, master_key: &[u8]) -> Result<(), Failure> {
     let key: [u8; 32] = master_key
         .try_into()
@@ -3235,6 +3249,9 @@ async fn reset_password(ctx: &mut Ctx, reset: &Reset<'_>) -> Result<Outcome, Fai
         .filter(|c| !c.is_empty());
     if check.two_step && code.is_none() {
         return Err(Failure::code("code_required"));
+    }
+    if reset.start_over {
+        refuse_kept(ctx).await?;
     }
     let params = server_params(&ctx.api, reset.email).await?;
     let (fresh, send_kdf) =
