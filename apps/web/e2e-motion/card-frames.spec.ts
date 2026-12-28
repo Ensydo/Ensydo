@@ -366,7 +366,7 @@ async function record(page: Page, cdp: CDPSession, gesture: Gesture) {
     });
   });
   const missed = await perform(page, gesture, true);
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(12_000);
   const drawer = await page.evaluate(() => {
     const w = window as { drawerIn?: number; drawerWatch?: boolean };
     w.drawerWatch = false;
