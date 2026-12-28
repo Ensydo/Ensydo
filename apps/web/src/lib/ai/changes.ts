@@ -79,8 +79,8 @@ export interface TaskChange {
   id: string;
   title: string;
   listId: string;
-  /** Its list's other people, when shared (they see the change) */
-  sharedWith: string[];
+  /** Its list's other people, when shared (they see the change); []: not known by name yet */
+  sharedWith: string[] | null;
   fields: FieldChange[];
   /** What the model asked that isn't offered, and why */
   left: { field: Field; why: Why }[];
@@ -99,8 +99,8 @@ export interface Context {
   descendants: (id: string) => Task[];
   /** Lists a task may go to */
   listIds: ReadonlySet<string>;
-  /** Other people of a list ([] when it's not shared) */
-  sharedWith: (listId: string) => string[];
+  /** Other people of a list (null when it's not shared, [] when they aren't known yet) */
+  sharedWith: (listId: string) => string[] | null;
 }
 
 const dueOf = (d: Due | null | undefined): Due | null =>
@@ -185,7 +185,7 @@ export function preview(proposed: Proposed[], cx: Context): Preview {
         const from = cx.sharedWith(t.listId);
         const to = cx.sharedWith(after as string);
         const n = cx.descendants(t.id).length;
-        if ((from.length || to.length) && !sameSet(from, to)) {
+        if ((from || to) && !(from?.length && to && sameSet(from, to))) {
           c.on = false;
           c.why = 'sharing';
         } else if (n) {
@@ -258,7 +258,7 @@ export function undoPreview(applied: Applied, cx: Pick<Context, 'task' | 'shared
         id: a.id,
         title: a.title,
         listId: '',
-        sharedWith: [],
+        sharedWith: null,
         fields: [],
         left: [{ field: a.fields[0]?.field ?? 'title', why: 'gone' }],
       });
