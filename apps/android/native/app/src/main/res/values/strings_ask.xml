@@ -30,11 +30,11 @@
     <string name="ask_error_server">%1$s answered with an error: %2$s</string>
     <string name="ask_retry">Try again</string>
     <string name="ai_consent_cloud_title">Send your tasks to %1$s?</string>
-    <string name="ai_consent_cloud">To answer, Ask sends your question and your tasks (titles, dates and lists; descriptions and checklists of the ones the question is about) to %1$s at %2$s. There they leave Ensydo’s encryption, and %1$s’s terms decide what it keeps.</string>
+    <string name="ai_consent_cloud">To answer, Ask sends your question and your tasks (titles, dates, priorities, tags and lists; descriptions and checklists of the ones the question is about) to %1$s at %2$s. There they leave Ensydo’s encryption, and %1$s’s terms decide what it keeps.</string>
     <string name="ai_consent_home_network">Ask sends your question and your tasks to %1$s at %2$s, a computer on your network. Nothing goes to Ensydo’s servers.</string>
     <string name="ai_consent_home_elsewhere">Ask sends your question and your tasks to %1$s at %2$s. Nothing goes to Ensydo’s servers.</string>
     <string name="ai_consent_home_this">Ask sends your question and your tasks to %1$s on this device. Nothing goes to Ensydo’s servers.</string>
-    <string name="ai_consent_shared">Tasks of shared lists go too: %1$s.</string>
+    <string name="ai_consent_shared">Tasks of shared lists go too, with the names of the people in them: %1$s.</string>
     <string name="ai_consent_home_title">Send your tasks to %1$s?</string>
     <string name="ai_consent_log">This device keeps each request for 30 days, in Settings › Assist › What was sent.</string>
     <string name="ai_consent_send">Send</string>
