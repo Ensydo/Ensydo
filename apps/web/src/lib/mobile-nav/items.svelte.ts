@@ -19,7 +19,8 @@ import CalendarFold from '@lucide/svelte/icons/calendar-fold';
 import CalendarIcon from '@lucide/svelte/icons/calendar';
 import ListFilter from '@lucide/svelte/icons/list-filter';
 import type { Tool } from '#lib/workspace/navigation.svelte.js';
-import { recentTasks, type Task, type View } from '#lib/tasks.js';
+import type { Task, View } from '#lib/tasks.js';
+import { lastUsedTasks } from './last-used.js';
 import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
 import { resting } from '#lib/resting.svelte.js';
 import { app } from '#lib/app.svelte.js';
@@ -394,19 +395,7 @@ export function navItems(p: {
    */
   const recentTaskItems = $derived.by<Item[]>(() => {
     const { view, open, opened } = recentFrom.current;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
-    const shown = new Set(view.lists.map((l) => l.id));
-    const ok = (t: Task | undefined): t is Task =>
-      !!t && !t.deletedAt && shown.has(t.listId) && t.id !== open;
-    const seen = opened.map((id) => view.tasks.get(id)).filter(ok);
-    const tasks =
-      seen.length >= RECENT_TASKS
-        ? seen
-        : [
-            ...seen,
-            ...recentTasks(view, 2 * RECENT_TASKS).filter((t) => ok(t) && !seen.includes(t)),
-          ];
-    return tasks.slice(0, RECENT_TASKS).map((t) => {
+    return lastUsedTasks(view, opened, open, RECENT_TASKS).map((t) => {
       const list = view.lists.find((l) => l.id === t.listId);
       return {
         id: `task:${t.id}`,
