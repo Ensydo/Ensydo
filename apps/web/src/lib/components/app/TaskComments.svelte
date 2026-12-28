@@ -60,6 +60,7 @@
   import MemberAvatar from './MemberAvatar.svelte';
   import { notePreview } from '#lib/notes.js';
   import { commentDraft, keepCommentDraft } from '#lib/comment-drafts.js';
+  import { keptEdits } from '#lib/kept-edits.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { offsetHeight } from '#lib/observed-size.js';
 
@@ -517,11 +518,27 @@
       }
       try {
         // Refused (too large to sync): data.edit says so, and the text stays.
-        const sent = await data.edit(
-          () =>
-            createComment(data.engine(), taskId, { body, author, createdAt, id: id ?? undefined }),
+        let elsewhere = () => false;
+        const write = data.edit(
+          async () => {
+            if (elsewhere()) return id;
+            return createComment(data.engine(), taskId, {
+              body,
+              author,
+              createdAt,
+              id: id ?? undefined,
+            });
+          },
           { shows },
         );
+        // The tab closed right after sending it: added at the next start (wfgdxuBA).
+        if (id && app.db)
+          elsewhere = keptEdits.noteAct(
+            app.db.name,
+            { id: taskId, op: 'comment', comment: { id, body, author, createdAt } },
+            write,
+          );
+        const sent = await write;
         if (sent && !shows) {
           if (draft.trim() === body) clearField();
           void showSent(before, from, top);

@@ -1,6 +1,7 @@
 import {
   changeChecklist,
   completeItem,
+  createComment,
   createItem,
   mergeText,
   orderAtEnd,
@@ -13,6 +14,7 @@ import {
 } from '@ensydo/kernel';
 import {
   ACTS,
+  DRAFTS,
   leaves,
   stampsOf,
   type Act,
@@ -20,6 +22,7 @@ import {
   type Left,
   type SavedDrafts,
   type TextEdit,
+  type TypedDraft,
 } from './kept-edits';
 import { getSealedItem, setSealedItem } from './sealed-local';
 import { hotListFromStorage } from './tasks';
@@ -35,7 +38,10 @@ const sameDay = (a: Due | null | undefined, b: Due | null) =>
 /** Two values as they're stored (plain JSON; no value is null) */
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** Writes what's kept under `keys`, the acts' first: a new task's text may have been typed over since. */
+/**
+ * Writes what's kept under `keys`: drafts first (a new task added drops the one it was written as),
+ * then the acts: a new task's text may have been typed over since.
+ */
 export async function restoreKept(
   keys: readonly string[],
   engine: SyncEngine,
@@ -46,13 +52,21 @@ export async function restoreKept(
   const waiting = new Set<string>();
   for (const key of keys) {
     try {
-      await (key.startsWith(ACTS) ? restoreActs : restoreKey)(key, engine, waiting, drafts);
+      if (key.startsWith(DRAFTS)) await restoreDrafts(key, drafts);
+      else await (key.startsWith(ACTS) ? restoreActs : restoreKey)(key, engine, waiting, drafts);
     } catch (err) {
       // Stays for the next start; the other pages' are written all the same.
       failed ??= err;
     }
   }
   if (failed) throw failed;
+}
+
+async function restoreDrafts(key: string, drafts?: SavedDrafts) {
+  const kept = getSealedItem(key);
+  if (kept === null || !drafts) return;
+  for (const typed of JSON.parse(kept) as TypedDraft[]) await drafts.put(typed);
+  setSealedItem(key, null);
 }
 
 /** Does the kept acts that weren't stored: each at most once, however often */
@@ -110,6 +124,11 @@ async function redo(act: Act, engine: SyncEngine, own: readonly Left[]): Promise
     return leaves(act);
   }
   if (payload?.type !== 'item') return [];
+  if (act.op === 'comment') {
+    const { id, ...comment } = act.comment;
+    if (!(await engine.storage.get(id))) await createComment(engine, act.id, { ...comment, id });
+    return [];
+  }
   const now = payload.fields;
   /** Whether a field is as it was before the act, or as one before it left it */
   const untouched = (field: string) => {
