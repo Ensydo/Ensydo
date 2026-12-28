@@ -18,11 +18,7 @@ struct CardChip: View {
       Glyph(icon, 14, filled: filled).foregroundStyle(iconColor ?? color)
       Text(text).type(Typography.body).lineLimit(1).foregroundStyle(color)
     }
-    .padding(.horizontal, 13)
-    .padding(.vertical, 5)
-    .frame(minHeight: 32)
-    .background(fill, in: .rect(cornerRadius: Corner.row, style: .continuous))
-    .contentShape(.rect)
+    .chip(fill)
   }
 
   /// A priority, its flag in its colour.
@@ -30,12 +26,79 @@ struct CardChip: View {
     CardChip(icon: .flag, text: Words.priority(level), iconColor: Tone.priority(level), filled: 1)
   }
 
-  /// A date: red when it's late, blue while it's now.
-  static func date(_ icon: Icon, _ text: String, tone: TaskCard.When.Tone?) -> CardChip {
+}
+
+extension View {
+  /// A chip's shape round what it says.
+  fileprivate func chip(_ fill: Color = Tone.fillQuiet) -> some View {
+    padding(.horizontal, 13)
+      .padding(.vertical, 5)
+      .frame(minHeight: 32)
+      .background(fill, in: .rect(cornerRadius: Corner.row, style: .continuous))
+      .contentShape(.rect)
+  }
+}
+
+/// When a task is and is due: red when it's late, blue while it's now.
+private struct WhenLabel: View {
+  let chip: TaskCard.WhenChip
+  let tone: TaskCard.When.Tone?
+
+  var body: some View {
+    let start = Words.start(chip)
+    let deadline = Words.deadline(chip)
+    HStack(spacing: 6) {
+      if let start { said(chip.start == nil ? .someday : .calendar, start) }
+      if start != nil, deadline != nil {
+        Text(verbatim: "→").foregroundStyle(Tone.mutedForeground).accessibilityHidden(true)
+      }
+      if let deadline {
+        said(
+          .deadline,
+          start == nil && chip.dueBy ? String(localized: "Due by \(deadline)") : deadline)
+      }
+      if chip.repeat { Glyph(.repeats, 14) }
+      if chip.bell { Glyph(.bell, 14) }
+    }
+    .type(Typography.body)
+    .foregroundStyle(ink)
+    .chip(fill)
+  }
+
+  private func said(_ icon: Icon, _ words: String) -> some View {
+    HStack(spacing: 6) {
+      Glyph(icon, 14)
+      Text(words).lineLimit(1)
+    }
+  }
+
+  private var ink: Color {
     switch tone {
-    case .late: CardChip(icon: icon, text: text, color: Tone.destructive, fill: Tone.destructiveSoft)
-    case .now: CardChip(icon: icon, text: text, color: Tone.info, fill: Tone.info.opacity(0.1))
-    case nil: CardChip(icon: icon, text: text, color: Tone.mutedForeground)
+    case .late: Tone.destructive
+    case .now: Tone.info
+    case nil: Tone.mutedForeground
+    }
+  }
+
+  private var fill: Color {
+    switch tone {
+    case .late: Tone.destructiveSoft
+    case .now: Tone.info.opacity(0.1)
+    case nil: Tone.fillQuiet
+    }
+  }
+}
+
+/// A tag with its colour's dot.
+struct TagLabel: View {
+  let tag: String
+  /// As stored.
+  let color: String?
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Circle().fill(Tints.color(color)).frame(width: 8, height: 8)
+      Text(tag).lineLimit(1).foregroundStyle(Tone.foreground)
     }
   }
 }
@@ -49,35 +112,29 @@ struct FactChips: View {
   let tag: () -> Void
 
   var body: some View {
-    if !card.row.isNote {
-      if let chip = card.when.chip, let start = Words.start(chip) {
-        let icon: Icon = chip.someday ? .someday : chip.repeat ? .repeats : .calendar
-        Button { plan(.main) } label: { CardChip.date(icon, start, tone: card.when.tone) }
-          .accessibilityIdentifier("when")
+    if !card.row.isNote, let chip = card.when.chip {
+      Button { plan(chip.start == nil && chip.deadline != nil ? .deadline : .main) } label: {
+        WhenLabel(chip: chip, tone: card.when.tone)
       }
-      if let chip = card.when.chip, let deadline = Words.deadline(chip) {
-        Button { plan(.deadline) } label: {
-          CardChip.date(.deadline, deadline, tone: chip.start == nil ? card.when.tone : nil)
-        }
-      }
-      if card.row.priority > 0 {
-        Menu {
-          Priorities(on: card.row.priority, pick: prioritise)
-        } label: {
-          CardChip.priority(card.row.priority)
-        }
-      }
+      .accessibilityIdentifier("when")
     }
     if card.row.pinned {
       Button(action: unpin) {
-        CardChip(icon: .pin, text: String(localized: "Pinned"), iconColor: Tone.pin, filled: 0.25)
+        CardChip(icon: .pin, text: String(localized: "Pinned"), iconColor: Tone.mutedForeground)
       }
       .accessibilityLabel("Unpin")
     }
-    if !card.row.tags.isEmpty {
+    if !card.row.isNote, card.row.priority > 0 {
+      Menu {
+        Priorities(on: card.row.priority, pick: prioritise)
+      } label: {
+        CardChip.priority(card.row.priority)
+      }
+    }
+    // One each: which ones a task has is seen by their colours.
+    ForEach(card.row.tags, id: \.self) { one in
       Button(action: tag) {
-        CardChip(
-          icon: .tag, text: card.row.tags.joined(separator: ", "), iconColor: Tone.mutedForeground)
+        TagLabel(tag: one, color: card.tagColors?[one]).type(Typography.body).chip()
       }
       .accessibilityIdentifier("tags")
     }
