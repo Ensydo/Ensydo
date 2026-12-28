@@ -195,6 +195,8 @@ enum Launch {
   static let group = UserDefaults.standard.string(forKey: "group")
   static let groupWith =
     (UserDefaults.standard.string(forKey: "groupwith") ?? "").split(separator: ",").map(String.init)
+  /// `-settings agents -agent <name>`: that agent, added if there's none yet.
+  static let agent = UserDefaults.standard.string(forKey: "agent")
 
   /// `-filter YES`: Today with its tag filter open.
   static let filter = UserDefaults.standard.bool(forKey: "filter")
