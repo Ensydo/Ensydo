@@ -57,6 +57,8 @@ public final class BackupFolder {
   @ObservationIgnored private var turn = 0
   /// The last try by itself, so that one that fails isn't made again at every sync.
   @ObservationIgnored private var tried: Date?
+  /// Tries in a row that didn't find the folder.
+  @ObservationIgnored private var misses = 0
 
   static let every: TimeInterval = 24 * 60 * 60
   static let again: TimeInterval = 60 * 60
@@ -71,6 +73,7 @@ public final class BackupFolder {
   func end() {
     turn += 1
     (file, kept, tried, lost, failed, running) = (nil, nil, nil, false, false, false)
+    misses = 0
   }
 
   /// The folder just picked is the one from now on; false when it can't be kept. The one it was
@@ -91,15 +94,16 @@ public final class BackupFolder {
       kept = nil
       return false
     }
-    (lost, failed, tried) = (false, false, nil)
+    (lost, failed, tried, misses) = (false, false, nil, 0)
     return true
   }
 
-  /// No more backups there; those made stay.
+  /// No more backups there; those made stay. Also while one is under way: another app that keeps the
+  /// folder may never answer.
   func stop() {
-    guard !running else { return }
     turn += 1
-    (kept, tried, lost, failed) = (nil, nil, false, false)
+    (kept, tried, lost, failed, running) = (nil, nil, false, false, false)
+    misses = 0
     if let file { try? FileManager.default.removeItem(at: file) }
   }
 
@@ -130,9 +134,10 @@ public final class BackupFolder {
     return found.there
   }
 
-  /// Whether the user still has to be told that the folder is gone: once.
+  /// Whether the user still has to be told that the folder is gone: once, and only when a second try
+  /// didn't find it either, as a cloud's app may just not be ready.
   func tellLost() -> Bool {
-    guard lost, kept != nil, kept?.toldLost != true else { return false }
+    guard lost, misses > 1, kept != nil, kept?.toldLost != true else { return false }
     kept?.toldLost = true
     save()
     return true
@@ -148,7 +153,11 @@ public final class BackupFolder {
     tried = now
     let at = turn
     defer { if at == turn { running = false } }
-    guard await look() else { return false }
+    guard await look() else {
+      if at == turn { misses += 1 }
+      return false
+    }
+    misses = 0
     guard case .success(let backup) = await make() else {
       if at == turn { failed = true }
       return false
@@ -170,9 +179,10 @@ public final class BackupFolder {
     }
     let well = await Task.detached(priority: .utility) { Self.put(backup, name, mark) }.value
     // Closed or let go meanwhile: a whole file stays where it went.
-    guard at == turn else { return well }
-    guard well else {
-      kept?.made.removeAll { $0.name == name }
+    guard at == turn else { return well == .written }
+    guard well == .written else {
+      // A part that couldn't be deleted goes once the next backup is there.
+      if well == .nothing { kept?.made.removeAll { $0.name == name } }
       save()
       failed = true
       return false
@@ -271,25 +281,36 @@ public final class BackupFolder {
     }
   }
 
-  /// All of it is there, or nothing.
-  nonisolated private static func put(_ backup: MadeBackup, _ name: String, _ mark: Data) -> Bool {
-    guard let folder = folder(mark) else { return false }
+  /// What's there after a try: all of it, nothing of it, or a part that couldn't be deleted.
+  enum Put { case written, nothing, part }
+
+  nonisolated static func put(_ backup: MadeBackup, _ name: String, _ mark: Data) -> Put {
+    guard let folder = folder(mark) else { return .nothing }
     return within(folder.url) { url in
       let to = url.appendingPathComponent(name)
-      return coordinated(to, deleting: false) { to in
+      var part = false
+      let well = coordinated(to, deleting: false) { to in
         // Never over a file that came meanwhile.
         do { try FileManager.default.copyItem(at: backup.url, to: to) } catch CocoaError.fileWriteFileExists {
           return false
         } catch {
-          try? FileManager.default.removeItem(at: to)
+          part = !cleared(to)
           return false
         }
         let bytes = (try? FileManager.default.attributesOfItem(atPath: to.path))?[.size] as? NSNumber
         if bytes?.int64Value == backup.bytes { return true }
-        try? FileManager.default.removeItem(at: to)
+        part = !cleared(to)
         return false
       }
+      return well ? .written : part ? .part : .nothing
     }
+  }
+
+  /// Nothing is there any more; a folder out of reach can't tell.
+  nonisolated private static func cleared(_ file: URL) -> Bool {
+    if (try? FileManager.default.removeItem(at: file)) != nil { return true }
+    return isThere(file.deletingLastPathComponent())
+      && !FileManager.default.fileExists(atPath: file.path)
   }
 
   /// The names that aren't there any more.
@@ -301,7 +322,11 @@ public final class BackupFolder {
       return Set(
         names.filter { name in
           let file = url.appendingPathComponent(name)
-          guard FileManager.default.fileExists(atPath: file.path) else { return true }
+          // iCloud may keep only a stand-in here for a file that isn't on the phone.
+          let standIn = url.appendingPathComponent(".\(name).icloud")
+          guard
+            [file, standIn].contains(where: { FileManager.default.fileExists(atPath: $0.path) })
+          else { return true }
           return coordinated(file, deleting: true) {
             (try? FileManager.default.removeItem(at: $0)) != nil
           }
