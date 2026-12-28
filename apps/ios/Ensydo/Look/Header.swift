@@ -14,14 +14,15 @@ extension View {
   /// another has them in iOS' bar, and its name goes there once it's scrolled away.
   /// `heading`: the page begins with one, which brings room of its own.
   /// `staying`: under the name, and there while the page scrolls; `below` goes away with it.
+  /// `fixed`: nothing slides away under it; the page scrolls in a part of its own.
   func header(
     _ title: String, about: String? = nil, root: Bool = false, heading: Bool = false,
-    tools: (some View)?, staying: AnyView? = nil, below: AnyView? = nil,
+    fixed: Bool = false, tools: (some View)?, staying: AnyView? = nil, below: AnyView? = nil,
     @ViewBuilder mark: () -> some View
   ) -> some View {
     modifier(
       Header(
-        title: title, about: about, root: root, heading: heading,
+        title: title, about: about, root: root, heading: heading, fixed: fixed,
         tools: tools.map { AnyView($0.foregroundStyle(Tone.foreground)) }, kept: staying,
         below: below,
         mark: AnyView(mark())))
@@ -42,6 +43,7 @@ private struct Header: ViewModifier {
   let about: String?
   let root: Bool
   let heading: Bool
+  let fixed: Bool
   let tools: AnyView?
   /// Under the name, and there while the page scrolls.
   let kept: AnyView?
@@ -52,7 +54,7 @@ private struct Header: ViewModifier {
   /// How high the part is that goes away.
   @State private var extra: CGFloat = 0
 
-  private var slid: CGFloat { min(scrolled, extra) }
+  private var slid: CGFloat { fixed ? 0 : min(scrolled, extra) }
 
   func body(content: Content) -> some View {
     content
