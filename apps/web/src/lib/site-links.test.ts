@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 let locale = 'en';
 vi.mock('./i18n.js', () => ({ getLocale: () => locale }));
 vi.mock('./native/external.js', () => ({ openExternal: vi.fn() }));
-vi.mock('./native/platform.js', () => ({ isDesktop: false, isNative: false }));
+vi.mock('./native/platform.js', () => ({ isDesktop: false }));
 
 const { siteGuide, siteEncryption, siteCalendarLinks } = await import('./site-links');
 

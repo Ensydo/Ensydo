@@ -1,17 +1,13 @@
 import {
-  checkInOnce,
-  createHabit,
   completeItem,
   createArea,
   createItem,
   createList,
-  createSection,
   setPlacement,
   updateList,
   type SpaceInfo,
   generateKey,
   MemoryStorage,
-  NUDGE_ITEM,
   orderBetween,
   SyncEngine,
   type LocalRecord,
@@ -19,7 +15,6 @@ import {
 } from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QueueEntry } from './bridge';
-import { nudgeText } from '../nudge-text';
 
 const queue: QueueEntry[] = [];
 const acked: string[] = [];
@@ -33,7 +28,7 @@ vi.mock('./bridge', () => ({
 vi.mock('../report', () => ({ reportError: () => {} }));
 
 const { applyQueue } = await import('./queue');
-const { buildSnapshot, finished } = await import('./snapshot');
+const { buildSnapshot } = await import('./snapshot');
 
 const offline: Transport = {
   pull: async () => {
@@ -83,39 +78,21 @@ describe('the native queue', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('ticks off, snoozes and acknowledges, each once', async () => {
+  it('ticks off and acknowledges, each once', async () => {
     const a = await createItem(e, inbox, { title: 'A', order: 'a' });
     const b = await createItem(e, inbox, { title: 'B', order: 'b' });
-    const until = at + 15 * 60_000;
     queue.push(
       { qid: 'q1', at, type: 'done', itemId: a },
-      { qid: 'q2', at, type: 'snooze', itemId: b, until },
+      { qid: 'q2', at, type: 'done', itemId: b },
     );
     expect(await applyQueue(e, records)).toBe(2);
     expect((await item(e, a)).completedAt).toBeTruthy();
-    expect((await item(e, b)).snoozedUntil).toBe(new Date(until).toISOString());
+    expect((await item(e, b)).completedAt).toBeTruthy();
     expect(acked).toEqual(['q1', 'q2']);
 
     // The ack got lost: the same entries again change nothing.
     expect(await applyQueue(e, records)).toBe(0);
     expect(acked).toEqual(['q1', 'q2', 'q1', 'q2']);
-  });
-
-  it("marks a snoozed reminder seen up to its own time, not the phone's clock (8O5Exzuz)", async () => {
-    const a = await createItem(e, inbox, { title: 'A', order: 'a' });
-    const b = await createItem(e, inbox, { title: 'B', order: 'b' });
-    const until = at + 15 * 60_000;
-    const fireAt = at - 60 * 60_000;
-    queue.push(
-      { qid: 'q1', at, type: 'snooze', itemId: a, until, fireAt },
-      // Queued by an app from before that
-      { qid: 'q2', at, type: 'snooze', itemId: b, until },
-    );
-    expect(await applyQueue(e, records)).toBe(2);
-    const seen = (await records()).flatMap((r) =>
-      r.payload?.type === 'reminderSeen' ? [[r.payload.fields.item, r.payload.fields.at]] : [],
-    );
-    expect(Object.fromEntries(seen)).toEqual({ [a]: fireAt, [b]: at });
   });
 
   it("moves a repeating task on once per occurrence: a second Done for one it's past is a no-op", async () => {
@@ -230,35 +207,6 @@ describe('the native queue', () => {
     const rent = items.find((i) => i.title === 'Pay rent tomorrow');
     expect(rent).toMatchObject({ listId: work, start: { date: '2030-01-02', time: '09:30' } });
     expect(items.find((i) => i.title === 'Inbox thing')?.listId).toBe(inbox);
-  });
-
-  it("dates a watch's task from Today or Upcoming unless its title names a date", async () => {
-    queue.push(
-      { qid: 'q1', at, type: 'add', title: 'Buy milk', orStart: '2030-01-02' },
-      { qid: 'q2', at, type: 'add', title: 'Dentist on 2030-03-04', orStart: '2030-01-02' },
-      { qid: 'q3', at, type: 'add', title: 'Plain' },
-      { qid: 'q4', at, type: 'add', title: 'Odd', orStart: 'soon' },
-    );
-    expect(await applyQueue(e, records)).toBe(4);
-    const items = (await records()).flatMap((r) =>
-      r.payload?.type === 'item' ? [{ listId: r.spaceId, ...r.payload.fields }] : [],
-    );
-    const milk = items.find((i) => i.title === 'Buy milk');
-    expect(milk).toMatchObject({ listId: inbox, start: { date: '2030-01-02', time: null } });
-    // A spoken date wins over the page's, and its words leave the title as in quick add.
-    expect(items.find((i) => i.title === 'Dentist')?.start?.date).toBe('2030-03-04');
-    expect(items.find((i) => i.title === 'Plain')?.start ?? null).toBeNull();
-    expect(items.find((i) => i.title === 'Odd')?.start ?? null).toBeNull();
-  });
-
-  it('gives no page date to a watch task whose title names a deadline', async () => {
-    queue.push({ qid: 'q1', at, type: 'add', title: 'Taxes {2030-04-30}', orStart: '2030-01-02' });
-    expect(await applyQueue(e, records)).toBe(1);
-    const taxes = (await records()).flatMap((r) =>
-      r.payload?.type === 'item' ? [r.payload.fields] : [],
-    )[0];
-    expect(taxes?.deadline?.date).toBe('2030-04-30');
-    expect(taxes?.start ?? null).toBeNull();
   });
 
   it('never adds to an area: "~work" is the list Work, also with an area of that name', async () => {
@@ -390,7 +338,7 @@ describe('the snapshot', () => {
       { id: theirs, role: 'editor', members: 2 },
     ] as SpaceInfo[];
 
-    const s = buildSnapshot((await e.storage.all()) as LocalRecord[], { spaces, reminders: false });
+    const s = buildSnapshot((await e.storage.all()) as LocalRecord[], { spaces });
     expect(s.lists).toEqual([
       { id: inbox, name: 'Inbox', inbox: true },
       { id: groceries, name: 'Groceries', inbox: false, area: 'Home' },
@@ -411,7 +359,7 @@ describe('the snapshot', () => {
     ]);
   });
 
-  it("has Today's and overdue tasks, upcoming reminders, and the lists with the Inbox first", async () => {
+  it("has Today's and overdue tasks, and the lists with the Inbox first", async () => {
     const e = await engine();
     const work = await createList(e, { name: 'Work', order: 'a' });
     const inbox = await createList(e, { name: 'Inbox', order: 'b', inbox: true });
@@ -432,7 +380,7 @@ describe('the snapshot', () => {
       order: 'c',
       start: { date: '2030-01-11', time: null },
     });
-    const done = await createItem(e, inbox, {
+    await createItem(e, inbox, {
       title: 'Done',
       order: 'd',
       start: { date: '2030-01-10', time: null },
@@ -440,285 +388,10 @@ describe('the snapshot', () => {
     });
 
     const records = (await e.storage.all()) as LocalRecord[];
-    const s = buildSnapshot(records, { now: +now, nudgeText });
+    const s = buildSnapshot(records, { now: +now });
     expect(s.lists.map((l) => l.id)).toEqual([inbox, work]);
     expect(s.today.map((t) => t.title)).toEqual(['Late', 'Standup']);
     expect(s.today[0]?.late).toBe(true);
-    expect(s.reminders.filter((r) => !r.nudge)).toEqual([
-      expect.objectContaining({
-        title: 'Standup',
-        at: +new Date(2030, 0, 10, 9, 0),
-        local: '2030-01-10T09:00',
-        floating: true,
-      }),
-    ]);
-    // The overdue nudge every morning at 9:00 (DmxScquF): what's overdue then, as if nothing
-    // were done until then (today's Standup is overdue tomorrow); no buttons, a tap opens Today.
-    const nudges = s.reminders.filter((r) => r.nudge);
-    expect(nudges).toHaveLength(35);
-    expect(nudges.slice(0, 2)).toEqual([
-      {
-        id: NUDGE_ITEM,
-        at: +new Date(2030, 0, 10, 9, 0),
-        local: '2030-01-10T09:00',
-        floating: true,
-        title: '1 overdue',
-        body: 'Late',
-        habit: false,
-        occ: '2030-01-10',
-        test: true,
-        nudge: true,
-      },
-      expect.objectContaining({
-        local: '2030-01-11T09:00',
-        title: '2 overdue',
-        body: 'Late · Standup',
-      }),
-    ]);
-    expect(buildSnapshot(records, { now: +now, reminders: false }).reminders).toEqual([]);
-    expect(s.links).toBeUndefined();
-    expect(finished(records, [{ id: done }, { id: 'unknown' }])).toEqual([done]);
-  });
-
-  it('has the next 7 days after today as upcoming, by date, a deadline counting if it comes first', async () => {
-    const e = await engine();
-    const inbox = await createList(e, { name: 'Inbox', order: 'a', inbox: true });
-    const now = new Date(2030, 0, 10, 8, 0);
-    const add = (title: string, fields: object, order: string) =>
-      createItem(e, inbox, { title, order, ...fields });
-    await add('Today', { start: { date: '2030-01-10', time: null } }, 'a');
-    await add('Dentist', { start: { date: '2030-01-12', time: '14:30' } }, 'b');
-    await add('Tomorrow', { start: { date: '2030-01-11', time: null } }, 'c');
-    await add(
-      'Report',
-      { start: { date: '2030-01-20', time: null }, deadline: { date: '2030-01-13', time: null } },
-      'd',
-    );
-    await add('Last day', { start: { date: '2030-01-17', time: null } }, 'e');
-    await add('Too far', { start: { date: '2030-01-18', time: null } }, 'f');
-    await add('Someday', { start: { date: '2030-01-11', time: null }, someday: true }, 'g');
-    await add(
-      'Done',
-      { start: { date: '2030-01-11', time: null }, completedAt: now.toISOString() },
-      'h',
-    );
-    await add('Undated', {}, 'i');
-
-    const s = buildSnapshot((await e.storage.all()) as LocalRecord[], {
-      now: +now,
-      reminders: false,
-    });
-    expect(s.today.map((t) => t.title)).toEqual(['Today']);
-    expect(s.upcoming.map((t) => [t.date, t.title, t.due])).toEqual([
-      ['2030-01-11', 'Tomorrow', ''],
-      ['2030-01-12', 'Dentist', '2:30 PM'],
-      ['2030-01-13', 'Report', ''],
-      ['2030-01-17', 'Last day', ''],
-    ]);
-    // A tick from the watch is for the task's start date, as in Today.
-    expect(s.upcoming[2]).toMatchObject({ occ: '2030-01-20', late: false });
-  });
-
-  it("has the Inbox's open tasks in its order for the watch, not subtasks or other lists", async () => {
-    const e = await engine();
-    const inbox = await createList(e, { name: 'Inbox', order: 'a', inbox: true });
-    const work = await createList(e, { name: 'Work', order: 'b' });
-    const now = new Date(2030, 0, 10, 8, 0);
-    await createItem(e, inbox, { title: 'Second', order: 'b', priority: 2 });
-    const first = await createItem(e, inbox, { title: 'First', order: 'a' });
-    await createItem(e, inbox, { title: 'Sub', order: 'c', parent: first });
-    await createItem(e, inbox, { title: 'Orphan', order: 'g', parent: 'gone' });
-    const section = await createSection(e, inbox, { name: 'Later', order: 'a' });
-    await createItem(e, inbox, { title: 'In a section', order: 'a', section });
-    await createItem(e, inbox, {
-      title: 'Late',
-      order: 'd',
-      start: { date: '2030-01-08', time: null },
-    });
-    await createItem(e, inbox, { title: 'Later', order: 'e', someday: true });
-    await createItem(e, inbox, { title: 'Done', order: 'f', completedAt: now.toISOString() });
-    await createItem(e, work, { title: 'Elsewhere', order: 'a' });
-    const s = buildSnapshot((await e.storage.all()) as LocalRecord[], {
-      now: +now,
-      reminders: false,
-    });
-    // As the list shows them: an orphaned subtask at the top level, a section's tasks after.
-    expect(s.inbox?.map((t) => t.title)).toEqual([
-      'First',
-      'Second',
-      'Late',
-      'Later',
-      'Orphan',
-      'In a section',
-    ]);
-    expect(s.inbox?.[1]).toMatchObject({ priority: 2, late: false, due: '' });
-    expect(s.inbox?.[2]).toMatchObject({ late: true, occ: '2030-01-08' });
-    expect(s.inbox?.[2]?.due).not.toBe('');
-    // Today still has the late one too; the Inbox page is the list as it is.
-    expect(s.today.map((t) => t.title)).toEqual(['Late']);
-  });
-
-  it("carries each task's description and checklist, shortened, for the watch's details", async () => {
-    const e = await engine();
-    const inbox = await createList(e, { name: 'Inbox', order: 'a', inbox: true });
-    const now = new Date(2030, 0, 10, 8, 0);
-    const line = (text: string, order: string, done: string | null = null) => ({
-      t: '0',
-      fields: { text, order, done },
-    });
-    await createItem(e, inbox, {
-      title: 'Party',
-      order: 'a',
-      start: { date: '2030-01-10', time: null },
-      body: `# Plan\n\nFor **six**, at [Luigi's](https://example.com). ${'More words. '.repeat(30)}`,
-      checklistMode: true,
-      checklist: {
-        a: line('Ask Anna', 'a', now.toISOString()),
-        b: line('Call Luigi', 'b'),
-        c: line('', 'c'),
-        d: line('Book', 'd'),
-        e: line('Cake', 'e'),
-        f: line('Music', 'f'),
-        g: line('Balloons', 'g'),
-      },
-    });
-    await createItem(e, inbox, { title: 'Plain', order: 'b' });
-    await createItem(e, inbox, {
-      title: 'Hidden list',
-      order: 'c',
-      checklist: { a: line('Not shown', 'a') },
-    });
-    const s = buildSnapshot((await e.storage.all()) as LocalRecord[], {
-      now: +now,
-      reminders: false,
-    });
-    const party = s.today[0]!;
-    expect(party.notes?.startsWith("Plan For six, at Luigi's. More words.")).toBe(true);
-    expect(party.notes?.endsWith('…')).toBe(true);
-    expect(party.notes!.length).toBeLessThanOrEqual(201);
-    // Open lines first, as the app shows them; empty ones left out.
-    expect(party.checklist).toEqual([
-      { text: 'Call Luigi', done: false },
-      { text: 'Book', done: false },
-      { text: 'Cake', done: false },
-      { text: 'Music', done: false },
-    ]);
-    expect(party.checklistCount).toEqual({ done: 1, total: 6 });
-    // The Inbox's rows carry them too; a task without any carries none.
-    expect(s.inbox?.[0]?.checklistCount).toEqual({ done: 1, total: 6 });
-    const plain = s.inbox?.find((t) => t.title === 'Plain');
-    expect(plain && 'notes' in plain).toBe(false);
-    expect(s.inbox?.find((t) => t.title === 'Hidden list')?.checklist).toBeUndefined();
-  });
-
-  it('carries what a reminder says and shows: its line, list, countdown, colour, notes, goal', async () => {
-    const e = await engine();
-    const work = await createList(e, { name: 'Work', order: 'a' });
-    await updateList(e, work, { color: 'blue' });
-    const now = new Date(2030, 0, 10, 8, 0);
-    await createItem(e, work, {
-      title: 'Standup',
-      order: 'a',
-      start: { date: '2030-01-10', time: '09:00' },
-      reminders: [-30, 0],
-      body: 'Bring the numbers',
-    });
-    const water = await createHabit(e, {
-      name: 'Water',
-      startDate: '2030-01-01',
-      order: 'a0',
-      goal: { per: 'day', count: 3 },
-      reminders: ['08:30', '12:00'],
-      color: 'green',
-    });
-    const s = buildSnapshot((await e.storage.all()) as LocalRecord[], { now: +now });
-    const [before, at] = s.reminders.filter((r) => r.title === 'Standup');
-    expect(before).toMatchObject({
-      body: expect.stringMatching(/^At 9:00|^At 09:00/),
-      sub: 'Work',
-      // Half an hour before: counts down to 9:00; at 9:00 itself, no countdown.
-      until: '2030-01-10T09:00',
-      notes: 'Bring the numbers',
-      color: { light: expect.stringMatching(/^#[0-9a-f]{6}$/), dark: expect.stringMatching(/^#/) },
-      snoozed: expect.stringMatching(/^Snoozed, was at /),
-    });
-    expect(at && 'until' in at).toBe(false);
-    const [first, second] = s.reminders.filter((r) => r.id === water && r.occ === '2030-01-10');
-    // Nothing done yet: the day's first reminder says it's time (its segments show 0 of 3).
-    expect(first).toMatchObject({
-      body: 'Time for your routine',
-      sub: 'Routine',
-      target: 3,
-      left: 3,
-    });
-    expect(first?.color?.light).toMatch(/^#[0-9a-f]{6}$/);
-    expect(second?.local).toBe('2030-01-10T12:00');
-    // Light and dark shades get their own tone of the colour.
-    expect(before?.color?.light).not.toBe(before?.color?.dark);
-  });
-
-  it("carries a routine's streak reminders, so they come offline (wfDP03qW)", async () => {
-    const e = await engine();
-    const now = new Date(2030, 0, 10, 8, 0);
-    const read = await createHabit(e, {
-      name: 'Read',
-      startDate: '2030-01-01',
-      order: 'a0',
-      goal: { per: 'day', count: 1 },
-    });
-    // No streak yet: no reminder (it has none of its own either).
-    const none = buildSnapshot((await e.storage.all()) as LocalRecord[], { now: +now });
-    expect(none.reminders.filter((r) => r.id === read)).toEqual([]);
-    await checkInOnce(e, read, '2030-01-09');
-    const s = buildSnapshot((await e.storage.all()) as LocalRecord[], { now: +now });
-    const mine = s.reminders.filter((r) => r.id === read);
-    // Every evening at 18:00 (as if kept until then), each saying it's the streak's last day.
-    expect(mine.slice(0, 2)).toMatchObject([
-      { local: '2030-01-10T18:00', occ: '2030-01-10', body: 'Last day to keep your streak' },
-      { local: '2030-01-11T18:00', occ: '2030-01-11', body: 'Last day to keep your streak' },
-    ]);
-    expect(mine[0]).toMatchObject({ habit: true, sub: 'Routine', left: 1 });
-    // A streak broken yesterday: none, though the snapshot looks back 12 h (into yesterday).
-    const e2 = await engine();
-    const lapsed = await createHabit(e2, {
-      name: 'Run',
-      startDate: '2030-01-01',
-      order: 'a0',
-      goal: { per: 'day', count: 1 },
-    });
-    await checkInOnce(e2, lapsed, '2030-01-08');
-    const s2 = buildSnapshot((await e2.storage.all()) as LocalRecord[], { now: +now });
-    expect(s2.reminders.filter((r) => r.id === lapsed)).toEqual([]);
-  });
-
-  it("carries a repeating task's next occurrences, each with its date", async () => {
-    const e = await engine();
-    const inbox = await createList(e, { name: 'Inbox', order: 'a', inbox: true });
-    const now = new Date(2030, 0, 10, 8, 0);
-    const pill = await createItem(e, inbox, {
-      title: 'Pill',
-      order: 'a',
-      start: { date: '2030-01-10', time: '09:00' },
-      reminders: [0],
-      repeat: { freq: 'daily', interval: 1 },
-    });
-    const records = (await e.storage.all()) as LocalRecord[];
-    const s = buildSnapshot(records, { now: +now });
-    const mine = s.reminders.filter((r) => r.id === pill);
-    // A day each, over the horizon (35 days) and one past it, each reminding ticked off or not.
-    expect(mine.length).toBe(37);
-    expect(mine.every((r) => r.every)).toBe(true);
-    expect(mine.slice(0, 3).map((r) => [r.occ, r.local])).toEqual([
-      ['2030-01-10', '2030-01-10T09:00'],
-      ['2030-01-11', '2030-01-11T09:00'],
-      ['2030-01-12', '2030-01-12T09:00'],
-    ]);
-    expect(s.today).toEqual([expect.objectContaining({ id: pill, occ: '2030-01-10' })]);
-    // Shown for its date: stays. Shown for the 9th while it's on the 10th now (done elsewhere): goes.
-    expect(finished(records, [{ id: pill, occ: '2030-01-10' }])).toEqual([]);
-    expect(finished(records, [{ id: pill, occ: '2030-01-09' }])).toEqual([pill]);
-    // Still open on the 10th: the 11th's reminder stays.
-    expect(finished(records, [{ id: pill, occ: '2030-01-11' }])).toEqual([]);
   });
 
   it('has the links of open tasks for the extension, by link', async () => {
@@ -734,7 +407,7 @@ describe('the snapshot', () => {
       completedAt: new Date().toISOString(),
     });
     await createItem(e, inbox, { title: 'No link', order: 'c' });
-    const s = buildSnapshot((await e.storage.all()) as LocalRecord[], { links: true });
+    const s = buildSnapshot((await e.storage.all()) as LocalRecord[]);
     expect(s.links).toEqual({ 'https://example.com/a': open });
   });
 });

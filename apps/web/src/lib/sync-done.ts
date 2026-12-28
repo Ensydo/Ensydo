@@ -10,13 +10,11 @@ const PACKAGE = 'com.ensydo.app';
  * - `computer`: a QR code for the phone
  * - `android`: a phone's browser on Android: Open in the Ensydo app
  * - `iphone`: Safari on an iPhone or iPad: how to add it to the home screen
- * - `installed`: the Android app or the web app on a phone's home screen: just back to the tasks
+ * - `installed`: the web app on a phone's home screen: just back to the tasks
  */
 export type DoneKind = 'computer' | 'android' | 'iphone' | 'installed';
 
 export interface DoneEnv {
-  /** The Android app */
-  native: boolean;
   /** The web app runs from the home screen (display-mode: standalone) */
   standalone: boolean;
   userAgent: string;
@@ -25,7 +23,6 @@ export interface DoneEnv {
 }
 
 export function doneKind(env: DoneEnv): DoneKind {
-  if (env.native) return 'installed';
   const android = /Android/i.test(env.userAgent);
   const iphone =
     /iPhone|iPad|iPod/.test(env.userAgent) ||

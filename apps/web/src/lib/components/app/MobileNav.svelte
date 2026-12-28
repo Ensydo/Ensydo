@@ -34,12 +34,7 @@
   import SheetMenuItem from './SheetMenuItem.svelte';
   import StickyNote from '@lucide/svelte/icons/sticky-note';
   import Repeat from '@lucide/svelte/icons/repeat';
-  import {
-    imeMotion,
-    keyboardOnFocus,
-    keyboardOverlaid,
-    primeKeyboard,
-  } from '#lib/keyboard.svelte.js';
+  import { imeMotion, keyboardOverlaid, primeKeyboard } from '#lib/keyboard.svelte.js';
   import ArrangeSheet from './ArrangeSheet.svelte';
   import ViewSheet from './ViewSheet.svelte';
   import ListIcon from './ListIcon.svelte';
@@ -175,17 +170,10 @@
     backCloses,
     true,
   );
-  // The Android app's quick add, shortcuts, widget or a notification asked to show something: an
-  // open card would cover it (as the sidebar's drawer closes for it).
+  // A notification asked to show something: an open card would cover it (as the sidebar's drawer
+  // closes for it).
   $effect(() => {
-    if (
-      app.nativeDraft ||
-      app.nativeAddToInbox ||
-      app.nativeView ||
-      app.nativeSettings !== null ||
-      app.focus
-    )
-      untrack(() => menu.closeMenu());
+    if (app.nativeView || app.focus) untrack(() => menu.closeMenu());
   });
   const items = navItems({
     get tool() {
@@ -608,9 +596,8 @@
   let arrangeOpen = $state(false);
   const { lists: listActions } = getWorkspace();
   function create(what: 'list' | 'area' | 'filter') {
-    // The sheet's name field gets the keyboard (it must open within the tap, except in the app:
-    // there the sheet focuses it once it has slid in).
-    if (what !== 'filter' && !keyboardOnFocus) primeKeyboard();
+    // The sheet's name field gets the keyboard (it must open within the tap).
+    if (what !== 'filter') primeKeyboard();
     newOpen = false;
     if (what === 'filter') listActions.creatingFilter = true;
     else {
@@ -957,7 +944,7 @@
 
   /** Browse's New: the card closes (and leaves its history entry), then the sheet opens */
   function createFromBrowse(what: 'list' | 'area' | 'filter') {
-    if (what !== 'filter' && !keyboardOnFocus) primeKeyboard();
+    if (what !== 'filter') primeKeyboard();
     void afterClose(() => {
       if (what === 'filter') listActions.creatingFilter = true;
       else {

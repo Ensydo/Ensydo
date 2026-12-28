@@ -3,7 +3,7 @@ import { reportError } from '../report';
 import { finishLogin, takeHandedKey } from './login';
 
 /**
- * A login redirect reaching the Android or desktop app, or the extension's login tab
+ * A login redirect reaching the desktop app, or the extension's login tab
  * (native/login.ts); `starting`: the app was launched with it, so it boots in any case.
  */
 export async function loginRedirect(app: typeof App, url: string, starting = false) {

@@ -1,12 +1,10 @@
 import { markSeen, type SyncEngine } from '@ensydo/kernel';
-import { marksToWrite, noteOwnMarks } from './activity';
-import { isNative } from './native/platform';
+import { marksToWrite } from './activity';
 
 /**
  * Where the user is really there, and the seen marks that follow from it (docs/decisions.md, EeMGj2fw). A visible tab nobody uses doesn't count: only input in the app does
  * (a key, a click, a touch, the wheel; not the mouse moving: browsers send moves under a still
- * pointer when the page changes), and on Android the app coming
- * to the front (the user opened it). At each such moment this device notes how far it had
+ * pointer when the page changes). At each such moment this device notes how far it had
  * synced each space; that position, not the time, becomes the space's seen mark, so news that
  * arrives later (or late, from a device that was offline) isn't covered by it.
  */
@@ -44,7 +42,7 @@ export class Presence {
   present(now = Date.now()): boolean {
     return (
       document.visibilityState === 'visible' &&
-      (isNative || document.hasFocus()) &&
+      document.hasFocus() &&
       now - this.lastInput < PRESENT_MS
     );
   }
@@ -57,8 +55,6 @@ export class Presence {
     this.#timer = setInterval(() => {
       if (this.present()) void this.flush();
     }, WRITE_MS);
-    // Opened on purpose (Android: a tap on the icon or a notification).
-    if (isNative && document.visibilityState === 'visible') this.input();
   }
 
   stop() {
@@ -74,9 +70,7 @@ export class Presence {
   };
 
   #onVisible = () => {
-    if (document.visibilityState === 'visible') {
-      if (isNative) this.input();
-    } else void this.flush();
+    if (document.visibilityState !== 'visible') void this.flush();
   };
 
   #onHide = () => void this.flush();
@@ -108,8 +102,6 @@ export class Presence {
       if (!engine || !me || !this.#at) return;
       const marks = marksToWrite(me, this.#at, this.seen());
       if (!Object.keys(marks).length) return;
-      // Before they come back through the view, so they don't clear the notices here.
-      if (isNative) noteOwnMarks(me, marks);
       try {
         await markSeen(engine, marks);
         this.written();

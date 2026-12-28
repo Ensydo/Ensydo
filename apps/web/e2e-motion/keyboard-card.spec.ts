@@ -6,20 +6,18 @@
  * simulation can't tell: that the keyboard really comes, really resizes the page, and where.
  *
  * Only on an Android emulator (MOTION_ANDROID=<adb serial>, its AVD with `hw.keyboard = no`, so
- * the soft keyboard shows): in its Brave (MOTION_ANDROID_PKG, as the release gate's `android`
- * part plays it, dev/android-smoke.sh), or in the app's own WebView (MOTION_ANDROID_WEBVIEW=<the
- * app's package>, a debug APK: release builds can't be inspected), which resizes itself natively.
+ * the soft keyboard shows) in its Brave (MOTION_ANDROID_PKG, as the release gate's `android`
+ * part plays it, dev/android-smoke.sh).
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { _android, expect, test, type AndroidDevice, type Page } from './fixtures';
+import { _android, expect, test, type Page } from './fixtures';
 import { openStage, type Stage } from './stage';
 import { fabAt, writeNew } from './perform';
 import { closePhone, launchPhone, within } from './phone-browser';
 
 const ANDROID = process.env.MOTION_ANDROID;
-const WEBVIEW = process.env.MOTION_ANDROID_WEBVIEW;
 const OUT = resolve('motion-results/keyboard-card');
 
 const adb = (...args: string[]) =>
@@ -65,7 +63,7 @@ function noShowSeen(name: string) {
   }
 }
 
-/** The page on the phone: the browser's, or the app's WebView */
+/** The page on the phone: the browser's */
 async function phonePage(): Promise<{ page: Page; done: () => Promise<void> }> {
   const port = Number(process.env.ANDROID_ADB_SERVER_PORT) || undefined;
   const devices = await within('_android.devices', 60_000, _android.devices({ port }));
@@ -73,7 +71,6 @@ async function phonePage(): Promise<{ page: Page; done: () => Promise<void> }> {
   if (!device) throw new Error(`no Android device ${ANDROID} (adb devices)`);
   const reverse = process.env.MOTION_ANDROID_REVERSE;
   if (reverse) adb('reverse', `tcp:${reverse}`, `tcp:${reverse}`);
-  if (WEBVIEW) return inWebView(device, WEBVIEW);
   const pkg = process.env.MOTION_ANDROID_PKG;
   const stop = () => void adb('shell', 'am', 'force-stop', pkg ?? 'com.android.chrome');
   const context = await launchPhone(
@@ -84,21 +81,6 @@ async function phonePage(): Promise<{ page: Page; done: () => Promise<void> }> {
   return {
     page,
     done: () => closePhone([() => context.close(), () => device.close()], stop),
-  };
-}
-
-/** The app started afresh, its WebView's page */
-async function inWebView(device: AndroidDevice, pkg: string) {
-  await device.shell(`am force-stop ${pkg}`);
-  await device.shell(`monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`);
-  const view = await device.webView({ pkg }, { timeout: 60_000 });
-  const page = await view.page();
-  return {
-    page,
-    done: async () => {
-      await device.shell(`am force-stop ${pkg}`);
-      await device.close();
-    },
   };
 }
 
@@ -274,7 +256,7 @@ async function tapUntilKeyboard(
     await expect(page.getByTestId('new-task-card')).toHaveCount(0);
     await keyboardDown(page, full);
     if (!asked) {
-      noShowSeen(WEBVIEW ? 'webview' : 'browser');
+      noShowSeen('browser');
       // (A system dialog over the browser, if that's what took the focus: closed.)
       try {
         adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.CLOSE_SYSTEM_DIALOGS');
@@ -303,7 +285,7 @@ test('phone, real keyboard: the floating new task sits right above it', async ()
     const full = (await look(page)).h;
     const shot = (name: string) =>
       writeFileSync(
-        resolve(OUT, `${WEBVIEW ? 'webview' : 'browser'}-${name}.png`),
+        resolve(OUT, `browser-${name}.png`),
         execFileSync('adb', ['-s', ANDROID!, 'exec-out', 'screencap', '-p'], {
           maxBuffer: 64 << 20,
         }),

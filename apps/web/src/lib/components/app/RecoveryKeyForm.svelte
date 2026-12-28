@@ -106,7 +106,6 @@
   function download() {
     const f = fileText();
     const text = [f.title, '', recoveryKey, '', ...f.details, '', f.intro, f.keep, ''].join('\n');
-    // As attachments are: the Android app's WebView ignores `<a download>` of a blob.
     void saveFile(new Blob([text], { type: 'text/plain' }), 'ensydo-recovery-key.txt');
   }
 

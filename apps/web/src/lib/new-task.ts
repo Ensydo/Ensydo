@@ -36,14 +36,6 @@ export type NewTask = {
   pinnedAt?: string;
 };
 
-/** A new task written outside the app's own forms, to go on with in them. */
-export type QuickDraft = {
-  title: string;
-  start?: Due | null;
-  listId?: string | null;
-  priority?: number;
-};
-
 /**
  * Where a new task goes in the list: at the end of its section (ZxXsCbuv); `beside`: right above
  * or below that task (+ dragged in).

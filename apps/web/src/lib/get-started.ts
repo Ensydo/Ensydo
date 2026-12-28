@@ -27,9 +27,7 @@ export type StepId = (typeof STEP_IDS)[number];
 export interface StartEnv {
   /** Local mode: no account, no server */
   local: boolean;
-  /** The Android app */
-  native: boolean;
-  /** The desktop app (it backs up by itself like the Android app) */
+  /** The desktop app (it backs up by itself) */
   desktop?: boolean;
   /** The browser extension's own pages */
   extension: boolean;
@@ -44,14 +42,14 @@ export interface StartEnv {
 /** The steps that apply on this device, in order */
 export function stepsFor(env: StartEnv): StepId[] {
   return STEP_IDS.filter((id) => {
-    if (id === 'phone') return !env.local && !env.native;
+    if (id === 'phone') return !env.local;
     // Local mode can't know of a second device: it asks. (gFiOFrVt)
     if (id === 'devices') return env.local && !!env.sync;
     // Only a desktop browser can take the extension; it needs an account (it syncs): in local
     // mode it says so, with Start syncing.
-    if (id === 'extension') return (!env.local || !!env.sync) && !env.native && !env.mobile;
-    // Only the apps back up by themselves; the web just downloads one when asked.
-    if (id === 'backup') return env.local && (env.native || !!env.desktop);
+    if (id === 'extension') return (!env.local || !!env.sync) && !env.mobile;
+    // Only the desktop app backs up by itself; the web just downloads one when asked.
+    if (id === 'backup') return env.local && !!env.desktop;
     if (id === 'reminders') return env.notifications;
     return true;
   });
@@ -85,7 +83,6 @@ export function doneNow(id: StepId, f: StartFacts, env: StartEnv): boolean {
       return f.showcase;
     case 'phone':
       return (
-        env.native ||
         (env.mobile !== null && f.homeScreen) ||
         [...f.devices].some((ua) => deviceOf(ua).kind === 'app')
       );

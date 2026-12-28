@@ -594,26 +594,6 @@ html[data-text='xlarge'] {
   max-width: none;
   height: var(--row-title-lh);
 }
-/* The Android app: Capacitor 8's SystemBars writes the insets into these on <html> from native code
-   at every change (the keyboard coming up, going down). Nothing reads them (env(safe-area-inset-*)
-   does it), and inherited, each write restyled the whole page, in the frames of a new task's card
-   opening (4yqDa6nV; e2e/safe-area-restyle.spec.ts). */
-@property --safe-area-inset-top {
-  syntax: '*';
-  inherits: false;
-}
-@property --safe-area-inset-right {
-  syntax: '*';
-  inherits: false;
-}
-@property --safe-area-inset-bottom {
-  syntax: '*';
-  inherits: false;
-}
-@property --safe-area-inset-left {
-  syntax: '*';
-  inherits: false;
-}
 /* In whole pixels at every text size, as everything else (vite.config.ts wholePixels): rows on
    a fraction would put each one after them, and a row scrolled to a sticky edge, on one too
    (ENQAlKFk). Lengths, so scripts read them in px. Above and below a row's content: the same,

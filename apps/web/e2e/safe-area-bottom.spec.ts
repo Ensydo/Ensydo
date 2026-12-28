@@ -3,9 +3,7 @@ import { openNavMenu, settled, setUp, test, touchAgain } from './helpers';
 
 /**
  * Android with 3-button navigation: the system's ◀ ● ■ bar is drawn over the page's bottom 48 px.
- * From WebView 140 Capacitor 8 lays the page under it and hands its height to CSS as
- * env(safe-area-inset-bottom) (before, it shrank the window, so the emulator's WebView 133 never
- * showed it). The phone drawer kept only the top inset, so its account row sat under the buttons
+ * A page laid under it gets its height in CSS as env(safe-area-inset-bottom). The phone drawer kept only the top inset, so its account row sat under the buttons
  * (4RWnlLs8); a few sheets kept none. Here CDP's safe-area override gives
  * the page the insets a phone with 3-button navigation has, and nothing a surface draws (text or
  * a control) may reach into the bottom 48 px.

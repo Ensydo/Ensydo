@@ -5,7 +5,7 @@
   import { sameServer } from '#lib/join-link.js';
 
   /**
-   * Asks before an invitation (or a Play install's link) takes the app to another server, or moves
+   * Asks before an invitation takes the app to another server, or moves
    * the local tasks into an account (app.askJoin): any page can make such a link, and a password
    * typed on the login screen after it goes to that server. The host is the URL's own (punycode),
    * shown whole.
@@ -15,7 +15,7 @@
   $effect.pre(() => {
     if (app.pendingJoin) ask = app.pendingJoin;
   });
-  // (No URL.canParse: Android 7's WebView, 119, doesn't have it.)
+  // (No URL.canParse: the oldest browsers we support don't have it.)
   const hostOf = (url: string) => {
     try {
       return new URL(url).host;
@@ -37,10 +37,10 @@
   <AlertDialog.Content data-testid="join-ask">
     <AlertDialog.Header>
       <AlertDialog.Title class="wrap-anywhere">
-        {(ask?.login ? m.join_ask_login_title : m.join_ask_title)({ host })}
+        {m.join_ask_title({ host })}
       </AlertDialog.Title>
       <AlertDialog.Description class="wrap-anywhere">
-        {#if other}{(ask?.login ? m.join_ask_login_other : m.join_ask_other)({ current })}{/if}
+        {#if other}{m.join_ask_other({ current })}{/if}
         {(app.local ? m.join_ask_local_desc : m.join_ask_desc)({ host })}
       </AlertDialog.Description>
     </AlertDialog.Header>

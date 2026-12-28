@@ -348,16 +348,3 @@ export async function openAfterClose(open: () => void) {
   await new Promise((resolve) => setTimeout(resolve));
   open();
 }
-
-/**
- * Back with nothing to go back to: true if the app handled it (else the app is left). A layer
- * still open (its entry skipped by the WebView, or it has none) closes first.
- */
-export function backAtStart(): boolean {
-  const top = [...layers].at(-1);
-  if (top) {
-    top();
-    return true;
-  }
-  return false;
-}

@@ -3,7 +3,6 @@ import { m } from '#lib/i18n.js';
 import { untrack } from 'svelte';
 import { replaceTitleLink, titleParts, type TitlePart } from '#lib/links.js';
 import type { Span } from '#lib/quickadd.js';
-import { native } from '#lib/native/bridge.js';
 import type { DetailProps } from './props.js';
 import type { DetailState } from './state.svelte.js';
 import type { EditBuffer } from './edit-buffer.svelte.js';
@@ -124,8 +123,6 @@ export function detailTitle(p: DetailProps, d: DetailState, edit: EditBuffer) {
         getSelection()?.removeAllRanges();
         getSelection()?.addRange(at);
       } else getSelection()?.collapse(now, now.childNodes.length);
-      // Android leaves the keyboard down for a focus without a tap.
-      void native.plugin?.showKeyboard();
     };
   };
   function titleLeft(e?: FocusEvent) {
@@ -193,9 +190,6 @@ export function detailTitle(p: DetailProps, d: DetailState, edit: EditBuffer) {
       else if (all) getSelection()?.selectAllChildren(input);
       else getSelection()?.collapse(input, input.childNodes.length);
       if (all) p.ontitleselected?.();
-      // Android leaves the keyboard down for a focus without a tap (e.g. a task just made from a
-      // share): the app raises it.
-      void native.plugin?.showKeyboard();
     };
     place(0);
     return () => cancelAnimationFrame(frame);

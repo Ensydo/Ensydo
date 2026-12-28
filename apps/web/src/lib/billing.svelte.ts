@@ -1,13 +1,11 @@
 import { formatMoney, type InstanceInfo } from '@ensydo/kernel';
 import * as api from './api';
-import { native } from './native/bridge';
-import { isDesktop, isNative } from './native/platform';
+import { isDesktop } from './native/platform';
 import { storePending } from './unsaved';
 
 /**
  * Paid sync (docs/decisions.md): what the server offers and what this
- * device may show of it. A server without billing offers nothing and everything syncs; the
- * Play build never shows prices or links to pay (Google's fees), only a plan's status.
+ * device may show of it. A server without billing offers nothing and everything syncs.
  */
 export type Price = NonNullable<InstanceInfo['billing']>['prices'][number];
 
@@ -28,8 +26,8 @@ class Billing {
   offer = $state<NonNullable<InstanceInfo['billing']> | null | undefined>(undefined);
   /** Where the donate prompt goes (servers without billing); null: none */
   donate = $state<{ url: string } | null>(null);
-  /** Prices and links to pay may show here (not in the Play build) */
-  sells = $state(!isNative && !asPlayBuild());
+  /** Prices and links to pay may show here (not when acting as the Play build) */
+  sells = $state(!asPlayBuild());
   /** Lists the last sync left out because their owner's plan doesn't sync */
   paused = $state<string[]>([]);
   #loaded: Promise<void> | null = null;
@@ -38,11 +36,8 @@ class Billing {
   load(force = false): Promise<void> {
     if (!this.#loaded || force)
       this.#loaded = (async () => {
-        const [info, sells] = await Promise.all([
-          api.getInstanceInfo().catch(() => null),
-          native.sellsPlans(),
-        ]);
-        this.sells = sells && !asPlayBuild();
+        const info = await api.getInstanceInfo().catch(() => null);
+        this.sells = !asPlayBuild();
         if (!info) {
           // Offline: tried again next start. Unknown isn't "no billing".
           this.#loaded = null;
@@ -86,11 +81,11 @@ export function formatPrice(p: Price, locale: string): string {
 
 /**
  * Opens a page of the payment provider (checkout or portal) outside the app: a new tab on the
- * web, the system browser in the Android app. The tab opens at the click, then gets its address
+ * web, the system browser in the desktop app. The tab opens at the click, then gets its address
  * (a popup blocker lets only a click open one).
  */
 export async function openPayment(url: () => Promise<string>): Promise<void> {
-  if (isNative || isDesktop) {
+  if (isDesktop) {
     const { openExternal } = await import('./native/external');
     await openExternal(await url());
     return;

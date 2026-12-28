@@ -2,7 +2,6 @@ import { formatHlc, ViewBuilder, type LocalRecord, type Received, type Task } fr
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   _reset,
-  backgroundNotices,
   describe as describeEvent,
   describeNews,
   drain,
@@ -148,44 +147,6 @@ describe('activity on the web', () => {
     expect(await unseenNews(ME, ownerNews({ [LIST]: 'editor' }, { [LIST]: 'owner' }, ME))).toEqual(
       [],
     );
-  });
-
-  it("the Android app's background run tells what a sync brought in, once per device", async () => {
-    const records = [list, rec(TASK, assigned)];
-    const members = { [LIST]: [{ id: 'ann', email: 'ann@example.com' }] };
-    // Never looked on this device: from now on, nothing old.
-    const none = { notices: [], late: [] };
-    expect(await backgroundNotices([change], records, ME, undefined, members)).toEqual(none);
-    const { notices } = await backgroundNotices([change], records, ME, undefined, members);
-    expect(notices).toEqual([
-      expect.objectContaining({ key: TASK, itemId: TASK, listId: LIST, body: '“Buy milk”' }),
-    ]);
-    expect(notices[0]!.title).toContain('ann');
-    // Told already (by this run, or the app): not again.
-    expect(await backgroundNotices([change], records, ME, undefined, members)).toEqual(none);
-  });
-
-  it('the background run asks who is in a list it has no members for (shared while closed)', async () => {
-    const records = [list, rec(TASK, assigned)];
-    const none = { notices: [], late: [] };
-    expect(await backgroundNotices([change], records, ME, undefined, {})).toEqual(none);
-    const asked: string[] = [];
-    const { notices } = await backgroundNotices([change], records, ME, undefined, {}, (id) => {
-      asked.push(id);
-      return Promise.resolve([{ id: 'ann', email: 'ann@example.com' }]);
-    });
-    expect(asked).toEqual([LIST]);
-    expect(notices[0]!.title).toContain('ann');
-    expect(notices[0]!.title).not.toContain('Someone');
-  });
-
-  it("the background run says Someone when the members can't be fetched (offline)", async () => {
-    const records = [list, rec(TASK, assigned)];
-    await backgroundNotices([change], records, ME, undefined, {});
-    const { notices } = await backgroundNotices([change], records, ME, undefined, {}, () =>
-      Promise.reject(new Error('offline')),
-    );
-    expect(notices[0]!.title).toContain('Someone');
   });
 });
 

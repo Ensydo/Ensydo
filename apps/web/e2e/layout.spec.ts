@@ -785,7 +785,7 @@ test('a tab reopened at an address it showed opens from the cache too, others fr
   expect(await workerStart()).toBeGreaterThan(0);
   // A version installing (here: the same one again; its registration dropped, its caches kept)
   // gives the remembered address a route.
-  await a.goto('/webview-outdated.html');
+  await a.goto('/browser-outdated.html');
   await (
     await ctx.newCDPSession(a)
   ).send('Storage.clearDataForOrigin', {

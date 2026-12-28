@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { askFlag } from '#lib/dev-flags.svelte.js';
@@ -7,7 +6,6 @@
   import { meaning } from '#lib/meaning/meaning.svelte.js';
   import { downloadSize } from '#lib/meaning/model.js';
   import { meaningOn } from '#lib/meaning/setting.js';
-  import { isNative } from '#lib/native/platform.js';
   import { SettingsGroup, SettingsRow, SettingsSeeAlso } from './index.js';
   import AiModelSettings from './AiModelSettings.svelte';
   import AiSentSettings from './AiSentSettings.svelte';
@@ -24,10 +22,7 @@
       case 'unavailable':
         return m.ai_meaning_unavailable();
       case 'absent':
-        // (Local mode: only "Download now" fetches it)
-        return isNative && !app.local
-          ? m.ai_meaning_waiting_app({ size })
-          : m.ai_meaning_absent({ size });
+        return m.ai_meaning_absent({ size });
       case 'downloading':
         return m.ai_meaning_downloading({
           percent: Math.floor((100 * meaning.download.done) / (meaning.download.total || 1)),

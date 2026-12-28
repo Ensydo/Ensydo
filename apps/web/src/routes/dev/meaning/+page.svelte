@@ -4,13 +4,12 @@
   import { BASE_OVERRIDE, modelBase } from '#lib/meaning/base.js';
   import { embedChannel, ok } from '#lib/meaning/meaning.svelte.js';
   import { MODEL, downloadSize } from '#lib/meaning/model.js';
-  import { isDesktop, isNative } from '#lib/native/platform.js';
+  import { isDesktop } from '#lib/native/platform.js';
   import { QUERIES, PASSAGES } from './texts.js';
 
   /**
    * Search by meaning's model on this device (n232y15P): where it downloads from, the download,
-   * and how fast it runs here, in this app's own page (in the Android app: the real WebView, on
-   * one thread, as the app ships; 56yL9sRm measured Chrome, isolated, on four). `?base=<url>`
+   * and how fast it runs here, in this app's own page. `?base=<url>`
    * downloads from another place than the server names, on this device from then on, search too
    * (`?base=` alone: the server's again).
    */
@@ -23,7 +22,7 @@
   let result = $state<Record<string, string | number> | null>(null);
 
   const isolated = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated;
-  const where = isNative ? 'Android app' : isDesktop ? 'desktop app' : 'browser';
+  const where = isDesktop ? 'desktop app' : 'browser';
 
   onMount(() => {
     document.getElementById('boot-shell')?.remove();

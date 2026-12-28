@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * The desktop app's vault (apps/desktop/src/vault.ts) behind the same vault.ts as Android's:
+ * The desktop app's vault (apps/desktop/src/vault.ts) behind vault.ts:
  * `machine` is the keyring's key; another value = another machine. `keyring: false` is a Linux
  * session without one (nothing is sealed), `late` one whose keyring isn't open yet (an error).
  */
@@ -38,8 +38,8 @@ beforeEach(() => {
 
 describe("the desktop app's token", () => {
   it('is a bundled app of its own', async () => {
-    const { isDesktop, isBundled, isNative } = await load();
-    expect([isDesktop, isBundled, isNative]).toEqual([true, true, false]);
+    const { isDesktop, isBundled } = await load();
+    expect([isDesktop, isBundled]).toEqual([true, true]);
   });
 
   it("is kept sealed with the keyring's key, and opens again after a restart", async () => {

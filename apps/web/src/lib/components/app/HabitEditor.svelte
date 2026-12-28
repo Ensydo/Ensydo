@@ -38,7 +38,7 @@
     switchedOften,
   } from '#lib/routine-editor.js';
   import { app } from '#lib/app.svelte.js';
-  import { keyboardOnFocus, releaseKeyboard } from '#lib/keyboard.svelte.js';
+  import { releaseKeyboard } from '#lib/keyboard.svelte.js';
   import type { Habit, HabitCategory, List } from '#lib/tasks.js';
   import { SectionIcon } from '#lib/section-icon.js';
   import { DESCRIPTION_MAX, oneLine } from '#lib/routine-description.js';
@@ -189,14 +189,10 @@
       listId = newList;
       mode = 'together';
       page = null;
-      // Straight to typing the name, as New list (the desktop dialog does it in onOpenAutoFocus);
-      // in the Android app once the sheet is in, so the keyboard's resize doesn't freeze the slide.
-      if (phone && !focusLater) void tick().then(() => nameInput?.focus());
+      // Straight to typing the name, as New list (the desktop dialog does it in onOpenAutoFocus).
+      if (phone) void tick().then(() => nameInput?.focus());
     } else if (!habit && !creating) editingId = '';
   });
-
-  /** The Android app's phone sheet: the name field takes the focus once the sheet is in */
-  const focusLater = $derived(phone && keyboardOnFocus);
 
   function setKind(k: RoutineKind) {
     if (k === kind) return;
@@ -666,7 +662,6 @@
     class="pt-1 pb-[env(safe-area-inset-bottom)]"
     testid="habit-editor"
     bind:ref={sheet}
-    onopened={() => focusLater && creating && nameInput?.focus({ preventScroll: true })}
     onclosed={() => void tick().then(releaseKeyboard)}
   >
     <!-- The page shown and the form, which take each other's place (morphPages). Each on a layer

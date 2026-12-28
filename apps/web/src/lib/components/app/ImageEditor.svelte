@@ -11,7 +11,6 @@
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import X from '@lucide/svelte/icons/x';
   import { backCloses, backEntry } from '#lib/back.svelte.js';
-  import { holdDarkBars } from '#lib/dark-bars.js';
   import { m } from '#lib/i18n.js';
   import {
     apply,
@@ -430,7 +429,6 @@
   }
 
   onMount(() => {
-    const bars = holdDarkBars();
     if (backCloses() || touchOnly()) backable();
     root?.focus();
     // Escape and ⌘Z are the editor's while it's open, not the details' or the app's Undo.
@@ -449,7 +447,6 @@
     return () => {
       window.removeEventListener('keydown', keys, true);
       cancelAnimationFrame(frame);
-      bars();
       if (!finished) {
         finished = true;
         leave?.();

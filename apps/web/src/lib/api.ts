@@ -10,8 +10,6 @@ import type {
   PendingInviteResult,
   InstanceInfo,
   PlanInfo,
-  VerifyPurchase,
-  VerifyPurchaseResponse,
   KeyBlob,
   Me,
   ResetCheck,
@@ -51,7 +49,7 @@ import {
 } from '@ensydo/kernel';
 import { getLocale } from './i18n';
 import { loginKeysInWorker, newLoginKeysInWorker } from './kdf';
-import { apiFetch, isBundled, token } from './native/platform';
+import { apiFetch, isBundled } from './native/platform';
 
 export { ApiError, NetworkError, ReauthRequiredError, UnauthorizedError };
 
@@ -59,46 +57,22 @@ const TIMEOUT_MS = 15_000;
 
 /**
  * Requests sent before the app asked, by path; each is used once. On the web app.html sends them
- * while the app's code loads; in the Android app `askEarly` does, while the native parts start.
+ * while the app's code loads.
  */
 const early =
   (globalThis as { __ensydoEarly?: Record<string, Promise<Response>> }).__ensydoEarly ?? {};
 /** Later, the answers would be out of date: ask again. */
 const EARLY_FOR_MS = 10_000;
-/** The token the Android app's early requests went with: another one (a new login) asks again. */
-let earlyToken: string | null = null;
 
 function earlyAnswer(input: RequestInfo | URL, init?: RequestInit): Promise<Response> | undefined {
   if ((init?.method ?? 'GET') !== 'GET' || performance.now() > EARLY_FOR_MS) return;
-  if (isBundled && (!earlyToken || earlyToken !== token())) return;
+  if (isBundled) return;
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const { pathname, search } = new URL(url, location.href);
   const path = pathname + search;
   const res = early[path];
   delete early[path];
   return res;
-}
-
-/**
- * GET /api/me goes with the app's language, which the server keeps for the user's emails
- * (invitations, security notices): getMe's query, and the same in the early requests (app.html
- * works it out the same way; if it ever differs, the early answer just isn't used).
- */
-const mePath = () => `/api/me?locale=${getLocale()}`;
-
-/**
- * The Android app: asks who is logged in and for the session's key at once, as app.html does on
- * the web, so the answers are there when the app's start asks (the token must be loaded).
- */
-export function askEarly() {
-  const t = token();
-  if (!isBundled || !t || performance.now() > EARLY_FOR_MS) return;
-  earlyToken = t;
-  for (const path of [mePath(), '/api/session/key']) {
-    const res = apiFetch(path, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-    res.catch(() => {}); // the start's own request reports it
-    early[path] = res;
-  }
 }
 
 /** A request that never answers counts as offline, instead of leaving the app waiting. */
@@ -134,7 +108,11 @@ let missing = false;
 /** Whether the last getMe found no Ensydo server here (404: the web build on a static host) */
 export const serverMissing = () => missing;
 
-/** The logged-in user, or null without a session. */
+/**
+ * The logged-in user, or null without a session. Asked with the app's language, which the server
+ * keeps for the user's emails (invitations, security notices); app.html's early request works it
+ * out the same way (if it ever differs, the early answer just isn't used).
+ */
 export async function getMe(): Promise<Me | null> {
   try {
     const res = await call(client.api.me.$get({ query: { locale: getLocale() } }));
@@ -1030,17 +1008,6 @@ export async function joinHandle(token: string): Promise<string | null> {
   return ((await res.json()) as { handle: string }).handle;
 }
 
-/**
- * The invitation's token for a handle from the app's install referrer, once (null when it's used,
- * expired or unknown). Throws when the server can't be reached: the next start asks again.
- */
-export async function claimJoinHandle(handle: string): Promise<string | null> {
-  const res = await call(client.api.auth.invitation.claim.$post({ json: { handle } }));
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`invitation claim: ${res.status}`);
-  return ((await res.json()) as { token: string }).token;
-}
-
 export async function listInvitations(): Promise<InvitationInfo[]> {
   const res = await call(client.api.admin.invitations.$get());
   if (!res.ok) throw new Error(`invitations: ${res.status}`);
@@ -1177,23 +1144,6 @@ export async function startTrial(body: TrialStart): Promise<TrialStartResponse> 
   const res = await call(client.api.billing.trial.$post({ json: body }));
   if (!res.ok) throw new Error(`trial: ${res.status}`);
   return (await res.json()) as TrialStartResponse;
-}
-
-/**
- * A purchase in an app store (the Play build, H4wPz55r) for the server to check and apply: the plan
- * now, or why not (`error`: `already_subscribed`, `claimed`, `wrong_account`, …). Throws when the
- * server can't be reached or answers something else.
- */
-export async function billingVerify(
-  body: VerifyPurchase,
-): Promise<{ plan: PlanInfo | null } | { error: string }> {
-  const res = await call(client.api.billing.verify.$post({ json: body }));
-  if (res.ok) return (await res.json()) as VerifyPurchaseResponse;
-  if (res.status >= 400 && res.status < 500) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null;
-    if (body?.error) return { error: body.error };
-  }
-  throw new Error(`verify: ${res.status}`);
 }
 
 /** The payment provider's page to manage the plan (payment method, invoices, cancel). */

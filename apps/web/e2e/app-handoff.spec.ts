@@ -68,68 +68,6 @@ test('on Android, an invitation signs up in the app', async ({ browser }) => {
 });
 
 // @feature:account.app-handoff
-test('the app opened with an invitation signs up there; its login offers the browser', async ({
-  browser,
-}) => {
-  const to = `e2e-app-join-in-${Date.now()}@example.test`;
-  const link = new URL(/https?:\/\/\S+\/join#token=[\w-]+/.exec(cli('invite', to))![0]);
-  const token = new URLSearchParams(link.hash.slice(1)).get('token')!;
-  const ctx = await browser.newContext({ userAgent: ANDROID_UA, ...ownAddress() });
-  const page = await ctx.newPage();
-  await page.goto('/support');
-  const origin = new URL(page.url()).origin;
-  // The Android app, as far as the web code can tell (isBundled): Capacitor's global, its
-  // plugins missing. No token yet; app.openedJoin kept the invitation and its server.
-  await ctx.addInitScript(
-    ({ server, kept }) => {
-      Object.assign(globalThis, {
-        Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {} },
-      });
-      localStorage.setItem('ensydo:server', server);
-      if (kept) localStorage.setItem('ensydo:join', kept);
-    },
-    { server: origin, kept: token },
-  );
-  await page.goto('/');
-  // Straight to the join screen (not the start screen), for the invited address.
-  await expect(page.getByTestId('auth-sub')).toHaveText(
-    `to Ensydo on ${new URL(origin).hostname}.`,
-  );
-  await expect(page.getByTestId('join-email')).toHaveValue(to);
-  // Already in the app: no button to go to it.
-  await expect(page.getByTestId('join-in-app')).toHaveCount(0);
-  await page.getByLabel('Password', { exact: true }).fill('joined-in-app');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByTestId('recovery-key')).toBeVisible();
-  await ctx.close();
-
-  // The app's login: Continue with the browser, next to the password.
-  const app = await browser.newContext({ userAgent: ANDROID_UA });
-  await app.addInitScript((server) => {
-    Object.assign(globalThis, {
-      Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: {} },
-    });
-    localStorage.setItem('ensydo:server', server);
-  }, origin);
-  const p = await app.newPage();
-  await p.goto('/');
-  // The app doesn't know yet whether its server takes new accounts: it says Log in.
-  await expect(p.getByTestId('start-login')).toHaveText('Log in');
-  await p.getByTestId('start-login').click();
-  // The server it uses, on a line of its own; the browser on a button of its own under the
-  // password where it's the only other way, else (passkeys on, as on the runners' localhost)
-  // behind More ways to log in.
-  await expect(p.getByTestId('login-server')).toContainText(new URL(origin).hostname);
-  const browserLogin = p.getByTestId('browser-login');
-  const more = p.getByTestId('more-ways-open');
-  await expect(browserLogin.or(more).first()).toBeVisible();
-  if (await more.isVisible()) await more.click();
-  // Its own button says Continue with the browser; among the more ways, Use the browser.
-  await expect(browserLogin).toHaveText(/^\s*(Continue with the browser|Use the browser\b)/);
-  await app.close();
-});
-
-// @feature:account.app-handoff
 test('an invitation opened in local mode asks, then opens its account, the tasks moving in (ZOF216ix, BaHoIE74)', async ({
   browser,
 }) => {
@@ -266,101 +204,15 @@ test("the extension signs in with the browser's session, ending on the page it w
   expect(done.searchParams.get('link')).toBeTruthy();
 });
 
-// @feature:account.app-handoff
-test('an invitation for another server asks before the app goes there (BaHoIE74)', async ({
-  browser,
-}) => {
-  const app = await browser.newContext({ userAgent: ANDROID_UA });
-  const p = await app.newPage();
-  await p.goto('/support');
-  const origin = new URL(p.url()).origin;
-  // Nothing may be asked of the other server before a yes.
-  const asked: string[] = [];
-  p.on('request', (r) => {
-    if (new URL(r.url()).host === 'other.example.test') asked.push(r.url());
-  });
-  // The app, signed out on its server, opened with a link (Capacitor's App plugin).
-  await app.addInitScript((server) => {
-    const url = 'https://other.example.test/join#token=abcdefghijklmnopqrstuvwxyz012345';
-    Object.assign(globalThis, {
-      Capacitor: {
-        isNativePlatform: () => true,
-        getPlatform: () => 'android',
-        Plugins: {},
-        PluginHeaders: [
-          {
-            name: 'App',
-            methods: [
-              { name: 'getLaunchUrl', rtype: 'promise' },
-              { name: 'addListener', rtype: 'callback' },
-            ],
-          },
-        ],
-        nativePromise: (_plugin: string, method: string) =>
-          method === 'getLaunchUrl'
-            ? Promise.resolve({ url })
-            : Promise.reject(new Error('not in this fake')),
-        nativeCallback: () => '1',
-      },
-    });
-    localStorage.setItem('ensydo:server', server);
-  }, origin);
-  await p.goto('/');
-  const ask = p.getByTestId('join-ask');
-  // Both named: where it leads, and the server the app uses now.
-  await expect(ask).toContainText('Join on other.example.test?');
-  await expect(ask).toContainText(new URL(origin).host);
-  await ask.getByRole('button', { name: 'Cancel' }).click();
-  await expect(p.getByTestId('start-login')).toBeVisible();
-  const kept = await p.evaluate(() => [
-    localStorage.getItem('ensydo:server'),
-    localStorage.getItem('ensydo:join'),
-  ]);
-  expect(kept).toEqual([origin, null]);
-  expect(asked).toEqual([]);
-  await app.close();
-});
-
 /**
  * The app on Google Play (vRcXnnYn, lib/play-invite.ts): the server says so (`androidPlay`, on for
- * app.ensydo.com only, so faked here). The Play app's install referrer is faked as
- * InstallReferrer.kt hands it over: through the Native plugin's `installReferrer`.
+ * app.ensydo.com only, so faked here).
  */
 const onPlay = async (ctx: BrowserContext) =>
   ctx.route('**/api/auth/methods', async (r) => {
     const res = await r.fetch();
     r.fulfill({ response: res, json: { ...(await res.json()), androidPlay: true } });
   });
-/** The Play app on its first start, with this install referrer (it names the server itself) */
-const playApp = (ctx: BrowserContext, referrer: string) =>
-  ctx.addInitScript(
-    ({ referrer }) => {
-      Object.assign(globalThis, {
-        Capacitor: {
-          isNativePlatform: () => true,
-          getPlatform: () => 'android',
-          Plugins: {},
-          // As a real plugin's header: its listeners too (else the start waits for them).
-          PluginHeaders: [
-            {
-              name: 'Native',
-              methods: [
-                { name: 'installReferrer', rtype: 'promise' },
-                { name: 'addListener', rtype: 'callback' },
-              ],
-            },
-          ],
-          nativePromise: (_plugin: string, method: string) =>
-            method === 'installReferrer'
-              ? Promise.resolve({ referrer })
-              : Promise.reject(new Error('not in this fake')),
-          nativeCallback: () => '1',
-        },
-      });
-    },
-    { referrer },
-  );
-
 // @feature:platform.update
 test('with the app on Play, an update of our own APK still finds the APK', async ({ browser }) => {
   const ctx = await browser.newContext({ userAgent: ANDROID_UA });
@@ -378,7 +230,7 @@ test('with the app on Play, an update of our own APK still finds the APK', async
 });
 
 // @feature:account.app-handoff
-test('on Android with the app on Play, the invitation goes through the install into the app', async ({
+test('on Android with the app on Play, the invitation goes along with the install', async ({
   browser,
 }) => {
   const to = `e2e-play-join-${Date.now()}@example.test`;
@@ -411,20 +263,6 @@ test('on Android with the app on Play, the invitation goes through the install i
   await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();
   await expect(page.getByTestId('join-in-app')).toHaveCount(0);
 
-  // The app Play installed, on its first start: straight on the invitation, and it signs up.
-  const app = await browser.newContext({ userAgent: ANDROID_UA, ...ownAddress() });
-  await playApp(app, referrer);
-  const p = await app.newPage();
-  await p.goto('/');
-  // This build knows no server of its own, so the referrer's is another one: asked first.
-  await expect(p.getByTestId('join-ask')).toContainText(`Join on ${new URL(origin).host}?`);
-  await p.getByTestId('join-ask-ok').click();
-  await expect(p.getByTestId('join-email')).toHaveValue(to);
-  await p.getByLabel('Password', { exact: true }).fill('joined-from-play');
-  await p.getByRole('button', { name: 'Create account' }).click();
-  await expect(p.getByTestId('recovery-key')).toBeVisible();
-  await app.close();
-
   // On a computer the line under the form points to Play, not to an APK.
   const desk = await browser.newContext();
   await onPlay(desk);
@@ -438,25 +276,4 @@ test('on Android with the app on Play, the invitation goes through the install i
   await expect(d.getByTestId('join-get-app')).toHaveCount(0);
   await ctx.close();
   await desk.close();
-});
-
-// @feature:account.app-handoff
-test('the app Play installed from a signed-in browser opens on Continue with the browser', async ({
-  browser,
-}) => {
-  const web = await browser.newContext();
-  const w = await web.newPage();
-  await w.goto('/support');
-  const origin = new URL(w.url()).origin;
-  await web.close();
-  const app = await browser.newContext({ userAgent: ANDROID_UA });
-  await playApp(app, new URLSearchParams({ ensydo_from: 'web', server: origin }).toString());
-  const p = await app.newPage();
-  await p.goto('/');
-  await p.getByTestId('join-ask-ok').click();
-  // Not the start screen (Get started would make a second, empty Ensydo): Log in, the browser
-  // first, on a button of its own above the password.
-  await expect(p.getByTestId('login-server')).toContainText(new URL(origin).hostname);
-  await expect(p.getByTestId('browser-login')).toHaveText(/Continue with the browser/);
-  await app.close();
 });

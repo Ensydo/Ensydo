@@ -46,9 +46,8 @@ export interface DesktopBridge {
   quickAdded(): Promise<void>;
   onQuickAdded(cb: () => void): void;
   /**
-   * The daily backups' folder, written by the main process (apps/desktop/src/backups.ts): the
-   * Android app's BackupFolder plugin calls (backup.ts' FolderPlugin). Older
-   * builds of the app lack it.
+   * The daily backups' folder, written by the main process (apps/desktop/src/backups.ts):
+   * backup.ts' FolderPlugin calls. Older builds of the app lack it.
    */
   backupFolder?: object;
   /** A daily backup failed: a desktop notification. */

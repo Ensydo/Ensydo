@@ -29,8 +29,6 @@ export function appServer(url: string): string | null {
  */
 export interface JoinAsk {
   server: string;
-  /** No invitation: installed from a signed-in browser on that server (play-first-start.ts) */
-  login?: boolean;
   yes: () => void;
   no?: () => void;
 }

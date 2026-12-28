@@ -84,16 +84,9 @@
     return () => clearTimeout(timer);
   });
   const built = $derived(!sidebar.isMobile || sidebar.openMobile || leaving);
-  // The Android app's quick add, shortcuts, widget or a notification asked to show something: the
-  // drawer would hide it.
+  // A notification asked to show something: the drawer would hide it.
   $effect(() => {
-    if (
-      app.nativeDraft ||
-      app.nativeAddToInbox ||
-      app.nativeView ||
-      app.nativeSettings !== null ||
-      app.focus
-    ) {
+    if (app.nativeView || app.focus) {
       untrack(() => sidebar.setOpenMobile(false));
     }
   });

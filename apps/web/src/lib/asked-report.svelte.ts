@@ -2,7 +2,7 @@ import { version } from '$app/env';
 import { bannerWhere, buildReport, type AskedReport, type ReportSource } from './asked-report';
 import { setReportOffer } from './asked-report-hook';
 import { flushReports, mayAsk, maySendUnasked, noteAsked, queueReport } from './asked-report-queue';
-import { isDesktop, isExtension, isNative } from './native/platform';
+import { isDesktop, isExtension } from './native/platform';
 import { apiUrl, wanted } from './report';
 
 /**
@@ -93,7 +93,7 @@ class AskedReports {
       if (isExtension || this.sheet) return;
       const report = buildReport(source, where, err, {
         version,
-        platform: isNative ? 'android' : isDesktop ? 'desktop' : 'web',
+        platform: isDesktop ? 'desktop' : 'web',
         pathname: location.pathname,
         now: Date.now(),
         uptime: performance.now(),

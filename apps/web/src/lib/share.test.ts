@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sharedFilesTask, sharedSummary, sharedTask } from './share';
+import { sharedSummary, sharedTask } from './share';
 
 describe('sharedSummary', () => {
   it('is the title in plain words and the site its link goes to (osTSPFyK)', () => {
@@ -70,22 +70,5 @@ describe('sharedTask', () => {
     const t = sharedTask({ title: '', text: long, url: '' });
     expect(t.title).toHaveLength(500);
     expect(t.body).toBe(long);
-  });
-});
-
-describe('sharedFilesTask', () => {
-  const file = (name: string) => ({ path: `/x/${name}`, name, type: 'image/png', size: 1 });
-  const share = { id: 's', taskId: null, title: '', text: '', files: [file('a.png')] };
-  it('names the task after the file, or the files', () => {
-    expect(sharedFilesTask(share)).toEqual({ title: 'a.png', body: '' });
-    expect(sharedFilesTask({ ...share, files: [file('a.png'), file('b.pdf')] }).title).toBe(
-      'a.png, b.pdf',
-    );
-  });
-  it('takes the shared text when there is some', () => {
-    expect(sharedFilesTask({ ...share, text: 'Receipt\nfrom lunch' })).toEqual({
-      title: 'Receipt',
-      body: 'from lunch',
-    });
   });
 });

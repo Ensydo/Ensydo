@@ -2,9 +2,9 @@
  * Search by meaning on this device (n232y15P; plan RDDu4kBq): the model and the index, and what
  * the page does with them.
  *
- * - **Download:** the model isn't in the app. The Android app gets it on Wi-Fi while charging,
- *   the desktop app and desktop browsers right away, phone browsers never by themselves; "Download
- *   now" (Settings › Assist) skips the wait. From where the server says (`InstanceInfo.models`).
+ * - **Download:** the model isn't in the app. The desktop app and desktop browsers get it
+ *   right away, phone browsers never by themselves; "Download now" (Settings › Assist) skips the
+ *   wait. From where the server says (`InstanceInfo.models`).
  * - **Index:** every task this device has read, its title, description,
  *   checklist and attachments' text (chunks.ts), in the index worker; blocks of it are stored
  *   sealed in the account's index database (db.ts) as they change, and read back at the start.
@@ -15,7 +15,7 @@
 import { untrack } from 'svelte';
 import { app } from '../app.svelte';
 import { keyring } from '../local-key';
-import { isDesktop, isNative } from '../native/platform';
+import { isDesktop } from '../native/platform';
 import { modelBase } from './base';
 import type { Workspace } from '../workspace/workspace.svelte';
 import { textsOf } from './chunks';
@@ -32,7 +32,7 @@ type MeaningStatus =
   | 'off'
   /** This server offers no model */
   | 'unavailable'
-  /** Not downloaded, and not downloading by itself here (a phone browser, or waiting for Wi-Fi) */
+  /** Not downloaded, and not downloading by itself here (a phone browser) */
   | 'absent'
   | 'downloading'
   | 'indexing'
@@ -106,31 +106,7 @@ export function ok<R extends { ok: boolean }>(r: R): Extract<R, { ok: true }> {
 
 /** A phone or tablet's browser: never downloads 74 MB by itself (RDDu4kBq) */
 const phoneBrowser = () =>
-  !isNative &&
-  !isDesktop &&
-  typeof matchMedia === 'function' &&
-  matchMedia('(pointer: coarse)').matches;
-
-interface Battery extends EventTarget {
-  charging: boolean;
-}
-type Connection = EventTarget & { type?: string };
-const connection = (): Connection | undefined =>
-  (navigator as Navigator & { connection?: Connection }).connection;
-
-/** Whether this device may download the model by itself now (RDDu4kBq "Download") */
-async function mayDownloadNow(): Promise<boolean> {
-  if (isDesktop) return true;
-  if (isNative) {
-    const type = connection()?.type;
-    if (type !== 'wifi' && type !== 'ethernet') return false;
-    const getBattery = (navigator as Navigator & { getBattery?: () => Promise<Battery> })
-      .getBattery;
-    if (!getBattery) return false;
-    return (await getBattery.call(navigator)).charging;
-  }
-  return !phoneBrowser();
-}
+  !isDesktop && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 /** The model's worker (also /dev/meaning's), with its download progress to `progress` */
 export const embedChannel = (progress: (p: { done: number; total: number }) => void) =>
@@ -280,29 +256,15 @@ class Meaning {
 
   /** Waits until the model may come by itself (or "Download now"), then downloads it */
   private async waitForDownload(run: number) {
-    while (!this.now && !(await mayDownloadNow())) {
-      // A change of network or power, "Download now", or a while asks again.
+    while (!this.now && phoneBrowser()) {
+      // "Download now", or a while asks again.
       await new Promise<void>((resolve) => {
         const timer = setTimeout(done, 5 * 60_000);
-        const c = connection();
-        let battery: Battery | undefined;
-        let over = false;
         function done() {
-          over = true;
           clearTimeout(timer);
-          c?.removeEventListener('change', done);
-          battery?.removeEventListener('chargingchange', done);
           resolve();
         }
         this.wake = done;
-        c?.addEventListener('change', done);
-        void (navigator as Navigator & { getBattery?: () => Promise<Battery> }).getBattery
-          ?.call(navigator)
-          .then((b) => {
-            if (over) return;
-            battery = b;
-            b.addEventListener('chargingchange', done);
-          });
       });
       this.wake = null;
       if (run !== this.run) return;
@@ -313,7 +275,7 @@ class Meaning {
   private now = false;
 
   /**
-   * "Download now": skips the wait for Wi-Fi and power, or a phone browser's asking. After a
+   * "Download now": skips a phone browser's wait to be asked. After a
    * failure it tries again: the download, or the model's load and the indexing.
    */
   downloadNow() {

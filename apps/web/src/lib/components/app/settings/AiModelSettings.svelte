@@ -1,14 +1,13 @@
 <script lang="ts">
   import { aiStore } from '#lib/ai/ask.svelte.js';
   import { AiError, findLocal, listModels } from '#lib/ai/client.js';
-  import { lanAllowed, lanApp, scanWifi } from '#lib/ai/lan.js';
   import { hostOf, offered, provider, reachable, type ProviderId } from '#lib/ai/providers.js';
   import { aiConsent, consentKey, modelChoice } from '#lib/ai/setting.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
   import { m } from '#lib/i18n.js';
-  import { isDesktop, isNative } from '#lib/native/platform.js';
+  import { isDesktop } from '#lib/native/platform.js';
   import { notCredential } from '#lib/not-credential.js';
   import { SettingsGroup, SettingsRow, SettingsSelect } from './index.js';
 
@@ -16,10 +15,9 @@
    * Settings › Assist › Model for Ask (cNWkU9Bm): where Ask's model runs, on this device. A provider,
    * its key (sealed in the AI database, never synced), its address for a home computer or
    * "Other", the model (from the server's list once it answers). "Find on this computer" looks
-   * for Ollama and LM Studio here, only when tapped; in the Android app "Find on your Wi-Fi" looks
-   * for them on the other computers of the Wi-Fi (t0eCIQXR, lib/ai/lan.ts).
+   * for Ollama and LM Studio here, only when tapped.
    */
-  const app = isNative || isDesktop;
+  const app = isDesktop;
   const providers = offered(app);
   const NONE = 'none';
 
@@ -90,49 +88,6 @@
     }
   }
 
-  /** The Android app: Ollama and LM Studio on the Wi-Fi's computers, each asked for its models */
-  async function findOnWifi() {
-    busy = true;
-    status = '';
-    try {
-      const scan = await scanWifi();
-      if (scan.network === 'denied') return void (status = m.ai_find_wifi_denied());
-      if (scan.network !== 'local') return void (status = m.ai_find_wifi_off());
-      const found = (
-        await Promise.all(
-          scan.found.map(async (f) => {
-            try {
-              const signal = AbortSignal.timeout(4000);
-              const key = await (await aiStore())?.key(f.provider.id);
-              const ms = await listModels(
-                { provider: f.provider, base: f.base, model: '', key: key ?? null },
-                signal,
-              );
-              return [{ ...f, models: ms }];
-            } catch (e) {
-              // Asks for a token: it's there, the token goes in below
-              return e instanceof AiError && e.kind === 'key' ? [{ ...f, models: [] }] : [];
-            }
-          }),
-        )
-      ).flat();
-      if (!found.length) return void (status = m.ai_find_wifi_none());
-      status = m.ai_find_found({
-        names: found.map((f) => `${f.provider.name} (${hostOf(f.base)})`).join(', '),
-      });
-      const first = found[0]!;
-      pick = first.provider.id;
-      base = first.base;
-      models = first.models;
-      model = first.models[0] ?? '';
-    } catch {
-      // An app from before the plugin (the web part updates on its own)
-      status = m.ai_find_wifi_none();
-    } finally {
-      busy = false;
-    }
-  }
-
   async function find() {
     busy = true;
     status = '';
@@ -183,7 +138,6 @@
     !!p &&
       !!model.trim() &&
       reachable(base.trim(), app) &&
-      lanAllowed(base.trim()) &&
       (p.key !== 'required' || !!key.trim() || stored),
   );
 </script>
@@ -245,9 +199,7 @@
             data-testid="ai-address"
           />
           <p class="text-muted-foreground text-meta">
-            {m.ai_address_desc()}{app ? '' : ` ${m.ai_address_web()}`}{lanApp
-              ? ` ${m.ai_address_lan()}`
-              : ''}
+            {m.ai_address_desc()}{app ? '' : ` ${m.ai_address_web()}`}
           </p>
         </div>
       </SettingsRow>
@@ -297,8 +249,7 @@
         size="sm"
         disabled={busy}
         data-testid="ai-find"
-        onclick={() => void (lanApp ? findOnWifi() : find())}
-        >{lanApp ? m.ai_find_wifi() : m.ai_find()}</Button
+        onclick={() => void find()}>{m.ai_find()}</Button
       >
       {#if modelChoice.current}
         <Button

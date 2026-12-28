@@ -11,7 +11,6 @@ import type { MeaningRow } from './index-store';
 
 const t = vi.hoisted(() => ({
   db: null as { name: string } | null,
-  native: false,
   desktop: false,
   base: 'https://models.example/' as string | null | undefined,
   local: false,
@@ -32,9 +31,6 @@ vi.mock('../local-key', () => ({
   keyring: () => ({ now: () => ({ k: 'key' }), get: async () => ({ k: 'key' }) }),
 }));
 vi.mock('../native/platform', () => ({
-  get isNative() {
-    return t.native;
-  },
   get isDesktop() {
     return t.desktop;
   },
@@ -317,53 +313,18 @@ describe('search by meaning on this device', () => {
     }
   });
 
-  describe('the Android app', () => {
-    /** Wi-Fi or not, charging or not, with their change events */
-    function device(type: string, charging: boolean) {
-      const connection = Object.assign(new EventTarget(), { type });
-      const battery = Object.assign(new EventTarget(), { charging });
-      vi.stubGlobal('navigator', { connection, getBattery: async () => battery });
-      return {
-        connect(next: string) {
-          connection.type = next;
-          connection.dispatchEvent(new Event('change'));
-        },
-        plug(next: boolean) {
-          battery.charging = next;
-          battery.dispatchEvent(new Event('chargingchange'));
-        },
-      };
-    }
-
+  describe("a phone's browser", () => {
     beforeEach(() => {
-      t.native = true;
+      vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(pointer: coarse)' }));
       w.present = false;
     });
 
-    it('waits for Wi-Fi and power, then downloads and indexes', async () => {
-      const d = device('cellular', false);
-      stop = meaning.attach(workspace([task('a', 'Buy milk')]).ws);
-      await indexed();
-      expect(meaning.status).toBe('absent');
-
-      d.connect('wifi');
-      await indexed();
-      expect(meaning.status).toBe('absent');
-      expect(w.asked).not.toContain('embed:download');
-
-      d.plug(true);
-      await indexed();
-      expect(w.asked).toContain('embed:download');
-      expect(meaning.status).toBe('ready');
-      expect(w.embedded).toEqual(['Buy milk']);
-    });
-
-    it('"Download now" skips the wait and shows the progress', async () => {
-      device('cellular', false);
+    it('waits for "Download now", then shows the progress and indexes', async () => {
       w.hold = true;
       stop = meaning.attach(workspace([task('a', 'Buy milk')]).ws);
       await indexed();
       expect(meaning.status).toBe('absent');
+      expect(w.asked).not.toContain('embed:download');
 
       meaning.downloadNow();
       await settle();
@@ -372,25 +333,24 @@ describe('search by meaning on this device', () => {
       w.finishDownload!();
       await indexed();
       expect(meaning.status).toBe('ready');
+      expect(w.embedded).toEqual(['Buy milk']);
     });
 
-    it('stopping while it waits for Wi-Fi ends the wait and downloads nothing', async () => {
-      const d = device('cellular', false);
+    it('stopping while it waits ends the wait and downloads nothing', async () => {
       stop = meaning.attach(workspace([task('a', 'Buy milk')]).ws);
       await indexed();
       stop();
       stop = null;
-      d.connect('wifi');
-      d.plug(true);
       await indexed();
       expect(w.asked).not.toContain('embed:download');
       expect(meaning.status).toBe('off');
     });
 
     it('a failed download says why, and "Download now" tries again', async () => {
-      device('wifi', true);
       w.failDownload = true;
       stop = meaning.attach(workspace([task('a', 'Buy milk')]).ws);
+      await indexed();
+      meaning.downloadNow();
       await indexed();
       expect(meaning.status).toBe('failed');
       expect(meaning.error).toBe('The download failed');

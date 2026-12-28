@@ -41,7 +41,6 @@
   import { DONE_SECTION, tabTitle } from '#lib/workspace/views.js';
   import { headed } from '#lib/arrange.js';
   import { tick, untrack } from 'svelte';
-  import { native } from '#lib/native/bridge.js';
   import { app } from '#lib/app.svelte.js';
   import { sendFeedback } from '#lib/send-feedback.svelte.js';
   import EventSheet from './EventSheet.svelte';
@@ -73,7 +72,7 @@
   import QuickEdit from './QuickEdit.svelte';
   import FloatCards from './FloatCards.svelte';
   import ListColumn from './ListColumn.svelte';
-  import { keyboardOnFocus, primeKeyboard } from '#lib/keyboard.svelte.js';
+  import { primeKeyboard } from '#lib/keyboard.svelte.js';
   import MobileNav from './MobileNav.svelte';
   import NewTaskCard from './NewTaskCard.svelte';
   import FloatNewCards from './FloatNewCards.svelte';
@@ -82,7 +81,6 @@
   import AttachSourceSheet from './AttachSourceSheet.svelte';
   import { imageEditor } from '#lib/image-editor.svelte.js';
   import { drawingEditor } from '#lib/drawing/editor.svelte.js';
-  import { isNative } from '#lib/native/platform.js';
   import AccountSheet from './AccountSheet.svelte';
   import PasskeyStep from './PasskeyStep.svelte';
   import ActivityWatch from './ActivityWatch.svelte';
@@ -334,7 +332,6 @@
     shell.quickPlace = place;
     shell.quickList = listId;
     shell.quickDue = group ? group.due : undefined;
-    shell.quickDraft = null;
     shell.quickAdd = true;
   }
 
@@ -389,46 +386,6 @@
     };
   });
 
-  // The Android app's quick add, "Open in the app": its draft in the quick-add sheet, once the
-  // lists are there (on a cold start it comes before them).
-  $effect(() => {
-    const draft = app.nativeDraft;
-    if (!draft || !data.view.inbox) return;
-    app.nativeDraft = null;
-    // Menus, sheets and dialogs open from before close first.
-    untrack(() =>
-      nav.fromOutside(() => {
-        shell.quickPlace = null;
-        shell.quickList = draft.listId ?? null;
-        shell.quickDue = undefined;
-        shell.quickDraft = draft;
-        shell.quickAdd = true;
-      }),
-    );
-  });
-  $effect(() => {
-    if (!shell.quickAdd) shell.quickDraft = null;
-  });
-  // The Android app's "Add to Inbox" shortcut: the Inbox, with a new task's card at its top, in
-  // place (once the start's view is settled: on a cold start it comes before it).
-  $effect(() => {
-    const inbox = data.view.inbox?.id;
-    if (!app.nativeAddToInbox || !inbox || !nav.settled) return;
-    app.nativeAddToInbox = false;
-    untrack(() =>
-      nav.fromOutside(() => {
-        shell.quickAdd = false;
-        nav.show(inbox);
-        void tick().then(() => {
-          addBar.openNewCard({ section: null });
-          // Android leaves the keyboard down for a focus without a tap (and before the app's
-          // window has focus back): the app raises it.
-          void tick().then(() => native.plugin?.showKeyboard());
-        });
-      }),
-    );
-  });
-
   // Feedback waiting in the outbox goes; replies are asked for while a thread is open (at most
   // every 6 hours). Nothing at all for someone who never sent feedback.
   $effect(() => untrack(() => sendFeedback.start()));
@@ -471,9 +428,8 @@
       current={nav.current ?? ''}
       onselect={nav.show}
       oncreate={() => {
-        // Phones: the sheet's name field gets the keyboard (it must open within the tap, except in
-        // the app: there the sheet focuses it once it has slid in).
-        if (shell.phone && !keyboardOnFocus) primeKeyboard();
+        // Phones: the sheet's name field gets the keyboard (it must open within the tap).
+        if (shell.phone) primeKeyboard();
         lists.creating = true;
       }}
       onedit={(l) => (lists.editing = l)}
@@ -484,7 +440,7 @@
       onshare={(l) => (lists.sharing = l)}
       onarchive={lists.archiveList}
       onnewarea={() => {
-        if (shell.phone && !keyboardOnFocus) primeKeyboard();
+        if (shell.phone) primeKeyboard();
         lists.creatingArea = true;
         lists.creating = true;
       }}
@@ -651,7 +607,7 @@
 </Lazy>
 {#if phone}<EventSheet /><AccountSheet />{/if}
 <!-- The paperclip's choices (on web phones: Files or Drawing) -->
-{#if isNative || phone}<AttachSourceSheet />{/if}
+{#if phone}<AttachSourceSheet />{/if}
 <!-- The picture editor, over everything (the viewer too) -->
 {#if imageEditor.current}
   {@const editing = imageEditor.current}
@@ -871,7 +827,6 @@
     place={shell.quickPlace}
     listId={shell.quickList ?? nav.list?.id ?? data.view.inbox?.id ?? ''}
     defaultDue={shell.quickDue === undefined ? model.defaultStart : shell.quickDue}
-    draft={shell.quickDraft}
     onadd={(t) => act.addTask(t)}
   />
 {:else if !shell.split}

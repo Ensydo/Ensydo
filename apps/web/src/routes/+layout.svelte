@@ -18,7 +18,6 @@
   import { trackNear } from '#lib/near.js';
   import { trackModality } from '#lib/focus-modality.js';
   import { reportUncaught } from '#lib/report.js';
-  import { noteUse } from '#lib/review-prompt.js';
   import { setAnimationSpeed } from '#lib/animation-speed.js';
   import { applyMotion } from '#lib/appearance.js';
   import { prefs } from '#lib/prefs.svelte.js';
@@ -52,8 +51,6 @@
     // worker (it would cache the app for a visitor).
     if (/^\/[sv]\//.test(location.pathname)) return blockTouchContextMenu();
     reportUncaught();
-    // A day the app was used on (the store review prompt, review-prompt.ts)
-    noteUse();
     const stopCrashToast = toastUncaught();
     const stopContextMenu = blockTouchContextMenu();
     const stopNear = trackNear();

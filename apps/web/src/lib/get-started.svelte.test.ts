@@ -25,7 +25,6 @@ const { m } = await import('./i18n');
 
 const web: StartEnv = {
   local: false,
-  native: false,
   extension: false,
   mobile: null,
   notifications: true,
