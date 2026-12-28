@@ -138,7 +138,8 @@ nonisolated final class TourTests: XCTestCase {
       NSPredicate(format: "label CONTAINS 'Call Grandma'")
     ).firstMatch
     XCTAssert(banner.waitForExistence(timeout: 150), "no notification")
-    banner.press(forDuration: 1.5)
+    // Long: a busy simulator took a shorter one for a tap, which opens the app.
+    banner.press(forDuration: 3)
     see(home.buttons["Done"], "the buttons")
     look(1)
     home.buttons["Done"].tap()
@@ -423,7 +424,8 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:tasks.add-hold-menu
   @MainActor func testHoldingAdd() {
     let app = launch("-demo", "YES", "-list", "Groceries")
-    see(app.buttons["add"], "the plus")
+    // Today has a plus too, and shows first.
+    see(app.descendants(matching: .any)["open Oat milk"].firstMatch, "the list")
     app.buttons["add"].press(forDuration: 1)
     see(app.buttons["Section"], "what can be added")
     look(1)
