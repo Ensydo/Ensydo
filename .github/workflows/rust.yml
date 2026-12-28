@@ -231,11 +231,12 @@ jobs:
           DATABASE_URL: postgres://ensydo:test@localhost:5432/ensydo
         run: |
           cargo build --locked -p ensydo-server
-          ../apps/ios/inspect/server.sh "$RUNNER_TEMP/server"
+          PLANS=1 ../apps/ios/inspect/server.sh "$RUNNER_TEMP/server"
 
       - name: The Swift driver's tests
         env:
           ENSYDO_TEST_SERVER: http://127.0.0.1:8080
+          ENSYDO_TEST_PLANS_SERVER: http://127.0.0.1:8081
           DATABASE_URL: postgres://ensydo:test@localhost:5432/ensydo
         run: |
           swift --version
