@@ -1,11 +1,11 @@
 import SwiftUI
 
 /// A month to pick a day in: today's number in blue, the picked day on a dark disc (a deadline's on
-/// a red one), a dot under the task's other date.
+/// a red one), a ring around the task's other date, and a band over the days between the two.
 struct MonthGrid: View {
   /// The day picked, `2026-12-23`.
   let selected: String?
-  /// Another of the task's days, marked.
+  /// The task's other day, ringed: the deadline, or the start while a deadline is picked.
   var marked: String?
   var deadline = false
   /// 0 Sunday … 6 Saturday, in the order the user's week runs.
@@ -53,6 +53,7 @@ struct MonthGrid: View {
         Button { withAnimation(.snappy) { month = Self.first(.now) } } label: {
           Circle().stroke(Tone.subtleForeground, lineWidth: 1.5).frame(width: 8, height: 8)
             .frame(width: 36, height: 40).contentShape(.rect)
+            .opacity(Self.calendar.isDate(month, equalTo: .now, toGranularity: .month) ? 0.4 : 1)
         }
         .accessibilityLabel("This month")
         turn(.chevronRight, "Next month", by: 1)
@@ -91,28 +92,45 @@ struct MonthGrid: View {
     .accessibilityLabel(label)
   }
 
+  /// Where the band between the start and the deadline covers a day: none, its half, all of it.
+  private func band(_ iso: String) -> (before: Bool, after: Bool) {
+    guard let selected, let marked else { return (false, false) }
+    let (start, end) = deadline ? (marked, selected) : (selected, marked)
+    guard start < end, iso >= start, iso <= end else { return (false, false) }
+    return (iso > start, iso < end)
+  }
+
   private func cell(_ day: Date) -> some View {
     let iso = Words.iso(day)
     let on = iso == selected
+    let ringed = iso == marked && !on
+    let ring = deadline ? Tone.warning : Tone.destructive
+    let band = band(iso)
     let today = Self.calendar.isDateInToday(day)
     let inMonth = Self.calendar.isDate(day, equalTo: month, toGranularity: .month)
     return Button { pick(iso) } label: {
       Text(verbatim: String(Self.calendar.component(.day, from: day)))
-        .type(on || today ? Typography.rowSemibold : Typography.row).monospacedDigit()
+        .type(on || today || ringed ? Typography.rowSemibold : Typography.row).monospacedDigit()
         .foregroundStyle(
           on
             ? (deadline ? Tone.onDestructive : Tone.stateForeground)
-            : today ? Tone.today : inMonth ? Tone.foreground : Tone.subtleForeground)
+            : ringed ? ring : today ? Tone.today : inMonth ? Tone.foreground : Tone.subtleForeground)
         .lineLimit(1).minimumScaleFactor(0.5)
         .frame(width: 36, height: 36)
         .background(on ? (deadline ? Tone.destructive : Tone.state) : .clear, in: .circle)
-        .overlay(alignment: .bottom) {
-          if iso == marked, !on {
-            Circle().fill(deadline ? Tone.mutedForeground : Tone.destructive)
-              .frame(width: 4, height: 4).offset(y: -2)
+        .background {
+          if ringed {
+            Circle().strokeBorder(ring, lineWidth: 1.5).background(ring.opacity(0.1), in: .circle)
           }
         }
         .frame(maxWidth: .infinity)
+        .background {
+          HStack(spacing: 0) {
+            band.before ? Tone.fillQuiet : .clear
+            band.after ? Tone.fillQuiet : .clear
+          }
+          .padding(.vertical, 2)
+        }
         .contentShape(.rect)
     }
     .buttonStyle(.plain)
