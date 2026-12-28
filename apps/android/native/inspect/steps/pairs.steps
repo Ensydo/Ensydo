@@ -263,10 +263,9 @@ tap nav-browse
 wait 800
 tap browse-search
 wait 1000
-tap search-field
-type "paperwork"
+tap "paperwork"
 wait 1200
-tap search-place
+tap search-open-tag
 wait 1200
 shot tag
 back

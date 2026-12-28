@@ -106,7 +106,7 @@ private struct Header: ViewModifier {
     Group {
       if root {
         HStack(spacing: 8) {
-          name.lineLimit(1)
+          name
           Spacer(minLength: 0)
           HStack(spacing: 0) {
             Button { ways.open(.search) } label: { Tool(.search) }
@@ -131,11 +131,11 @@ private struct Header: ViewModifier {
 
   private var going: some View {
     VStack(alignment: .leading, spacing: 0) {
-      if !root { name.lineLimit(2).padding(.leading, 16).padding(.trailing, 12) }
+      if !root { name.padding(.leading, 16).padding(.trailing, 12) }
       if let about, !about.isEmpty {
         Text((try? AttributedString(markdown: about)) ?? AttributedString(about))
-          .type(Typography.xs).foregroundStyle(Tone.mutedForeground)
-          .padding(.leading, 48).padding(.trailing, 16)
+          .type(Typography.body).foregroundStyle(Tone.mutedForeground)
+          .padding(.leading, 56).padding(.trailing, 16)
       }
       if let below { below }
       Color.clear.frame(height: below == nil ? 14 : 2)
@@ -144,9 +144,11 @@ private struct Header: ViewModifier {
   }
 
   private var name: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: 10) {
       mark
-      Text(title).type(Typography.title).foregroundStyle(Tone.foreground)
+      // A long one gets smaller letters before it's cut off.
+      Text(title).type(Typography.header).foregroundStyle(Tone.foreground)
+        .lineLimit(1).minimumScaleFactor(0.6)
         .accessibilityAddTraits(.isHeader)
     }
     .frame(minHeight: 44)

@@ -27,7 +27,7 @@ struct TodayView: View {
       root: true, heading: model.shown.model.map(startsWithHeading) ?? false,
       tools: ViewButton(page: model, open: Launch.view && Launch.list == nil),
       below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
-    ) { Glyph(.calendarCheck, 24).foregroundStyle(Tone.orange) }
+    ) { Glyph(.calendarCheck, 30).foregroundStyle(Tone.orange) }
     .addButton(from: .today) { model.filter.keep($0) }
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.

@@ -219,7 +219,7 @@ struct BinView: View {
 extension View {
   fileprivate func past(_ name: String, _ icon: Icon, heading: Bool = false) -> some View {
     header(name, about: String(localized: "What you’ve done, set aside or deleted"), heading: heading) {
-      Glyph(icon, 24).foregroundStyle(Tone.mutedForeground)
+      Glyph(icon, 30).foregroundStyle(Tone.mutedForeground)
     }
   }
 }
