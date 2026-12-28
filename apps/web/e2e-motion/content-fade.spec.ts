@@ -15,9 +15,8 @@
  * `*-rich-*` scenarios, a long task (`*-rich-below`: its row's details on a line of their own).
  */
 import { expect, test } from './fixtures';
-import { ALL_SCENARIOS } from '../src/lib/motion-lab/scenarios';
 import { perform, touchOnlyPhone } from './perform';
-import { DESKTOP, openStage, PHONE } from './stage';
+import { DESKTOP, openStage, PHONE, scenarioOf } from './stage';
 
 const CASES = [
   'phone-rich-open',
@@ -41,7 +40,7 @@ type Sample = { t: number; text: number | null; controls: number | null };
 test.use({ channel: 'chromium' });
 
 for (const id of CASES) {
-  const scenario = ALL_SCENARIOS.find((s) => s.id === id)!;
+  const scenario = scenarioOf(id);
   const phone = scenario.viewport === 'phone';
   test(`card content fades as it closes ${id}`, async ({ browser }) => {
     test.setTimeout(3 * 60_000);

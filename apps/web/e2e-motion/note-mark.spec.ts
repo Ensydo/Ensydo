@@ -12,9 +12,8 @@
  * that last frame was the card not moving yet; xDzlhfj8.)
  */
 import { expect, test } from './fixtures';
-import { ALL_SCENARIOS } from '../src/lib/motion-lab/scenarios';
 import { perform, touchOnlyPhone } from './perform';
-import { DESKTOP, openStage, PHONE } from './stage';
+import { DESKTOP, openStage, PHONE, scenarioOf } from './stage';
 
 /** How far the card's mark may be from the row's where it takes over, px (the old step: ~4) */
 const OFF = 1.5;
@@ -26,7 +25,7 @@ type Marks = { on: boolean; seen: Sample[]; end: Sample };
 test.use({ channel: 'chromium' });
 
 for (const id of ['path-desktop-note', 'path-phone-note']) {
-  const scenario = ALL_SCENARIOS.find((s) => s.id === id)!;
+  const scenario = scenarioOf(id);
   const phone = scenario.viewport === 'phone';
   test(`a note's mark rides with its card ${id}`, async ({ browser }) => {
     test.setTimeout(3 * 60_000);

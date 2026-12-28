@@ -97,10 +97,12 @@ async function check(browser: Browser, scenario: Scenario, name: string) {
   // Each run's findings per action; what isn't in every run is timing (a busy machine).
   const runs: Recording['findings'][][] = [];
   const results: Result[] = [];
+  /** Steps with nothing to do them on, in any run: a later one's would pass for "not in every run" */
+  const skipped: string[] = [];
   // Another run only while it can still fail the scenario (anotherRun): most play once, which
   // took a third off motion:check (measured).
   for (let run = 0; run < RUNS && (run === 0 || anotherRun(runs)); run++)
-    runs.push(await play(browser, scenario, dir, run, errors, results));
+    runs.push(await play(browser, scenario, dir, run, errors, results, skipped));
   const sig = (f: Recording['findings'][number]) => `${f.kind}|${f.key}`;
   for (const [i, r] of results.entries()) {
     const everyRun = (f: Recording['findings'][number]) =>
@@ -111,6 +113,8 @@ async function check(browser: Browser, scenario: Scenario, name: string) {
   writeReport();
 
   expect(errors, 'errors on the page').toEqual([]);
+  // (It recorded nothing: its button is gone, or the step before did something else.)
+  expect.soft(skipped, `${name}: steps with nothing to do them on`).toEqual([]);
   for (const r of results)
     expect
       .soft(
@@ -130,6 +134,7 @@ async function play(
   run: number,
   errors: string[],
   results: Result[],
+  skipped: string[],
 ) {
   const phone = scenario.viewport === 'phone';
   const context = await browser.newContext({
@@ -154,6 +159,7 @@ async function play(
     const rec = await stage.record(action);
     const file = `${String(i + 1).padStart(2, '0')}-${action}.json`;
     if (!rec) {
+      skipped.push(`${i + 1} ${action} (run ${run + 1})`);
       found.push([]);
       if (run === 0)
         results.push({

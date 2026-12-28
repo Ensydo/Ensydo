@@ -16,9 +16,8 @@
  * `*-rich-*` scenarios, a long task.
  */
 import { expect, test } from './fixtures';
-import { ALL_SCENARIOS } from '../src/lib/motion-lab/scenarios';
 import { perform, touchOnlyPhone } from './perform';
-import { DESKTOP, openStage, PHONE } from './stage';
+import { DESKTOP, openStage, PHONE, scenarioOf } from './stage';
 
 const CASES = ['phone-rich-open', 'desktop-rich-open', 'phone-rich-board', 'desktop-rich-board'];
 /** The most the checkbox's drawn size may change in one frame, px (the old jump: 4) */
@@ -45,7 +44,7 @@ type Sample = { t: number; check: number | null; meta: number | null };
 test.use({ channel: 'chromium' });
 
 for (const id of CASES) {
-  const scenario = ALL_SCENARIOS.find((s) => s.id === id)!;
+  const scenario = scenarioOf(id);
   const phone = scenario.viewport === 'phone';
   test(`checkbox and details ${id}`, async ({ browser }) => {
     test.setTimeout(3 * 60_000);

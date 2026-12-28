@@ -113,12 +113,9 @@ async function playOnce(browser: Browser, scenario: Scenario) {
     });
   }
   await context.close();
-  // (A scenario whose gestures all stopped working would check nothing)
-  if (skipped.length)
-    console.log(`${scenario.id}: left out, nothing to do them on: ${skipped.join(', ')}`);
-  expect(skipped.length, `${scenario.id}: actions with nothing to do them on`).toBeLessThan(
-    scenario.sequence.length,
-  );
+  // (A step with nothing to do it on checks nothing: its button is gone, or the step before did
+  // something else.)
+  expect(skipped, `${scenario.id}: actions with nothing to do them on`).toEqual([]);
   return { out, seen };
 }
 
