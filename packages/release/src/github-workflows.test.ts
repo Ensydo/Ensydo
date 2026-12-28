@@ -411,10 +411,22 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
         // themselves.)
         /^ {4}needs: (?:reuse|\[reuse, kernel\]|\[reuse, image-server, image-web\])\n {4}if: \$\{\{ !cancelled\(\) && needs\.reuse\.outputs\.pr_run == '' && !github\.event\.pull_request\.draft(?: && inputs\.only != 'android')? \}\}$/m,
       );
-    // Only a green pull request run leaves its tree's marker, as gate's last steps.
+    // Only a green pull request run leaves its tree's marker, and only a green run of everything
+    // its commit's (xDzlhfj8), as gate's last steps.
     const gate = job('gate');
-    expect(gate.trimEnd()).toMatch(/name: ci-pass-\$\{\{ steps\.tree\.outputs\.tree \}\}\n.*\n.*$/);
-    expect(gate.indexOf('gate-verdict')).toBeLessThan(gate.indexOf('ci-pass-'));
+    const gateSteps = gate.split(/^ {6}- /m);
+    const verdictAt = gateSteps.findIndex((s) => s.includes('gate-verdict'));
+    const marks = gateSteps.flatMap((s, i) => (s.includes('upload-artifact') ? [i] : []));
+    expect(marks).toHaveLength(2);
+    expect(verdictAt).toBeGreaterThan(0);
+    expect(verdictAt).toBeLessThan(marks[0]!);
+    expect(gateSteps[marks[0]!]).toMatch(/^ {8}if: github\.event_name == 'pull_request'$/m);
+    expect(gateSteps[marks[0]!]).toMatch(/name: ci-pass-\$\{\{ steps\.tree\.outputs\.tree \}\}$/m);
+    expect(gateSteps[marks[1]!]).toMatch(
+      /^ {8}if: github\.event_name == 'workflow_dispatch' && needs\.plan\.outputs\.full == 'true' && inputs\.only == 'all' && inputs\.android_grep == '' && inputs\.android_repeat == '1'$/m,
+    );
+    expect(gateSteps[marks[1]!]).toMatch(/name: ci-full-pass-\$\{\{ github\.sha \}\}$/m);
+    expect(gateSteps[marks[1]!]).toMatch(/retention-days: 1$/m);
     // A draft runs nothing, so gate is red on it before its verdict could pass it.
     expect(gate).toMatch(/- name: Not a draft\n {8}if: github\.event\.pull_request\.draft\n/);
     expect(gate.indexOf('Not a draft')).toBeLessThan(gate.indexOf('gate-verdict'));
@@ -510,7 +522,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
     const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
     expect(job('warm-missing')).toMatch(
-      /^ {4}needs: reuse\n {4}if: github\.event_name == 'push' && needs\.reuse\.outputs\.pr_run != ''$/m,
+      /^ {4}needs: reuse\n {4}if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main' && needs\.reuse\.outputs\.pr_run != ''$/m,
     );
     for (const [warm, of] of [
       ['warm-pnpm', 'check'],
