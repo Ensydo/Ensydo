@@ -5,7 +5,6 @@ import SwiftUI
 // @feature:settings.agents
 // @feature:settings.api-keys
 struct AccessPage: View {
-  let leave: () -> Void
   @State private var access: ExternalAccess
   @State private var sheet: AccessSheet.Start?
   @State private var problem: String?
@@ -13,8 +12,7 @@ struct AccessPage: View {
   /// `Launch.agent`'s, opened by itself.
   @State private var opened: Agent?
 
-  init(session: Session, leave: @escaping () -> Void) {
-    self.leave = leave
+  init(session: Session) {
     _access = State(initialValue: ExternalAccess(session))
   }
 
@@ -27,7 +25,7 @@ struct AccessPage: View {
           Text("No agents yet.").foregroundStyle(Tone.mutedForeground)
         }
         ForEach(access.agents ?? []) { agent in
-          NavigationLink { AgentPage(agent, access: access, leave: leave) } label: { row(agent) }
+          NavigationLink { AgentPage(agent, access: access) } label: { row(agent) }
             .accessibilityIdentifier("agent row")
         }
         if access.agents != nil {
@@ -51,7 +49,7 @@ struct AccessPage: View {
     }
     .refreshable { await access.load() }
     .revokes($revoking, of: nil, access: access, problem: $problem)
-    .navigationDestination(item: $opened) { AgentPage($0, access: access, leave: leave) }
+    .navigationDestination(item: $opened) { AgentPage($0, access: access) }
     .sheet(item: $sheet) { AccessSheet(start: $0, access: access).tint(Tone.primaryText) }
   }
 
@@ -85,7 +83,6 @@ struct AccessPage: View {
 private struct AgentPage: View {
   let id: String
   let access: ExternalAccess
-  let leave: () -> Void
   @Environment(\.dismiss) private var dismiss
   /// As it was when the page opened, should it be gone.
   private let first: Agent
@@ -99,11 +96,10 @@ private struct AgentPage: View {
   @State private var working = false
   @State private var removing = false
 
-  init(_ agent: Agent, access: ExternalAccess, leave: @escaping () -> Void) {
+  init(_ agent: Agent, access: ExternalAccess) {
     id = agent.id
     first = agent
     self.access = access
-    self.leave = leave
     _name = State(initialValue: agent.name)
   }
 
@@ -162,7 +158,6 @@ private struct AgentPage: View {
     }
     .settingsList()
     .header(agent.said, finds: false) { Glyph(.robot, 30).foregroundStyle(Tone.mutedForeground) }
-    .toolbar { Button("Done", action: leave) }
     .animation(.snappy, value: agent)
     .animation(.snappy, value: access.agentKeys[id])
     .task { await access.loadKeys(of: id) }
