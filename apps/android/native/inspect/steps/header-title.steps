@@ -30,6 +30,11 @@ swipe 50%,80% 50%,20%
 wait 700
 tap settings-section-developer
 wait 1200
+# (A long page: `reach` alone gives up before it.)
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
 reach dev-list-header-D
 swipe 50%,75% 50%,55%
 wait 700
@@ -37,6 +42,7 @@ tap dev-list-header-D
 wait 900
 tap nav-browse
 wait 900
+reach "~Website relaunch"
 tap "~Website relaunch"
 wait 4000
 shot island-top
@@ -51,6 +57,7 @@ finger up
 wait 900
 tap nav-browse
 wait 900
+reach "~Moving"
 tap "~Moving"
 wait 1500
 finger down 50%,75%
