@@ -20,6 +20,7 @@ use super::{
 use crate::sync::shell::{Shell, SyncStatus};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{FileRef, Transport};
+use crate::view::inbox;
 
 /// A queue entry of `META_SPACE_DELETE_LOG` (`{ id }`).
 #[derive(Deserialize)]
@@ -187,6 +188,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.personal_rekeyed().await?;
         let mut restarts = 0;
         let mut revivals = 0;
+        let mut inbox_named = false;
         loop {
             self.st().again = false;
             self.settle_reviving().await?;
@@ -197,6 +199,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if self.rekey_received().await? || lists_moved {
                 self.st().again = true;
             }
+            let inbox_waits = self.settle_inbox().await?;
             self.revive().await?;
             let waiting = self.st().to_revive.len();
             let cut = std::mem::take(&mut self.st().cut_moves);
@@ -210,6 +213,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 self.st().moves_to_check.len()
             };
             self.push().await?;
+            // The Inbox made here is on the server now: once more, to name it in the settings.
+            if inbox_waits && !inbox_named {
+                inbox_named = true;
+                self.st().again = true;
+            }
             // Written here while its record was brought over, or found purged by the push: once
             // more, so those changes go where it went.
             if self.st().moves_to_check.len() > failed {
@@ -463,12 +471,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// what the pages before said was purged (`purged_before`).
     async fn apply_page(
         &self,
-        page: PullResponse,
+        mut page: PullResponse,
         known: &[String],
         waiting: &[SpaceInfo],
         purged_before: &[PurgedRecord],
     ) -> Result<()> {
         let (began, held) = (self.wall(), self.st().held_ms);
+        // Records of a space it doesn't list are none of this user's: a list nobody names the
+        // owner of counts as made here.
+        let listed: BTreeSet<&String> = page.spaces.iter().map(|s| &s.id).collect_set();
+        (page.records)
+            .retain(|r| r.space_id == self.personal_space() || listed.contains(&r.space_id));
         // Known before its first records are stored, so an app that ends before the cursors are
         // still knows the space at its next start (AfgZ1ESQ).
         let new: BTreeSet<&String> = page
@@ -479,6 +492,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .collect_set();
         self.know_spaces(&new.into_iter().cloned().collect::<Vec<_>>())
             .await?;
+        self.name_spaces(&page.spaces).await?;
         self.receive(&page.records).await?;
         let purges = self.drop_purged(&page.purged).await?;
         self.log_purges(&purges).await?;
@@ -538,12 +552,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let kept = crate::moved::rescued_ids(&self.rescued().await?);
             self.look_at_moves(&kept).await?;
         }
-        self.storage
-            .set_meta(
-                meta::SPACES,
-                &serde_json::to_string(&[&page.spaces, waiting].concat())?,
-            )
+        self.store_spaces(&[&page.spaces, waiting].concat(), inbox::UNSURE)
             .await?;
+        self.note_named_inbox().await?;
         // A server without the tag (rolled back) must not leave an old one behind.
         self.storage
             .set_meta(meta::SHARES, &serde_json::to_string(&page.shares)?)
@@ -819,6 +830,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             next
         })
         .await
+    }
+
+    /// Names a page's spaces in `meta::SPACES` before its records are stored, so whoever reads a
+    /// list's record knows whose the list is. Those named before keep their role here, and those
+    /// gone stay, until the page is in (`apply_page` compares with them).
+    async fn name_spaces(&self, listed: &[SpaceInfo]) -> Result<()> {
+        let mut next = self.spaces().await?;
+        for s in listed {
+            match next.iter_mut().find(|had| had.id == s.id) {
+                Some(had) => had.members = s.members,
+                None => next.push(s.clone()),
+            }
+        }
+        // (A new device's first sync says which list is the Inbox once it's through.)
+        self.store_spaces(&next, inbox::UNSURE).await
     }
 
     /// `knowSpaces`: gives spaces without a cursor one at 0 (the same pull as none): a list this

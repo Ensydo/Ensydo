@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 use ensydo_kernel::dates::compare_due;
 use ensydo_kernel::js::{cmp_num, cmp_text, cmp_utf16};
 use ensydo_kernel::tasks::{Obj, by_due, by_touched, list_rows, pinned_tasks};
-use ensydo_kernel::view::{Record, ViewBuilder, ViewOptions};
+use ensydo_kernel::view::{ListOwners, Record, ViewBuilder, ViewOptions};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -238,6 +238,7 @@ fn a_view_with_tasks_without_orders_is_sorted_and_does_not_panic() {
         inbox_name: "Inbox",
         me: Some("me"),
         watched: &watched,
+        owners: &ListOwners::default(),
     };
     for seed in 1..=20u64 {
         let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);

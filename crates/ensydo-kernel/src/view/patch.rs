@@ -19,9 +19,9 @@ use serde_json::Value;
 
 use super::index::{Keyed, Part, Sets, Tree, in_order, under};
 use super::{
-    ListOut, Obj, Record, ViewBuilder, ViewData, ViewOptions, buckets, by_order, calendar_of,
-    filter_of, link_task, lists_in_order, newest_first, profile_of, str_of, subtask_ids,
-    template_of, trashed_tasks,
+    ListOut, ListOwners, Obj, Record, ViewBuilder, ViewData, ViewOptions, buckets, by_order,
+    calendar_of, filter_of, link_task, lists_in_order, newest_first, profile_of, str_of,
+    subtask_ids, template_of, trashed_tasks,
 };
 use crate::js::truthy;
 use crate::links::LinkTask;
@@ -69,6 +69,9 @@ pub(super) struct Live {
     inbox_name: String,
     me: Option<String>,
     watched: IndexMap<String, Option<String>>,
+    owners: ListOwners,
+    /// The lists that count as the Inbox.
+    inboxes: BTreeSet<String>,
 }
 
 /// A task that came, changed or went, with how the link index files it before and after.
@@ -364,6 +367,8 @@ impl ViewBuilder {
                 inbox_name: options.inbox_name.to_owned(),
                 me: options.me.map(str::to_owned),
                 watched: options.watched.clone(),
+                owners: options.owners.clone(),
+                inboxes: self.inboxes(options.owners),
             }));
             self.dirty = Dirty::default();
             return ViewDelta {
@@ -384,6 +389,17 @@ impl ViewBuilder {
                 }
             }
             options.inbox_name.clone_into(&mut live.inbox_name);
+        }
+        if dirty.lists || live.owners != *options.owners {
+            if live.owners != *options.owners {
+                live.owners.clone_from(options.owners);
+            }
+            let inboxes = self.inboxes(options.owners);
+            if inboxes != live.inboxes {
+                dirty.lists = true;
+                (dirty.list_fields).extend(inboxes.symmetric_difference(&live.inboxes).cloned());
+                live.inboxes = inboxes;
+            }
         }
         let mut delta = ViewDelta::default();
         let trash_full = self.patch_tasks(&mut live, &dirty, &mut delta);
@@ -645,7 +661,8 @@ impl ViewBuilder {
             let Some(meta) = metas.get(id).cloned().or_else(|| self.list_meta(id)) else {
                 continue;
             };
-            let fields = self.list_fields(id, meta, parent, &live.inbox_name);
+            let inbox = (live.inboxes.contains(id)).then_some(live.inbox_name.as_str());
+            let fields = self.list_fields(id, meta, parent, inbox);
             let trashed = |f: &Obj| truthy(f.get("deletedAt"));
             match view.all_lists.get_mut(id) {
                 Some(l) => {

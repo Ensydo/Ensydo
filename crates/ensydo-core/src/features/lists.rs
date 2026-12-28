@@ -44,7 +44,7 @@ use ensydo_kernel::repo::marks::{move_list_layouts, set_list_layout, set_notify_
 use ensydo_kernel::repo::templates::{create_list_from, duplicate_list, update_template};
 use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
-use ensydo_kernel::view::{Record, inbox_id_of};
+use ensydo_kernel::view::{Record, inbox_id_of, inbox_unsure};
 use ensydo_types::payload::{NotifyLevel, ViewType};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -888,6 +888,7 @@ async fn export(
         .await
         .map_err(|e| e.to_string())?;
     let watched = indexmap::IndexMap::new();
+    let owners = engine.list_owners().await.map_err(|e| e.to_string())?;
     let view = project(
         records.into_iter().map(|r| Record {
             id: r.id,
@@ -898,6 +899,7 @@ async fn export(
             inbox_name: &whole.inbox_name,
             me: whole.me.as_deref(),
             watched: &watched,
+            owners: &owners,
         },
     );
     let Some(list) = view.all_lists.get(id) else {
@@ -935,6 +937,7 @@ async fn export_all(engine: &Engine, inbox_name: &str, now: i64) -> Result<Expor
     use ensydo_kernel::view::{Record, ViewOptions, project};
     let records = engine.storage.all().await.map_err(|e| e.to_string())?;
     let watched = indexmap::IndexMap::new();
+    let owners = engine.list_owners().await.map_err(|e| e.to_string())?;
     let view = project(
         records.into_iter().map(|r| Record {
             id: r.id,
@@ -945,6 +948,7 @@ async fn export_all(engine: &Engine, inbox_name: &str, now: i64) -> Result<Expor
             inbox_name,
             me: None,
             watched: &watched,
+            owners: &owners,
         },
     );
     #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
@@ -1036,22 +1040,14 @@ async fn run(
             }
         }
         Event::EnsureInbox { .. } => {
-            let records = engine
-                .storage
-                .list_records()
-                .await
-                .map_err(|e| e.to_string())?;
-            let lists: Vec<Record> = records
-                .into_iter()
-                .map(|r| Record {
-                    id: r.id,
-                    space_id: r.space_id,
-                    payload: r.payload,
-                })
-                .collect();
-            if let Some(id) = inbox_id_of(&lists) {
+            if let Some(id) = own_inbox(engine).await? {
                 *made.list = Some(id);
                 return Ok(None);
+            }
+            // The account's may be on its way still: the shell asks again after the next sync.
+            let spaces = engine.spaces().await.map_err(|e| e.to_string())?;
+            if inbox_unsure(&spaces) {
+                return Err("no first sync yet".to_owned());
             }
             let order = order_between(None, None).map_err(|e| e.to_string())?;
             let mut values = Obj::new();
@@ -1408,7 +1404,7 @@ async fn run(
             let fields = list_fields(engine, &list)
                 .await?
                 .ok_or_else(|| format!("No list {list}"))?;
-            if truthy(fields.get("inbox"))
+            if own_inbox(engine).await?.is_some_and(|id| id == list)
                 || fields.get("kind").and_then(Value::as_str) == Some("area")
             {
                 return Ok(None);
@@ -1711,6 +1707,25 @@ fn copy_order(view: &ensydo_kernel::view::ViewData, id: &str) -> Result<String, 
         (at, next)
     };
     order_between(before.as_deref(), after.as_deref()).map_err(|e| e.to_string())
+}
+
+/// The user's Inbox, as the view picks it.
+pub(crate) async fn own_inbox(engine: &Engine) -> Result<Option<String>, String> {
+    let records = engine
+        .storage
+        .list_records()
+        .await
+        .map_err(|e| e.to_string())?;
+    let lists: Vec<Record> = records
+        .into_iter()
+        .map(|r| Record {
+            id: r.id,
+            space_id: r.space_id,
+            payload: r.payload,
+        })
+        .collect();
+    let owners = engine.list_owners().await.map_err(|e| e.to_string())?;
+    Ok(inbox_id_of(&lists, &owners))
 }
 
 /// The order of the last of the user's lists that aren't the Inbox (`view.lists.filter((l) =>

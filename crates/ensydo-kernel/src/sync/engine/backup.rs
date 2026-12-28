@@ -14,7 +14,7 @@ use super::{
     EngineError, OPEN_BATCH, RecordRef, Result, joined_mark, meta, parse_key_id, space_key_id,
 };
 use crate::encoding::{from_base64, to_base64};
-use crate::js::{cmp_utf16, truthy};
+use crate::js::truthy;
 use crate::keys::{derive_id_key, generate_key, list_id_key_for, record_ids};
 use crate::legacy_labels::{derive_old_id_key, old_personal_area_ids};
 use crate::merge::{Obj, max_t, normalize};
@@ -25,6 +25,7 @@ use crate::sync::open::{OpenJob, OpenResult};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
+use crate::view::{ListOwners, inbox};
 
 use super::SyncEngine;
 use super::keyring::restore_one;
@@ -69,6 +70,14 @@ pub struct BackupInfo {
     pub user_id: String,
     /// The spaces the backup's device knew, by ID.
     pub spaces: IndexMap<String, BackupSpace>,
+}
+
+impl BackupInfo {
+    /// Whether list `id` was its user's own, as far as it says (one it doesn't name was).
+    fn owns(&self, id: &str) -> bool {
+        let list = self.spaces.get(id);
+        list.is_none_or(|s| s.role == SpaceRole::Owner)
+    }
 }
 
 /// `restoreBackup`'s `opts`. Its `Debug` shows no key.
@@ -127,7 +136,7 @@ struct Ready {
     payload: Obj,
 }
 
-/// A list's record for [`first_inbox`] and [`first_area`] (`{ id, payload? }`).
+/// A list's record for [`inbox::pick`] and [`first_area`] (`{ id, payload? }`).
 struct ListRec<'a> {
     id: &'a str,
     payload: Option<&'a Obj>,
@@ -172,35 +181,6 @@ pub(super) fn swap(x: &Value, map: &IndexMap<String, String>) -> Value {
         }
         other => other.clone(),
     }
-}
-
-/// `firstInbox`: the Inbox among these lists' records: one marked as the Inbox that isn't
-/// deleted, the first by order, then ID (as view.ts `inboxIdOf` picks it).
-fn first_inbox(lists: &[ListRec<'_>]) -> Option<String> {
-    let mut best: Option<(&str, &str)> = None;
-    for l in lists {
-        let Some(p) = l.payload else { continue };
-        if type_of(p) != "list" {
-            continue;
-        }
-        let f = fields_of(p);
-        if !truthy(f.and_then(|f| f.get("inbox"))) || truthy(f.and_then(|f| f.get("deletedAt"))) {
-            continue;
-        }
-        let order = field_str(p, "order").unwrap_or("");
-        let better = match best {
-            None => true,
-            Some((best_id, best_order)) => match cmp_utf16(order, best_order) {
-                std::cmp::Ordering::Less => true,
-                std::cmp::Ordering::Equal => cmp_utf16(l.id, best_id).is_lt(),
-                std::cmp::Ordering::Greater => false,
-            },
-        };
-        if better {
-            best = Some((l.id, order));
-        }
-    }
-    best.map(|(id, _)| id.to_owned())
 }
 
 /// `firstArea`: of these lists' records, the first of `ids` that is an area that isn't deleted.
@@ -591,7 +571,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // decides their key records'.
         let own = if join {
             Some(
-                self.backup_own_lists(records, from, master_key.as_slice())
+                self.backup_own_lists(records, backup, master_key.as_slice())
                     .await?,
             )
         } else {
@@ -762,6 +742,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     .await?;
             }
         }
+        // Which of the lists that come back under a new ID is the Inbox: only that one keeps the
+        // mark, which anyone in a list could give it.
+        let its_inbox = match &own {
+            Some(own) => own.inbox.clone(),
+            None if moving || !copies.is_empty() => {
+                self.backup_own_lists(records, backup, master_key.as_slice())
+                    .await?
+                    .inbox
+            }
+            None => None,
+        };
         // Within the account only the copied lists' IDs change.
         let renamed: IndexMap<String, String> = copies
             .iter()
@@ -916,6 +907,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         Value::String(to_base64(list_key.as_slice())),
                     );
                     next_payload.insert("fields".into(), Value::Object(fields));
+                }
+                if type_of(&next_payload) == "list"
+                    && next_id != r.id
+                    && its_inbox.as_ref() != Some(&r.id)
+                    && let Some(f) = next_payload
+                        .get_mut("fields")
+                        .and_then(Value::as_object_mut)
+                {
+                    f.shift_remove("inbox");
                 }
                 ready.insert(
                     next_id,
@@ -1185,16 +1185,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `backupOwnLists`: the lists of a backup made by `from` that join this account's own
-    /// (`restoreBackup`'s join): its Inbox (the list record marked as one that isn't deleted, the
-    /// first by order, as the view picks it) and its "Personal" area (`ensurePersonalArea`'s, by
+    /// (`restoreBackup`'s join): its Inbox (of its user's own lists, the one its settings name, else
+    /// the first by order marked as it, not deleted) and its "Personal" area (`ensurePersonalArea`'s, by
     /// its worked-out ID). Opens the backup's key records and each list's own record for it, with
     /// `master_key` (the backup's).
     pub(crate) async fn backup_own_lists(
         &self,
         records: &[BackupRecord],
-        from: &str,
+        backup: &BackupInfo,
         master_key: &[u8],
     ) -> Result<OwnLists> {
+        let from = backup.user_id.as_str();
         let job = |r: &BackupRecord, key: &[u8]| OpenJob {
             space_id: r.space_id.clone(),
             id: r.id.clone(),
@@ -1208,20 +1209,31 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .filter(|r| r.key_id == "master" && r.space_id == from)
             .map(|r| job(r, master_key))
             .collect();
+        let mut inbox = None;
+        // What the backup's own records say of its lists.
+        let mut own_payloads = Vec::new();
         for res in self.open_in_batches(&master_jobs).await? {
             let OpenResult::Payload(p) = res else {
                 continue;
             };
+            if type_of(&p) == "settings" {
+                inbox = (p.get("fields").and_then(|f| f.get("inbox")))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            }
             if type_of(&p) == "key" && p.get("from").and_then(Value::as_str) != Some("profile") {
                 let space = p.get("spaceId").and_then(Value::as_str).unwrap_or("");
                 let version = p.get("version").and_then(Value::as_u64).unwrap_or(0);
                 let key = p.get("key").and_then(Value::as_str).unwrap_or("");
                 keys.insert(space_key_id(space, version), b64(key)?);
             }
+            if matches!(type_of(&p), "key" | "owner" | "inviteTimes") {
+                own_payloads.push(p);
+            }
         }
         let lists: Vec<(&BackupRecord, OpenJob)> = records
             .iter()
-            .filter(|r| r.id == r.space_id && r.space_id != from)
+            .filter(|r| r.id == r.space_id && r.space_id != from && backup.owns(&r.id))
             .filter_map(|r| keys.get(&r.key_id).map(|k| (r, job(r, k.as_slice()))))
             .collect();
         let list_jobs: Vec<OpenJob> = lists.iter().map(|(_, j)| j.clone()).collect();
@@ -1248,7 +1260,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             })
             .collect();
         Ok(OwnLists {
-            inbox: first_inbox(&recs),
+            inbox: inbox::pick(
+                recs.iter().map(|l| (l.id, l.payload)),
+                &ListOwners::naming(inbox).with_personal(from, &own_payloads),
+            ),
             area: first_area(&recs, &areas),
         })
     }
@@ -1281,8 +1296,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 payload: r.payload.as_ref(),
             })
             .collect();
+        let owners = self.list_owners().await?;
         Ok(OwnLists {
-            inbox: first_inbox(&recs),
+            inbox: inbox::pick(recs.iter().map(|l| (l.id, l.payload)), &owners),
             area: first_area(&recs, &areas),
         })
     }
@@ -1495,43 +1511,6 @@ mod tests {
         assert!(!is_personal_only("member"));
         // `PERSONAL_ONLY[type] ?? false`.
         assert!(!is_personal_only("somethingNewer"));
-    }
-
-    #[test]
-    fn first_inbox_by_order_then_id() {
-        let list = |inbox: Value, order: &str, deleted: Value| {
-            obj(
-                json!({ "type": "list", "fields": { "inbox": inbox, "order": order, "deletedAt": deleted } }),
-            )
-        };
-        let a = list(json!(true), "b", Value::Null);
-        let b = list(json!(true), "a", json!("2024"));
-        let c = list(json!(1), "b", Value::Null);
-        let d = list(json!(0), "a", Value::Null);
-        let recs = [
-            ListRec {
-                id: "z",
-                payload: Some(&a),
-            },
-            ListRec {
-                id: "y",
-                payload: Some(&b),
-            },
-            ListRec {
-                id: "x",
-                payload: Some(&c),
-            },
-            ListRec {
-                id: "w",
-                payload: Some(&d),
-            },
-            ListRec {
-                id: "v",
-                payload: None,
-            },
-        ];
-        assert_eq!(first_inbox(&recs).as_deref(), Some("x"));
-        assert_eq!(first_inbox(&[]), None);
     }
 
     #[test]

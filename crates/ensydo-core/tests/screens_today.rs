@@ -10,7 +10,7 @@ use ensydo_core::screens::list::ListLook;
 use ensydo_core::screens::row::TaskRow;
 use ensydo_core::screens::today::{Today, build};
 use ensydo_core::screens::zone::Tz;
-use ensydo_kernel::view::{Record, ViewOptions, project};
+use ensydo_kernel::view::{ListOwners, Record, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -75,6 +75,7 @@ fn today_looking(records: Vec<Record>, look: &ListLook) -> Today {
             inbox_name: "Inbox",
             me: Some("u1"),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     );
     let cx = Cx {

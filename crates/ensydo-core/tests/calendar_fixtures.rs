@@ -98,6 +98,17 @@ fn record(c: &Value) -> LocalRecord {
     }
 }
 
+/// The read of every record among `requests` (asked after the spaces' own).
+fn asked_all(requests: &[ensydo_core::Request]) -> u32 {
+    requests
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(StorageOp::All), Some(id)) => Some(id),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{requests:?}"))
+}
+
 fn storage_ask(out: &[ensydo_core::Request]) -> (u32, StorageOp) {
     let found: Vec<_> = out
         .iter()
@@ -134,9 +145,7 @@ fn today_and_upcoming_show_the_events_the_web_shows() {
                 email: None,
             }),
         );
-        let (id, StorageOp::All) = storage_ask(&out) else {
-            panic!("{name}: {out:?}")
-        };
+        let id = asked_all(&out);
         for key in [ScreenKey::today(), ScreenKey::upcoming(), ScreenKey::Alarms] {
             core.update(Event::Screens(screens::Event::Show { key }));
         }
@@ -248,9 +257,7 @@ fn upcoming_by_date_puts_each_day_s_events_under_it_as_on_the_web() {
                 email: None,
             }),
         );
-        let (id, StorageOp::All) = storage_ask(&out) else {
-            panic!("{out:?}")
-        };
+        let id = asked_all(&out);
         core.update(Event::Screens(screens::Event::Show {
             key: ScreenKey::upcoming(),
         }));

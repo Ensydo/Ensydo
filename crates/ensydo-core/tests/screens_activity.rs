@@ -65,6 +65,17 @@ fn chunk(id: &str, list: &str, by: &str, entries: &[(&str, &str, f64)]) -> Local
     )
 }
 
+/// The read of every record among `requests` (asked after the spaces' own).
+fn asked_all(requests: &[Request]) -> u32 {
+    requests
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(StorageOp::All), Some(id)) => Some(id),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{requests:?}"))
+}
+
 fn asked(requests: &[Request]) -> (u32, StorageOp) {
     requests
         .iter()
@@ -139,8 +150,7 @@ fn started(shown: &ScreenKey) -> Core {
         },
     )
     .unwrap();
-    let (id, op) = asked(&all);
-    assert_eq!(op, StorageOp::All);
+    let id = asked_all(&all);
     core.resolve(
         id,
         Answer::Records {

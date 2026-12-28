@@ -12,7 +12,7 @@
 use std::time::Instant;
 
 use ensydo_kernel::view::{
-    ListOut, Record, ViewBuilder, ViewData, ViewDelta, ViewOptions, whole_task_json,
+    ListOut, ListOwners, Record, ViewBuilder, ViewData, ViewDelta, ViewOptions, whole_task_json,
 };
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -174,6 +174,7 @@ fn a_change_costs_the_same_at_2k_and_20k_tasks() {
         inbox_name: "Inbox",
         me: Some("me"),
         watched: &watched,
+        owners: &ListOwners::default(),
     };
     let mut small = builder(2_000, &options);
     let mut large = builder(20_000, &options);
@@ -250,6 +251,7 @@ fn a_change_by_account_size() {
         inbox_name: "Inbox",
         me: Some("me"),
         watched: &watched,
+        owners: &ListOwners::default(),
     };
     for n in perf::sizes(&[2_000, 20_000]) {
         let mut b = builder(n, &options);

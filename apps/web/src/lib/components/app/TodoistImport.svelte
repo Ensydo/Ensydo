@@ -39,7 +39,7 @@
   const taskCount = $derived(lists?.reduce((n, l) => n + l.tasks.length, 0) ?? 0);
 
   async function current() {
-    return project(await data.engine().storage.all());
+    return project(await data.engine().storage.all(), await data.engine().spaces());
   }
 
   async function read(e: SubmitEvent) {

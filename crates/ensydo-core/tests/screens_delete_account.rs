@@ -147,6 +147,11 @@ impl Shell {
             { "id": "l3", "kind": "list", "role": "editor", "members": 2 },
             { "id": "l4", "kind": "list", "role": "owner", "members": 1 },
         ]);
+        Self::started_in(&spaces)
+    }
+
+    /// Started with these spaces stored.
+    fn started_in(spaces: &Value) -> Self {
         let mut s = Self {
             core: Core::with_secrets(Secrets {
                 seed: Zeroizing::new([7; 32]),
@@ -403,8 +408,7 @@ fn without_the_people_it_is_not_ready() {
 
 #[test]
 fn nothing_to_decide_without_shared_lists() {
-    let mut s = Shell::started();
-    s.meta.insert("spaces".into(), "[]".into());
+    let mut s = Shell::started_in(&json!([]));
     let k = key(Vec::new());
     s.show(&k);
     let m = s.screen(&k);
