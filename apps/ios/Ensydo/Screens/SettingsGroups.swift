@@ -323,7 +323,7 @@ private struct GroupPage: View {
   {
     Button(action: action) {
       HStack(spacing: 12) {
-        Glyph(icon, 18).frame(width: 22)
+        Glyph(icon, 18).frame(minWidth: 22)
         Text(name)
       }
       .foregroundStyle(Tone.destructive)

@@ -200,7 +200,7 @@ struct SecurityPage: View {
       ForEach(devices?.rows ?? []) { device in
         HStack(spacing: 12) {
           Glyph(device.mobile ? .phone : device.name.kind == "cli" ? .server : .computer, 18)
-            .foregroundStyle(Tone.mutedForeground).frame(width: 22)
+            .foregroundStyle(Tone.mutedForeground).frame(minWidth: 22)
           VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: Words.device(device.name)).foregroundStyle(Tone.foreground)
             Text(device.current ? String(localized: "This device") : times(device))
