@@ -34,15 +34,15 @@ extension Session {
   }
 
   /// Locks the app once the server ended its login: at once on screen, else as soon as it's shown
-  /// again. Not in the middle of something, nor over a recovery key that's shown this once or a form
-  /// with text that's nowhere else.
+  /// again. Not in the middle of something, nor over a recovery key that's shown this once, a form
+  /// with text that's nowhere else or files picked and not sent.
   func lockSoon() {
     guard sessionEnded, onScreen, locker == nil else { return }
     locker = Task { [weak self] in
       while let self, !Task.isCancelled, self.sessionEnded, self.onScreen {
         var pause = 1
         if self.phase == .open, !self.lettingGo, !self.askedSomething, self.newRecoveryKey == nil,
-          self.localTasks == nil, self.unsavedForms.isEmpty
+          self.localTasks == nil, self.unsavedForms.isEmpty, !self.files.unsent
         {
           if await self.lock() { return }
           pause = 30
@@ -98,8 +98,10 @@ extension Session {
   /// The core let go of the open profile: the log-in is next. Its reminders ring on, a missed one
   /// is worse than one of an account that has to log in.
   func toLogIn() {
-    if let kept { unsent[kept.store] = feedback.draft }
+    if let kept { unsent[kept.store] = Unsent(feedback: feedback.draft, pasted: importer.text) }
     close()
+    // Plaintext of what was picked or opened: not only once this store opens again.
+    Files.sweep(files.folder)
     try? keys.delete(Self.profile)
     try? keys.delete(Self.leaving)
     try? keys.delete(Self.over)

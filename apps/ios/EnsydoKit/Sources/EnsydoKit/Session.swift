@@ -473,8 +473,8 @@ public final class Session {
   /// The forms with text that's nowhere else (`Unsaved.swift`).
   @ObservationIgnored var unsavedForms: Set<UUID> = []
   @ObservationIgnored var unadded: [Unadded] = []
-  /// Feedback being written as its store closed.
-  @ObservationIgnored var unsent: [String: Feedback.Draft] = [:]
+  /// By store.
+  @ObservationIgnored var unsent: [String: Unsent] = [:]
   /// The profile is on its way out: nothing else may take it there too.
   @ObservationIgnored var lettingGo = false
   /// The sync that's running left something out.
@@ -1286,7 +1286,10 @@ public final class Session {
   private func show(_ profile: Profile) {
     guard let driver else { return }
     tell(profile.userId)
-    if let draft = unsent.removeValue(forKey: profile.store) { feedback.draft = draft }
+    if let left = unsent.removeValue(forKey: profile.store) {
+      feedback.draft = left.feedback
+      importer.type(left.pasted)
+    }
     hub.attach(driver)
     browsing = Task { [browse] in await browse.run() }
     setting = Task { [settings] in await settings.run() }
