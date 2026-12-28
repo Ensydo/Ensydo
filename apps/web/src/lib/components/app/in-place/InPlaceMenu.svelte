@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TouchRow } from '#lib/components/ui/touch-row/index.js';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import { Portal } from 'bits-ui';
   import SheetScrollIndicator from '../SheetScrollIndicator.svelte';
@@ -180,15 +181,10 @@
       style="{style}{width ? `;width:${width}` : ''}"
     >
       {#if sub}
-        <button
-          type="button"
-          class="active:bg-accent text-muted-foreground flex min-h-11 w-full shrink-0 items-center gap-2 rounded-control px-2 text-left text-sm font-medium"
-          onclick={() => (open = false)}
-          data-testid="in-place-back"
-        >
+        <TouchRow size="up" onclick={() => (open = false)} data-testid="in-place-back">
           <ChevronLeft class="size-5" aria-hidden="true" />
           <span class="truncate">{title}</span>
-        </button>
+        </TouchRow>
         <div class="bg-border mx-2 mb-1 h-px shrink-0"></div>
       {/if}
       <!-- What scrolls, inside the padding: its scrollbar clear of the round corners -->

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import * as Sidebar from '#lib/components/ui/sidebar/index.js';
   import { part } from '#lib/lazy.svelte.js';
 
   /** The card's scrollbar, as a sheet's (7rhbe5tw): loaded as a card first opens */
@@ -167,9 +168,6 @@
     menu.closeMenu();
     void afterClose(run);
   }
-  /** The desktop sidebar head's icon buttons (SidebarHead), thumb-sized */
-  const headIcon =
-    'text-muted-foreground hover:bg-sidebar-hover hover:text-sidebar-accent-foreground focus-ring relative flex size-11 shrink-0 items-center justify-center rounded-lg';
 </script>
 
 <!-- The sidebar's numbers (DueCount), when shown at all (Settings). -->
@@ -278,13 +276,9 @@
 {/snippet}
 
 <!-- Browse's Arrange: lists and areas moved in their own sheet (ArrangeSheet) -->
-{#snippet arrangeButton(size: string)}
-  <button
-    type="button"
-    class={cn(
-      'text-muted-foreground hover:bg-sidebar-hover/60 hover:text-sidebar-accent-foreground active:bg-accent focus-ring flex shrink-0 items-center justify-center rounded-md',
-      size,
-    )}
+{#snippet arrangeButton()}
+  <Sidebar.IconButton
+    press
     aria-label={m.places_arrange()}
     data-testid="switcher-arrange"
     onclick={() => {
@@ -292,8 +286,8 @@
       onarrange();
     }}
   >
-    <ArrowUpDown class={size === 'size-8' ? 'size-4' : 'size-5'} />
-  </button>
+    <ArrowUpDown class="size-4" />
+  </Sidebar.IconButton>
 {/snippet}
 
 {#snippet badge(n: number)}
@@ -356,9 +350,8 @@
     <div class="flex h-11 shrink-0 items-center gap-0.5 px-1.5" data-testid="browse-head">
       <NavUser head onopen={() => menu.pick('account')} />
       <span class="flex-1"></span>
-      <button
-        type="button"
-        class={headIcon}
+      <Sidebar.IconButton
+        size="head-touch"
         aria-label={missed ? `${m.tool_updates()} (${missed})` : m.tool_updates()}
         aria-current={tool === 'updates' ? 'page' : undefined}
         data-testid="browse-updates"
@@ -371,28 +364,26 @@
             >{missed > 99 ? '99+' : missed}</span
           >
         {/if}
-      </button>
+      </Sidebar.IconButton>
       <!-- Archive beside the bell (RDDu4kBq; was History): Completed, Won't do, Archived lists
            and Trash are its tabs. -->
-      <button
-        type="button"
-        class={headIcon}
+      <Sidebar.IconButton
+        size="head-touch"
         aria-label={m.tool_history()}
         aria-current={tool === 'history' ? 'page' : undefined}
         data-testid="browse-history"
         onclick={() => menu.pick('history')}
       >
         <Archive class="size-5" />
-      </button>
-      <button
-        type="button"
-        class={headIcon}
+      </Sidebar.IconButton>
+      <Sidebar.IconButton
+        size="head-touch"
         aria-label={m.settings_title()}
         data-testid="browse-settings"
         onclick={() => menu.pick('settings')}
       >
         <SettingsIcon class="size-5" />
-      </button>
+      </Sidebar.IconButton>
     </div>
     {#if assistantFlag.on()}
       <!-- The Assistant (RDDu4kBq, behind its flag) on top of Browse -->
@@ -437,7 +428,7 @@
         oneditfilter={(f) => closeThen(() => (listActions.editingFilter = f))}
         ondeletefilter={listActions.deleteFilter}
       >
-        {#snippet foot()}{@render arrangeButton('size-8')}{/snippet}
+        {#snippet foot()}{@render arrangeButton()}{/snippet}
       </SidebarColumn>
     </div>
     <!-- By the thumb, right over the pill's buttons: the tools the pill doesn't have and

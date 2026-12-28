@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { HeadingButton } from '#lib/components/ui/heading-button/index.js';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { m } from '#lib/i18n.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -14,9 +15,7 @@
 {#each sublists as sub (sub.id)}
   {@const top = sub.open.filter((t) => !t.parent)}
   <h2 class="mt-4 px-2 pb-1">
-    <button
-      type="button"
-      class="hover:text-foreground flex items-center gap-1.5 text-sm font-semibold"
+    <HeadingButton
       aria-label={m.sublist_open({ name: sub.name || m.untitled() })}
       data-testid="sublist-section"
       onclick={() => show(sub.id)}
@@ -25,7 +24,7 @@
       {sub.name || m.untitled()}
       <span class="text-muted-foreground text-xs font-normal">{top.length || ''}</span>
       <ChevronRight class="text-muted-foreground size-3.5" />
-    </button>
+    </HeadingButton>
   </h2>
   <TaskRows
     tasks={top}

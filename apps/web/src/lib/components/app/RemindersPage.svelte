@@ -1,11 +1,11 @@
 <script lang="ts">
+  import { Chip } from '#lib/components/ui/chip/index.js';
   import EmptyState from './EmptyState.svelte';
   import type { TimelineEntry } from '@ensydo/kernel';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Repeat from '@lucide/svelte/icons/repeat';
   import X from '@lucide/svelte/icons/x';
-  import { chip } from '#lib/chip.js';
   import { prefs } from '#lib/prefs.svelte.js';
   import { dayLabel, localDate, weekdayShort } from '#lib/dates.js';
   import { m } from '#lib/i18n.js';
@@ -90,14 +90,10 @@
         {#each kinds as k (k.kind)}
           {@const on = chosen.includes(k.kind)}
           {@const Icon = kindIcon[k.kind]}
-          <button
-            type="button"
+          <Chip
+            touch={shell.phone}
+            {on}
             aria-pressed={on}
-            class={cn(
-              chip(shell.phone),
-              'focus-ring cursor-pointer',
-              on ? 'bg-accent text-foreground' : 'text-muted-foreground bg-transparent',
-            )}
             data-testid="reminders-kind"
             data-kind={k.kind}
             onclick={() => toggleKind(k.kind)}
@@ -107,7 +103,7 @@
             {#if on}
               <X class="text-muted-foreground shrink-0" aria-hidden="true" />
             {:else}<span class="text-muted-foreground text-micro">{k.count}</span>{/if}
-          </button>
+          </Chip>
         {/each}
       </div>
     {/if}

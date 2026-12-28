@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TouchRow } from '#lib/components/ui/touch-row/index.js';
   import BottomSheet from '../BottomSheet.svelte';
   import { m } from '#lib/i18n.js';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -74,19 +75,14 @@
   go: boolean,
   onclick: () => void,
 )}
-  <button
-    type="button"
-    class="active:bg-accent flex min-h-14 w-full shrink-0 items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left"
-    data-testid="list-sheet-{id}"
-    {onclick}
-  >
+  <TouchRow size="lines" data-testid="list-sheet-{id}" {onclick}>
     <Glyph class="text-foreground size-5 shrink-0" />
     <span class="flex min-w-0 flex-1 flex-col">
       <span class="truncate text-row font-medium">{label}</span>
       {#if line}<span class="text-muted-foreground truncate text-meta leading-5">{line}</span>{/if}
     </span>
     {#if go}<ChevronRight class="text-muted-foreground size-4 shrink-0" />{/if}
-  </button>
+  </TouchRow>
 {/snippet}
 
 {#snippet plain(a: Action)}
@@ -116,11 +112,9 @@
 
 {#snippet body(inPlace: boolean)}
   {#if page}
-    <button
-      type="button"
-      class="active:bg-accent {inPlace
-        ? ''
-        : 'mx-2'} flex h-11 shrink-0 items-center gap-1 rounded-control ps-1 pe-3 text-left text-base font-semibold"
+    <TouchRow
+      size="back"
+      class={inPlace ? undefined : 'mx-2'}
       data-testid="list-sheet-back"
       onclick={() => turn(null)}
     >
@@ -128,7 +122,7 @@
       <span class="min-w-0 flex-1 truncate"
         >{pageAction?.label ?? (page === 'add' ? m.header_add() : m.list_copies())}</span
       >
-    </button>
+    </TouchRow>
   {:else if !inPlace}
     <h2 class="shrink-0 truncate px-5 pt-1 pb-1 text-base font-semibold">{title}</h2>
   {/if}

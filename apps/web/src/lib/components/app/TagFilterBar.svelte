@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Chip } from '#lib/components/ui/chip/index.js';
   import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -6,7 +7,6 @@
   import CircleDashed from '@lucide/svelte/icons/circle-dashed';
   import Tag from '@lucide/svelte/icons/tag';
   import { app } from '#lib/app.svelte.js';
-  import { chip } from '#lib/chip.js';
   import { m } from '#lib/i18n.js';
   import { colorBg } from '#lib/lists.js';
   import { NOBODY, filterTags, type AssigneePick } from '@ensydo/kernel';
@@ -166,14 +166,6 @@
       (doneChip && model.doneOpen.current),
   );
 
-  /** A chip's look: plain until chosen. */
-  const chipClass = (on: boolean) =>
-    cn(
-      chip(shell.phone),
-      'focus-ring cursor-pointer',
-      on ? 'bg-accent text-foreground' : 'text-muted-foreground bg-transparent',
-    );
-
   /** Inline: tells the header whether the chips have scrolled out of sight at the list's top. */
   function away(el: HTMLElement) {
     const root = el.closest<HTMLElement>('.overflow-y-auto');
@@ -287,10 +279,10 @@
               : model.doneMode}
           {@const on = mode !== 'off'}
           <!-- Round and round: in their places, in a Completed section at the end, hidden. -->
-          <button
-            type="button"
+          <Chip
+            touch={shell.phone}
+            {on}
             aria-pressed={on}
-            class={chipClass(on)}
             data-testid="done-filter-chip"
             data-mode={mode}
             {...tip(
@@ -319,7 +311,7 @@
             {/if}
             <span class="truncate">{m.view_completed()}</span>
             <span class="text-muted-foreground text-micro">{doneCount}</span>
-          </button>
+          </Chip>
         {/if}
         {#if kinds.length}<KindFilterChip options={kinds} phone={shell.phone} />{/if}
         {#if assignees.length}
