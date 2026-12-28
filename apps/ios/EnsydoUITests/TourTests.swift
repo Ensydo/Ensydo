@@ -420,6 +420,50 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:board.columns
+  // @feature:board.phone-swipe-columns
+  // @feature:board.add-card
+  // @feature:views.layout-switch
+  @MainActor func testBoard() {
+    let app = launch("-demo", "YES", "-list", "Groceries")
+    let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    see(milk, "the list")
+    app.buttons["view options"].tap()
+    let board = app.buttons["Board"].firstMatch
+    see(board, "the layouts")
+    look(1)
+    board.tap()
+    see(app.switches["Cards"].firstMatch, "that it can have cards")
+    app.switches["Cards"].firstMatch.switches.firstMatch.tap()
+    look(1)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+    see(app.descendants(matching: .any)["column noSection"].firstMatch, "the tasks without a section")
+
+    // A second column, a swipe away; + adds to it.
+    app.swipeLeft()
+    let add = app.buttons["add column"]
+    see(add, "that a section can be added")
+    add.tap()
+    let name = app.alerts.textFields.firstMatch
+    see(name, "the section's name")
+    name.enter("Market")
+    app.alerts.buttons["Add"].tap()
+    let market = app.descendants(matching: .any)["section Market"].firstMatch
+    see(market, "the new column")
+    look(1)
+    if market.frame.minX > app.frame.maxX - 60 { app.swipeLeft() }
+    app.buttons["add"].tap()
+    app.field("new task").enter("Peaches")
+    app.field("new task").typeText("\n")
+    look(1)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+    let peaches = app.descendants(matching: .any)["open Peaches"].firstMatch
+    see(peaches, "the new task")
+    look(1)
+    XCTAssertLessThan(
+      abs(peaches.frame.minX - market.frame.minX), app.frame.width, "it isn't in the column")
+  }
+
   // @feature:history.completed
   // @feature:history.archive
   // @feature:history.trash

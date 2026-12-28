@@ -1177,6 +1177,68 @@ struct SessionTests {
     #expect(ScreenKey.list("a").json["look"]?["layout"] == "list")
   }
 
+  // @feature:board.columns
+  // @feature:board.cards
+  @Test func aListIsABoardWhoseCardsGoFromColumnToColumn() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    s.addSection(to: home, name: "Doing")
+    _ = try await screen(s, .list(home), as: ListScreen.self) { $0.parts.contains { $0.head != nil } }
+    s.addSection(to: home, name: "Later")
+    var list = try await screen(s, .list(home), as: ListScreen.self) { $0.parts.count >= 2 }
+    #expect(!list.isBoard)
+    s.setLayout(home, to: "board")
+    list = try await screen(s, .list(home), as: ListScreen.self) { $0.isBoard }
+    #expect(list.isBoard)
+
+    let sections = try await screen(s, .board(home), as: Board.self) { $0.columns.count == 2 }
+    #expect(sections.hasSections)
+    let heads = sections.columns.compactMap(sections.head)
+    #expect(heads.map(\.name) == ["Doing", "Later"])
+    #expect(heads.map(\.first) == [true, false] && heads.map(\.last) == [false, true])
+    let doing = try #require(heads.first?.id)
+    for title in ["One", "Two", "Three"] { await s.add(title, from: .section(doing, list: home)) }
+    func cards(_ until: [[String]]) async throws -> Board {
+      let at = try await screen(s, .board(home), as: Board.self) {
+        $0.columns.map { $0.cards.map(\.rows[0].task.title) } == until
+      }
+      #expect(at.columns.map { $0.cards.map(\.rows[0].task.title) } == until)
+      return at
+    }
+    var at = try await cards([["One", "Two", "Three"], []])
+    #expect(at.columns.map(\.count) == [3, 0])
+    let ids = at.columns[0].cards.map(\.id)
+    // Where it is already.
+    #expect(at.dropping(ids[0], in: at.columns[0], before: ids[1]) == nil)
+    #expect(at.dropping(ids[2], in: at.columns[0]) == nil)
+    #expect(at.dropping(ids[0], in: at.columns[0], before: ids[0]) == nil)
+
+    s.drop(try #require(at.dropping(ids[2], in: at.columns[0], before: ids[0])), in: home)
+    at = try await cards([["Three", "One", "Two"], []])
+    s.drop(try #require(at.dropping(ids[0], in: at.columns[1])), in: home)
+    at = try await cards([["Three", "Two"], ["One"]])
+    s.drop(try #require(at.dropping(ids[2], in: at.columns[1], before: ids[0])), in: home)
+    at = try await cards([["Two"], ["Three", "One"]])
+
+    let page = Listing(home, s.hub, kept: try #require(UserDefaults(suiteName: UUID().uuidString)))
+    let running = Task { await page.run() }
+    defer { running.cancel() }
+    await until { page.shown.model != nil }
+    #expect(!at.options.cards)
+    page.choose("cards", .bool(true))
+    let model = BoardModel(home, s.hub)
+    let showing = Task { await model.run(page.look) }
+    defer { showing.cancel() }
+    await until { model.shown?.options.cards == true }
+    #expect(model.shown?.options.cards == true)
+    // By priority a column says something about its tasks: nothing is let go in it.
+    page.choose("group", .string("priority"))
+    let grouped = try await screen(s, .board(home, page.look), as: Board.self)
+    #expect(grouped.columns.map(\.key.kind) == ["group"])
+    #expect(grouped.dropping(ids[0], in: grouped.columns[0], before: ids[2]) == nil)
+    #expect(s.problem == nil)
+  }
+
   @Test func remindersComeUpAndAreDealtWith() async throws {
     let time = Clock(Self.now)
     let s = Session(
