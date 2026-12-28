@@ -940,6 +940,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let ready_ids: Vec<String> = ready.keys().cloned().collect();
             self.mark_reviving(ready.iter().map(|(id, r)| (id, &r.payload)))
                 .await?;
+            // Before the list and what's in it: the app may end in between, and a list without a key
+            // never syncs.
+            for (id, _) in ready.iter().filter(|(id, r)| {
+                copied_to.contains(*id) && r.space_id == **id && type_of(&r.payload) == "list"
+            }) {
+                self.own_new_copy(id).await?;
+            }
             // A merge that fails aborts the transaction (TS throws inside it): its error is
             // returned rather than the abort's.
             let done = self
@@ -1268,6 +1275,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if !is_list {
             return Ok(());
         }
+        self.own_new_copy(list_id).await
+    }
+
+    /// [`Self::own_copy`] for a list whose record is about to be written.
+    async fn own_new_copy(&self, list_id: &str) -> Result<()> {
         let id_key = self.id_key().await?;
         let key_ref = RecordRef {
             space_id: self.personal_space().to_owned(),
