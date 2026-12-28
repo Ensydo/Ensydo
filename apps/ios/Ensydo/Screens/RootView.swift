@@ -281,6 +281,7 @@ private struct Says: ViewModifier {
   @State private var id = UUID()
   /// What a tap on a routine asks, while its sheet is open: that sheet is then the one in front.
   @State private var asked: RoutineAsk?
+  @State private var ended = false
 
   private var here: Bool { stack.open.last == id }
 
@@ -315,6 +316,20 @@ private struct Says: ViewModifier {
     ) {
     } message: {
       Text(Words.problem(session.problem ?? ""))
+    }
+    // @feature:sync.session-ended
+    .onChange(of: session.sessionEnded, initial: true) { _, over in ended = over && here }
+    .alert("You were logged out", isPresented: $ended) {
+      Button("Log in again") {
+        Task {
+          if await !session.logInAgain() {
+            session.problem = String(localized: "That didn’t work. Try again in a moment.")
+          }
+        }
+      }
+      Button("Later", role: .cancel) {}
+    } message: {
+      Text("Log in again to go on syncing. Everything you changed is still on this phone.")
     }
     .alert(
       "Couldn’t stop sharing “\(name)”",

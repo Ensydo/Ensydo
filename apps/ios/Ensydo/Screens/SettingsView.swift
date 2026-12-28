@@ -65,6 +65,7 @@ struct AccountView: View {
   @Environment(\.dismiss) private var dismiss
   @AppStorage(Theme.key) private var theme = Theme.system
   @State private var unsynced: Int?
+  @State private var files: Int?
   @State private var leaving = false
   @State private var problem: String?
   @State private var path: [SettingsPage]
@@ -83,6 +84,11 @@ struct AccountView: View {
           head
           if session.server != nil {
             sync
+            if session.sessionEnded {
+              Button { logInAgain() } label: { SettingsLabel("Log in again", .logIn) }
+                .disabled(leaving)
+                .accessibilityIdentifier("log in again")
+            }
             if let waiting = session.localWaiting {
               Text(Self.words(waiting)).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
             }
@@ -144,8 +150,10 @@ struct AccountView: View {
         isPresented: .init(get: { unsynced != nil }, set: { if !$0 { unsynced = nil } }),
         titleVisibility: .visible
       ) {
+        if session.sessionEnded { Button("Log in again") { logInAgain() } }
         Button("Log out and lose them", role: .destructive) { signOut(force: true) }
       }
+      .leavingFiles($files) { signOut(force: false, dropping: true) }
     }
     .presentationDetents([.medium, .large], selection: $detent)
     // Behind the bars too, which let it through.
@@ -189,7 +197,7 @@ struct AccountView: View {
 
   private var status: String {
     if session.sessionEnded {
-      return String(localized: "Your login ended. Log out and in again to sync.")
+      return String(localized: "Your login ended. Log in again to sync.")
     }
     return switch session.syncStatus {
     case "syncing": String(localized: "Syncing…")
@@ -225,15 +233,42 @@ struct AccountView: View {
       : String(localized: "The lists from this phone will be added when you’re online.")
   }
 
-  private func signOut(force: Bool) {
+  // @feature:sync.session-ended
+  private func logInAgain() {
     leaving = true
     Task {
-      switch await session.signOut(force: force) {
+      if await session.logInAgain() {
+        dismiss()
+      } else {
+        session.problem = String(localized: "That didn’t work. Try again in a moment.")
+      }
+      leaving = false
+    }
+  }
+
+  private func signOut(force: Bool, dropping: Bool = false) {
+    leaving = true
+    Task {
+      switch await session.signOut(force: force, dropping: dropping) {
       case .signedOut: dismiss()
       case .unsynced(let count): unsynced = count
+      case .files(let count): files = count
       case .failed(let why): session.problem = why
       }
       leaving = false
+    }
+  }
+}
+
+extension View {
+  /// Asked before a log-out drops files the server doesn't have yet.
+  func leavingFiles(_ count: Binding<Int?>, leave: @escaping () -> Void) -> some View {
+    confirmationDialog(
+      "\(count.wrappedValue ?? 0) files haven’t been uploaded yet",
+      isPresented: Binding { count.wrappedValue != nil } set: { if !$0 { count.wrappedValue = nil } },
+      titleVisibility: .visible
+    ) {
+      Button("Log out without them", role: .destructive, action: leave)
     }
   }
 }
