@@ -22,7 +22,7 @@ struct SignInView: View {
   @Environment(\.dismiss) private var dismiss
   @State private var step: Step
   @State private var server = Self.firstServer
-  @State private var email = ""
+  @State private var email = Launch.signIn == "mailed" ? "ana@example.com" : ""
   @State private var password = ""
   @State private var code = ""
   @State private var key = ""
