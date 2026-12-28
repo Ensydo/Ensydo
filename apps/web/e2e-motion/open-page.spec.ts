@@ -265,6 +265,7 @@ test.describe('desktop', () => {
           card.dataset.watched = '';
           let tries = 0;
           let done = false;
+          let watching = false;
           const frame = () => {
             const r = card.getBoundingClientRect();
             const at = document.elementsFromPoint(r.left + 5, r.top + r.height / 2);
@@ -280,10 +281,13 @@ test.describe('desktop', () => {
               if (++tries < 120) requestAnimationFrame(look);
               return;
             }
-            frame();
+            if (!watching) frame();
+            watching = true;
+            // (One cancelled rejects: then the one that takes its place is waited for, and none
+            // coming leaves the card not opened.)
             void Promise.all(anims.map((a) => a.finished)).then(
               () => ((done = true), (w.cardOpened = true)),
-              () => undefined,
+              () => ((tries = 0), look()),
             );
           };
           look();

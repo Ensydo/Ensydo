@@ -197,9 +197,15 @@ test('board: columns per section, add in a column, drag between columns, complet
   await expect(a.getByTestId('card-detail').getByLabel('Title')).toHaveValue('Idea');
   // It fades out rather than vanishing. Sampled once it has opened, and long enough that a busy
   // machine's late Escape still shows the fade (frames once it's gone don't count).
-  await a
-    .getByTestId('card-detail')
-    .evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((x) => x.finished)));
+  // (An animation cancelled as another takes its place rejects `finished`: the next one is waited for.)
+  await a.getByTestId('card-detail').evaluate(async (el) => {
+    const moving = () =>
+      el
+        .getAnimations({ subtree: true })
+        .filter((x) => x.timeline instanceof DocumentTimeline && x.playState !== 'finished');
+    for (let now = moving(); now.length; now = moving())
+      await Promise.all(now.map((x) => x.finished.catch(() => {})));
+  });
   // (The card closing: no longer `card-detail`, the open one's.)
   const out = await frames(a, '[data-float-card]', () => a.keyboard.press('Escape'), 900, {
     until: 'gone',
