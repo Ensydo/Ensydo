@@ -30,6 +30,8 @@ export type TaskDetailProps = {
       assignee?: string | null;
       kind?: 'task' | 'note';
     },
+    /** The description its `body` was typed over: what came into it since stays (core's updateItem) */
+    was?: string,
   ) => void;
   /** Changes checklist lines of the task with this ID */
   onchecklist: (id: string, changes: Record<string, Partial<ChecklistValues>>) => void;

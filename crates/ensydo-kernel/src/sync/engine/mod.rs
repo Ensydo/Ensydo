@@ -34,6 +34,7 @@ mod receive;
 mod restored;
 mod revived;
 mod trash;
+mod typing;
 mod write;
 
 use std::cell::{Cell, RefCell, RefMut};
@@ -354,6 +355,8 @@ pub(crate) struct State {
     /// What the merge under way left out ([`CrowdedOut`]), not stored yet.
     pub crowded_out: BTreeSet<CrowdedOut>,
     pub pulled: PullStats,
+    /// The description being typed ([`SyncEngine::typed_over`]).
+    pub typing: typing::Typing,
     pub held_ms: f64,
     pub saved_clock: Option<String>,
     pub rekey_candidates: IndexSet<String>,

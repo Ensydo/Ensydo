@@ -119,6 +119,12 @@ pub fn merge_text(older: &str, base: &str, newer: &str) -> String {
     m::merge_text(older, base, newer)
 }
 
+/// `mergeTyped`
+#[wasm_bindgen(js_name = "merge__mergeTyped")]
+pub fn merge_typed(stored: &str, was: &str, text: &str) -> String {
+    m::merge_typed(stored, was, text).0
+}
+
 /// `mergeEntry`
 #[wasm_bindgen(js_name = "merge__mergeEntry")]
 pub fn merge_entry(a: &JsValue, b: &JsValue) -> Result<JsValue, JsValue> {
