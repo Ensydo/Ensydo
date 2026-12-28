@@ -30,6 +30,15 @@ final class Notices: NSObject, NoticeCenter {
     }
   }
 
+  /// The user said no: iOS asks no second time.
+  static func denied() async -> Bool {
+    await withCheckedContinuation { c in
+      UNUserNotificationCenter.current().getNotificationSettings { @Sendable settings in
+        c.resume(returning: settings.authorizationStatus == .denied)
+      }
+    }
+  }
+
   func pending() async -> [String: String] {
     await withCheckedContinuation { c in
       center.getPendingNotificationRequests { @Sendable all in
