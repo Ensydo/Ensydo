@@ -17,6 +17,7 @@ struct PeopleTests {
       "invite": ["list", "email"], "inviteByEmail": ["list", "email"], "withdrawInvite": ["list"],
       "setRole": ["list", "user"], "remove": ["list", "user"], "makeOwner": ["list"],
       "leave": ["list"], "accept": ["shareId"], "decline": ["shareId"], "contacts": [],
+      "acceptRequest": ["requestId"], "declineRequest": ["requestId"],
     ]
 
     init() {
@@ -173,11 +174,54 @@ struct PeopleTests {
 
     s.ends = [["outcome": "failed", "code": "key_changed"]]
     #expect(await a.accept(one) == nil)
-    #expect(a.failed)
+    #expect(a.failed == one.id)
     let before = s.sent.count
     let shut = try invitation(canAccept: false)
     #expect(await a.accept(shut) == nil)
     #expect(s.sent.count == before)
+  }
+
+  // @feature:share.admin-invite
+  @Test func aRequestIsAcceptedWithWhatWasShown() async throws {
+    let s = Stand()
+    let a = Answering(s.sharing)
+    func request(_ fingerprint: String) throws -> Invitations.Request {
+      let text = """
+        {"invitations":[],"askName":false,"nameGuess":"","requests":[{"requestId":"r1","spaceId":"L1",
+        "fromId":"u1","name":"Mara","email":"mara@example.com",
+        "avatar":{"picture":null,"color":"teal","letters":"M"},"fingerprint":"\(fingerprint)",
+        "keyChanged":true,"accepted":false}]}
+        """
+      return try #require(
+        try JSONDecoder().decode(Invitations.self, from: Data(text.utf8)).requests.first)
+    }
+    // Nobody saw the code yet: nothing is trusted.
+    await a.accept(try request(""))
+    #expect(s.sent.isEmpty)
+
+    let one = try request("1234 5678")
+    s.ends = [["outcome": "failed", "code": "key_changed"], ["outcome": "failed", "code": "network"]]
+    await a.accept(one)
+    let sent = try #require(s.sent.first)
+    #expect(sent["event"] == "acceptRequest")
+    #expect(sent["requestId"] == "r1")
+    #expect(sent["expectedFingerprint"] == "1234 5678")
+    #expect(sent["from"] == "u1")
+    #expect(sent["spaceId"] == "L1")
+    #expect(sent["email"] == "mara@example.com")
+    #expect(sent["keyChanged"] == true)
+    #expect(a.changed == "r1")
+    #expect(a.failed == nil)
+
+    await a.decline(one)
+    #expect(s.sent.last?["event"] == "declineRequest")
+    #expect(a.changed == nil)
+    #expect(a.failed == "r1")
+
+    s.ends = [["outcome": "gone"]]
+    await a.decline(one)
+    #expect(a.failed == nil)
+    #expect(a.under == nil)
   }
 
   @Test func anEndIsOnlyForWhoAsked() async {
