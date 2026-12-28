@@ -3893,6 +3893,16 @@
         }
       }
     },
+    "Changes that haven’t been synced yet are lost. Everything else stays in the account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen, die noch nicht synchronisiert sind, gehen verloren. Alles andere bleibt im Konto."
+          }
+        }
+      }
+    },
     "Change…": {
       "localizations": {
         "de": {
@@ -7691,16 +7701,6 @@
         }
       }
     },
-    "Log in again to go on syncing. Everything you changed is still on this phone.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Melde dich wieder an, um weiter zu synchronisieren. Alles, was du geändert hast, ist noch auf diesem iPhone."
-          }
-        }
-      }
-    },
     "Log in or sign up": {
       "localizations": {
         "de": {
@@ -10181,6 +10181,16 @@
         }
       }
     },
+    "Remove from this phone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von diesem iPhone entfernen"
+          }
+        }
+      }
+    },
     "Remove reminder at %@": {
       "localizations": {
         "de": {
@@ -10207,6 +10217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tag entfernen"
+          }
+        }
+      }
+    },
+    "Remove this account’s data from this phone?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daten dieses Kontos von diesem iPhone entfernen?"
           }
         }
       }

@@ -12,6 +12,8 @@ struct RootView: View {
       switch session.phase {
       // The page's colour, not a spinner: it takes a moment, not a wait.
       case .opening: Tone.background.ignoresSafeArea()
+      // The pages go before the core does, so that what's typed in them is written.
+      case .open where session.locking: Tone.background.ignoresSafeArea()
       case .welcome: StartView()
       case .open:
         // Before anything else: it's shown this once.
@@ -344,23 +346,6 @@ private struct Says: ViewModifier {
     ) {
     } message: {
       Text(Words.problem(session.problem ?? ""))
-    }
-    .alert(
-      "You were logged out",
-      isPresented: .init(
-        get: { here && session.sessionEnded && !session.endedSaid },
-        set: { if !$0, here { session.endedSaid = true } })
-    ) {
-      Button("Log in again") {
-        Task {
-          if await !session.logInAgain() {
-            session.problem = String(localized: "That didn’t work. Try again in a moment.")
-          }
-        }
-      }
-      Button("Later", role: .cancel) {}
-    } message: {
-      Text("Log in again to go on syncing. Everything you changed is still on this phone.")
     }
     // @feature:backup.recovery-key-check
     .alert(
