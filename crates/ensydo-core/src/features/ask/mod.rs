@@ -860,12 +860,12 @@ async fn answer(
     bridge: &Rc<Bridge>,
     running: &Running,
     now: i64,
-    asked: question::Asked,
+    mut asked: question::Asked,
 ) -> Result<Option<Outcome>, String> {
     let engine = engine.ok_or_else(not_open)?;
     let sent = send(
         ask,
-        engine,
+        Rc::clone(&engine),
         bridge,
         running,
         now,
@@ -875,10 +875,14 @@ async fn answer(
     )
     .await?;
     Ok(match sent {
-        Sent::Answer(answer) => Some(
-            question::read(&answer, &asked.refs)
-                .unwrap_or_else(|| Outcome::Failed(Failure::new(FailureKind::Answer))),
-        ),
+        Sent::Answer(answer) => {
+            let spaces = engine.spaces().await.map_err(|e| e.to_string())?;
+            asked.refs.mark(|list| is_shared(&spaces, list));
+            Some(
+                question::read(&answer, &asked.refs)
+                    .unwrap_or_else(|| Outcome::Failed(Failure::new(FailureKind::Answer))),
+            )
+        }
         Sent::Ended(outcome) => Some(outcome),
         Sent::Over => None,
     })

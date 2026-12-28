@@ -57,6 +57,10 @@ pub struct InList {
     pub id: String,
     /// Its name.
     pub name: Sensitive,
+    /// Others see what's in it: said with a suggested task before it's picked, as the answer may
+    /// be led by what others wrote in a shared list.
+    #[serde(default)]
+    pub shared: bool,
 }
 
 /// A task the answer is about.
@@ -134,6 +138,16 @@ pub(super) fn schema() -> Value {
 pub(super) struct Refs {
     tasks: BTreeMap<String, AboutTask>,
     lists: BTreeMap<String, InList>,
+}
+
+impl Refs {
+    /// Marks the lists that `shared` says others see too: read once the answer is in, as one may
+    /// have been shared while the model was thinking.
+    pub(super) fn mark(&mut self, shared: impl Fn(&str) -> bool) {
+        for list in self.lists.values_mut() {
+            list.shared = shared(&list.id);
+        }
+    }
 }
 
 /// A question as it's asked.
@@ -327,6 +341,7 @@ pub(super) fn ask(view: &ViewData, cx: &Cx, question: &str, earlier: Vec<Exchang
         let list = InList {
             id: id.clone(),
             name: name.as_str().into(),
+            shared: false,
         };
         refs.lists.insert(short.clone(), list);
         ref_of.insert(id, short);
