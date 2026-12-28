@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { liftSubtask, pinnedBetween, staysNested } from './drag.js';
+import { reorder } from '#lib/tasks.js';
+import { liftSubtask, pinnedBetween, staysNested, withDone } from './drag.js';
 
 describe('pinnedBetween', () => {
   const now = Date.parse('2026-10-29T12:00:00.000Z');
@@ -53,5 +54,39 @@ describe('staysNested', () => {
     expect(staysNested(start, { a: ['top', 't2', 'sub'], b: ['t3'] }, 'sub', 0)).toBe(false);
     expect(staysNested(start, { a: ['top', 't2'], b: ['sub', 't3'] }, 'sub', 0)).toBe(false);
     expect(staysNested(null, start, 'sub', 0)).toBe(false);
+  });
+});
+
+describe('withDone', () => {
+  const t = (id: string, order: string) => ({ id, order });
+  const [a, b, c] = [t('a', 'a1'), t('b', 'a3'), t('c', 'a5')];
+  const [x, y] = [t('x', 'a2'), t('y', 'a4')];
+  const ids = (rows: { id: string }[]) => rows.map((r) => r.id).join('');
+
+  it('puts the completed ones in their places', () => {
+    expect(ids(withDone([a, b, c], [y, x]))).toBe('axbyc');
+    expect(ids(withDone([], [y, x]))).toBe('xy');
+  });
+
+  it('keeps the dragged order, the completed ones where they are', () => {
+    const stored = [a, b, c];
+    // Not moved yet
+    expect(ids(withDone([a, b, c], [x, y], { id: 'a', stored }))).toBe('axbyc');
+    // Down past b, to the end, and up to the top
+    expect(ids(withDone([b, c, a], [x, y], { id: 'a', stored }))).toBe('xbyca');
+    expect(ids(withDone([c, a, b], [x, y], { id: 'c', stored }))).toBe('caxby');
+  });
+
+  it('shows the dragged one where the drop leaves it', () => {
+    const stored = [a, b, c];
+    const open = [b, a, c];
+    const during = ids(withDone(open, [x, y], { id: 'a', stored }));
+    const saved = open.map((o) => (o.id === 'a' ? t('a', reorder(stored, 'a', 1)[0]!.order) : o));
+    expect(during).toBe(ids(withDone(saved, [x, y])));
+  });
+
+  it('takes one dragged in from another section', () => {
+    const z = t('z', 'a0');
+    expect(ids(withDone([a, b, z, c], [x], { id: 'z', stored: [a, b, c] }))).toBe('axbzc');
   });
 });

@@ -84,6 +84,8 @@ export class Drag {
   settling = $state(false);
   /** The task being dragged */
   dragSource = $state<string | null>(null);
+  /** The task `dragIds` moves: the dragged one, and once dropped until it's saved */
+  moved = $state<string | null>(null);
   /** The task the dragged one would become a subtask of. */
   nestTarget = $state<string | null>(null);
   /**
@@ -779,7 +781,8 @@ export class Drag {
    * Runs `change` in a list with sections: the sections it moves glide to their new place (FLIP),
    * their rows with them, but not `keep` (group keys): the rows that change places in those are
    * dnd-kit's, and its glide counts their section's move (both at once took them twice as far).
-   * The subtask rows in those glide too: dnd-kit moves only the sortable rows (DZsoMOsN).
+   * The subtask rows in those glide too, and the completed ones in their places: dnd-kit moves
+   * only the sortable rows (DZsoMOsN).
    * Laid out and started at once, in this frame.
    */
   #glideSections(change: () => void, keep: string[]) {
@@ -794,13 +797,14 @@ export class Drag {
       (k) =>
         `main [data-add-group]${k} [data-testid=subtasks]:not([data-testid=subtasks] [data-testid=subtasks])`,
     );
+    const done = kept.map((k) => `main [data-add-group]${k} [data-stays-put]`);
     this.#flipAround(
       () => {
         change();
         flushSync();
       },
       // (Not Pinned, a part of its own since it has an Add a task: 7z2xztas.)
-      [`main [data-add-group]:not([data-pinned])${not}`, ...subtasks].join(', '),
+      [`main [data-add-group]:not([data-pinned])${not}`, ...subtasks, ...done].join(', '),
     );
   }
 
@@ -1177,6 +1181,7 @@ export class Drag {
       dragStarted();
       const id = e.operation.source?.id;
       this.dragSource = typeof id === 'string' ? id : null;
+      this.moved = this.dragSource;
       this.overCancel = false;
       if (e.operation.source?.type === 'column') {
         this.columnIds = [...this.columnOrder];
