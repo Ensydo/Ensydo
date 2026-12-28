@@ -142,3 +142,29 @@ test('phone: a move from the task sheet keeps its Undo and the way to the list u
   await expect(tasks(a).filter({ hasText: 'Parcel' })).toBeVisible();
   await ctx.close();
 });
+
+// @feature:tasks.complete
+test('a task ticked again right after its Undo is done (wfgdxuBA)', async ({ page }) => {
+  await setUp(page, `e2e-undo-again-${Date.now()}`, async (s) => {
+    await s.tasks(s.inbox, ['Water the plants', 'Pay rent']);
+  });
+  await expect(tasks(page)).toHaveCount(2);
+  // In the page: each press as soon as there's something to press, in the first one's 400 ms.
+  await page.evaluate(async () => {
+    const box = () =>
+      [...document.querySelectorAll('[data-testid=task]')]
+        .find((t) => t.textContent.includes('Pay rent'))
+        ?.querySelector<HTMLElement>('[role=checkbox]');
+    const press = async (find: () => HTMLElement | null | undefined) => {
+      let el = find();
+      for (; !el; el = find()) await new Promise(requestAnimationFrame);
+      el.click();
+    };
+    await press(box);
+    await press(() => document.querySelector<HTMLElement>('[data-testid=undo]'));
+    await new Promise((r) => setTimeout(r, 100));
+    await press(box);
+  });
+  await expect(page.getByTestId('undo')).toBeVisible();
+  await expect(tasks(page)).toHaveText([/Water the plants/]);
+});
