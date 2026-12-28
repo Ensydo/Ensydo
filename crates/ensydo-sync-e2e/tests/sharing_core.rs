@@ -3201,3 +3201,364 @@ fn handing_an_area_on_cut_off_anywhere_can_be_done_again() {
         "owner",
     );
 }
+
+/// How far Bob is in a list when an action starts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Bob {
+    Stranger,
+    Invited,
+    Member,
+}
+
+/// The invitations to a list waiting for an answer of this phone's user.
+fn waiting(server: &Server, phone: &mut Phone, list: &str) -> Vec<String> {
+    let now = phone.now();
+    match phone.sharing(server, &SharingEvent::ReceiveShares { now, ask: None }) {
+        Outcome::Received { invitations, .. } => {
+            let to_it = invitations.into_iter().filter(|i| i.space_id == list);
+            to_it.map(|i| i.share_id).collect()
+        }
+        other => panic!("not received: {other:?}"),
+    }
+}
+
+/// An invitation, an answer to one, taking someone out or leaving, with the app closed on
+/// the way, for a list on its own or an area with a list in it: whoever is in reads what is
+/// written afterwards, whoever isn't doesn't, the people sheet says who is, and doing it again
+/// finishes it. `hers`: Alice does it; `ends_in`: whether Bob is in at the end.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test harness: how many steps it tries is its setting"
+)]
+fn done_again(what: &'static str, in_area: bool, bob_is: Bob, hers: bool, ends_in: bool) {
+    // Inviting to an area is the one that was wrong (AfgZ1ESQ), after a few of its steps only. The
+    // others are closed after every third here, and after each with ENSYDO_E2E_EVERY_STEP set.
+    let each = what == "invite" && in_area || std::env::var_os("ENSYDO_E2E_EVERY_STEP").is_some();
+    let every: usize = if each { 1 } else { 3 };
+    // As in [`cut_off_anywhere`]: four rounds at a time.
+    for first in (0..).step_by(4) {
+        let round =
+            move |step: usize| done_again_after(step * every, what, in_area, bob_is, hers, ends_in);
+        let cut: Option<Vec<bool>> = std::thread::scope(|threads| {
+            let rounds: Vec<_> = (first..first + 4)
+                .map(|step| threads.spawn(move || round(step)))
+                .collect();
+            rounds
+                .into_iter()
+                .map(|round| round.join().unwrap())
+                .collect()
+        });
+        let Some(cut) = cut else {
+            return;
+        };
+        if cut.contains(&false) {
+            break;
+        }
+    }
+}
+
+/// One round of [`done_again`]: whether the action was cut off. None: no test database.
+fn done_again_after(
+    step: usize,
+    what: &str,
+    in_area: bool,
+    bob_is: Bob,
+    hers: bool,
+    ends_in: bool,
+) -> Option<bool> {
+    let server = Server::start_discoverable()?;
+    let at = format!("{what}, area {in_area}, closed after {step}");
+    let clock = Clock::new();
+    let mut alice = sign_up(&server, &clock, "alice");
+    let (space, list) = if in_area {
+        make_area_with_placed_list(&server, &mut alice, "alice")
+    } else {
+        let list = make_list(&server, &mut alice, "alice", &task(1), "Milk");
+        (list.clone(), list)
+    };
+    open(&server, &mut alice);
+    assert_eq!(alice.sync(&server), None);
+    let mut bob = sign_up(&server, &clock, "bob");
+    open(&server, &mut bob);
+    let had = json!({ "title": "Had", "order": "a0" });
+    put(&server, &mut alice, &list, &task(5), had);
+    if bob_is != Bob::Stranger {
+        let out = invite(&server, &mut alice, &space, "bob", None);
+        assert!(matches!(out, Outcome::Invited { .. }), "{at}: {out:?}");
+    }
+    if bob_is == Bob::Member {
+        let share = invitation(&server, &mut bob).share_id;
+        let out = accept(&server, &mut bob, &share);
+        assert!(matches!(out, Outcome::Joined { .. }), "{at}: {out:?}");
+    }
+    settle(&server, &mut [&mut alice, &mut bob]);
+    let before = key_version(&alice, &list);
+
+    let event = |alice: &Phone, bob: &Phone, share: Option<&String>| {
+        let (space, user) = (space.clone(), bob.user_id.clone());
+        let now = alice.now();
+        let share_id = share.cloned().unwrap_or_default();
+        match what {
+            "invite" => SharingEvent::Invite {
+                now,
+                list: space,
+                email: email("bob"),
+                role: None,
+                trusted_fingerprint: None,
+            },
+            "accept" => SharingEvent::Accept {
+                now,
+                share_id,
+                verified: false,
+                expected_fingerprint: None,
+                space_id: None,
+            },
+            "decline" => SharingEvent::Decline { now, share_id },
+            "leave" => SharingEvent::Leave { now, list: space },
+            _ => SharingEvent::Remove {
+                now,
+                list: space,
+                user,
+            },
+        }
+    };
+    let shares = waiting(&server, &mut bob, &space);
+    assert_eq!(shares.len(), usize::from(bob_is == Bob::Invited), "{at}");
+    let e = event(&alice, &bob, shares.first());
+    let cut = if hers {
+        cut_after(&server, &mut alice, "alice", step, e)
+    } else {
+        cut_after(&server, &mut bob, "bob", step, e)
+    };
+    let title = json!({ "title": "After", "order": "a1" });
+    put(&server, &mut alice, &list, &task(9), title);
+    settle(&server, &mut [&mut alice, &mut bob]);
+
+    let both = (Some(json!("Had")), Some(json!("After")));
+    let read = |phone: &Phone| (phone.title(&task(5)), phone.title(&task(9)));
+    // What everyone sees fits who is in.
+    let look = |server: &Server, alice: &mut Phone, bob: &mut Phone, when: &str| {
+        let role = |s: &str| !role_on_server(server, &bob.user_id, s).is_empty();
+        let (outer, inner) = (role(&space), role(&list));
+        // Out of an area goes list by list, the area last: until it's done again, the area still
+        // names them. The other way round nobody would see that they're in the list.
+        let halfway = cut && when == "after" && matches!(what, "remove" | "leave");
+        let fits = outer == inner || (halfway && outer);
+        assert!(fits, "{at}, {when}: area {outer}, list {inner}");
+        assert_eq!(read(alice), both, "{at}, {when}");
+        let theirs = if inner { both.clone() } else { (None, None) };
+        assert_eq!(read(bob), theirs, "{at}, {when}: Bob in: {inner}");
+        if bob_is == Bob::Member && !inner {
+            assert!(key_version(alice, &list) > before, "{at}, {when}: old key");
+        }
+        let (people, invited, _) = members(server, alice, &space);
+        let shares = waiting(server, bob, &space);
+        let there = |of: &[Member]| of.iter().any(|m| m.id == bob.user_id);
+        assert_eq!(there(&people), outer, "{at}, {when}: the sheet's people");
+        assert_eq!(there(&invited), !shares.is_empty(), "{at}, {when}: invited");
+        (outer, shares)
+    };
+    let (is_in, shares) = look(&server, &mut alice, &mut bob, "after");
+    let done = match what {
+        "invite" => shares.len() == 1,
+        _ => is_in == ends_in && shares.is_empty(),
+    };
+    assert!(done || cut, "{at}: it ran to its end, but isn't done");
+    if !done {
+        let e = event(&alice, &bob, shares.first());
+        let out = if hers {
+            alice.sharing(&server, &e)
+        } else {
+            bob.sharing(&server, &e)
+        };
+        assert!(!matches!(out, Outcome::Failed(_)), "{at}, again: {out:?}");
+        settle(&server, &mut [&mut alice, &mut bob]);
+    }
+    let (is_in, shares) = look(&server, &mut alice, &mut bob, "again");
+    assert_eq!(is_in, ends_in, "{at}, again");
+    assert_eq!(shares.len(), usize::from(what == "invite"), "{at}, again");
+    if let Some(share) = shares.first() {
+        let out = accept(&server, &mut bob, share);
+        assert!(matches!(out, Outcome::Joined { .. }), "{at}: {out:?}");
+        settle(&server, &mut [&mut alice, &mut bob]);
+        assert!(look(&server, &mut alice, &mut bob, "joined").0, "{at}");
+    }
+    // Whoever is out can be invited (again) and is in then.
+    if what != "invite" && !ends_in {
+        let out = invite(&server, &mut alice, &space, "bob", None);
+        assert!(matches!(out, Outcome::Invited { .. }), "{at}: {out:?}");
+        let share = invitation(&server, &mut bob).share_id;
+        let out = accept(&server, &mut bob, &share);
+        assert!(matches!(out, Outcome::Joined { .. }), "{at}: {out:?}");
+        settle(&server, &mut [&mut alice, &mut bob]);
+        assert_eq!(read(&bob), both, "{at}: back in");
+    }
+    assert!(alice.warnings.is_empty(), "{at}: {:?}", alice.warnings);
+    assert!(bob.warnings.is_empty(), "{at}: {:?}", bob.warnings);
+    Some(cut)
+}
+
+#[test]
+fn an_invitation_cut_off_anywhere_is_done_again_for_a_list() {
+    done_again("invite", false, Bob::Stranger, true, false);
+}
+
+#[test]
+fn an_invitation_cut_off_anywhere_is_done_again_for_an_area() {
+    done_again("invite", true, Bob::Stranger, true, false);
+}
+
+#[test]
+fn an_accepted_invitation_cut_off_anywhere_is_done_again_for_a_list() {
+    done_again("accept", false, Bob::Invited, false, true);
+}
+
+#[test]
+fn an_accepted_invitation_cut_off_anywhere_is_done_again_for_an_area() {
+    done_again("accept", true, Bob::Invited, false, true);
+}
+
+#[test]
+fn a_declined_invitation_cut_off_anywhere_is_done_again_for_a_list() {
+    done_again("decline", false, Bob::Invited, false, false);
+}
+
+#[test]
+fn a_declined_invitation_cut_off_anywhere_is_done_again_for_an_area() {
+    done_again("decline", true, Bob::Invited, false, false);
+}
+
+#[test]
+fn a_withdrawn_invitation_cut_off_anywhere_is_done_again_for_a_list() {
+    done_again("withdraw", false, Bob::Invited, true, false);
+}
+
+#[test]
+fn a_withdrawn_invitation_cut_off_anywhere_is_done_again_for_an_area() {
+    done_again("withdraw", true, Bob::Invited, true, false);
+}
+
+#[test]
+fn a_removal_cut_off_anywhere_is_done_again_for_a_list() {
+    done_again("remove", false, Bob::Member, true, false);
+}
+
+#[test]
+fn a_removal_cut_off_anywhere_is_done_again_for_an_area() {
+    done_again("remove", true, Bob::Member, true, false);
+}
+
+#[test]
+fn leaving_cut_off_anywhere_is_done_again_for_a_list() {
+    done_again("leave", false, Bob::Member, false, false);
+}
+
+#[test]
+fn leaving_cut_off_anywhere_is_done_again_for_an_area() {
+    done_again("leave", true, Bob::Member, false, false);
+}
+
+/// Puts a list into an area in this user's sidebar only.
+fn place_in_area(server: &Server, phone: &mut Phone, name: &str, list: &str, area: &str) {
+    let account = Account::of(&email(name), &PW, &phone.user_id);
+    let (_, master) = server.log_in(&account);
+    let store: SqliteStore = open_store(&phone.path, &phone.key);
+    let shell = Quiet {
+        clock: phone.clock.clone(),
+        warnings: RefCell::new(Vec::new()),
+    };
+    let options = Options {
+        user_id: phone.user_id.clone(),
+        master_key: Some(master),
+        history_hold_ms: None,
+        via: None,
+    };
+    server.rt.block_on(async {
+        let engine = SyncEngine::create(store, Offline, shell, options)
+            .await
+            .unwrap();
+        ensydo_kernel::sharing::set_placement(&engine, list, Some(area))
+            .await
+            .unwrap();
+    });
+    phone.store = open_store(&phone.path, &phone.key);
+}
+
+/// Finishing an invitation to an area that was cut off on the way never invites someone to what
+/// they were taken out of in between: the area, or one of the lists in it.
+#[test]
+fn an_invitation_finished_later_invites_nobody_taken_out_since() {
+    // How many of the three invitations (the area, then its lists) go out before the app closes.
+    for sent in [1, 2] {
+        // As in [`cut_off_anywhere`]: four rounds at a time.
+        for first in (0..).step_by(4) {
+            let rounds: Option<Vec<(bool, bool)>> = std::thread::scope(|threads| {
+                let rounds: Vec<_> = (first..first + 4)
+                    .map(|step| threads.spawn(move || taken_out_since(step, sent)))
+                    .collect();
+                rounds
+                    .into_iter()
+                    .map(|round| round.join().unwrap())
+                    .collect()
+            });
+            let Some(rounds) = rounds else {
+                return;
+            };
+            if rounds.iter().any(|(_, checked)| *checked) {
+                break;
+            }
+            assert!(rounds.iter().all(|(cut, _)| *cut), "never {sent} sent");
+        }
+    }
+}
+
+/// One round of it, closed after `step`: whether the app was, and whether exactly `sent` were
+/// out then, so that there was something to check. None: no test database.
+fn taken_out_since(step: usize, sent: usize) -> Option<(bool, bool)> {
+    let server = Server::start_discoverable()?;
+    let clock = Clock::new();
+    let mut alice = sign_up(&server, &clock, "alice");
+    let (area, one) = make_area_with_placed_list(&server, &mut alice, "alice");
+    let two = make_list(&server, &mut alice, "alice", &task(1), "Milk");
+    place_in_area(&server, &mut alice, "alice", &two, &area);
+    open(&server, &mut alice);
+    assert_eq!(alice.sync(&server), None);
+    let mut bob = sign_up(&server, &clock, "bob");
+    open(&server, &mut bob);
+    let event = SharingEvent::Invite {
+        now: alice.now(),
+        list: area.clone(),
+        email: email("bob"),
+        role: None,
+        trusted_fingerprint: None,
+    };
+    let cut = cut_after(&server, &mut alice, "alice", step, event);
+    let user = bob.user_id.clone();
+    let invited = |space: &str| {
+        let who = format!("to_user = '{user}' and space_id = '{space}'");
+        let sql = format!("select count(*) from space_shares where kind = 'invite' and {who}");
+        server.count(&sql) > 0
+    };
+    let now = [&area, &one, &two].map(|l| invited(l));
+    if now.iter().filter(|i| **i).count() != sent {
+        return Some((cut, false));
+    }
+    assert!(cut && now[0], "{now:?}");
+    let out_of = match now {
+        [_, false, false] => &area,
+        [_, true, false] => &one,
+        _ => &two,
+    };
+    let event = SharingEvent::Remove {
+        now: alice.now(),
+        list: out_of.clone(),
+        user: user.clone(),
+    };
+    let out = alice.sharing(&server, &event);
+    assert!(!matches!(out, Outcome::Failed(_)), "{out:?}");
+    settle(&server, &mut [&mut alice, &mut bob]);
+    // Out of the area: no list in it either. Out of one list: only the other one's sent.
+    let expected = [&area, &one, &two].map(|l| sent == 2 && l != out_of);
+    assert_eq!([&area, &one, &two].map(|l| invited(l)), expected);
+    Some((cut, true))
+}
