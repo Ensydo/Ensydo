@@ -6,7 +6,7 @@ import SwiftUI
 // @feature:settings.privacy-security
 struct SecurityPage: View {
   private enum Sheet: String, Identifiable {
-    case email, password, twoStep, recoveryKey, delete
+    case email, password, twoStep, recoveryKey, unlock, delete
     var id: String { rawValue }
   }
 
@@ -30,6 +30,14 @@ struct SecurityPage: View {
         signIn
         recovery
         signedIn
+        SettingsGroup(
+          hint: "A new device of yours shows a link when it asks to be unlocked. Paste it here."
+        ) {
+          Button { sheet = .unlock } label: {
+            Text("Unlock another device").foregroundStyle(Tone.foreground)
+          }
+          .accessibilityIdentifier("unlock another device")
+        }
         safetyCode
         reports
       } else {
@@ -75,6 +83,7 @@ struct SecurityPage: View {
         RecoveryKeySheet {
           done = String(localized: "New recovery key saved. The old one no longer unlocks.")
         }
+      case .unlock: UnlockDeviceSheet()
       case .delete: DeleteAccountSheet(hub: session.hub)
       }
     }
@@ -294,6 +303,88 @@ private func accountWords(_ code: String) -> String {
   case "keys_changed", "no_new_key":
     String(localized: "Your keys were changed on another device in the meantime. Try again.")
   default: String(localized: "That didn’t work. Check your connection and try again.")
+  }
+}
+
+/// A new device's link, asked about, then answered: this iPhone hands that device the data's key.
+// @feature:account.unlock-other-device
+private struct UnlockDeviceSheet: View {
+  @Environment(Session.self) private var session
+  @Environment(\.dismiss) private var dismiss
+  @State private var link = ""
+  @State private var ask: DeviceAsk?
+  @State private var done = false
+  @State private var problem: String?
+  @State private var busy = false
+  @FocusState private var focus: String?
+
+  var body: some View {
+    SheetForm(
+      ask == nil || done ? "Unlock another device" : "Unlock another device?",
+      close: busy ? nil : { dismiss() }
+    ) {
+      if done {
+        FormText("The other device is unlocked.")
+        FormButton("Done") { dismiss() }
+      } else if let ask {
+        FormText(
+          "A device signed in to your account showed this link. Only go on if it’s yours and in front of you: it gets full access to your data."
+        )
+        FormButton("Unlock it", busy: busy) { unlock(ask) }
+          .accessibilityIdentifier("unlock it")
+      } else {
+        FormText("On the new device, tap Copy link under the code, then paste it here.")
+        FormCard {
+          FormField("Link", $link, .server, id: "link", focus: $focus).onSubmit(read)
+          FormError(words: problem)
+        }
+        FormButton("Continue", action: read).disabled(link.isEmpty)
+          .onAppear { focus = "link" }
+      }
+    }
+    .interactiveDismissDisabled(busy)
+  }
+
+  private func read() {
+    guard !link.isEmpty else { return }
+    problem = nil
+    switch session.otherDevice(link) {
+    case .asks(let device):
+      focus = nil
+      link = ""
+      ask = device
+    case .otherServer(let host):
+      problem = String(
+        localized:
+          "This link is for \(host), but this iPhone is logged in to \(session.server?.host() ?? ""). Open it on a device logged in to \(host)."
+      )
+    case .notALink:
+      problem = String(
+        localized:
+          "That isn’t a link for unlocking a device. Paste the one the new device shows.")
+    }
+  }
+
+  private func unlock(_ device: DeviceAsk) {
+    guard !busy else { return }
+    busy = true
+    Task {
+      switch await session.unlock(device) {
+      case .success(true): done = true
+      case .success(false):
+        again(
+          String(
+            localized: "That link has expired or was used. Show a new one on the other device."))
+      case .failure(let error): again(accountWords(error.code))
+      }
+      busy = false
+    }
+  }
+
+  /// Back to the field: the link is answered, its secret isn't needed any more.
+  private func again(_ why: String) {
+    ask = nil
+    problem = why
   }
 }
 
