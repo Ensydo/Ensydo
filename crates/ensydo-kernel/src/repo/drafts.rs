@@ -841,6 +841,7 @@ mod tests {
             context: None,
             partial: None,
             local: None,
+            copies: None,
         }
     }
 

@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ensydo_types::protocol::{
     MAX_PUSH_RECORDS, MAX_PUSH_SPACE_DELETES, Purge, PurgedRecord, PushRequest, PushResponse,
 };
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -271,6 +271,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     context: None,
                     partial: Some(true),
                     local: Some(true),
+                    copies: None,
                 });
             }
         }
@@ -378,8 +379,20 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `addRescued`: keeps these, in place of what was kept of the same records before (a local
     /// partial apart). Changes kept before that were made to another synced version aren't in
     /// these: they stay, as a draft with an ID of its own. However many there are: only the
-    /// user lets a draft go.
-    pub(crate) async fn add_rescued(&self, kept: Vec<Rescued>) -> Result<()> {
+    /// user lets a draft go. A partial is kept with the copies its queued purge names, and those of
+    /// one it replaces.
+    pub(crate) async fn add_rescued(&self, mut kept: Vec<Rescued>) -> Result<()> {
+        if kept.iter().any(|k| k.partial == Some(true)) {
+            let made: BTreeMap<String, Vec<String>> = self
+                .queue::<QueuedPurge>(meta::PURGES)
+                .await?
+                .into_iter()
+                .filter_map(|p| Some((p.purge.id, p.copies?)))
+                .collect_map();
+            for k in kept.iter_mut().filter(|k| k.partial == Some(true)) {
+                k.copies = made.get(&k.id).cloned();
+            }
+        }
         let key = |k: &Rescued| {
             format!(
                 "{}:{}",
@@ -395,6 +408,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
         }
         self.update_queue::<Rescued>(meta::RESCUED, |list| {
+            let mut kept = kept.clone();
+            for k in kept.iter_mut().filter(|k| k.partial == Some(true)) {
+                let mut copies: IndexSet<String> = k.copies.iter().flatten().cloned().collect();
+                for replaced in list.iter().filter(|b| key(b) == key(k)) {
+                    copies.extend(replaced.copies.iter().flatten().cloned());
+                }
+                k.copies = (!copies.is_empty()).then(|| copies.into_iter().collect());
+            }
             let mut next: Vec<Rescued> = list
                 .into_iter()
                 .filter_map(|mut k| {
@@ -410,7 +431,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     Some(k)
                 })
                 .collect();
-            next.extend(kept.iter().cloned());
+            next.extend(kept);
             next
         })
         .await
@@ -757,6 +778,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     context: None,
                     partial: None,
                     local: None,
+                    copies: None,
                 });
             } else {
                 let kind = payload
@@ -812,6 +834,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 context: Some(true),
                 partial: None,
                 local: None,
+                copies: None,
             });
         }
         if !kept.is_empty() {
