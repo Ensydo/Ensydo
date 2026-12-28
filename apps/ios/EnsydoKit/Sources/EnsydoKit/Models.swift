@@ -950,6 +950,9 @@ public struct Settings: Hashable, Sendable, Decodable {
     public let planHours: [PlanDay?]
     /// Now and then a tip shows.
     public let tips: Bool
+    /// After a crash, ask whether to send its report, or send it without asking.
+    public let askReports: Bool
+    public let alwaysReports: Bool
   }
   /// `08:00` to `21:00`; `24:00` is the day's end.
   public struct PlanDay: Hashable, Sendable, Decodable {
