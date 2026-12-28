@@ -44,6 +44,19 @@ extension SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:habits.in-list
+  @Test func aListsRoutinesComeWithIt() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    let id = try await made(s, "Water the plants", [.list(home)])
+    let page = try await screen(s, .list(home), as: ListScreen.self) { !$0.routines.isEmpty }
+    #expect(page.routines.map(\.name) == ["Water the plants"])
+    #expect(page.today == "2026-11-10")
+    s.tap(routine: id, on: page.today, .ring)
+    _ = try await screen(s, .list(home), as: ListScreen.self) { $0.routines.first?.done == true }
+    #expect(s.problem == nil)
+  }
+
   // @feature:habits.past-days
   @Test func aDayOfTheMonthIsCheckedOff() async throws {
     let s = try await started()

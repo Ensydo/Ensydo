@@ -28,6 +28,7 @@ struct ListPage: View {
 
   /// A section without a name of its own (what's in none) has no heading.
   private var startsWithHeading: Bool {
+    if model.shown.model?.routines.isEmpty == false { return true }
     guard let list = model.shown.model, let head = (dropped ?? list.lines(folded: model.folded)).first?.head
     else { return false }
     return head.kind != "group" || head.key.map(GroupHeading.shows) ?? false
@@ -81,6 +82,12 @@ struct ListPage: View {
         picking.start(row.task.id)
       }
     }
+    .task(id: model.shown.model?.nextDayAt) {
+      // Its routines are checked in on the new day.
+      if model.shown.model?.routines.isEmpty == false {
+        await session.tick(at: model.shown.model?.nextDayAt)
+      }
+    }
     // One the core left as it was, or couldn't write.
     .task(id: dropped) {
       guard dropped != nil else { return }
@@ -115,6 +122,7 @@ struct ListPage: View {
             title: list.inbox ? "What’s up next?" : "No tasks or notes yet",
             text: "Tap + to add a task or note.")
         }
+        ListRoutines(list: list)
         // One run of headings and rows, so a row can be dragged from section to section.
         let lines = dropped ?? list.lines(folded: model.folded)
         ForEach(lines + [.end]) { one in
