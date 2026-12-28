@@ -9,7 +9,7 @@ set -euo pipefail
 out=${1:?usage: shots.sh <out> [pictures|tests|tests-1|tests-2]}
 part=${2:-all}
 case $part in
-all | pictures | tests | tests-1 | tests-2) ;;
+all | pictures | tests | tests-1 | tests-2 | picked) ;;
 *)
   echo "no part \"$part\": pictures, tests, tests-1 or tests-2" >&2
   exit 1
@@ -187,6 +187,23 @@ half() {
 }
 case $part in
 tests-1 | tests-2) tests=$(half "${part#tests-}") ;;
+# A trial: the wheels ten times, the settings (five minutes each) six times; red if any one is. No
+# videos: the failures' own pictures are in the result bundles.
+picked)
+  status=0
+  while read -r test times; do
+    xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+      -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
+      -only-testing:"EnsydoUITests/TourTests/$test" -test-iterations "$times" \
+      -resultBundlePath "$out/$test.xcresult" >"$out/$test.log" 2>&1 </dev/null || status=1
+    grep -E "Test Case .*(passed|failed) \(|: error: | found:| \| " "$out/$test.log" || true
+    passed=$(grep -c "TourTests $test\]' passed" "$out/$test.log" || true)
+    echo "$test: $passed of $times passed"
+    [ "$passed" = "$times" ] || status=1
+  done <<<"testLengthAndOwnReminder 10
+testAccessibleSettings 6"
+  exit "$status"
+  ;;
 esac
 
 recorder=

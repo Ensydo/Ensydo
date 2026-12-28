@@ -162,9 +162,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [pictures, tests-1, tests-2]
+        part: [picked]
     runs-on: macos-26
-    timeout-minutes: 65
+    timeout-minutes: 95
     defaults:
       run:
         shell: bash
@@ -199,7 +199,7 @@ jobs:
 
       # Pictures take about 16 minutes, each half of the tests about 25.
       - name: Run it
-        timeout-minutes: 45
+        timeout-minutes: 75
         env:
           PART: ${{ matrix.part }}
         run: apps/ios/scripts/shots.sh "$RUNNER_TEMP/ios" "$PART"
@@ -212,7 +212,6 @@ jobs:
           name: ios-${{ matrix.part }}
           path: |
             ${{ runner.temp }}/ios
-            !${{ runner.temp }}/ios/*.xcresult
             !${{ runner.temp }}/ios/*.sb-*
           if-no-files-found: ignore
           retention-days: 14
