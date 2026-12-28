@@ -1,0 +1,102 @@
+import Foundation
+
+/// A login the server ended: the password was changed, another device logged this one out, or it
+/// ran out. The core drops the account's keys and writes down whose store it is (`endSession`), so
+/// what's in it, changes that never reached the server among it, stays sealed on this device
+/// until the same account logs in again.
+// @feature:sync.session-ended
+extension Session {
+  private static let endedKey = "ended"
+
+  /// Whose data waits here for its next log-in: the account that was open last.
+  public struct Waiting: Hashable, Sendable {
+    public let server: URL
+    public let email: String
+  }
+  public var loginEnded: Waiting? {
+    guard let last = ended.last, let server = last.server else { return nil }
+    return Waiting(server: server, email: last.email ?? "")
+  }
+
+  /// To the log-in, with everything kept for it. False when it couldn't be, and all is as it was.
+  @discardableResult
+  public func logInAgain() async -> Bool {
+    guard phase == .open, sessionEnded, let profile = kept, profile.server != nil else {
+      return false
+    }
+    return await letGo(profile)
+  }
+
+  /// Lets go of a profile the server ended. The entry first: an app stopped anywhere from here on
+  /// finds either the profile as it was, or the store with its key (`openKept`).
+  func letGo(_ profile: Profile) async -> Bool {
+    pauseSync()
+    do { try keepEnded(profile) } catch {
+      goOnSyncing()
+      return false
+    }
+    let end = await account("endSession", ["userId": .string(profile.userId)])
+    guard case .success(let result) = end, result["outcome"] == "signedOut" else {
+      forgetEnded(profile.store)
+      goOnSyncing()
+      return false
+    }
+    toLogIn()
+    return true
+  }
+
+  /// The core let go of the open profile: the log-in is next. Its reminders ring on, a missed one
+  /// is worse than one of an account that has to log in.
+  func toLogIn() {
+    close()
+    try? keys.delete(Self.profile)
+    kept = nil
+    phase = .welcome
+  }
+
+  /// Reads them at the start. One without its store is over: the app was deleted since.
+  func readEnded() throws {
+    let all = try keys.read(Self.endedKey)
+      .map { try JSONDecoder().decode([Profile].self, from: $0) } ?? []
+    ended = all.filter { FileManager.default.fileExists(atPath: store($0).path) }
+  }
+
+  private func keepEnded(_ profile: Profile) throws {
+    var profile = profile
+    // The server doesn't know it any more.
+    profile.token = nil
+    let all = ended.filter { $0.store != profile.store } + [profile]
+    try keys.write(Self.endedKey, JSONEncoder().encode(all))
+    ended = all
+  }
+
+  /// It's the open profile again, or never was let go.
+  func forgetEnded(_ store: String) {
+    guard ended.contains(where: { $0.store == store }) else { return }
+    ended.removeAll { $0.store == store }
+    // One left behind is put right at the next start.
+    if ended.isEmpty {
+      try? keys.delete(Self.endedKey)
+    } else if let all = try? JSONEncoder().encode(ended) {
+      try? keys.write(Self.endedKey, all)
+    }
+  }
+
+  /// The store a log-in begins with, if one waits for it: the same address first, then any of that
+  /// server, for an account's address can be changed. The core refuses another account's (`bound`),
+  /// and nothing in it is touched then.
+  func waitingStore(for server: URL, _ email: String) -> Profile? {
+    let not = notTheirs[email.lowercased()] ?? []
+    let here = ended.filter {
+      $0.server.map(Self.name(of:)) == Self.name(of: server) && !not.contains($0.store)
+    }
+    return here.last { $0.email?.lowercased() == email.lowercased() } ?? here.last
+  }
+
+  /// A server's address, however it was typed.
+  static func name(of server: URL) -> String {
+    let port = server.port.map { ":\($0)" } ?? ""
+    let path = server.path.trimmingCharacters(in: ["/"])
+    return "\(server.scheme?.lowercased() ?? "")://\(server.host()?.lowercased() ?? "")\(port)/\(path)"
+  }
+}
