@@ -20,6 +20,8 @@ struct SecurityPage: View {
   @State private var leavingAll = false
   @State private var safety: String?
   @State private var diagnostics: Bool?
+  /// This device sends anonymous usage statistics; nil: the server takes none.
+  @State private var usage: Bool?
   /// Said under the sign-in rows once something changed.
   @State private var done: String?
   @State private var problem: String?
@@ -264,16 +266,32 @@ struct SecurityPage: View {
         .tint(Tone.primary)
       }
     }
+    if let usage {
+      SettingsGroup(
+        hint:
+          "Which features this device uses, under a random ID of this device. Never what you write, not tied to your account."
+      ) {
+        Toggle(
+          "Share anonymous usage statistics",
+          isOn: Binding { usage } set: { yes in
+            self.usage = yes
+            Task { self.usage = await session.shareUsage(yes) }
+          }
+        )
+        .tint(Tone.primary)
+        .accessibilityIdentifier("usage-stats")
+      }
+    }
   }
 
   private func load() async {
     guard session.server != nil else { return }
     async let email = session.emailConfirmed()
     async let code = session.safetyCode()
-    async let reports = session.diagnostics()
+    async let reports = session.reports()
     async let steps: Void = loadTwoStep()
     async let list: Void = loadDevices()
-    (confirmed, safety, diagnostics) = await (email, code, reports)
+    (confirmed, safety, (diagnostics, usage)) = await (email, code, reports)
     _ = await (steps, list)
   }
 

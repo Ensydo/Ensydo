@@ -86,7 +86,10 @@ fn checked(body: &[u8], now: Timestamp) -> Option<Checked> {
     value.is_object().then_some(())?;
     let report: Report = serde_json::from_value(value).ok()?;
     let device = schema::uuid(&report.device, "device").ok()?;
-    if !matches!(report.platform.as_str(), "android" | "desktop" | "web") {
+    if !matches!(
+        report.platform.as_str(),
+        "android" | "desktop" | "ios" | "web"
+    ) {
         return None;
     }
     if report.days.is_empty() || report.days.len() > 8 {
@@ -207,12 +210,15 @@ mod tests {
     fn reports_are_strict() {
         let now = at("2026-12-14T05:00:00Z");
         let ok = r#"{"device":"0e8f6c1a-7a4b-4c1d-9e2f-0123456789ab","platform":"web","days":[{"day":"2026-12-14","events":["active","active"]}]}"#;
-        assert!(checked(ok.as_bytes(), now).is_some());
+        for platform in ["web", "android", "desktop", "ios"] {
+            let ok = ok.replace(r#""web""#, &format!(r#""{platform}""#));
+            assert!(checked(ok.as_bytes(), now).is_some(), "{ok}");
+        }
         for bad in [
             r#"{"device":"0e8f6c1a-7a4b-4c1d-9e2f-0123456789ab","platform":"web","days":[],"x":1}"#,
             r#"{"device":"0e8f6c1a-7a4b-4c1d-9e2f-0123456789ab","platform":"web","days":[]}"#,
             r#"{"device":"nope","platform":"web","days":[{"day":"2026-12-14","events":[]}]}"#,
-            r#"{"device":"0e8f6c1a-7a4b-4c1d-9e2f-0123456789ab","platform":"ios","days":[{"day":"2026-12-14","events":[]}]}"#,
+            r#"{"device":"0e8f6c1a-7a4b-4c1d-9e2f-0123456789ab","platform":"windows","days":[{"day":"2026-12-14","events":[]}]}"#,
             r#"{"device":"0e8f6c1a-7a4b-4c1d-9e2f-0123456789ab","platform":"web","days":[{"day":"2026-12-14","events":["other"]}]}"#,
             r#"{"device":"0e8f6c1a-7a4b-4c1d-9e2f-0123456789ab","platform":"web","days":[{"day":"2026-12-14","events":[],"n":1}]}"#,
             "not json",
