@@ -477,6 +477,9 @@ pub mod meta {
     pub const TRASH_MARKS: &str = "trashMarks";
     /// `META_FORGET_TOMBSTONES`
     pub const FORGET_TOMBSTONES: &str = "forgetTombstones";
+    /// Set once a whole pull looked for spaces that went before this device knew them
+    /// (`SyncEngine::unknown_spaces`).
+    pub const UNKNOWN_CLEARED: &str = "unknownSpacesCleared";
 }
 
 /// `LOCAL_FORMAT`
