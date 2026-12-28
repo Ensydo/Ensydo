@@ -6,11 +6,7 @@ struct TagsPage: View {
   @State private var editing: Settings.Tag?
 
   var body: some View {
-    SettingsGroup(
-      hint: tags.isEmpty
-        ? nil
-        : "Rename a tag or change its colour. A rename changes it on every task that has it."
-    ) {
+    SettingsGroup {
       if tags.isEmpty {
         Text("No tags yet. Add one to a task and it shows up here.")
           .type(Typography.body).foregroundStyle(Tone.mutedForeground)
