@@ -985,6 +985,8 @@ pub struct Screens {
     spaces_read: bool,
     /// What the engine kept (its stored `rescued`), read while Drafts shows.
     rescued: Vec<ensydo_kernel::sync::engine::Rescued>,
+    /// [`Self::rescued`] was asked for and answered since the start.
+    rescued_read: bool,
     /// The history of the drafts' lists, by list, read with [`Self::rescued`] (the view keeps
     /// history without its content).
     draft_logs: BTreeMap<String, Vec<LocalRecord>>,
@@ -1716,6 +1718,11 @@ impl Screens {
                 folded,
                 limit.unwrap_or(completed::PAGE),
             ))),
+            // Not an empty page before what's kept was read: the apps tell of a draft that wasn't
+            // there the first time they looked.
+            ScreenKey::Drafts if !self.rescued_read => {
+                self.kept.get(key).cloned().unwrap_or(Screen::Loading)
+            }
             ScreenKey::Drafts => {
                 let shared = self.shared_spaces();
                 let names = drafts::Names {
