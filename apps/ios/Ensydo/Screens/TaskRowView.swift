@@ -38,6 +38,7 @@ struct TaskRowView: View {
   @Environment(OpenCard.self) private var card
   @Environment(Picking.self) private var picking: Picking?
   @Environment(\.accessibilityReduceMotion) private var still
+  @Environment(\.density) private var density
   let task: TaskRow
   /// Pages that mix lists name each task's.
   var showList = false
@@ -118,8 +119,7 @@ struct TaskRowView: View {
     }
     .padding(.leading, 16 + CGFloat(depth) * 24)
     .padding(.trailing, 16)
-    .padding(.top, RowPadding.normalTop)
-    .padding(.bottom, RowPadding.normalBottom)
+    .padding(.vertical, density.air)
     .background {
       if selected {
         RoundedRectangle(cornerRadius: Corner.control, style: .continuous).fill(Tone.selection)

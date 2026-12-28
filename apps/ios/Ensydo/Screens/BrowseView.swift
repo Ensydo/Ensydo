@@ -29,6 +29,8 @@ struct BrowseView: View {
   @State private var asking = false
   @State private var account = Launch.settings.map { AccountSheet(page: SettingsPage(rawValue: $0)) }
   @State private var tiles: ScreenModel<Tiles>
+  @State private var progress: ScreenModel<ListProgress>
+  @AppStorage(NotesPlace.key) private var notes = true
   @Environment(Ways.self) private var ways
   @Environment(\.dynamicTypeSize) private var textSize
   @Environment(Favourites.self) private var favourites
@@ -37,6 +39,7 @@ struct BrowseView: View {
   init(hub: ScreenHub) {
     self.hub = hub
     _tiles = State(initialValue: ScreenModel(.tiles, hub))
+    _progress = State(initialValue: ScreenModel(.listProgress, hub))
   }
 
   private func openMade() {
@@ -70,14 +73,17 @@ struct BrowseView: View {
             .pageRow()
           }
         }
-        row(String(localized: "Notes")) {
-          Glyph(.description, 20).foregroundStyle(Tone.mutedForeground)
-        } action: {
-          ways.open(.notes)
+        // @feature:settings.notes-view
+        if notes {
+          row(String(localized: "Notes")) {
+            Glyph(.description, 20).foregroundStyle(Tone.mutedForeground)
+          } action: {
+            ways.open(.notes)
+          }
+          .modifier(FavouriteHold(value: "notes"))
+          .accessibilityIdentifier("notes")
+          .pageRow()
         }
-        .modifier(FavouriteHold(value: "notes"))
-        .accessibilityIdentifier("notes")
-        .pageRow()
         if let mine = browse.smart.first(where: { $0.view == "assigned" }) {
           row(String(localized: "Assigned to me"), count: mine.count) {
             Glyph(.assigned, 20).foregroundStyle(Tone.mutedForeground)
@@ -130,6 +136,8 @@ struct BrowseView: View {
     .titled(String(localized: "Browse"))
     .sheet(item: $account) { AccountView(page: $0.page).says() }
     .task { await tiles.run() }
+    // @feature:lists.progress
+    .task(id: pies) { if pies { await progress.run() } }
     .task(id: tiles.shown.model?.nextChangeAt) {
       guard let at = tiles.shown.model?.nextChangeAt else { return }
       try? await Task.sleep(for: .seconds(max(1, at / 1000 - Date.now.timeIntervalSince1970)))
@@ -440,7 +448,10 @@ struct BrowseView: View {
   }
 
   private func list(under area: Bool, _ place: Browse.Place) -> some View {
-    row(place.name, count: place.count, indent: area ? 32 : 0) {
+    row(
+      place.name, count: place.count, indent: area ? 32 : 0,
+      pie: pies ? progress.shown.model?.lists[place.id] : nil, ink: Tone.list(place.color)
+    ) {
       ListIconView(icon: place.icon, color: Tone.list(place.color), size: 20)
     } action: {
       ways.open(.list(place))
@@ -452,9 +463,12 @@ struct BrowseView: View {
 
   /// Counts can be switched off in Settings.
   private var counts: Bool { session.settings.shown.model?.prefs.showCounts ?? true }
+  /// How far the lists are, off until switched on there.
+  private var pies: Bool { session.settings.shown.model?.prefs.showProgress ?? false }
 
   private func row(
     _ name: String, count: Browse.Count? = nil, indent: CGFloat = 0, quiet: Bool = false,
+    pie: Int? = nil, ink: Color = Tone.mutedForeground,
     @ViewBuilder mark: () -> some View, action: @escaping () -> Void
   ) -> some View {
     let mark = mark()
@@ -472,6 +486,7 @@ struct BrowseView: View {
           Text("\(count.today)").type(Typography.count).foregroundStyle(Tone.mutedForeground)
             .accessibilityLabel("\(count.today) today")
         }
+        if let pie { ListPie(percent: pie, ink: ink) }
       }
       .padding(.leading, 12 + indent)
       .padding(.trailing, 12)
@@ -483,6 +498,33 @@ struct BrowseView: View {
   }
 
   /// Lit while it's pressed.
+  /// A thin ring that fills as a wedge from the top.
+  private struct ListPie: View {
+    let percent: Int
+    let ink: Color
+    @ScaledMetric(relativeTo: .body) private var side = 14.0
+
+    var body: some View {
+      Canvas { context, size in
+        let unit = size.width / 14
+        let middle = CGPoint(x: size.width / 2, y: size.height / 2)
+        context.stroke(
+          Path(ellipseIn: CGRect(origin: .zero, size: size).insetBy(dx: 0.75 * unit, dy: 0.75 * unit)),
+          with: .color(ink.opacity(0.55)), lineWidth: 1.25 * unit)
+        guard percent > 0 else { return }
+        var wedge = Path()
+        wedge.move(to: middle)
+        wedge.addArc(
+          center: middle, radius: 3.75 * unit, startAngle: .degrees(-90),
+          endAngle: .degrees(-90 + 3.6 * Double(percent)), clockwise: false)
+        context.fill(wedge, with: .color(ink))
+      }
+      .frame(width: side, height: side)
+      .accessibilityElement()
+      .accessibilityLabel("\(percent)% done")
+    }
+  }
+
   private struct PlaceStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
       configuration.label.background(
