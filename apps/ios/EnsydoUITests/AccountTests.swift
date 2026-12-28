@@ -100,18 +100,9 @@ nonisolated final class AccountTests: XCTestCase {
       "-fresh", "YES", "-signin", "signup", "-server", server, "-typedpassword", "YES",
     ]
     app.launch()
-    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     /// Waits for it, past what iOS asks meanwhile (save the password, notifications).
     func see(_ e: XCUIElement, _ what: String) {
-      for _ in 0..<60 {
-        if e.exists && e.isHittable { return }
-        for (from, name) in [(home, "Allow"), (home, "Not Now"), (app, "Not Now")] {
-          let button = from.buttons[name]
-          if button.exists { button.tap() }
-        }
-        Thread.sleep(forTimeInterval: 1)
-      }
-      XCTFail("not there: \(what)")
+      seePastQuestions(e, what, in: app)
     }
     let password = "a long Enough one 42"
     let address = "ios-new-\(Int.random(in: 100_000...999_999))@example.test"
