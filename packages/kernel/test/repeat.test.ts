@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import * as v from 'valibot';
-import { advance, advancePast, monthEnd, nextDue, nextOccurrence, withLast } from '@ensydo/kernel';
+import {
+  advance,
+  advancePast,
+  monthEnd,
+  nextDue,
+  nextOccurrence,
+  splitRepeat,
+  withLast,
+} from '@ensydo/kernel';
 import { RepeatSchema } from '@ensydo/kernel';
 import type { Repeat } from '../src/types/schema';
 
@@ -99,6 +107,20 @@ describe('advance (end, count, pause)', () => {
   });
 });
 
+describe('splitRepeat', () => {
+  it('keeps a paused repeat paused, with its end', () => {
+    const rule: Repeat = { freq: 'daily', interval: 1 };
+    expect(splitRepeat({ ...rule, paused: true })).toEqual({
+      repeat: rule,
+      repeatEnd: { paused: true },
+    });
+    expect(splitRepeat({ ...rule, left: 2, paused: true })).toEqual({
+      repeat: rule,
+      repeatEnd: { left: 2, paused: true },
+    });
+  });
+});
+
 describe('advancePast: one Done covers everything due so far', () => {
   const daily = { freq: 'daily' as const, interval: 1 };
   it('a daily 9:00 task three days late: done before 9 it is due today, after 9 tomorrow', () => {
@@ -113,6 +135,17 @@ describe('advancePast: one Done covers everything due so far', () => {
     expect(
       advancePast({ date: '2026-10-19', time: '09:00' }, daily, new Date(2026, 9, 19, 8))?.date,
     ).toBe('2026-10-20');
+  });
+  it('uses up one of its count, also when today’s time has gone by', () => {
+    const due = { date: '2026-10-16', time: '09:00' };
+    for (const [hour, date] of [
+      [8, '2026-10-19'],
+      [10, '2026-10-20'],
+    ] as const)
+      expect(advancePast(due, { ...daily, left: 3 }, new Date(2026, 9, 19, hour))).toEqual({
+        date,
+        repeat: { ...daily, left: 2 },
+      });
   });
   it('after completion and until work as before', () => {
     const due = { date: '2026-10-16', time: '09:00' };
