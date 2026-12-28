@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import { tip } from '#lib/tip.js';
   import Check from '@lucide/svelte/icons/check';
@@ -122,16 +123,14 @@
         aria-labelledby="profile-shows-label"
       >
         {#each options as s (s.value)}
-          <button
-            type="button"
+          <Segment
             role="radio"
             aria-checked={shows === s.value}
             disabled={!profile || switching}
-            class="segment"
             onclick={() => show(s.value)}
           >
             {s.label}
-          </button>
+          </Segment>
         {/each}
       </div>
     </div>

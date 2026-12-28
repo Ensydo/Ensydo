@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Flag from '@lucide/svelte/icons/flag';
@@ -201,16 +202,14 @@
         {@attach segmentGlide}
       >
         {#each [{ all: false, label: m.filter_tags_any() }, { all: true, label: m.filter_tags_all() }] as o (o.label)}
-          <button
-            type="button"
+          <Segment
             role="radio"
             aria-checked={tagsAll === o.all}
-            class={cn('segment')}
             data-testid={o.all ? 'filter-tags-all' : 'filter-tags-any'}
             onclick={() => (tagsAll = o.all)}
           >
             {o.label}
-          </button>
+          </Segment>
         {/each}
       </div>
     {/if}
@@ -289,16 +288,14 @@
     {@attach segmentGlide}
   >
     {#each [{ value: 'open', label: m.filter_status_open() }, { value: 'done', label: m.filter_status_done() }, { value: 'wontdo', label: m.filter_status_wontdo() }, { value: 'all', label: m.filter_status_all() }] as o (o.value)}
-      <button
-        type="button"
+      <Segment
         role="radio"
         aria-checked={status === o.value}
-        class={cn('segment')}
         data-testid="filter-status-{o.value}"
         onclick={() => (status = o.value as typeof status)}
       >
         {o.label}
-      </button>
+      </Segment>
     {/each}
   </div>
 {/snippet}

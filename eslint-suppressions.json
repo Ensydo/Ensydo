@@ -225,7 +225,7 @@
       "count": 9
     },
     "svelte/no-restricted-html-elements": {
-      "count": 7
+      "count": 5
     }
   },
   "apps/web/src/lib/components/app/CalendarSettings.svelte": {
@@ -299,7 +299,7 @@
       "count": 4
     },
     "svelte/no-restricted-html-elements": {
-      "count": 4
+      "count": 3
     }
   },
   "apps/web/src/lib/components/app/ColumnAdd.svelte": {
@@ -377,7 +377,7 @@
       "count": 13
     },
     "svelte/no-restricted-html-elements": {
-      "count": 19
+      "count": 18
     }
   },
   "apps/web/src/lib/components/app/EmojiPicker.svelte": {
@@ -418,7 +418,7 @@
   },
   "apps/web/src/lib/components/app/FileImport.svelte": {
     "svelte/no-restricted-html-elements": {
-      "count": 3
+      "count": 1
     }
   },
   "apps/web/src/lib/components/app/FileViewer.svelte": {
@@ -442,7 +442,7 @@
       "count": 10
     },
     "svelte/no-restricted-html-elements": {
-      "count": 5
+      "count": 3
     }
   },
   "apps/web/src/lib/components/app/FirstSync.svelte": {
@@ -499,9 +499,6 @@
   "apps/web/src/lib/components/app/HabitEditor.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/HabitHistory.svelte": {
@@ -556,22 +553,12 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/HabitsViewOptions.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/HelpDemo.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
     }
   },
   "apps/web/src/lib/components/app/HistoryTimeline.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/IconChooser.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -617,9 +604,6 @@
     },
     "ensydo-style/primitive-looks": {
       "count": 2
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 1
     }
   },
   "apps/web/src/lib/components/app/ListHabitRow.svelte": {
@@ -751,7 +735,7 @@
   },
   "apps/web/src/lib/components/app/ProfileSettings.svelte": {
     "svelte/no-restricted-html-elements": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/web/src/lib/components/app/QuickEdit.svelte": {
@@ -812,9 +796,6 @@
   "apps/web/src/lib/components/app/RescheduleButton.svelte": {
     "ensydo-style/primitive-looks": {
       "count": 1
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 1
     }
   },
   "apps/web/src/lib/components/app/ResetPassword.svelte": {
@@ -855,29 +836,9 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/RoutineOftenPanel.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/RoutineRoleSwitch.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 2
-    }
-  },
-  "apps/web/src/lib/components/app/RoutineWhoPanel.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 2
-    }
-  },
   "apps/web/src/lib/components/app/RoutinesLegend.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/RoutinesViewChoices.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 2
     }
   },
   "apps/web/src/lib/components/app/RowMetaMenu.svelte": {
@@ -1164,11 +1125,6 @@
       "count": 2
     }
   },
-  "apps/web/src/lib/components/app/TodoistImport.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/ToolSwitcher.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
@@ -1197,7 +1153,7 @@
       "count": 8
     },
     "svelte/no-restricted-html-elements": {
-      "count": 6
+      "count": 5
     }
   },
   "apps/web/src/lib/components/app/auth/AuthButton.svelte": {
@@ -1208,11 +1164,6 @@
   "apps/web/src/lib/components/app/auth/AuthFrame.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 5
-    }
-  },
-  "apps/web/src/lib/components/app/auth/AuthSwitch.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 1
     }
   },
   "apps/web/src/lib/components/app/auth/CodeInput.svelte": {
@@ -1339,7 +1290,7 @@
   },
   "apps/web/src/lib/components/app/settings/AppearancePage.svelte": {
     "svelte/no-restricted-html-elements": {
-      "count": 4
+      "count": 3
     }
   },
   "apps/web/src/lib/components/app/settings/DeveloperPage.svelte": {

@@ -1,5 +1,6 @@
 <script lang="ts">
   /* eslint-disable ensydo-style/tokens -- a colour palette (data) */
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import { Slider } from 'bits-ui';
   import { m } from '#lib/i18n.js';
@@ -171,13 +172,11 @@
         aria-label={m.colour_strength()}
       >
         {#each [false, true] as s (s)}
-          <button
-            type="button"
+          <Segment
             role="radio"
             aria-checked={soft === s}
-            class={cn('segment')}
             onclick={() => onchange(customColor(hue, s))}
-            >{s ? m.colour_soft() : m.colour_vivid()}</button
+            >{s ? m.colour_soft() : m.colour_vivid()}</Segment
           >
         {/each}
       </div>

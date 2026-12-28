@@ -138,11 +138,11 @@ exception: `<!-- eslint-disable ensydo-style/control-sizes -->` with a comment w
 - **Selected** row or item: `bg-accent` plus `font-medium` or `text-foreground`.
 - **Disabled**: `disabled:opacity-50 disabled:pointer-events-none` (same with `data-disabled:` and
   `aria-disabled:`). No other opacity, no `cursor-not-allowed`.
-- **Segmented control**: `segmented` on the track, `segment` on each part (the chosen one by
+- **Segmented control**: `segmented` on the track, a `Segment` (`ui/segment`) for each part (the chosen one by
   `aria-checked` / `aria-current` / `aria-selected` / `data-state=active` / `data-on`), plus
   `segmented-lg` where the switch leads a page (Appearance, sign-in). Lay the track out yourself
   (`grid grid-cols-3` or flex).
-- **Rows in menus**: `menuRow(large)` (`lib/utils.ts`): `h-control`, `text-meta`, 16 px icons;
+- **Rows in menus**: `MenuRow` (`ui/menu-row`): `h-control`, `text-meta`, 16 px icons;
   in the phone's date sheet (`large`) 48 px, `text-row`, `size-4.5` icons. Phone sheet rows:
   `text-row`, `size-4.5` icons, `min-h-control` or `h-12`.
 - **Icon buttons**: the ui `Button` with `size="icon" | "icon-sm" | "icon-xs"` (`icon-bar` in a

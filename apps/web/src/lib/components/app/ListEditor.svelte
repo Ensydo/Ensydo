@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import { AREA_ICON, BOARD_ICON, NOTEBOOK_ICON } from '#lib/list-icons.js';
   import { freshColor } from '#lib/colors.js';
   import { m } from '#lib/i18n.js';
@@ -245,11 +246,10 @@
       {@attach segmentGlide}
     >
       {#each KINDS as k (k.kind)}
-        <button
-          type="button"
+        <Segment
           role="radio"
           aria-checked={kind === k.kind}
-          class="segment gap-1.5"
+          class="gap-1.5"
           data-testid="list-kind-{k.kind}"
           onclick={() => pickKind(k.kind)}
         >
@@ -258,7 +258,7 @@
             class="size-4 shrink-0"
           />
           {k.label()}
-        </button>
+        </Segment>
       {/each}
     </div>
     <!-- What the layout is for (BFysQHqP); two lines' room, so switching doesn't move the dialog -->
