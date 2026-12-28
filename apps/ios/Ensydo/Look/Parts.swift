@@ -11,6 +11,8 @@ extension Tone {
   static let notes = Color(light: 0xFF0084D1, dark: 0xFF00A6F4)
   static let orange = Tints.color("orange")
   static let red = Tints.color("red")
+  /// Behind a new task's "Add and start another", beside the solid ✓.
+  static let again = Color(light: 0xFFD8E8FC, dark: 0xFF2C4361)
 
   /// A list's colour: the Inbox's blue, its own, or the text's without one.
   static func list(_ color: String?, inbox: Bool = false) -> Color {
@@ -112,8 +114,8 @@ struct PinnedHeading: View {
 
 extension Heading where Mark == ListIconView, End == EmptyView {
   /// A list's heading, in its colour.
-  init(list name: String, icon: ListIcon, color: Color) {
-    self.init(title: name, color: color) {
+  init(list name: String, icon: ListIcon, color: Color, hint: String? = nil) {
+    self.init(title: name, color: color, hint: hint) {
       ListIconView(icon: icon, color: color, size: 18)
     } end: {
       EmptyView()
@@ -171,7 +173,13 @@ struct ProgressRing: View {
 struct AreaMark: View {
   let icon: ListIcon?
   let color: String?
-  @ScaledMetric(relativeTo: .body) private var side = 20.0
+  @ScaledMetric private var side: CGFloat
+
+  init(icon: ListIcon?, color: String?, side: CGFloat = 20) {
+    self.icon = icon
+    self.color = color
+    _side = ScaledMetric(wrappedValue: side, relativeTo: .body)
+  }
 
   var body: some View {
     RoundedRectangle(cornerRadius: side * 0.3, style: .continuous)
@@ -179,7 +187,8 @@ struct AreaMark: View {
       .frame(width: side, height: side)
       .overlay {
         ListIconView(
-          icon: icon ?? .lucide("list"), color: color == nil ? Tone.background : .white, size: 12)
+          icon: icon ?? .lucide("list"), color: color == nil ? Tone.background : .white,
+          size: side * 0.6)
       }
       .accessibilityHidden(true)
   }
