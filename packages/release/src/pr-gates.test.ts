@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Selection } from './affected.ts';
 import type { Tree } from './motion-gating.ts';
 import {
+  motionShardsFor,
   NEXT_SPECS,
   outputs,
   parseArgs,
@@ -28,6 +29,14 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(shardsFor('some', 32)).toEqual([1, 2, 3, 4]);
     expect(shardsFor('some', 33)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(shardsFor('all', 0)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('motion shards: all of it in four, what a change reaches in two (xDzlhfj8)', () => {
+    expect(motionShardsFor({ run: false, scope: 'all' })).toEqual([]);
+    expect(motionShardsFor({ run: true, scope: 'affected' })).toEqual([1, 2]);
+    expect(motionShardsFor({ run: true, scope: 'all' })).toEqual([1, 2, 3, 4]);
+    const full = outputs(plan([], sel([]), none, { full: true }));
+    expect(full).toMatchObject({ motion_shards: '[1,2,3,4]', motion_shard_count: '4' });
   });
 
   it('docs only: nothing but the always-on jobs', () => {
