@@ -28,8 +28,16 @@ async function phone(browser: import('@playwright/test').Browser, name: string) 
   await a.setViewportSize({ width: 390, height: 800 });
   await expect(tasks(a).filter({ hasText: 'Files' })).toBeVisible();
   const cdp = await ctx.newCDPSession(a);
-  const touch = (type: string, points: { x: number; y: number }[] = []) =>
-    cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: points });
+  // (The finger's own time, `ms` a move: as fast on a busy machine as on an idle one.)
+  let at = 0;
+  const touch = (type: string, points: { x: number; y: number }[] = [], ms = 16) => {
+    at = type === 'touchStart' ? Date.now() / 1000 : at + ms / 1000;
+    return cdp.send('Input.dispatchTouchEvent', {
+      type: type as 'touchStart',
+      touchPoints: points,
+      timestamp: at,
+    });
+  };
   const box = (await tasks(a)
     .filter({ hasText: 'Files' })
     .getByTestId('task-title')
@@ -38,13 +46,11 @@ async function phone(browser: import('@playwright/test').Browser, name: string) 
   await touch('touchEnd');
   const sheet = a.getByTestId('task-sheet');
   await expect(sheet.getByLabel('Title')).toHaveValue('Files');
-  /** A finger from the middle of the screen, `dy` px up or down */
-  const swipe = async (dy: number) => {
+  /** A finger from the middle of the screen, `dy` px up or down, `ms` for each of its ten moves */
+  const swipe = async (dy: number, ms = 16) => {
     await touch('touchStart', [{ x: 195, y: 420 }]);
-    for (let i = 1; i <= 10; i++) {
-      await touch('touchMove', [{ x: 195, y: 420 + (dy * i) / 10 }]);
-      await a.waitForTimeout(16);
-    }
+    for (let i = 1; i <= 10; i++)
+      await touch('touchMove', [{ x: 195, y: 420 + (dy * i) / 10 }], ms);
     await touch('touchEnd');
   };
   return { ctx, a, sheet, swipe };
@@ -152,17 +158,19 @@ test('phone: a PDF full screen has its actions on a bottom row, and a swipe down
     .toEqual([`contract.pdf application/pdf ${file.length}`]);
 
   // A swipe up scrolls its pages (it doesn't close); back at the first page, one down closes it.
+  const pages = viewer.getByTestId('pdf-pages');
+  await pages.evaluate((el) =>
+    el.addEventListener('scrollend', () => (el.dataset.rested = ''), { once: true }),
+  );
   await swipe(-300);
   await expect(viewer.getByTestId('pdf-page-count')).not.toHaveText('1 / 3');
   await expect(viewer).toBeVisible();
-  await a.evaluate(() =>
-    document
-      .querySelector('[data-testid=file-viewer] [data-testid=pdf-pages]')
-      ?.scrollTo({ top: 0 }),
-  );
+  // (Flicked, they glide on; put back meanwhile, they'd glide off the top again: 0eO9TSnX.)
+  await expect(pages).toHaveAttribute('data-rested');
+  await pages.evaluate((el) => el.scrollTo({ top: 0 }));
   await expect(viewer.getByTestId('pdf-page-count')).toHaveText('1 / 3');
   // A short, slow one glides back and stays open.
-  await swipe(60);
+  await swipe(60, 40);
   await expect(viewer.getByTestId('viewer-content')).toHaveCSS('translate', 'none');
   await expect(viewer.getByTestId('pdf-page-count')).toHaveText('1 / 3');
   await swipe(320);
