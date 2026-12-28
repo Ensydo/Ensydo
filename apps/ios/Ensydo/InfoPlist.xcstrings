@@ -1,0 +1,22 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um Fotos aufzunehmen und Dokumente für eine Aufgabe zu scannen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To take photos and scan documents for a task."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
