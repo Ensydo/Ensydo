@@ -1,8 +1,8 @@
 <script lang="ts">
-  /* eslint-disable ensydo-style/tokens -- a colour palette (data) */
   import { Segment } from '#lib/components/ui/segment/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import { Slider } from 'bits-ui';
+  import { ColorSwatch, ColorThumb } from '#lib/components/ui/color-swatch/index.js';
   import { m } from '#lib/i18n.js';
   import Ban from '@lucide/svelte/icons/ban';
   import Check from '@lucide/svelte/icons/check';
@@ -58,8 +58,6 @@
   /** The slider's track: every hue as the theme draws it */
   const rainbow = $derived(`linear-gradient(to right, ${stops(soft ? 'soft' : 'vivid')})`);
   const conic = `conic-gradient(${stops('vivid')})`;
-
-  const swatch = 'focus-ring flex size-7 items-center justify-center rounded-full';
 </script>
 
 <div class="flex min-w-0 flex-col gap-2">
@@ -73,12 +71,11 @@
     aria-labelledby={`${id}-label`}
     data-testid="color-swatches"
   >
-    <button
-      type="button"
+    <ColorSwatch
       role="radio"
       aria-checked={value === null}
       aria-label={auto ? m.colour_auto() : m.no_colour()}
-      class={cn(swatch, 'border')}
+      outline
       onclick={() => onchange(null)}
     >
       {#if auto}
@@ -92,26 +89,23 @@
       {:else}
         <Ban class="text-muted-foreground size-4" />
       {/if}
-    </button>
+    </ColorSwatch>
     {#each PALETTE as c (c.name)}
-      <button
-        type="button"
+      <ColorSwatch
         role="radio"
         aria-checked={value === c.name}
         aria-label={colorName(c.name)}
-        class={cn(swatch, colorBg(c.name))}
+        class={colorBg(c.name)}
         onclick={() => onchange(c.name)}
       >
         {#if value === c.name}<Check class="text-tint-on size-4" />{/if}
-      </button>
+      </ColorSwatch>
     {/each}
-    <button
-      type="button"
+    <ColorSwatch
       role="radio"
       aria-checked={custom}
       aria-label={m.colour_custom()}
-      class={cn(swatch)}
-      style:background={conic}
+      style="background: {conic}"
       onclick={() => {
         if (!custom) onchange(customColor(tint?.hue ?? 200));
       }}
@@ -125,7 +119,7 @@
       >
         {#if custom}<Check class="text-tint-on size-3" />{/if}
       </span>
-    </button>
+    </ColorSwatch>
   </div>
   {#if custom}
     <!-- Room above the slider for the lens -->
@@ -147,23 +141,7 @@
         data-testid="color-hue"
       >
         <span class="h-6 w-full rounded-pill" style:background={rainbow}></span>
-        <Slider.Thumb
-          index={0}
-          class={cn(
-            'focus-ring block size-7 rounded-full border-[3px] border-white shadow-[0_1px_4px_rgb(0_0_0/0.4)]',
-            'relative',
-            colorBg(shown),
-          )}
-        >
-          <!-- The lens: a drop of the picked colour above the thumb, clear of the finger -->
-          <span
-            class={cn(
-              'pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 size-10 -translate-x-1/2 rotate-45 rounded-full rounded-br-none border-[3px] border-white shadow-[0_1px_6px_rgb(0_0_0/0.35)]',
-              colorBg(shown),
-            )}
-            data-testid="color-lens"
-          ></span>
-        </Slider.Thumb>
+        <ColorThumb color={colorBg(shown)} />
       </Slider.Root>
       <div
         class="segmented"

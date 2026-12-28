@@ -1,6 +1,7 @@
 <script lang="ts">
   import { m } from '#lib/i18n.js';
   import History from '@lucide/svelte/icons/history';
+  import { SearchButton } from '#lib/components/ui/search-button/index.js';
   import TaskCheckbox from './TaskCheckbox.svelte';
   import NoteMark from './NoteMark.svelte';
   import ListIcon from './ListIcon.svelte';
@@ -38,13 +39,9 @@
 
 {#snippet row(item: Item)}
   {@const on = lit(item.id)}
-  <button
-    type="button"
+  <SearchButton
     role="menuitem"
-    class={cn(
-      'fs-row text-row flex w-full shrink-0 items-center gap-2.5 rounded-xl px-2.5 text-left transition-colors duration-(--motion-fade)',
-      on && 'bg-primary text-primary-foreground',
-    )}
+    lit={on}
     data-nav-item={item.id}
     data-testid={item.task ? 'nav-recent-task' : 'nav-recent'}
     onclick={() => onitem(item)}
@@ -86,21 +83,16 @@
     {:else if item.place}
       <span class="max-w-[35%] shrink-0 truncate text-xs opacity-60">{item.place}</span>
     {/if}
-  </button>
+  </SearchButton>
 {/snippet}
 
 <div class="fs-body flex flex-col" data-testid="fs-recents">
   {#if searches.length}
     <div class="fs-chips flex gap-1.5 overflow-x-auto" data-testid="fs-searches">
       {#each searches as q (q)}
-        <button
-          type="button"
-          class="fs-chip bg-fill-quiet text-meta flex shrink-0 items-center gap-1.5 rounded-full ps-2.5 pe-3"
-          data-testid="fs-search"
-          onclick={() => onsearch(q)}
-        >
+        <SearchButton look="recent" data-testid="fs-search" onclick={() => onsearch(q)}>
           <History class="text-muted-foreground size-3.5 shrink-0" />{q}
-        </button>
+        </SearchButton>
       {/each}
     </div>
   {/if}
@@ -126,9 +118,6 @@
   .fs-body {
     gap: var(--fs-group, 0.5rem);
   }
-  .fs-row {
-    height: var(--fs-row, 2.375rem);
-  }
   .fs-label {
     font-size: var(--fs-label, 0.75rem);
     padding-top: var(--fs-label-top, 0.125rem);
@@ -137,8 +126,5 @@
   .fs-chips {
     padding: 0.125rem 0.25rem;
     scrollbar-width: none;
-  }
-  .fs-chip {
-    height: var(--fs-chip, 2rem);
   }
 </style>
