@@ -12,7 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_core::features::account::{Event as AccountEvent, Sensitive};
 use ensydo_core::features::ask::place::{Choice, Home, Provider};
-use ensydo_core::features::ask::request::{FailureKind, ModelOp};
+use ensydo_core::features::ask::question::{InList, MAX_TASKS, MadeTask};
+use ensydo_core::features::ask::request::{Exchange, FailureKind, ModelOp};
 use ensydo_core::features::ask::{
     CONSENT, Entry, Event as AskEvent, KEEP_MS, KEYS, KeyInput, LOG, MODEL, Outcome, Problem,
     sent_key,
@@ -20,6 +21,8 @@ use ensydo_core::features::ask::{
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::sync::transport::Method;
 use serde_json::{Value, json};
@@ -107,27 +110,32 @@ impl World {
             waiting: Vec::new(),
         };
         for r in [
-            record("l1", "l1", "list", &json!({"name": "Trip", "order": "a"})),
-            record("l2", "l2", "list", &json!({"name": "Family", "order": "b"})),
+            record("l1", "l1", "list", &json!({"name": "Trip", "order": "a0"})),
+            record(
+                "l2",
+                "l2",
+                "list",
+                &json!({"name": "Family", "order": "a1"}),
+            ),
             record(
                 "t",
                 "l1",
                 "item",
-                &json!({"title": "Plan the party", "order": "a", "body": "Forty\npeople",
+                &json!({"title": "Plan the party", "order": "a0", "body": "Forty\npeople",
                     "checklist": {"c": {"t": "00000000100aadev1",
-                        "fields": {"text": "Pick a date", "order": "a", "done": false}}}}),
+                        "fields": {"text": "Pick a date", "order": "a0", "done": false}}}}),
             ),
             record(
                 "s",
                 "l1",
                 "item",
-                &json!({"title": "Buy tickets", "order": "b", "parent": "t"}),
+                &json!({"title": "Buy tickets", "order": "a1", "parent": "t"}),
             ),
             record(
                 "u",
                 "l2",
                 "item",
-                &json!({"title": "Paint the shed", "order": "c", "parent": "t"}),
+                &json!({"title": "Paint the shed", "order": "a2", "parent": "t"}),
             ),
         ] {
             w.records.insert(r.id.clone(), r);
@@ -407,6 +415,69 @@ impl World {
         one(ended)
     }
 
+    fn question(&mut self, question: &str) -> Outcome {
+        one(self.ask(asks(question)))
+    }
+
+    /// The instructions the model got last: the person's lists and tasks.
+    fn told(&self) -> &str {
+        let body = &self.got.last().unwrap().body;
+        let system = body.pointer("/messages/0/content");
+        system.and_then(Value::as_str).unwrap()
+    }
+
+    /// Writes a task, as another device's change does.
+    fn set(&mut self, id: &str, list: &str, fields: &Value) {
+        self.put(record(id, list, "item", fields));
+    }
+
+    fn put(&mut self, mut r: LocalRecord) {
+        r.rev += 1;
+        r.seq += 1;
+        self.records.insert(r.id.clone(), r);
+        self.event(Event::Sync(SyncEvent::Open {
+            now: NOON,
+            user_id: "u1".into(),
+            before_merge: false,
+        }));
+        self.notes.clear();
+    }
+
+    /// With an Inbox and the lists' keys, as every account has.
+    fn with_inbox() -> Self {
+        let mut w = Self::new();
+        let fields = json!({"name": "Inbox", "inbox": true, "order": "0"});
+        w.put(record("in", "in", "list", &fields));
+        let id_key = derive_id_key(&MASTER).unwrap();
+        for list in ["l1", "l2", "in"] {
+            let id = record_ids::key(id_key.as_slice(), list, 1).unwrap();
+            let mut key = record(&id, "u1", "key", &json!({}));
+            key.key_id = "master".into();
+            key.payload = Some(
+                json!({"type": "key", "schema": 4, "spaceId": list, "version": 1,
+                    "key": to_base64(&[7; 32]), "t": "00000000100aadev1"})
+                .as_object()
+                .cloned()
+                .unwrap(),
+            );
+            w.put(key);
+        }
+        w
+    }
+
+    /// The stored task titled `title`.
+    fn stored_task(&self, title: &str) -> &LocalRecord {
+        self.records
+            .values()
+            .find(|r| {
+                r.payload
+                    .as_ref()
+                    .and_then(|p| p.get("fields")?.get("title"))
+                    .is_some_and(|t| t == title)
+            })
+            .unwrap_or_else(|| panic!("no task {title}"))
+    }
+
     fn sent(&mut self) -> Vec<Entry> {
         let now = self.now;
         match self.ask(AskEvent::Sent { now }).remove(0) {
@@ -445,6 +516,27 @@ fn one(mut ended: Vec<(Call, Option<String>)>) -> Outcome {
             None,
         ) => outcome,
         other => panic!("no outcome: {other:?}"),
+    }
+}
+
+fn asks(question: &str) -> AskEvent {
+    AskEvent::Question {
+        now: NOON,
+        call: 7,
+        question: question.into(),
+        earlier: Vec::new(),
+    }
+}
+
+fn made(title: &str, list: Option<(&str, &str)>) -> MadeTask {
+    MadeTask {
+        title: title.into(),
+        list: list.map(|(id, name)| InList {
+            id: id.into(),
+            name: name.into(),
+        }),
+        date: None,
+        note: None,
     }
 }
 
@@ -889,6 +981,263 @@ fn a_failure_says_which_and_a_task_that_is_gone_sends_nothing() {
 }
 
 #[test]
+fn a_question_is_answered_from_the_tasks_with_what_it_names() {
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.reply = says(&json!({
+        "answer": " Paint the shed. ",
+        "tasks": ["t1", "t1", "t99", 3],
+        "make": [
+            {"title": "Buy\npaint", "list": "l2", "date": "2026-12-20", "note": "Green"},
+            {"title": "Rent a ladder", "list": "l9", "date": "2026-02-30", "note": " "},
+            {"title": " ", "list": null, "date": null, "note": null},
+            {"list": "l1"},
+        ],
+    }));
+    let outcome = w.question("What about the shed?");
+    let Outcome::Answer { text, tasks, make } = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(text.expose(), "Paint the shed.");
+    assert_eq!(
+        tasks.len(),
+        1,
+        "a ref that isn't there, or twice, is left out"
+    );
+    assert_eq!(
+        tasks[0].id, "u",
+        "what the question's words find goes first"
+    );
+    assert_eq!(tasks[0].title.expose(), "Paint the shed");
+    assert_eq!(tasks[0].list.expose(), "Family");
+    let paint = MadeTask {
+        date: Some("2026-12-20".into()),
+        note: Some("Green".into()),
+        ..made("Buy paint", Some(("l2", "Family")))
+    };
+    assert_eq!(make, [paint, made("Rent a ladder", None)]);
+
+    let told = w.told();
+    for line in [
+        "Today is Wednesday, 2026-12-16.",
+        "l1: Trip\nl2: Family",
+        "Tasks (all):\nt1: Paint the shed · list l2",
+        "Plan the party · list l1\n  description: Forty people\n  checklist: Pick a date",
+    ] {
+        assert!(told.contains(line), "{line}: {told}");
+    }
+    let messages = w.got[0].body["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(
+        messages[1],
+        json!({"role": "user", "content": "What about the shed?"})
+    );
+    assert_eq!(w.sent().len(), 1, "it's under what was sent");
+    assert_eq!(w.records.len(), 5, "nothing is written yet");
+}
+
+#[test]
+fn a_question_goes_on_from_the_ones_before() {
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.reply = says(&json!({"answer": "Yes.", "tasks": [], "make": []}));
+    w.ask(AskEvent::Question {
+        now: NOON,
+        call: 7,
+        question: "And then?".into(),
+        earlier: vec![Exchange {
+            question: "What's first?".into(),
+            answer: "The hall.".into(),
+        }],
+    });
+    let messages = w.got[0].body["messages"].as_array().unwrap();
+    assert_eq!(
+        messages[1..],
+        [
+            json!({"role": "user", "content": "What's first?"}),
+            json!({"role": "assistant", "content": "The hall."}),
+            json!({"role": "user", "content": "And then?"}),
+        ]
+    );
+    let kept = &w.meta[&sent_key(0)];
+    assert!(kept.contains("The hall."), "the log has all that went out");
+}
+
+#[test]
+fn a_question_names_every_list_so_each_shared_one_needs_a_yes() {
+    let mut w = World::with_home();
+    assert!(shared_of(&w.question("What's next?")).is_empty());
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.share(&["l2"]);
+    assert_eq!(shared_of(&w.question("What about the party?")), ["l2"]);
+    assert!(w.got.is_empty(), "nothing went out before the yes");
+    w.agree(Provider::Ollama, HOME, &["l2"]);
+    w.reply = says(&json!({"answer": "It's on.", "tasks": [], "make": []}));
+    let outcome = w.question("What about the party?");
+    assert!(matches!(outcome, Outcome::Answer { .. }), "{outcome:?}");
+}
+
+#[test]
+fn due_tasks_and_ones_done_lately_go_along_and_long_done_ones_do_not() {
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.set(
+        "s",
+        "l1",
+        &json!({"title": "Buy tickets", "order": "b", "priority": 3, "tags": ["Fun"],
+            "start": {"date": "2026-12-18", "time": "09:30"}, "deadline": {"date": "2026-12-19"}}),
+    );
+    w.set(
+        "d1",
+        "l1",
+        &json!({"title": "Call Ann", "order": "d", "completedAt": "2026-12-14T09:00:00.000Z"}),
+    );
+    w.set(
+        "d2",
+        "l1",
+        &json!({"title": "Call Bob", "order": "e", "completedAt": "2026-11-14T09:00:00.000Z"}),
+    );
+    w.reply = says(&json!({"answer": "Tickets.", "tasks": ["t1"], "make": []}));
+    let outcome = w.question("So?");
+    let Outcome::Answer { tasks, .. } = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(tasks[0].id, "s", "what's due goes first");
+    let told = w.told();
+    assert!(
+        told.contains(
+            "t1: Buy tickets · list l1 · starts 2026-12-18 09:30 · deadline 2026-12-19 · \
+             priority high · tags #Fun"
+        ),
+        "{told}"
+    );
+    assert!(
+        told.contains("Call Ann · list l1 · done 2026-12-14"),
+        "{told}"
+    );
+    assert!(!told.contains("Call Bob"), "{told}");
+}
+
+#[test]
+fn a_question_sends_a_few_hundred_tasks_at_most() {
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    for i in 0..MAX_TASKS {
+        let id = format!("x{i}");
+        let fields = json!({"title": format!("Errand {i}"), "order": "x", "body": "Details"});
+        w.records
+            .insert(id.clone(), record(&id, "l1", "item", &fields));
+    }
+    w.set(
+        "last",
+        "l2",
+        &json!({"title": "Feed the llama", "order": "z"}),
+    );
+    w.reply = says(&json!({"answer": "Hay.", "tasks": [], "make": []}));
+    w.question("What does the llama eat?");
+    let told = w.told();
+    assert!(told.contains("t1: Feed the llama"), "{told}");
+    assert!(told.contains("Tasks (the 300 most relevant):"));
+    assert!(told.contains("\nt300: ") && !told.contains("\nt301: "));
+    assert!(told.matches("description: ").count() <= 20);
+}
+
+#[test]
+fn an_answer_with_nothing_in_it_is_a_failure() {
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.reply = says(&json!({"answer": "", "tasks": ["t77"], "make": []}));
+    let outcome = w.question("What's next?");
+    assert!(
+        matches!(&outcome, Outcome::Failed(f) if f.kind == FailureKind::Answer),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn picked_tasks_are_made_as_written_and_nothing_goes_out() {
+    // No model is set up: making needs none.
+    let mut w = World::with_inbox();
+    let tasks = vec![
+        MadeTask {
+            date: Some("2026-12-20".into()),
+            note: Some("Green".into()),
+            ..made("Buy paint tomorrow #house !!", Some(("l2", "Family")))
+        },
+        made("Rent a ladder", Some(("l2", "Family"))),
+        made("Ask Ann", None),
+        made("Ask Bob", Some(("gone", "Gone"))),
+    ];
+    w.event(Event::Ask(AskEvent::Make {
+        now: NOON,
+        call: 9,
+        tasks,
+    }));
+    assert!(w.notes.contains(&SyncOp::PushSoon), "{:?}", w.notes);
+    let outcome = one(w.ended());
+    let Outcome::Made { ids } = outcome else {
+        panic!("{outcome:?}")
+    };
+    let first = w.stored_task("Buy paint tomorrow #house !!");
+    let second = w.stored_task("Rent a ladder");
+    let others = ["Ask Ann", "Ask Bob"].map(|title| w.stored_task(title));
+    let all = [first, second, others[0], others[1]].map(|r| r.id.clone());
+    assert_eq!(ids, all, "in their order");
+    assert!(
+        others.iter().all(|r| r.space_id == "in"),
+        "without a list, or one that's gone: the Inbox"
+    );
+    assert_eq!((first.space_id.as_str(), first.dirty), ("l2", true));
+    let field = |r: &LocalRecord, key: &str| r.payload.as_ref().unwrap()["fields"][key].clone();
+    assert_eq!(field(first, "start")["date"], "2026-12-20");
+    assert_eq!(field(first, "body"), "Green");
+    assert!(field(first, "tags").as_array().is_none_or(Vec::is_empty));
+    assert!(
+        field(first, "order").as_str() < field(second, "order").as_str(),
+        "the first is above the second"
+    );
+    assert!(w.got.is_empty());
+}
+
+#[test]
+fn a_task_that_cannot_be_made_ends_the_making_there() {
+    let mut w = World::with_inbox();
+    let before = w.records.len();
+    let make = |tasks: Vec<MadeTask>| AskEvent::Make {
+        now: NOON,
+        call: 9,
+        tasks,
+    };
+    let trip = Some(("l1", "Trip"));
+    let ended = w.ask(make(vec![
+        made("One", trip),
+        made(" ", trip),
+        made("Two", trip),
+    ]));
+    let outcome = one(ended);
+    assert!(
+        matches!(&outcome, Outcome::Made { ids } if ids.len() == 1),
+        "{outcome:?}"
+    );
+    assert_eq!(w.records.len(), before + 1);
+
+    let ended = w.ask(make(vec![made(" ", trip)]));
+    assert!(
+        matches!(
+            ended.as_slice(),
+            [(
+                Call::Ask {
+                    asked: 9,
+                    outcome: None
+                },
+                Some(_)
+            )]
+        ),
+        "{ended:?}"
+    );
+}
+
+#[test]
 fn debug_shows_neither_the_key_nor_what_is_sent_or_answered() {
     let mut w = World::with_home();
     let choose = AskEvent::Choose {
@@ -932,7 +1281,35 @@ fn debug_shows_neither_the_key_nor_what_is_sent_or_answered() {
         }
     }
     shown += &format!("{:?}", w.notes);
-    let asked = BTreeSet::from([KEY, "party", "Trip", "Book the hall"]);
+    w.notes.clear();
+    w.held = false;
+    w.reply = says(&json!({"answer": "Shed first", "tasks": ["t1"], "make": [
+        {"title": "Get paint", "list": "l1", "date": null, "note": "Green"},
+    ]}));
+    let question = AskEvent::Question {
+        now: NOON,
+        call: 8,
+        question: "Which party?".into(),
+        earlier: vec![Exchange {
+            question: "Who comes?".into(),
+            answer: "Nobody".into(),
+        }],
+    };
+    shown += &format!("{question:?}");
+    let answer = one(w.ask(question));
+    assert!(matches!(answer, Outcome::Answer { .. }), "{answer:?}");
+    shown += &format!("{answer:?}");
+    let asked = BTreeSet::from([
+        KEY,
+        "party",
+        "Trip",
+        "Book the hall",
+        "Shed first",
+        "Get paint",
+        "Green",
+        "Who comes",
+        "Nobody",
+    ]);
     for secret in asked {
         assert!(!shown.contains(secret), "{secret}: {shown}");
     }
@@ -976,7 +1353,17 @@ fn events_and_requests_read_back_from_the_shells_json() {
         call: 7,
         task: "t".into(),
     };
-    for event in [choose, steps] {
+    let question = serde_json::from_value(json!({
+        "event": "question", "now": NOON, "call": 7, "question": "What's next?",
+    }))
+    .unwrap();
+    assert_eq!(question, asks("What's next?"));
+    let make = AskEvent::Make {
+        now: NOON,
+        call: 7,
+        tasks: vec![made("Buy paint", Some(("l2", "Family")))],
+    };
+    for event in [choose, steps, question, make] {
         let event = Event::Ask(event);
         let text = serde_json::to_string(&event).unwrap();
         assert_eq!(serde_json::from_str::<Event>(&text).unwrap(), event);
