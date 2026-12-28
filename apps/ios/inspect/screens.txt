@@ -30,6 +30,7 @@ settings-region|-tab lists -settings general
 settings-tags|-tab lists -settings tags
 settings-profile|-tab lists -settings profile
 settings-calendars|-tab lists -settings calendars
+settings-privacy|-tab lists -settings privacy
 settings-help|-tab lists -settings help
 settings-about|-tab lists -settings about
 tags|-card 'Call the dentist' -tags YES

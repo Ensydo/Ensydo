@@ -229,6 +229,8 @@ private struct AllSettings: View {
   var body: some View {
     List {
       if query.allSatisfy(\.isWhitespace) {
+        if session.recoveryUnsaved { unsaved }
+        me
         ForEach(groups, id: \.first) { pages in
           SettingsGroup(name(pages.first?.group)) {
             ForEach(pages) { page in
@@ -260,6 +262,51 @@ private struct AllSettings: View {
     .task(id: query) { await finder.run(query, words) }
   }
 
+  /// The key an account began with was never typed in again.
+  private var unsaved: some View {
+    SettingsGroup {
+      NavigationLink(value: SettingsPage.privacy) {
+        HStack(spacing: 12) {
+          Glyph(.key, 18).foregroundStyle(Tone.warning).frame(width: 22)
+          SettingsWithHint(
+            "Your recovery key isn’t saved yet",
+            "It’s the only way back in if you forget your password. Make a new one and keep it.")
+        }
+        .padding(.vertical, 4)
+      }
+      .accessibilityIdentifier("recovery unsaved")
+    }
+  }
+
+  /// Who's using it, first: the way to their profile.
+  @ViewBuilder private var me: some View {
+    SettingsGroup {
+      if session.server == nil {
+        meCard(String(localized: "Only on this device"), nil)
+      } else {
+        NavigationLink(value: SettingsPage.profile) {
+          meCard(settings?.profile?.name ?? "", session.email)
+        }
+        .accessibilityIdentifier("settings profile")
+      }
+    }
+  }
+
+  private func meCard(_ name: String, _ email: String?) -> some View {
+    HStack(spacing: 12) {
+      Face(avatar: settings?.profile?.avatar ?? session.browse.shown.model?.me, size: 44)
+      VStack(alignment: .leading, spacing: 0) {
+        Text(verbatim: name.isEmpty ? email ?? "" : name)
+          .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
+        if let email, !name.isEmpty {
+          Text(verbatim: email).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+            .lineLimit(1)
+        }
+      }
+    }
+    .padding(.vertical, 6)
+  }
+
   private func link(_ page: SettingsPage, _ name: String, _ value: String?) -> some View {
     NavigationLink(value: page) {
       HStack(spacing: 12) {
@@ -279,7 +326,8 @@ private struct AllSettings: View {
   }
 
   private var groups: [[Settings.Page]] {
-    pages.reduce(into: []) { all, page in
+    // The profile has its card above them.
+    pages.filter { $0.id != "profile" }.reduce(into: []) { all, page in
       if all.last?.last?.group == page.group, !all.isEmpty {
         all[all.count - 1].append(page)
       } else {
@@ -349,7 +397,7 @@ struct SettingsLabel: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      Glyph(icon, 18).foregroundStyle(Tone.foreground).frame(width: 22)
+      Glyph(icon, 18).foregroundStyle(Tone.mutedForeground).frame(width: 22)
       name.foregroundStyle(Tone.foreground)
     }
   }
