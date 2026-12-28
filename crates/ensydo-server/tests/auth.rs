@@ -27,7 +27,7 @@ use ensydo_server::invitations::{
 };
 use ensydo_server::limits::{PgCounter, SharedLimiter, sweep_rate_limits};
 use ensydo_server::logins::{
-    MoveRefused, NewLogin, create_password_reset, peek_password_reset, replace_email,
+    self, MoveRefused, NewLogin, create_password_reset, peek_password_reset, replace_email,
     take_password_reset,
 };
 use ensydo_server::passwords::LoginThrottle;
@@ -213,8 +213,9 @@ async fn password_users_are_found_with_their_login_parameters() {
     );
 
     // upgrade_hash: only while the old hash is still the stored one.
-    auth::upgrade_hash(c, plain, "other", "h3").await.unwrap();
-    auth::upgrade_hash(c, plain, "h1", "h4").await.unwrap();
+    // A login that was checked before the password changed doesn't put the old one back.
+    assert!(!auth::upgrade_hash(c, plain, "other", "h3").await.unwrap());
+    assert!(auth::upgrade_hash(c, plain, "h1", "h4").await.unwrap());
     let found = auth::find_password_user(c, &k, "a@example.test")
         .await
         .unwrap()
@@ -398,6 +399,124 @@ async fn a_session_runs_out_and_using_one_keeps_only_that_one() {
     .await;
     assert!(live(used).await);
     assert_eq!(days_left(used).await, 3);
+    drop(client);
+    db.finish().await;
+}
+
+/// The device list names the browser extension as such, so that one knows what to sign out.
+#[test]
+fn a_sign_in_from_the_extension_is_told_from_the_web_app_s() {
+    for origin in ["chrome-extension://abc", "moz-extension://abc"] {
+        assert!(auth::from_extension(Some(origin)), "{origin}");
+    }
+    for origin in [None, Some("https://ensydo.example"), Some("null")] {
+        assert!(!auth::from_extension(origin), "{origin:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_passkey_proves_one_session_and_none_the_address_was_taken_from() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let id = user(&db, "a@example.test").await.unwrap();
+    let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
+    let mut sessions = Vec::new();
+    for _ in 0..3 {
+        let token = create_session(c, id, None, false, None, false)
+            .await
+            .unwrap();
+        sessions.push(hash_token(&token));
+    }
+    let session = async |hash: &Vec<u8>| -> (Uuid, bool) {
+        let row = c
+            .query_one(
+                "select id, coalesce(authed_at > now() - interval '1 minute', false)
+                 from sessions where token_hash = $1",
+                &[hash],
+            )
+            .await
+            .unwrap();
+        (row.get(0), row.get(1))
+    };
+    let [proved, other, taken_back] = sessions.as_slice() else {
+        panic!("three sessions")
+    };
+    // The address changed under this one: only the password says it still has the right keys.
+    c.execute(
+        "update sessions set authed_at = '-infinity' where token_hash = $1",
+        &[taken_back],
+    )
+    .await
+    .unwrap();
+    for (hash, may) in [(proved, true), (taken_back, false)] {
+        let (id, before) = session(hash).await;
+        assert!(!before);
+        assert_eq!(auth::mark_authed_by_passkey(c, id).await.unwrap(), may);
+        assert_eq!(session(hash).await.1, may);
+    }
+    assert!(!session(other).await.1, "another device proved nothing");
+
+    drop(client);
+    db.finish().await;
+}
+
+/// Requests that were let in and then waited: what counts is how things are when they write.
+#[tokio::test]
+async fn a_change_to_the_account_needs_the_session_and_password_to_still_hold() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let ann = user(&db, "a@example.test").await.unwrap();
+    let bob = user(&db, "b@example.test").await.unwrap();
+    let mut client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
+    let session = async |who: Uuid, set: &str| -> Uuid {
+        let token = create_session(c, who, None, false, None, false)
+            .await
+            .unwrap();
+        let sql = format!("update sessions set {set} where token_hash = $1 returning id");
+        c.query_one(&sql, &[&hash_token(&token)])
+            .await
+            .unwrap()
+            .get(0)
+    };
+    let ago = |ms: i64| format!("authed_at = now() - {ms} * interval '1 millisecond'");
+    let here = session(ann, "authed_at = null").await;
+    let fresh = session(ann, &ago(auth::REAUTH_MS - 60_000)).await;
+    let long_ago = session(ann, &ago(auth::REAUTH_MS + 60_000)).await;
+    let taken_back = session(ann, "authed_at = '-infinity'").await;
+    // The last one: signing in clears away what ran out.
+    let ended = session(ann, "expires_at = now() - interval '1 second'").await;
+
+    assert!(logins::hold_session(c, ann, here).await.is_ok());
+    for (who, id) in [(ann, ended), (bob, here), (ann, Uuid::nil())] {
+        assert!(logins::hold_session(c, who, id).await.is_err());
+    }
+    // Replacing the keys needs a recent sign-in, the first ones any that wasn't taken back.
+    for (id, replace, first) in [
+        (fresh, true, true),
+        (long_ago, false, true),
+        (here, false, true),
+        (taken_back, false, false),
+    ] {
+        assert_eq!(logins::hold_sign_in(c, id, false).await.is_ok(), replace);
+        assert_eq!(logins::hold_sign_in(c, id, true).await.is_ok(), first);
+    }
+
+    // The password was changed while this one was being checked: it proves nothing any more.
+    c.execute(
+        "update users set password_hash = 'new' where id = $1",
+        &[&ann],
+    )
+    .await
+    .unwrap();
+    for (proven, may) in [("old", false), ("new", true)] {
+        let same = logins::mark_proven(&mut client, ann, here, proven).await;
+        assert_eq!(same.unwrap(), may);
+        let c: &tokio_postgres::Client = &client;
+        assert_eq!(logins::hold_sign_in(c, here, false).await.is_ok(), may);
+    }
+
     drop(client);
     db.finish().await;
 }
@@ -664,6 +783,8 @@ async fn a_sign_up_link_works_once_whoever_uses_it() {
         ("plain@example.test", eve, false),
         ("free@example.test", ann, true),
         ("late@example.test", ann, true),
+        ("next@example.test", ann, true),
+        ("again@example.test", ann, true),
     ] {
         let made = create_invitation(&mut client, &k, email, Some(by), None, free);
         tokens.push(made.await.unwrap().token);
@@ -716,6 +837,15 @@ async fn a_sign_up_link_works_once_whoever_uses_it() {
     // The next one with the same link gets nothing.
     assert_eq!((preview(free).await, take(free, eve).await), (None, None));
     assert_eq!(free_plans().await, [bob]);
+    // Everyone invited that way gets it, whoever has it already, also after a trial, and nobody
+    // twice.
+    let trial = "insert into grants (account_id, kind)
+                 select id, 'trial' from billing_accounts where person_id = $1";
+    c.execute(trial, &[&eve]).await.unwrap();
+    take(&tokens[3], eve).await.unwrap();
+    assert_eq!(free_plans().await, [bob, eve]);
+    take(&tokens[4], bob).await.unwrap();
+    assert_eq!(free_plans().await, [bob, eve]);
 
     // The link in the mail about a shared list, the same way.
     let share = async |n: u128, from: Uuid, via: &str, email: &str, for_: &str| {
@@ -778,6 +908,19 @@ async fn a_sign_up_link_works_once_whoever_uses_it() {
     assert_eq!(claim(&one).await.as_deref(), Some("link one"));
     assert_eq!(claim(&one).await, None);
     assert_eq!(claim(&two).await.as_deref(), Some("link two"));
+    // What the database keeps of a link opens with its own handle only.
+    let (one, two) = (
+        create_join_handle(c, "link one").await.unwrap(),
+        create_join_handle(c, "link two").await.unwrap(),
+    );
+    c.execute(
+        "update join_handles set token_sealed =
+           (select token_sealed from join_handles where handle_hash = $1) where handle_hash = $2",
+        &[&hash_token(&one), &hash_token(&two)],
+    )
+    .await
+    .unwrap();
+    assert_eq!(claim(&two).await, None);
     drop(client);
     db.finish().await;
 }
@@ -969,6 +1112,15 @@ async fn app_codes() {
     );
     let old = auth::create_app_code(c, "t", "ch", -1).await.unwrap();
     assert_eq!(auth::take_app_code(c, &old).await.unwrap(), None);
+
+    // Two people sign in to their apps at once, while somebody tries codes: each gets their own.
+    let anna = auth::create_app_code(c, "anna's", "a", 60_000).await;
+    let bob = auth::create_app_code(c, "bob's", "b", 60_000).await;
+    assert_eq!(auth::take_app_code(c, "guess").await.unwrap(), None);
+    for (code, token) in [(bob, "bob's"), (anna, "anna's")] {
+        let taken = auth::take_app_code(c, &code.unwrap()).await.unwrap();
+        assert_eq!(taken.unwrap().token, token);
+    }
 
     drop(client);
     db.finish().await;
