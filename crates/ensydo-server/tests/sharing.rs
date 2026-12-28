@@ -4573,6 +4573,33 @@ with_db!(
     }
 );
 
+with_db!(
+    a_group_s_new_name_shows_at_once_to_its_people_and_only_them,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let (cy, dan) = (w.user("cy").await, w.user("dan").await);
+        let group = w.group(&ann, &[&bob]).await;
+        w.invite_to_group(&ann, group, &cy, &[]).await;
+        // Someone in another group of Ann's, and someone invited to it.
+        let other = w.group(&ann, &[&dan]).await;
+        let eve = w.user("eve").await;
+        w.invite_to_group(&ann, other, &eve, &[]).await;
+        let people = [&bob, &cy, &dan, &eve];
+        let open = people.map(|u| w.state.feed.subscribe(&u.sid, None));
+        let names = json!({ "names": [{ "user": bob.sid, "sealed": "AmI=" }] });
+        w.ok(
+            &ann,
+            "PUT",
+            &format!("/api/groups/{group}/names"),
+            Some(names),
+        )
+        .await;
+        let heard = open.map(|o| o.events.take().is_some());
+        assert_eq!(heard, [true, true, false, false]);
+    }
+);
+
 /// What `POST /api/sync/…` answers.
 async fn sync<T: serde::de::DeserializeOwned>(
     w: &World,
