@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
 
+use super::gone::item_here;
 use super::write::{PRUNED, update_entries};
 use super::{Result, fail, fields_of, iso_string, parse_date, truthy, type_of};
 use crate::file_types::type_by_name;
@@ -124,9 +125,11 @@ pub async fn add_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
     now: f64,
 ) -> Result<String> {
     let record = engine.storage.get(item_id).await?;
-    let Some(record) = record.filter(|r| r.payload.as_ref().is_some_and(is_item_or_comment)) else {
-        return Err(fail(format!("No item {item_id}")));
+    let record = match record.filter(|r| r.payload.as_ref().is_some_and(is_item_or_comment)) {
+        Some(record) => record,
+        None => item_here(engine, item_id).await?,
     };
+    let item_id = record.id.as_str();
     let id = new_id(&mut ShellRandom(&engine.shell));
     let encrypted = encrypt_file(file.data, &mut ShellRandom(&engine.shell))
         .map_err(|e| fail(e.to_string()))?;
