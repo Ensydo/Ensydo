@@ -51,7 +51,7 @@ import {
 } from '../e2e/helpers';
 import { writeContactSheet, type Shot } from './contact-sheet';
 import { axe, checks } from './axe';
-import { INSETS, LOOK, lookOf } from './look';
+import { atRest, INSETS, LOOK, LOOK_ONLY, lookOf, sameChance, sameUserIds } from './look';
 import { report } from '../dev/axe-report';
 
 const OUT = resolve(process.env.SCREENSHOTS_DIR ?? 'screenshots');
@@ -93,15 +93,17 @@ const settle = (page: Page) =>
  * cut is easy to miss in a picture.
  */
 async function snap(page: Page, layout: Layout, area: string, name: string) {
+  if (LOOK_ONLY && LOOK_ONLY !== layout) return;
   await settle(page);
-  const clipped = await clippedEdges(page);
+  const clipped = LOOK ? [] : await clippedEdges(page);
   for (const theme of ['light', 'dark'] as const) {
     await setTheme(page, theme);
     await settle(page);
+    if (LOOK) await atRest(page);
     const file = `${area.toLowerCase().replace(/\W+/g, '-')}/${name}.${layout}.${theme}.png`;
     mkdirSync(dirname(join(OUT, file)), { recursive: true });
     await page.screenshot({ path: join(OUT, file) });
-    if (LOOK) writeFileSync(join(OUT, `${file}.look.json`), await lookOf(page));
+    if (LOOK) writeFileSync(join(OUT, `${file}.look.gz`), await lookOf(page));
     // Every rule in the first theme; in the second only contrast, the one the theme changes.
     const t0 = Date.now();
     const found =
@@ -204,6 +206,7 @@ async function newContext(browser: Browser, layout: Layout): Promise<BrowserCont
     });
   // The pages' clock: a mid-month Wednesday (E2E_NOW, playwright.screenshots.config.ts).
   await shiftClock(ctx);
+  if (LOOK) await sameChance(ctx);
   return ctx;
 }
 
@@ -339,7 +342,11 @@ async function seed(a: Page) {
     await a.getByTestId('new-area').click();
     await a.getByRole('dialog').getByLabel('Name').fill('House');
     await a.getByRole('dialog').getByRole('button', { name: 'Create area' }).click();
+    // The first area pushes the lists down a row: a right click before that hits another one.
+    await expect(a.getByRole('heading', { level: 1 })).toHaveText('House');
+    await expect(a.getByTestId('area').filter({ hasText: 'House' })).toBeVisible();
     for (const name of ['Home', 'Garden']) {
+      await settle(a);
       await lists.filter({ hasText: name }).first().click({ button: 'right' });
       await a.getByTestId('list-move').click();
       await a.getByRole('menuitem', { name: 'House' }).click();
@@ -546,6 +553,8 @@ async function desktop(browser: Browser, user: string) {
     await snap(a, L, 'Task details', 'date-menu-repeat');
     await a.keyboard.press('Escape');
     await a.keyboard.press('Escape');
+    // (Opened again while it closes, it keeps the state of closing.)
+    await expect(a.getByTestId('due-editor')).toHaveCount(0);
     await detail.getByRole('button', { name: 'When', exact: true }).click();
     await a
       .getByTestId('due-editor')
@@ -1091,8 +1100,9 @@ test('screenshots of every screen: desktop and phone, light and dark', async ({ 
   // (Its name is on some screens: the same in every run whose pictures are compared.)
   const user = LOOK ? 'shots-look' : `shots-${Date.now()}`;
 
+  if (LOOK) sameUserIds();
   await desktop(browser, user);
-  await phone(browser, user);
+  if (LOOK_ONLY !== 'desktop') await phone(browser, user);
 
   const seconds = Math.round((Date.now() - started) / 1000);
   writeContactSheet(OUT, shots, seconds);

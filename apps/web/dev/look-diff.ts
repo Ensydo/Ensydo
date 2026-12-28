@@ -13,24 +13,26 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { chromium, type Page } from '@playwright/test';
 
 export interface Look {
+  /** The properties, in the order of a style's values */
+  names: string[];
+  values: string[];
+  /** Per distinct style, the numbers of its values: `0 4 4 7 …` */
   styles: string[];
-  /** Tag, box, and the styles of the element, its ::before and its ::after (-1: none) */
-  elements: [string, string, number, number, number][];
+  /** Tag (or ::before, #text), box (empty: not shown) and style (-1: not shown) */
+  elements: [string, string, number][];
 }
 
-/** The properties that differ between two computed styles: `color: red → blue` */
-export function propsChanged(before: string, after: string): string[] {
-  const read = (text: string) =>
-    new Map(
-      text
-        .split(/;(?=[a-z-]+:|$)/)
-        .filter(Boolean)
-        .map((d) => [d.slice(0, d.indexOf(':')), d.slice(d.indexOf(':') + 1)] as const),
-    );
-  const [a, b] = [read(before), read(after)];
+/** The properties that differ between two styles: `color: red → blue` */
+function propsChanged(before: Look, x: number, after: Look, y: number): string[] {
+  const read = (look: Look, style: number) => {
+    const values = look.styles[style]?.split(' ') ?? [];
+    return new Map(look.names.map((name, i) => [name, look.values[Number(values[i])] ?? '–']));
+  };
+  const [a, b] = [read(before, x), read(after, y)];
   return [...new Set([...a.keys(), ...b.keys()])]
     .filter((name) => a.get(name) !== b.get(name))
     .map((name) => `${name}: ${a.get(name) ?? '–'} → ${b.get(name) ?? '–'}`);
@@ -40,20 +42,17 @@ export function propsChanged(before: string, after: string): string[] {
 export function lookChanged(before: Look, after: Look): string[] {
   if (before.elements.length !== after.elements.length)
     return [`${before.elements.length} elements → ${after.elements.length}`];
-  return before.elements.flatMap((a, i) => {
-    const b = after.elements[i]!;
-    const found: string[] = [];
-    if (a[0] !== b[0]) found.push(`<${a[0]}> → <${b[0]}>`);
-    if (a[1] !== b[1]) found.push(`box ${a[1]} → ${b[1]}`);
-    for (const [at, name] of [
-      [2, ''],
-      [3, '::before '],
-      [4, '::after '],
-    ] as const) {
-      const [x, y] = [before.styles[a[at]] ?? '', after.styles[b[at]] ?? ''];
-      if (x !== y) found.push(...propsChanged(x, y).map((p) => name + p));
-    }
-    return found.length ? [`#${i} <${b[0]}> ${found.join('; ')}`] : [];
+  const compared = new Map<string, string[]>();
+  return before.elements.flatMap(([tag, box, style], i) => {
+    const [tag2, box2, style2] = after.elements[i]!;
+    const pair = `${style} ${style2}`;
+    if (!compared.has(pair)) compared.set(pair, propsChanged(before, style, after, style2));
+    const found = [
+      ...(tag === tag2 ? [] : [`${tag} → ${tag2}`]),
+      ...(box === box2 ? [] : [`box ${box || 'none'} → ${box2 || 'none'}`]),
+      ...compared.get(pair)!,
+    ];
+    return found.length ? [`#${i} ${tag2}: ${found.join('; ')}`] : [];
   });
 }
 
@@ -121,10 +120,10 @@ async function main(before: string, after: string, out: string | undefined) {
         mkdirSync(dirname(join(out, file)), { recursive: true });
         writeFileSync(join(out, file), Buffer.from(marked, 'base64'));
       }
-      const looks = [before, after].map((dir) => join(dir, `${file}.look.json`));
+      const looks = [before, after].map((dir) => join(dir, `${file}.look.gz`));
       if (!looks.every((f) => existsSync(f)))
         throw new Error(`${file}: no recording beside it (run the screenshots with LOOK_CHECK=1)`);
-      const [x, y] = looks.map((f) => JSON.parse(readFileSync(f, 'utf8')) as Look);
+      const [x, y] = looks.map((f) => JSON.parse(gunzipSync(readFileSync(f)).toString()) as Look);
       found.push(...lookChanged(x!, y!));
     }
     if (!found.length) continue;
