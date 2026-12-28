@@ -591,6 +591,10 @@ fn what_waits_to_be_done_is_joined_and_done_once() {
     let dir = Dir::new("queues");
     let purge = |id: &str, copies: &[&str]| json!({ "space_id": "L", "id": id, "copies": copies });
     let list = |v: &[Value]| Value::from(v.to_vec()).to_string();
+    let kept = |at: u64, copies: &[&str]| {
+        json!({ "id": "k", "spaceId": "L", "keyId": "L:1", "payload": { "type": "item" },
+            "synced": null, "at": at, "partial": true, "copies": copies })
+    };
     first(
         &dir,
         &[],
@@ -611,6 +615,9 @@ fn what_waits_to_be_done_is_joined_and_done_once() {
     let now = list(&[purge("both", &["a", "n"]), purge("native", &[])]);
     store.set_meta("purges", &now).unwrap();
     store.set_meta("typedEdits", "[]").unwrap();
+    store
+        .set_meta("rescued", &list(&[kept(1, &["a", "n"])]))
+        .unwrap();
     store.set_meta("cursors", r#"{"L":9,"N":9}"#).unwrap();
     store.set_meta("clock", &at(8)).unwrap();
     store.set_meta("trashMarks", "2").unwrap();
@@ -624,6 +631,7 @@ fn what_waits_to_be_done_is_joined_and_done_once() {
                 purge("old", &[]),
             ]),
         ),
+        meta("rescued", &list(&[kept(2, &["a", "o"])])),
         meta("cursors", r#"{"L":7,"O":7}"#),
         meta("clock", &at(6)),
         meta("trashMarks", "1"),
@@ -635,6 +643,8 @@ fn what_waits_to_be_done_is_joined_and_done_once() {
     let queued: Vec<&str> = purges.iter().map(|p| p["id"].as_str().unwrap()).collect();
     assert_eq!(queued, ["both", "native", "old"]);
     assert_eq!(purges[0]["copies"], json!(["a", "n", "o"]));
+    // The same change, kept on both sides.
+    assert_eq!(self::list(&store, "rescued"), [kept(1, &["a", "n", "o"])]);
     assert_eq!(self::list(&store, "typedEdits"), [json!(["new"])]);
     let get = |k: &str| store.get_meta(k).unwrap();
     // As far as both are, from the start where one never was, and every list still named.

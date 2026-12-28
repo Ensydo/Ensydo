@@ -419,6 +419,69 @@ describe('a routine moved while another device checked in', () => {
     expect(await counts(a, moved)).toEqual({ [FAKE_USER_ID]: { '2026-12-01': 2 } });
   });
 
+  it.each([
+    ['a list', 'before the move'],
+    ['a list', "while the move's purge is on its way"],
+    ['Only me', 'before the move'],
+    ['Only me', "while the move's purge is on its way"],
+  ])(
+    "what others did to a routine in %s %s goes to where it was moved, not to a cut-off move's copy",
+    async (where, when) => {
+      const { server, a: first, b, device, home, flat } = await world();
+      let beforePurge: (() => Promise<void>) | undefined;
+      const net = server.transport();
+      const a = await SyncEngine.create({
+        storage: first.storage,
+        transport: {
+          ...net,
+          push: async (req) => {
+            const run = req.purges?.length ? beforePurge : undefined;
+            if (run) beforePurge = undefined;
+            await run?.();
+            return net.push(req);
+          },
+        },
+        userId: FAKE_USER_ID,
+        masterKey: (first as unknown as { masterKey: Uint8Array }).masterKey,
+      });
+      const id = await routine(a, where === 'a list' ? home : null);
+      const third = await createList(a, { name: 'Third', order: 'a2' });
+      await a.sync();
+      await b.sync();
+      // A check-in of a year the move copies, and one on another day and a name it doesn't know.
+      await setCheckin(a, id, '2026-01-05', { count: 1 });
+      await a.sync();
+      await b.sync();
+      const changes = async () => {
+        await setCheckin(b, id, '2026-01-06', { count: 1 });
+        await updateHabit(b, id, { name: 'Read more' });
+        await b.sync();
+      };
+      if (when === 'before the move') await changes();
+      else beforePurge = changes;
+      // What a move of A's cut off after its copy left, under an ID before any other.
+      const old = (await a.storage.get(id))!.payload as HabitPayload;
+      const left = '00000000-0000-4000-8000-000000000001';
+      const keyId = (await a.currentKeyId(third))!;
+      const leave = (formerIds: string[]) =>
+        a.write({ spaceId: third, id: left, keyId }, () => ({
+          ...old,
+          t: a.now(),
+          fields: { ...old.fields, formerIds },
+        }));
+      await leave([id]);
+      const moved = await moveHabit(a, id, flat);
+      // One that says it came from there (anyone in the list can write that) gets nothing that was
+      // only the user's own.
+      if (where === 'Only me') await leave([id, moved]);
+      await settled([a, b], device);
+      expect(beforePurge).toBeUndefined();
+      const days = { '2026-01-05': 1, '2026-01-06': 1 };
+      expect(await counts(b, moved)).toEqual({ [FAKE_USER_ID]: days });
+      expect((await habitOf(b, moved))?.fields.name).toBe('Read more');
+    },
+  );
+
   it('check-ins that were here before their routine went follow it too', async () => {
     const { a, b, device, home, flat } = await world();
     const id = await routine(a, home);
