@@ -840,6 +840,33 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  @Test func whatHappenedIsShownAndNarrowed() async throws {
+    let s = try await started()
+    let bike = try #require(await s.add("Fix the bike", from: .today))
+    _ = try #require(await s.add("Water the plants", from: .today))
+    s.complete([bike])
+    func shown(
+      _ filter: Activity.Filter, _ ready: @escaping @Sendable (Activity) -> Bool
+    ) async throws -> Activity {
+      try await screen(s, .page(.activity(filter, limit: 60)), as: Activity.self, until: ready)
+    }
+    let all = try await shown(.init()) { $0.cards.count >= 2 && !$0.cards.allSatisfy { $0.lines.count < 2 } }
+    #expect(all.any && !all.filtering && all.empty == nil)
+    #expect(all.kinds.contains { $0.kind == "completed" })
+
+    let own = try await shown(.init(task: bike)) { ($0.total ?? 0) >= 2 }
+    #expect(own.cards.allSatisfy { $0.item == bike })
+
+    var filter = Activity.Filter()
+    filter.tap(\.kinds, "completed")
+    let done = try await shown(filter) { !$0.cards.isEmpty }
+    #expect(done.filtering && done.cards.map(\.item) == [bike])
+    filter.tap(\.kinds, "completed")
+    #expect(filter == .init())
+    filter.query = "nothing like it"
+    #expect(try await shown(filter) { $0.empty != nil }.empty == .filtered)
+  }
+
   @Test func aTaskIsFollowedAndNoLonger() async throws {
     let s = try await started()
     let id = try #require(await s.add("Fix the bike", from: .today))

@@ -531,6 +531,17 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(milk.waitForNonExistence(timeout: 15), "still there")
     back()
 
+    // @feature:history.activity
+    go("activity")
+    see(app.descendants(matching: .any)["open Basil"].firstMatch, "what happened")
+    look(1)
+    app.field("activity search").tap()
+    app.field("activity search").enter("Nothing like it")
+    see(app.staticTexts["Nothing matches these filters."], "what it's narrowed to")
+    app.buttons["clear filters"].tap()
+    see(app.descendants(matching: .any)["open Basil"].firstMatch, "all of it again")
+    back()
+
     // Before its list is archived: Completed has only the tasks of lists still in use.
     go("completed")
     see(app.descendants(matching: .any)["open Basil"].firstMatch, "what was done")
