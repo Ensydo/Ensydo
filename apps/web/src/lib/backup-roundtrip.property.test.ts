@@ -623,12 +623,21 @@ describe('a backup restored', () => {
   it('into the same account after more changes: what’s newer stays, what’s gone comes back', () =>
     eachAccount(8, async (a) => {
       const b = await backup(a);
+      // Another device of theirs, which last synced before all of it.
+      const old = await a.me.device();
+      await old.sync();
       await a.mine.play(12);
       await a.sync(1);
       await a.theirs.play(8);
       await a.sync(1);
       await a.mine.play(12);
-      await expectNewer(b, a, () => a.me.engine.sync());
+      // (It hears of the backup's lists while it still has what they stand for.)
+      await expectNewer(b, a, async () => {
+        await a.me.engine.sync();
+        await old.sync();
+      });
+      await old.sync();
+      expectEqual((await all(old)).map(whole), (await all(a.me.engine)).map(whole));
     }));
 
   it('into the same profile without a server, after more changes', () =>
