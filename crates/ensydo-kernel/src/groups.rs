@@ -848,10 +848,10 @@ mod tests {
             Some(format!("{}\u{FFFD}", "a".repeat(99)).as_str())
         );
         // Pairs, other escapes and an escaped backslash before `u` stay as they are.
-        let text = r#"{"a":"\ud83d\ude00 \\ud83d \n \udc00x"}"#;
+        let text = r#"{"a":"\ud83d\ude00 \\ud83d \n \u00e9 \udc00x"}"#;
         assert_eq!(
             lone_surrogates_replaced(text),
-            r#"{"a":"\ud83d\ude00 \\ud83d \n \ufffdx"}"#
+            r#"{"a":"\ud83d\ude00 \\ud83d \n \u00e9 \ufffdx"}"#
         );
     }
 
