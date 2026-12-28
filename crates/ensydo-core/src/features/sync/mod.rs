@@ -545,7 +545,7 @@ impl Host {
 
     /// The time the next answer brings (`Core::resolve_at`).
     pub fn set_now(&self, now: i64) {
-        self.bridge.now.set(now);
+        self.bridge.set_now(now);
     }
 
     /// The engine's clock: the time of the last event or answer that carried one.

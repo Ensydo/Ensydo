@@ -138,6 +138,10 @@ pub enum Out {
 pub struct Bridge {
     /// The time the last event or answer carried (ms): the engine's `wall()`.
     pub now: Cell<i64>,
+    /// The latest [`Bridge::now`] so far. An event may bring an old time (a reminder's Done,
+    /// tapped while the app was closed): a write is stamped with that, but a record isn't from
+    /// the future because of it.
+    latest: Cell<i64>,
     /// The task being polled: what it asks is filed under it.
     pub task: Cell<TaskId>,
     next_ticket: Cell<Ticket>,
@@ -189,6 +193,12 @@ impl fmt::Debug for Bridge {
 }
 
 impl Bridge {
+    /// The time an event or answer carried.
+    pub fn set_now(&self, now: i64) {
+        self.now.set(now);
+        self.latest.set(self.latest.get().max(now));
+    }
+
     /// Files an answer for its future.
     pub fn answer(&self, ticket: Ticket, answer: Answer) {
         if !self.dropped.borrow_mut().remove(&ticket) {
@@ -879,9 +889,11 @@ impl Shell for HostShell {
             message: message.to_owned(),
         }));
     }
-    /// Here, as the default: the jobs hold keys, which mustn't reach a request.
+    /// Here, as the default: the jobs hold keys, which mustn't reach a request. Timestamps are
+    /// checked against the latest time known, not an old event's.
     async fn open_records(&self, jobs: Vec<OpenJob>) -> Result<Vec<OpenResult>, ShellError> {
-        Ok(ensydo_kernel::sync::open::open_records(&jobs, self.wall()))
+        let now = self.bridge.latest.get();
+        Ok(ensydo_kernel::sync::open::open_records(&jobs, now))
     }
     /// [`SyncOp::BeforeMerge`], when the shell asked for it at open: the merge waits for its
     /// answer, and a failure fails the sync. The answer's time ends the wait (`heldMs`).
