@@ -21,6 +21,8 @@ public struct SharedInbox: Sendable {
   static let mostName = 200
 
   let root: URL
+  /// Opens a file to read; a test's can fail, as iOS does while the phone is locked.
+  var open: @Sendable (URL) throws -> FileHandle = { try FileHandle(forReadingFrom: $0) }
 
   #if canImport(Darwin)
     /// The App Group the app and its share extension have in common.
@@ -103,19 +105,15 @@ public struct SharedInbox: Sendable {
       let folder = folder(store).appendingPathComponent(name, isDirectory: true)
       let file = folder.appendingPathComponent("item.json")
       guard let size = Self.size(of: file) else {
-        // Its folder can't be looked into, or its deletion was cut off.
-        if FileManager.default.isReadableFile(atPath: folder.path),
-          !FileManager.default.fileExists(atPath: file.path)
-        {
-          try? FileManager.default.removeItem(at: folder)
-        }
+        // Its deletion was cut off. One that only can't be looked into stays.
+        if Self.isGone(file) { try? FileManager.default.removeItem(at: folder) }
         return nil
       }
       guard size <= Int64(Self.mostText * 8) else {
         try? FileManager.default.removeItem(at: folder)
         return nil
       }
-      guard let data = try? Data(contentsOf: file) else { return nil }
+      guard let data = try? Self.read(file, open) else { return nil }
       guard let note = try? JSONDecoder().decode(SharedItem.Note.self, from: data),
         note.pictures.count <= Self.mostPictures,
         note.title.utf8.count + note.text.utf8.count <= Self.mostText
@@ -123,8 +121,15 @@ public struct SharedInbox: Sendable {
         try? FileManager.default.removeItem(at: folder)
         return nil
       }
-      return SharedItem(id: name, folder: folder, note: note)
+      return SharedItem(id: name, folder: folder, note: note, open: open)
     }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+  }
+
+  /// How many wait for `store`, those that can't be read now too.
+  public func left(for store: String) -> Int {
+    guard Self.isID(store) else { return 0 }
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder(store).path)) ?? []
+    return names.filter(Self.isID).count
   }
 
   /// Its task and pictures are kept. The note goes first: a deletion cut off isn't taken for a share.
@@ -166,7 +171,9 @@ public struct SharedInbox: Sendable {
     let id = UUID().uuidString.lowercased()
     let part = folder.appendingPathComponent("." + id, isDirectory: true)
     do { try Self.make(part, parents: false) } catch { throw Refusal.failed }
-    return Draft(id: id, part: part, whole: folder.appendingPathComponent(id, isDirectory: true))
+    return Draft(
+      id: id, part: part, whole: folder.appendingPathComponent(id, isDirectory: true),
+      open: { current == store })
   }
 
   /// One share being written.
@@ -174,6 +181,8 @@ public struct SharedInbox: Sendable {
     let id: String
     let part: URL
     let whole: URL
+    /// Whether its store still is the one open in the app.
+    let open: @Sendable () -> Bool
 
     /// Copies the picture at `file` as number `index`; the MIME type its bytes say.
     @discardableResult public func add(_ file: URL, as index: Int) throws -> String {
@@ -223,7 +232,9 @@ public struct SharedInbox: Sendable {
       } catch let refusal as Refusal {
         throw refusal
       } catch { throw Refusal.failed }
-      guard let type = PictureType(of: to) else { throw Refusal.nothing }
+      let type: PictureType?
+      do { type = try PictureType(of: to) } catch { throw Refusal.failed }
+      guard let type else { throw Refusal.nothing }
       return type.mime
     }
 
@@ -248,6 +259,8 @@ public struct SharedInbox: Sendable {
           atPath: part.appendingPathComponent("item.json").path, contents: data,
           attributes: SharedInbox.sealed)
         else { throw Refusal.failed }
+        // The app is letting go of the store: it would go with it, unseen.
+        guard open() else { throw Refusal.failed }
         try FileManager.default.moveItem(at: part, to: whole)
       } catch { throw Refusal.failed }
       SharedInbox.keepFromBackups(whole)
@@ -296,6 +309,22 @@ public struct SharedInbox: Sendable {
     return (facts[.size] as? NSNumber)?.int64Value
   }
 
+  /// Nothing is there. One that can't be looked into isn't gone.
+  static func isGone(_ file: URL) -> Bool {
+    do {
+      _ = try FileManager.default.attributesOfItem(atPath: file.path)
+      return false
+    } catch let error as CocoaError {
+      return error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile
+    } catch { return false }
+  }
+
+  private static func read(_ file: URL, _ open: (URL) throws -> FileHandle) throws -> Data {
+    let handle = try open(file)
+    defer { try? handle.close() }
+    return try handle.readToEnd() ?? Data()
+  }
+
   /// A lowercase UUID, as stores and items are named: no way out of a folder.
   static func isID(_ name: String) -> Bool {
     UUID(uuidString: name)?.uuidString.lowercased() == name
@@ -318,6 +347,7 @@ public struct SharedItem: Sendable, Identifiable {
   public let id: String
   let folder: URL
   let note: Note
+  let open: @Sendable (URL) throws -> FileHandle
   public var title: String { note.title }
   public var text: String { note.text }
   /// `http` or `https`, or empty.
@@ -331,17 +361,18 @@ public struct SharedItem: Sendable, Identifiable {
     public let there: (file: URL, type: String, size: Int64)?
   }
 
-  /// Its pictures, checked anew: one too large, or that is none, isn't among them.
-  public var pictures: [Picture] {
+  /// Its pictures, checked anew: one too large, or that is none, isn't among them. It throws when
+  /// one can't be read now (the phone is locked): that says nothing about what it is.
+  public func pictures() throws -> [Picture] {
     var room = SharedInbox.mostBytes
-    return note.pictures.enumerated().compactMap { index, name in
+    return try note.pictures.enumerated().compactMap { index, name in
       let file = folder.appendingPathComponent(String(index))
       let name = name.isEmpty ? "picture" : String(name.prefix(SharedInbox.mostName))
-      guard (try? FileManager.default.attributesOfItem(atPath: file.path)) != nil else {
-        return Picture(index: index, name: name, there: nil)
-      }
-      guard let size = SharedInbox.size(of: file), size <= room,
-        let type = PictureType(of: file)
+      if SharedInbox.isGone(file) { return Picture(index: index, name: name, there: nil) }
+      let facts = try FileManager.default.attributesOfItem(atPath: file.path)
+      guard facts[.type] as? FileAttributeType == .typeRegular,
+        let size = (facts[.size] as? NSNumber)?.int64Value, size <= room,
+        let type = try PictureType(of: file, open)
       else { return nil }
       room -= size
       return Picture(index: index, name: name, there: (file, type.mime, size))
@@ -358,15 +389,14 @@ public struct SharedItem: Sendable, Identifiable {
   }
 }
 
-/// What a picture's first bytes say it is; nil for anything else.
+/// What a picture's first bytes say it is; nil for anything else, an error if they can't be read.
 struct PictureType {
   let mime: String
 
-  init?(of file: URL) {
-    guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+  init?(of file: URL, _ open: (URL) throws -> FileHandle = { try FileHandle(forReadingFrom: $0) }) throws {
+    let handle = try open(file)
     defer { try? handle.close() }
-    guard let head = try? handle.read(upToCount: 16) else { return nil }
-    self.init(head)
+    self.init(try handle.read(upToCount: 16) ?? Data())
   }
 
   init?(_ head: Data) {

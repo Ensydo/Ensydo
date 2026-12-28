@@ -460,7 +460,7 @@ public final class Session {
   @ObservationIgnored let keys: any KeyStore
   @ObservationIgnored let folder: URL
   /// What other apps shared; nil without an App Group.
-  @ObservationIgnored let shares: SharedInbox?
+  @ObservationIgnored var shares: SharedInbox?
   @ObservationIgnored var takingShared = false
   /// Something was shared that `takeShared` couldn't take in just then.
   @ObservationIgnored var sharedDue = false
@@ -1100,7 +1100,11 @@ public final class Session {
   public func signOut(force: Bool = false, dropping: Bool = false) async -> SignOut {
     guard phase == .open, let profile = kept, profile.server != nil else { return .failed("local") }
     guard !lettingGo else { return .failed("busy") }
-    let open = files.uploads.count + files.comments.values.reduce(0) { $0 + $1.files.count }
+    let shared = await settleShares()
+    guard phase == .open, kept?.store == profile.store, !lettingGo else { return .failed("busy") }
+    // Shares go to it again, unless it's gone.
+    defer { offerShares() }
+    let open = shared + files.uploads.count + files.comments.values.reduce(0) { $0 + $1.files.count }
     guard force || dropping || open == 0 else { return .files(open) }
     lettingGo = true
     defer { lettingGo = false }
@@ -1185,7 +1189,7 @@ public final class Session {
   public enum SignOut: Hashable, Sendable {
     case signedOut
     case unsynced(Int)
-    /// Being attached, or picked for a comment that isn't sent.
+    /// Being attached, picked for a comment that isn't sent, or shared and not taken in yet.
     case files(Int)
     case failed(String)
   }
