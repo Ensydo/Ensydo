@@ -7,14 +7,22 @@ nonisolated final class SharingPage: Sendable {
   private let listener: NWListener
   private let queue = DispatchQueue(label: "sharing-page")
 
-  /// Its heading can't be selected, so a long press on the picture finds only the picture.
+  /// Its button shares the picture, as pages with pictures do: in the simulator Safari has no menu
+  /// for a held one.
   init(title: String, picture: Data) throws {
     let page = Data(
       """
       <!doctype html><html lang="en"><head><meta charset="utf-8"><title>\(title)</title>
       <meta name="viewport" content="width=device-width"></head>
-      <body style="font: 20px system-ui; margin: 24px"><h1 style="-webkit-user-select: none">\(title)</h1>
-      <img src="/leak.png" alt="The leak" style="width: 100%"></body></html>
+      <body style="font: 20px system-ui; margin: 24px"><h1>\(title)</h1>
+      <img src="/leak.png" alt="The leak" style="width: 100%">
+      <button id="share" disabled style="font: inherit; margin-top: 24px">Share the picture</button>
+      <script type="module">
+        const picture = await (await fetch("/leak.png")).blob();
+        const file = new File([picture], "leak.png", { type: "image/png" });
+        share.onclick = () => navigator.share({ files: [file] });
+        share.disabled = false;
+      </script></body></html>
       """.utf8)
     let here = NWParameters.tcp
     here.requiredInterfaceType = .loopback
