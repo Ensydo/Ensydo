@@ -374,7 +374,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.duplicate', title: 'Duplicate a task', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.duration', title: 'Give a timed task a duration shown as a block in the calendar', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'tasks.emoji-icons', title: 'Pick an emoji or icon and colour for lists, areas and routines', web: 'done', android: 'done' },
-  { id: 'tasks.follow', title: 'Follow a task to be notified of its comments and completion', web: 'done', android: 'done' },
+  { id: 'tasks.follow', title: 'Follow a task to be notified of its comments and completion', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.instant-edits', title: 'Edits show at once and survive a restart or offline', web: 'done', android: 'done', ios: 'done' },
   // tasks.link-titles: Android titles the links of a new task (jECcwkus) and those typed or pasted into a task's title or notes once the writing pauses (hkuvXXNi).
   { id: 'tasks.link-titles', title: 'Links typed or pasted get their page title (web: optional, off by default; Android: on by default, the phone itself opens the page to read its title, a switch in Settings turns it off)', web: 'done', android: 'done' },
