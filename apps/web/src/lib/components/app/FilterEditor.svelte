@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { Chip } from '#lib/components/ui/chip/index.js';
   import { Segment } from '#lib/components/ui/segment/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import Pencil from '@lucide/svelte/icons/pencil';
@@ -15,7 +16,6 @@
   import * as Dialog from '#lib/components/ui/dialog/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';
-  import { chip } from '#lib/chip.js';
   import { m } from '#lib/i18n.js';
   import { PRIORITIES } from '#lib/priority.js';
   import { tagKey, type List, type SavedFilter } from '#lib/tasks.js';
@@ -159,20 +159,10 @@
 </script>
 
 {#snippet pill(on: boolean, label: string, onclick: () => void, testid?: string, color?: string)}
-  <button
-    type="button"
-    aria-pressed={on}
-    class={cn(
-      chip(phone),
-      'focus-ring cursor-pointer',
-      on && 'bg-accent text-foreground ring-foreground/25 ring-1',
-    )}
-    data-testid={testid}
-    {onclick}
-  >
+  <Chip look="ring" touch={phone} {on} aria-pressed={on} data-testid={testid} {onclick}>
     {#if color}<Flag class={color} />{/if}
     <span class="truncate">{label}</span>
-  </button>
+  </Chip>
 {/snippet}
 
 {#snippet row(label: string, id: string, content: import('svelte').Snippet)}
@@ -221,20 +211,17 @@
 {#snippet listRow()}
   <div class={cn('flex flex-wrap gap-1.5 py-0.5', !phone && 'max-h-28 overflow-y-auto')}>
     {#each lists.filter((l) => !l.forRoutine) as l (l.id)}
-      <button
-        type="button"
+      <Chip
+        look="ring"
+        touch={phone}
+        on={ruleLists.includes(l.id)}
         aria-pressed={ruleLists.includes(l.id)}
-        class={cn(
-          chip(phone),
-          'focus-ring cursor-pointer',
-          ruleLists.includes(l.id) && 'bg-accent text-foreground ring-foreground/25 ring-1',
-        )}
         data-testid="filter-list"
         onclick={() => (ruleLists = toggle(ruleLists, l.id))}
       >
         <ListIcon list={l} class="size-3.5" />
         <span class="truncate">{l.inbox ? m.list_inbox() : l.name || m.untitled()}</span>
-      </button>
+      </Chip>
     {/each}
   </div>
 {/snippet}

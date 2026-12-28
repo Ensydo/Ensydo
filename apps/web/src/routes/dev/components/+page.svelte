@@ -13,6 +13,10 @@
   import * as Avatar from '#lib/components/ui/avatar/index.js';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { CardRow } from '#lib/components/ui/card-row/index.js';
+  import { Chip } from '#lib/components/ui/chip/index.js';
+  import { HeadingButton } from '#lib/components/ui/heading-button/index.js';
+  import { MediaButton } from '#lib/components/ui/media-button/index.js';
+  import { TouchRow } from '#lib/components/ui/touch-row/index.js';
   import { Checkbox } from '#lib/components/ui/checkbox/index.js';
   import { Slider } from '#lib/components/ui/slider/index.js';
   import { Progress } from '#lib/components/ui/progress/index.js';
@@ -22,7 +26,10 @@
   import { Kbd } from '#lib/components/ui/kbd/index.js';
   import { MenuRow } from '#lib/components/ui/menu-row/index.js';
   import { Segment } from '#lib/components/ui/segment/index.js';
+  import * as Sidebar from '#lib/components/ui/sidebar/index.js';
   import * as SearchWell from '#lib/components/ui/search-well/index.js';
+  // (The file viewer's own buttons, two of MediaButton's looks)
+  import '#lib/viewer.css';
   import { touchOnly } from '#lib/pointer.js';
   import { Plus, Search, Settings, Trash2, Inbox, ChevronRight } from '@lucide/svelte';
 
@@ -306,6 +313,47 @@
       <TextButton variant="link">link</TextButton>
       <TextButton variant="link-quiet">link-quiet</TextButton>
     </p>
+    {#each [false, true] as touch (touch)}
+      <div class="flex flex-wrap items-center gap-1.5">
+        {#each ['plain', 'fill', 'ring', 'set', 'token'] as const as look (look)}
+          <Chip {look} {touch}><Inbox />Chip {look}</Chip>
+          <Chip {look} {touch} on>on</Chip>
+        {/each}
+      </div>
+    {/each}
+    <HeadingButton><Inbox class="size-4" />HeadingButton</HeadingButton>
+    <HeadingButton quiet>HeadingButton quiet</HeadingButton>
+    <div class="bg-popover rounded-surface p-1">
+      {#each ['row', 'lines', 'menu', 'pick', 'back', 'up'] as const as size (size)}
+        <TouchRow {size}><Inbox class="size-4" />TouchRow {size}</TouchRow>
+      {/each}
+      <TouchRow open>TouchRow open</TouchRow>
+      <TouchRow chosen>TouchRow chosen</TouchRow>
+      <TouchRow chosen={false}>TouchRow, not chosen</TouchRow>
+      <TouchRow size="menu" destructive><Trash2 />TouchRow destructive</TouchRow>
+    </div>
+    <div class="rounded-surface flex flex-wrap items-center gap-2 bg-zinc-950 p-2 text-white">
+      {#each ['icon', 'viewer', 'tool', 'tool-lg', 'swatch', 'current'] as const as look (look)}
+        <MediaButton {look} aria-label="MediaButton {look}"><Inbox class="size-4" /></MediaButton>
+      {/each}
+      {#each ['action', 'choice', 'tab', 'solid', 'quiet', 'danger', 'outline'] as const as look (look)}
+        <MediaButton {look}>{look}</MediaButton>
+      {/each}
+      {#each ['tool', 'choice', 'tab', 'swatch'] as const as look (look)}
+        <MediaButton {look} on>on</MediaButton>
+      {/each}
+    </div>
+    <div class="bg-sidebar rounded-surface flex items-center gap-2 p-2">
+      {#each ['foot', 'head', 'head-touch', 'close'] as const as size (size)}
+        <Sidebar.IconButton {size} aria-label="Sidebar.IconButton {size}"
+          ><Settings class="size-4" /></Sidebar.IconButton
+        >
+      {/each}
+      <Sidebar.IconButton press aria-label="Sidebar.IconButton press"
+        ><Settings class="size-4" /></Sidebar.IconButton
+      >
+      <Sidebar.MenuHint>Sidebar.MenuHint</Sidebar.MenuHint>
+    </div>
   </div>
 
   {@render heading('The rest', 'Avatar, Kbd, Progress, Skeleton, Separator')}

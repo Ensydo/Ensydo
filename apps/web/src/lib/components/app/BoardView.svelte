@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { HeadingButton } from '#lib/components/ui/heading-button/index.js';
   import { scrollFade } from '#lib/scroll-fade.js';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Plus from '@lucide/svelte/icons/plus';
@@ -116,16 +117,15 @@
             data-board-column
             data-testid="completed-column"
           >
-            <button
-              type="button"
-              class="text-muted-foreground hover:text-foreground flex h-7 items-center gap-1.5 px-2 pb-1 text-left text-sm font-semibold"
+            <HeadingButton
+              quiet
               aria-expanded={doneOpen.current}
               onclick={() => (doneOpen.current = !doneOpen.current)}
             >
               <ChevronRight class="size-3.5 motion-chevron {doneOpen.current ? 'rotate-90' : ''}" />
               {m.view_completed()}
               <span class="text-xs font-normal">{listDone.length}</span>
-            </button>
+            </HeadingButton>
             {#if doneOpen.current}
               <!-- Room around the cards, so the open one's edge isn't cut off (as in BoardColumn). -->
               <ul

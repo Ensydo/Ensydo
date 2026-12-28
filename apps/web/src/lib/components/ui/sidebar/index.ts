@@ -6,10 +6,12 @@ import GroupLabel from './sidebar-group-label.svelte';
 import Group from './sidebar-group.svelte';
 import Header from './sidebar-header.svelte';
 import Input from './sidebar-input.svelte';
+import IconButton from './sidebar-icon-button.svelte';
 import Inset from './sidebar-inset.svelte';
 import MenuAction from './sidebar-menu-action.svelte';
 import MenuBadge from './sidebar-menu-badge.svelte';
 import MenuButton from './sidebar-menu-button.svelte';
+import MenuHint from './sidebar-menu-hint.svelte';
 import MenuItem from './sidebar-menu-item.svelte';
 import MenuSkeleton from './sidebar-menu-skeleton.svelte';
 import MenuSubButton from './sidebar-menu-sub-button.svelte';
@@ -31,12 +33,14 @@ export {
   GroupContent,
   GroupLabel,
   Header,
+  IconButton,
   Input,
   Inset,
   Menu,
   MenuAction,
   MenuBadge,
   MenuButton,
+  MenuHint,
   MenuItem,
   MenuSkeleton,
   MenuSub,

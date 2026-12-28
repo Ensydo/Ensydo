@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TouchRow } from '#lib/components/ui/touch-row/index.js';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { cn } from '#lib/utils.js';
@@ -33,13 +34,9 @@
   } = $props();
 </script>
 
-<button
-  type="button"
-  class={cn(
-    'flex h-11 w-full shrink-0 items-center gap-2.5 rounded-control px-2.5 text-left text-row font-medium transition-colors duration-(--motion-fade) active:bg-accent',
-    open && 'bg-accent',
-    danger && 'text-destructive',
-  )}
+<TouchRow
+  {open}
+  destructive={danger}
   aria-expanded={trail === 'unfold' ? open : undefined}
   data-testid={testid}
   {onclick}
@@ -63,4 +60,4 @@
       )}
     />
   {/if}
-</button>
+</TouchRow>

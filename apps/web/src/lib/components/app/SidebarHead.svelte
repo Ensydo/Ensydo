@@ -1,4 +1,5 @@
 <script lang="ts">
+  import * as Sidebar from '#lib/components/ui/sidebar/index.js';
   import { mod, tip } from '#lib/tip.js';
   import { m } from '#lib/i18n.js';
   import Bell from '@lucide/svelte/icons/bell';
@@ -25,9 +26,6 @@
   /** The bell counts only missed reminders not seen on any device (ahGdoORs) */
   const missed = $derived(reminders.unseen.length);
 
-  const icon =
-    'text-muted-foreground hover:bg-sidebar-hover hover:text-sidebar-accent-foreground focus-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground relative flex size-7 shrink-0 items-center justify-center rounded-lg';
-
   /** The bot at the search field's end: the Assistant, else Ask (both behind their flags) */
   const bot = $derived(assistantFlag.on() ? 'assistant' : askFlag.on() ? 'ask' : null);
   const sidebarBot = part(() => import('#lib/assistant/SidebarBot.svelte'));
@@ -40,14 +38,11 @@
     <NavUser head />
     <span class="flex-1"></span>
     <!-- Updates' bell, in every tool (Archive is at the foot) -->
-    <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by nav.href -->
-    <a
-      class={icon}
-      {...{
-        href: nav.href(nav.toolView('updates')),
-        draggable: false,
-        onclick: inApp(() => nav.selectTool('updates')),
-      }}
+    <Sidebar.IconButton
+      size="head"
+      href={nav.href(nav.toolView('updates'))}
+      draggable={false}
+      onclick={inApp(() => nav.selectTool('updates'))}
       aria-label={missed ? `${m.tool_updates()} (${missed})` : m.tool_updates()}
       aria-current={nav.tool === 'updates' ? 'page' : undefined}
       {...tip(m.tool_updates(), undefined, 'bottom')}
@@ -61,7 +56,7 @@
           data-testid="sidebar-updates-count">{missed > 99 ? '99+' : missed}</span
         >
       {/if}
-    </a>
+    </Sidebar.IconButton>
   </div>
   <!-- Search as a field, as tall and coloured as the switcher under it (redesign.css: the
        track's colour); the bot at its end opens the Assistant (Ctrl/⌘+J) or Ask -->

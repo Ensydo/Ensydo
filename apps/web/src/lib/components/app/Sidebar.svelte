@@ -92,9 +92,6 @@
   });
   const sidebarKeys = [mod, '\\'];
   const { nav } = getWorkspace();
-  const footIcon =
-    'text-muted-foreground hover:bg-sidebar-hover/60 hover:text-sidebar-accent-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground focus-ring flex size-8 shrink-0 items-center justify-center rounded-md';
-
   /**
    * Folded away on desktop, the sidebar peeks out over the page while the pointer is at the
    * window's left edge and slides back once it moves well past it; the pin keeps it open. Menus
@@ -174,15 +171,14 @@
          (Back does too). -->
     <Sidebar.Header class="flex-row items-center justify-between md:hidden">
       <h2 class="px-2 pt-2 pb-1 text-row font-semibold max-md:text-lg">{m.tool_tasks()}</h2>
-      <button
-        type="button"
-        class="text-muted-foreground hover:bg-sidebar-hover focus-ring mt-1 flex size-10 items-center justify-center rounded-full"
+      <Sidebar.IconButton
+        size="close"
         aria-label={m.close_menu()}
         data-testid="drawer-close"
         onclick={() => sidebar.setOpenMobile(false)}
       >
         <X class="size-5" />
-      </button>
+      </Sidebar.IconButton>
     </Sidebar.Header>
     <SidebarColumn
       variant={desktop ? 'desktop' : 'drawer'}
@@ -211,9 +207,7 @@
                Search); in the calendar first its cog, to Settings › Calendars (calendars, RRPX7eYf,
                vIohy5ee; and the planning hours, so this device's data has it too) -->
           {#if calendar}
-            <button
-              type="button"
-              class={footIcon}
+            <Sidebar.IconButton
               aria-label={m.calendar_configure()}
               aria-haspopup="dialog"
               {...tip(m.calendar_configure(), undefined, 'top')}
@@ -224,18 +218,14 @@
               }}
             >
               <Cog class="size-4" />
-            </button>
+            </Sidebar.IconButton>
           {/if}
           <!-- Archive (the History tool, renamed with Activity moved to the bell, RDDu4kBq),
                beside the fold: Completed, Won't do, Archived lists and Trash are its tabs. -->
-          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by nav.href -->
-          <a
-            class={footIcon}
-            {...{
-              href: nav.href(nav.toolView('history')),
-              draggable: false,
-              onclick: inApp(() => nav.selectTool('history')),
-            }}
+          <Sidebar.IconButton
+            href={nav.href(nav.toolView('history'))}
+            draggable={false}
+            onclick={inApp(() => nav.selectTool('history'))}
             aria-label={m.tool_history()}
             aria-current={nav.tool === 'history' ? 'page' : undefined}
             {...tip(m.tool_history())}
@@ -243,19 +233,17 @@
             data-testid="sidebar-history"
           >
             <Archive class="size-4" />
-          </a>
+          </Sidebar.IconButton>
           <!-- (The calendar has no New before them to take the room: UgFUVoOw) -->
           {#if calendar}<span class="flex-1"></span>{/if}
-          <button
-            type="button"
-            class="text-muted-foreground hover:bg-sidebar-hover/60 hover:text-sidebar-accent-foreground focus-ring flex size-8 shrink-0 items-center justify-center rounded-md"
+          <Sidebar.IconButton
             aria-label={peek ? m.sidebar_pin() : m.sidebar_hide()}
             {...tip(peek ? m.sidebar_pin() : m.sidebar_hide(), sidebarKeys)}
             data-testid={peek ? 'sidebar-pin' : 'sidebar-close'}
             onclick={() => sidebar.setOpen(peek)}
           >
             {#if peek}<Pin class="size-4" />{:else}<PanelLeftClose class="size-4" />{/if}
-          </button>
+          </Sidebar.IconButton>
         {/if}
       {/snippet}
     </SidebarColumn>

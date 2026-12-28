@@ -1,10 +1,10 @@
 <script lang="ts" generics="T extends string">
+  import { Chip } from '#lib/components/ui/chip/index.js';
   import type { Snippet } from 'svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Check from '@lucide/svelte/icons/check';
   import Minus from '@lucide/svelte/icons/minus';
   import { cyclePick, type AssigneePick } from '@ensydo/kernel';
-  import { chip } from '#lib/chip.js';
   import { m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -97,17 +97,7 @@
     chosen.clear();
   }
 
-  const chipClass = $derived(
-    cn(
-      chip(phone),
-      'focus-ring cursor-pointer',
-      quiet
-        ? on
-          ? 'bg-accent text-foreground'
-          : 'text-muted-foreground bg-transparent'
-        : on && 'bg-accent text-foreground ring-foreground/25 ring-1',
-    ),
-  );
+  const look = $derived(quiet ? 'plain' : 'ring');
   /** Nested options step in, a step per level (three at most). */
   const indent = (o: { depth?: number }) =>
     (phone ? ['', 'pl-8', 'pl-13', 'pl-18'] : ['', 'pl-6', 'pl-10', 'pl-14'])[
@@ -146,9 +136,10 @@
 {/snippet}
 
 {#if phone}
-  <button
-    type="button"
-    class={chipClass}
+  <Chip
+    {look}
+    touch={phone}
+    {on}
     aria-haspopup="dialog"
     aria-label={label}
     data-testid={testid}
@@ -156,7 +147,7 @@
     onclick={() => (sheetOpen = true)}
   >
     {@render face()}
-  </button>
+  </Chip>
   <SheetMenu bind:open={sheetOpen} title={label} testid="{testid}-sheet">
     <SheetMenuItem checked={!on} onclick={clear} testid="{testid}-all">
       {m.filter_all()}
@@ -186,16 +177,17 @@
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}
-        <button
+        <Chip
+          {look}
+          touch={phone}
+          {on}
           {...props}
-          type="button"
-          class={chipClass}
           aria-label={label}
           data-testid={testid}
           data-on={on || undefined}
         >
           {@render face()}
-        </button>
+        </Chip>
       {/snippet}
     </DropdownMenu.Trigger>
     <DropdownMenu.Content align="start" class="max-h-80 min-w-48 overflow-y-auto">

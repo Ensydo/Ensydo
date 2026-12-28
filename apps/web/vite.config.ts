@@ -177,7 +177,7 @@ export default defineConfig({
             // Likewise the small controls every start draws, a few hundred bytes each.
             {
               name: 'controls',
-              test: /components[\\/]ui[\\/](button|inline-field|search-well|segment)[\\/]/,
+              test: /components[\\/]ui[\\/](button|chip|heading-button|inline-field|search-well|segment|touch-row)[\\/]/,
             },
           ],
         },

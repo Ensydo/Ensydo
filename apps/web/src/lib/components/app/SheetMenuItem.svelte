@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TouchRow } from '#lib/components/ui/touch-row/index.js';
   import Check from '@lucide/svelte/icons/check';
   import Minus from '@lucide/svelte/icons/minus';
   import type { Snippet } from 'svelte';
@@ -34,16 +35,10 @@
   } = $props();
 </script>
 
-<button
-  type="button"
-  class={cn(
-    'active:bg-accent flex min-h-12 w-full shrink-0 items-center gap-3 rounded-control px-3 text-left text-row disabled:opacity-50 [&_svg:not([class*=size-])]:size-4.5',
-    destructive
-      ? 'text-destructive [&_svg]:text-destructive'
-      : // (A list's icon keeps its colour: ListIcon; so does an icon given one, e.g. a priority flag.)
-        "[&_svg:not([data-list-icon],[class*='text-'])]:text-muted-foreground",
-    className,
-  )}
+<TouchRow
+  size="pick"
+  {destructive}
+  class={className}
   aria-pressed={checked ? true : left ? 'mixed' : undefined}
   data-pick={checked ? 'in' : left ? 'out' : undefined}
   {disabled}
@@ -59,4 +54,4 @@
     >{:else if checked}<Check class="text-foreground! size-5" />{:else if left}<Minus
       class="text-foreground! size-5"
     />{/if}
-</button>
+</TouchRow>
