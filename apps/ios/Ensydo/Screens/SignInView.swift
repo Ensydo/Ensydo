@@ -21,8 +21,8 @@ struct SignInView: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @State private var step: Step
-  @State private var server = Self.firstServer
-  @State private var email = Launch.signIn == "mailed" ? "ana@example.com" : ""
+  @State private var server: String
+  @State private var email: String
   @State private var password = ""
   @State private var code = ""
   @State private var key = ""
@@ -35,8 +35,12 @@ struct SignInView: View {
 
   static var firstServer: String { Launch.server ?? "https://app.ensydo.com" }
 
-  init(signUp: Bool = false) {
+  /// `again`: the account that was open here until its login ended.
+  init(signUp: Bool = false, again: Session.Waiting? = nil) {
     _step = State(initialValue: signUp ? .signUp : Self.first(Launch.signIn))
+    _server = State(initialValue: again?.server.absoluteString ?? Self.firstServer)
+    _email = State(
+      initialValue: Launch.signIn == "mailed" ? "ana@example.com" : again?.email ?? "")
   }
 
   /// The step the simulator's scripts ask for.
@@ -422,6 +426,10 @@ struct SignInView: View {
       String(localized: "Too many attempts. Wait 15 minutes, then try again.")
     case "unreachable":
       String(localized: "The server can’t be reached. Check your connection and try again.")
+    case "plain_http":
+      String(localized: "Use https:// here. Plain http only works in your own network.")
+    case "bound":
+      String(localized: "Another account’s data is kept apart on this phone now. Log in once more.")
     case "email_taken": String(localized: "There’s already an account with this email.")
     case "signup_disabled": String(localized: "This server doesn’t allow creating accounts.")
     case "invite_only": String(localized: "New accounts need an invitation")
