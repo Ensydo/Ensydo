@@ -38,10 +38,11 @@ pub(super) const LISTS: [&str; 15] = [
 
 /// Marks of what was done once for the records then stored: it's done again unless both sides
 /// had it done.
-const DONE_ONCE: [&str; 4] = [
+const DONE_ONCE: [&str; 5] = [
     kept::LOCAL_FORMAT,
     kept::TRASH_MARKS,
     kept::KEYED_IDS,
+    kept::UNKNOWN_CLEARED,
     "keysSentAgain:v2",
 ];
 
