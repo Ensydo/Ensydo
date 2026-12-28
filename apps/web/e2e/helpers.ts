@@ -1434,21 +1434,32 @@ async function apiAccount(req: APIRequestContext, user: string) {
 
 /**
  * Logs in to an account `apiAccount` made over HTTP, with the keys of the parameters the server
- * says it has now (an unlock in the app may have moved it to stronger ones: strengthenLogin).
+ * says it has now (an unlock in the app may have moved it to stronger ones: strengthenLogin). The
+ * app may be doing that right now, between the two requests: refused, the parameters are asked for
+ * again and other ones get one more try, as the app's own login does (api.ts).
  */
 async function passwordLogin(req: APIRequestContext, email: string) {
-  const ip = anAddress();
-  const params = await withRetry(() =>
-    req.post('/api/auth/password/params', { data: { email }, headers: { 'X-Forwarded-For': ip } }),
-  );
-  if (!params.ok()) throw new Error(`params: ${params.status()} ${await params.text()}`);
-  const { kdf } = (await params.json()) as { kdf: KdfParams };
-  const res = await withRetry(async () =>
-    req.post('/api/auth/password/login', {
-      data: { email, password: await authKey(email, kdf) },
-      headers: { 'X-Forwarded-For': ip },
-    }),
-  );
+  const headers = { 'X-Forwarded-For': anAddress() };
+  const kdfNow = async () => {
+    const params = await withRetry(() =>
+      req.post('/api/auth/password/params', { data: { email }, headers }),
+    );
+    if (!params.ok()) throw new Error(`params: ${params.status()} ${await params.text()}`);
+    return ((await params.json()) as { kdf: KdfParams }).kdf;
+  };
+  const login = (kdf: KdfParams) =>
+    withRetry(async () =>
+      req.post('/api/auth/password/login', {
+        data: { email, password: await authKey(email, kdf) },
+        headers,
+      }),
+    );
+  const kdf = await kdfNow();
+  let res = await login(kdf);
+  if (res.status() === 401) {
+    const now = await kdfNow();
+    if (JSON.stringify(now) !== JSON.stringify(kdf)) res = await login(now);
+  }
   if (!res.ok()) throw new Error(`login ${email}: ${res.status()} ${await res.text()}`);
 }
 
