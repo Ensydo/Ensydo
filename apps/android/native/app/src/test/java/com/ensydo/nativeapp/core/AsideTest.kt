@@ -721,6 +721,28 @@ class AsideTest {
         until("not listed") { vm.lost.state.value.stores.isEmpty() }
     }
 
+    /** The store closes on a thread of its own: the start screen may read what's aside before it's deleted, and reads it again after. */
+    // @feature:settings.local-delete
+    @Test
+    fun whatGoesLateLeavesTheStartScreenToo() {
+        store(account, "Another's")
+        assertTrue(Aside.setAside(app))
+        store(profile, "Mine")
+        val vm = vm()
+        until("open") { vm.states.value.phase == Phase.Ready }
+        until("listed") { vm.lost.state.value.kept }
+        settled()
+        // Nothing set aside can go while this is held.
+        synchronized(Aside) {
+            vm.deleteEverything()
+            until("signed out") { vm.states.value.phase == Phase.SignedOut }
+            repeat(5) { settled() }
+            assertTrue(vm.lost.state.value.kept)
+        }
+        until("deleted") { !vm.states.value.signingIn }
+        assertEquals(emptyList<Aside.Lost>(), vm.lost.state.value.stores)
+    }
+
     /** Killed between setting aside and the rest: the next start clears what else was theirs, before anybody comes. */
     // @feature:app.lost-key
     @Test

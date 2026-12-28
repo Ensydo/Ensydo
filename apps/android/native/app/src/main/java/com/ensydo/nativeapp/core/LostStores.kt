@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The stores this phone has lost the key to ([Aside]), as the screens show them. */
@@ -41,10 +43,15 @@ class LostStores(private val app: Context, private val scope: CoroutineScope) {
     private val _state = MutableStateFlow(LostData())
     val state: StateFlow<LostData> = _state
 
+    private val looking = Mutex()
+
     /** Reads which there are. [start]: the page comes up by itself for one still in place. */
     suspend fun look(start: Boolean = false) {
-        val found = withContext(Dispatchers.IO) { runCatching { Aside.list(app) }.getOrDefault(emptyList()) }
-        _state.update { it.copy(stores = found, page = if (start) found.any { s -> s.n == 0 } else it.page && (it.failed || found.isNotEmpty())) }
+        // One at a time: an older read never lands over a newer one.
+        looking.withLock {
+            val found = withContext(Dispatchers.IO) { runCatching { Aside.list(app) }.getOrDefault(emptyList()) }
+            _state.update { it.copy(stores = found, page = if (start) found.any { s -> s.n == 0 } else it.page && (it.failed || found.isNotEmpty())) }
+        }
         withContext(Dispatchers.IO) { runCatching { Aside.sweep(app) } }
     }
 
