@@ -55,4 +55,15 @@ start() { # <name> <port> [VAR=value…]
 }
 start server 8080
 uncounted
-[ -z "${PLANS:-}" ] || start plans 8081 ENSYDO_BILLING=sandbox
+# The first account made on a server is its admin's, who syncs free and is never offered a trial. The
+# tests sign up side by side, so whichever came first would get it: it's taken before they start.
+admin() { # <port>
+  "${pg:+$pg/}psql" "$DATABASE_URL" -Atc "select 1 from users where role = 'admin' limit 1" | grep -q 1 ||
+    curl -sSf -o /dev/null -H 'content-type: application/json' \
+      -d '{"email":"admin@example.com","password":"a test server admin password"}' \
+      "http://127.0.0.1:$1/api/auth/password/signup"
+}
+[ -z "${PLANS:-}" ] || {
+  start plans 8081 ENSYDO_BILLING=sandbox
+  admin 8081
+}
