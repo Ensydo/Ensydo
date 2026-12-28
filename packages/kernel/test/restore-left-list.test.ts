@@ -27,7 +27,7 @@ async function setup() {
     userId: FAKE_USER_ID,
     masterKey,
   });
-  return { server, a };
+  return { server, a, masterKey };
 }
 
 async function backupOf(a: SyncEngine) {
@@ -52,7 +52,61 @@ async function syncs(a: SyncEngine, n = 3) {
   return errors;
 }
 
+/** Fails every write after the first `left`: the app ended there. */
+function endingAfter(storage: MemoryStorage, left: number): MemoryStorage {
+  const writes = ['modify', 'remove', 'removeUnchanged', 'setMeta', 'updateMeta'];
+  return new Proxy(storage, {
+    get(on, name) {
+      const f = Reflect.get(on, name) as unknown;
+      if (typeof f !== 'function') return f;
+      return (...args: unknown[]): unknown => {
+        if (writes.includes(name as string) && left-- <= 0)
+          return Promise.reject(new Error('ended'));
+        return (f as (...a: unknown[]) => unknown).apply(on, args);
+      };
+    },
+  });
+}
+
 describe('restoring a list the user left', () => {
+  it('what came back syncs, wherever the app ended in the middle of it (zrVb0iBW)', async () => {
+    let ended = true;
+    for (let writes = 0; ended; writes++) {
+      const { server, a, masterKey } = await setup();
+      const shared = await createList(a, { name: 'Shared', order: 'a1' });
+      const task = await createItem(a, shared, { title: 'In the shared list', order: 'a0' });
+      await a.sync();
+      const backup = await backupOf(a);
+      server.roles.set(shared, 'gone');
+      await a.sync();
+
+      const storage = a.storage as MemoryStorage;
+      const open = (on: MemoryStorage) =>
+        SyncEngine.create({
+          storage: on,
+          transport: server.transport(),
+          userId: FAKE_USER_ID,
+          masterKey,
+        });
+      const cut = await open(endingAfter(storage, writes));
+      ended = await cut.restoreBackup(backup.records, backup.manifest).then(
+        () => false,
+        () => true,
+      );
+      const b = await open(storage);
+      expect(await syncs(b), `after ${writes} writes`).toEqual([]);
+      // Activity history waits on the device a while, by design.
+      const unsent = (await storage.all()).filter((r) => r.dirty && r.payload?.type !== 'log');
+      expect(unsent, `after ${writes} writes`).toEqual([]);
+
+      // Restored once more: all of it, once.
+      await b.restoreBackup(backup.records, backup.manifest);
+      expect(await syncs(b), `again after ${writes} writes`).toEqual([]);
+      expect(await listsNamed(b, 'Shared'), `again after ${writes} writes`).toHaveLength(1);
+      expect(await storage.get(task)).toMatchObject({ dirty: false });
+    }
+  });
+
   it('brings it back as a new list of their own, and pushes keep working', async () => {
     const { server, a } = await setup();
     const kept = await createList(a, { name: 'Kept', order: 'a0' });
