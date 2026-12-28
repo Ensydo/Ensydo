@@ -354,13 +354,16 @@ struct AccountTests {
       let s = await Device().session()
       s.visible(true)
       let email = "\(UUID().uuidString.lowercased())@example.com"
-      async let up = s.signUp(server: server, email: email, password: password)
-      while s.phase == .welcome || s.phase == .opening {
+      var end: Session.SignIn?
+      let up = Task { end = await s.signUp(server: server, email: email, password: password) }
+      // A refused one ends it too: its phase stays `.welcome`.
+      while end == nil && (s.phase == .welcome || s.phase == .opening) {
         s.online()
         s.visible(true)
         try await Task.sleep(for: .milliseconds(1))
       }
-      #expect(await up == .signedIn)
+      await up.value
+      try #require(end == .signedIn)
       try await wait("the Inbox") { s.browse.shown.model?.inbox != nil }
       #expect(await s.sync())
       // The stream's own sync may start right after this one: idle once both are through.
