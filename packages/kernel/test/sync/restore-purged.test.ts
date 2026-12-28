@@ -15,7 +15,9 @@ import {
   habitPrefsRecordId,
   HttpError,
   MemoryStorage,
+  moveHabit,
   moveItem,
+  moveTree,
   purgeItems,
   purgeList,
   readAttachment,
@@ -253,6 +255,56 @@ describe('a backup restored after its tasks were deleted for good', () => {
     await purgeItems(b, [task]);
     await settle(server, devices);
     for (const e of devices) expect(await count(e)).toEqual({});
+  });
+
+  // The deletion of what was moved waits too (without a server for good): it's only "moved" as
+  // long as it's there.
+  it.each([
+    ['without a server', false, 0],
+    ['before the move went out', true, 0],
+    ['before the deletion went out', true, 1],
+  ])('comes back when it had been moved to another list before: %s', async (_, online, syncs) => {
+    const { server, devices, list } = await setup(2);
+    const [a] = devices as [SyncEngine];
+    const [other, third] = [
+      await createList(a, { name: 'Other', order: 'a1' }),
+      await createList(a, { name: 'Third', order: 'a2' }),
+    ];
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    await createItem(a, list, { title: 'two', order: 'a0', parent: task });
+    await createComment(a, task, { body: 'hi', author: userId, createdAt: '2026-10-01' });
+    const habit = await createHabit(a, { name: 'run', startDate: '2026-10-01', order: 'a0' }, null);
+    await setCheckin(a, habit, '2026-10-02', { count: 1 });
+    if (online) await settle(server, devices);
+    const before = await count(a);
+    const backup = await backupOf(a);
+    const moved = await moveTree(a, await moveTree(a, task, other), third);
+    const habitNow = await moveHabit(a, habit, other);
+
+    // Still there: not a second time.
+    await a.restoreBackup(backup, manifest);
+    expect(await count(a)).toEqual(before);
+    for (let i = 0; i < syncs; i++) await a.sync();
+
+    const subtask = (await titled(a, 'two'))[0]!.id;
+    const said = (await ofTypes(a, 'comment'))[0]!.id;
+    await purgeItems(a, [moved, subtask]);
+    if (await a.storage.get(said)) await a.purge([said]);
+    await a.purge([habitNow, ...(await ofTypes(a, 'habitLog', 'habitPrefs')).map((r) => r.id)]);
+    expect(await count(a)).toEqual({});
+    await a.restoreBackup(backup, manifest);
+    if (online) await settle(server, devices);
+    for (const e of online ? devices : [a]) {
+      expect(await count(e)).toEqual(before);
+      const [back] = await titled(e, 'one');
+      expect(fields((await titled(e, 'two'))[0]).parent).toBe(back!.id);
+      expect(fields((await ofTypes(e, 'comment'))[0]).item).toBe(back!.id);
+    }
+    // …and stays, whatever is done with it then.
+    const [back] = await titled(a, 'one');
+    await updateItem(a, back!.id, { title: 'new' });
+    if (online) await settle(server, devices);
+    for (const e of online ? devices : [a]) expect(await titled(e, 'new')).toHaveLength(1);
   });
 
   it('comes back when its deletion had not gone out yet', async () => {
