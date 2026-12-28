@@ -1423,6 +1423,10 @@ mod tests {
         let s = routine_stats(&t, "2026-10-20", 1).unwrap();
         assert_eq!((s.streak, s.on_time), (None, Some((1.0, 2.0))));
         assert_eq!(last_done(&t, None).as_deref(), Some("2026-10-10"));
+        assert_eq!(
+            last_done(&t, Some("2026-10-10")).as_deref(),
+            Some("2026-10-01")
+        );
     }
 
     #[test]
