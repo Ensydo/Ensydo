@@ -57,6 +57,7 @@ public final class Http: Transport {
   public func send(_ request: ServerRequest) async throws -> (status: Int, body: Data) {
     guard let url = URL(string: base + request.path) else { throw URLError(.badURL) }
     var r = URLRequest(url: url)
+    r.setValue(Self.app, forHTTPHeaderField: "User-Agent")
     r.httpMethod = request.method
     if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
     for (name, value) in request.headers { r.setValue(value, forHTTPHeaderField: name) }
@@ -65,6 +66,10 @@ public final class Http: Transport {
     guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
     return (http.statusCode, data)
   }
+
+  /// How this app is named in the list of devices: the server keeps "Browser · iOS" of it, which
+  /// no browser is (each says which one it is). No version, no model.
+  static let app = "Ensydo (iPhone)"
 
   /// Opens the server's event stream; it closes when nobody reads it any more.
   func events() -> SyncStream.Connection {
@@ -75,6 +80,7 @@ public final class Http: Transport {
       var r = URLRequest(url: url)
       r.timeoutInterval = Self.quiet
       r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+      r.setValue(Self.app, forHTTPHeaderField: "User-Agent")
       if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
       let config = URLSessionConfiguration.ephemeral
       config.timeoutIntervalForRequest = Self.quiet
