@@ -6,14 +6,44 @@ struct UpcomingView: View {
   @State private var model: Listing<Upcoming>
   @State private var picking = Picking()
   @State private var filtering = false
+  /// The day tapped in the week, until the list is moved by hand.
+  @State private var picked: String?
+  /// Whether nothing is on it, so that it has a heading only while it's picked.
+  @State private var bare = false
+  /// The days whose headings are at the page's top or past it.
+  @State private var passed: Set<String> = []
+  /// Where the page begins, under the week.
+  @State private var line: CGFloat = 0
+  @State private var goal: Goal?
+  private let hub: ScreenHub
 
-  init(hub: ScreenHub) { _model = State(initialValue: Listing(upcoming: hub, kept: Launch.looks)) }
+  /// Where the list goes; each tap is another.
+  private struct Goal: Equatable {
+    let place: String
+    let id = UUID()
+  }
+  private static let top = "top"
+
+  init(hub: ScreenHub) {
+    self.hub = hub
+    _model = State(initialValue: Listing(upcoming: hub, kept: Launch.looks))
+  }
 
   var body: some View {
+    ScrollViewReader { reader in
+      page.onChange(of: goal) { _, goal in
+        guard let goal else { return }
+        withAnimation { reader.scrollTo(goal.place, anchor: .top) }
+      }
+    }
+  }
+
+  private var page: some View {
     List {
       if let up = model.shown.model {
         // A day with only events comes as a group without rows; iOS draws no events yet.
         let groups = up.groups.filter { !$0.rows.isEmpty }
+        Color.clear.frame(height: 0).pageRow().id(Self.top)
         if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty, up.filters.chosen != nil {
           EmptyPage(title: "No tasks match this filter.")
         } else if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty {
@@ -24,9 +54,14 @@ struct UpcomingView: View {
           rows(up.pinned, up)
         }
         ForEach(groups) { g in
+          // One with nothing on it has a heading while it's the day tapped.
+          if g.id == groups.first(where: { ($0.date ?? "9") > empty(up) ?? "9" })?.id {
+            emptyHeading(up)
+          }
           heading(g)
           rows(g.rows, up)
         }
+        if !groups.contains(where: { ($0.date ?? "9") > empty(up) ?? "9" }) { emptyHeading(up) }
         ForEach(up.parts) { part in
           GroupHeading(part.key, list: part.listName, mark: part.rows.first?.listMark)
           rows(part.rows, up)
@@ -40,21 +75,66 @@ struct UpcomingView: View {
     .page()
     .animation(.snappy, value: model.shown.model)
     .header(
-      String(localized: "Upcoming"), about: String(localized: "What’s coming up, day by day"),
-      root: true, heading: model.shown.model.map {
+      String(localized: "Upcoming"), root: true, heading: model.shown.model.map {
         !$0.pinned.isEmpty || !$0.parts.isEmpty || $0.groups.contains { !$0.rows.isEmpty }
       } ?? false,
       tools: ViewButton(page: model),
+      staying: model.shown.model.map { up in
+        AnyView(
+          WeekStrip(hub: hub, today: up.today, selected: selected(up)) { pick($0, up) }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { line = $0 }
+        )
+      },
       below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
     ) { Glyph(.calendarRange, 24).foregroundStyle(Tone.red) }
     .addButton(from: .upcoming) { model.filter.keep($0) }
     .selecting(picking)
+    .onScrollPhaseChange { if $1 == .interacting { picked = nil } }
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
     .sheet(isPresented: $filtering) {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }
     .task(id: model.look) { await model.run() }
+  }
+
+  // MARK: - The week's days
+
+  /// The day tapped, else the one the list is at.
+  private func selected(_ up: Upcoming) -> String {
+    picked ?? up.groups.last { passed.contains($0.date ?? "") }?.date ?? up.today
+  }
+
+  /// The day tapped, when nothing is on it.
+  private func empty(_ up: Upcoming) -> String? {
+    guard bare, let picked, up.options.group == "due",
+      !up.groups.contains(where: { $0.date == picked && !$0.rows.isEmpty })
+    else { return nil }
+    return picked
+  }
+
+  @ViewBuilder private func emptyHeading(_ up: Upcoming) -> some View {
+    if let day = empty(up) {
+      let days = Words.days(from: up.today, to: day)
+      Heading(Words.dayName(day, days: days), hint: Words.dayHint(day, days: days)).id(day)
+    }
+  }
+
+  private func pick(_ day: Week.Day, _ up: Upcoming) {
+    bare = false
+    if day.date == up.today {
+      goal = Goal(place: Self.top)
+    } else if up.groups.contains(where: { $0.date == day.date && !$0.rows.isEmpty }) {
+      goal = Goal(place: day.date)
+    } else if day.date > up.today, up.options.group == "due" {
+      // Beyond the week ahead, its tasks are under Later.
+      goal = Goal(place: day.listed ? Upcoming.Group.Kind.later.rawValue : day.date)
+      bare = !day.listed
+    } else {
+      // Nowhere on the page.
+      return
+    }
+    picked = day.date
   }
 
   private func rows(_ tasks: [TaskRow], _ up: Upcoming, showList: Bool = false) -> some View {
@@ -73,8 +153,15 @@ struct UpcomingView: View {
     case .day:
       Heading(
         Words.dayName(g.date ?? "", days: g.days ?? 0),
-        hint: Words.dayHint(g.date ?? "", days: g.days ?? 0))
-    case .later: Heading(String(localized: "Later"))
+        hint: Words.dayHint(g.date ?? "", days: g.days ?? 0)
+      )
+      .id(g.id)
+      .onGeometryChange(for: Bool.self) { [line] in
+        $0.frame(in: .global).minY < line - 8
+      } action: { past in
+        if past { passed.insert(g.id) } else { passed.remove(g.id) }
+      }
+    case .later: Heading(String(localized: "Later")).id(g.id)
     case .none: Heading(String(localized: "No date"))
     }
   }
