@@ -63,7 +63,9 @@ xcrun simctl terminate "$sim" com.ensydo.ios || true
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`.
 tests="after-the-update testAfterTheUpdate
-sharing-to-it testSharingToIt"
+sharing-to-it testSharingToIt
+calendar-dragging testCalendarDragging
+calendar-layers testCalendarLayers"
 
 recorder=
 stop_recording() {
