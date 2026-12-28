@@ -4,7 +4,7 @@ import SwiftUI
 /// A page of Settings, by the web's names for them (`/settings/<id>`). The core lists more: those
 /// this app has no page for yet are left out.
 enum SettingsPage: String, Hashable, CaseIterable {
-  case all, profile, appearance, notifications, general, calendars, tags, templates, importing = "import", data, privacy, help, about
+  case all, profile, appearance, notifications, general, calendars, tags, templates, importing = "import", data, privacy, groups, help, about
   case feedback = "yourfeedback"
   /// Under About.
   case licenses
@@ -24,6 +24,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .importing: String(localized: "Import")
     case .data: String(localized: "Backup & export")
     case .privacy: String(localized: "Privacy & security")
+    case .groups: String(localized: "Groups")
     case .help: String(localized: "Help")
     case .feedback: String(localized: "Feedback")
     case .about: String(localized: "About")
@@ -56,6 +57,10 @@ enum SettingsPage: String, Hashable, CaseIterable {
         localized:
           "How you sign in and unlock, the devices signed in, and what the server can and can’t see."
       )
+    case .groups:
+      String(
+        localized:
+          "Family and friends: share areas and lists with everyone in a group at once.")
     case .feedback: String(localized: "What you sent us, and what the team answered.")
     case .licenses:
       String(localized: "Every open-source package in Ensydo, with its license.")
@@ -100,6 +105,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .templates: .template
     case .data: .archive
     case .privacy: .shield
+    case .groups: .people
     case .help: .help
     case .feedback: .feedback
     case .about: .about
@@ -384,6 +390,8 @@ private struct SettingsPageView: View {
         LicensesPage()
       } else if page == .feedback {
         FeedbackPage(feedback: session.feedback)
+      } else if page == .groups {
+        GroupsPage(hub: session.hub, leave: leave)
       } else if page == .templates {
         TemplatesPage(hub: session.hub) {
           ways.open(.list($0))
@@ -402,8 +410,8 @@ private struct SettingsPageView: View {
 
   @ViewBuilder private var rows: some View {
     switch page {
-    case .all, .privacy, .data, .calendars, .licenses, .feedback, .templates, .ticktick, .google,
-      .todoist, .ics, .pasted:
+    case .all, .privacy, .data, .calendars, .licenses, .feedback, .templates, .groups, .ticktick,
+      .google, .todoist, .ics, .pasted:
       EmptyView()
     case .importing: ImportPage()
     case .appearance: AppearancePage()
@@ -543,10 +551,11 @@ private struct AllSettings: View {
     .accessibilityIdentifier("settings \(page.rawValue)")
   }
 
-  /// The ones this app has, as the core orders them. A profile comes with an account.
+  /// The ones this app has, as the core orders them. A profile and groups come with an account.
   private var pages: [Settings.Page] {
     (settings?.sections ?? []).filter {
-      SettingsPage(rawValue: $0.id) != nil && ($0.id != "profile" || session.server != nil)
+      SettingsPage(rawValue: $0.id) != nil
+        && (session.server != nil || !["profile", "groups"].contains($0.id))
     }
   }
 
