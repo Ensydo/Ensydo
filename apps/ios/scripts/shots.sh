@@ -187,21 +187,28 @@ half() {
 }
 case $part in
 tests-1 | tests-2) tests=$(half "${part#tests-}") ;;
-# A trial: the wheels ten times, the settings (five minutes each) six times; red if any one is. No
-# videos: the failures' own pictures are in the result bundles.
+# A trial: the wheels' test fifteen times, with a video running as in the whole run, and what the
+# page logs of its question and answer.
 picked)
   status=0
-  while read -r test times; do
-    xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
-      -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-      -only-testing:"EnsydoUITests/TourTests/$test" -test-iterations "$times" \
-      -resultBundlePath "$out/$test.xcresult" >"$out/$test.log" 2>&1 </dev/null || status=1
-    grep -E "Test Case .*(passed|failed) \(|: error: | found:| \| " "$out/$test.log" || true
-    passed=$(grep -c "TourTests $test\]' passed" "$out/$test.log" || true)
-    echo "$test: $passed of $times passed"
-    [ "$passed" = "$times" ] || status=1
-  done <<<"testLengthAndOwnReminder 10
-testAccessibleSettings 6"
+  test=testLengthAndOwnReminder
+  xcrun simctl spawn "$sim" log stream --level default --style compact \
+    --predicate 'subsystem == "probe"' >"$out/probe.log" 2>&1 </dev/null &
+  logging=$!
+  xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/wheels.mp4" </dev/null 2>/dev/null &
+  recorder=$!
+  xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
+    -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
+    -only-testing:"EnsydoUITests/TourTests/$test" -test-iterations 15 \
+    -resultBundlePath "$out/$test.xcresult" >"$out/$test.log" 2>&1 </dev/null || status=1
+  kill -INT "$recorder" || true
+  wait "$recorder" || true
+  kill "$logging" || true
+  grep -E "Test Case .*(started|passed|failed)|: error: " "$out/$test.log" || true
+  cat "$out/probe.log"
+  passed=$(grep -c "TourTests $test\]' passed" "$out/$test.log" || true)
+  echo "$test: $passed of 15 passed"
+  [ "$passed" = 15 ] || status=1
   exit "$status"
   ;;
 esac
