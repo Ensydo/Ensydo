@@ -7,7 +7,7 @@
  * don't hit the per-address limits, as the e2e helpers' own addresses don't.
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { createHmac, hkdfSync } from 'node:crypto';
+import { createHmac, hkdfSync, randomInt } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer as createHttpServer, request as httpRequest } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
@@ -95,12 +95,19 @@ function ownAddresses(port: number) {
   });
 }
 
-export const freePort = () =>
-  new Promise<number>((resolve) => {
-    const s = createServer().listen(0, '127.0.0.1', () => {
-      const { port } = s.address() as AddressInfo;
-      s.close(() => resolve(port));
-    });
+/**
+ * A port nothing listens on, for a server that binds it a moment later. Picked at random below the
+ * ports the system hands out itself (from 32768 on Linux): one of those could go to another test
+ * file's connection or server in between.
+ */
+export const freePort = (): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const port = randomInt(20_000, 32_000);
+    const s = createServer();
+    s.once('error', (err: NodeJS.ErrnoException) =>
+      err.code === 'EADDRINUSE' ? resolve(freePort()) : reject(err),
+    );
+    s.listen(port, '127.0.0.1', () => s.close(() => resolve(port)));
   });
 
 /** A minimal SMTP server that keeps each message's recipients and text (no TLS, no auth). */
