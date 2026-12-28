@@ -11,6 +11,7 @@ import {
   updateChecklist,
   updateItem,
   type Due,
+  type Payload,
   type SyncEngine,
 } from '@ensydo/kernel';
 import {
@@ -98,7 +99,9 @@ async function restoreActs(
   let failed: unknown;
   for (const act of JSON.parse(kept) as Act[]) {
     const own = [...(passed.get(act.id) ?? []), ...(act.own ?? [])];
-    if (waiting.has(act.id)) {
+    // (An edit of a comment that's there needs nothing of its task's.)
+    const edit = act.op === 'comment-edit';
+    if (waiting.has(act.id) && !(edit && (await engine.storage.get(act.comment.id)))) {
       left.push({ ...act, own });
       continue;
     }
@@ -122,6 +125,8 @@ async function restoreActs(
         }
         continue;
       }
+      // Opens again as the edit it was (its row in `drafts`), and may be cancelled there.
+      if (edit) continue;
       left.push({ ...act, own });
       waiting.add(act.id);
     }
@@ -146,12 +151,11 @@ async function redo(
     await addKept(act, engine);
     return leaves(act);
   }
-  if (payload?.type !== 'item') return [];
   if (act.op === 'comment') {
-    const { id, ...comment } = act.comment;
-    if (!(await engine.storage.get(id))) await createComment(engine, act.id, { ...comment, id });
+    await sendKept(act, engine, payload?.type === 'item');
     return [];
   }
+  if (payload?.type !== 'item') return [];
   if (act.op === 'comment-edit') {
     const { id, was, body, editedAt } = act.comment;
     const comment = (await engine.storage.get(id))?.payload;
@@ -213,6 +217,25 @@ async function redo(
   }
   await changeChecklist(engine, act.id, change);
   return leaves(act);
+}
+
+/** `here`: its task has the ID it had, so wasn't moved to another list since */
+async function sendKept(act: Extract<Act, { op: 'comment' }>, engine: SyncEngine, here: boolean) {
+  const { id, ...comment } = act.comment;
+  if (await engine.storage.get(id)) return;
+  // Stored after all, and moved along with its task: a copy under a new ID.
+  const copied = ({ payload: p }: { payload: Payload | null }) =>
+    p?.type === 'comment' &&
+    p.fields.author === comment.author &&
+    p.fields.createdAt === comment.createdAt &&
+    p.fields.body === comment.body;
+  if (!here && (await engine.storage.all()).some(copied)) return;
+  try {
+    await createComment(engine, act.id, { ...comment, id });
+  } catch (err) {
+    // (Its task is gone for good.)
+    if (!(err instanceof Error && err.message.startsWith('No item '))) throw err;
+  }
 }
 
 async function restoreKey(key: string, engine: SyncEngine, waiting: Set<string>) {
