@@ -98,6 +98,8 @@ export class Oracle {
     for (const id of [...view.spaces.map((s) => s.id), ...view.records.map((r) => r.spaceId)])
       if (!known(id)) allowed.add(id);
     for (const s of view.spaces) {
+      // (What somebody calls themselves and looks like: for everybody they share with.)
+      if (s.kind === 'profile') allowed.add(s.id);
       if (!allowed.has(s.id))
         this.problems.push(`${d.name} has the list ${s.id}, which nobody shared with them`);
     }
@@ -128,10 +130,8 @@ export class Oracle {
       const parent = field(r, 'parent');
       if (typeof parent === 'string') set(this.#parents, key).add(parent);
     }
-    for (const name of Object.keys(p.fields ?? {})) {
+    for (const [name, stamp, value] of pieces(p)) {
       const at = `${r.id} ${name}`;
-      const stamp = timeOf(p, name);
-      const value = text(p.fields?.[name]);
       const was = this.#fields.get(at);
       if (!was || stamp > was.stamp) this.#fields.set(at, { ...base, stamp, value });
       else if (stamp === was.stamp && (base.out || d.name !== was.device)) was.out = true;
@@ -163,7 +163,7 @@ export class Oracle {
       const watched = new Set(view.spaces.filter((s) => s.role === 'viewer').map((s) => s.id));
       for (const r of view.records) if (r.dirty && watched.has(r.spaceId)) stuck.add(r.id);
     }
-    for (let before = -1; before !== stuck.size; ) {
+    for (let before = -1; before !== stuck.size;) {
       before = stuck.size;
       for (const { view } of all)
         for (const p of view.purges) if (p.copies?.some((c) => stuck.has(c))) stuck.add(p.id);
@@ -180,7 +180,8 @@ export class Oracle {
     const shown = all.map(({ device, view }) => {
       const mine = new Map<string, Rec>();
       for (const r of view.records) {
-        if (stuck.has(r.id) || isAway(device, r.spaceId) || OWN.has(r.payload?.type ?? '')) continue;
+        if (stuck.has(r.id) || isAway(device, r.spaceId) || OWN.has(r.payload?.type ?? ''))
+          continue;
         if (r.dirty) problems.push(`${device.name}: ${describe(r)} never got to the server`);
         if (!r.payload || r.pending)
           problems.push(`${device.name}: ${describe(r)} can't be opened`);
@@ -250,15 +251,13 @@ export class Oracle {
         problems.push(`${s.on} is gone: ${name} ${s.value} (by ${s.device})`);
         continue;
       }
-      const stamp = timeOf(now.payload!, name);
+      const [, stamp, value] = pieces(now.payload!).find(([n]) => n === name) ?? [name, '', ''];
       if (stamp < s.stamp)
         problems.push(
-          `${s.on}: lost ${name} = ${s.value} (${s.stamp}, ${s.device}), it's ${text(field(now, name))} (${stamp})`,
+          `${s.on}: lost ${name} = ${s.value} (${s.stamp}, ${s.device}), it's ${value} (${stamp})`,
         );
-      else if (stamp === s.stamp && !MERGED.has(name) && text(field(now, name)) !== s.value)
-        problems.push(
-          `${s.on}: ${name} was ${s.value}, and is ${text(field(now, name))} without a newer time`,
-        );
+      else if (stamp === s.stamp && !MERGED.has(name) && value !== s.value)
+        problems.push(`${s.on}: ${name} was ${s.value}, and is ${value} without a newer time`);
     }
 
     const lines = new Map<string, string>();
@@ -332,8 +331,25 @@ export class Oracle {
   }
 }
 
-/** Merged piece by piece, so another text may have the same time: lines are checked by token */
-const MERGED = new Set(['body', 'checklist', 'attachments', 'broughtAt', 'formerIds']);
+/** Texts of both may be put together under one time: their lines are checked by token */
+const MERGED = new Set(['body', 'broughtAt', 'formerIds']);
+
+/** What has a time of its own in a record: a field, or one of a checklist line, a day, a file */
+function pieces(p: Payload): [name: string, stamp: string, value: string][] {
+  return Object.entries(p.fields ?? {}).flatMap(([name, value]) => {
+    const entries = value && typeof value === 'object' ? Object.entries(value as object) : [];
+    if (entries.length && entries.every(([, e]) => isPiece(e)))
+      return entries.flatMap(([id, e]) =>
+        pieces(e as Payload).map(([n, stamp, v]): [string, string, string] => [
+          `${name}/${id}/${n}`,
+          stamp,
+          v,
+        ]),
+      );
+    return [[name, timeOf(p, name), text(value)]];
+  });
+}
+const isPiece = (e: unknown) => !!e && typeof e === 'object' && 'fields' in e && 't' in e;
 
 const set = (of: Map<string, Set<string>>, key: string) => {
   let s = of.get(key);

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { CoreProcess } from './core-process';
 import {
+  field,
   Missed,
   type Act,
   type Device,
@@ -176,7 +177,7 @@ export class Phone implements Device {
         // (Its body may have changed since: what the field shows now)
         const now = (await this.view()).records.find((r) => r.id === a.item.id);
         if (!now) throw new Missed('the task');
-        const body = String(now.payload?.fields.body ?? '');
+        const body = String(field(now, 'body') ?? '');
         write(now, { body: body ? `${body}\n\n${a.line}` : a.line });
         break;
       }
@@ -276,7 +277,11 @@ export class Phone implements Device {
         });
         break;
       case 'checkin':
-        c.event('routine', 'checkin', { id: a.routine.id, date: a.date, tap: { tap: 'by', by: 1 } });
+        c.event('routine', 'checkin', {
+          id: a.routine.id,
+          date: a.date,
+          tap: { tap: 'by', by: 1 },
+        });
         break;
       case 'share':
         c.event('sharing', 'invite', { list: a.list, email: a.email, role: a.role });

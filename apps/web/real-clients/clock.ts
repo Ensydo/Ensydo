@@ -2,9 +2,9 @@
 const off = Number(process.env.CLOCK_OFF);
 const Real = Date;
 globalThis.Date = class extends Real {
-  constructor(...args) {
-    if (args.length) super(...args);
+  constructor(...args: [] | ConstructorParameters<DateConstructor>) {
+    if (args.length) super(...(args as ConstructorParameters<DateConstructor>));
     else super(Real.now() + off);
   }
-  static now = () => Real.now() + off;
-};
+  static override now = () => Real.now() + off;
+} as DateConstructor;

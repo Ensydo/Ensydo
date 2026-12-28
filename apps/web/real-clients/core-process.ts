@@ -145,10 +145,7 @@ export class CoreProcess {
         if (this.#child === child)
           this.#tell({ do: 'downloaded', id, file: e.file, status: res.status }, got);
       } else
-        answer(
-          { answer: 'response', status: res.status, body: { $bytes: [0, got.length] } },
-          got,
-        );
+        answer({ answer: 'response', status: res.status, body: { $bytes: [0, got.length] } }, got);
     } catch (err) {
       answer({ answer: 'failed', message: String(err) });
     } finally {
@@ -200,7 +197,7 @@ export class CoreProcess {
   /** Until the device has done what it can without the network's answers */
   async still(wait = 60_000) {
     const end = Date.now() + wait;
-    for (let still = 0; still < 2; ) {
+    for (let still = 0; still < 2;) {
       if (this.crashed) throw new Error(`the core ended: ${this.crashed}`);
       if (Date.now() > end) throw new Error('the core is still busy after a minute');
       still = this.#busy ? 0 : still + 1;
@@ -211,7 +208,7 @@ export class CoreProcess {
   /** Until nothing is left to do, on the device or the network */
   async quiet(wait = 60_000) {
     const end = Date.now() + wait;
-    for (let still = 0; still < 3; ) {
+    for (let still = 0; still < 3;) {
       if (this.crashed) throw new Error(`the core ended: ${this.crashed}`);
       if (Date.now() > end) return false;
       still = this.#busy || this.#network ? 0 : still + 1;

@@ -76,7 +76,10 @@ export class Server {
     for (let i = 0; i < 240; i++) {
       if (child.exitCode !== null)
         throw new Error(`the server ended (${child.exitCode}): ${this.log().slice(-2000)}`);
-      const ok = await fetch(`${this.url}/api/health`).then((r) => r.ok, () => false);
+      const ok = await fetch(`${this.url}/api/health`).then(
+        (r) => r.ok,
+        () => false,
+      );
       if (ok) return;
       await sleep(100);
     }

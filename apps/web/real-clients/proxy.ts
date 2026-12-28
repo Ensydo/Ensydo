@@ -182,7 +182,10 @@ export class Line {
     if (before) await sleep(long);
     let answer: Answer;
     if (fault === 'twiceAtOnce') {
-      const [first, second] = await Promise.allSettled([this.#ask(req, body), this.#ask(req, body)]);
+      const [first, second] = await Promise.allSettled([
+        this.#ask(req, body),
+        this.#ask(req, body),
+      ]);
       const got = first.status === 'fulfilled' ? first : second;
       if (got.status === 'rejected') throw got.reason;
       answer = got.value;
