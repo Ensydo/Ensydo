@@ -3320,7 +3320,9 @@
         ? id
         : null;
     if (into)
-      if (rowAway(into)) revealTask(into);
+      // (A new task's row not there at all: at the end of a list of over 100, in rows not built
+      // until they come near, WindowedRows. Out of sight too; 5Pc6Ajlu.)
+      if (rowAway(into) || (added && !rowOf(added))) revealTask(into);
       else flashTask(into, !!el.querySelector('[data-close-glow]'));
     if (added) redrawn(rowOf(added));
     onclosed();
