@@ -2926,3 +2926,293 @@ with_db!(
         assert_eq!(invite(&dan).await.body, r#"{"error":"group_full"}"#);
     }
 );
+
+/// An id as JSON has it.
+fn sid(id: Uuid) -> Value {
+    json!(id.to_string())
+}
+
+/// Invitations by email as they lie in the database, each to a list or a group of its own.
+impl World {
+    /// An invitation by email from `from` to the address of `to`, for a new list of `owner`
+    /// (a new group with `group`): (its id, the list's or group's).
+    async fn mailed(&self, owner: &User, from: &User, to: &User, group: bool) -> (Uuid, Uuid) {
+        let id = new_id();
+        let target = if group {
+            self.group(owner, &[]).await
+        } else {
+            self.list(owner).await
+        };
+        self.mailed_for(target, from, to, group, id).await;
+        (id, target)
+    }
+
+    async fn mailed_for(&self, target: Uuid, from: &User, to: &User, group: bool, id: Uuid) {
+        let column = if group { "group_id" } else { "space_id" };
+        let key = &self.state.data_key;
+        let (sealed, hmac) = (
+            key.seal_email(&to.email).unwrap(),
+            key.email_lookup(&to.email).unwrap(),
+        );
+        let db = self.pool.get().await.unwrap();
+        db.execute(
+            &format!(
+                "insert into pending_shares (id, {column}, from_user, email_enc, email_hmac, via,
+                   expires_at)
+                 values ($1, $2, $3, $4, $5, 'admin', now() + interval '1 day')"
+            ),
+            &[&id, &target, &from.id, &sealed, &hmac],
+        )
+        .await
+        .unwrap();
+    }
+
+    async fn sql(&self, sql: &str) {
+        let db = self.pool.get().await.unwrap();
+        db.batch_execute(sql).await.unwrap();
+    }
+
+    /// The ids of the requests to join a list or a group that wait for someone.
+    async fn requests(&self, user: &User, group: bool) -> Vec<Value> {
+        let path = if group { "/api/groups" } else { "/api/shares" };
+        let a = self.get(user, path).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        a.json()["requests"].as_array().unwrap().clone()
+    }
+}
+
+with_db!(
+    without_user_discovery_an_invitation_by_email_waits_for_a_yes,
+    async |url: String| {
+        let w = world_with(&url, one_connection(&url), "off");
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let ids = |v: &[Value]| -> Vec<Value> { v.iter().map(|r| r["id"].clone()).collect() };
+        for group in [false, true] {
+            let table = if group {
+                "group_members"
+            } else {
+                "space_members"
+            };
+            let (good, target) = w.mailed(&ann, &ann, &bob, group).await;
+            let (second, _) = w.mailed(&ann, &ann, &bob, group).await;
+            // None of these waits for Bob: over, said no to, taken by another account, sent by
+            // himself, for where he is already, and one to Cy.
+            let (over, _) = w.mailed(&ann, &ann, &bob, group).await;
+            let (refused, _) = w.mailed(&ann, &ann, &bob, group).await;
+            let (taken, _) = w.mailed(&ann, &ann, &bob, group).await;
+            let (own, _) = w.mailed(&ann, &bob, &bob, group).await;
+            let (_, there) = w.mailed(&ann, &ann, &bob, group).await;
+            let (cys, _) = w.mailed(&ann, &ann, &cy, group).await;
+            w.sql(&format!(
+                "update pending_shares set expires_at = now() - interval '1 minute' where id = '{over}';
+                 update pending_shares set declined_at = now() where id = '{refused}';
+                 update pending_shares set accepted_at = now(), accepted_by = '{}' where id = '{taken}';",
+                cy.id
+            ))
+            .await;
+            w.sql(&if group {
+                format!(
+                    "insert into {table} (group_id, user_id, sealed, sealed_by)
+                       values ('{there}', '{}', '{NAME}', '{}')",
+                    bob.id, ann.id
+                )
+            } else {
+                format!(
+                    "insert into {table} (space_id, user_id, role) values ('{there}', '{}', 'editor')",
+                    bob.id
+                )
+            })
+            .await;
+
+            let waiting = w.requests(&bob, group).await;
+            assert_eq!(ids(&waiting), [sid(good), sid(second)]);
+            // Who asks and for what; not yet accepted.
+            let what = if group { "groupId" } else { "spaceId" };
+            assert_eq!(waiting[0][what], sid(target));
+            assert_eq!(waiting[0]["from"]["id"], json!(ann.sid));
+            assert_eq!(waiting[0]["from"]["email"], json!(ann.email));
+            assert_eq!(waiting[0]["from"]["publicKey"], json!(ann.public_key));
+            assert!(waiting[0].get("accepted").is_none(), "{}", waiting[0]);
+            assert_eq!(ids(&w.requests(&cy, group).await), [sid(cys)]);
+            assert!(w.requests(&ann, group).await.is_empty());
+
+            // An address not confirmed may be someone else's: nothing to see or answer.
+            let answer = async |user: &User, id: Uuid, answer: &str| {
+                let path = format!("/api/shares/requests/{id}/{answer}");
+                w.call(user, "POST", &path, None).await.status
+            };
+            let confirmed = async |yes: bool| {
+                w.sql(&format!(
+                    "update users set email_verified = {yes} where id = '{}'",
+                    bob.id
+                ))
+                .await;
+            };
+            confirmed(false).await;
+            assert!(w.requests(&bob, group).await.is_empty());
+            assert_eq!(answer(&bob, good, "accept").await, StatusCode::NOT_FOUND);
+            confirmed(true).await;
+
+            // Until Bob says yes nobody learns that the address has an account.
+            let sent = async || {
+                let pending = if group {
+                    let all = w.groups(&ann).await["groups"].clone();
+                    let all = all.as_array().unwrap();
+                    let of = |g: &&Value| g["id"] == sid(target);
+                    all.iter().find(of).unwrap()["pending"].clone()
+                } else {
+                    w.members(&ann, target).await["pending"].clone()
+                };
+                let pending = pending.as_array().unwrap().clone();
+                assert_eq!(ids(&pending), [sid(good)]);
+                assert_eq!(pending[0]["email"], json!(bob.email));
+                assert_eq!(pending[0]["invitedBy"], json!(ann.sid));
+                pending[0]["user"].clone()
+            };
+            assert_eq!(sent().await, Value::Null);
+
+            for (user, id) in [
+                (&bob, over),
+                (&bob, refused),
+                (&bob, taken),
+                (&bob, own),
+                (&bob, cys),
+                (&cy, good),
+                (&ann, good),
+            ] {
+                for a in ["accept", "decline"] {
+                    assert_eq!(answer(user, id, a).await, StatusCode::NOT_FOUND, "{a}");
+                }
+            }
+            assert_eq!(sent().await, Value::Null);
+            let done = StatusCode::NO_CONTENT;
+            assert_eq!(answer(&bob, good, "accept").await, done);
+            let user = sent().await;
+            assert_eq!(user["id"], json!(bob.sid));
+            assert_eq!(user["email"], json!(bob.email));
+            assert_eq!(user["publicKey"], json!(bob.public_key));
+            // The other one is as open as before, until he says no to it.
+            let waiting = w.requests(&bob, group).await;
+            assert_eq!(ids(&waiting), [sid(good), sid(second)]);
+            assert_eq!(waiting[0]["accepted"], json!(true));
+            assert!(waiting[1].get("accepted").is_none(), "{}", waiting[1]);
+            assert_eq!(answer(&bob, second, "decline").await, done);
+            assert_eq!(ids(&w.requests(&bob, group).await), [sid(good)]);
+            assert_eq!(ids(&w.requests(&cy, group).await), [sid(cys)]);
+
+            if !group {
+                // Nothing to join any more: the list is gone.
+                w.sql(&format!(
+                    "update spaces set deleted_at = now() where id = '{target}'"
+                ))
+                .await;
+                assert!(w.requests(&bob, group).await.is_empty());
+            }
+        }
+    }
+);
+
+with_db!(
+    an_invitation_by_email_is_seen_and_withdrawn_by_who_sent_it_and_the_owner,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let (dan, eve, fay) = (
+            w.user("dan").await,
+            w.user("eve").await,
+            w.user("fay").await,
+        );
+        let list = [w.list(&ann).await, w.list(&ann).await];
+        for l in list {
+            for u in [&bob, &cy] {
+                w.invite(&ann, l, u, None).await;
+                w.join(u, l).await;
+            }
+        }
+        let mail = async |list: Uuid, from: &User, to: &User| {
+            let id = new_id();
+            w.mailed_for(list, from, to, false, id).await;
+            id
+        };
+        let anns = mail(list[0], &ann, &dan).await;
+        let bobs = mail(list[0], &bob, &eve).await;
+        let cys = mail(list[0], &cy, &fay).await;
+        let other = mail(list[1], &bob, &eve).await;
+        let old = new_id();
+        let gone = w.user("gone").await;
+        w.mailed_for(list[0], &ann, &gone, false, old).await;
+        // Fay has no key to seal the list for yet, and Dan's address isn't confirmed.
+        w.sql(&format!(
+            "update pending_shares set expires_at = now() - interval '1 minute' where id = '{old}';
+             update user_keys set kem_public_key = null, kem_at = null where user_id = '{}';
+             update users set email_verified = false where id = '{}';",
+            fay.id, dan.id
+        ))
+        .await;
+
+        let seen = async |by: &User, list: Uuid| -> Vec<(Value, Value)> {
+            let pending = w.members(by, list).await["pending"].clone();
+            let pending = pending.as_array().unwrap();
+            let one = |p: &Value| (p["id"].clone(), p["user"]["id"].clone());
+            pending.iter().map(one).collect()
+        };
+        let eves = (sid(bobs), json!(eve.sid));
+        assert_eq!(
+            seen(&ann, list[0]).await,
+            [
+                (sid(anns), Value::Null),
+                eves.clone(),
+                (sid(cys), Value::Null)
+            ]
+        );
+        assert_eq!(seen(&bob, list[0]).await, [eves]);
+        assert_eq!(seen(&cy, list[1]).await, []);
+
+        let drop = async |by: &User, list: Uuid, id: Uuid| {
+            let path = format!("/api/spaces/{list}/pending/{id}");
+            w.call(by, "DELETE", &path, None).await.status
+        };
+        let (done, not_found) = (StatusCode::NO_CONTENT, StatusCode::NOT_FOUND);
+        // Not somebody else's, nor one of another list.
+        assert_eq!(drop(&bob, list[0], cys).await, not_found);
+        assert_eq!(drop(&bob, list[0], other).await, not_found);
+        assert_eq!(drop(&dan, list[0], anns).await, not_found);
+        assert_eq!(seen(&ann, list[0]).await.len(), 3);
+        assert_eq!(drop(&bob, list[0], bobs).await, done);
+        assert_eq!(drop(&ann, list[0], cys).await, done);
+        assert_eq!(seen(&ann, list[0]).await, [(sid(anns), Value::Null)]);
+        assert_eq!(seen(&ann, list[1]).await.len(), 1);
+
+        // The real invitation takes the place of the one by email, of that person and list alone.
+        let more = mail(list[1], &ann, &cy).await;
+        w.invite(&bob, list[1], &eve, None).await;
+        assert_eq!(seen(&ann, list[1]).await[0].0, sid(more));
+        assert_eq!(seen(&ann, list[1]).await.len(), 1);
+        assert_eq!(seen(&ann, list[0]).await.len(), 1);
+
+        // A group's: only its owner's, and only of that group.
+        let (one, home) = w.mailed(&ann, &ann, &eve, true).await;
+        let (two, work) = w.mailed(&ann, &ann, &eve, true).await;
+        let extra = new_id();
+        w.mailed_for(home, &ann, &cy, true, extra).await;
+        w.invite_to_group(&ann, home, &bob, &[]).await;
+        w.join_group(&bob, home).await;
+        let drop = async |by: &User, group: Uuid, id: Uuid| {
+            let path = format!("/api/groups/{group}/pending/{id}");
+            w.call(by, "DELETE", &path, None).await.status
+        };
+        assert_eq!(drop(&bob, home, one).await, not_found);
+        assert_eq!(drop(&ann, home, two).await, not_found);
+        let open = async |group: Uuid| -> usize {
+            let all = w.groups(&ann).await["groups"].clone();
+            let of = |g: &&Value| g["id"] == sid(group);
+            let group = all.as_array().unwrap().iter().find(of).unwrap().clone();
+            group["pending"].as_array().map_or(0, Vec::len)
+        };
+        assert_eq!((open(home).await, open(work).await), (2, 1));
+        w.invite_to_group(&ann, home, &eve, &[]).await;
+        assert_eq!((open(home).await, open(work).await), (1, 1));
+        assert_eq!(drop(&ann, home, extra).await, done);
+        assert_eq!((open(home).await, open(work).await), (0, 1));
+    }
+);
