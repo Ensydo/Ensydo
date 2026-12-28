@@ -9,6 +9,7 @@ import {
   createFilter,
   createItem,
   createList,
+  moveItem,
   readAttachment,
   restoreFiles,
   deleteRemovedFiles,
@@ -193,6 +194,107 @@ describe('attachments', () => {
       ['Drawing.excalidraw', '2026-11-15T10:00:00.000Z'],
       ['Drawing 2.excalidraw', '2026-11-15T10:00:00.001Z'],
     ]);
+  });
+
+  // @feature:comments.add
+  // @feature:tasks.move
+  it('takes a comment’s files along when its task moves while they go up, and moves on while they are copied', async () => {
+    const store = fileStore();
+    const { engine, list, item } = await setUp(store);
+    const second = await createList(engine, { name: 'Holidays', order: 'a1' });
+    const third = await createList(engine, { name: 'Ideas', order: 'a2' });
+    let at = item;
+    const move = async (to: string) => (at = await moveItem(engine, at, to));
+    const moves = [second, third];
+    const put = store.put;
+    store.put = async (...args) => {
+      await put(...args);
+      if (store.files.size === 1) await move(moves.shift()!);
+    };
+    const copied: string[] = [];
+    store.copy = async (file, to) => {
+      const data = store.files.get(`${file.space}/${file.id}`);
+      if (!data) throw new HttpError(404);
+      store.files.set(`${to.space}/${file.id}`, data);
+      copied.push(`${file.space} ${to.space} ${to.item}`);
+      if (moves.length) await move(moves.shift()!);
+    };
+    const comment = await createComment(engine, item, {
+      body: 'Two pages',
+      author: userId,
+      files: [
+        { name: 'a.txt', type: 'text/plain', data: bytes('one') },
+        { name: 'b.txt', type: 'text/plain', data: bytes('two') },
+      ],
+    });
+    expect(copied).toEqual([
+      ...Array(2).fill(`${list} ${second} ${comment}`),
+      ...Array(2).fill(`${list} ${third} ${comment}`),
+    ]);
+    const task = await taskOf(engine, at);
+    expect(task.listId).toBe(third);
+    expect(task.comments.map((c) => [c.id, c.body])).toEqual([[comment, 'Two pages']]);
+    const files = task.comments[0]!.attachments;
+    const read = files.map(async (a) => text(await readAttachment(engine, third, a.id, a.key)));
+    expect(await Promise.all(read)).toEqual(['one', 'two']);
+  });
+
+  it('takes a comment along that is written while its task moves, before the old one goes or just after', async () => {
+    for (const when of ['before', 'after']) {
+      const store = fileStore();
+      const { engine, item } = await setUp(store);
+      await addAttachment(engine, item, { name: 'a', type: '', data: bytes('a') });
+      const other = await createList(engine, { name: 'Holidays', order: 'a1' });
+      const write = () => createComment(engine, item, { body: 'Ask', author: userId });
+      let at = '';
+      if (when === 'before') {
+        // The move has read the task's comments by then.
+        let written = false;
+        store.copy = async () => {
+          if (written) return;
+          written = true;
+          await write();
+        };
+        at = await moveItem(engine, item, other);
+      } else {
+        // The comment has found its task by then.
+        const get = engine.storage.get.bind(engine.storage);
+        engine.storage.get = async (id) => {
+          const found = await get(id);
+          if (id === item && !at) {
+            at = 'moving';
+            at = await moveItem(engine, item, other);
+          }
+          return found;
+        };
+        await write();
+      }
+      const task = await taskOf(engine, at);
+      expect(
+        task.comments.map((c) => c.body),
+        when,
+      ).toEqual(['Ask']);
+      const left = (await engine.storage.all()).filter((r) => r.payload?.type === 'comment');
+      expect(left, when).toHaveLength(1);
+    }
+  });
+
+  it('writes no comment when its files can’t follow the task', async () => {
+    const store = fileStore();
+    const { engine, item } = await setUp(store);
+    const other = await createList(engine, { name: 'Holidays', order: 'a1' });
+    const put = store.put;
+    let at = item;
+    store.put = async (...args) => {
+      await put(...args);
+      at = await moveItem(engine, item, other);
+    };
+    store.copy = () => Promise.reject(new HttpError(403));
+    const files = [{ name: 'a.txt', type: 'text/plain', data: bytes('one') }];
+    await expect(
+      createComment(engine, item, { body: 'One page', author: userId, files }),
+    ).rejects.toThrow();
+    expect((await taskOf(engine, at)).comments).toEqual([]);
   });
 
   it('needs an item, and a file store', async () => {

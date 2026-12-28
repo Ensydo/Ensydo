@@ -88,17 +88,15 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
         None => new_id(&mut ShellRandom(&engine.shell)),
     };
     let created_at = values.created_at.unwrap_or_else(|| now.to_owned());
+    // The files, by the list they went up to.
+    let mut up: Vec<(String, Vec<String>)> = Vec::new();
     if let Some(from) = values.uploaded_in {
-        let mut there = from.clone();
-        // Looked up again after each copy: the task can move once more meanwhile.
-        while item.space_id != from && item.space_id != there {
-            let files = values.uploaded.iter().map(|(id, _)| id);
-            copy_files(engine, &from, &item.space_id, &id, files).await?;
-            there = item.space_id;
-            item = item_here(engine, item_id).await?;
-        }
+        up.push((
+            from,
+            values.uploaded.iter().map(|(id, _)| id.clone()).collect(),
+        ));
     }
-    let item_id = item.id.as_str();
+    let to = item.space_id.clone();
     let mut uploaded: Obj = values
         .uploaded
         .into_iter()
@@ -107,6 +105,7 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
     #[expect(clippy::cast_precision_loss, reason = "file sizes stay below 2^53")]
     let total = files.iter().map(|f| f.data.len()).sum::<usize>() as f64;
     let mut before = 0.0;
+    let mut here = Vec::with_capacity(files.len());
     let created_ms = parse_date(&created_at);
     for (i, file) in files.iter().enumerate() {
         let file_id = new_id(&mut ShellRandom(&engine.shell));
@@ -120,7 +119,7 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
         });
         engine
             .files()?
-            .put(&item.space_id, &file_id, &id, &encrypted.data, heard)
+            .put(&to, &file_id, &id, &encrypted.data, heard)
             .await?;
         before += size;
         // `i && Number.isFinite(ms) ? new Date(ms + i).toISOString() : createdAt`
@@ -137,8 +136,15 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
             &encrypted.key,
             &added_at,
         );
+        here.push(file_id.clone());
         uploaded.insert(file_id, Value::Object(entry));
     }
+    if !here.is_empty() {
+        // That took a while: the task may have moved to another list meanwhile.
+        item = item_here(engine, item_id).await?;
+        up.push((to, here));
+    }
+    let item = follow_files(engine, item_id, item, &id, &up).await?;
     let t = engine.now();
     let mut attachments = values.attachments.unwrap_or_default();
     for (file_id, a) in uploaded {
@@ -147,7 +153,7 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
         }
     }
     let mut fields = Obj::new();
-    fields.insert("item".into(), json!(item_id));
+    fields.insert("item".into(), json!(item.id));
     if let Some(body) = values.body {
         fields.insert("body".into(), body);
     }
@@ -172,7 +178,36 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
         key_id: key_id_for(engine, &item.space_id).await?,
     };
     engine.write(&r, |_| Ok(payload.clone())).await?;
+    // Moved in the moment before the write, the task didn't take it along: it follows now.
+    if engine.storage.get(&item.id).await?.is_none() {
+        engine.look_at_moves(std::slice::from_ref(&item.id)).await?;
+        engine.rejoin_moved().await;
+    }
     Ok(id)
+}
+
+/// The task a comment is for, with the comment's files (`up`, by the list they went up to) copied to
+/// the list it's in now, as a move does with those it finds.
+///
+/// # Errors
+/// `No item …`; a file copy's, then nothing may be written.
+async fn follow_files<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    item_id: &str,
+    mut item: LocalRecord,
+    comment: &str,
+    up: &[(String, Vec<String>)],
+) -> Result<LocalRecord> {
+    let mut there = String::new();
+    // Looked up again after each copy: the task can move once more meanwhile.
+    while item.space_id != there && up.iter().any(|(from, _)| *from != item.space_id) {
+        for (from, files) in up.iter().filter(|(from, _)| *from != item.space_id) {
+            copy_files(engine, from, &item.space_id, comment, files).await?;
+        }
+        there = item.space_id;
+        item = item_here(engine, item_id).await?;
+    }
+    Ok(item)
 }
 
 /// `commentPayload`: a new comment's payload as `createComment` writes it, its values stamped
