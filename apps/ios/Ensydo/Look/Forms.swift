@@ -130,8 +130,8 @@ struct FormField: View {
 
   private var content: UITextContentType? {
     switch kind {
-    case .email: .username
-    case .password: .password
+    case .email: Launch.typedPassword ? nil : .username
+    case .password: Launch.typedPassword ? .oneTimeCode : .password
     case .newPassword: Launch.typedPassword ? .oneTimeCode : .newPassword
     case .code: .oneTimeCode
     case .server: .URL
