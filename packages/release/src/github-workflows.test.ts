@@ -1,4 +1,7 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // The GitHub workflows (.github/workflows, 2u0dGGQX) run on the public repo, where anyone's pull
@@ -287,6 +290,36 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     expect(native.match(/continue-on-error: .*/g)).toEqual([
       'continue-on-error: ${{ inputs.warm == true }}',
     ]);
+  });
+
+  // 5Pc6Ajlu: main's warm run hid five red runs of the native unit tests.
+  it('a warm run names the native unit tests that failed', () => {
+    const native = read('native-app.yml');
+    const step =
+      /^ {6}- name: Say that the tests failed\n([\s\S]*?)(?=\n\n)/m.exec(native)?.[1] ?? '';
+    expect(step).toMatch(/^ {8}if: inputs\.warm && steps\.build\.outcome == 'failure'$/m);
+    const script = (step.split('run: |\n')[1] ?? '').replace(/^ {10}/gm, '');
+    const dir = mkdtempSync(join(tmpdir(), 'warm-'));
+    const run = () =>
+      execFileSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+        cwd: dir,
+        env: { ...process.env, GITHUB_STEP_SUMMARY: join(dir, 'summary.md') },
+        encoding: 'utf8',
+      });
+    try {
+      expect(run()).toMatch(/^::warning title=[^:]+::0 failed tests\. /);
+      const results = join(dir, 'app/build/test-results/testPlayReleaseUnitTest');
+      mkdirSync(results, { recursive: true });
+      writeFileSync(
+        join(results, 'TEST-a.B.xml'),
+        '<testsuite>\n  <testcase name="fine" classname="a.B" time="1"/>\n' +
+          '  <testcase name="slow one" classname="a.B" time="1">\n    <failure message="x">y</failure>\n  </testcase>\n</testsuite>\n',
+      );
+      expect(run()).toContain('::1 failed tests, first: a.B > slow one. ');
+      expect(readFileSync(join(dir, 'summary.md'), 'utf8')).toContain('- `a.B > slow one`');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   // ZybIBs80: the Rust server's API suite fails its job; the e2e on the image (the kernel's
