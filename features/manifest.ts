@@ -171,7 +171,7 @@ export const FEATURES: Feature[] = [
   { id: 'feedback.screenshot-take', title: 'Feedback takes the screenshot itself, with own text greyed', web: 'done', android: 'done' },
   { id: 'feedback.send', title: 'Send feedback with optional screenshot, device info and email', web: 'done', android: 'done', ios: 'done' },
   { id: 'feedback.thread', title: 'See my earlier feedback and the team\'s replies and fix status', web: 'done', android: 'done', ios: 'done' },
-  { id: 'groups.manage', title: 'Create, rename, end and leave groups; invite and remove members', web: 'done', android: 'done' },
+  { id: 'groups.manage', title: 'Create, rename, end and leave groups; invite and remove members', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'habits.archive-delete', title: 'Archive, restore or delete a routine', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.categories', title: 'Group routines in own categories; drag between them; delete a category', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'habits.check-in', title: 'Tap to check in, hold to add an amount, undo', web: 'done', android: 'done', ios: 'done' },
