@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -12,9 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -65,7 +64,6 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
-import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.TitleAndValue
@@ -76,10 +74,18 @@ import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.dates.ReminderWord
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
+import com.ensydo.nativeapp.ui.HeldSheet
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Info
+import com.ensydo.nativeapp.ui.PickGroup
+import com.ensydo.nativeapp.ui.PickRow
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.SheetRows
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.timeAgo
 import com.ensydo.nativeapp.ui.timeLabel
@@ -118,7 +124,7 @@ fun CalendarsScreen(
             vm.forgetCheck()
         }
     }
-    EnsydoSheet(visible = adding, onDismiss = {
+    EnsydoSheet(visible = adding, look = SheetLook.Tiles, onDismiss = {
         adding = false
         vm.forgetCheck()
     }) {
@@ -128,28 +134,26 @@ fun CalendarsScreen(
     val opened = openId?.let { id -> model?.calendars?.find { it.id == id } }
     // Gone (removed here or elsewhere): its sheet closes.
     LaunchedEffect(model != null && opened == null) { if (model != null && opened == null) openId = null }
-    EnsydoSheet(visible = opened != null, onDismiss = {
+    HeldSheet(opened, {
         openId = null
         vm.forgetCheck()
-    }) {
-        if (opened != null) {
-            Rippled {
-                CalendarBody(
-                    opened,
-                    model?.check?.takeIf { it.id == opened.id },
-                    colors,
-                    notifyChoices = model?.notifyChoices.orEmpty(),
-                    allDayAt = model?.allDayAt ?: "09:00",
-                    onChange = { vm.change(opened.id, it) },
-                    onRelink = { vm.relink(opened.id, it) },
-                    onLinked = vm::forgetCheck,
-                    onRefresh = { vm.refresh(opened.id) },
-                    onRemove = {
-                        openId = null
-                        onRemove(opened.id)
-                    },
-                )
-            }
+    }) { cal ->
+        Rippled {
+            CalendarBody(
+                cal,
+                model?.check?.takeIf { it.id == cal.id },
+                colors,
+                notifyChoices = model?.notifyChoices.orEmpty(),
+                allDayAt = model?.allDayAt ?: "09:00",
+                onChange = { vm.change(cal.id, it) },
+                onRelink = { vm.relink(cal.id, it) },
+                onLinked = vm::forgetCheck,
+                onRefresh = { vm.refresh(cal.id) },
+                onRemove = {
+                    openId = null
+                    onRemove(cal.id)
+                },
+            )
         }
     }
 }
@@ -282,7 +286,7 @@ internal fun calendarError(code: String): String {
  */
 // @feature:calendars.add-ics
 @Composable
-fun AddCalendarBody(freshColor: String, check: CalendarCheck?, colors: ColorPicker, onAdd: (url: String, name: String, color: String) -> Unit) {
+fun ColumnScope.AddCalendarBody(freshColor: String, check: CalendarCheck?, colors: ColorPicker, onAdd: (url: String, name: String, color: String) -> Unit) {
     val c = LocalColors.current
     var url by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
@@ -295,27 +299,27 @@ fun AddCalendarBody(freshColor: String, check: CalendarCheck?, colors: ColorPick
         pick = it
     }
     val checking = check?.checking == true
-    Column(Modifier.verticalScroll(rememberScrollState()).testTag("calendar-new")) {
-        SheetTitle(stringResource(R.string.calendars_add))
-        SheetField(stringResource(R.string.calendars_link), url, { url = it }, tag = "calendar-url", keyboard = KeyboardType.Uri)
-        Txt(stringResource(R.string.calendars_link_hint), Type.meta, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 2.dp), maxLines = 6)
-        SheetField(stringResource(R.string.calendars_name), name, { name = it }, tag = "calendar-name", ime = ImeAction.Done)
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            choice.panel?.let { panel -> ColorSwatches(panel) { choice.pick(it) } }
+    SheetHead(stringResource(R.string.calendars_add))
+    SheetGroups(Modifier.testTag("calendar-new"), bottom = 4.dp) {
+        SheetGroup {
+            SheetField(stringResource(R.string.calendars_link), url, { url = it }, tag = "calendar-url", keyboard = KeyboardType.Uri, inset = 0.dp)
+            check?.error?.let { CheckError(it) }
+            Txt(stringResource(R.string.calendars_link_hint), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
+            SheetField(stringResource(R.string.calendars_name), name, { name = it }, tag = "calendar-name", ime = ImeAction.Done, inset = 0.dp)
         }
-        check?.error?.let { CheckError(it) }
-        PrimaryButton(
-            stringResource(if (checking) R.string.calendars_checking else R.string.calendars_add),
-            "calendar-add",
-            enabled = url.isNotBlank() && !checking,
-        ) { onAdd(url, name, colour ?: "gray") }
+        choice.panel?.let { panel -> SheetGroup { ColorSwatches(panel) { choice.pick(it) } } }
     }
+    PrimaryButton(
+        stringResource(if (checking) R.string.calendars_checking else R.string.calendars_add),
+        "calendar-add",
+        enabled = url.isNotBlank() && !checking,
+    ) { onAdd(url, name, colour ?: "gray") }
 }
 
 /** Why a tried link can't be used. */
 @Composable
 private fun CheckError(code: String) {
-    Txt(calendarError(code), Type.meta, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("calendar-check-error"), maxLines = 3)
+    Txt(calendarError(code), Type.meta, LocalColors.current.destructive, Modifier.announced().testTag("calendar-check-error"), maxLines = 3)
 }
 
 /**
@@ -326,7 +330,7 @@ private fun CheckError(code: String) {
  */
 // @feature:calendars.manage
 @Composable
-fun CalendarBody(
+fun ColumnScope.CalendarBody(
     cal: CalendarItem,
     check: CalendarCheck?,
     colors: ColorPicker,
@@ -362,48 +366,56 @@ fun CalendarBody(
             onLinked()
         }
     }
-    Column(Modifier.verticalScroll(rememberScrollState()).testTag("calendar-open")) {
-        SheetTitle(cal.name)
-        SheetField(
-            stringResource(R.string.calendars_name),
-            name,
-            { name = it },
-            tag = "calendar-name",
-            ime = ImeAction.Done,
-            capitals = KeyboardCapitalization.Sentences,
-            modifier = Modifier.onFocusChanged { if (!it.hasFocus) save() },
-            onDone = {
-                save()
-                focus.clearFocus()
-            },
-        )
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            choice.panel?.let { panel -> ColorSwatches(panel) { choice.pick(it) } }
+    SheetHead(cal.name)
+    SheetGroups(Modifier.testTag("calendar-open")) {
+        SheetGroup {
+            SheetField(
+                stringResource(R.string.calendars_name),
+                name,
+                { name = it },
+                tag = "calendar-name",
+                ime = ImeAction.Done,
+                capitals = KeyboardCapitalization.Sentences,
+                modifier = Modifier.onFocusChanged { if (!it.hasFocus) save() },
+                onDone = {
+                    save()
+                    focus.clearFocus()
+                },
+                inset = 0.dp,
+            )
         }
-        SwitchRow(stringResource(R.string.calendars_show), !cal.hidden, "calendar-show") { onChange(CalendarChange.Show(it)) }
-        SwitchRow(stringResource(R.string.calendars_in_today), cal.inToday, "calendar-in-today", enabled = !cal.hidden) { onChange(CalendarChange.InToday(it)) }
+        choice.panel?.let { panel -> SheetGroup { ColorSwatches(panel) { choice.pick(it) } } }
+        SheetRows(
+            { SwitchRow(stringResource(R.string.calendars_show), !cal.hidden, "calendar-show") { onChange(CalendarChange.Show(it)) } },
+            { SwitchRow(stringResource(R.string.calendars_in_today), cal.inToday, "calendar-in-today", enabled = !cal.hidden) { onChange(CalendarChange.InToday(it)) } },
+        )
         // @feature:calendars.notifications
         if (notifyChoices.isNotEmpty()) {
-            NotifyRow(cal.notify, notifyChoices) { onChange(CalendarChange.Notify(it)) }
-            if (cal.notify != "off") {
-                val desc = if (cal.notify == "alarms") {
-                    stringResource(R.string.calendars_notify_alarms)
-                } else {
-                    stringResource(R.string.calendars_notify_all_day_at, timeLabel(allDayAt))
-                }
-                SwitchRow(stringResource(R.string.calendars_notify_all_day), cal.notifyAllDay, "calendar-notify-all-day", desc) {
-                    onChange(CalendarChange.NotifyAllDay(it))
+            val allDay: (@Composable ColumnScope.() -> Unit)? = if (cal.notify == "off") null else {
+                {
+                    val desc = if (cal.notify == "alarms") {
+                        stringResource(R.string.calendars_notify_alarms)
+                    } else {
+                        stringResource(R.string.calendars_notify_all_day_at, timeLabel(allDayAt))
+                    }
+                    SwitchRow(stringResource(R.string.calendars_notify_all_day), cal.notifyAllDay, "calendar-notify-all-day", desc) {
+                        onChange(CalendarChange.NotifyAllDay(it))
+                    }
                 }
             }
+            SheetRows({ NotifyRow(cal.notify, notifyChoices) { onChange(CalendarChange.Notify(it)) } }, allDay)
         }
         if (linking) {
-            SheetField(stringResource(R.string.calendars_link), link, { link = it }, tag = "calendar-link-input", keyboard = KeyboardType.Uri, ime = ImeAction.Done)
-            check?.error?.let { CheckError(it) }
+            SheetGroup {
+                SheetField(stringResource(R.string.calendars_link), link, { link = it }, tag = "calendar-link-input", keyboard = KeyboardType.Uri, ime = ImeAction.Done, inset = 0.dp)
+                check?.error?.let { CheckError(it) }
+            }
             val checking = check?.checking == true
             PrimaryButton(
                 stringResource(if (checking) R.string.calendars_checking else R.string.action_save),
                 "calendar-link-save",
                 enabled = link.isNotBlank() && !checking,
+                modifier = Modifier.fillMaxWidth(),
             ) { onRelink(link) }
             // As the web's Cancel: the saved link stays, and the tried one's error goes.
             TextAction(stringResource(R.string.action_cancel), "calendar-link-cancel", Modifier.align(Alignment.CenterHorizontally)) {
@@ -412,24 +424,12 @@ fun CalendarBody(
                 onLinked()
             }
         } else {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = rowHeight(true))
-                    .rowTap { linking = true }
-                    .testTag("calendar-link")
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Txt(stringResource(R.string.calendars_link_change), Type.row, c.foreground)
-                    Txt(cal.shortUrl, Type.meta, c.mutedForeground, maxLines = 1)
-                }
-                Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
-            }
+            PickGroup(listOf(PickRow("calendar-link", stringResource(R.string.calendars_link_change), note = cal.shortUrl, opens = true) { linking = true }))
         }
-        ActionItem(stringResource(R.string.calendars_refresh), "calendar-refresh", enabled = !cal.hidden && !cal.loading, onClick = onRefresh)
-        ActionItem(stringResource(R.string.calendars_remove), "calendar-remove", destructive = true, onClick = onRemove)
+        SheetRows(
+            { ActionItem(stringResource(R.string.calendars_refresh), "calendar-refresh", enabled = !cal.hidden && !cal.loading, onClick = onRefresh) },
+            { ActionItem(stringResource(R.string.calendars_remove), "calendar-remove", destructive = true, onClick = onRemove) },
+        )
     }
 }
 

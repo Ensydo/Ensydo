@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.screens.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -28,7 +27,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
-import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.ListMark
@@ -36,14 +34,16 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
-import com.ensydo.nativeapp.ui.SheetForm
-import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.HeldSheet
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
 
 /** What Settings › Templates does: the core's lists events (AppViewModel's), its own for tests and screenshots. */
 interface TemplateActions {
@@ -131,16 +131,14 @@ private fun RowButton(icon: List<String>, label: String, tag: String, onClick: (
 /** Rename template: its name in a field; Save (or the keyboard's Done) with a name that isn't blank. */
 @Composable
 private fun RenameSheet(t: TemplateRow?, onDone: (TemplateRow, String) -> Unit, onCancel: () -> Unit) {
-    EnsydoSheet(visible = t != null, onDismiss = onCancel) {
-        SheetForm {
-            if (t == null) return@SheetForm
-            var name by rememberSaveable(t.id) { mutableStateOf(t.name) }
-            val ok = name.isNotBlank()
-            val submit = { if (ok) onDone(t, name.trim()) }
-            SheetTitle(stringResource(R.string.rename_template))
-            SheetField(stringResource(R.string.name), name, { name = it }, "template-name-field", ime = ImeAction.Done, onDone = submit)
-            PrimaryButton(stringResource(R.string.action_save), "template-name-save", enabled = ok, onClick = submit)
-            Spacer(Modifier.height(8.dp))
+    HeldSheet(t, onCancel) { row ->
+        var name by rememberSaveable(row.id) { mutableStateOf(row.name) }
+        val ok = name.isNotBlank()
+        val submit = { if (ok) onDone(row, name.trim()) }
+        SheetHead(stringResource(R.string.rename_template))
+        SheetGroups {
+            SheetGroup { SheetField(stringResource(R.string.name), name, { name = it }, "template-name-field", ime = ImeAction.Done, onDone = submit, inset = 0.dp) }
+            PrimaryButton(stringResource(R.string.action_save), "template-name-save", enabled = ok, modifier = Modifier.fillMaxWidth(), onClick = submit)
         }
     }
 }

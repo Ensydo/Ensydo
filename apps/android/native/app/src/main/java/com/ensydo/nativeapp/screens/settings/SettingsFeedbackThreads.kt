@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,18 +31,20 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.feedback.FeedbackMessage
 import com.ensydo.nativeapp.feedback.FeedbackThread
 import com.ensydo.nativeapp.ui.rowTap
-import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
+import com.ensydo.nativeapp.ui.HeldSheet
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Paperclip
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.tap
 import java.time.Instant
 import java.time.ZoneId
@@ -76,9 +77,7 @@ fun YourFeedback(threads: List<FeedbackThread>, actions: FeedbackThreadActions) 
         for (t in threads) ThreadRow(t) { open = t.id }
     }
     val shown = threads.firstOrNull { it.id == open }
-    EnsydoSheet(visible = shown != null, onDismiss = { open = null }) {
-        if (shown != null) FeedbackThreadSheet(shown, actions)
-    }
+    HeldSheet(shown, { open = null }) { FeedbackThreadSheet(it, actions) }
 }
 
 @Composable
@@ -147,18 +146,19 @@ internal fun ColumnScope.FeedbackThreadSheet(t: FeedbackThread, actions: Feedbac
         if (t.unread) actions.onSeen(t.id)
     }
     LaunchedEffect(t.messages.size, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
-    SheetTitle(stringResource(R.string.feedback_yours))
-    Column(
-        Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 8.dp).testTag("feedback-thread"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThreadStatus(t)
-            Txt(stringResource(R.string.feedback_started, moment(t.createdAt)), Type.meta, c.mutedForeground)
+    SheetHead(stringResource(R.string.feedback_yours))
+    SheetGroups(Modifier.testTag("feedback-thread"), bottom = 10.dp, scroll = scroll) {
+        SheetGroup {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThreadStatus(t)
+                Txt(stringResource(R.string.feedback_started, moment(t.createdAt)), Type.meta, c.mutedForeground)
+            }
+            for (m in t.messages) Message(m)
         }
-        for (m in t.messages) Message(m)
     }
-    FeedbackText(answer, { answer = it.take(TEXT_MAX) }, stringResource(R.string.feedback_answer), "feedback-answer", 48.dp, max = 140.dp)
+    SheetGroup(Modifier.padding(horizontal = 12.dp)) {
+        FeedbackText(answer, { answer = it.take(TEXT_MAX) }, stringResource(R.string.feedback_answer), "feedback-answer", 48.dp, max = 140.dp)
+    }
     PrimaryButton(stringResource(R.string.feedback_send_go), "feedback-answer-send", enabled = before == null && answer.isNotBlank()) {
         before = t.messages.map { it.id }.toSet()
         actions.onAnswer(t.id, answer.trim())

@@ -7,13 +7,11 @@ import android.content.ComponentName
 import android.provider.Settings
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.platform.LocalAccessibilityManager
-import androidx.compose.ui.semantics.heading
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -31,12 +29,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -501,25 +497,30 @@ fun VoiceButton(voice: VoiceInput, title: () -> String, onTitle: (String) -> Uni
 
 /** Before the first use (`voice-explain`): where what's said is turned into text, and that the mic is asked for next. */
 @Composable
-private fun VoiceExplain(visible: Boolean, info: VoiceInfo?, onLater: () -> Unit, onGo: () -> Unit) {
-    EnsydoSheet(visible = visible, onDismiss = onLater) { SheetForm { VoiceExplainBody(info, onLater, onGo) } }
-}
-
-@Composable
-internal fun VoiceExplainBody(info: VoiceInfo?, onLater: () -> Unit, onGo: () -> Unit) {
-    val c = LocalColors.current
-    val pad = Modifier.padding(horizontal = 20.dp)
-    Txt(stringResource(R.string.voice_explain_title), Type.section, c.foreground, pad.padding(top = 8.dp, bottom = 8.dp).semantics { heading() }, maxLines = atLarge())
-    Txt(
-        voiceExplanation(info) + " " + stringResource(R.string.voice_explain_text_only),
-        Type.row,
-        c.mutedForeground,
-        pad.padding(bottom = 8.dp).testTag("voice-explain-where"),
-        maxLines = Int.MAX_VALUE,
-    )
-    Txt(stringResource(R.string.voice_explain_next), Type.row, c.mutedForeground, pad.padding(bottom = 16.dp), maxLines = Int.MAX_VALUE)
-    FlowRow(pad.fillMaxWidth().padding(bottom = 16.dp).testTag("voice-explain"), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-        TextButton(onLater, Modifier.testTag("voice-explain-later")) { Text(stringResource(R.string.voice_explain_later)) }
-        Button(onGo, Modifier.testTag("voice-explain-go")) { Text(stringResource(R.string.voice_explain_go)) }
+internal fun VoiceExplain(visible: Boolean, info: VoiceInfo?, onLater: () -> Unit, onGo: () -> Unit) {
+    if (!visible) return
+    ConfirmSheet(
+        "voice-explain",
+        stringResource(R.string.voice_explain_title),
+        null,
+        stringResource(R.string.voice_explain_go),
+        onConfirm = onGo,
+        onCancel = onLater,
+        yes = "voice-explain-go",
+        destructive = false,
+        cancel = stringResource(R.string.voice_explain_later),
+        no = "voice-explain-later",
+        dialog = "voice-explain",
+    ) {
+        val c = LocalColors.current
+        val pad = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp)
+        Txt(
+            voiceExplanation(info) + " " + stringResource(R.string.voice_explain_text_only),
+            Type.body,
+            c.mutedForeground,
+            pad.testTag("voice-explain-where"),
+            maxLines = Int.MAX_VALUE,
+        )
+        Txt(stringResource(R.string.voice_explain_next), Type.body, c.mutedForeground, pad, maxLines = Int.MAX_VALUE)
     }
 }

@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,18 +31,11 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 // @feature:keys.shortcuts-dialog
 @Composable
 fun ShortcutsSheet(visible: Boolean, onDismiss: () -> Unit, groups: List<KeyGroup> = KeyMap.overview) {
-    EnsydoSheet(visible = visible, onDismiss = onDismiss, half = true) {
+    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = SheetLook.Tiles, half = true) {
         val c = LocalColors.current
-        SheetTitle(stringResource(R.string.shortcuts_title))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
-                .testTag("shortcuts"),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            for (g in groups) {
+        SheetHead(stringResource(R.string.shortcuts_title))
+        SheetGroups(Modifier.testTag("shortcuts")) {
+            for (g in groups) SheetGroup {
                 Column {
                     Txt(stringResource(g.title), Type.label, c.mutedForeground, Modifier.padding(bottom = 4.dp).semantics { heading() })
                     val del = stringResource(R.string.key_delete)

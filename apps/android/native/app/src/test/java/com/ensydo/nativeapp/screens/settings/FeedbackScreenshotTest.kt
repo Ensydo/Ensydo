@@ -2,11 +2,8 @@ package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -16,6 +13,7 @@ import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.SheetSurface
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,9 +47,8 @@ class FeedbackScreenshotTest {
     /** The sheet's form on the sheet's colour, without the platform's window (a local profile: the address field). */
     private fun form(name: String, accountEmail: String?) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            val c = LocalColors.current
-            Box(Modifier.fillMaxSize().background(c.background)) {
-                Column(Modifier.fillMaxWidth().padding(top = 80.dp).background(c.popover, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).padding(top = 16.dp)) {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background).padding(top = 80.dp)) {
+                SheetSurface {
                     FeedbackForm(FeedbackSend.Idle, accountEmail, accountEmail == null, "https://app.ensydo.com", { emptySet() }, {}, {})
                 }
             }
@@ -75,9 +72,8 @@ class FeedbackScreenshotTest {
 
     private fun thread(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            val c = LocalColors.current
-            Box(Modifier.fillMaxSize().background(c.background)) {
-                Column(Modifier.fillMaxWidth().padding(top = 80.dp).background(c.popover, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).padding(top = 16.dp)) {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background).padding(top = 80.dp)) {
+                SheetSurface {
                     FeedbackThreadSheet(feedbackSample[0], FeedbackThreadActions())
                 }
             }

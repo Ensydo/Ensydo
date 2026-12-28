@@ -46,6 +46,7 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.SheetSurface
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -66,7 +67,7 @@ class FeedbackComposeTest : NotesComposeTest() {
     private fun show(accountEmail: String? = null, local: Boolean = true) {
         rule.setContent {
             EnsydoTheme {
-                Column { FeedbackForm(state, accountEmail, local, "https://app.ensydo.com", { emptySet() }, { sent += it }, { closed++ }) }
+                SheetSurface { FeedbackForm(state, accountEmail, local, "https://app.ensydo.com", { emptySet() }, { sent += it }, { closed++ }) }
             }
         }
     }
@@ -274,7 +275,7 @@ class FeedbackComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
-                    Column(Modifier.background(LocalColors.current.popover)) { FeedbackForm(state, null, true, "", { emptySet() }, { sent += it }, { closed++ }) }
+                    SheetSurface { FeedbackForm(state, null, true, "", { emptySet() }, { sent += it }, { closed++ }) }
                 }
             }
         }

@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +29,7 @@ class AskedReportTest : NotesComposeTest() {
     private fun show() = rule.setContent {
         EnsydoTheme {
             CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
-                Column { AskedReportBody(ask, "app.example.org", { sends++ }, { closes++ }, { nevers++ }) }
+                SheetSurface { AskedReportBody(ask, "app.example.org", { sends++ }, { closes++ }, { nevers++ }) }
             }
         }
     }
@@ -63,15 +62,14 @@ class AskedReportTest : NotesComposeTest() {
         tapInSheet("asked-report-see")
         rule.onNodeWithText("Can't open again").assertExists()
         rule.onNodeWithText("2026.12.3 · android").assertExists()
-        tapInSheet("asked-report-send")
+        tap("asked-report-send")
         assertEquals(1, sends)
         ask = ask.copy(state = ReportState.Sending)
-        rule.onNodeWithTag("asked-report-send").performScrollTo()
         rule.onNode(hasTestTag("asked-report-send") and inSight).assertIsNotEnabled()
         // Not sent: it says why, and Send is there again.
         ask = ask.copy(state = ReportState.Failed)
         rule.onNodeWithTag("asked-report-problem").assertExists()
-        tapInSheet("asked-report-send")
+        tap("asked-report-send")
         assertEquals(2, sends)
     }
 
@@ -90,10 +88,28 @@ class AskedReportTest : NotesComposeTest() {
     @Test
     fun notNowAndDontAskAgain() {
         show()
-        tapInSheet("asked-report-not-now")
+        tap("asked-report-not-now")
         assertEquals(1, closes)
-        tapInSheet("asked-report-never")
+        tap("asked-report-never")
         assertEquals(1, nevers)
+    }
+
+    /** Answered, the report is gone while the sheet still rides down: it keeps what it showed (HSqwpl8L). */
+    // @feature:feedback.crash-report
+    @Test
+    fun keepsItsWordsOnTheWayDown() {
+        var report by mutableStateOf<ReportAsk?>(ask)
+        rule.setContent {
+            EnsydoTheme { AskedReportSheet(report != null, report, "app.example.org", {}, { report = null }, null) }
+        }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        report = null
+        rule.mainClock.advanceTimeBy(64)
+        rule.onNodeWithTag("asked-report-send").assertExists()
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithTag("asked-report-send").assertDoesNotExist()
     }
 
     /** On the move's own page (SLPcqq4V) there's no setting to turn off. */
@@ -103,7 +119,7 @@ class AskedReportTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
-                    Column { AskedReportBody(ask, "app.example.org", { sends++ }, { closes++ }, null, open = true) }
+                    SheetSurface { AskedReportBody(ask, "app.example.org", { sends++ }, { closes++ }, null, open = true) }
                 }
             }
         }
