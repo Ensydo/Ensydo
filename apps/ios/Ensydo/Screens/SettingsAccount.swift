@@ -296,6 +296,28 @@ struct SecurityPage: View {
         .accessibilityIdentifier("usage-stats")
       }
     }
+    // @feature:feedback.crash-report
+    if let prefs = session.settings.shown.model?.prefs {
+      SettingsGroup {
+        Toggle(isOn: Binding { prefs.askReports } set: { session.set(["askReports": .bool($0)]) }) {
+          SettingsWithHint(
+            "Ask to send a report",
+            "When something goes wrong, ask whether to send a report of that one error. Never with task details."
+          )
+        }
+        .accessibilityIdentifier("ask reports")
+        Toggle(
+          isOn: Binding { prefs.alwaysReports } set: { session.set(["alwaysReports": .bool($0)]) }
+        ) {
+          SettingsWithHint(
+            "Always send crash reports",
+            "When something goes wrong, send the report of that one error without asking. Never with task details, not tied to you."
+          )
+        }
+        .accessibilityIdentifier("always reports")
+      }
+      .tint(Tone.primary)
+    }
   }
 
   private func load() async {
