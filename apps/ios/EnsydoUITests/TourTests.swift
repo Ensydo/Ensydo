@@ -558,6 +558,31 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:lists.reorder
+  // @feature:views.phone-arrange
+  @MainActor func testArrangingLists() {
+    let app = launch("-demo", "YES", "-tab", "lists")
+    see(app.buttons["list Groceries"], "the demo's lists")
+    let arrange = app.buttons["arrange"]
+    for _ in 0..<6 where !(arrange.exists && arrange.isHittable) { app.swipeUp() }
+    arrange.tap()
+    see(app.navigationBars["Arrange lists"], "the areas and their lists")
+    look(1)
+    // Each list has a grip; the first two change places.
+    let grips = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+    see(grips.element(boundBy: 1), "the grips")
+    let names = (0..<grips.count).map { grips.element(boundBy: $0).label }
+    let last = grips.element(boundBy: names.count - 1)
+    let before = grips.element(boundBy: names.count - 2)
+    last.press(forDuration: 0.6, thenDragTo: before, withVelocity: .slow, thenHoldForDuration: 0.4)
+    look(1)
+    let now = (0..<grips.count).map { grips.element(boundBy: $0).label }
+    XCTAssertNotEqual(now, names, "the last list moved up")
+    XCTAssertEqual(now.sorted(), names.sorted())
+    app.navigationBars.buttons["Done"].tap()
+    XCTAssertTrue(app.navigationBars["Arrange lists"].waitForNonExistence(timeout: 5))
+  }
+
   // @feature:areas.manage
   // @feature:areas.page
   // @feature:areas.move-list
