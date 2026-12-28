@@ -109,6 +109,7 @@ struct AccountTests {
     let out = await again.signOut()
     #expect(out == .signedOut)
     #expect(again.phase == .welcome)
+    #expect(again.left == .loggedOut)
     #expect(phone.files.isEmpty)
     #expect(try phone.keys.read("profile") == nil)
   }
@@ -138,8 +139,10 @@ struct AccountTests {
     #expect(await one.signUp(server: server, email: " \(email) ", password: password) == .signedIn)
     // Shown once, and gone when the user has it.
     #expect(one.newRecoveryKey?.isEmpty == false)
+    #expect(one.recoveryUnsaved)
     one.keptRecoveryKey()
     #expect(one.newRecoveryKey == nil)
+    #expect(!one.recoveryUnsaved)
     #expect(await one.emailConfirmed() != nil)
     #expect(await one.safetyCode()?.split(separator: " ").count == 8)
 
@@ -152,6 +155,10 @@ struct AccountTests {
     #expect(devices.rows.count == 2)
     #expect(devices.rows.filter(\.current).count == 1)
     #expect(devices.others == 1)
+    // Told apart from a browser (`Words.device`).
+    #expect(devices.rows.map(\.name.browser) == [nil, nil])
+    #expect(devices.rows.map(\.name.os) == ["iOS", "iOS"])
+    #expect(devices.rows.map(\.mobile) == [true, true])
     let other = try #require(devices.rows.first { !$0.current })
     #expect(await one.logOut(device: other.id) == nil)
     #expect(try await one.devices().get().rows.count == 1)
@@ -186,6 +193,7 @@ struct AccountTests {
     #expect(one.phase == .open)
     #expect(await one.deleteAccount(password: "another good one", lists: gone.handovers) == nil)
     #expect(one.phase == .welcome)
+    #expect(one.left == .deleted)
     #expect(device.files.isEmpty)
     #expect(device.keys.read("profile") == nil)
     #expect(
@@ -204,7 +212,9 @@ struct AccountTests {
     let key = try await one.makeRecoveryKey(password: password).get()
     #expect(key != one.newRecoveryKey)
     #expect(await one.saveRecoveryKey(typed: try #require(one.newRecoveryKey)) == "not_same")
+    #expect(one.recoveryUnsaved)
     #expect(await one.saveRecoveryKey(typed: key) == nil)
+    #expect(!one.recoveryUnsaved)
     one.close()
   }
 
