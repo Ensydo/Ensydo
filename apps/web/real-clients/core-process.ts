@@ -182,6 +182,7 @@ export class CoreProcess {
   /** A flow's own `done`, after `event` started it */
   async call<T = Json>(feature: string, event: string, fields: Json = {}, wait = 90_000) {
     const from = this.notes.length;
+    const child = this.#child;
     this.event(feature, event, fields);
     const end = Date.now() + wait;
     while (Date.now() < end) {
@@ -190,9 +191,21 @@ export class CoreProcess {
         .find((n) => n.effect === feature && n.op === 'done' && callOf(n) === event);
       if (done) return done as Json as T;
       if (this.crashed) throw new Error(`the core ended: ${this.crashed}`);
+      if (this.#child !== child) return null;
       await sleep(10);
     }
     return null;
+  }
+
+  /** Until the device has done what it can without the network's answers */
+  async still(wait = 60_000) {
+    const end = Date.now() + wait;
+    for (let still = 0; still < 2; ) {
+      if (this.crashed) throw new Error(`the core ended: ${this.crashed}`);
+      if (Date.now() > end) throw new Error('the core is still busy after a minute');
+      still = this.#busy ? 0 : still + 1;
+      await sleep(5);
+    }
   }
 
   /** Until nothing is left to do, on the device or the network */
