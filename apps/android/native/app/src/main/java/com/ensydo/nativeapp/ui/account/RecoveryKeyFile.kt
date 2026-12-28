@@ -15,8 +15,6 @@ import android.text.TextPaint
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -35,8 +33,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.RecoveryKey
+import com.ensydo.nativeapp.ui.ButtonRow
 import com.ensydo.nativeapp.ui.SecondaryButton
-import com.ensydo.nativeapp.ui.largestLetters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -140,14 +138,8 @@ fun RecoveryKeyActions(key: RecoveryKey, account: String, onError: (String?) -> 
         uri ?: return@rememberLauncherForActivityResult
         scope.launch { onError(if (writeTo(context, uri) { writeRecoveryPdf(text, it) }) null else pdfFailed) }
     }
-    // Side by side; one under another with the largest letters, where a third of the width breaks "Download".
-    FlowRow(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        maxItemsInEachRow = if (largestLetters()) 1 else 3,
-    ) {
-        KeyAction(stringResource(if (copied) R.string.action_copied else R.string.action_copy), "rk-copy", Modifier.weight(1f)) {
+    ButtonRow(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        KeyAction(stringResource(if (copied) R.string.action_copied else R.string.action_copy), "rk-copy") {
             val clip = ClipData.newPlainText("", key.value).apply {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
@@ -159,12 +151,12 @@ fun RecoveryKeyActions(key: RecoveryKey, account: String, onError: (String?) -> 
                     .onFailure { onError(copyFailed) }
             }
         }
-        KeyAction(stringResource(R.string.action_download), "rk-download", Modifier.weight(1f)) { saveText.launch("ensydo-recovery-key.txt") }
-        KeyAction(stringResource(R.string.rk_save_pdf), "rk-pdf", Modifier.weight(1f)) { savePdf.launch("ensydo-recovery-key.pdf") }
+        KeyAction(stringResource(R.string.action_download), "rk-download") { saveText.launch("ensydo-recovery-key.txt") }
+        KeyAction(stringResource(R.string.rk_save_pdf), "rk-pdf") { savePdf.launch("ensydo-recovery-key.pdf") }
     }
 }
 
 /** One of [RecoveryKeyActions]' buttons: three share a row, so less room beside the words, which take up to two lines. */
 @Composable
-private fun KeyAction(label: String, tag: String, modifier: Modifier, onClick: () -> Unit) =
-    SecondaryButton(label, tag, modifier = modifier, lines = 2, inset = 6.dp, onClick = onClick)
+private fun KeyAction(label: String, tag: String, onClick: () -> Unit) =
+    SecondaryButton(label, tag, modifier = Modifier, lines = 2, inset = 6.dp, onClick = onClick)
