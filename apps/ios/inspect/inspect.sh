@@ -56,16 +56,16 @@ other=$!
 # As another device of the account logs this one out: the newest login, which is the phone's, is gone.
 end_login() {
   for _ in $(seq 1 600); do
-    if (cd "$root" && XDG_CONFIG_HOME=$server/cli-ended "${cli[@]}" ls 2>/dev/null) | grep -qF "End this login"; then
+    if (cd "$root" && XDG_CONFIG_HOME=$server/cli-ended "${cli[@]}" ls 2>/dev/null) | grep -qF "$1"; then
       "$(brew --prefix postgresql@17)/bin/psql" "postgres://ensydo@127.0.0.1:5433/ensydo" -v ON_ERROR_STOP=1 \
         -c "delete from sessions where id = (select id from sessions order by created_at desc limit 1)"
       return
     fi
     sleep 2
   done
-  echo "the login to end never came"
+  echo "the login to end never came: $1"
 }
-end_login >"$out/ended.log" 2>&1 &
+{ end_login "End this login" && end_login "End it again"; } >"$out/ended.log" 2>&1 &
 ending=$!
 xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/login.mp4" 2>/dev/null &
 recorder=$!
