@@ -518,6 +518,25 @@ function checkTrack(track: Track, name: string) {
   for (const v of checkPlan({ tracks: [track] })) report('plan', name, `${v.rule}: ${v.detail}`);
 }
 
+/**
+ * How far the motions of an element's ancestors still have to move it. A part of an opening card
+ * goes against the box it's in: with its own way alone, the last frame of a busy machine, some ms
+ * before the end, read as 29 px off where the two together went on to (xDzlhfj8).
+ */
+export function leftAbove(el: Target) {
+  const left = { x: 0, y: 0 };
+  for (let p = (el as unknown as HTMLElement).parentElement; p; p = p.parentElement) {
+    const playing = ownerOf(p as unknown as Target)?.playing;
+    const track = playing && plays.get(playing)?.track;
+    if (!track) continue;
+    const a = sample(track, playing.time());
+    const b = sample(track, length({ tracks: [track] }));
+    left.x += b.tx - a.tx;
+    left.y += b.ty - a.ty;
+  }
+  return left;
+}
+
 /** What moves an element's ancestors as it starts (a row's motion inside a moving block) */
 function movingAbove(el: Target) {
   const found: string[] = [];
@@ -584,12 +603,13 @@ function checkPlaying(el: Target, playing: Playing, name: string, opts: PlayOpti
   // Its last painted frame while it plays (one read a frame, dev and test builds): what the first
   // frame after its end is compared with. (Not as its end is reported: whoever waits for it may
   // write its rest state and lay it out anew in the same task, never painted between.)
-  let last: { seen: Seen; t: number } | null = null;
-  let before: { seen: Seen; t: number } | null = null;
+  type Painted = { seen: Seen; t: number; above: { x: number; y: number } };
+  let last: Painted | null = null;
+  let before: Painted | null = null;
   const watch = () => {
     if (ownerOf(el)?.playing !== playing) return;
     const seen = seenOf(el);
-    if (seen) [before, last] = [last, { seen, t: playing.time() }];
+    if (seen) [before, last] = [last, { seen, t: playing.time(), above: leftAbove(el) }];
     requestAnimationFrame(watch);
   };
   if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(watch);
@@ -624,8 +644,9 @@ function checkPlaying(el: Target, playing: Playing, name: string, opts: PlayOpti
       const cut = (f: Frame) => ({ x: f.clip?.left ?? 0, y: f.clip?.top ?? 0 });
       const dx = b.tx - a.tx + (cut(b).x - cut(a).x);
       const dy = b.ty - a.ty + (cut(b).y - cut(a).y);
-      const ex = last.seen.sx + dx;
-      const ey = last.seen.sy + dy;
+      const { above } = last;
+      const ex = last.seen.sx + dx + above.x;
+      const ey = last.seen.sy + dy + above.y;
       const eo = last.seen.opacity + (b.opacity - a.opacity);
       // Only what it moves itself (a row's own dimming is its CSS's), and only a move that shows
       // both on the screen and in its scroller's content (the list scrolling it isn't a jump, nor
@@ -654,7 +675,7 @@ function checkPlaying(el: Target, playing: Playing, name: string, opts: PlayOpti
         (own.includes('transform') || own.includes('clip')) &&
         (offX(later.sx, last.seen.sx) || offY(later.sy, last.seen.sy)) &&
         (offX(later.sx, ex) || offY(later.sy, ey)) &&
-        (offX(later.x, last.seen.x + dx) || offY(later.y, last.seen.y + dy)) &&
+        (offX(later.x, last.seen.x + dx + above.x) || offY(later.y, last.seen.y + dy + above.y)) &&
         (offX(later.px, last.seen.px + dx) || offY(later.py, last.seen.py + dy));
       const faded = own.includes('opacity') && Math.abs(later.opacity - eo) > 0.05;
       if (moved || faded)
