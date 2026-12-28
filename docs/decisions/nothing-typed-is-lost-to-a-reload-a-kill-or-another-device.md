@@ -20,13 +20,12 @@
   long as somebody types on the phones), and a write over it would delete its lines on every device:
   it's based on them, so sync has nothing left to merge. **Each save is what
   changed since the one before it, applied to what's stored** (`mergeTyped`), which has that one in
-  it: the engine needs no memory of the typing, and what others put in, take out or put back in the
+  it, so what others put in, take out or put back in the
   meantime holds. A line written right below or above the one being typed is a change of its own
   there, not a conflict as in sync's merge: else each save would leave a line half typed. Only a
-  line both sides changed is there twice, once in each version. A description typed over one
-  that's kept over a restart is merged by the start itself and written without `was`. If the app is
-  closed right after a save that was merged, the start can have such a line twice: rather that than
-  a line less. Turning a description into a checklist and back, and list descriptions, still replace
+  line both sides changed is there twice, once in each version; what either took out stays out.
+  What a page going away keeps has the text it was typed over too, and the next start makes the
+  same changes again, but for those that were stored after all. Turning a description into a checklist and back, and list descriptions, still replace
   what's stored.
 - **Edits in the details go to the task they were made in** when another task opens in their
   place: the comment field is emptied without an update event (else it's saved as the next task's
