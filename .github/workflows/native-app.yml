@@ -187,6 +187,17 @@ jobs:
           # The tests in several processes: they're most of this job, and the machine has four CPUs.
           ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PrustLib="$RUNNER_TEMP/rust-core/host" -PtestForks=3 "${tasks[@]}"
 
+      # Gradle's log leaves out an exception's suppressed ones (an earlier test's, in the same process); these have them.
+      - name: Upload the failed tests' results
+        timeout-minutes: 5
+        if: ${{ !cancelled() && steps.build.outcome == 'failure' }}
+        uses: ./.github/actions/upload
+        with:
+          name: ensydo-native-unit-results
+          path: apps/android/native/*/build/test-results/**/*.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
       # Main's warm run stays green when the tests fail (above); this says so.
       - name: Say that the tests failed
         if: inputs.warm && steps.build.outcome == 'failure'
