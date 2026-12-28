@@ -4042,3 +4042,240 @@ with_db!(
         assert_eq!(left(bots).await, [bot]);
     }
 );
+
+with_db!(
+    whoever_is_invited_gets_a_mail_that_says_what_to,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let (cy, dan) = (w.user("cy").await, w.user("dan").await);
+        let list = w.list(&ann).await;
+        w.sql(&format!(
+            "update users set locale = 'de' where id = '{}'",
+            dan.id
+        ))
+        .await;
+        let invite = async |to: &User, role: &str| {
+            let share = json!({ "to": to.sid, "kind": "invite", "sealed": SEALED, "role": role });
+            let path = format!("/api/spaces/{list}/shares");
+            w.ok(&ann, "POST", &path, Some(share)).await;
+        };
+        // Sent in the background, after the answer.
+        let subjects = async |to: &User, count: usize| {
+            for _ in 0..1000 {
+                let sent = w.outbox.sent();
+                let got: Vec<_> = sent.into_iter().filter(|m| m.to == to.email).collect();
+                if got.len() >= count {
+                    return got.into_iter().map(|m| m.subject).collect::<Vec<_>>();
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            panic!("no mail to {}", to.email);
+        };
+
+        // To work in it, to watch, and in their own language.
+        invite(&bob, "editor").await;
+        invite(&cy, "viewer").await;
+        invite(&dan, "editor").await;
+        let from = &ann.email;
+        let list_mail = format!("{from} invited you to a list");
+        assert_eq!(subjects(&bob, 1).await, [list_mail]);
+        let watch = format!("{from} invited you to watch");
+        assert_eq!(subjects(&cy, 1).await, [watch]);
+        let german = format!("{from} hat dich zu einer Liste eingeladen");
+        assert_eq!(subjects(&dan, 1).await, [german]);
+
+        // Nobody's inbox is flooded by inviting them again and again.
+        for n in 2..=5 {
+            invite(&bob, "editor").await;
+            assert_eq!(subjects(&bob, n).await.len(), n);
+        }
+        invite(&bob, "editor").await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(subjects(&bob, 5).await.len(), 5);
+        assert_eq!(w.shares(&bob).await.len(), 1);
+    }
+);
+
+with_db!(
+    an_invitation_that_no_longer_counts_is_neither_shown_nor_accepted,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        // Bob, an editor, invited Cy to each; then something happened to it.
+        let mut lists = Vec::new();
+        for _ in 0..6 {
+            let list = w.list(&ann).await;
+            w.sql(&format!(
+                "insert into space_members (space_id, user_id, role)
+                   values ('{list}', '{}', 'editor')",
+                bob.id
+            ))
+            .await;
+            w.invite(&bob, list, &cy, None).await;
+            lists.push(list);
+        }
+        let shown = w.shares(&cy).await;
+        assert_eq!(shown.len(), 6);
+        let [fine, watching, gone, deleted, old_key, empty] = lists[..] else {
+            panic!()
+        };
+        w.sql(&format!(
+            "update space_members set role = 'viewer'
+               where space_id = '{watching}' and user_id = '{b}';
+             delete from space_members where space_id = '{gone}' and user_id = '{b}';
+             update spaces set deleted_at = now() where id = '{deleted}';
+             update space_shares set created_at = now() - interval '1 day'
+               where space_id = '{old_key}';
+             update space_shares set sealed = '' where space_id = '{empty}';",
+            b = bob.id
+        ))
+        .await;
+        // (Cy has had new keys since the one: nothing opens it any more.)
+        let left = w.shares(&cy).await;
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(left[0]["spaceId"], sid(fine));
+
+        // Cy's app still has the ids from before.
+        for share in &shown {
+            let id = share["id"].as_str().unwrap();
+            let path = format!("/api/shares/{id}/accept");
+            if [sid(old_key), sid(empty)].contains(&share["spaceId"]) {
+                continue;
+            }
+            let a = w.call(&cy, "POST", &path, None).await;
+            let want = if share["spaceId"] == sid(fine) {
+                StatusCode::NO_CONTENT
+            } else {
+                StatusCode::NOT_FOUND
+            };
+            assert_eq!(a.status, want, "{}", a.body);
+        }
+        let db = w.pool.get().await.unwrap();
+        let of_cy = "select space_id from space_members where user_id = $1 and space_id = any($2)";
+        let rows = db.query(of_cy, &[&cy.id, &lists]).await.unwrap();
+        let mine: Vec<Uuid> = rows.iter().map(|r| r.get(0)).collect();
+        assert_eq!(mine, [fine]);
+    }
+);
+
+with_db!(
+    a_list_taken_out_of_a_group_keeps_who_was_added_themselves,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let all = [&ann, &bob, &cy];
+        let group = w.group(&ann, &[&bob, &cy]).await;
+        let (trip, shop) = (w.list(&ann).await, w.list(&ann).await);
+        // Bob is invited twice: himself, and with the group (from before he took the first).
+        w.invite(&ann, trip, &bob, None).await;
+        let own = w.shares(&bob).await[0]["id"].as_str().unwrap().to_owned();
+        w.share_with_group(&ann, trip, group, &[&cy]).await;
+        w.sql(&format!(
+            "insert into space_members (space_id, user_id, role, direct)
+               values ('{trip}', '{b}', 'editor', false);
+             insert into space_member_groups (space_id, user_id, group_id)
+               values ('{trip}', '{b}', '{group}');",
+            b = bob.id
+        ))
+        .await;
+        let path = format!("/api/shares/{own}/accept");
+        w.ok(&bob, "POST", &path, None).await;
+        w.share_with_group(&ann, shop, group, &[&bob, &cy]).await;
+
+        let unlink = async |list: Uuid| {
+            let path = format!("/api/spaces/{list}/groups/{group}");
+            w.ok(&ann, "DELETE", &path, None).await;
+        };
+        unlink(trip).await;
+        assert_eq!(w.who(trip, &ann, &all).await, ["ann", "bob"]);
+        assert_eq!(w.who(shop, &ann, &all).await, ["ann", "bob", "cy"]);
+        // The other list still knows whom the group brought.
+        unlink(shop).await;
+        assert_eq!(w.who(shop, &ann, &all).await, ["ann"]);
+        assert_eq!(w.who(trip, &ann, &all).await, ["ann", "bob"]);
+    }
+);
+
+with_db!(
+    an_invited_address_gets_the_mail_that_fits_its_account,
+    async |url: String| {
+        for discovery in ["on", "off"] {
+            let w = world_with(&url, one_connection(&url), discovery);
+            // Nobody has the address; an account that hasn't confirmed it; one that never set up
+            // its keys; one that is ready.
+            let accounts = ["nobody", "unconfirmed", "no_key", "ready"];
+            for (group, what) in [(false, "a list"), (true, "a group")] {
+                let ann = w.user("ann").await;
+                let path = if group {
+                    format!("/api/groups/{}/pending", w.group(&ann, &[]).await)
+                } else {
+                    format!("/api/spaces/{}/pending", w.list(&ann).await)
+                };
+                let mut to = Vec::new();
+                for account in accounts {
+                    if account == "nobody" {
+                        to.push(format!("nobody-{}@example.com", new_id().simple()));
+                        continue;
+                    }
+                    let user = w.user(account).await;
+                    if account == "unconfirmed" {
+                        w.sql(&format!(
+                            "update users set email_verified = false where id = '{}'",
+                            user.id
+                        ))
+                        .await;
+                    } else if account == "no_key" {
+                        w.sql(&format!(
+                            "delete from user_keys where user_id = '{}'",
+                            user.id
+                        ))
+                        .await;
+                    }
+                    to.push(user.email);
+                }
+                // The one that may get none is asked first, so a wrong mail is there by the end.
+                for email in to.iter().rev() {
+                    let body = Some(json!({ "email": email }));
+                    let a = w.call(&ann, "POST", &path, body).await;
+                    // The same answer for all: it doesn't tell who has an account.
+                    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+                    assert_eq!(a.json(), json!({ "via": "email" }));
+                }
+                let from = &ann.email;
+                let (wants, invited) = if group {
+                    ("wants to add you to a group", "invited you to a group")
+                } else {
+                    ("wants to share a list with you", "invited you to a list")
+                };
+                let mut want = vec![
+                    (to[0].clone(), format!("{from} {wants}")),
+                    (to[1].clone(), format!("{from} {wants}: confirm your email")),
+                    (to[2].clone(), format!("{from} {invited}")),
+                ];
+                // With user discovery the inviter's app sends a real invitation instead.
+                if discovery == "off" {
+                    want.push((to[3].clone(), format!("{from} {invited}")));
+                }
+                want.sort();
+                let mut got = Vec::new();
+                for _ in 0..1000 {
+                    got = w.outbox.sent();
+                    got.retain(|m| to.contains(&m.to));
+                    if got.len() >= want.len() {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                // Only who has no account gets a link to make one; a link would confirm the
+                // address for whoever signed up with it.
+                for m in &got {
+                    assert_eq!(m.text.contains("#token="), m.to == to[0], "{}", m.text);
+                }
+                let mut got: Vec<_> = got.into_iter().map(|m| (m.to, m.subject)).collect();
+                got.sort();
+                assert_eq!(got, want, "{what}, discovery {discovery}");
+            }
+        }
+    }
+);
