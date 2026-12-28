@@ -48,6 +48,8 @@ struct TaskRowView: View {
   var lines = 2
   /// Its subtasks are folded; nil: nothing to fold.
   var fold: Bool?
+  /// Held, it shows its menu; not on a card, which has the menu itself.
+  var menu = true
   var onFold: () -> Void = {}
   /// Ticked here, until the core's screen says so.
   @State private var ticked = false
@@ -150,6 +152,7 @@ struct TaskRowView: View {
           .tint(Tone.success)
       }
     }
+    .modifier(Holding(task: selecting || !menu ? nil : task))
     .pageRow()
   }
 
@@ -159,6 +162,15 @@ struct TaskRowView: View {
     withAnimation(still ? nil : .spring(duration: 0.3, bounce: 0.45)) { ticked = true }
     // Written at once; the tick is seen before the row leaves.
     session.complete([task.id], showing: still ? .zero : .milliseconds(420))
+  }
+}
+
+/// Held, a task shows its menu; nil: while tasks are being selected it has none.
+struct Holding: ViewModifier {
+  let task: TaskRow?
+
+  func body(content: Content) -> some View {
+    content.contextMenu { if let task { TaskMenu(task: task) } }
   }
 }
 
