@@ -2,7 +2,8 @@
 //! devices going offline, app restarts, lost answers and server crashes; then every device
 //! syncs and each person's devices must hold the same tasks, with each last-writer-wins field
 //! holding the last value written (one shared clock orders every write). [`lists`] does the same
-//! with whole apps on shared lists, sharing, leaving and moving between them.
+//! with whole apps on shared lists, sharing, leaving and moving between them, [`routines`] with
+//! routines moved while others check in.
 //!
 //! Fixed seeds by default (1 to 4, 150 steps each, as `cargo test` runs it in CI); for longer
 //! runs `ENSYDO_E2E_SEEDS` (how many), `ENSYDO_E2E_SEED_BASE` (the first, 1 by default) and
@@ -20,6 +21,8 @@
 mod common;
 #[path = "convergence/lists.rs"]
 mod lists;
+#[path = "convergence/routines.rs"]
+mod routines;
 
 use std::collections::BTreeMap;
 
@@ -271,18 +274,30 @@ fn random_edits_converge() {
     }
 }
 
+/// Runs a generator with whole apps: `$run`'s steps, then its checks.
+macro_rules! run_apps {
+    ($run:ident, $seed:expr, $steps:expr) => {{
+        let Some(mut r) = $run::Run::new($seed) else {
+            return;
+        };
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for i in 0..$steps {
+                r.step(i);
+            }
+            r.settle();
+            r.check()
+        }));
+        report($seed, outcome, &r.counts, &r.log);
+    }};
+}
+
 #[expect(clippy::print_stderr, reason = "what a run did, when asked for")]
-fn run_lists(seed: u64, steps: usize) {
-    let Some(mut r) = lists::Run::new(seed) else {
-        return;
-    };
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        for i in 0..steps {
-            r.step(i);
-        }
-        r.settle();
-        r.check()
-    }));
+fn report(
+    seed: u64,
+    outcome: std::thread::Result<Vec<String>>,
+    counts: &BTreeMap<String, usize>,
+    log: &[String],
+) {
     let problems = outcome.unwrap_or_else(|e| {
         vec![
             e.downcast_ref::<String>()
@@ -292,21 +307,29 @@ fn run_lists(seed: u64, steps: usize) {
         ]
     });
     if env_number("ENSYDO_E2E_COUNTS").is_some() {
-        eprintln!("seed {seed}: {:?}", r.counts);
+        eprintln!("seed {seed}: {counts:?}");
     }
     if !problems.is_empty() {
         let tail = if env_number("ENSYDO_E2E_SEED").is_some() {
             0
         } else {
-            r.log.len().saturating_sub(60)
+            log.len().saturating_sub(60)
         };
         panic!(
             "seed {seed}: {} problem(s):\n{}\nits last steps:\n{}",
             problems.len(),
             problems.join("\n"),
-            r.log[tail..].join("\n")
+            log[tail..].join("\n")
         );
     }
+}
+
+fn run_lists(seed: u64, steps: usize) {
+    run_apps!(lists, seed, steps);
+}
+
+fn run_routines(seed: u64, steps: usize) {
+    run_apps!(routines, seed, steps);
 }
 
 /// The same with whole apps on shared lists ([`lists`]).
@@ -322,4 +345,33 @@ fn random_use_of_shared_lists_loses_nothing() {
     for seed in base..base + seeds {
         run_lists(seed, steps);
     }
+}
+
+/// The same with routines moved in, out and between lists ([`routines`]).
+#[test]
+fn random_moves_of_routines_lose_no_check_in() {
+    let steps = env_number("ENSYDO_E2E_STEPS").map_or(100, |n| usize::try_from(n).unwrap());
+    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
+        run_routines(seed, steps);
+        return;
+    }
+    let seeds = env_number("ENSYDO_E2E_LIST_SEEDS").unwrap_or(4);
+    let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
+    for seed in base..base + seeds {
+        run_routines(seed, steps);
+    }
+}
+
+/// Every step of a routine's move, cut off by the app's end there.
+#[test]
+fn a_routines_move_cut_off_anywhere_loses_no_check_in() {
+    let Some(mut r) = routines::Run::new(1) else {
+        return;
+    };
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        r.cut_off_every_move();
+        r.settle();
+        r.check()
+    }));
+    report(1, outcome, &r.counts, &r.log);
 }

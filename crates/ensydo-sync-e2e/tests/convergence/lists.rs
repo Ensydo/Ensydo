@@ -94,11 +94,11 @@ struct Item {
     payload: Obj,
 }
 
-struct Device {
-    phone: Phone,
-    person: usize,
-    name: String,
-    master: Zeroizing<[u8; 32]>,
+pub(super) struct Device {
+    pub(super) phone: Phone,
+    pub(super) person: usize,
+    pub(super) name: String,
+    pub(super) master: Zeroizing<[u8; 32]>,
 }
 
 pub struct Run {
@@ -139,7 +139,7 @@ fn short_id(id: &str) -> &str {
     id.get(..6).unwrap_or(id)
 }
 
-fn fields(p: &Obj) -> Obj {
+pub(super) fn fields(p: &Obj) -> Obj {
     p.get("fields")
         .and_then(Value::as_object)
         .cloned()
@@ -154,7 +154,7 @@ fn occurrence(p: &Obj) -> u64 {
         .unwrap_or(0)
 }
 
-fn is(p: &Obj, kind: &str) -> bool {
+pub(super) fn is(p: &Obj, kind: &str) -> bool {
     p.get("type").and_then(Value::as_str) == Some(kind)
 }
 
@@ -202,8 +202,65 @@ fn comment_key(body: &str) -> String {
     body.split(' ').next().unwrap_or_default().to_owned()
 }
 
+/// What to follow in a replayed run.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what to follow comes from the environment"
+)]
+pub(super) fn watch_key() -> Option<String> {
+    std::env::var("ENSYDO_E2E_WATCH").ok()
+}
+
 impl Device {
-    fn records(&self) -> BTreeMap<String, LocalRecord> {
+    /// The records of `held` that are `its`, and what waits here about them or names `key`.
+    pub(super) fn holds(
+        &self,
+        held: &BTreeMap<String, LocalRecord>,
+        key: &str,
+        its: impl Fn(&Obj) -> bool,
+    ) -> String {
+        let mut lines = Vec::new();
+        for (id, r) in held {
+            let p = r.payload.as_ref().filter(|p| its(p));
+            if p.is_some() {
+                let (seq, dirty, space) = (r.seq, r.dirty, short_id(&r.space_id));
+                lines.push(format!(
+                    "{id} in {space} seq {seq} dirty {dirty} {}",
+                    json!(p)
+                ));
+            }
+        }
+        for name in ["rescued", "purges", "moveBases"] {
+            let queue = self.phone.store.get_meta(name).unwrap();
+            let queue: Vec<Value> =
+                queue.map_or(vec![], |q| serde_json::from_str(&q).unwrap_or_default());
+            let its = |v: &&Value| {
+                let v = v.to_string();
+                v.contains(&format!("\"{key} #"))
+                    || lines
+                        .iter()
+                        .any(|l| l.get(..36).is_some_and(|id| v.contains(id)))
+            };
+            let its: Vec<String> = queue.iter().filter(its).map(Value::to_string).collect();
+            lines.extend(its.into_iter().map(|v| format!("{name}: {v}")));
+        }
+        lines.join("\n      ")
+    }
+
+    /// A sharing action; its outcome, none when the app was killed during it. (The invitations
+    /// the app looks at by itself meanwhile end after it.)
+    pub(super) fn sharing(&mut self, server: &Server, event: &Sharing) -> Option<Outcome> {
+        self.phone.sharing_ops.clear();
+        self.phone.run(server, Event::Sharing(event.clone()));
+        std::mem::take(&mut self.phone.sharing_ops)
+            .into_iter()
+            .find_map(|op| match op {
+                SharingOp::Done { result, .. } => Some(result),
+                SharingOp::Warn { .. } => None,
+            })
+    }
+
+    pub(super) fn records(&self) -> BTreeMap<String, LocalRecord> {
         self.phone
             .store
             .all()
@@ -256,7 +313,7 @@ impl Device {
     }
 
     /// Opens the core and puts the app on screen.
-    fn start(&mut self, server: &Server, email: &str) {
+    pub(super) fn start(&mut self, server: &Server, email: &str) {
         assert_eq!(self.phone.open(server), None, "{}: open", self.name);
         let now = self.phone.now();
         self.phone.run(
@@ -317,7 +374,7 @@ impl Device {
 
     /// Lists here that can be written in and aren't in the trash, with whether each is the
     /// Inbox.
-    fn lists(&self) -> Vec<(String, bool)> {
+    pub(super) fn lists(&self) -> Vec<(String, bool)> {
         let watched = self.watched();
         self.records()
             .into_values()
@@ -332,7 +389,13 @@ impl Device {
     }
 }
 
-fn sign_in(server: &Server, account: &Account, person: usize, name: &str, clock: &Clock) -> Device {
+pub(super) fn sign_in(
+    server: &Server,
+    account: &Account,
+    person: usize,
+    name: &str,
+    clock: &Clock,
+) -> Device {
     let (token, master) = server.log_in(account);
     let mut phone = Phone::with_master_key(clock, name, Some(master.clone()));
     phone.token = Some(token);
@@ -515,41 +578,14 @@ impl Run {
 
     /// Follows one task (`ENSYDO_E2E_WATCH=T56`): logs how each device holds it when that
     /// changed.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "what to follow comes from the environment"
-    )]
     fn watch(&mut self, records: &[BTreeMap<String, LocalRecord>]) {
-        let Ok(key) = std::env::var("ENSYDO_E2E_WATCH") else {
+        let Some(key) = watch_key() else {
             return;
         };
         for (d, held) in records.iter().enumerate() {
-            let mut lines = Vec::new();
-            for (id, r) in held {
-                let p = r.payload.as_ref().filter(|p| is(p, "item"));
-                if p.and_then(key_of).as_ref() == Some(&key) {
-                    let (seq, dirty, space) = (r.seq, r.dirty, short_id(&r.space_id));
-                    lines.push(format!(
-                        "{id} in {space} seq {seq} dirty {dirty} {}",
-                        json!(p)
-                    ));
-                }
-            }
-            for name in ["rescued", "purges", "moveBases"] {
-                let queue = self.devices[d].phone.store.get_meta(name).unwrap();
-                let queue: Vec<Value> =
-                    queue.map_or(vec![], |q| serde_json::from_str(&q).unwrap_or_default());
-                let its = |v: &&Value| {
-                    let v = v.to_string();
-                    v.contains(&format!("\"{key} #"))
-                        || lines
-                            .iter()
-                            .any(|l| l.get(..36).is_some_and(|id| v.contains(id)))
-                };
-                let its: Vec<String> = queue.iter().filter(its).map(Value::to_string).collect();
-                lines.extend(its.into_iter().map(|v| format!("{name}: {v}")));
-            }
-            let now = lines.join("\n      ");
+            let now = self.devices[d].holds(held, &key, |p| {
+                is(p, "item") && key_of(p).as_ref() == Some(&key)
+            });
             if self.watched.get(&d) != Some(&now) {
                 let name = &self.devices[d].name;
                 self.log.push(format!("  >> {key} on {name}:\n      {now}"));
@@ -1289,15 +1325,7 @@ impl Run {
             let n = self.rng.below(20);
             self.devices[d].phone.kill_after = Some(n);
         }
-        let phone = &mut self.devices[d].phone;
-        phone.sharing_ops.clear();
-        phone.run(&self.server, Event::Sharing(event.clone()));
-        let out = std::mem::take(&mut phone.sharing_ops)
-            .into_iter()
-            .find_map(|op| match op {
-                SharingOp::Done { result, .. } => Some(result),
-                SharingOp::Warn { .. } => None,
-            });
+        let out = self.devices[d].sharing(&self.server, event);
         self.revive(d);
         out
     }
