@@ -15,6 +15,7 @@ struct UpcomingView: View {
   /// Where the page begins, under the week.
   @State private var line: CGFloat = 0
   @State private var goal: Goal?
+  @Environment(Session.self) private var session
   private let hub: ScreenHub
   private let tabs: AnyView
 
@@ -43,12 +44,12 @@ struct UpcomingView: View {
   private var page: some View {
     List {
       if let up = model.shown.model {
-        // A day with only events comes as a group without rows; iOS draws no events yet.
-        let groups = up.groups.filter { !$0.rows.isEmpty }
+        let groups = up.groups.filter { shows($0, up) }
+        let schedule = !up.events.byDay && !up.events.days.isEmpty
         Color.clear.frame(height: 0).pageRow().id(Self.top)
         if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty, up.filters.chosen != nil {
           EmptyPage(title: "No tasks match this filter.")
-        } else if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty {
+        } else if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty, !schedule {
           EmptyPage(title: "Nothing coming up", text: "Tasks with a date show up here.")
         }
         if !up.pinned.isEmpty {
@@ -61,12 +62,24 @@ struct UpcomingView: View {
             emptyHeading(up)
           }
           heading(g)
+          if let day = up.events.under(g.date) { events(day) }
           rows(g.rows, up)
         }
         if !groups.contains(where: { ($0.date ?? "9") > empty(up) ?? "9" }) { emptyHeading(up) }
         ForEach(up.parts) { part in
           GroupHeading(part.key, list: part.listName, mark: part.rows.first?.listMark)
           rows(part.rows, up)
+        }
+        if schedule {
+          ScheduleHeading()
+          ForEach(up.events.days) { day in
+            Text(Words.dayName(day.date, days: day.days)).type(Typography.xs)
+              .foregroundStyle(Tone.mutedForeground)
+              .accessibilityAddTraits(.isHeader)
+              .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 2)
+              .pageRow()
+            events(day)
+          }
         }
         if up.options.doneMode == "section", !up.done.isEmpty {
           Heading(String(localized: "Completed"))
@@ -77,8 +90,9 @@ struct UpcomingView: View {
     .page()
     .animation(.snappy, value: model.shown.model)
     .header(
-      String(localized: "Upcoming"), root: true, heading: model.shown.model.map {
-        !$0.pinned.isEmpty || !$0.parts.isEmpty || $0.groups.contains { !$0.rows.isEmpty }
+      String(localized: "Upcoming"), root: true, heading: model.shown.model.map { up in
+        !up.pinned.isEmpty || !up.parts.isEmpty || !up.events.days.isEmpty
+          || up.groups.contains { !$0.rows.isEmpty }
       } ?? false,
       tools: ViewButton(page: model),
       staying: AnyView(
@@ -102,6 +116,19 @@ struct UpcomingView: View {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }
     .task(id: model.look) { await model.run() }
+    // An event ends.
+    .task(id: model.shown.model?.events.nextChangeAt) {
+      await session.tick(at: model.shown.model?.events.nextChangeAt)
+    }
+  }
+
+  /// A day with only events comes as a group without rows.
+  private func shows(_ g: Upcoming.Group, _ up: Upcoming) -> Bool {
+    !g.rows.isEmpty || up.events.under(g.date) != nil
+  }
+
+  private func events(_ day: WeekEvents.Day) -> some View {
+    EventRows(date: day.date, chips: day.chips, rows: day.rows, today: day.days == 0)
   }
 
   // MARK: - The week's days
@@ -114,7 +141,7 @@ struct UpcomingView: View {
   /// The day tapped, when nothing is on it.
   private func empty(_ up: Upcoming) -> String? {
     guard bare, let picked, up.options.group == "due",
-      !up.groups.contains(where: { $0.date == picked && !$0.rows.isEmpty })
+      !up.groups.contains(where: { $0.date == picked && shows($0, up) })
     else { return nil }
     return picked
   }
@@ -130,7 +157,7 @@ struct UpcomingView: View {
     bare = false
     if day.date == up.today {
       goal = Goal(place: Self.top)
-    } else if up.groups.contains(where: { $0.date == day.date && !$0.rows.isEmpty }) {
+    } else if up.groups.contains(where: { $0.date == day.date && shows($0, up) }) {
       goal = Goal(place: day.date)
     } else if day.date > up.today, up.options.group == "due" {
       // Beyond the week ahead, its tasks are under Later.

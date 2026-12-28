@@ -33,6 +33,41 @@ struct PagesTests {
     #expect(lines[1].when.ago?.count == 2)
   }
 
+  // @feature:calendars.events-in-today
+  // @feature:calendars.events-under-day
+  @Test func eventsAreRead() throws {
+    func event(_ key: String, _ start: Int, _ time: String) -> String {
+      """
+      {"key":"\(key)","calendarId":"c","title":"E","color":"teal","free":false,"joinUrl":null,
+      "allDay":false,"startMs":\(start),"endMs":9,"past":false,"time":\(time)}
+      """
+    }
+    let chips = [
+      event("a", 1, #"{"kind":"allDay"}"#),
+      event("b", 1, #"{"kind":"until","day":"2026-12-29","days":1,"thisYear":true}"#),
+      event("c", 1, #"{"kind":"untilTime","end":660}"#),
+    ]
+    let rows = [
+      event("d", 10, #"{"kind":"between","start":540,"end":600}"#),
+      event("e", 20, #"{"kind":"at","start":700}"#),
+      event("f", 30, #"{"kind":"from","start":1400}"#),
+    ]
+    let text = """
+      {"days":[{"date":"2026-12-28","days":0,"chips":[\(chips.joined(separator: ","))],
+      "rows":[\(rows.joined(separator: ","))]}],"count":6,"nextChangeAt":9,"byDay":true}
+      """
+    let week = try JSONDecoder().decode(WeekEvents.self, from: Data(text.utf8))
+    let day = try #require(week.under("2026-12-28"))
+    #expect(week.under("2026-12-29") == nil && week.under(nil) == nil)
+    #expect(
+      day.chips.map(\.time) == [
+        .allDay, .until(day: "2026-12-29", days: 1, thisYear: true), .untilTime(660),
+      ])
+    #expect(day.rows.map(\.time) == [.between(540, 600), .at(700), .from(1400)])
+    #expect(day.rows.next(after: 10) == "e")
+    #expect(day.rows.next(after: 30) == nil)
+  }
+
   func day(bars: [Int], items: Int, more: Int = 0) throws -> CalendarMonth.Day {
     let each = (0..<items).map {
       #"{"key":"k\#($0)","kind":"task","taskId":"t","listId":"l","title":"T","color":null,"free":false,"done":false,"due":false}"#
