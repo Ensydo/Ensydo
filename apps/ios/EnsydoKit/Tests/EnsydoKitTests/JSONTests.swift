@@ -14,9 +14,9 @@ struct JSONTests {
   }
 
   @Test func equalKeysAreEqualText() throws {
-    let a = try JSON(text: #"{"screen":"list","id":"a/b"}"#)
+    let a = try JSON(text: #"{"screen":"list","look":{"layout":"list"},"id":"a/b"}"#)
     #expect(a.text == ScreenKey.list("a/b").json.text)
-    #expect(a.text == #"{"id":"a/b","screen":"list"}"#)
+    #expect(a.text == #"{"id":"a/b","look":{"layout":"list"},"screen":"list"}"#)
   }
 
   @Test func numbersStayWhole() throws {
