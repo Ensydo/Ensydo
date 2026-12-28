@@ -95,8 +95,12 @@ export interface Exchange {
   busy: boolean;
   /** Tasks made from this answer's suggestions (their IDs) */
   made: string[];
-  /** Its suggested tasks left unticked (by index) */
-  skip: number[];
+  /** Its suggested tasks ticked (by index): none in advance, the person picks each */
+  picked: number[];
+  /** The other people of its suggested tasks' lists, by list ID, as the rows say it */
+  sharedWith: Record<string, string[]>;
+  /** A list was shared since the rows said it wasn't: nothing was made, its tasks are unticked */
+  nowShared: boolean;
   /** Making them */
   making: boolean;
   /** Its proposed changes as shown, read when the answer came (changes.ts) */
@@ -160,7 +164,9 @@ export class AskSession {
       error: null,
       busy: true,
       made: [],
-      skip: [],
+      picked: [],
+      sharedWith: {},
+      nowShared: false,
       making: false,
       preview: null,
       picks: {},
@@ -177,6 +183,7 @@ export class AskSession {
         const p = preview(answer.change, context(this.ws));
         ex.preview = p.tasks.length || p.more ? p : null;
       }
+      ex.sharedWith = this.#sharedNow(answer.make);
       ex.answer = answer;
     } catch (e) {
       if (abort.signal.aborted) return true;
@@ -189,16 +196,54 @@ export class AskSession {
     return true;
   }
 
-  /** Makes the tasks an answer suggests (those picked), in their lists or the Inbox */
-  async make(ex: Exchange, picked: MadeTask[]): Promise<void> {
-    if (ex.making || ex.made.length) return;
-    ex.making = true;
-    const inbox = this.ws.data.view.inbox?.id;
+  /** The list a suggested task goes to: its own while it's there, else the Inbox */
+  #listOf(t: MadeTask): string | undefined {
+    const view = this.ws.data.view;
     // Not a list made for a routine (List.forRoutine): not one to the user
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
-    const lists = new Set(this.ws.data.view.lists.filter((l) => !l.forRoutine).map((l) => l.id));
-    for (const t of picked) {
-      const listId = t.list && lists.has(t.list) ? t.list : inbox;
+    const own = view.lists.find((l) => l.id === t.list && !l.forRoutine);
+    return own?.id ?? view.inbox?.id;
+  }
+
+  /** The other people of the lists `tasks` go to, now (only lists shared with someone) */
+  #sharedNow(tasks: MadeTask[]): Record<string, string[]> {
+    const { sharedWith } = context(this.ws);
+    return Object.fromEntries(
+      tasks.flatMap((t) => {
+        const list = this.#listOf(t);
+        const people = list ? sharedWith(list) : [];
+        return list && people.length ? [[list, people]] : [];
+      }),
+    );
+  }
+
+  /** The other people who'd see a suggested task, as its row says it */
+  seenBy(ex: Exchange, t: MadeTask): string[] {
+    return ex.sharedWith[this.#listOf(t) ?? ''] ?? [];
+  }
+
+  /**
+   * Makes the ticked tasks an answer suggests, in their lists or the Inbox. When one of their
+   * lists is shared by now and its row didn't say so, nothing is made: the rows say it then,
+   * unticked, to be picked again (as the core's `Make` does).
+   */
+  async make(ex: Exchange): Promise<void> {
+    if (ex.making || ex.made.length || !ex.answer) return;
+    const all = ex.answer.make;
+    const now = this.#sharedNow(all);
+    const unsaid = (i: number) => {
+      const list = this.#listOf(all[i]!);
+      return !!list && list in now && !(list in ex.sharedWith);
+    };
+    ex.nowShared = ex.picked.some(unsaid);
+    if (ex.nowShared) {
+      ex.picked = ex.picked.filter((i) => !unsaid(i));
+      ex.sharedWith = now;
+      return;
+    }
+    ex.making = true;
+    for (const [i, t] of all.entries()) {
+      if (!ex.picked.includes(i)) continue;
+      const listId = this.#listOf(t);
       if (!listId) continue;
       const id = await this.ws.act.addTask({
         title: t.title,

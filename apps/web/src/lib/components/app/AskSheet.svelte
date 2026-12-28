@@ -7,7 +7,6 @@
   import type { Preview } from '#lib/ai/changes.js';
   import { feedback } from '#lib/feedback.svelte.js';
   import { askUi } from '#lib/ai/ask-ui.svelte.js';
-  import type { MadeTask } from '#lib/ai/ask.js';
   import type { AiError } from '#lib/ai/client.js';
   import { modelChoice } from '#lib/ai/setting.js';
   import { hostOf, provider } from '#lib/ai/providers.js';
@@ -145,10 +144,8 @@
     ws.nav.openFound(t);
   }
 
-  const picked = (ex: Exchange): MadeTask[] =>
-    (ex.answer?.make ?? []).filter((_, j) => !ex.skip.includes(j));
   function toggle(ex: Exchange, j: number, on: boolean) {
-    ex.skip = on ? ex.skip.filter((x) => x !== j) : [...ex.skip, j];
+    ex.picked = on ? [...ex.picked, j] : ex.picked.filter((x) => x !== j);
   }
 
   /** Tasks with a ticked field, in a preview */
@@ -227,21 +224,32 @@
         <div class="flex flex-col gap-1" data-testid="ask-make">
           {#each ex.answer.make as t, j (j)}
             {@const id = `ask-make-${i}-${j}`}
+            {@const people = session.seenBy(ex, t)}
             <label for={id} class="flex items-start gap-2 px-2 py-1.5 text-sm">
               <Checkbox
                 {id}
                 class="mt-0.5"
                 disabled={ex.made.length > 0 || ex.making}
-                checked={!ex.skip.includes(j)}
+                checked={ex.picked.includes(j)}
                 onCheckedChange={(on) => toggle(ex, j, on === true)}
               />
               <span class="flex min-w-0 flex-1 flex-col">
                 <span data-testid="ask-make-title">{t.title}</span>
-                <span class="text-muted-foreground text-meta"
-                  >{[listName(t.list), t.date ? dayLabel(t.date) : '']
+                <span class="text-muted-foreground text-meta" data-testid="ask-make-where"
+                  >{[
+                    listName(t.list),
+                    people.length ? m.ask_shared_with({ people: people.join(', ') }) : '',
+                    t.date ? dayLabel(t.date) : '',
+                  ]
                     .filter(Boolean)
                     .join(' · ')}</span
                 >
+                {#if t.note}
+                  <span
+                    class="text-muted-foreground text-meta break-words whitespace-pre-wrap"
+                    data-testid="ask-make-note">{t.note}</span
+                  >
+                {/if}
               </span>
             </label>
           {/each}
@@ -250,13 +258,18 @@
               {m.ask_made({ count: ex.made.length })}
             </p>
           {:else}
+            {#if ex.nowShared}
+              <p class="px-2 text-sm" role="status" data-testid="ask-now-shared">
+                {m.ask_now_shared()}
+              </p>
+            {/if}
             <Button
               size="sm"
               class="self-start"
               data-testid="ask-make-add"
-              disabled={!picked(ex).length || ex.making}
-              onclick={() => void session.make(ex, picked(ex))}
-              >{m.ask_make({ count: picked(ex).length })}</Button
+              disabled={!ex.picked.length || ex.making}
+              onclick={() => void session.make(ex)}
+              >{m.ask_make({ count: ex.picked.length })}</Button
             >
           {/if}
         </div>
