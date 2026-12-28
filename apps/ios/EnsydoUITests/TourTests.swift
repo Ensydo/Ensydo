@@ -31,6 +31,10 @@ nonisolated final class TourTests: XCTestCase {
     let plants = app.buttons["check Water the plants"]
     see(plants, "the demo's Today")
     look(2)
+    let routines = app.buttons["routines-all"]
+    see(routines, "what routines are for")
+    XCTAssertGreaterThanOrEqual(
+      routines.frame.minY, app.buttons["tag filter"].frame.maxY, "the page's head covers its start")
 
     // Ticked off, gone from the open ones, and back with Undo.
     plants.tap()
