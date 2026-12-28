@@ -6,10 +6,9 @@
  */
 import { tick } from 'svelte';
 import { clipResize, measureGlide } from '#lib/chrome-motion.svelte.js';
-import { slowed } from '#lib/animation-speed.js';
 import { EASE, MOTION, reducedMotion } from '#lib/motion.svelte.js';
 import { CURVES, REST } from '#lib/motion/runtime/plan.js';
-import { play } from '#lib/motion/runtime/play.js';
+import { ownerOf, play, type Playing } from '#lib/motion/runtime/play.js';
 
 /** The new page slides in from the side it comes from (`key`: its animations' name) */
 export function slideIn(box: HTMLElement, back: boolean, key: string) {
@@ -166,8 +165,9 @@ export async function resizeSheet(
   const options = { duration: MOTION.move, easing: EASE.out };
   if (down) clipResize(sheet, box, before, { options });
   else clipResize(sheet, box, before, { up: true, round: '8px', slide: true, options });
-  reachUp(rects, box, slowed(MOTION.move));
+  const letGo = reachUp(rects, box);
   glide(options);
+  if (letGo) void glided([...rects.keys()]).then(letGo);
   const outermost = (els: HTMLElement[]) =>
     els.filter((el) => !els.some((p) => p !== el && p.contains(el)));
   for (const el of outermost(now.filter((el) => !rects.has(el))))
@@ -225,15 +225,15 @@ export async function resizeSheet(
 const reaching = new WeakMap<HTMLElement, { token: object; was: [string, string] }>();
 
 /**
- * The scrollers in `box` around rows that glide from above them reach up as far for `ms`, by as
- * much top padding as a negative top margin, so where what's in them is laid out stays. Getting
+ * The scrollers in `box` around rows that glide from above them reach up as far, until the
+ * returned function is called (null: none does), by as much top padding as a negative top margin, so where what's in them is laid out stays. Getting
  * shorter, the box keeps its content at its bottom (clipResize), so a scroller's top went down at
  * once while its first rows glided down from where they were, above it: cut off by it, New
  * routine's title was gone for half the glide and then came in cut (x4sgm7GV). (Not by drawing it
  * unclipped meanwhile: no longer a scroller, it lost its layer and Chrome gave a row one of its
  * own for the glide, a layer that went as it ended: card-frames phone-routine-resize.)
  */
-function reachUp(was: Map<HTMLElement, DOMRect>, box: HTMLElement, ms: number) {
+function reachUp(was: Map<HTMLElement, DOMRect>, box: HTMLElement) {
   const need = new Map<HTMLElement, number>();
   for (const [el, r] of was) {
     if (!el.isConnected) continue;
@@ -243,7 +243,7 @@ function reachUp(was: Map<HTMLElement, DOMRect>, box: HTMLElement, ms: number) {
       if (by > 0.5) need.set(p, Math.max(need.get(p) ?? 0, Math.ceil(by)));
     }
   }
-  if (!need.size) return;
+  if (!need.size) return null;
   const token = {};
   const all = [...need].map(([el, by]) => {
     const own = reaching.get(el)?.was ?? ([el.style.marginTop, el.style.paddingTop] as const);
@@ -263,12 +263,29 @@ function reachUp(was: Map<HTMLElement, DOMRect>, box: HTMLElement, ms: number) {
     el.style.paddingTop = `${pad + by}px`;
     reaching.set(el, { token, was: [own[0], own[1]] });
   }
-  setTimeout(() => {
+  return () => {
     for (const { el } of all) {
       const r = reaching.get(el);
       if (r?.token !== token) continue;
       [el.style.marginTop, el.style.paddingTop] = r.was;
       reaching.delete(el);
     }
-  }, ms);
+  };
+}
+
+/**
+ * Once none of `rows` glides any more, a glide that took over from the first included. (By their
+ * animations, not by a timer: they start with the next frame, which a busy phone draws late, and
+ * the scrollers' reach ended before them, the title cut off for its last frames; xDzlhfj8.)
+ */
+async function glided(rows: HTMLElement[]) {
+  const waited = new Set<Playing>();
+  for (;;) {
+    const on = rows
+      .map((el) => ownerOf(el)?.playing)
+      .filter((p) => p !== undefined && !waited.has(p)) as Playing[];
+    if (!on.length) return;
+    for (const p of on) waited.add(p);
+    await Promise.all(on.map((p) => p.finished));
+  }
 }
