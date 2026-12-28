@@ -209,7 +209,8 @@ struct TaskCardView: View {
     if Launch.tags { tagging = true }
     if let path = Launch.attach {
       Task {
-        guard let file = await session.files.take(URL(filePath: path)) else { return }
+        let purpose = Files.Purpose(task: card.id, comment: false)
+        guard let file = await session.files.take(URL(filePath: path), for: purpose) else { return }
         session.files.attach([file], to: card.id)
       }
     }
