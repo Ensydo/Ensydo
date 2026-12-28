@@ -870,13 +870,8 @@
 
 {#snippet results()}
   <Command.List
-    class={cn(
-      'max-h-none flex-1 px-1 pb-2',
-      // Desktop: the app's thin scrollbar, so it shows there's more (the list hides its own).
-      phone
-        ? 'px-2 pb-4'
-        : 'max-h-[min(36rem,65dvh)] [scrollbar-width:auto]! [&::-webkit-scrollbar]:block!',
-    )}
+    tall={!phone}
+    class={cn('flex-1', phone ? 'max-h-none px-2 pb-4' : 'px-1 pb-2')}
     data-sheet-scroll
   >
     {#if picking}
@@ -995,7 +990,7 @@
 {/snippet}
 
 {#snippet palette()}
-  <Command.Root shouldFilter={false} loop class={cn(phone && 'min-h-0 flex-1 rounded-none! p-0')}>
+  <Command.Root shouldFilter={false} loop sheet={phone} class={cn(phone && 'min-h-0 flex-1')}>
     <Command.Input
       placeholder={m.search_placeholder()}
       aria-label={m.view_search()}
@@ -1003,9 +998,8 @@
       bind:value={query}
       bind:ref={input}
       onkeydown={onfieldkey}
-      class={cn(phone && 'text-base!')}
+      sheet={phone}
       wrapperClass={cn(phone && 'px-3 pt-1 pb-2')}
-      inputGroupClass={cn(phone && 'h-12! *:data-[slot=input-group-addon]:pl-3! rounded-surface!')}
     >
       {#snippet start()}
         {#each filters as f, i (i)}
@@ -1015,22 +1009,17 @@
             data-testid="search-filter-chip"
           >
             <span class="truncate"><span class="text-muted-foreground">{prefix}</span>{value}</span>
-            <button
-              type="button"
-              class="text-muted-foreground hover:text-foreground flex h-full items-center px-1"
+            <Command.Button
+              look="remove"
               aria-label={m.search_remove_filter({ name: `${prefix}${value}` })}
-              onclick={() => removeFilter(i)}><X class="size-3" /></button
+              onclick={() => removeFilter(i)}><X class="size-3" /></Command.Button
             >
           </span>
         {/each}
       {/snippet}
       {#snippet end()}
-        <button
-          type="button"
-          class={cn(
-            'text-muted-foreground hover:bg-accent hover:text-foreground flex size-7 items-center justify-center rounded-md',
-            filterMenu && 'bg-accent text-foreground',
-          )}
+        <Command.Button
+          look="field"
           aria-label={m.search_filter()}
           aria-pressed={filterMenu}
           title={m.search_filter()}
@@ -1038,7 +1027,7 @@
           onclick={() => {
             filterMenu = !filterMenu;
             void tick().then(focusField);
-          }}><ListFilter class="size-4" /></button
+          }}><ListFilter class="size-4" /></Command.Button
         >
       {/snippet}
     </Command.Input>
@@ -1053,14 +1042,13 @@
           ><span class="flex gap-0.5"><Kbd>↑</Kbd><Kbd>↓</Kbd></span>{m.search_key_move()}</span
         >
         <span class="flex items-center gap-1.5"><Kbd>↵</Kbd>{m.search_key_open()}</span>
-        <button
-          type="button"
-          class="hover:text-foreground flex items-center gap-1.5"
+        <Command.Button
+          look="key"
           data-testid="search-keys-tips"
           onclick={() => {
             query = '?';
             void tick().then(focusField);
-          }}><Kbd>?</Kbd>{m.search_key_tips()}</button
+          }}><Kbd>?</Kbd>{m.search_key_tips()}</Command.Button
         >
         <span class="flex items-center gap-1.5"><Kbd>Esc</Kbd>{m.search_key_close()}</span>
       </div>

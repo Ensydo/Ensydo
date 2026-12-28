@@ -28,6 +28,7 @@ export const mergeTheme = {
     'view-rows-start',
     'view-rows-end',
     'tick',
+    'check-line',
     'bar-thin',
     'event-phone',
     'menu',

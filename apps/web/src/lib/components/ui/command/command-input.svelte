@@ -9,7 +9,7 @@
     ref = $bindable(null),
     class: className,
     wrapperClass,
-    inputGroupClass,
+    sheet = false,
     value = $bindable(''),
     start,
     end,
@@ -17,8 +17,8 @@
   }: CommandPrimitive.InputProps & {
     /** Around the field (its padding) */
     wrapperClass?: string;
-    /** On the field's box (its height) */
-    inputGroupClass?: string;
+    /** In a phone's sheet: taller, its text bigger, as round as the sheet's cards */
+    sheet?: boolean;
     /** In the field before the text (after the search icon), e.g. filter chips */
     start?: Snippet;
     /** At the field's end, e.g. a button */
@@ -30,7 +30,7 @@
   <InputGroup.Root
     class={cn(
       'bg-input/30 border-input/30 h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!',
-      inputGroupClass,
+      sheet && 'h-12! *:data-[slot=input-group-addon]:pl-3! rounded-surface!',
     )}
   >
     <CommandPrimitive.Input
@@ -38,6 +38,7 @@
       data-slot="command-input"
       class={cn(
         'w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50',
+        sheet && 'text-base!',
         className,
       )}
       {...restProps}

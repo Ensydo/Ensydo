@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PageTitleButton } from '#lib/components/ui/heading-button/index.js';
   import { Chip } from '#lib/components/ui/chip/index.js';
   import { ViewSwitch } from '#lib/components/ui/view-switch/index.js';
   import { slowed } from '#lib/animation-speed.js';
@@ -431,10 +432,9 @@
 {/snippet}
 
 {#snippet sectionButton(at: { id: string; name: string }, props: Record<string, unknown>)}
-  <button
+  <PageTitleButton
     {...props}
-    type="button"
-    class="hover:bg-accent focus-ring text-muted-foreground flex h-8 min-w-0 shrink items-center gap-0.5 rounded-md px-1.5 text-base"
+    look="section"
     aria-label={m.sections_nav()}
     data-testid="header-section"
   >
@@ -442,14 +442,15 @@
     <span class={['truncate font-medium', sectionColour]}>{shortName(at.name || m.untitled())}</span
     >
     <ChevronDown class="size-3.5 shrink-0 self-center" aria-hidden="true" />
-  </button>
+  </PageTitleButton>
 {/snippet}
 
 {#snippet sectionItems(at: { id: string; name: string })}
   {#each listChrome.sections as s (s.id)}
     <!-- A long name cut, the whole in the section's own heading. -->
     <DropdownMenu.Item
-      class={[s.id === at.id && [sectionColour, 'font-medium']]}
+      current={s.id === at.id}
+      class={[s.id === at.id && sectionColour]}
       aria-current={s.id === at.id || undefined}
       onSelect={() => listChrome.jump?.(s.id)}
     >
@@ -637,15 +638,14 @@
           />
         {/snippet}
         {#snippet colourButton(props: Record<string, unknown>)}
-          <button
+          <PageTitleButton
             {...props}
-            type="button"
-            class="hover:bg-accent -m-1 shrink-0 rounded-md p-1"
+            look="icon"
             aria-label={m.tag_colour()}
             data-testid="tag-colour"
           >
             <TagIcon class="size-6 {colorText(app.tagColor(tag!))}" />
-          </button>
+          </PageTitleButton>
         {/snippet}
         {#if phone}
           <!-- Phones: the app's bottom sheet (Vs2rG8qZ). -->
@@ -796,7 +796,7 @@
     <Button
       variant="ghost"
       size="icon-bar-lg"
-      class="text-foreground"
+      ink
       aria-label={m.view_options()}
       aria-haspopup="dialog"
       data-testid="view-options"
@@ -814,7 +814,8 @@
       <Button
         variant="ghost"
         size="icon-bar-lg"
-        class="text-foreground relative"
+        ink
+        class="relative"
         aria-label={moreLabel}
         aria-haspopup="menu"
         aria-expanded={listSheetOpen}

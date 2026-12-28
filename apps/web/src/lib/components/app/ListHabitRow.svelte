@@ -215,7 +215,8 @@
       <Button
         size="sm"
         variant="outline"
-        class="text-foreground ml-auto"
+        ink
+        class="ml-auto"
         data-testid="list-habit-join"
         onclick={() => {
           const id = h.id;

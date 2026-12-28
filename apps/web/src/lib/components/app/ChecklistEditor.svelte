@@ -16,6 +16,7 @@
   import { newId, orderBetween, type ChecklistChange, type ChecklistValues } from '@ensydo/kernel';
   import type { ChecklistItem } from '#lib/checklist.js';
   import { reorder } from '#lib/tasks.js';
+  import { ChecklistButton, ChecklistField } from '#lib/components/ui/checklist/index.js';
   import ChecklistRow from './ChecklistRow.svelte';
   import { fieldsClearOfFade } from '#lib/scroll-within.js';
   import { oneLine } from '#lib/one-line.js';
@@ -163,7 +164,7 @@
 <!-- (Clipped at its bottom while a line moves: lib/motion/folds clipLines; room for rings and
      the lines' highlight, ChecklistRow.) -->
 <section
-  class="flex flex-col [overflow-clip-margin:0.375rem]"
+  class="flex flex-col clip-room"
   data-checklist
   aria-label={m.checklist()}
   data-testid="checklist"
@@ -224,7 +225,7 @@
       {/each}
     </ul>
     <form
-      class="flex min-h-[2.25rem] items-start gap-[0.625rem] pe-1 md:min-h-8"
+      class="flex min-h-check-line items-start gap-[0.625rem] pe-1 md:min-h-8"
       onsubmit={(e) => {
         e.preventDefault();
         addTyped();
@@ -232,10 +233,8 @@
     >
       <Plus class="text-primary mt-[0.53125rem] size-tick shrink-0 md:mt-[0.5rem] md:size-4" />
       <!-- Wraps like a line (ChecklistRow); Enter adds it. -->
-      <textarea
-        bind:this={addInput}
-        rows="1"
-        class="placeholder:text-muted-foreground field-sizing-content min-w-0 flex-1 resize-none bg-transparent py-[0.5625rem] text-row leading-[1.2] font-normal wrap-anywhere outline-none md:py-2 md:text-check"
+      <ChecklistField
+        bind:ref={addInput}
         placeholder={m.checklist_add()}
         aria-label={m.checklist_add()}
         enterkeyhint="next"
@@ -250,15 +249,15 @@
             addTyped();
           }
         }}
-        onblur={addTyped}></textarea>
+        onblur={addTyped}
+      />
     </form>
     {#if done.length}
       <h3 class="mt-1" in:lineMotion out:lineMotion>
         <!-- The chevron in the column of the + and the boxes, its text where theirs starts; greyer
              than the lines and Add an item. -->
-        <button
-          type="button"
-          class="text-subtle-foreground hover:text-foreground focus-ring flex h-control items-center gap-[0.625rem] rounded-md pe-2 text-xs font-medium pointer-coarse:text-meta"
+        <ChecklistButton
+          look="fold"
           aria-expanded={doneOpen}
           data-testid="checklist-done"
           onclick={() => (doneOpen = !doneOpen)}
@@ -271,7 +270,7 @@
             />
           </span>
           {m.checklist_completed({ count: done.length })}
-        </button>
+        </ChecklistButton>
       </h3>
       {#if doneOpen}
         <ul class="flex flex-col" in:foldBlock out:foldBlock data-testid="checklist-done-list">

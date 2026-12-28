@@ -8,9 +8,12 @@
     api = $bindable(null),
     ref = $bindable(null),
     value = $bindable(''),
+    sheet = false,
     class: className,
     ...restProps
   }: CommandPrimitive.RootProps & {
+    /** In a phone's sheet: its room without corners of its own */
+    sheet?: boolean;
     api?: CommandRootApi | null;
   } = $props();
 </script>
@@ -22,6 +25,7 @@
   data-slot="command"
   class={cn(
     'bg-popover text-popover-foreground rounded-xl! p-1 flex size-full flex-col overflow-hidden',
+    sheet && 'rounded-none! p-0',
     className,
   )}
   {...restProps}

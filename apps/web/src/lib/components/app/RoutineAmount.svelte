@@ -89,7 +89,8 @@
         <Button
           variant="outline"
           size="sm"
-          class="text-foreground flex-1 tabular-nums"
+          ink
+          class="flex-1 tabular-nums"
           disabled={amount >= MAX_DAY_AMOUNT}
           data-testid="routine-add-step"
           onclick={() => set(amount + n)}>+{n}</Button

@@ -1,11 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { Slider as Range } from 'bits-ui';
   import { Button } from '#lib/components/ui/button/index.js';
   import {
     CalendarButton,
     CalendarDayCell,
     CalendarLayerButton,
   } from '#lib/components/ui/calendar-button/index.js';
+  import { AddButton } from '#lib/components/ui/add-button/index.js';
+  import { ChecklistButton, ChecklistField } from '#lib/components/ui/checklist/index.js';
+  import { ColorSwatch, ColorThumb } from '#lib/components/ui/color-swatch/index.js';
+  import * as Command from '#lib/components/ui/command/index.js';
+  import { ScrimButton } from '#lib/components/ui/scrim/index.js';
+  import { SearchButton } from '#lib/components/ui/search-button/index.js';
+  import { UndoButton } from '#lib/components/ui/undo-button/index.js';
   import { FileButton, FilePage } from '#lib/components/ui/file-button/index.js';
   import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
@@ -20,7 +28,11 @@
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { CardRow } from '#lib/components/ui/card-row/index.js';
   import { Chip } from '#lib/components/ui/chip/index.js';
-  import { HeadingButton, SectionToggle } from '#lib/components/ui/heading-button/index.js';
+  import {
+    HeadingButton,
+    PageTitleButton,
+    SectionToggle,
+  } from '#lib/components/ui/heading-button/index.js';
   import { IconTile } from '#lib/components/ui/icon-tile/index.js';
   import { PanelButton } from '#lib/components/ui/panel-button/index.js';
   import { MediaButton } from '#lib/components/ui/media-button/index.js';
@@ -448,6 +460,74 @@
         >
       </div>
     {/each}
+    <PageTitleButton look="section">PageTitleButton section</PageTitleButton>
+    <PageTitleButton look="icon" aria-label="PageTitleButton icon"
+      ><Inbox class="size-6" /></PageTitleButton
+    >
+    <div class="text-muted-foreground flex gap-1">
+      <Button variant="ghost" ink>Button ink</Button><Button variant="outline" ink>ink</Button>
+    </div>
+    <div class="group/check flex w-full items-start">
+      <Checkbox size="line" aria-label="Checkbox line" class="mt-2" />
+      <ChecklistField line aria-label="ChecklistField" value="ChecklistField" class="ms-2" />
+      <ChecklistButton look="remove" aria-label="ChecklistButton remove"
+        ><Trash2 class="size-control-icon" /></ChecklistButton
+      >
+      <ChecklistButton look="grip" aria-label="ChecklistButton grip"
+        ><Plus class="size-4" /></ChecklistButton
+      >
+    </div>
+    <ChecklistButton look="fold"
+      ><ChevronRight class="size-3.5" />ChecklistButton fold</ChecklistButton
+    >
+    <div class="text-muted-foreground flex w-full text-sm">
+      <AddButton look="first"><Plus /><span class="ms-2">AddButton first</span></AddButton>
+      <AddButton look="kind">kind</AddButton>
+    </div>
+    <AddButton look="row"><Plus class="size-4" />AddButton row</AddButton>
+    <div class="flex w-full flex-col">
+      <SearchButton><Search class="size-5" />SearchButton row</SearchButton>
+      <SearchButton on>on</SearchButton>
+      <SearchButton lit>lit</SearchButton>
+    </div>
+    <SearchButton look="recent">SearchButton recent</SearchButton>
+    <SearchButton look="filter">filter</SearchButton>
+    <SearchButton look="icon" aria-label="SearchButton icon"><Search class="size-4" /></SearchButton
+    >
+    <SearchButton look="icon" on aria-label="SearchButton icon on"
+      ><Search class="size-4" /></SearchButton
+    >
+    <Command.Button look="remove">Command.Button remove</Command.Button>
+    <Command.Button look="field" aria-label="Command.Button field" aria-pressed
+      ><Settings class="size-4" /></Command.Button
+    >
+    <Command.Button look="key" class="text-xs"><Kbd>?</Kbd>key</Command.Button>
+    <UndoButton look="ring" class="size-10" aria-label="UndoButton ring"
+      ><Settings class="size-4.5" /></UndoButton
+    >
+    <UndoButton look="act">UndoButton act</UndoButton>
+    <UndoButton look="act-touch">act-touch</UndoButton>
+    <UndoButton look="show" accent>show</UndoButton>
+    <div class="flex items-center gap-3 [--card-h:60px] [--rim:8px]">
+      <UndoButton look="card" aria-label="UndoButton card"><Settings class="size-5" /></UndoButton>
+      <UndoButton look="card-act">card-act</UndoButton>
+      <UndoButton look="card-show" accent>card-show</UndoButton>
+    </div>
+    <Separator orientation="vertical" size="island" class="self-center" />
+    <ColorSwatch outline aria-label="ColorSwatch outline" />
+    <ColorSwatch class="bg-primary" aria-label="ColorSwatch" />
+    <Range.Root
+      type="single"
+      value={50}
+      aria-label="ColorThumb"
+      class="relative mt-12 flex h-7 w-40 touch-none items-center"
+    >
+      <span class="bg-muted h-6 w-full rounded-pill"></span>
+      <ColorThumb color="bg-primary" />
+    </Range.Root>
+    <div class="relative h-12 w-40 overflow-hidden">
+      <ScrimButton class="absolute" aria-label="ScrimButton" />
+    </div>
     <div class="grid h-14 grid-cols-3 text-xs" style:--cal-line="var(--border)">
       <CalendarDayCell first>CalendarDayCell</CalendarDayCell>
       <CalendarDayCell outside>outside</CalendarDayCell>

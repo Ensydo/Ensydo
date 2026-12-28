@@ -6,11 +6,14 @@
     ref = $bindable(null),
     class: className,
     inset,
+    current = false,
     variant = 'default',
     onpointerleave,
     ...restProps
   }: DropdownMenuPrimitive.ItemProps & {
     inset?: boolean;
+    /** The one you're at (a page's section) */
+    current?: boolean;
     variant?: 'default' | 'destructive';
   } = $props();
 
@@ -38,6 +41,7 @@
   data-variant={variant}
   class={cn(
     "focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive not-data-[variant=destructive]:focus:[&_*]:text-accent-foreground gap-2 rounded-md px-2 py-1.5 text-sm min-h-control pointer-coarse:text-row data-inset:pl-9 [&_svg:not([class*='size-'])]:size-4 group/dropdown-menu-item relative flex cursor-pointer items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    current && 'font-medium',
     className,
   )}
   {...restProps}

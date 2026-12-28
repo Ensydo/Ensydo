@@ -113,6 +113,8 @@
         file: 'pointer-fine:opacity-0 pointer-fine:group-hover/att:opacity-100',
         add: 'opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100',
       },
+      /** Its label in the text's colour where the line around it is muted */
+      ink: { true: 'text-foreground' },
     },
     defaultVariants: {
       variant: 'default',
@@ -128,6 +130,7 @@
       variant?: ButtonVariant;
       size?: ButtonSize;
       reveal?: VariantProps<typeof buttonVariants>['reveal'];
+      ink?: boolean;
     };
 </script>
 
@@ -137,6 +140,7 @@
     variant = 'default',
     size = 'default',
     reveal = undefined,
+    ink = false,
     ref = $bindable(null),
     href = undefined,
     type = 'button',
@@ -152,7 +156,7 @@
     data-slot="button"
     data-size={size}
     data-variant={variant}
-    class={cn(buttonVariants({ variant, size, reveal }), className)}
+    class={cn(buttonVariants({ variant, size, reveal, ink }), className)}
     href={disabled ? undefined : href}
     aria-disabled={disabled}
     role={disabled ? 'link' : undefined}
@@ -167,7 +171,7 @@
     data-slot="button"
     data-size={size}
     data-variant={variant}
-    class={cn(buttonVariants({ variant, size, reveal }), className)}
+    class={cn(buttonVariants({ variant, size, reveal, ink }), className)}
     {type}
     {disabled}
     {...restProps}

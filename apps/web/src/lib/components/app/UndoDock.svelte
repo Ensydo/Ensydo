@@ -12,6 +12,7 @@
   import { tip } from '#lib/tip.js';
   import { cn } from '#lib/utils.js';
   import { colorText } from '#lib/lists.js';
+  import { UndoButton } from '#lib/components/ui/undo-button/index.js';
   import { Separator } from '#lib/components/ui/separator/index.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import ListIcon from './ListIcon.svelte';
@@ -89,9 +90,8 @@
   {@const ring = size - 6}
   {@const inner = cn('relative flex items-center justify-center', phone ? 'size-5' : 'size-4.5')}
   {#if e.undo}
-    <button
-      type="button"
-      class="relative flex shrink-0 items-center justify-center rounded-full"
+    <UndoButton
+      look="ring"
       style="width:{size}px;height:{size}px"
       aria-label={m.action_undo()}
       {...phone ? {} : tip(`${m.action_undo()} (${isApple ? '⌘' : 'Ctrl+'}Z)`)}
@@ -100,7 +100,7 @@
     >
       {@render time(e, ring)}
       <Undo2 class={inner} />
-    </button>
+    </UndoButton>
   {:else}
     <span
       class="relative flex shrink-0 items-center justify-center"
@@ -178,12 +178,11 @@
               {/if}
             </span>
             {#if entry.action}
-              <Separator orientation="vertical" class="-ms-2 h-6 self-center" />
-              <button
-                type="button"
-                class="text-primary-text flex h-12 shrink-0 items-center px-4 text-row font-semibold"
+              <Separator orientation="vertical" size="island" class="-ms-2 self-center" />
+              <UndoButton
+                look="act-touch"
                 onclick={() => feedback.act(entry.id)}
-                data-testid="feedback-action">{entry.action.label}</button
+                data-testid="feedback-action">{entry.action.label}</UndoButton
               >
             {/if}
           </span>
@@ -240,22 +239,19 @@
               <span class="truncate pe-1.5 text-sm font-medium">{entry.message}</span>
             {/if}
             {#if entry.action}
-              <button
-                type="button"
-                class="bg-selection text-foreground hover:bg-state/12 flex h-8 shrink-0 items-center rounded-full px-3 text-sm font-semibold transition-colors"
+              <UndoButton
+                look="act"
                 onclick={() => feedback.act(entry.id)}
-                data-testid="feedback-action">{entry.action.label}</button
+                data-testid="feedback-action">{entry.action.label}</UndoButton
               >
             {/if}
             {#if target}
               <!-- In the list's colour, its icon too (the Inbox's blue), like the chip on the
                    phone's Undo card (ScOtX8Qb) -->
-              <button
-                type="button"
-                class={cn(
-                  'flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-current/12 ps-2.5 pe-2 text-sm font-semibold transition-colors hover:bg-current/20',
-                  target.color ? colorText(target.color) : 'text-primary-text',
-                )}
+              <UndoButton
+                look="show"
+                accent={!target.color}
+                class={target.color && colorText(target.color)}
                 aria-label={m.undo_show_in({ list: targetName })}
                 onclick={show}
                 data-testid="undo-show"
@@ -263,7 +259,7 @@
                 <ListIcon list={target} class="size-3.5" />
                 {m.undo_show()}
                 <ArrowRight class="size-3.5 opacity-60" />
-              </button>
+              </UndoButton>
             {/if}
             {#if entry.undo}
               <kbd

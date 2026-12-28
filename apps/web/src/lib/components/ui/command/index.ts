@@ -1,3 +1,4 @@
+import Button from './command-button.svelte';
 import Dialog from './command-dialog.svelte';
 import Empty from './command-empty.svelte';
 import Group from './command-group.svelte';
@@ -12,6 +13,7 @@ import Root from './command.svelte';
 
 export {
   Root,
+  Button,
   Dialog,
   Empty,
   Group,
@@ -24,6 +26,7 @@ export {
   Loading,
   //
   Root as Command,
+  Button as CommandButton,
   Dialog as CommandDialog,
   Empty as CommandEmpty,
   Group as CommandGroup,
