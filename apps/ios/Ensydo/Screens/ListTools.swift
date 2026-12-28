@@ -5,10 +5,11 @@ import SwiftUI
 struct ListTools: View {
   let page: Listing<ListScreen>
   let list: ListScreen
+  /// Leaves its page.
+  let close: () -> Void
   /// Opens its copy, once it's made.
   let show: (Browse.Place) -> Void
   @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
   @Environment(Picking.self) private var picking: Picking?
   @State private var editing = Launch.edit
   @State private var asking: MoveTarget?
@@ -118,13 +119,13 @@ struct ListTools: View {
     if !list.inbox, list.member != true {
       Button {
         session.archiveList(list.id, !list.archived)
-        if !list.archived { dismiss() }
+        if !list.archived { close() }
       } label: {
         label(list.archived ? "Take out of the archive" : "Archive", .archive)
       }
       Button(role: .destructive) {
         session.trashList(list.id)
-        dismiss()
+        close()
       } label: {
         label("Delete", .trash)
       }
