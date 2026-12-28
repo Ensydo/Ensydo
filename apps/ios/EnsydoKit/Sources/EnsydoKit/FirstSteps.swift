@@ -39,7 +39,9 @@ public struct StartScreen: Hashable, Sendable, Decodable {
 public final class FirstSteps {
   public private(set) var screen: StartScreen?
   /// Something of it is atop the Inbox and Today.
-  public var shows: Bool { screen?.shown == true }
+  public var shows: Bool { screen?.shown == true && !waits() }
+  /// The guide goes first.
+  @ObservationIgnored var waits: @MainActor () -> Bool = { false }
   /// Folded into its row until the app starts again.
   public var folded = false
   /// The row opened, showing every step.
@@ -133,6 +135,9 @@ public final class FirstSteps {
     if let file, let data = try? JSONEncoder().encode(kept) { try? data.write(to: file, options: .atomic) }
   }
 
+  /// What the profile has is all here.
+  var ready: Bool { local || kept.synced == true }
+
   private var device: ScreenKey {
     var offers = ["showcase", "date", "import"]
     if allowed != nil { offers.append("reminders") }
@@ -140,7 +145,7 @@ public final class FirstSteps {
     // Every field, as the core writes the key back: it names the screens that changed by it.
     return .start([
       "native": true, "local": .bool(local), "notifications": .bool(allowed != nil),
-      "offers": .array(offers.map(JSON.string)), "ready": .bool(local || kept.synced == true),
+      "offers": .array(offers.map(JSON.string)), "ready": .bool(ready),
       "notificationsOn": .bool(notifying), "backups": .bool(kept.backedUp == true),
       "netShown": .bool(kept.netShown == true), "firstSession": .bool(first),
       "laterAt": kept.laterAt.map(JSON.int) ?? .null, "since": kept.since.map(JSON.int) ?? .null,

@@ -23,6 +23,7 @@ enum Icon: String, CaseIterable {
   case calendarClock = "calendar-clock"
   case calendarRange = "calendar-range"
   case camera = "camera"
+  case compass = "compass"
   case check = "check"
   case checklist = "list-checks"
   case chevronDown = "chevron-down"

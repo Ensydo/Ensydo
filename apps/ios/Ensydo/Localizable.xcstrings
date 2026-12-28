@@ -2397,6 +2397,16 @@
         }
       }
     },
+    "Add a date too, if it has one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gern mit Datum, falls sie eins hat."
+          }
+        }
+      }
+    },
     "Add a description": {
       "localizations": {
         "de": {
@@ -4053,6 +4063,16 @@
         }
       }
     },
+    "Change its date, time, repeat or reminder here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier änderst du Datum, Uhrzeit, Wiederholung oder Erinnerung."
+          }
+        }
+      }
+    },
     "Change link": {
       "localizations": {
         "de": {
@@ -5433,6 +5453,26 @@
         }
       }
     },
+    "Done? Tick the box.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erledigt? Hak das Kästchen ab."
+          }
+        }
+      }
+    },
+    "Done? Tick the box. The next one shows on its day.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erledigt? Hak das Kästchen ab. Die nächste erscheint an ihrem Tag."
+          }
+        }
+      }
+    },
     "Don’t skip": {
       "localizations": {
         "de": {
@@ -6423,6 +6463,26 @@
         }
       }
     },
+    "First steps": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erste Schritte"
+          }
+        }
+      }
+    },
+    "First steps skipped. Settings › Help starts them again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erste Schritte übersprungen. Unter Einstellungen › Hilfe kannst du sie wieder ansehen."
+          }
+        }
+      }
+    },
     "Five is the most. Take one out first": {
       "localizations": {
         "de": {
@@ -6635,6 +6695,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Google: Einstellungen › dein Kalender › Privatadresse im iCal-Format. Outlook: Einstellungen › Kalender › Freigegebene Kalender › Veröffentlichen, ICS-Link. iCloud: Kalenderinformationen › Öffentlicher Kalender."
+          }
+        }
+      }
+    },
+    "Got it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verstanden"
           }
         }
       }
@@ -7175,6 +7245,16 @@
         }
       }
     },
+    "It has a date, so it shows in Today on that day.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie hat ein Datum und erscheint an dem Tag in Heute."
+          }
+        }
+      }
+    },
     "It moved, but its people still have it: the server couldn’t be reached.": {
       "localizations": {
         "de": {
@@ -7201,6 +7281,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Es braucht dein Passwort oder einen Passkey, um wieder hineinzukommen."
+          }
+        }
+      }
+    },
+    "It repeats: once you tick it off, the next one shows.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie wiederholt sich: Sobald du sie abhakst, erscheint die nächste."
           }
         }
       }
@@ -8381,6 +8471,16 @@
         }
       }
     },
+    "More is in here: move it to a list, set a deadline or priority, or delete it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier ist mehr: in eine Liste verschieben, Frist oder Priorität setzen, löschen."
+          }
+        }
+      }
+    },
     "Move": {
       "localizations": {
         "de": {
@@ -8851,6 +8951,16 @@
         }
       }
     },
+    "No date, so it stays here in the Inbox. Add one?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Datum bleibt sie hier im Eingang. Eins hinzufügen?"
+          }
+        }
+      }
+    },
     "No deadline": {
       "localizations": {
         "de": {
@@ -9177,6 +9287,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht gesendet"
+          }
+        }
+      }
+    },
+    "Not yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht"
           }
         }
       }
@@ -9877,6 +9997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld-mal geöffnet, zuletzt %@"
+          }
+        }
+      }
+    },
+    "Or see your tasks on a calendar.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oder sieh deine Aufgaben im Kalender."
           }
         }
       }
@@ -11331,6 +11461,16 @@
         }
       }
     },
+    "See them again, on a task of your own": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch einmal ansehen, an einer eigenen Aufgabe"
+          }
+        }
+      }
+    },
     "See what’s sent": {
       "localizations": {
         "de": {
@@ -11501,6 +11641,16 @@
         }
       }
     },
+    "Set a date here, and a time, repeat or reminder if you like.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier gibst du ihr ein Datum, auf Wunsch mit Uhrzeit, Wiederholung oder Erinnerung."
+          }
+        }
+      }
+    },
     "Set up": {
       "localizations": {
         "de": {
@@ -11637,6 +11787,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erledigte zeigen"
+          }
+        }
+      }
+    },
+    "Show it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigen"
           }
         }
       }
@@ -12531,6 +12691,16 @@
         }
       }
     },
+    "Tap your task to open it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe deine Aufgabe an, um sie zu öffnen."
+          }
+        }
+      }
+    },
     "Target": {
       "localizations": {
         "de": {
@@ -12991,6 +13161,26 @@
         }
       }
     },
+    "That’s the basics. Get started has the rest.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das sind die Grundlagen. Den Rest findest du unter Erste Schritte."
+          }
+        }
+      }
+    },
+    "That’s the basics. Get started, in your Inbox, has the rest.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das sind die Grundlagen. Den Rest findest du unter Erste Schritte in deinem Eingang."
+          }
+        }
+      }
+    },
     "That’s your recovery key. Keep it somewhere safe.": {
       "localizations": {
         "de": {
@@ -13297,6 +13487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Design"
+          }
+        }
+      }
+    },
+    "Then save it with the button below on the right.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dann speichere sie mit dem Knopf unten rechts."
           }
         }
       }
@@ -14491,6 +14691,16 @@
         }
       }
     },
+    "Want to keep up a routine, like reading every day? Try Routines.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Willst du eine Routine durchhalten, etwa jeden Tag lesen? Probier Routinen."
+          }
+        }
+      }
+    },
     "Water the plants every Sunday": {
       "localizations": {
         "de": {
@@ -14607,6 +14817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wöchentlich"
+          }
+        }
+      }
+    },
+    "Welcome! What’s on your mind? Write it down here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Willkommen! Was geht dir durch den Kopf? Schreib es hier auf."
           }
         }
       }
@@ -14877,6 +15097,16 @@
         }
       }
     },
+    "Write down what’s on your mind here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreib hier auf, was dir durch den Kopf geht."
+          }
+        }
+      }
+    },
     "Wrong email or password. Check both, or reset your password.": {
       "localizations": {
         "de": {
@@ -15123,6 +15353,16 @@
         }
       }
     },
+    "Your lists, a calendar and more are all in Browse. Tap it to have a look.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Listen, ein Kalender und mehr: alles in der Übersicht. Tippe darauf und sieh dich um."
+          }
+        }
+      }
+    },
     "Your login ended. Log in again to sync.": {
       "localizations": {
         "de": {
@@ -15199,6 +15439,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Einstellungen, gespeicherten Filter, Vorlagen und Kalender-Links"
+          }
+        }
+      }
+    },
+    "Your task is in %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgabe ist in %@."
           }
         }
       }
@@ -15443,6 +15693,16 @@
         }
       }
     },
+    "every day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "jeden Tag"
+          }
+        }
+      }
+    },
     "files": {
       "localizations": {
         "de": {
@@ -15459,6 +15719,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fr 15 Uhr, jeden Mo, irgendwann…"
+          }
+        }
+      }
+    },
+    "fri 5pm": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fr 17 Uhr"
           }
         }
       }
