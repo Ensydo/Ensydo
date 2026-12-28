@@ -280,40 +280,78 @@ describe('attachments', () => {
     }
   });
 
-  it('brings a comment with files to its moved task after the app closed right as it was stored', async () => {
+  /** A device that syncs, with a task in one list and another list to move it to */
+  async function synced() {
     const options = {
       storage: new MemoryStorage(),
       transport: { ...new FakeServer().transport(), files: fileStore() },
       userId,
       masterKey: await generateKey(),
     };
-    const { storage } = options;
     const engine = await SyncEngine.create(options);
     const list = await createList(engine, { name: 'Trip', order: 'a0' });
     const other = await createList(engine, { name: 'Holidays', order: 'a1' });
     const item = await createItem(engine, list, { title: 'Passport', order: 'a0' });
     await engine.sync();
     const id = crypto.randomUUID();
-    let at = '';
-    const modify = storage.modify.bind(storage);
-    const get = storage.get.bind(storage);
-    storage.modify = async (...args) => {
-      const comment = [args[0]].flat().includes(id);
-      // Its task moves the moment before, and the app closes right after.
-      if (comment) at = await moveItem(engine, item, other);
-      await modify(...args);
-      if (comment) storage.get = () => Promise.reject(new Error('closed'));
-    };
     const files = [{ name: 'a.txt', type: 'text/plain', data: bytes('one') }];
-    await expect(
-      createComment(engine, item, { id, body: 'One page', author: userId, files }),
-    ).rejects.toThrow('closed');
-    Object.assign(storage, { modify, get });
+    return {
+      engine,
+      storage: options.storage,
+      /** Comments the task, which moves the moment before that's stored; `then` runs right after. */
+      comment: async (then: () => Promise<void> | void) => {
+        const modify = options.storage.modify.bind(options.storage);
+        options.storage.modify = async (...args) => {
+          if (![args[0]].flat().includes(id)) return modify(...args);
+          options.storage.modify = modify;
+          await moveItem(engine, item, other);
+          await modify(...args);
+          await then();
+        };
+        return createComment(engine, item, { id, body: 'One page', author: userId, files });
+      },
+      /** The comments on the moved task after the next start and its sync */
+      comments: async () => {
+        const again = await SyncEngine.create(options);
+        await again.sync();
+        const { tasks } = project(await again.storage.all());
+        return [...tasks.values()].flatMap((t) =>
+          t.comments.map((c) => [t.listId === other, c.body, c.attachments.length]),
+        );
+      },
+    };
+  }
 
-    const again = await SyncEngine.create(options);
-    await again.sync();
-    const { comments } = await taskOf(again, at);
-    expect(comments.map((c) => [c.body, c.attachments.length])).toEqual([['One page', 1]]);
+  it('brings a comment with files to its moved task after the app closed right as it was stored', async () => {
+    const { comment, comments } = await synced();
+    await new Promise<void>((closed) => {
+      // Nothing runs any more after it's stored.
+      void comment(() => {
+        closed();
+        return new Promise(() => {});
+      });
+    });
+    expect(await comments()).toEqual([[true, 'One page', 1]]);
+  });
+
+  it('doesn’t fail a comment that’s stored when a read after it does, so it isn’t sent twice', async () => {
+    let failed = 0;
+    for (let nth = 0; nth < 40; nth++) {
+      const { storage, comment, comments } = await synced();
+      const get = storage.get.bind(storage);
+      let reads = 0;
+      await comment(() => {
+        storage.get = (id) => {
+          if (reads++ !== nth) return get(id);
+          failed++;
+          return Promise.reject(new Error('not read'));
+        };
+      });
+      storage.get = get;
+      expect(await comments(), `read ${nth}`).toEqual([[true, 'One page', 1]]);
+      if (reads <= nth) break;
+    }
+    expect(failed).toBeGreaterThan(3);
   });
 
   it('writes no comment when its files can’t follow the task', async () => {

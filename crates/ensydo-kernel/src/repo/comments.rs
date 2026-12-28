@@ -186,18 +186,32 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
     }
     engine.write(&r, |_| Ok(payload.clone())).await?;
     // Moved in the moment before the write, the task didn't take it along: it follows now, under
-    // the ID a move gives it.
-    if engine.storage.get(&item.id).await?.is_none() {
-        engine.look_at_moves(std::slice::from_ref(&item.id)).await?;
+    // the ID a move gives it. The comment is stored: nothing here may fail it, or it's sent twice.
+    if !matches!(engine.storage.get(&item.id).await, Ok(Some(_))) {
+        if let Err(e) = engine.look_at_moves(std::slice::from_ref(&item.id)).await {
+            engine.shell.warn(&format!(
+                "a comment's moved task isn't noted for a restart: {e}"
+            ));
+        }
         engine.rejoin_moved().await;
-        if let Some(now) = find_item(engine, item_id).await? {
-            let copy = MovedIds(engine).copy_id(&id, &now.id).await?;
-            if engine.storage.get(&copy).await?.is_some() {
-                return Ok(copy);
-            }
+        if let Ok(Some(copy)) = moved_copy(engine, item_id, &id).await {
+            return Ok(copy);
         }
     }
     Ok(id)
+}
+
+/// The ID of the comment's copy on its task (`item_id`), if that moved and has one.
+async fn moved_copy<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    item_id: &str,
+    comment: &str,
+) -> Result<Option<String>> {
+    let Some(now) = find_item(engine, item_id).await? else {
+        return Ok(None);
+    };
+    let copy = MovedIds(engine).copy_id(comment, &now.id).await?;
+    Ok(engine.storage.get(&copy).await?.map(|_| copy))
 }
 
 /// The task a comment is for, with the comment's files (`up`, by the list they went up to) copied to
