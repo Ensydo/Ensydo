@@ -88,6 +88,11 @@ struct InvitationCard: View {
     .padding(.horizontal, 12).padding(.top, 8)
   }
 
+  private var raised: some View {
+    RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(Tone.card)
+      .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+  }
+
   /// Over the sheet with several, or over the page: whichever is in front.
   private func asksName(when here: Bool) -> AsksName {
     AsksName(
