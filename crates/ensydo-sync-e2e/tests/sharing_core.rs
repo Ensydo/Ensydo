@@ -3047,127 +3047,157 @@ fn cut_after(
     cut
 }
 
+/// A sharing action on an area: whether Alice does it (else Bob), and what's sent.
+type Action = fn(&Phone, &Phone, &str) -> (bool, SharingEvent);
+
 /// The app is closed after each step of an action on a shared area with a list in it. Afterwards
 /// whoever is still in reads what the owner writes, whoever is out doesn't, and nothing that was
-/// there is lost; doing the action again finishes it.
-#[test]
-fn a_sharing_action_cut_off_anywhere_can_be_done_again() {
-    type Action = fn(&Phone, &Phone, &str) -> (bool, SharingEvent);
-    // Alice (true) or Bob does it.
-    let actions: [(&str, Action, &str); 4] = [
-        (
-            "remove",
-            |alice, bob, area| {
-                let (list, user) = (area.to_owned(), bob.user_id.clone());
-                let now = alice.now();
-                (true, SharingEvent::Remove { now, list, user })
-            },
-            "",
-        ),
-        (
-            "leave",
-            |_, bob, area| {
-                let (now, list) = (bob.now(), area.to_owned());
-                (false, SharingEvent::Leave { now, list })
-            },
-            "",
-        ),
-        (
-            "role",
-            |alice, bob, area| {
-                let (list, user) = (area.to_owned(), bob.user_id.clone());
-                let (now, role) = (alice.now(), Role::Viewer);
-                let event = SharingEvent::SetRole {
-                    now,
-                    list,
-                    user,
-                    role,
-                };
-                (true, event)
-            },
-            "viewer",
-        ),
-        (
-            "hand over",
-            |alice, bob, area| {
-                let (list, user) = (area.to_owned(), bob.user_id.clone());
-                let now = alice.now();
-                (true, SharingEvent::MakeOwner { now, list, user })
-            },
-            "owner",
-        ),
-    ];
-    for (what, action, then) in actions {
-        // Until it isn't cut off any more.
-        for step in 0.. {
-            let Some(server) = Server::start_discoverable() else {
-                return;
-            };
-            let at = format!("{what}, closed after {step}");
-            let (mut alice, mut bob, area, list) = area_with_a_list(&server, None);
-            let had = json!({ "title": "Had", "order": "a0" });
-            put(&server, &mut alice, &list, &task(5), had);
-            settle(&server, &mut [&mut alice, &mut bob]);
-            let before = key_version(&alice, &list);
-
-            let (hers, event) = action(&alice, &bob, &area);
-            let cut = if hers {
-                cut_after(&server, &mut alice, "alice", step, event)
-            } else {
-                cut_after(&server, &mut bob, "bob", step, event)
-            };
-            // Writing goes on before anything is put right.
-            let title = json!({ "title": "After", "order": "a1" });
-            put(&server, &mut alice, &list, &task(9), title);
-            settle(&server, &mut [&mut alice, &mut bob]);
-            let roles = |server: &Server| {
-                let role = |space| role_on_server(server, &bob.user_id, space);
-                (role(&area), role(&list))
-            };
-            let now = roles(&server);
-            for role in [&now.0, &now.1] {
-                assert!(role == "editor" || role == then, "{at}: {now:?}");
-            }
-            // Whoever owns the area looks at its people: once it says out, or viewer, so does
-            // the list inside. (A list that isn't handed over yet is still shown as Alice's.)
-            if what != "hand over" && now.0 == then {
-                assert_eq!(now.1, then, "{at}: only the area says so");
-            }
-            if !cut {
-                assert_eq!(now, (then.to_owned(), then.to_owned()), "{at}");
-            }
-            let read = |phone: &Phone| (phone.title(&task(5)), phone.title(&task(9)));
-            let both = (Some(json!("Had")), Some(json!("After")));
-            assert_eq!(read(&alice), both, "{at}");
-            if now.1.is_empty() {
-                assert!(key_version(&alice, &list) > before, "{at}: the old key");
-                assert_eq!(read(&bob), (None, None), "{at}");
-            } else {
-                assert_eq!(read(&bob), both, "{at}");
-            }
-            // Again, to the end.
-            if now != (then.to_owned(), then.to_owned()) {
-                // The area handed over, the list inside not: the list is what's left to do.
-                let handed = what == "hand over" && now.0 == then;
-                let rest = if handed { &list } else { &area };
-                let (hers, event) = action(&alice, &bob, rest);
-                let out = if hers {
-                    alice.sharing(&server, &event)
-                } else {
-                    bob.sharing(&server, &event)
-                };
-                settle(&server, &mut [&mut alice, &mut bob]);
-                let role = |space| role_on_server(&server, &bob.user_id, space);
-                let ended = (role(&area), role(&list));
-                assert_eq!(ended, (then.to_owned(), then.to_owned()), "{at}: {out:?}");
-            }
-            assert_eq!(read(&alice), both, "{at}");
-            assert!(alice.warnings.is_empty(), "{at}: {:?}", alice.warnings);
-            assert!(bob.warnings.is_empty(), "{at}: {:?}", bob.warnings);
-            if !cut {
-                assert!(step > 1, "{at}: never cut off halfway");
-                break;
-            }
+/// there is lost; doing the action again finishes it. `then`: Bob's role once it's done.
+///
+/// Each round has its own server and takes seconds, and there are over a hundred: four at a time,
+/// and a test per action.
+fn cut_off_anywhere(what: &str, action: Action, then: &str) {
+    // Until it isn't cut off any more. A round after that is the whole action once more.
+    for first in (0..).step_by(4) {
+        let cut: Option<Vec<bool>> = std::thread::scope(|threads| {
+            let rounds: Vec<_> = (first..first + 4)
+                .map(|step| threads.spawn(move || cut_off_after(step, what, action, then)))
+                .collect();
+            rounds
+                .into_iter()
+                .map(|round| round.join().unwrap())
+                .collect()
+        });
+        let Some(cut) = cut else {
+            return;
+        };
+        if let Some(whole) = cut.iter().position(|cut| !cut) {
+            assert!(first + whole > 1, "{what}: never cut off halfway");
+            break;
         }
     }
+}
+
+/// One round of [`cut_off_anywhere`]: whether the action was cut off. None: no test database.
+fn cut_off_after(step: usize, what: &str, action: Action, then: &str) -> Option<bool> {
+    let server = Server::start_discoverable()?;
+    let at = format!("{what}, closed after {step}");
+    let (mut alice, mut bob, area, list) = area_with_a_list(&server, None);
+    let had = json!({ "title": "Had", "order": "a0" });
+    put(&server, &mut alice, &list, &task(5), had);
+    settle(&server, &mut [&mut alice, &mut bob]);
+    let before = key_version(&alice, &list);
+
+    let (hers, event) = action(&alice, &bob, &area);
+    let cut = if hers {
+        cut_after(&server, &mut alice, "alice", step, event)
+    } else {
+        cut_after(&server, &mut bob, "bob", step, event)
+    };
+    // Writing goes on before anything is put right.
+    let title = json!({ "title": "After", "order": "a1" });
+    put(&server, &mut alice, &list, &task(9), title);
+    settle(&server, &mut [&mut alice, &mut bob]);
+    let roles = |server: &Server| {
+        let role = |space| role_on_server(server, &bob.user_id, space);
+        (role(&area), role(&list))
+    };
+    let now = roles(&server);
+    for role in [&now.0, &now.1] {
+        assert!(role == "editor" || role == then, "{at}: {now:?}");
+    }
+    // Whoever owns the area looks at its people: once it says out, or viewer, so does
+    // the list inside. (A list that isn't handed over yet is still shown as Alice's.)
+    if what != "hand over" && now.0 == then {
+        assert_eq!(now.1, then, "{at}: only the area says so");
+    }
+    if !cut {
+        assert_eq!(now, (then.to_owned(), then.to_owned()), "{at}");
+    }
+    let read = |phone: &Phone| (phone.title(&task(5)), phone.title(&task(9)));
+    let both = (Some(json!("Had")), Some(json!("After")));
+    assert_eq!(read(&alice), both, "{at}");
+    if now.1.is_empty() {
+        assert!(key_version(&alice, &list) > before, "{at}: the old key");
+        assert_eq!(read(&bob), (None, None), "{at}");
+    } else {
+        assert_eq!(read(&bob), both, "{at}");
+    }
+    // Again, to the end.
+    if now != (then.to_owned(), then.to_owned()) {
+        // The area handed over, the list inside not: the list is what's left to do.
+        let handed = what == "hand over" && now.0 == then;
+        let rest = if handed { &list } else { &area };
+        let (hers, event) = action(&alice, &bob, rest);
+        let out = if hers {
+            alice.sharing(&server, &event)
+        } else {
+            bob.sharing(&server, &event)
+        };
+        settle(&server, &mut [&mut alice, &mut bob]);
+        let role = |space| role_on_server(&server, &bob.user_id, space);
+        let ended = (role(&area), role(&list));
+        assert_eq!(ended, (then.to_owned(), then.to_owned()), "{at}: {out:?}");
+    }
+    assert_eq!(read(&alice), both, "{at}");
+    assert!(alice.warnings.is_empty(), "{at}: {:?}", alice.warnings);
+    assert!(bob.warnings.is_empty(), "{at}: {:?}", bob.warnings);
+    Some(cut)
+}
+
+#[test]
+fn removing_someone_from_an_area_cut_off_anywhere_can_be_done_again() {
+    cut_off_anywhere(
+        "remove",
+        |alice, bob, area| {
+            let (list, user) = (area.to_owned(), bob.user_id.clone());
+            let now = alice.now();
+            (true, SharingEvent::Remove { now, list, user })
+        },
+        "",
+    );
+}
+
+#[test]
+fn leaving_an_area_cut_off_anywhere_can_be_done_again() {
+    cut_off_anywhere(
+        "leave",
+        |_, bob, area| {
+            let (now, list) = (bob.now(), area.to_owned());
+            (false, SharingEvent::Leave { now, list })
+        },
+        "",
+    );
+}
+
+#[test]
+fn a_new_role_in_an_area_cut_off_anywhere_can_be_done_again() {
+    cut_off_anywhere(
+        "role",
+        |alice, bob, area| {
+            let (list, user) = (area.to_owned(), bob.user_id.clone());
+            let (now, role) = (alice.now(), Role::Viewer);
+            let event = SharingEvent::SetRole {
+                now,
+                list,
+                user,
+                role,
+            };
+            (true, event)
+        },
+        "viewer",
+    );
+}
+
+#[test]
+fn handing_an_area_on_cut_off_anywhere_can_be_done_again() {
+    cut_off_anywhere(
+        "hand over",
+        |alice, bob, area| {
+            let (list, user) = (area.to_owned(), bob.user_id.clone());
+            let now = alice.now();
+            (true, SharingEvent::MakeOwner { now, list, user })
+        },
+        "owner",
+    );
 }
