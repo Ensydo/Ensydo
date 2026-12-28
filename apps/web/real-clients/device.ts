@@ -118,6 +118,9 @@ export const commentKey = (r: Rec): string | null =>
 let tokens = 0;
 export const token = () => ++tokens;
 
+/** The task everybody has in hand for a moment, whatever their clocks and their screens say */
+let inHand: string | null = null;
+
 /** What `d` could do now, by what it shows: one of it */
 export function choose(d: Device, view: View, random: Random, people: Person[]): Act | null {
   const role = new Map(view.spaces.map((s) => [s.id, s.role]));
@@ -131,7 +134,9 @@ export function choose(d: Device, view: View, random: Random, people: Person[]):
   const other = random.one(people.filter((p) => p !== d.person));
   // People work on what they (or the others) just had in hand: that's where changes meet.
   const newest = () => open.sort((a, b) => (changed(a) < changed(b) ? 1 : -1)).slice(0, 3);
-  const item = open.length ? random.one(random.chance(0.4) ? newest() : open) : null;
+  const shared = random.chance(0.35) ? open.find((i) => keyOf(i) === inHand) : undefined;
+  const item = shared ?? (open.length ? random.one(random.chance(0.4) ? newest() : open) : null);
+  if (item && random.chance(0.15)) inHand = keyOf(item);
   const say = (key: string) => `${key} #${token()} ${PLAIN}`;
 
   const make: { [K in Kind]?: () => Act | null } = {
