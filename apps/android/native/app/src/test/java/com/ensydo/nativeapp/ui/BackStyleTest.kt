@@ -92,11 +92,12 @@ class BackStyleTest {
         assertNull(off.backSheetPages())
     }
 
-    /** What everyone has until something else is picked (7TLYPFDU). */
+    /** What everyone has until something else is picked (7L1Metih): for pages the tryout page's Signal, 12 % each over all of the gesture. */
     @Test
     fun theUsualStyles() {
         val dev = DevState()
-        assertEquals(BackStyle(BackSlide.PICK, 0.15f, 1f, 0.5f, under = 0.15f), dev.backPages())
+        assertEquals(BackStyle(BackShift.PICK, 0.12f, 1f, 1f, under = 0.12f), dev.backPages())
+        assertEquals(BackSlide.PICK, dev.with(DevSwitches.BackPages, BackSlide.PICK).backPages()!!.pick)
         assertEquals(listOf("A", "A", "F"), listOf(dev.backSheets(), dev.backSheetPages(), dev.backCard()).map { it!!.pick })
         // Another pick stays, and so does Off.
         assertEquals("B", dev.with(DevSwitches.BackSheets, "B").backSheets()!!.pick)

@@ -2,9 +2,6 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import kotlin.math.max
 import kotlin.math.min
 
@@ -24,10 +21,8 @@ data class BackPose(
     val alpha: Float = 1f,
     /** How round its corners are: 0 to 1, a card's. */
     val round: Float = 0f,
-    /** Sideways on top of [x], the same on every screen. */
-    val shift: Dp = 0.dp,
 ) {
-    fun to(end: BackPose, t: Float) = if (t <= 0f) this else BackPose(lerpF(x, end.x, t), lerpF(y, end.y, t), lerpF(scale, end.scale, t), lerpF(alpha, end.alpha, t), lerpF(round, end.round, t), lerp(shift, end.shift, t))
+    fun to(end: BackPose, t: Float) = if (t <= 0f) this else BackPose(lerpF(x, end.x, t), lerpF(y, end.y, t), lerpF(scale, end.scale, t), lerpF(alpha, end.alpha, t), lerpF(round, end.round, t))
 
     companion object {
         val Rest = BackPose()
@@ -46,7 +41,7 @@ data class BackStyle(
     val reach: Float,
     /** The page below comes from the side the page on top leaves to, instead of the opposite one. */
     val sameSide: Boolean = false,
-    /** Slide's own ([BackSlide]): how far aside the previous page starts, and how dark. */
+    /** Slide's and Signal's ([BackSlide], [BackShift]): how far aside the previous page starts, and how dark. */
     val under: Float = 0f,
     val dark: Float = 0f,
 ) {
