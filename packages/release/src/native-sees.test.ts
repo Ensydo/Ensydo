@@ -75,6 +75,7 @@ describe('native-sees (VZbYkqFI)', () => {
       '.github/workflows/native-app.yml',
       '.github/actions/server/action.yml',
       '.github/actions/native-server/action.yml',
+      '.github/actions/upload/action.yml',
     ]
       .map((f) => readFileSync(join(repo, f), 'utf8'))
       .join('\n')

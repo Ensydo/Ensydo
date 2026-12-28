@@ -168,6 +168,7 @@ export const NATIVE_FIXED = [
   'apps/android/scripts/check-firebase.ts',
   '.github/workflows/native-app.yml',
   '.github/actions/native-server/',
+  '.github/actions/upload/',
 ];
 
 /** native-sees.json from `cargo metadata` (needs cargo, run from the repo). */

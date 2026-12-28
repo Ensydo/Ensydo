@@ -1,0 +1,56 @@
+# actions/upload-artifact, tried again after a network failure. It asks again by itself when the
+# artifact service answers with an error, but gives up at once when it gets no answer ("Failed to
+# CreateArtifact: Unable to make request: ETIMEDOUT", run 51973274139, a red job whose work was done).
+# Only the upload is repeated, never what made the files; a second failure fails the job.
+# Same rules as the workflows (packages/release src/github-workflows.test.ts): actions pinned to a
+# commit, no expression in a run block (values go through env).
+name: Upload an artifact
+description: Uploads files as an artifact of the run, once more when the upload failed.
+
+inputs:
+  name:
+    description: The artifact's name
+    required: true
+  path:
+    description: What to upload (upload-artifact's path)
+    required: true
+  retention-days:
+    description: How long it's kept
+    required: true
+  compression-level:
+    description: 0 (none) to 9
+    default: '6'
+  if-no-files-found:
+    description: warn, error or ignore
+    default: warn
+
+runs:
+  using: composite
+  steps:
+    - name: Upload
+      id: first
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        retention-days: ${{ inputs.retention-days }}
+        compression-level: ${{ inputs.compression-level }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+    - name: Wait before the second try
+      if: ${{ !cancelled() && steps.first.outcome == 'failure' }}
+      shell: bash
+      run: |
+        echo "::warning::the artifact's upload failed, trying once more"
+        sleep 20
+    - name: Upload again
+      if: ${{ !cancelled() && steps.first.outcome == 'failure' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        retention-days: ${{ inputs.retention-days }}
+        compression-level: ${{ inputs.compression-level }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        # The first try may have got as far as making it.
+        overwrite: true
