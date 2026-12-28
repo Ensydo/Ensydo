@@ -2,7 +2,8 @@ import EnsydoKit
 import SwiftUI
 
 /// Days beside each other by the hour (Android's DaysGrid): what has no time on top, the rest where
-/// its time is. A swipe turns to the days before and after; an empty hour adds a task there.
+/// its time is. A swipe turns to the days before and after; an empty hour adds a task there. A task
+/// held is dragged to another time or day, or by its bottom edge to another end.
 struct CalendarDaysView: View {
   let hub: ScreenHub
   let count: Int
@@ -20,6 +21,38 @@ struct CalendarDaysView: View {
   @Environment(OpenCard.self) private var card
   @ScaledMetric(relativeTo: .caption2) private var gutter = 46.0
   @ScaledMetric(relativeTo: .caption2) private var chip = 16.0
+
+  /// The task being dragged, and for a moment after it's let go.
+  @State private var held: Held?
+  @State private var room = Room()
+  /// Held near the hours' upper (-1) or lower (1) edge: they scroll.
+  @State private var edge = 0
+
+  /// A task held: where it would go is all that's drawn anew.
+  private struct Held: Equatable {
+    let item: CalendarMonth.Item
+    let from: CalendarDrag.Place
+    /// Where its block ends; nil: it has no length.
+    let end: Int?
+    /// By its bottom edge.
+    let stretching: Bool
+    /// The finger from its top, or from its bottom edge.
+    let grab: CGFloat
+    var to: CalendarDrag.Place
+    var newEnd: Int?
+    var loose = false
+    var moved: Bool { stretching ? newEnd != nil && newEnd != end : to != from }
+  }
+
+  /// Where things are, in `Self.space`: read while dragging, so nothing is drawn anew for them.
+  private final class Room {
+    var hours = CGRect.zero
+    var grid = CGRect.zero
+    var start = CGPoint.zero
+    var finger = CGPoint.zero
+  }
+
+  private static let space = "days"
 
   /// Where a new task goes.
   private struct Spot: Identifiable, Hashable {
@@ -79,16 +112,31 @@ struct CalendarDaysView: View {
             if let shown = page.shown {
               columns(shown).id(shown.from).transition(turned)
             }
+            if let held, held.moved, let minute = held.to.minute { ghost(held, at: minute) }
           }
           .clipped()
+          .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: {
+            room.grid = $0
+            if let held, !held.loose { aim() }
+          }
           .padding(.trailing, Self.edge)
         }
         .frame(height: Self.hour * 24)
       }
       .scrollPosition($at)
+      .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: {
+        room.hours = $0
+      }
       .accessibilityIdentifier("hours")
     }
+    .coordinateSpace(.named(Self.space))
     .simultaneousGesture(swipe)
+    .sensoryFeedback(trigger: held) { old, new in
+      guard let new, !new.loose else { return nil }
+      return old == nil ? .impact(weight: .medium) : .selection
+    }
+    .task(id: edge) { await scroll() }
+    .onChange(of: page.shown) { if held?.loose == true { held = nil } }
     .animation(.snappy, value: page.shown?.from)
     .background(Tone.background.ignoresSafeArea())
     .header(name, root: true, fixed: true, tools: tools, staying: tabs) {
@@ -137,7 +185,8 @@ struct CalendarDaysView: View {
   private var swipe: some Gesture {
     DragGesture(minimumDistance: 24).onEnded { drag in
       let x = drag.predictedEndTranslation.width
-      guard abs(x) > 90, abs(drag.translation.width) > 1.5 * abs(drag.translation.height)
+      guard held == nil, abs(x) > 90,
+        abs(drag.translation.width) > 1.5 * abs(drag.translation.height)
       else { return }
       go((x < 0) == (direction == .leftToRight) ? 1 : -1)
     }
@@ -184,6 +233,15 @@ struct CalendarDaysView: View {
           ForEach(day.untimed.prefix(fits)) { item in
             opens(item, on: day) { MonthChip(title: item.title, look: .init(item)) }
               .frame(height: chip - 1)
+              .opacity(dim(item))
+              .modifier(Drags(item: item, space: Self.space) { phase, at, _ in
+                drag(phase, at) {
+                  Held(
+                    item: item, from: .init(day: index(day), minute: nil), end: nil,
+                    stretching: false, grab: chip / 2, to: .init(day: index(day), minute: nil))
+                }
+              })
+              .modifier(Moves(item: item, day: day.date, block: nil))
           }
           if day.untimed.count > fits {
             Button { card.day = .init(id: day.date) } label: {
@@ -198,6 +256,16 @@ struct CalendarDaysView: View {
         }
         .padding(.horizontal, 1).padding(.vertical, 2)
         .frame(maxWidth: .infinity, minHeight: 24, maxHeight: .infinity, alignment: .top)
+        .overlay {
+          if let held, held.moved, held.to == .init(day: index(day), minute: nil) {
+            RoundedRectangle(cornerRadius: 6).fill(Tone.selection)
+              .overlay(alignment: .top) {
+                MonthChip(title: held.item.title, look: .init(held.item))
+                  .frame(height: chip - 1).padding(.horizontal, 1).padding(.top, 2)
+              }
+              .allowsHitTesting(false).accessibilityHidden(true)
+          }
+        }
         .background {
           Button { spot = Spot(date: day.date, minute: nil) } label: {
             Color.clear.contentShape(.rect)
@@ -275,37 +343,133 @@ struct CalendarDaysView: View {
   }
 
   private func block(_ b: CalendarDays.Block, on day: CalendarDays.Day, wide: CGFloat) -> some View {
-    let look = ChipLook(b.item)
     let own = wide / CGFloat(max(b.columns, 1))
-    let shape = RoundedRectangle(cornerRadius: 3)
+    let tall = height(b.start, b.point ? nil : b.end)
     return opens(b.item, on: day) {
-      HStack(alignment: .top, spacing: 2) {
-        if let icon = look.icon { Glyph(icon, 9).padding(.top, 3) }
-        Text(b.item.title.isEmpty ? String(localized: "Untitled") : b.item.title)
-          .type(Typography.chip).strikethrough(look.done)
-      }
-      .foregroundStyle(look.ink)
-      .padding(.horizontal, 4).padding(.vertical, b.point ? 0 : 2)
-      .frame(
-        maxWidth: .infinity, maxHeight: .infinity, alignment: b.point ? .leading : .topLeading)
-      .background(look.fill, in: shape)
-      .overlay {
-        if let ring = look.ring {
-          shape.strokeBorder(ring, style: .init(lineWidth: 1, dash: look.dashed ? [2, 2] : []))
-        }
-      }
-      .clipShape(shape)
-      .opacity(look.done ? 0.55 : 1)
-      .contentShape(.rect)
+      BlockFace(item: b.item, time: nil, low: b.point).contentShape(.rect)
     }
+    .opacity(dim(b.item))
     .accessibilityLabel(b.item.title.isEmpty ? String(localized: "Untitled") : b.item.title)
     .accessibilityValue(
       [Words.time(b.from), b.to.map(Words.time)].compactMap { $0 }.joined(separator: " – "))
-    .frame(
-      width: max(0, own - 2),
-      height: max(chip, b.point ? 0 : Self.hour * CGFloat(b.end - b.start) / 60)
-    )
+    .modifier(Moves(item: b.item, day: day.date, block: b))
+    .frame(width: max(0, own - 2), height: tall)
+    .modifier(Drags(item: b.item, space: Self.space) { phase, at, own in
+      drag(phase, at) {
+        let stretching = own.y >= tall - min(10, tall / 3)
+        let place = CalendarDrag.Place(day: index(day), minute: b.start)
+        return Held(
+          item: b.item, from: place, end: b.point ? nil : b.end, stretching: stretching,
+          grab: stretching ? own.y - tall : own.y, to: place)
+      }
+    })
     .offset(x: own * CGFloat(b.column) + 1, y: Self.hour * CGFloat(b.start) / 60)
+  }
+
+  private func height(_ start: Int, _ end: Int?) -> CGFloat {
+    max(chip, end.map { Self.hour * CGFloat($0 - start) / 60 } ?? 0)
+  }
+
+  // MARK: - Dragging
+
+  private func index(_ day: CalendarDays.Day) -> Int {
+    page.shown?.days.firstIndex { $0.date == day.date } ?? 0
+  }
+
+  /// Faint where it was while it's shown elsewhere.
+  private func dim(_ item: CalendarMonth.Item) -> Double {
+    held?.item.key == item.key && held?.moved == true ? 0.35 : 1
+  }
+
+  /// Where it would go, with its new time.
+  private func ghost(_ held: Held, at minute: Int) -> some View {
+    let end = held.stretching ? held.newEnd : held.end.map { $0 - (held.from.minute ?? 0) + minute }
+    let time = [minute, end].compactMap { $0 }.map { Words.time(CalendarDays.Block.clock($0)) }
+    return GeometryReader { room in
+      let wide = room.size.width / CGFloat(count)
+      BlockFace(item: held.item, time: time.joined(separator: " – "), low: end == nil)
+        .background(Tone.background, in: .rect(cornerRadius: 3))
+        .frame(width: max(0, wide - 2), height: height(minute, end))
+        .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
+        .offset(
+          x: wide * CGFloat(held.to.day) + 1, y: Self.hour * CGFloat(minute) / 60)
+    }
+    .animation(still ? nil : .snappy(duration: 0.15), value: held)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+
+  private func drag(_ phase: Hold.Phase, _ at: CGPoint, _ start: () -> Held) {
+    switch phase {
+    case .began:
+      room.start = at
+      room.finger = at
+      held = start()
+    case .moved:
+      room.finger = at
+      aim()
+    case .ended:
+      edge = 0
+      drop()
+    case .cancelled:
+      edge = 0
+      held = nil
+    }
+  }
+
+  /// Where it would go with the finger where it is, once it has moved.
+  private func aim() {
+    guard var now = held, !now.loose else { return }
+    let finger = room.finger
+    if !now.moved, edge == 0,
+      hypot(finger.x - room.start.x, finger.y - room.start.y) < 10
+    { return }
+    let y = Double(finger.y - room.grid.minY)
+    if now.stretching {
+      now.newEnd = CalendarDrag.end(
+        y: y - Double(now.grab), start: now.from.minute ?? 0, hour: Double(Self.hour))
+    } else {
+      now.to = CalendarDrag.place(
+        x: Double(finger.x - room.grid.minX), y: y, grab: Double(now.grab),
+        top: Double(room.hours.minY - room.grid.minY), width: Double(room.grid.width), days: count,
+        hour: Double(Self.hour), mirrored: direction == .rightToLeft)
+    }
+    if now != held { held = now }
+    let hours = room.hours
+    // Above them is a day without a time, not further up.
+    let next = finger.y < hours.minY ? 0 : finger.y < hours.minY + 28 ? -1 : finger.y > hours.maxY - 48 ? 1 : 0
+    if next != edge { edge = next }
+  }
+
+  private func scroll() async {
+    while edge != 0, !Task.isCancelled {
+      let y = room.hours.minY - room.grid.minY
+      let to = min(max(y + 5 * CGFloat(edge), 0), max(0, room.grid.height - room.hours.height))
+      if to == y { return }
+      at.scrollTo(y: to)
+      try? await Task.sleep(for: .milliseconds(16))
+    }
+  }
+
+  // @feature:calendar.drag-move
+  private func drop() {
+    guard var now = held else { return }
+    // Still held for a moment: it's shown there until the core has it, and a hold is no tap.
+    now.loose = true
+    held = now
+    let moved = now.moved
+    Task {
+      try? await Task.sleep(for: .milliseconds(moved ? 700 : 50))
+      if held?.loose == true { held = nil }
+    }
+    guard moved, let id = now.item.taskId, let shown = page.shown,
+      shown.days.indices.contains(now.to.day)
+    else { return }
+    if now.stretching {
+      if let end = now.newEnd { session.stretch(id, to: end) }
+    } else {
+      session.schedule(id, on: shown.days[now.to.day].date, minute: now.to.minute)
+    }
   }
 
   // MARK: - Opening
@@ -324,18 +488,115 @@ struct CalendarDaysView: View {
   private func opens(
     _ task: String?, else other: @escaping () -> Void, @ViewBuilder label: () -> some View
   ) -> some View {
-    Opener(task: task, other: other, label: label())
+    Opener(task: task, other: other, held: { held != nil }, label: label())
+  }
+}
+
+/// A task can be held and dragged; events, deadlines and repeats still to come can't.
+private struct Drags: ViewModifier {
+  let item: CalendarMonth.Item
+  let space: String
+  let act: (Hold.Phase, CGPoint, CGPoint) -> Void
+
+  func body(content: Content) -> some View {
+    if item.kind == .task, item.taskId != nil {
+      content.gesture(Hold(space: space, act: act))
+    } else {
+      content
+    }
+  }
+}
+
+/// What a drag does, as VoiceOver's actions: each names where the task goes.
+private struct Moves: ViewModifier {
+  let item: CalendarMonth.Item
+  let day: String
+  /// Nil: it has no time.
+  let block: CalendarDays.Block?
+  @Environment(Session.self) private var session
+
+  func body(content: Content) -> some View {
+    if item.kind == .task, let id = item.taskId {
+      content.accessibilityActions {
+        let times = block.map { CalendarDrag.times(around: $0.start) } ?? [CalendarDrag.firstHour]
+        ForEach(times, id: \.self) { at in
+          to(Words.time(CalendarDays.Block.clock(at))) { session.schedule(id, on: day, minute: at) }
+        }
+        ForEach([-1, 1], id: \.self) { by in
+          let date = Calendar.current.date(byAdding: .day, value: by, to: Words.date(day)) ?? .now
+          to(date.formatted(.dateTime.weekday(.wide).day().month(.wide))) {
+            session.schedule(id, keepingItsTimeOn: Words.iso(date))
+          }
+        }
+        if let block {
+          Button("Move to all day") {
+            session.schedule(id, on: day, minute: nil)
+            AccessibilityNotification.Announcement(String(localized: "Moved to all day")).post()
+          }
+          ForEach(CalendarDrag.ends(of: block), id: \.self) { at in
+            Button("End at \(Words.time(CalendarDays.Block.clock(at)))") {
+              session.stretch(id, to: at)
+            }
+          }
+        }
+      }
+    } else {
+      content
+    }
+  }
+
+  private func to(_ name: String, _ move: @escaping () -> Void) -> some View {
+    Button("Move to \(name)") {
+      move()
+      AccessibilityNotification.Announcement(String(localized: "Moved to \(name)")).post()
+    }
+  }
+}
+
+/// Something at its time.
+private struct BlockFace: View {
+  let item: CalendarMonth.Item
+  /// Said after its title while it's dragged.
+  let time: String?
+  /// On one line.
+  let low: Bool
+
+  var body: some View {
+    let look = ChipLook(item)
+    let shape = RoundedRectangle(cornerRadius: 3)
+    HStack(alignment: .top, spacing: 2) {
+      if let icon = look.icon { Glyph(icon, 9).padding(.top, 3) }
+      if let time { Text(time).type(Typography.chipMedium).layoutPriority(1) }
+      Text(item.title.isEmpty ? String(localized: "Untitled") : item.title)
+        .type(Typography.chip).strikethrough(look.done)
+    }
+    .foregroundStyle(look.ink)
+    .padding(.horizontal, 4).padding(.vertical, low ? 0 : 2)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: low ? .leading : .topLeading)
+    .background(look.fill, in: shape)
+    .overlay {
+      if let ring = look.ring {
+        shape.strokeBorder(ring, style: .init(lineWidth: 1, dash: look.dashed ? [2, 2] : []))
+      }
+    }
+    .clipShape(shape)
+    .opacity(look.done ? 0.55 : 1)
   }
 }
 
 private struct Opener<Label: View>: View {
   let task: String?
   let other: () -> Void
+  /// It was held: letting go isn't a tap.
+  let held: () -> Bool
   let label: Label
   @Environment(OpenCard.self) private var card
 
   var body: some View {
-    Button { if let task { card.task = .init(id: task) } else { other() } } label: { label }
+    Button {
+      if held() { return }
+      if let task { card.task = .init(id: task) } else { other() }
+    } label: { label }
       .buttonStyle(.plain)
   }
 }
