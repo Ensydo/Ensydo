@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MenuRow } from '#lib/components/ui/menu-row/index.js';
   import CalendarCheck from '@lucide/svelte/icons/calendar-check';
   import CalendarClock from '@lucide/svelte/icons/calendar-clock';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
@@ -9,7 +10,6 @@
   import { m } from '#lib/i18n.js';
   import { isLate } from '#lib/arrange.js';
   import type { Task } from '#lib/tasks.js';
-  import { menuRow } from '#lib/utils.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import DueCalendar from './DueCalendar.svelte';
 
@@ -73,15 +73,10 @@
         {m.reschedule_desc({ count: overdue.length })}
       </p>
       {#each choices as c (c.testid)}
-        <button
-          type="button"
-          class={menuRow(shell.phone)}
-          data-testid={c.testid}
-          onclick={() => pick(c.date)}
-        >
+        <MenuRow large={shell.phone} data-testid={c.testid} onclick={() => pick(c.date)}>
           <c.icon class="text-muted-foreground" />
           {c.label}
-        </button>
+        </MenuRow>
       {/each}
       <div class="my-2 border-t"></div>
       <div class="px-2 pb-1">

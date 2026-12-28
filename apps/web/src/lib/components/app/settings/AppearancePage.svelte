@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import { MediaQuery } from 'svelte/reactivity';
   import Check from '@lucide/svelte/icons/check';
@@ -75,16 +76,10 @@
     data-testid={name.testid}
   >
     {#each options as o (o.value)}
-      <button
-        type="button"
-        role="radio"
-        aria-checked={current === o.value}
-        class="segment"
-        onclick={() => choose(o.value)}
-      >
+      <Segment role="radio" aria-checked={current === o.value} onclick={() => choose(o.value)}>
         {#if o.icon}<o.icon class="size-4" />{/if}
         {o.label}
-      </button>
+      </Segment>
     {/each}
   </div>
 {/snippet}

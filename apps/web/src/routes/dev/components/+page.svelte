@@ -17,8 +17,9 @@
   import { Separator } from '#lib/components/ui/separator/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
   import { Kbd } from '#lib/components/ui/kbd/index.js';
+  import { MenuRow } from '#lib/components/ui/menu-row/index.js';
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import * as SearchWell from '#lib/components/ui/search-well/index.js';
-  import { menuRow } from '#lib/utils.js';
   import { touchOnly } from '#lib/pointer.js';
   import { Plus, Search, Settings, Trash2, Inbox, ChevronRight } from '@lucide/svelte';
 
@@ -181,18 +182,14 @@
 
   {@render heading(
     'Choices',
-    'segmented + segment (kit.css), segmented-lg, Tabs, Switch, Checkbox, Slider',
+    'Segment on a segmented track (kit.css), segmented-lg, Tabs, Switch, Checkbox, Slider',
   )}
   <div class="flex max-w-sm flex-col gap-4">
     {#each ['segmented', 'segmented segmented-lg'] as look (look)}
       <div class="{look} grid grid-cols-3" role="radiogroup" aria-label="Range">
         {#each ['day', 'week', 'month'] as s (s)}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={segment === s}
-            class="segment"
-            onclick={() => (segment = s)}>{s}</button
+          <Segment role="radio" aria-checked={segment === s} onclick={() => (segment = s)}
+            >{s}</Segment
           >
         {/each}
       </div>
@@ -213,7 +210,7 @@
 
   {@render heading(
     'Menus and rows',
-    'DropdownMenu, Popover; menuRow() for a sheet’s or popover’s rows',
+    'DropdownMenu, Popover; MenuRow for a sheet’s or popover’s rows',
   )}
   <div class="flex max-w-sm flex-col gap-3">
     <div class="flex gap-2">
@@ -244,10 +241,13 @@
     </div>
     <div class="bg-popover rounded-surface p-1">
       {#each ['Inbox', 'Today', 'Upcoming'] as row (row)}
-        <div class={menuRow(false)}>
+        <MenuRow chosen={row === 'Today'}>
           <Inbox class="size-4" />{row}<ChevronRight class="text-muted-foreground ms-auto size-4" />
-        </div>
+        </MenuRow>
       {/each}
+      <MenuRow action><Plus />Add one (action)</MenuRow>
+      <MenuRow disabled>Disabled</MenuRow>
+      <MenuRow large>In a phone’s sheet (large)</MenuRow>
     </div>
   </div>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MenuRow } from '#lib/components/ui/menu-row/index.js';
   import { EASE, MOTION, reducedMotion } from '#lib/motion.svelte.js';
   import { fadeGhost, ghostOf, slideIn } from '#lib/sheet-pages.js';
   import { clipResize } from '#lib/chrome-motion.svelte.js';
@@ -1197,13 +1198,7 @@
     <div class="border-t"></div>
     <div class="flex flex-col p-1.5">
       {#each deadlineChips as c (c.name)}
-        <button
-          type="button"
-          class={menuRow(false)}
-          data-row={c.name}
-          disabled={c.disabled}
-          onclick={() => show(c.name)}
-        >
+        <MenuRow data-row={c.name} disabled={c.disabled} onclick={() => show(c.name)}>
           <c.icon class="text-muted-foreground" />
           <span class="shrink-0">{c.label}</span>
           <span
@@ -1211,7 +1206,7 @@
             data-testid="{c.name}-value">{c.value ?? m.value_none()}</span
           >
           <ChevronRight class="text-muted-foreground" />
-        </button>
+        </MenuRow>
       {/each}
     </div>
   {/if}

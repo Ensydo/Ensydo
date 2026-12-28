@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import AlignLeft from '@lucide/svelte/icons/align-left';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { ROUTINES_DAYS, type RoutinesDays } from '#lib/routines-days.js';
@@ -35,16 +36,14 @@
     {@attach segmentGlide}
   >
     {#each groupings as g (g.by)}
-      <button
-        type="button"
+      <Segment
         role="radio"
         aria-checked={prefs.routinesGroupBy.current === g.by}
-        class="segment"
         data-value={g.by}
         onclick={() => (prefs.routinesGroupBy.current = g.by)}
       >
         <span class="truncate">{g.label()}</span>
-      </button>
+      </Segment>
     {/each}
   </div>
 </div>
@@ -62,15 +61,13 @@
       {@attach segmentGlide}
     >
       {#each ROUTINES_DAYS as d (d)}
-        <button
-          type="button"
+        <Segment
           role="radio"
           aria-checked={prefs.routinesDays.current === d}
-          class="segment"
           onclick={() => (prefs.routinesDays.current = d)}
         >
           <span class="truncate">{dayLabel(d)}</span>
-        </button>
+        </Segment>
       {/each}
     </div>
   </div>
