@@ -7,6 +7,7 @@ struct StartView: View {
   @Environment(Session.self) private var session
   @State private var signingIn = Launch.signIn != nil
   @State private var restoring = false
+  private var ended: Session.Waiting? { session.loginEnded ?? Launch.sampleEnded }
   /// The server takes new accounts; not before it said so.
   @State private var signUp = false
 
@@ -37,7 +38,7 @@ struct StartView: View {
       }
       if session.startingSync {
         syncing
-      } else if let waiting = session.loginEnded {
+      } else if let waiting = ended {
         again(waiting)
       } else {
         beginning
@@ -55,7 +56,7 @@ struct StartView: View {
     .background(Tone.background.ignoresSafeArea())
     .sheet(isPresented: $signingIn) { 
       SignInView(
-        signUp: session.startingSync && session.loginEnded == nil, again: session.loginEnded)
+        signUp: session.startingSync && ended == nil, again: ended)
     }
     .sheet(isPresented: $restoring) { RestoreSheet(merge: false) }
     .task {
