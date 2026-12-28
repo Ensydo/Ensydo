@@ -1,4 +1,5 @@
 import EnsydoCore
+import EnsydoShares
 import Foundation
 import Observation
 
@@ -370,7 +371,9 @@ public final class Session {
     case failed(String)
   }
 
-  public internal(set) var phase: Phase = .opening
+  public internal(set) var phase: Phase = .opening {
+    didSet { if phase != oldValue { offerShares() } }
+  }
   /// The last thing done that can be undone.
   public internal(set) var undoable: Undoable? {
     didSet {
@@ -385,6 +388,8 @@ public final class Session {
   public var problem: String?
   /// Reads the pages of links for their titles.
   @ObservationIgnored var pages = LinkTitles()
+  /// The task just made of something shared from another app, for its card to open.
+  public var sharedIn: String?
   /// A list that moved out of a shared area but couldn't be taken from its people: they have it
   /// still.
   public var stillShared: StillShared?
@@ -478,6 +483,11 @@ public final class Session {
   @ObservationIgnored let reminders: Reminders?
   @ObservationIgnored let keys: any KeyStore
   @ObservationIgnored let folder: URL
+  /// What other apps shared; nil without an App Group.
+  @ObservationIgnored var shares: SharedInbox?
+  @ObservationIgnored var takingShared = false
+  /// Something was shared that `takeShared` couldn't take in just then.
+  @ObservationIgnored var sharedDue = false
   /// Read again when the app comes back: a flight or the settings change it.
   @ObservationIgnored private let locality: @Sendable () -> Locality
   /// What the core was told last, and for whom.
@@ -584,13 +594,15 @@ public final class Session {
     var recoveryUnsaved: Bool?
   }
 
+  /// `group`: the container shared with the share extension.
   public init(
     keys: any KeyStore, folder: URL, locality: @autoclosure @escaping @Sendable () -> Locality = .current,
     clock: @escaping @Sendable () -> Date = { Date() }, notices: (any NoticeCenter)? = nil,
-    calendars: any CalendarNet = CalendarHttp()
+    calendars: any CalendarNet = CalendarHttp(), group: URL? = nil
   ) {
     self.keys = keys
     self.folder = folder
+    shares = group.map(SharedInbox.init(container:))
     self.locality = locality
     self.clock = clock
     self.calendars = calendars
@@ -609,6 +621,10 @@ public final class Session {
     }
     alarms.onModel = { [reminders] in reminders?.show($0) }
     drafts.onModel = { [weak self] in self?.draftWatch.look($0) }
+    browse.onModel = { [weak self] in
+      guard let self, $0.inbox != nil, self.sharedDue else { return }
+      Task { await self.takeShared() }
+    }
   }
 
   var now: JSON { .int(Int64(clock().timeIntervalSince1970 * 1000)) }
@@ -1177,7 +1193,11 @@ public final class Session {
   public func signOut(force: Bool = false, dropping: Bool = false) async -> SignOut {
     guard phase == .open, let profile = kept, profile.server != nil else { return .failed("local") }
     guard !lettingGo else { return .failed("busy") }
-    let open = files.uploads.count + files.comments.values.reduce(0) { $0 + $1.files.count }
+    let shared = await settleShares()
+    guard phase == .open, kept?.store == profile.store, !lettingGo else { return .failed("busy") }
+    // Shares go to it again, unless it's gone.
+    defer { offerShares() }
+    let open = shared + files.uploads.count + files.comments.values.reduce(0) { $0 + $1.files.count }
     guard force || dropping || open == 0 else { return .files(open) }
     lettingGo = true
     defer { lettingGo = false }
@@ -1262,7 +1282,7 @@ public final class Session {
   public enum SignOut: Hashable, Sendable {
     case signedOut
     case unsynced(Int)
-    /// Being attached, or picked for a comment that isn't sent.
+    /// Being attached, picked for a comment that isn't sent, or shared and not taken in yet.
     case files(Int)
     case failed(String)
   }
@@ -1300,6 +1320,7 @@ public final class Session {
     if shown {
       lockSoon()
       backUpIfDue()
+      Task { await takeShared() }
     }
     wakeForCalendars()
     // Off screen the stream closes: no radio kept awake for a screen nobody sees.
@@ -1330,6 +1351,7 @@ public final class Session {
   }
 
   func remove(_ profile: Profile) {
+    shares?.forget(profile.store)
     unadded.removeAll { $0.store == profile.store }
     unsent[profile.store] = nil
     try? FileManager.default.removeItem(at: files(of: profile))
@@ -1499,6 +1521,7 @@ public final class Session {
     tellFeedback("start")
     // An account's comes after its sync, with what other devices changed.
     if profile.server == nil { backUpIfDue() }
+    Task { await takeShared() }
   }
 
   /// The app syncs by itself from here on.
@@ -1511,6 +1534,7 @@ public final class Session {
         guard let self, await self.sync() else { return false }
         await self.settleAsideAgain()
         await self.ensureInbox()
+        await self.takeShared()
         return true
       }, reconnect: { [weak self] in self?.stream?.start() })
     self.poll = poll
@@ -1633,6 +1657,7 @@ public final class Session {
     (filesHeld, holding, holdAgain) = (nil, false, .distantPast)
     (crashReport, crashAsk) = (nil, nil)
     sessionEnded = false
+    sharedIn = nil
     locker?.cancel()
     locker = nil
     unsavedForms = []

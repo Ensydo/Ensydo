@@ -11,6 +11,8 @@ Read next: [how it's put together](../../docs/architecture/ios.md),
 - `EnsydoKit/`: a Swift package without UI: the core's bindings (`EnsydoCore`, generated), the driver
   loop, the screens' models and the session, with tests that run the real core.
 - `Ensydo/`: the app. `Look/` has colours, icons and words, `Screens/` the screens.
+- `EnsydoShare/`: the share extension: Ensydo in other apps' share sheets. It only puts what's
+  shared aside (`EnsydoKit/Sources/EnsydoShares`), and the app makes tasks of it when it opens.
 - `EnsydoUITests/`: the app driven in the simulator; their recordings are the videos.
 - `inspect/`: the app logged in to a seeded account, for pictures beside Android's.
 - `Ensydo.xcodeproj`: files in the folders above are in the project by being there. A new file needs
