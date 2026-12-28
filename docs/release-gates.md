@@ -69,6 +69,9 @@ metadata`, kept current by `rust-lint`'s `native-sees --check`; the Gradle build
   `pr-gates.ts`), whatever it changed. One run at a time; pushes that
   wait collapse into the newest, so a green run stands for every commit before it. Its summary
   check is named `next`, not `gate`, and `gh-release.ts` counts only main's pushes.
+- **Run workflow on a branch** checks everything by default (`full`). With `full` off it checks what
+  the branch's whole diff can break, from where the branch left `next`
+  (`packages/release/src/ci-mode.ts`); when that commit can't be told, everything.
 - **The merge queue skips what the pull request already tested.** A green pull-request run ends its
   `gate` by uploading the artifact `ci-pass-<tree>` (the tree hash of what it tested). The merge
   group's `reuse` job (`packages/release/src/same-tree.ts`) looks for it: when the group's tree is
