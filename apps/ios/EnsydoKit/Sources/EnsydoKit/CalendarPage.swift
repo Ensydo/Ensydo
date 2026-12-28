@@ -90,10 +90,15 @@ public struct CalendarDays: Hashable, Sendable, Decodable {
     /// Minutes from midnight; the same twice for a time without a length.
     public let start: Int
     public let end: Int
+    /// A time without a length.
+    public let point: Bool
+    /// Its column among those it overlaps, from 0, and how many they share.
+    public let column: Int
+    public let columns: Int
     public var id: String { item.key }
 
     /// `09:30`; midnight at the day's end is `00:00`.
-    static func clock(_ minutes: Int) -> String {
+    public static func clock(_ minutes: Int) -> String {
       String(format: "%02d:%02d", minutes / 60 % 24, minutes % 60)
     }
     public var from: String { Self.clock(start) }
@@ -101,6 +106,7 @@ public struct CalendarDays: Hashable, Sendable, Decodable {
   }
   public struct Day: Hashable, Sendable, Decodable, Identifiable {
     public let date: String
+    public let day: Int
     public let weekday: Int
     public let today: Bool
     /// What covers it whole.
@@ -117,5 +123,7 @@ public struct CalendarDays: Hashable, Sendable, Decodable {
   public let today: String
   /// When the next day starts, ms.
   public let nextDayAt: Int64?
+  /// Those over several days, on the lines above the untimed ones.
+  public let bars: [CalendarMonth.Bar]
   public let days: [Day]
 }
