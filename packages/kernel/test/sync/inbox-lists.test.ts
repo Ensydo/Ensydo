@@ -9,6 +9,7 @@ import {
   listOwner,
   makeOwner,
   project,
+  sealSpaceKey,
   settingsRecordId,
   SyncEngine,
   trustContact,
@@ -746,6 +747,42 @@ describe('which list is the Inbox', () => {
       all();
       await rounds([ann]);
       expect((await inboxOf(ann.engine)).id).toBe(how === 'in the trash' ? null : own);
+    },
+  );
+
+  it.each([
+    ['nobody', 'stays'],
+    ['nobody', 'leaves'],
+    ['the invited', 'stays'],
+    ['the invited', 'leaves'],
+  ] as const)(
+    'is no list another handed over whose invitation named %s as its owner, who %s',
+    async (named, then) => {
+      const world = new World();
+      const [ann, ben] = [await world.user('ann'), await world.user('ben')];
+      const own = await createList(ann.engine, { name: 'Inbox', order: 'a5', inbox: true });
+      const list = await createList(ben.engine, { name: 'Party', order: 'a0', inbox: true });
+      await rounds([ben, ann]);
+      const sealed = await sealSpaceKey(ben.engine, list, ann.info, {
+        name: 'Party',
+        ...(named === 'nobody' ? {} : { owner: { id: ann.id, publicKey: ann.info.publicKey } }),
+      });
+      world.send(ben.id, ann.id, list, 'invite', sealed);
+      expect(await ann.accept()).toBe(1);
+      await world.sharing(ben.id).makeOwner(list, ann.id);
+      await rounds([ann, ben]);
+      expect((await listOwner(ann.engine, list))?.user).toBe(ann.id);
+      if (then === 'leaves') await leaveList(ben.s, await ben.lists(), { id: list });
+      // As a version that saved none left it, the own one in the trash.
+      await updateList(ann.engine, own, { deletedAt: '2026-12-01T00:00:00.000Z' });
+      await updateSettings(ann.engine, { inbox: null } as never);
+      const spaces = (await ann.engine.spaces()).map(({ inbox: _, ...s }) => s);
+      await ann.engine.storage.setMeta('spaces', JSON.stringify(spaces));
+      await rounds([ann]);
+      expect((await inboxOf(ann.engine)).id).toBeNull();
+      await updateList(ann.engine, own, { deletedAt: null } as never);
+      await rounds([ann]);
+      expect((await inboxOf(ann.engine)).id).toBe(own);
     },
   );
 
