@@ -54,11 +54,12 @@ struct StartView: View {
       Engraving().frame(width: 240, height: 240).offset(x: 64, y: -40).ignoresSafeArea()
     }
     .background(Tone.background.ignoresSafeArea())
-    .sheet(isPresented: $signingIn) { 
+    .sheet(isPresented: $signingIn) {
       SignInView(
         signUp: session.startingSync && ended == nil, again: ended)
     }
     .sheet(isPresented: $restoring) { RestoreSheet(merge: false) }
+    .onDisappear { Launch.started = true }
     .task {
       guard let url = SignInView.url(SignInView.firstServer) else { return }
       signUp = await ServerOffer.ask(url)?.signUp ?? false
