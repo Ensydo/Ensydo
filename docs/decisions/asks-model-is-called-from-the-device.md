@@ -13,7 +13,7 @@
   tasks go too, and asks again when a shared list it didn't name would go. A home computer gets
   the lighter text. **Why:** shared lists hold other people's tasks.
 - **The web app's Content-Security-Policy names the hosts** (`AI_ORIGINS` in
-  `apps/server/src/static.ts`): the three clouds and Ollama / LM Studio on this computer, for
+  `crates/ensydo-server/src/static_files.rs`): the three clouds and Ollama / LM Studio on this computer, for
   everyone, the flag on or off. **Why:** a static policy can't follow a flag; script-src remains
   the guard against injected scripts.
 - **Answers are structured output** (a JSON schema both APIs take in strict mode), tasks sent as

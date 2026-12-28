@@ -23,9 +23,15 @@
     {#if draft.consent}
       <AiConsent c={draft.consent} />
     {:else if draft.busy}
-      <p class="text-muted-foreground px-1 py-1 text-sm" data-testid="steps-busy">
-        {m.steps_thinking()}
-      </p>
+      <div class="flex items-center gap-2 px-1" data-testid="steps-busy">
+        <p class="text-muted-foreground flex-1 text-sm">{m.steps_thinking()}</p>
+        <Button
+          variant="ghost"
+          size="sm"
+          data-testid="steps-stop"
+          onclick={() => dropSteps(task.id)}>{m.steps_stop()}</Button
+        >
+      </div>
     {:else if draft.error}
       <div class="flex flex-col items-start gap-2 px-1" data-testid="steps-error">
         <p class="text-muted-foreground text-sm">

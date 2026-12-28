@@ -11,7 +11,7 @@ import { localDate } from '../dates';
 import type { Workspace } from '../workspace/workspace.svelte';
 import { askContext, byWords, sharedLists } from './ask-context';
 import { askRequest, readAnswer, type AskAnswer, type AskList, type MadeTask } from './ask';
-import { AiError, chat, type ModelSetup } from './client';
+import { AiError, chat, type ChatRequest, type ModelSetup } from './client';
 import { applyChanges, context, findTask, picked, undoChanges } from './ask-changes';
 import { feedback } from '../feedback.svelte';
 import {
@@ -47,9 +47,32 @@ export async function modelSetup(): Promise<ModelSetup | null> {
   const choice = modelChoice.current;
   if (!choice?.model || !choice.base) return null;
   const p = provider(choice.provider);
-  const key = (await (await aiStore())?.key(p.id)) ?? null;
+  const key = (await (await aiStore())?.key(p.id, choice.base)) ?? null;
   if (p.key === 'required' && !key) return null;
   return { provider: p, base: choice.base, model: choice.model, key };
+}
+
+/**
+ * Sends `request` once it's kept under "What was sent" (so it shows even when the answer never
+ * comes). The only way a request with tasks goes out: what can't be kept (logged out meanwhile)
+ * isn't sent.
+ */
+export async function sendKept(
+  setup: ModelSetup,
+  request: ChatRequest,
+  signal: AbortSignal,
+): Promise<unknown> {
+  const store = await aiStore();
+  if (!store) throw new AiError('unreachable', 'No open account to keep the request in.');
+  await store.logSent({
+    at: Date.now(),
+    provider: setup.provider.id,
+    base: setup.base,
+    model: setup.model,
+    request,
+  });
+  signal.throwIfAborted();
+  return chat(setup, request, signal);
 }
 
 /** What the consent sheet asks before the first request to a place */
@@ -147,16 +170,7 @@ export class AskSession {
     const ex = this.exchanges[this.exchanges.length - 1]!;
     const abort = (this.#abort = new AbortController());
     try {
-      const store = await aiStore();
-      // Kept before it goes: what was sent shows even when the answer never comes.
-      await store?.logSent({
-        at: Date.now(),
-        provider: setup.provider.id,
-        base: setup.base,
-        model: setup.model,
-        request,
-      });
-      const answer = readAnswer(await chat(setup, request, abort.signal), refs);
+      const answer = readAnswer(await sendKept(setup, request, abort.signal), refs);
       if (!answer.text && !answer.tasks.length && !answer.make.length && !answer.change.length)
         throw new AiError('answer', 'The answer was empty.');
       if (answer.change.length) {

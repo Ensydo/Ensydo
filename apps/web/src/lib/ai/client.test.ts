@@ -66,6 +66,8 @@ describe('Ask’s model client (cNWkU9Bm)', () => {
     });
     expect(JSON.stringify(s.body)).not.toContain('sk-a');
     expect(s.init.credentials).toBe('omit');
+    // The key and the tasks go to this address only, not where it may point to
+    expect(s.init.redirect).toBe('error');
   });
 
   it('asks OpenAI-compatible servers for a strict json_schema, the system prompt first', async () => {
