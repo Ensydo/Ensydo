@@ -1,0 +1,315 @@
+import 'fake-indexeddb/auto';
+import {
+  createComment,
+  createItem,
+  createList,
+  generateKey,
+  HttpError,
+  MemoryStorage,
+  moveItem,
+  purgeItems,
+  SyncEngine,
+  type FileTransport,
+  type Transport,
+} from '@ensydo/kernel';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EnsydoDb } from './storage';
+
+const app = vi.hoisted(() => ({
+  db: null as unknown,
+  engine: null as unknown,
+  changed: () => {},
+}));
+const said = vi.hoisted(() => [] as string[]);
+vi.mock('./app.svelte', () => ({ app }));
+vi.mock('./feedback.svelte', () => ({
+  feedback: {
+    note: (text: string) => void said.push(text),
+    warn: ({ message }: { message: string }) => void said.push(message),
+    undoable: (text: string) => void said.push(text),
+  },
+}));
+vi.mock('./uploads.svelte', () => ({ startUpload: () => ({ progress() {}, done() {} }) }));
+const errors = vi.hoisted(() => [] as unknown[]);
+vi.mock('./report', () => ({ reportError: (_: string, err: unknown) => void errors.push(err) }));
+
+vi.mock('./drawing/editor.svelte', () => ({ edit: () => Promise.resolve('{"elements":[]}') }));
+
+const { attachFiles, sendWaitingFiles } = await import('./waiting-files');
+const { openDrawing, sendWaitingDrawings } = await import('./drawing/drawings');
+const { countWaiting, ownerNow, refused } = await import('./waiting');
+
+const nothing: Transport = {
+  pull: () => Promise.reject(new TypeError('Failed to fetch')),
+  push: () => Promise.reject(new TypeError('Failed to fetch')),
+};
+
+let engine: SyncEngine;
+let db: EnsydoDb;
+let list: string;
+let task: string;
+/** What `put` answers: up, or an error */
+let answer: () => void;
+let puts: string[];
+/** How often a file was tried with the server away */
+let tried: number;
+let n = 0;
+
+const online = () => dispatchEvent(new Event('online'));
+const owner = () => ({ id: task, taskId: task, listId: list });
+const file = (name: string, text = name) => new File([text], name, { type: 'text/plain' });
+/** The names of a record's files */
+async function filesOf(id: string) {
+  const p = (await engine.storage.get(id))?.payload;
+  if (p?.type !== 'item' && p?.type !== 'comment') return null;
+  return Object.values(p.fields.attachments ?? {})
+    .sort((a, b) => (a.fields.addedAt < b.fields.addedAt ? -1 : 1))
+    .map((a) => a.fields.name);
+}
+/** A page opened again: what it sent stopped, the database is as it was */
+function restart() {
+  const was = app.engine as SyncEngine;
+  app.engine = null;
+  online();
+  app.engine = Object.create(was) as SyncEngine;
+  refused.clear();
+}
+
+beforeEach(async () => {
+  vi.stubGlobal('navigator', {});
+  const events = new EventTarget();
+  vi.stubGlobal('addEventListener', events.addEventListener.bind(events));
+  vi.stubGlobal('removeEventListener', events.removeEventListener.bind(events));
+  vi.stubGlobal('dispatchEvent', events.dispatchEvent.bind(events));
+  said.length = errors.length = 0;
+  refused.clear();
+  puts = [];
+  tried = 0;
+  answer = () => {};
+  const files: FileTransport = {
+    put: async (_space, id) => {
+      answer();
+      puts.push(id);
+    },
+    get: () => Promise.reject(new HttpError(404, 'not found')),
+    delete: async () => {},
+    copy: async () => {},
+    missing: async () => [],
+  };
+  engine = await SyncEngine.create({
+    storage: new MemoryStorage(),
+    transport: { ...nothing, files },
+    userId: '00000000-0000-4000-8000-000000000001',
+    masterKey: await generateKey(),
+  });
+  list = await createList(engine, { name: 'Trip', order: 'a0' });
+  task = await createItem(engine, list, { title: 'Pack', order: 'a0' });
+  db = new EnsydoDb(`waiting-${n++}`);
+  app.db = db;
+  app.engine = engine;
+});
+afterEach(async () => {
+  app.engine = null;
+  online();
+  await db.delete();
+  vi.unstubAllGlobals();
+});
+
+const offline = () => {
+  tried++;
+  throw new TypeError('Failed to fetch');
+};
+/** Picks files with the server away, and waits until the first was tried */
+async function pickOffline(...names: string[]) {
+  answer = offline;
+  const sent = attachFiles(
+    owner(),
+    names.map((name) => file(name)),
+  );
+  await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+  return sent;
+}
+
+describe("a new task's files", () => {
+  it('go up in the order they were picked, and nothing stays behind', async () => {
+    await attachFiles(owner(), [file('b.txt'), file('a.txt')]);
+    expect(await filesOf(task)).toEqual(['b.txt', 'a.txt']);
+    expect(await countWaiting(db)).toBe(0);
+    expect(said).toEqual([]);
+  });
+
+  it('wait on the device offline, are counted, and go up once online', async () => {
+    void pickOffline('scan.txt', 'ticket.txt');
+    await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+    expect(await countWaiting(db)).toBe(2);
+    answer = () => {};
+    online();
+    await vi.waitFor(async () => expect(await filesOf(task)).toEqual(['scan.txt', 'ticket.txt']));
+    await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
+  });
+
+  it("don't wait for one that keeps failing", async () => {
+    // A proxy cuts off the first, whatever its try: no answer of the server's.
+    const key = `file:${task}`;
+    let big = true;
+    answer = () => {
+      if (big) {
+        big = false;
+        throw new TypeError('Failed to fetch');
+      }
+    };
+    void attachFiles(owner(), [file('video.mp4'), file('ticket.txt')]);
+    await vi.waitFor(async () => expect(await filesOf(task)).toEqual(['ticket.txt']));
+    const left = await db.drafts.toCollection().primaryKeys();
+    expect(left.filter((k) => String(k).startsWith(key))).toHaveLength(1);
+    online();
+    await vi.waitFor(async () => expect(await filesOf(task)).toEqual(['video.mp4', 'ticket.txt']));
+  });
+
+  it('go up after a restart, once', async () => {
+    void pickOffline('scan.txt', 'ticket.txt');
+    await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+    restart();
+    answer = () => {};
+    // (The page that's gone lets go of them.)
+    await vi.waitFor(async () => {
+      await sendWaitingFiles();
+      expect(await filesOf(task)).toEqual(['scan.txt', 'ticket.txt']);
+    });
+    await sendWaitingFiles();
+    expect(puts).toHaveLength(2);
+    expect(await countWaiting(db)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  it('are not attached twice when the app closed before forgetting one', async () => {
+    void pickOffline('scan.txt');
+    await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+    const [row] = await db.drafts.toArray();
+    answer = () => {};
+    online();
+    await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
+    await db.drafts.put(row!);
+    await sendWaitingFiles();
+    expect(await filesOf(task)).toEqual(['scan.txt']);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('follow the task to another list', async () => {
+    void pickOffline('scan.txt');
+    await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+    const other = await createList(engine, { name: 'Work', order: 'a1' });
+    const now = await moveItem(engine, task, other);
+    expect(now).not.toBe(task);
+    answer = () => {};
+    online();
+    await vi.waitFor(async () => expect(await filesOf(now)).toEqual(['scan.txt']));
+    await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
+  });
+
+  it('stay kept when their task is gone', async () => {
+    void pickOffline('scan.txt');
+    await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+    await purgeItems(engine, [task]);
+    restart();
+    answer = () => {};
+    await vi.waitFor(async () => {
+      await sendWaitingFiles();
+      expect(refused.size).toBe(1);
+    });
+    expect(puts).toEqual([]);
+    expect(await countWaiting(db)).toBe(1);
+  });
+
+  it('stay when the server refuses them, tried again at the next start', async () => {
+    answer = () => {
+      throw new HttpError(403, 'not allowed');
+    };
+    await attachFiles(owner(), [file('scan.txt')]);
+    expect(said).toHaveLength(1);
+    expect(await countWaiting(db)).toBe(1);
+    await sendWaitingFiles();
+    expect(said).toHaveLength(1);
+    restart();
+    answer = () => {};
+    await sendWaitingFiles();
+    expect(await filesOf(task)).toEqual(['scan.txt']);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('go up from memory when the device has no room for them', async () => {
+    const put = vi.spyOn(db.drafts, 'put').mockRejectedValue(new Error('QuotaExceededError'));
+    await attachFiles(owner(), [file('scan.txt')]);
+    expect(await filesOf(task)).toEqual(['scan.txt']);
+    put.mockRestore();
+  });
+});
+
+describe('a drawing that waits', () => {
+  /** Drawn with the server away */
+  async function drawOffline() {
+    answer = offline;
+    void openDrawing(owner(), null);
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    expect(await countWaiting(db)).toBe(1);
+    answer = () => {};
+  }
+
+  it('follows its task to another list', async () => {
+    await drawOffline();
+    const now = await moveItem(
+      engine,
+      task,
+      await createList(engine, { name: 'Work', order: 'a1' }),
+    );
+    restart();
+    await vi.waitFor(async () => {
+      await sendWaitingDrawings();
+      expect(await filesOf(now)).toHaveLength(1);
+    });
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('stays kept when its task is gone', async () => {
+    await drawOffline();
+    await purgeItems(engine, [task]);
+    restart();
+    await vi.waitFor(async () => {
+      await sendWaitingDrawings();
+      expect(refused.size).toBe(1);
+    });
+    expect(puts).toEqual([]);
+    expect(await countWaiting(db)).toBe(1);
+  });
+
+  it('stays when the server refuses it, tried again at the next start', async () => {
+    answer = () => {
+      throw new HttpError(403, 'not allowed');
+    };
+    await openDrawing(owner(), null);
+    expect(await countWaiting(db)).toBe(1);
+    const told = said.length;
+    await sendWaitingDrawings();
+    expect(said).toHaveLength(told);
+    restart();
+    answer = () => {};
+    await sendWaitingDrawings();
+    expect(await filesOf(task)).toHaveLength(1);
+    expect(await countWaiting(db)).toBe(0);
+  });
+});
+
+describe('ownerNow', () => {
+  it("is the task, for a comment's file, once it moved", async () => {
+    const comment = await createComment(engine, task, { body: 'hi', author: 'me' });
+    const at = { id: comment, taskId: task, listId: list };
+    expect(await ownerNow(engine, at)).toEqual(at);
+    const work = await createList(engine, { name: 'Work', order: 'a1' });
+    const once = await moveItem(engine, task, work);
+    const home = await createList(engine, { name: 'Home', order: 'a2' });
+    const twice = await moveItem(engine, once, home);
+    expect(await ownerNow(engine, at)).toEqual({ id: twice, taskId: twice, listId: home });
+    await purgeItems(engine, [twice]);
+    expect(await ownerNow(engine, at)).toBeNull();
+  });
+});
