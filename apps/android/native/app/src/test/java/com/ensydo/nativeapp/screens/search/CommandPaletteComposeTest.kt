@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.search
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -13,11 +14,17 @@ import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.DevState
+import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.FloatSearchContent
+import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.SearchPick
+import com.ensydo.nativeapp.ui.devOn
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -30,6 +37,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
     private val nothing = SearchModel(query = "", tasks = emptyList(), hiddenTasks = 0, lists = emptyList(), tags = emptyList(), hiddenTags = 0, recent = true)
     private val ran = mutableListOf<String>()
     private val sent = mutableListOf<String>()
+    private var ids = emptyList<String>()
 
     // (The core's matcher in Kotlin: every word's letters in order in the label, or in one of the words as written, any case.)
     private val match = TextMatch { query, title, words ->
@@ -62,9 +70,9 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         )
     }
 
-    private fun show(task: Boolean = false) = rule.setContent {
+    private fun show(task: Boolean = false, dev: DevState = DevState()) = rule.setContent {
         EnsydoTheme {
-            CompositionLocalProvider(LocalTextMatch provides match) {
+            CompositionLocalProvider(LocalTextMatch provides match, LocalDev provides dev) {
                 FloatSearchContent(
                     "",
                     nothing,
@@ -78,6 +86,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
                         onUpdates = { ran += "updates" },
                         onCompleted = { ran += "completed" },
                         onActivity = { ran += "activity" },
+                        onAsk = { ran += "ask" },
                         onTask = { ran += "task $it" },
                     ),
                     onType = { sent += it },
@@ -147,6 +156,31 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         rule.onNode(hasTestTag("search-command-go-activity") and inSight).performClick()
         rule.waitForIdle()
         assertEquals(listOf("activity"), ran)
+    }
+
+    // @feature:views.command-palette
+    // @feature:ask.ask
+    @Test
+    fun askIsACommandOnlyWhileItIsOn() {
+        val dev = mutableStateOf(DevState())
+        rule.setContent { CompositionLocalProvider(LocalDev provides dev.value) { ids = paletteCommands(CommandsModel.parse(json(false)), devOn(DevSwitches.Ask)).map { it.id } } }
+        rule.waitForIdle()
+        assertFalse("ask" in ids)
+        dev.value = DevState().with(DevSwitches.Ask, true)
+        rule.waitForIdle()
+        assertTrue("ask" in ids)
+    }
+
+    // @feature:views.command-palette
+    // @feature:ask.ask
+    @Test
+    fun askFoundByItsOtherNameOpensIt() {
+        show(dev = DevState().with(DevSwitches.Ask, true))
+        rule.onNodeWithTag("search-input").performTextInput("ki")
+        shown("ask")
+        rule.onNode(hasTestTag("search-command-ask") and inSight).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("ask"), ran)
     }
 
     // @feature:views.command-palette

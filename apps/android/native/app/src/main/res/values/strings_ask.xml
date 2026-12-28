@@ -1,6 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Ask's model and Suggest steps (RDDu4kBq): the web's messages of the same name (apps/web/messages/en.json), but where they say "computer" for this phone. -->
 <resources>
+    <string name="ask_title">Ask</string>
+    <string name="ask_placeholder">Ask about your tasks…</string>
+    <string name="ask_send">Ask</string>
+    <string name="ask_thinking">Thinking…</string>
+    <string name="ask_intro">Ask about your tasks, or have some made: “What’s due this week?”, “Plan the move as tasks.”</string>
+    <plurals name="ask_make">
+        <item quantity="one">Add %d task</item>
+        <item quantity="other">Add %d tasks</item>
+    </plurals>
+    <plurals name="ask_made">
+        <item quantity="one">Added %d task</item>
+        <item quantity="other">Added %d tasks</item>
+    </plurals>
+    <string name="ask_with">With %1$s · %2$s</string>
+    <string name="ask_command">Ask about your tasks</string>
+    <!-- The app's own: said with a suggested task, none of which is ticked at first. -->
+    <string name="ask_list_shared">shared list</string>
+    <string name="ask_make_none">Pick tasks to add</string>
     <string name="ask_setup_title">Choose a model first</string>
     <string name="ask_setup_text">Ask answers with a model you choose: Ollama or LM Studio on your computer, or a cloud API with your own key. Ensydo never runs one.</string>
     <string name="ask_setup_open">Set up in Settings › Assist</string>
@@ -62,6 +80,6 @@
     <string name="ai_need_model">Enter a model first.</string>
     <string name="ai_need_key">Enter the API key first.</string>
     <string name="ai_sent_more">Show older ones</string>
-    <string name="ai_sent_unread">This list couldn’t be read. Suggest steps sends nothing until it can be, or you clear it.</string>
+    <string name="ai_sent_unread">This list couldn’t be read. Nothing is sent to your model until it can be, or you clear it.</string>
     <string name="ai_sent_gone">This request isn’t kept any more, or couldn’t be read.</string>
 </resources>
