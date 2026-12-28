@@ -149,6 +149,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
         if (!act) continue;
         say(`${d.name}: ${told(act)}`);
         before(act, d, oracle);
+        if (act.do === 'share') people.find((p) => p.email === act.email)!.invited = true;
         if (act.do === 'attach') attached.set(act.name, act.bytes);
         const cut = random.chance(0.04);
         try {
@@ -161,6 +162,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
             await d.restart();
             await over;
           } else await done;
+          if (act.do === 'accept' && !cut) d.person.invited = false;
           count(`${d.name.split('-')[1]!.replace(/\d/, '')}: ${act.do}`);
         } catch (e) {
           if (!(e instanceof Missed)) throw e;
