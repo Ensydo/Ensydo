@@ -305,7 +305,7 @@
         collisionPadding={8}
         class={close
           ? 'w-auto'
-          : 'max-h-[calc(100dvh-1rem)] w-[18.5rem] max-w-[calc(100vw-1rem)] overflow-y-auto'}
+          : 'max-h-menu-full w-[18.5rem] max-w-[calc(100vw-1rem)] overflow-y-auto'}
       >
         {#if close}{@render closeItems('dropdown')}{:else}<TaskMenuBody
             kind="dropdown"

@@ -5,7 +5,7 @@ import { createCn } from 'cn/config';
  * would drop text-muted-foreground as another colour), h-11 beats h-control (kit.css "Control
  * sizes"). Shared by `cn` and `tv` (lib/tv.ts). */
 export const mergeTheme = {
-  radius: ['control', 'surface', 'sheet', 'pill', 'check', 'page', 'inherit'],
+  radius: ['control', 'surface', 'sheet', 'pill', 'check', 'page', 'inherit', 'tick'],
   spacing: [
     'control',
     'control-xs',
@@ -27,10 +27,20 @@ export const mergeTheme = {
     'view-bar-end-room',
     'view-rows-start',
     'view-rows-end',
+    'tick',
+    'bar-thin',
+    'event-phone',
+    'menu',
+    'menu-full',
+    'popover',
+    'dialog',
+    'dialog-tall',
+    'dialog-full',
     // pb-safe-5, pt-safe-or-4 (kit.css "Edges of the screen and page")
     (value: string) => /^safe(-or)?-\d+$/.test(value),
   ],
-  text: ['row', 'row-meta', 'body', 'check', 'section', 'meta', 'micro', 'tiny'],
+  text: ['row', 'row-meta', 'body', 'check', 'section', 'meta', 'micro', 'tiny', 'initials'],
+  leading: ['event', 'event-phone'],
   color: [
     'success',
     'warning',
@@ -51,7 +61,14 @@ export const mergeTheme = {
   ],
 };
 
-export const cn = createCn({ extend: { theme: mergeTheme } });
+/** Widths, which would read as colours (border-mark, like border-state) */
+export const mergeWidths = {
+  'border-w': [{ border: ['mark'] }],
+  'ring-w': [{ ring: ['mark'] }],
+  'stroke-w': [{ stroke: ['bold'] }],
+};
+
+export const cn = createCn({ extend: { theme: mergeTheme, classGroups: mergeWidths } });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type WithoutChild<T> = T extends { child?: any } ? Omit<T, 'child'> : T;

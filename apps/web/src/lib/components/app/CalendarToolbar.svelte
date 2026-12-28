@@ -102,7 +102,7 @@
         >
           <Layers class="size-4" />
         </Popover.Trigger>
-        <Popover.Content class="max-h-[70vh] w-64 overflow-y-auto p-2" align="end">
+        <Popover.Content class="max-h-popover w-64 overflow-y-auto p-2" align="end">
           <CalendarLayersMenu layers={cal.layers} onleave={() => (cal.layersOpen = false)} />
         </Popover.Content>
       </Popover.Root>

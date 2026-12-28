@@ -18,7 +18,7 @@
       'pointer-events-none fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] left-4 z-(--z-overlay) flex size-14 items-center justify-center rounded-full transition-colors',
       drag.overCancel
         ? 'bg-destructive text-white shadow-md'
-        : 'border-muted-foreground/40 text-muted-foreground bg-background/90 border-[1.5px] border-dashed',
+        : 'border-muted-foreground/40 text-muted-foreground bg-background/90 border-mark border-dashed',
     )}
     data-testid="drag-cancel"
     data-active={drag.overCancel || undefined}

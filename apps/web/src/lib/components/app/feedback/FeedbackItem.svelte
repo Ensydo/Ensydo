@@ -406,7 +406,7 @@
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Content
                   align="end"
-                  class="max-h-[60vh] min-w-48 overflow-y-auto"
+                  class="max-h-menu min-w-48 overflow-y-auto"
                   data-testid="admin-task-where-menu"
                 >
                   <MoveToMenu

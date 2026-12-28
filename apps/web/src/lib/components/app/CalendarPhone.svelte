@@ -262,7 +262,7 @@
                      a time too (dots before titles took a column's room) -->
                 <span
                   class={cn(
-                    'flex h-[0.9375rem] shrink-0 items-center truncate rounded-xs px-0.5 text-tiny leading-[0.9375rem]',
+                    'flex h-event-phone shrink-0 items-center truncate rounded-xs px-0.5 text-tiny leading-event-phone',
                     it.t?.kind === 'event'
                       ? eventTint(it.t.event.calendar.color, it.t.event.free)
                       : it.u?.kind === 'deadline'
@@ -306,7 +306,7 @@
           {#each bars.filter((b) => b.line < lines) as b (b.span.key)}
             <span
               class={cn(
-                'pointer-events-none truncate px-0.5 text-tiny leading-[0.9375rem]',
+                'pointer-events-none truncate px-0.5 text-tiny leading-event-phone',
                 b.span.event
                   ? eventTint(b.span.event.calendar.color, b.span.event.free)
                   : b.span.task

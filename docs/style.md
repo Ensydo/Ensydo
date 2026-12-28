@@ -28,18 +28,19 @@ this once".
 
 All text sizes are in rem, so Settings › Text size scales them. **Never px.**
 
-| Class              | At a 16 px root | For                                                           |
-| ------------------ | --------------- | ------------------------------------------------------------- |
-| `text-tiny`        | 10              | badges, kbd hints                                             |
-| `text-micro`       | 11              | counts, labels in grids and on small chips                    |
-| `text-xs`          | 12              | section labels, segmented controls, secondary chips           |
-| `text-meta`        | 13              | menu rows with a mouse, details beside a title, small buttons |
-| `text-sm`          | 14              | body text in dialogs and panels, buttons, desktop rows        |
-| `text-row`         | 15              | phone sheet rows, touch menu rows, the bar's cards            |
-| `text-check`       | 15 (desktop)    | checklist items (`md:`)                                       |
-| `text-body`        | 16 (desktop)    | a task's description (`md:`), as the text editor              |
-| `text-section`     | 19              | a section's or group's heading, a board column's name         |
-| `text-base` and up | 16+             | titles, headings                                              |
+| Class              | At a 16 px root | For                                                            |
+| ------------------ | --------------- | -------------------------------------------------------------- |
+| `text-tiny`        | 10              | badges, kbd hints                                              |
+| `text-initials`    | 8               | the letters in a row's smallest avatar (px: part of a picture) |
+| `text-micro`       | 11              | counts, labels in grids and on small chips                     |
+| `text-xs`          | 12              | section labels, segmented controls, secondary chips            |
+| `text-meta`        | 13              | menu rows with a mouse, details beside a title, small buttons  |
+| `text-sm`          | 14              | body text in dialogs and panels, buttons, desktop rows         |
+| `text-row`         | 15              | phone sheet rows, touch menu rows, the bar's cards             |
+| `text-check`       | 15 (desktop)    | checklist items (`md:`)                                        |
+| `text-body`        | 16 (desktop)    | a task's description (`md:`), as the text editor               |
+| `text-section`     | 19              | a section's or group's heading, a board column's name          |
+| `text-base` and up | 16+             | titles, headings                                               |
 
 A size drawn inside a fixed-size graphic (a calendar icon's date) may stay px with a lint
 exception. Headings:
@@ -80,8 +81,17 @@ Four names (`layout.css` "Corners"): `rounded-control` (fields, popovers, segmen
 `rounded-surface` (dialogs, cards, menus), `rounded-sheet` (what floats or slides in: bottom
 sheets, toasts, Undo, banners, tips), `rounded-pill` (chips, badges, a task's properties). Updates' and History's cards use
 `rounded-card` (a step rounder). Buttons and menu items keep `rounded-md`. Circles stay `rounded-full` (+, avatars, dots, round icon
-buttons). Every checkbox and check-like square uses `rounded-check` (one corner for all of them, so a task's box looks the same in the list and open). Other tiny marks use `rounded-sm`. Never `rounded-[Npx]`; plain
+buttons). A task's checkbox uses `rounded-tick` (32% of its size, the same in the list, open and in the calendar), every other checkbox and check-like square `rounded-check`. Other tiny marks use `rounded-sm`. Never `rounded-[Npx]`; plain
 `rounded` (4 px) only for marks of a few px.
+
+## Measures
+
+Sizes several places share that are no step of the spacing (kit.css "Measures"): `max-h-menu` (60vh),
+`max-h-popover` (70vh), `max-h-dialog` / `-dialog-tall` / `-dialog-full` (85, 90, 92dvh) and
+`max-h-menu-full` for what floats and scrolls; `border-mark` and `ring-mark` (1.5 px) for a line that
+marks something; `size-tick` for a row's checkbox on phones; `h-bar-thin` (3 px);
+`leading-event` / `-event-phone` and `h-event-phone` for a calendar's bars; `stroke-bold` for the icon in a filled button.
+`h-[round(0.75rem,1px)]` is `h-3`: every step of the spacing is rounded to whole pixels already.
 
 ## Shadows
 

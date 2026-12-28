@@ -735,7 +735,7 @@
     }}
   >
     <Dialog.Content
-      class="max-h-[90dvh] overflow-y-auto sm:max-w-md"
+      class="max-h-dialog-tall overflow-y-auto sm:max-w-md"
       data-testid="habit-editor"
       onOpenAutoFocus={(e) => {
         // A new habit: straight to typing its name, not the icon button.

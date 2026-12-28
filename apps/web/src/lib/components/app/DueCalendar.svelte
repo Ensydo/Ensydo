@@ -197,7 +197,7 @@
             data-testid="calendar-today"
             onclick={() => void toMonth(parseDate(todayIso))}
           >
-            <span class="size-2.5 rounded-full border-[1.5px] border-current"></span>
+            <span class="size-2.5 rounded-full border-mark border-current"></span>
           </button>
           <Calendar.NextButton
             class={cn(
@@ -292,17 +292,17 @@
                               'hover:before:bg-accent data-[selected]:before:bg-state',
                               picking === 'deadline' && 'data-[selected]:before:bg-destructive',
                               startMark &&
-                                'before:bg-warning/10 before:ring-warning before:ring-[1.5px] before:ring-inset',
+                                'before:bg-warning/10 before:ring-warning before:ring-mark before:ring-inset',
                               deadlineMark &&
-                                'before:ring-destructive before:ring-[1.5px] before:ring-inset',
+                                'before:ring-destructive before:ring-mark before:ring-inset',
                             ]
                           : [
                               'hover:bg-accent h-9 rounded-control',
                               'data-[selected]:bg-state data-[selected]:hover:bg-state',
                               picking === 'deadline' &&
                                 'data-[selected]:bg-destructive data-[selected]:hover:bg-destructive',
-                              startMark && 'bg-warning/10 ring-warning ring-[1.5px] ring-inset',
-                              deadlineMark && 'ring-destructive ring-[1.5px] ring-inset',
+                              startMark && 'bg-warning/10 ring-warning ring-mark ring-inset',
+                              deadlineMark && 'ring-destructive ring-mark ring-inset',
                             ],
                       )}
                     >

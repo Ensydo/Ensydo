@@ -67,7 +67,7 @@
         class={cn(
           'flex min-w-0 items-start gap-[0.6875rem] md:gap-2.5 rounded-inherit px-2 pt-(--task-row-pt) pb-(--task-row-pb) transition-colors duration-(--motion-fade) [--line:var(--row-line)]',
           spot.on
-            ? 'bg-selection text-foreground ring-state/40 ring-[1.5px] ring-inset group-data-landing:flex-1'
+            ? 'bg-selection text-foreground ring-state/40 ring-mark ring-inset group-data-landing:flex-1'
             : 'bg-fill-quiet text-muted-foreground group-data-landing:hidden',
           !spot.basis && 'flex-1',
         )}

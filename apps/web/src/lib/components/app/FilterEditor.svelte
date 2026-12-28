@@ -438,7 +438,7 @@
     }}
   >
     <Dialog.Content
-      class="max-h-[90dvh] gap-4 overflow-y-auto sm:max-w-lg"
+      class="max-h-dialog-tall gap-4 overflow-y-auto sm:max-w-lg"
       data-testid="filter-editor"
       onOpenAutoFocus={(e) => {
         if (!nameInput) return;

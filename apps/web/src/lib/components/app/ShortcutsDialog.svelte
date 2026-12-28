@@ -113,7 +113,7 @@
 </script>
 
 <Dialog.Root bind:open={ui.shortcuts}>
-  <Dialog.Content class="max-h-[85dvh] overflow-y-auto sm:max-w-md" data-testid="shortcuts">
+  <Dialog.Content class="max-h-dialog overflow-y-auto sm:max-w-md" data-testid="shortcuts">
     <Dialog.Header>
       <Dialog.Title>{m.shortcuts_title()}</Dialog.Title>
     </Dialog.Header>

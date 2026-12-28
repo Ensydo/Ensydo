@@ -160,8 +160,7 @@
       countRender('TaskRow');
     });
   const ws = getWorkspace();
-  // eslint-disable-next-line ensydo-style/tokens -- initials inside a 16 px avatar
-  const AVATAR_INITIALS = 'text-[8px]';
+  const AVATAR_INITIALS = 'text-initials';
   /** The grip and ⋯ beside a hovered row: on its first line, mouse only */
   const HOVER_PART =
     'text-muted-foreground absolute top-(--task-row-pt) flex h-(--row-line) items-center justify-center rounded-sm opacity-0 transition-opacity duration-(--motion-fade) group-hover:opacity-100 pointer-coarse:hidden';
@@ -1157,7 +1156,7 @@
             data-checked={selected || undefined}
             data-testid="pick-box"
             class={cn(
-              'relative flex size-[1.1875rem] shrink-0 items-center justify-center rounded-full',
+              'relative flex size-tick shrink-0 items-center justify-center rounded-full',
               'inset-ring-foreground/30 inset-ring-[1.5px] transition-colors duration-(--motion-fade)',
               'data-checked:bg-state data-checked:text-state-foreground data-checked:inset-ring-transparent',
               // A finger-sized target, into the row's padding

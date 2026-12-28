@@ -114,8 +114,7 @@
   } = $props();
 
   const ws = getWorkspace();
-  // eslint-disable-next-line ensydo-style/tokens -- a letter inside a 16 px avatar
-  const TINY_LETTER = 'text-[8px]';
+  const TINY_LETTER = 'text-initials';
   /** What's in the field */
   let query = $state('');
   /**
