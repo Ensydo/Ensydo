@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -529,7 +530,8 @@ internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, view: Vi
             shows = shows,
             description = card.row.description,
         )
-        for (sub in card.subtasks) {
+        // (By task: one ticked off keeps its own row while another before it goes.)
+        for (sub in card.subtasks) key(sub.task.id) {
             TaskRowView(
                 task = sub.task,
                 ui = ui,

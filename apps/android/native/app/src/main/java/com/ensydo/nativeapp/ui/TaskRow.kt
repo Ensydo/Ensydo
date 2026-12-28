@@ -94,6 +94,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.tips.tipAnchor
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /** Rows under it are on a page that mixes lists (a smart view's board): [TaskRow]'s `tinted` (the web's `model.mixed`). */
 val LocalMixedLists = staticCompositionLocalOf { false }
@@ -152,6 +153,8 @@ fun TaskRow(
     // Ticked off, as it was then: the core's next word on it says how it is.
     var sent by remember { mutableStateOf<Task?>(null) }
     val latest by rememberUpdatedState(task)
+    val check by rememberUpdatedState(onCheck)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val pickLabel = stringResource(R.string.swipe_select)
     val noteLabel = stringResource(R.string.note)
     val checkLabel = stringResource(if (task.done) R.string.mark_not_done else R.string.mark_done)
@@ -165,9 +168,8 @@ fun TaskRow(
     val selecting = LocalRowSelection.current
     val urgency = priorityWord(task.priority)?.let { stringResource(R.string.group_priority) + ": " + it }
 
-    suspend fun checkOff() {
-        if (checking) return
-        checking = true
+    /** The box's tick, its pop and the row's wash. */
+    suspend fun tickOff() {
         tick.snapTo(0f)
         coroutineScope {
             launch { wash.animateTo(1f, motion.tween(EnsydoTokens.duration.wash, easing = Ease.Wash)) }
@@ -184,8 +186,22 @@ fun TaskRow(
                 haptics.confirm()
             }
         }
-        sent = latest
-        onCheck(task, true)
+    }
+
+    suspend fun checkOff() {
+        if (checking) return
+        checking = true
+        val ticked = latest
+        // At the latest as the app is left or the row goes (another page, scrolled away).
+        val done = OnceOrLeft(lifecycle) {
+            sent = latest
+            check(ticked, true)
+        }
+        try {
+            tickOff()
+        } finally {
+            done.now()
+        }
         wash.snapTo(0f)
     }
 
