@@ -277,6 +277,7 @@ enum Words {
     case "kinded" where done.into == "note":
       String(localized: "\(done.count) tasks turned into notes")
     case "kinded": String(localized: "\(done.count) notes turned into tasks")
+    case "unnested": String(localized: "\(done.count) tasks no longer subtasks")
     // Of one task, its card shows the change.
     case "dated", "pinned", "prioritized":
       done.count > 1 ? String(localized: "\(done.count) tasks changed") : nil

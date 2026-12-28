@@ -40,6 +40,9 @@ public final class RoutineEditor {
       public let often: DraftOften
       public let amount: Amount
       public let reminders: [String]
+      /// The list a new one goes into, or the one it's in; nil: the user's own.
+      public let list: String?
+      public let mode: Mode?
     }
     public struct Preset: Hashable, Sendable, Decodable, Identifiable {
       public let id: String
@@ -73,6 +76,29 @@ public final class RoutineEditor {
       public let own: Bool
       public let ownMax: Int
     }
+    /// Whose check-ins count in a shared list.
+    public enum Mode: String, Sendable, Decodable { case together, each }
+    /// A list a new one can go into.
+    public struct Place: Hashable, Sendable, Decodable, Identifiable {
+      public let id: String
+      public let name: String
+      public let on: Bool
+    }
+    /// Who does a chore.
+    public struct Who: Hashable, Sendable, Decodable {
+      public enum Mode: String, Sendable, Decodable { case anyone, turns, one }
+      public struct One: Hashable, Sendable, Decodable, Identifiable {
+        public let person: RoutinePerson
+        public let inTurns: Bool
+        /// The last one in the turns stays.
+        public let fixed: Bool
+        /// The one who always does it.
+        public let one: Bool
+        public var id: String { person.id }
+      }
+      public let mode: Mode
+      public let people: [One]
+    }
     public struct Category: Hashable, Sendable, Decodable, Identifiable {
       public let id: String
       public let name: String
@@ -93,6 +119,14 @@ public final class RoutineEditor {
     public let descriptionMax: Int
     public let showCategory: Bool
     public let categories: [Category]
+    public let showList: Bool
+    public let lists: [Place]
+    /// It goes into a list, and that one has others in it.
+    public let inList: Bool
+    public let shared: Bool
+    public let showMode: Bool
+    public let showWho: Bool
+    public let who: Who
   }
 
   /// What the user did (the core's `routine_editor::Change`).
@@ -104,6 +138,10 @@ public final class RoutineEditor {
     case icon(ListIcon?)
     case color(String?), category(String?)
     case addReminder(String), removeReminder(String)
+    /// Nil: only the user's.
+    case list(String?)
+    case mode(Page.Mode)
+    case who(Page.Who.Mode), turn(String, on: Bool), one(String)
 
     var json: JSON {
       func one(_ change: String, _ field: String, _ value: JSON) -> JSON {
@@ -129,6 +167,12 @@ public final class RoutineEditor {
       case .category(let id): one("category", "category", JSON(id))
       case .addReminder(let time): one("addReminder", "time", .string(time))
       case .removeReminder(let time): one("removeReminder", "time", .string(time))
+      case .list(let id): one("list", "list", JSON(id))
+      case .mode(let mode): one("mode", "mode", .string(mode.rawValue))
+      case .who(let mode): one("who", "mode", .string(mode.rawValue))
+      case .turn(let person, let on):
+        ["change": "turn", "person": .string(person), "on": .bool(on)]
+      case .one(let person): one("one", "person", .string(person))
       }
     }
   }
@@ -147,10 +191,10 @@ public final class RoutineEditor {
 
   public init(_ session: Session) { self.session = session }
 
-  /// A new routine, or `id`'s.
-  public func start(_ id: String? = nil) {
+  /// A new routine (in `list`), or `id`'s.
+  public func start(_ id: String? = nil, list: String? = nil) {
     guard page == nil else { return }
-    show(["op": "start", "id": JSON(id), "now": session.now])
+    show(["op": "start", "id": JSON(id), "now": session.now, "list": JSON(list)])
     name = draft["name"]?.string ?? ""
     details = draft["description"]?.string ?? ""
     first = typed
@@ -160,6 +204,18 @@ public final class RoutineEditor {
   public func change(_ change: Change) {
     guard page != nil else { return }
     show(["op": "change", "draft": typed, "change": change.json])
+  }
+
+  /// Until it's cancelled, in a `.task(id:)` of the draft's list: who can take part and who does
+  /// it show once the list's people are known.
+  public func people(of list: String?) async {
+    guard let list else { return }
+    let screen = ScreenModel<Members>(.page(.members(list)), session.hub)
+    screen.onModel = { [weak self] _ in
+      guard let self, page?.draft.list == list else { return }
+      show(["op": "show", "draft": typed])
+    }
+    await screen.run()
   }
 
   /// Something's different from when it opened.

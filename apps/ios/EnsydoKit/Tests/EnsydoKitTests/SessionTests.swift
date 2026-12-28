@@ -764,6 +764,22 @@ struct SessionTests {
     #expect(on.lines.map(\.done) == [false, true])
   }
 
+  // @feature:tasks.unnest
+  @Test func aSubtaskBecomesATaskOfItsOwn() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Fix the bike", from: .today))
+    s.addSubtask(of: id, "Buy a tube")
+    let whole = try await screen(s, .task(id), as: TaskCard.self) { !$0.subtasks.isEmpty }
+    let tube = try #require(whole.subtasks.first?.id)
+    let nested = try await screen(s, .task(tube), as: TaskCard.self)
+    #expect(nested.parentTitle == "Fix the bike")
+    s.unnest([tube])
+    _ = try await screen(s, .task(tube), as: TaskCard.self) { $0.parentTitle == nil }
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.subtasks.isEmpty }
+    #expect(s.undoable?.kind == "unnested")
+    #expect(s.problem == nil)
+  }
+
   @Test func aSubtaskACommentAndAMove() async throws {
     let s = try await started()
     let list = try #require(await s.createList("Home", color: "green"))
