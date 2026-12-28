@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.movein.OnlyInOldCopy
 import com.ensydo.nativeapp.movein.onlyInOldCopy
+import com.ensydo.nativeapp.movein.withOldRest
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
@@ -94,6 +96,19 @@ class DeleteAccountComposeTest : NotesComposeTest() {
             EnsydoTheme { Column { DeleteAccountBody(sampleDelete, AccountSettingsState(), true, { _, _ -> }, { _, _ -> }, {}, onlyInOldCopy = onlyInOldCopy(3)) } }
         }
         rule.onNodeWithText("3 entries from before the app’s update couldn’t be moved and are only on this phone. They’re deleted too.").assertIsDisplayed()
+    }
+
+    /** The form's own read of what only the old app's data has: said, and the delete waits no longer. */
+    // @feature:app.move-in
+    @Test
+    fun theFormReadsWhatOnlyTheOldDataHas() = withOldRest(3) { said ->
+        rule.setContent {
+            EnsydoTheme { Column(Modifier.verticalScroll(rememberScrollState())) { DeleteAccountBody(sampleDelete, AccountSettingsState(), true, { _, _ -> }, { _, _ -> }, {}) } }
+        }
+        rule.onNodeWithTag("delete-account-password").performScrollTo().performTextInput("secret-pw")
+        rule.onNodeWithTag("delete-account-word").performScrollTo().performTextInput("DELETE")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText(said, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("delete-account-confirm").performScrollTo().assertIsEnabled()
     }
 
     // @feature:account.delete
