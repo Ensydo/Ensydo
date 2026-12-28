@@ -70,6 +70,9 @@ both local-tasks -demo YES -localtasks YES
 both first-task -fresh YES -local YES -tab inbox
 both get-started -demo YES -steps YES -tab inbox
 both settings -demo YES -tab lists -settings all
+for page in account profile appearance notifications general calendars tags help about; do
+  both "settings-$page" -demo YES -tab lists -settings "$page"
+done
 both settings-data -demo YES -tab lists -settings data
 both settings-privacy -demo YES -tab lists -settings privacy
 both today -demo YES

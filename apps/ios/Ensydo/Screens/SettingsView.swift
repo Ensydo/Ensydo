@@ -148,6 +148,8 @@ struct AccountView: View {
       }
     }
     .presentationDetents([.medium, .large], selection: $detent)
+    // Behind the bars too, which let it through.
+    .presentationBackground(path.isEmpty ? Tone.popover : Tone.ground)
     // Settings has more to show than half a screen.
     .onChange(of: path) { if !path.isEmpty { detent = .large } }
   }
