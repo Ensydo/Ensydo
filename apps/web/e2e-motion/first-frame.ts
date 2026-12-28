@@ -144,6 +144,8 @@ export async function firstFrame(
       /** In a frame's callbacks (rAF, ResizeObserver): what's made there, that frame draws */
       let inFrame = false;
       let moved: { el: Element; tick: number } | null = null;
+      /** Whether it shows has been read (`visible`) */
+      let seen = false;
       const ff: FF = {
         moving: undefined,
         frames: 0,
@@ -192,12 +194,17 @@ export async function firstFrame(
           tick++;
           inFrame = true;
           setTimeout(() => (inFrame = false));
+          // Whether it shows, once its own frame is drawn: frames later a busy machine's sheet had
+          // slid away and was gone (phone-list-habit, xDzlhfj8). (Restyles from here aren't counted.)
+          if (moved && !seen && tick >= ff.frames) {
+            seen = true;
+            const { el } = moved;
+            setTimeout(() => (ff.visible = el.checkVisibility({ visibilityProperty: true })));
+          }
           // Two frames past the motion's (drawn by then), or 60 without one: done.
           if (moved ? tick >= moved.tick + 3 : tick > 60)
             return setTimeout(() => {
               ff.moving = !!moved;
-              // (Read once its frame is drawn: restyles from here aren't counted)
-              ff.visible = !!moved?.el.checkVisibility({ visibilityProperty: true });
               ff.done = true;
             });
           frame();
