@@ -118,6 +118,10 @@ struct PrivacyNote: View {
       )
     }
     detail(
+      "Titles for links",
+      "On the web only if you turn on Titles for links there: links you type are fetched by the server, unencrypted, and only the page’s title is passed to your device, without being stored or logged. In this app Titles for links is on by default: the iPhone itself opens each link’s page to read its title, without the server. The switch in Settings › Privacy & security turns it off."
+    )
+    detail(
       "On your devices",
       "Your devices keep an encrypted copy of your data, so the app works offline. The app opens it without asking, so the device’s own encryption and screen lock matter. Logging out deletes it from that device."
     )

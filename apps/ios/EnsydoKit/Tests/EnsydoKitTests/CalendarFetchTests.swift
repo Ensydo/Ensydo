@@ -178,7 +178,7 @@ struct CalendarFetchTests {
 }
 
 /// A host on this machine that says what it's told to, one connection at a time; nil: nothing.
-private final class TinyHost: @unchecked Sendable {
+final class TinyHost: @unchecked Sendable {
   let url: String
   private let socket: Int32
   private let lock = NSLock()
