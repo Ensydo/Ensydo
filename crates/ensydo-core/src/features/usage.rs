@@ -311,7 +311,7 @@ async fn run(
     days: &Days,
 ) -> Result<(bool, Option<bool>), String> {
     match event {
-        Event::Read { .. } => Ok((false, store.change(|_| ()).await?.1.choice)),
+        Event::Read { .. } => Ok((false, chosen(store).await?)),
         Event::Choose { yes, .. } => {
             usage.started.borrow_mut().asked = true;
             let engine = store.engine;
@@ -323,11 +323,10 @@ async fn run(
                     }
                 })
                 .await?;
-            let s = if *yes {
-                flush(store, api, usage, s, now, days, true).await?
-            } else {
-                s
-            };
+            if *yes {
+                flush(store, api, usage, s, now, days, true).await?;
+                return Ok((false, chosen(store).await?));
+            }
             Ok((false, s.choice))
         }
         Event::Synced { .. } => {
@@ -338,8 +337,8 @@ async fn run(
                 .await?;
             match s.choice {
                 Some(true) => {
-                    let s = flush(store, api, usage, s, now, days, false).await?;
-                    Ok((false, s.choice))
+                    flush(store, api, usage, s, now, days, false).await?;
+                    Ok((false, chosen(store).await?))
                 }
                 Some(false) => Ok((false, s.choice)),
                 None => {
@@ -385,10 +384,15 @@ async fn takes(api: &Api, usage: &Usage) -> bool {
     }
 }
 
+/// What's chosen now: a no may have been said while the server was asked.
+async fn chosen(store: &Store<'_>) -> Result<Option<bool>, String> {
+    Ok(store.change(|_| ()).await?.1.choice)
+}
+
 /// `flush`: what's unsent in `s` goes to `/api/usage` without the session, at most hourly
 /// unless `at_once`, and only to a server that takes them. Sent, or refused for good (a server
 /// that stopped taking them, a bad day): done either way, in the store as it is then, while it
-/// still holds this yes and this ID; offline or too many: the next try. What's stored after.
+/// still holds this yes and this ID; offline or too many: the next try.
 async fn flush(
     store: &Store<'_>,
     api: &Api,
@@ -397,32 +401,32 @@ async fn flush(
     now: i64,
     days: &Days,
     at_once: bool,
-) -> Result<Stored, String> {
+) -> Result<(), String> {
     let last = usage.started.borrow().flushed;
     if !at_once && last.is_some_and(|t| now.saturating_sub(t) < FLUSH_MS) {
-        return Ok(s);
+        return Ok(());
     }
     let Some(report) = s.pending(&days.oldest) else {
-        return Ok(s);
+        return Ok(());
     };
     usage.started.borrow_mut().flushed = Some(now);
     if !takes(api, usage).await {
-        return Ok(s);
+        return Ok(());
     }
     let status = api.post_anonymous(None, "/usage", &report).await;
     let done = status
         .is_some_and(|st| (200..300).contains(&st) || ((400..500).contains(&st) && st != 429));
     if !done {
-        return Ok(s);
+        return Ok(());
     }
-    let ((), s) = store
+    store
         .change(|now_stored| {
             if now_stored.choice == s.choice && now_stored.device == s.device {
                 now_stored.sent(&report, &days.today);
             }
         })
         .await?;
-    Ok(s)
+    Ok(())
 }
 
 #[cfg(test)]
