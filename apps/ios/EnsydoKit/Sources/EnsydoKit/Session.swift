@@ -2118,7 +2118,9 @@ public final class Session {
       case .name(let name): data["name"] = .string(name)
       case .color(let color): data["color"] = JSON(color)
       case .icon(let icon): data["icon"] = JSON(icon?.stored)
-      case .description(let text): data["description"] = .string(text)
+      case .description(let text, let over):
+        data["description"] = .string(text)
+        if let over { data["was"] = .string(over) }
       case .marked(let on): data["marked"] = .bool(on)
       }
     }

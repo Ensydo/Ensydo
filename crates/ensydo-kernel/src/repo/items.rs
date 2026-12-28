@@ -11,7 +11,7 @@ use super::comments::comments_of;
 use super::gone::{changes_here, id_here, item_here};
 use super::write::{
     fresh, key_id_for, list_there, pruned, update_entries_and, update_fields, update_fields_many,
-    update_fields_with,
+    update_fields_typed,
 };
 use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, truthy, type_of};
 use crate::ids::new_id;
@@ -157,20 +157,7 @@ pub async fn update_item_typed<St: StorageAdapter, T: Transport, Sh: Shell>(
     changes: Obj,
     was: &str,
 ) -> Result<()> {
-    let changes = stored_values(&changes);
-    let Some(text) = changes.get("body").and_then(Value::as_str) else {
-        return update_fields(engine, "item", id, changes).await;
-    };
-    let save = engine.typing(id, "body", was, text);
-    update_fields_with(engine, "item", id, |fields| {
-        let mut changes = changes.clone();
-        let text = engine.typed_over(&save, id, fields.get("body"));
-        changes.insert("body".into(), Value::String(text));
-        changes
-    })
-    .await?;
-    engine.typed_stored(&save);
-    Ok(())
+    update_fields_typed(engine, "item", id, "body", stored_values(&changes), was).await
 }
 
 /// `updateItems`: changes several items in one write: all of them land, or none (with

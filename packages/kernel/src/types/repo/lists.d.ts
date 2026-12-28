@@ -55,10 +55,12 @@ export declare const updateSection: (
 ) => Promise<void>;
 /** Deletes a section; its tasks keep pointing at it (restoring brings them back), it is purged after TRASH_DAYS. */
 export declare const deleteSection: (engine: SyncEngine, id: string) => Promise<void>;
+/** `was`: the text its `description` was typed over; what came into it since stays. */
 export declare const updateList: (
   engine: SyncEngine,
   id: string,
   changes: Partial<Omit<ListValues, 'inbox'>>,
+  was?: string,
 ) => Promise<void>;
 /** Moves a list with its items to the trash. */
 export declare const deleteList: (engine: SyncEngine, id: string) => Promise<void>;

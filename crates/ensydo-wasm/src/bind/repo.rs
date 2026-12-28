@@ -399,16 +399,21 @@ pub fn delete_section(engine: &SyncEngineJs, id: String) -> js_sys::Promise {
     })
 }
 
-/// `updateList(engine, id, changes)`
+/// `updateList(engine, id, changes, was?)`
 #[wasm_bindgen(js_name = "repo_lists__updateList")]
 pub fn update_list(
     engine: &SyncEngineJs,
     id: String,
     changes: &JsValue,
+    was: Option<String>,
 ) -> Result<js_sys::Promise, JsValue> {
     let changes = changes_in(changes)?;
     Ok(run(engine, |e| async move {
-        lists::update_list(&e, &id, changes).await.map_err(on(&e))?;
+        match was {
+            Some(was) => lists::update_list_typed(&e, &id, changes, &was).await,
+            None => lists::update_list(&e, &id, changes).await,
+        }
+        .map_err(on(&e))?;
         Ok(JsValue::UNDEFINED)
     }))
 }

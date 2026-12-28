@@ -6307,10 +6307,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /**
      * Writes a list's description (its page's editor; Markdown, as the web's ListNotes stores it). A
      * list's record is its own space's (`repo/lists.rs`); the page reads it back from the core's list
-     * screen.
+     * screen. [was]: the text it was typed over: what another device wrote since stays, as in [setBody].
      */
-    fun setListDescription(listId: String, description: String) {
-        write(listId, listId) { JSONObject().put("description", description) }
+    fun setListDescription(listId: String, description: String, was: String? = null) {
+        writeText(listId, listId, "description", description, was)
     }
 
     /** A saved filter's description, from the field under its title: the core's `lists` Describe filter (`updateFilter`). */

@@ -20,6 +20,7 @@ import {
   trashTree,
   updateItem,
   updateItems,
+  updateList,
 } from '@ensydo/kernel';
 import type { FileTransport } from '../../src/types/sync/transport';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
@@ -352,6 +353,28 @@ describe('a description typed over an older one', () => {
     await b.sync();
     expect([await body(a), await body(b)]).toEqual(Array(2).fill('bread\n\nmilk\n\neggs'));
     expect((await b.storage.get(id))?.payload).toMatchObject({ fields: { title: 'y' } });
+  });
+
+  it('keeps them in a list’s description too, and changes nothing else of the list', async () => {
+    const { a, b } = await two(new FakeServer());
+    const id = await createList(a, { name: 'Shared', order: 'a0', description: 'milk' });
+    await a.sync();
+    await b.sync();
+    await updateList(b, id, { description: 'milk\neggs', name: 'Ours' });
+    await b.sync();
+    await a.sync();
+    await updateList(a, id, { description: 'oat milk' }, 'milk');
+    await updateList(a, id, { description: 'oat milk!' }, 'oat milk');
+    await a.sync();
+    await b.sync();
+    for (const e of [a, b])
+      expect((await e.storage.get(id))?.payload).toMatchObject({
+        fields: { name: 'Ours', description: 'oat milk!\neggs' },
+      });
+    await updateList(a, id, { description: 'nothing' });
+    expect((await a.storage.get(id))?.payload).toMatchObject({
+      fields: { description: 'nothing' },
+    });
   });
 
   it('takes out what was deleted here, and only that', async () => {
