@@ -775,12 +775,19 @@ fn ends_sync(r: &Request) -> bool {
 pub(crate) fn follow(s: &mut Screens, fx: &mut Effects<'_>, wrote: Vec<String>) {
     let (mut ids, synced) = changed_ids(fx.requests());
     // Drafts: what the engine kept changed (restored, let go, kept anew).
-    let rescued = fx.requests().iter().any(|r| {
-        matches!(&r.effect, Effect::Storage(StorageOp::SetMeta { key, .. } | StorageOp::SetMetaIf { key, .. })
-            if key == ensydo_kernel::sync::engine::meta::RESCUED)
-    });
-    if rescued {
+    let wrote_meta = |name: &str, fx: &Effects<'_>| {
+        fx.requests().iter().any(|r| {
+            matches!(&r.effect, Effect::Storage(StorageOp::SetMeta { key, .. } | StorageOp::SetMetaIf { key, .. })
+                if key == name)
+        })
+    };
+    if wrote_meta(ensydo_kernel::sync::engine::meta::RESCUED, fx) {
         s.read_rescued(fx);
+    }
+    // Whose the lists are, as soon as a pull stored it: a call that syncs within itself (handing
+    // a list over) doesn't end as a sync, and which list is the Inbox goes by it.
+    if s.spaces_read && wrote_meta(ensydo_kernel::sync::engine::meta::SPACES, fx) {
+        s.ask_spaces(fx);
     }
     if synced {
         if !s.loaded {

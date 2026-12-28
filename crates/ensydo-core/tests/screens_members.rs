@@ -21,6 +21,7 @@ use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Input, Request, Secrets, ServerOp, StorageOp};
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_types::protocol::PullResponse;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -75,7 +76,9 @@ struct Shell {
     members: (u16, Value),
     /// What the check before a handover answers.
     owner_check: u16,
-    /// How often it was asked.
+    /// The spaces a pull answers (`None`: it fails).
+    pulls: Option<Value>,
+    /// How often the members were asked.
     asked: usize,
     open: Vec<Request>,
     /// The sharing flows that ended.
@@ -99,6 +102,7 @@ impl Shell {
             meta: BTreeMap::from([("keyedIds".into(), "2".into())]),
             members: (200, json!({ "members": [], "invited": [] })),
             owner_check: 204,
+            pulls: None,
             asked: 0,
             open: Vec::new(),
             done: Vec::new(),
@@ -234,7 +238,19 @@ impl Shell {
                 }
                 Answer::Put { conflicts: vec![] }
             }
-            StorageOp::SetMetaIf { .. } => Answer::Put { conflicts: vec![] },
+            StorageOp::SetMetaIf {
+                key,
+                value,
+                expected,
+            } => {
+                if self.meta.get(key) != expected.as_ref() {
+                    return Answer::Put {
+                        conflicts: vec![key.clone()],
+                    };
+                }
+                self.meta.insert(key.clone(), value.clone());
+                Answer::Put { conflicts: vec![] }
+            }
             StorageOp::RemoveUnchanged { .. } => Answer::Ids { ids: vec![] },
             StorageOp::Remove { .. } | StorageOp::Clear => Answer::Done,
             _ => Answer::Records { records: vec![] },
@@ -256,6 +272,18 @@ impl Shell {
             return Answer::Response {
                 status: self.owner_check,
                 body: br#"{"error":"no_room"}"#.to_vec(),
+            };
+        }
+        if let Some(spaces) = &self.pulls
+            && path == "/sync/pull"
+        {
+            let pulled: PullResponse = serde_json::from_value(json!({
+                "spaces": spaces, "records": [], "purged": [], "cursors": {}, "more": false
+            }))
+            .unwrap();
+            return Answer::Response {
+                status: 200,
+                body: ensydo_types::wire::encode_wire(&pulled).unwrap(),
             };
         }
         if path.ends_with("/spaces/l1/members") {
@@ -1130,6 +1158,46 @@ fn a_list_isnt_handed_to_someone_without_room_for_it() {
         let (after, _) = hand_over(status);
         assert!(!after.is_empty(), "{status}");
     }
+}
+
+// A handover pulls within its own call. A task added right after the user handed their Inbox over
+// went to the list's new owner: which list is the Inbox was only worked out anew after a sync.
+// @feature:share.members
+#[test]
+fn a_list_handed_over_is_the_inbox_no_longer_before_the_next_sync() {
+    let own = json!({ "id": "l1", "kind": "list", "role": "owner", "members": 2 });
+    let mut s = Shell::new();
+    s.records.push(record(
+        "l1",
+        "l1",
+        &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "name": "Inbox", "order": "a", "inbox": true } }),
+    ));
+    s.meta.insert("spaces".into(), json!([own]).to_string());
+    let mut s = s.start();
+    let inbox = |s: &Shell| match s.core.screen(&ScreenKey::Browse) {
+        Some(Screen::Browse(b)) => serde_json::to_value(b).unwrap()["inbox"]["id"].clone(),
+        other => panic!("not Browse: {other:?}"),
+    };
+    s.event(Event::Screens(screens::Event::Show {
+        key: ScreenKey::Browse,
+    }));
+    assert_eq!(inbox(&s), "l1");
+    s.members = (200, alice_owns());
+    s.pulls = Some(json!([
+        { "id": "l1", "kind": "list", "role": "editor", "members": 2, "owner": "u2" }
+    ]));
+    s.event(Event::Sharing(SharingEvent::MakeOwner {
+        now: T0,
+        list: "l1".into(),
+        user: "u2".into(),
+    }));
+    assert!(
+        s.meta["spaces"].contains("editor"),
+        "{:?}",
+        s.meta["spaces"]
+    );
+    assert_eq!(inbox(&s), Value::Null);
 }
 
 // Someone taken out of a shared list stays on its tasks' records: rows and the card show nobody

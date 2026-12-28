@@ -35,7 +35,8 @@ pub struct ListOwner {
     pub seen: u64,
 }
 
-/// `listOwner`: whom the user takes for a list's owner, or `None` if their devices never noted it.
+/// `listOwner`: whom the user takes for a list's owner, or `None` if their devices never noted it,
+/// or only that they were invited to the list (`takeInvitation`).
 ///
 /// # Errors
 /// The engine's (a locked engine has no ID key).
@@ -52,8 +53,11 @@ pub async fn list_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Ok(None);
     }
     let text = |k: &str| str_field(f, k).map(str::to_owned);
+    let Some(user) = text("user").filter(|u| !u.is_empty()) else {
+        return Ok(None);
+    };
     Ok(Some(ListOwner {
-        user: text("user").unwrap_or_default(),
+        user,
         next: text("next"),
         prior: text("prior").filter(|p| !p.is_empty()),
         giver: text("giver").filter(|g| !g.is_empty()),
