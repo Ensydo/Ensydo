@@ -8,6 +8,7 @@
  *   bump <prev-tag> <rev>       the next version after <prev-tag> for the commits up to <rev>
  *   notes <prev-tag> <rev>      those commits as the release text's changes (src/release-notes.ts)
  * GitHub's CI (.github/workflows/ci.yml):
+ *   ci-mode                     what `plan` compares, or everything (src/ci-mode.ts; env EVENT, WANT_FULL, …)
  *   pr-gates <base> <head> [--map <file>] [--full]
  *                               what a pull request, merge group or push runs: the affected e2e
  *                               specs and shards, screenshots, motion:check's scope, the emulator
@@ -69,6 +70,8 @@ export async function main(argv: string[]): Promise<number> {
       log(changes(git.commits(a[0]!, a[1]!), nativeApart(git.file(a[1]!, NATIVE_ID_FILE))));
       return 0;
     }
+    case 'ci-mode':
+      return (await import('./ci-mode.ts')).main();
     case 'pr-gates':
       return (await import('./pr-gates.ts')).main(a);
     case 'gate-verdict':

@@ -29,7 +29,8 @@
 # - A merge group whose files its pull request's run already passed (main didn't move since): none
 #   of it (`reuse`, packages/release src/same-tree.ts); `gate` passes on that run.
 # - Full (every night on main, or workflow_dispatch): all of it, motion's bug guards too, and the
-#   emulator.
+#   emulator. Dispatched with `full` off: what the branch's whole diff against next can break
+#   (packages/release src/ci-mode.ts).
 # - Nightly only (the schedule): the screenshots with axe on every screen (a11y), the perf budgets,
 #   and the e2e coverage map (the whole suite with Chromium's coverage on a source-mapped image),
 #   saved to the Actions cache, where the next pull requests' `plan` restores it (and as an artifact,
@@ -64,7 +65,7 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: Everything (the whole e2e suite, all of motion:check, the screenshots, the emulator)
+        description: Everything (the whole e2e suite, all of motion:check, the screenshots, the emulator); off = what the branch changed since it left next
         type: boolean
         default: true
       nightly:
@@ -451,8 +452,8 @@ jobs:
         with:
           node-version: '24'
 
-      # The diff's ends, and whether it's a full or the nightly run. Inputs are empty on a schedule
-      # or a push, 'true'/'false' when dispatched.
+      # The diff's ends, and whether it's a full or the nightly run (src/ci-mode.ts). Inputs are empty
+      # on a schedule or a push, 'true'/'false' when dispatched.
       - name: Mode
         id: mode
         env:
@@ -463,20 +464,7 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           BEFORE: ${{ github.event.before }}
-        run: |
-          full=false nightly=false base='' head=$GITHUB_SHA
-          if [ "$EVENT" = schedule ] && [ -z "$WANT_FULL" ]; then full=true nightly=true
-          elif [ "$WANT_FULL" = true ]; then full=true; [ "$WANT_NIGHTLY" = true ] && nightly=true
-          else
-            case $EVENT in
-              pull_request) head=$PR_HEAD base=$(git merge-base "$PR_BASE" "$PR_HEAD") ;;
-              merge_group) base=$QUEUE_BASE ;;
-              push) base=$BEFORE ;;
-            esac
-            git rev-parse -q --verify "$base^{commit}" >/dev/null || base="$head^"
-          fi
-          echo "$EVENT: full=$full nightly=$nightly ${base:+base=$base }head=$head"
-          { echo "full=$full"; echo "nightly=$nightly"; echo "base=$base"; echo "head=$head"; } >> "$GITHUB_OUTPUT"
+        run: node packages/release/src/cli.ts ci-mode
 
       # The nightly's map (the `coverage-map` job below), from main's cache: pull requests and
       # merge groups read main's caches. The key never matches; the newest `e2e-coverage-map-` wins.
