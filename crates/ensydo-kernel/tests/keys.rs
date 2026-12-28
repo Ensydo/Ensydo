@@ -779,3 +779,80 @@ fn never_prints_keys() {
     let login = keys::derive_login_keys("a@b", "pw", &FAST).unwrap();
     assert_eq!(format!("{login:?}"), "LoginKeyPair { .. }");
 }
+
+/// Everything that is noted about a list, a person or a task has a record of its own: were two
+/// IDs the same, the one written last would silently take the other's place.
+#[test]
+fn no_two_records_of_a_user_share_an_id() {
+    type Id = fn(&[u8], &str) -> Result<String, KeyError>;
+    let kinds: &[(&str, Id)] = &[
+        ("agent", record_ids::agent),
+        ("key", |k, x| record_ids::key(k, x, 1)),
+        ("key version", |k, x| record_ids::key(k, x, 2)),
+        ("profile key", record_ids::profile_key),
+        ("contact", record_ids::contact),
+        ("read", record_ids::read),
+        ("follow", record_ids::follow),
+        ("notify", record_ids::notify),
+        ("layout", record_ids::list_layout),
+        ("seen", |k, x| record_ids::seen(k, x, None)),
+        ("seen epoch", |k, x| record_ids::seen(k, x, Some("e"))),
+        ("looked", |k, x| record_ids::looked(k, x, None)),
+        ("reminder seen", record_ids::reminder_seen),
+        ("device", record_ids::device),
+        ("log of a habit", |k, x| {
+            record_ids::habit_log(k, x, "u", 2026)
+        }),
+        ("log of a person", |k, x| {
+            record_ids::habit_log(k, "h", x, 2026)
+        }),
+        ("log of a year", |k, x| {
+            record_ids::habit_log(k, x, "u", 2027)
+        }),
+        ("habit prefs", record_ids::habit_prefs),
+        ("owner", record_ids::owner),
+        ("invited to", |k, x| record_ids::invited(k, x, "e")),
+        ("invited whom", |k, x| record_ids::invited(k, "l", x)),
+        ("expected to", |k, x| record_ids::expected(k, x, "f")),
+        ("expected from", |k, x| record_ids::expected(k, "l", x)),
+        ("times list", |k, x| {
+            record_ids::invite_times(k, x, "u", "p", 0)
+        }),
+        ("times user", |k, x| {
+            record_ids::invite_times(k, "l", x, "p", 0)
+        }),
+        ("times key", |k, x| {
+            record_ids::invite_times(k, "l", "u", x, 0)
+        }),
+        ("times epoch", |k, x| {
+            record_ids::invite_times(k, x, "u", "p", 1)
+        }),
+        ("view link", record_ids::view_link),
+        ("member", record_ids::member),
+        ("folded area", record_ids::folded_area),
+        ("personal area", record_ids::personal_area),
+        ("restored list", record_ids::restored_list),
+        ("revived", record_ids::revived),
+        ("placement", record_ids::placement),
+        ("moved", |_, x| keys::moved_record_id(x, "u")),
+        ("moved under", |_, x| keys::moved_record_id("r", x)),
+        ("revived in a list", |_, x| keys::revived_id(x, "s")),
+        ("revived in lists", |_, x| keys::revived_id("r", x)),
+        ("occurrence", |_, x| keys::occurrence_record_id(x, "d", "t")),
+        ("occurrence day", |_, x| {
+            keys::occurrence_record_id("i", x, "t")
+        }),
+    ];
+    let key = bytes(32, 0);
+    let mut ids = std::collections::BTreeMap::new();
+    for (kind, id) in kinds {
+        for about in ["one", "two"] {
+            let made = id(&key, about).unwrap();
+            // The same on each of the user's devices.
+            assert_eq!(id(&key, about).unwrap(), made, "{kind}");
+            if let Some(other) = ids.insert(made, (kind, about)) {
+                panic!("{kind} {about} takes the place of {other:?}");
+            }
+        }
+    }
+}
