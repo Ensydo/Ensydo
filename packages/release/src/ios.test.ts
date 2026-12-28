@@ -22,6 +22,42 @@ test('every text of the iOS app has its German, and nothing else does', () => {
   expect(run('strings.ts')).toBe('');
 });
 
+/** What a text's placeholders take, in the order of its arguments; one that iOS can't read is `?`. */
+function placeholders(text: string): string[] {
+  const all = [
+    ...text.replaceAll('%%', '').matchAll(/%(?:(\d+)\$)?(#@\w+@|@|l{0,2}[duxf]|\.\d+f|arg)?/g),
+  ].map(([, at, kind], i) => ({ at: at ? Number(at) : i + 1, kind: kind ?? '?' }));
+  return all.sort((a, b) => a.at - b.at).map(({ at, kind }) => `${at}${kind}`);
+}
+
+test('every translation of the iOS app takes what its source takes', () => {
+  type Texts = { stringUnit?: { value: string }; variations?: Record<string, Texts> };
+  const wrong: string[] = [];
+  for (const name of ['Localizable', 'InfoPlist']) {
+    const { strings } = JSON.parse(
+      readFileSync(join(root, `apps/ios/Ensydo/${name}.xcstrings`), 'utf8'),
+    ) as { strings: Record<string, { localizations?: Record<string, Texts> }> };
+    for (const [key, { localizations }] of Object.entries(strings)) {
+      const source = placeholders(name === 'InfoPlist' ? '' : key);
+      const look = (at: unknown, varies: boolean): void => {
+        if (typeof at !== 'object' || at === null) return;
+        for (const [inside, one] of Object.entries(at)) {
+          if (inside === 'stringUnit') {
+            const has = placeholders((one as { value: string }).value);
+            // A singular may say "a task" where the others say how many.
+            const right = varies
+              ? has.every((it) => source.includes(it) || it.endsWith('arg'))
+              : has.join() === source.join();
+            if (!right) wrong.push(`${key} → ${(one as { value: string }).value}`);
+          } else look(one, varies || inside === 'variations' || inside === 'substitutions');
+        }
+      };
+      look(localizations, false);
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
 test('Android takes every screen the two apps are compared on', () => {
   const read = (path: string) => readFileSync(join(root, path), 'utf8');
   const screens = [...read('apps/ios/inspect/screens.txt').matchAll(/^([^#|\n]+)\|/gm)];
