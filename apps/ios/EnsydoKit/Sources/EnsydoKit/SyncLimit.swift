@@ -12,13 +12,9 @@ public enum SyncLimit: String, Sendable, CaseIterable {
   case refused = "changes_refused"
   case update
 
-  /// What stands after a sync's status: a refusal names it, a sync that got through clears it (what
-  /// that one left out is told right after), and anything between keeps the last one.
+  /// What stands after a sync's status: a refusal names it, anything else keeps the last one until
+  /// a sync got through and left nothing out (`Session.noted`).
   static func next(_ shown: SyncLimit?, status: String, code: String?) -> SyncLimit? {
-    switch status {
-    case "idle": nil
-    case "error": code.flatMap(SyncLimit.init) ?? shown
-    default: shown
-    }
+    status == "error" ? code.flatMap(SyncLimit.init) ?? shown : shown
   }
 }
