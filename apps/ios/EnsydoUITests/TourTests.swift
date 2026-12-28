@@ -404,6 +404,22 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:notes.view
+  // @feature:notes.add
+  @MainActor func testNotes() {
+    let app = launch("-demo", "YES", "-tab", "notes")
+    see(app.staticTexts["All your notes in one place"], "the Notes page")
+    look(1)
+    app.buttons["add note"].tap()
+    let title = app.field("title")
+    see(title, "the new note's card")
+    XCTAssertFalse(app.buttons["Complete"].exists, "a note can't be ticked")
+    look(1)
+    app.swipeDown(velocity: .fast)
+    see(app.staticTexts["This week"], "its heading")
+    look(1)
+  }
+
   // @feature:history.completed
   // @feature:history.archive
   // @feature:history.trash
