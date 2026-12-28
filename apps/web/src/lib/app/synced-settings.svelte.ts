@@ -195,14 +195,16 @@ export class SyncedSettings {
   /**
    * Takes the settings from the settings record (null: none yet). One the record doesn't have
    * yet keeps this device's choice, which is saved to the record, so a choice made while it was
-   * per device carries over.
+   * per device carries over. Only once `all` of the account is here: until its first sync is through
+   * the record may be on its way, and an older choice left on this device, saved now, was the newest
+   * and went over the account's on every device (AGvzrtMO).
    *
    * One changed here since the start isn't taken from a record that says something else: it may
    * have been read before that change was stored and come after it (the view held it), and put
    * the older choice back, with the next click working from that (xDzlhfj8). The stored record says
    * which it is.
    */
-  load(fields: SettingsFields | null) {
+  load(fields: SettingsFields | null, all: boolean) {
     const carry: Partial<PrefValues> = {};
     const check = new Map<SettingName, number>();
     for (const name of NAMES) {
@@ -224,7 +226,7 @@ export class SyncedSettings {
       this.#set(name, copy.value);
       if (copy.stored && copy.value !== PREFS[name].fallback) (carry[name] as unknown) = copy.value;
     }
-    if (!this.#carried && this.engine() && Object.keys(carry).length) {
+    if (all && !this.#carried && this.engine() && Object.keys(carry).length) {
       this.#carried = true;
       this.#save(carry);
     }
