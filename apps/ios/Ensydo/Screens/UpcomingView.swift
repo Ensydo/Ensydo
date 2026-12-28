@@ -82,6 +82,7 @@ struct UpcomingView: View {
       staying: model.shown.model.map { up in
         AnyView(
           WeekStrip(hub: hub, today: up.today, selected: selected(up)) { pick($0, up) }
+            .padding(.top, 8)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { line = $0 }
         )
       },
@@ -116,7 +117,7 @@ struct UpcomingView: View {
   @ViewBuilder private func emptyHeading(_ up: Upcoming) -> some View {
     if let day = empty(up) {
       let days = Words.days(from: up.today, to: day)
-      Heading(Words.dayName(day, days: days), hint: Words.dayHint(day, days: days)).id(day)
+      Heading(Words.dayName(day, days: days), hint: Words.dayHint(day, days: days)).id(day).pageRow()
     }
   }
 
@@ -161,6 +162,8 @@ struct UpcomingView: View {
       } action: { past in
         if past { passed.insert(g.id) } else { passed.remove(g.id) }
       }
+      // Set again: a row loses its insets under `onGeometryChange`.
+      .pageRow()
     case .later: Heading(String(localized: "Later")).id(g.id)
     case .none: Heading(String(localized: "No date"))
     }
