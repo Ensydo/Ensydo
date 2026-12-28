@@ -16,6 +16,7 @@ final class OpenCard {
   /// A new task written and not added.
   @ObservationIgnored var unadded: [(title: String, rest: NewTask.Draft)] = []
   func open(_ task: TaskRow) { self.task = ID(id: task.id) }
+  func open(note id: String) { task = ID(id: id) }
 }
 
 /// A task's card, a sheet: everything about it, edited where it stands. There's no Save: a change

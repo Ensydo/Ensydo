@@ -66,7 +66,7 @@ enum MainTab: Hashable {
 /// A page opened on a tab's own.
 enum Place: Hashable {
   case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
-  case anytime, someday, search, calendar, updates, reminders, completed, archive, trash
+  case anytime, someday, notes, search, calendar, updates, reminders, completed, archive, trash
   /// The places with their stars, or what else that favourite can open.
   case favourites, favourite(Choice)
 }
@@ -117,6 +117,7 @@ private struct PlacePage: View {
     case .assigned: GatheredView(.assigned, hub: hub)
     case .anytime: GatheredView(.anytime, hub: hub)
     case .someday: GatheredView(.someday, hub: hub)
+    case .notes: GatheredView(.notes, hub: hub)
     case .tag(let tag): GatheredView(.tag(tag), hub: hub)
     case .filter(let filter): GatheredView(.filter(filter.id), filter: filter, hub: hub)
     case .favourites: FavouritesView(hub: hub)
@@ -228,7 +229,8 @@ private struct Tabs: View {
       let places: [String: Place] = [
         "search": .search, "completed": .completed, "archive": .archive, "trash": .trash,
         "assigned": .assigned, "reminders": .reminders, "calendar": .calendar, "updates": .updates,
-        "anytime": .anytime, "someday": .someday, "favourites": .favourites,
+        "anytime": .anytime, "someday": .someday, "notes": .notes,
+        "favourites": .favourites,
       ]
       guard let place = Launch.tag.map(Place.tag) ?? Launch.tab.flatMap({ places[$0] })
       else { return }

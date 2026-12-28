@@ -11,6 +11,8 @@ public enum AddedFrom: Hashable, Sendable {
   case tag(String)
   /// Into the Inbox; Someday's put off.
   case anytime, someday
+  /// Into the Inbox, as a note.
+  case notes
   /// An area's page: into the Inbox.
   case area
   /// A day of the calendar: at the half hour `minute` is in, or all day.
@@ -25,6 +27,7 @@ public enum AddedFrom: Hashable, Sendable {
     case .tag(let tag): ["from": "tag", "tag": .string(tag)]
     case .anytime: ["from": "anytime"]
     case .someday: ["from": "someday"]
+    case .notes: ["from": "notes"]
     case .area: ["from": "area"]
     case .calendar(let date, let minute):
       ["from": "calendar", "date": .string(date), "minute": minute.map { .int(Int64($0)) } ?? .null]

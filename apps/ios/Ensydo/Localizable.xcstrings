@@ -2313,6 +2313,16 @@
         }
       }
     },
+    "All your notes in one place": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle deine Notizen an einem Ort"
+          }
+        }
+      }
+    },
     "All your routines in one view": {
       "localizations": {
         "de": {
@@ -4629,6 +4639,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pro Tippen"
+          }
+        }
+      }
+    },
+    "Earlier": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Früher"
           }
         }
       }
@@ -6995,6 +7015,26 @@
         }
       }
     },
+    "New note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Notiz"
+          }
+        }
+      }
+    },
+    "New note %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Notiz %@"
+          }
+        }
+      }
+    },
     "New password": {
       "localizations": {
         "de": {
@@ -7401,6 +7441,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notizen"
+          }
+        }
+      }
+    },
+    "Notes from all your lists show here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier erscheinen die Notizen aus all deinen Listen."
           }
         }
       }
@@ -10971,6 +11021,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Platz öffnet"
+          }
+        }
+      }
+    },
+    "This week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Woche"
           }
         }
       }
