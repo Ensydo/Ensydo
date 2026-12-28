@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ask's model and Suggest steps (RDDu4kBq): the web's messages of the same name (apps/web/messages/en.json), but where they say "computer" for this phone. -->
+<resources>
+    <string name="ask_setup_title">Choose a model first</string>
+    <string name="ask_setup_text">Ask answers with a model you choose: Ollama or LM Studio on your computer, or a cloud API with your own key. Ensydo never runs one.</string>
+    <string name="ask_setup_open">Set up in Settings › Assist</string>
+    <string name="ask_error_unreachable">Couldn’t reach %1$s. Is it running, and does it allow this app?</string>
+    <string name="ask_error_key">%1$s didn’t take the key. Check it in Settings › Assist.</string>
+    <string name="ask_error_model">%1$s doesn’t know the model “%2$s”. Pick another in Settings › Assist.</string>
+    <string name="ask_error_rate">%1$s is busy, or the key’s limit is reached. Try again in a moment.</string>
+    <string name="ask_error_answer">The answer couldn’t be read: %1$s</string>
+    <string name="ask_error_server">%1$s answered with an error: %2$s</string>
+    <string name="ask_retry">Try again</string>
+    <string name="ai_consent_cloud_title">Send your tasks to %1$s?</string>
+    <string name="ai_consent_cloud">To answer, Ask sends your question and your tasks (titles, dates and lists; descriptions and checklists of the ones the question is about) to %1$s at %2$s. There they leave Ensydo’s encryption, and %1$s’s terms decide what it keeps.</string>
+    <string name="ai_consent_home_network">Ask sends your question and your tasks to %1$s at %2$s, a computer on your network. Nothing goes to Ensydo’s servers.</string>
+    <string name="ai_consent_home_this">Ask sends your question and your tasks to %1$s on this device. Nothing goes to Ensydo’s servers.</string>
+    <string name="ai_consent_shared">Tasks of shared lists go too: %1$s.</string>
+    <string name="ai_consent_home_title">Send your tasks to %1$s?</string>
+    <string name="ai_consent_log">This device keeps each request for 30 days, in Settings › Assist › What was sent.</string>
+    <string name="ai_consent_send">Send</string>
+    <string name="ai_consent_cancel">Cancel</string>
+    <string name="steps_suggest">Suggest steps</string>
+    <string name="steps_thinking">Suggesting steps…</string>
+    <string name="steps_stop">Stop</string>
+    <string name="steps_heading">Suggested steps</string>
+    <string name="steps_keep">Add this step</string>
+    <string name="steps_drop">Leave this step out</string>
+    <plurals name="steps_add_all">
+        <item quantity="one">Add %d step</item>
+        <item quantity="other">Add %d steps</item>
+    </plurals>
+    <string name="steps_discard">Discard</string>
+    <string name="steps_none">No steps came back. Try again, or add them yourself.</string>
+    <string name="ai_model">Model for Ask</string>
+    <string name="ai_model_desc">Ask answers with a model you choose. Ensydo never runs one: your tasks go only where you send them. Set up on each device.</string>
+    <string name="ai_provider">Where it runs</string>
+    <string name="ai_provider_none">Not set up</string>
+    <string name="ai_provider_other">Other (OpenAI-compatible)</string>
+    <string name="ai_key">API key</string>
+    <string name="ai_key_desc">Kept sealed on this device and sent only to %1$s.</string>
+    <string name="ai_token">Token</string>
+    <string name="ai_token_desc">Only if your server asks for one.</string>
+    <string name="ai_key_get">Get a key</string>
+    <string name="ai_address">Address</string>
+    <string name="ai_address_desc">Where its API answers, e.g. http://my-computer.local:11434/v1.</string>
+    <string name="ai_model_name">Model</string>
+    <string name="ai_models_load">Load the list</string>
+    <string name="ai_models_none">No models listed: type one.</string>
+    <string name="ai_address_lan">Plain http only to a computer on your network.</string>
+    <string name="ai_save">Save</string>
+    <string name="ai_saved">Saved. Ask uses %1$s on this device.</string>
+    <string name="ai_remove">Stop using it on this device</string>
+    <string name="ai_sent">What was sent</string>
+    <string name="ai_sent_desc">Every request of the last 30 days, kept sealed on this device only.</string>
+    <string name="ai_sent_none">Nothing sent yet.</string>
+    <string name="ai_sent_clear">Clear</string>
+    <string name="ai_sent_show">Show what was sent</string>
+    <!-- The app's own: the web can't save these at all. -->
+    <string name="ai_need_address">That address can’t be used: https, or http to a computer on your network.</string>
+    <string name="ai_need_model">Enter a model first.</string>
+    <string name="ai_need_key">Enter the API key first.</string>
+    <string name="ai_sent_more">Show older ones</string>
+    <string name="ai_sent_unread">This list couldn’t be read. Suggest steps sends nothing until it can be, or you clear it.</string>
+    <string name="ai_sent_gone">This request isn’t kept any more, or couldn’t be read.</string>
+</resources>

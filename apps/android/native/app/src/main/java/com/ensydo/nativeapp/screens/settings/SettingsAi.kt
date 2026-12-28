@@ -31,26 +31,29 @@ import kotlin.math.roundToLong
 /**
  * Settings › Assist & search (AiPage.svelte; RDDu4kBq): search by meaning on or off on this
  * device, where its model stands (the download's progress shows only here), Download now, and
- * Remove the downloaded model (while it's off). On a phone Android calls low on memory it stays off, and says why. Behind its developer switch until it's done. Ask isn't on this app.
+ * Remove the downloaded model (while it's off). On a phone Android calls low on memory it stays off, and says why. Then Ask's model and
+ * what was sent to it (SettingsAskModel.kt). Each behind its developer switch until it's done.
  */
 internal val aiPage: SettingsPage = { _ ->
     item(key = "meaning", contentType = "group") {
         val runner by MeaningHub.runner.collectAsState()
         val r = runner
         if (!devOn(DevSwitches.Meaning) || r == null) {
-            NotYet()
+            if (!devOn(DevSwitches.Ask)) NotYet()
         } else {
             val status by r.status.collectAsState()
             MeaningGroup(status, onSwitch = { r.switch(it) }, onDownload = { r.downloadNow() }, onRemove = { r.removeModel() })
         }
     }
+    item(key = "ask-model", contentType = "group") { if (devOn(DevSwitches.Ask)) AskModelGroup() }
+    item(key = "ask-sent", contentType = "group") { if (devOn(DevSwitches.Ask)) AskSentGroup() }
 }
 
 /** Search by meaning's group: the switch, then where it stands with its action. */
 // @feature:search.by-meaning
 @Composable
 internal fun MeaningGroup(status: MeaningStatus, onSwitch: (Boolean) -> Unit, onDownload: () -> Unit, onRemove: () -> Unit) {
-    Column(Modifier.testTag("settings-meaning")) {
+    Column(Modifier.padding(bottom = 24.dp).testTag("settings-meaning")) {
         Group(stringResource(R.string.ai_meaning)) {
             // A phone low on memory: it can't be turned on, and the row below says why (not the old app's: a native rule).
             val low = status is MeaningStatus.LowMemory

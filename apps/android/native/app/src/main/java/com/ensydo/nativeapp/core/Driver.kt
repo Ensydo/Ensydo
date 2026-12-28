@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.core
 
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.ask.AskNote
 import com.ensydo.nativeapp.feedback.FeedbackThreads
 import com.ensydo.nativeapp.plan.PlanView
 import com.ensydo.nativeapp.ui.account.Devices
@@ -28,6 +29,10 @@ sealed interface SyncNote {
     @Immutable
     /** [code]: the server's, when it refused the sync (`storage_full`, `update`, …). */
     data class Status(val status: String, val error: String?, val code: String? = null) : SyncNote
+
+    /** Ask's model, a request to it, or "What was sent" (the core's `ask` feature); [from]: the driver that says it. */
+    @Immutable
+    data class Ask(val note: AskNote, val from: Driver? = null) : SyncNote
 
     /** Records changed underneath. */
     data object Received : SyncNote
@@ -462,6 +467,7 @@ class Driver(
     /** A held event's end ([hold]): an account flow's failure, else the sync call's it would have ended as. On the core's thread. */
     private fun refused(json: JSONObject) {
         if (json.optString("feature") == "account") return listener.onAccount(AccountNote.Failed(HELD))
+        if (json.optString("feature") == "ask") return AskNote.refused(json)?.let { listener.onSync(SyncNote.Ask(it)) } ?: Unit
         listener.onSync(SyncNote.Failed(heldCall(json), HELD))
     }
 
@@ -718,7 +724,13 @@ class Driver(
                 when {
                     // The flat list view changed: nothing here draws it.
                     kind == "render" -> Unit
-                    id == null && kind == "sync" -> listener.onSync(syncNote(JSONObject(effect)).let { if (it is SyncNote.Plan) it.copy(from = this) else it })
+                    id == null && kind == "sync" -> listener.onSync(syncNote(JSONObject(effect)).let {
+                        when (it) {
+                            is SyncNote.Plan -> it.copy(from = this)
+                            is SyncNote.Ask -> it.copy(from = this)
+                            else -> it
+                        }
+                    })
                     id == null && kind == "account" -> accountNote(JSONObject(effect))?.let { listener.onAccount(saidHere(it)) }
                     id == null && kind == "screens" -> {
                         val note = JSONObject(effect)
@@ -1081,7 +1093,10 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
         // An Undo's end: the number it was sent with (the core's `undid`).
         val undid = op.optJSONObject("call")?.takeIf { it.has("undid") && !it.isNull("undid") }?.getLong("undid")
         val routine = call in ROUTINE_CALLS
+        val ask = op.optJSONObject("call")?.let { AskNote.parse(it, failed = error != null) }
         when {
+            // Ask's screens say their own errors.
+            ask != null -> SyncNote.Ask(ask)
             // Send feedback's end: sent, kept, later or refused (one that couldn't start: later).
             // A crash's report: built, and sent or not.
             call == "report" -> op.getJSONObject("call").let { c ->

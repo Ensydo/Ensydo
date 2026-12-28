@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.ask.Ask
+import com.ensydo.nativeapp.ask.AskSetupSheet
+import com.ensydo.nativeapp.ask.openAskSettings
 import com.ensydo.nativeapp.screens.onboarding.LostActions
 import com.ensydo.nativeapp.screens.onboarding.LostScreen
 import com.ensydo.nativeapp.screens.onboarding.SetAsideDialog
@@ -1222,6 +1225,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:share.admin-invite
         LocalShareRequests.current?.let { ShareRequestSheet(it, ready && state.session != null) }
         AskSoonSheet(ui.askSoon) { ui.askSoon = false }
+        val askSettings = stack.any { it is Route.SettingsPage && it.id == "ai" }
+        LaunchedEffect(askSettings) { if (!askSettings) Ask.leaveSettings() }
+        AskSetupSheet(Ask.needsSetup, onDismiss = { Ask.needsSetup = false }) {
+            openAskSettings(ui, vm.nav)
+        }
 
         // An area's ⋯ (from its heading in Browse), from Browse's model: one that went closes it.
         // @feature:areas.manage

@@ -115,6 +115,10 @@ import com.ensydo.nativeapp.NewTaskDraft
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow as Task
+import com.ensydo.nativeapp.ask.Ask
+import com.ensydo.nativeapp.ask.StepDrafts
+import com.ensydo.nativeapp.ask.offersSteps
+import com.ensydo.nativeapp.ask.stepsMenuEntry
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.GuideDrafting
 import com.ensydo.nativeapp.guide.guideAnchor
@@ -1056,6 +1060,7 @@ fun TaskCardOverlay(
     var priorityOpen by remember { mutableStateOf(false) }
     // @feature:tasks.subtasks
     val subtaskAdd = rememberSubtaskAdd(task, LocalAddSubtask.current)
+    val stepsOn = devOn(DevSwitches.Ask)
     val asked = remember(subtaskAdd, task?.id) { CardAsked(subtaskAdd, task?.id.orEmpty()) }
     val order = menuOrder()
     val canPriority = if (task == null) onDraftPriority != null else onPriority != null
@@ -1137,6 +1142,8 @@ fun TaskCardOverlay(
             add(CardMenuEntry("unnest", stringResource(R.string.unnest_task), LucidePaths.ListIndentDecrease) { onUnnest(task) })
         }
         if (order == null && keyed.value == null && subtaskAdd != null) add(subtaskMenuEntry(subtaskAdd))
+        // @feature:tasks.suggest-steps
+        if (stepsOn && offersSteps(subtaskAdd != null, task.done)) add(stepsMenuEntry(task.id))
         addAll(moreEntries)
         // (The developer menu's ⋯ and the one picked by key have their own dates, checklist and attach.)
         if (order == null && keyed.value == null) addAll(cardMoreDetail(shown, dates, onWhen, pages.dates, checklist, { onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
@@ -1892,6 +1899,8 @@ private fun CardContent(
                         )
                         // Its subtasks, 16 under the notes (the web's mt-4).
                         CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp), asked.subtaskAdd)
+                        // The steps a model suggests for it, drafts until they're kept.
+                        asked.subtaskAdd?.let { add -> StepDrafts(asked.taskId, Ask.drafts[asked.taskId], add::add, bodyAlpha.padding(top = 16.dp)) }
                         // Its files, 16 under the subtasks (the web's TaskAttachments after them).
                         attachments?.invoke(bodyAlpha.padding(top = 16.dp))
                         // Its comments, 24 under the rest (the web's mt-6).

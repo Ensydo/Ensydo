@@ -88,6 +88,7 @@ together: a target with a space needs them. The list is checked before the emula
 | `guest released`                                     | before `account …`: that person has the newest release's CLI, not this one    |
 | `offline on\|off`                                    | the phone without any network, and back                                       |
 | `files`                                              | `hall.png`, `paint.txt` and `plan.excalidraw` on the phone, for the pickers   |
+| `model on\|slow\|fail`                               | a model for Ask at `http://10.0.2.2:8099/v1`; from then on slow, or busy      |
 | `outside new\|speak\|inbox\|today`                   | what each of the launcher icon's shortcuts starts                             |
 | `outside text\|share`                                | another app's selected text, or a link it shares, given to quick add          |
 | `outside panel\|tile`                                | quick settings with Ensydo's tile; a tap on that tile                         |
