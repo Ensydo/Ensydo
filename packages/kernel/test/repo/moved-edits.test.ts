@@ -259,6 +259,50 @@ describe("whose task it is, when a list's task claims to have been this one", ()
     expect(await readAttachment(a, to, id, attachments[id]!.fields.key)).toEqual(data);
   });
 
+  it('has a file whose task is moved on once more while the file is copied', async () => {
+    const stored = new Map<string, Uint8Array>();
+    /** The other device moves the task to the next of these; heard of here at once */
+    const next: string[] = [];
+    let at = '';
+    const moveOn = async () => {
+      const list = next.shift();
+      if (!list) return;
+      await b.sync();
+      at = await moveTree(b, at, list);
+      await b.sync();
+      await a.sync();
+    };
+    const fetched = async (space: string, id: string) => {
+      const data = stored.get(`${space}/${id}`);
+      if (!data) throw new Error(`no file in ${space}`);
+      return data;
+    };
+    const files: FileTransport = {
+      async put(space, id, _item, data) {
+        stored.set(`${space}/${id}`, data);
+        await moveOn();
+      },
+      get: fetched,
+      delete: async (space, id) => void stored.delete(`${space}/${id}`),
+      async copy(from, { space, id }) {
+        const data = await fetched(from.space, from.id);
+        stored.set(`${space}/${id ?? from.id}`, data);
+        await moveOn();
+      },
+    };
+    const { a, b } = await two(new FakeServer(), files);
+    const from = await createList(a, { name: 'From', order: 'a0' });
+    const via = await createList(a, { name: 'Via', order: 'a1' });
+    const to = await createList(a, { name: 'To', order: 'a2' });
+    at = await createItem(a, from, { title: 'x', order: 'a0' });
+    await a.sync();
+    next.push(via, to);
+    const data = new TextEncoder().encode('scan');
+    const id = await addAttachment(a, at, { name: 'scan.txt', type: '', data });
+    expect(attachmentRefs(await a.storage.all())).toMatchObject([{ id, space: to }]);
+    expect(stored.get(`${to}/${id}`)).toBeDefined();
+  });
+
   it('goes on from there when it is moved again, or is there already', async () => {
     const { a, x, to, items } = await moved();
     const [{ id }] = (await items()) as [{ id: string }];

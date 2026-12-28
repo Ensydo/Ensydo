@@ -189,9 +189,16 @@ pub async fn record_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
     let item_id = match record.filter(|r| r.payload.as_ref().is_some_and(is_item_or_comment)) {
         Some(record) => record.id,
         None => {
-            let here = item_here(engine, item_id).await?;
-            copy_files(engine, space, &here.space_id, &here.id, [&id_of]).await?;
-            here.id
+            let mut here = item_here(engine, item_id).await?;
+            loop {
+                copy_files(engine, space, &here.space_id, &here.id, [&id_of]).await?;
+                // Moved on while the file was copied: to that list too.
+                let now = item_here(engine, &here.id).await?;
+                if now.id == here.id {
+                    break now.id;
+                }
+                here = now;
+            }
         }
     };
     let added_at = match added_at {
