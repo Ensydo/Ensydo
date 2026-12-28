@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -78,4 +78,16 @@ test("every icon the iOS app names is Lucide's, and named once", () => {
 // @feature:settings.licenses
 test("the iOS app's open-source licenses all have their text", () => {
   expect(run('licenses.ts')).toBe('');
+});
+
+test('every UI test of the iOS tour is one its workflow runs', () => {
+  const dir = join(root, 'apps/ios/EnsydoUITests');
+  const tour = readdirSync(dir)
+    .map((name) => (name.endsWith('.swift') ? readFileSync(join(dir, name), 'utf8') : ''))
+    .filter((text) => /(class|extension) TourTests\b/.test(text))
+    .join('\n');
+  const shots = readFileSync(join(root, 'apps/ios/scripts/shots.sh'), 'utf8');
+  const written = [...tour.matchAll(/func (test\w+)\(/g)].map((m) => m[1]);
+  const runs = [...(/^tests="([^"]*)"/m.exec(shots)?.[1] ?? '').matchAll(/ (test\w+)/g)];
+  expect(runs.map((m) => m[1]).sort()).toEqual(written.sort());
 });
