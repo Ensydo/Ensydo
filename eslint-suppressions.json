@@ -411,14 +411,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/MainApp.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 6
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/MainPane.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
@@ -430,14 +422,6 @@
   "apps/web/src/lib/components/app/MarkdownEditor.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 2
-    }
-  },
-  "apps/web/src/lib/components/app/MemberAvatar.svelte": {
-    "ensydo-style/arbitrary-values": {
-      "count": 1
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 7
     }
   },
   "apps/web/src/lib/components/app/MissedReminders.svelte": {
@@ -459,17 +443,6 @@
     },
     "svelte/no-restricted-html-elements": {
       "count": 2
-    }
-  },
-  "apps/web/src/lib/components/app/NavUser.svelte": {
-    "ensydo-style/arbitrary-values": {
-      "count": 1
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 6
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 1
     }
   },
   "apps/web/src/lib/components/app/PasskeyList.svelte": {
@@ -614,10 +587,7 @@
       "count": 2
     },
     "ensydo-style/primitive-looks": {
-      "count": 2
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 5
+      "count": 1
     }
   },
   "apps/web/src/lib/components/app/ShareDialog.svelte": {
@@ -710,17 +680,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/TaskDetailFooter.svelte": {
-    "ensydo-style/arbitrary-values": {
-      "count": 2
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 18
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/TaskRow.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 2
@@ -775,14 +734,6 @@
   "apps/web/src/lib/components/app/auth/QuietLink.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/feedback/FeedbackForm.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 5
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/feedback/FeedbackInbox.svelte": {

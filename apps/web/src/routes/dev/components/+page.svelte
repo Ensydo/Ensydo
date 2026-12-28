@@ -24,10 +24,11 @@
   import * as Tabs from '#lib/components/ui/tabs/index.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';
+  import { colorBg } from '#lib/colors.js';
   import * as Avatar from '#lib/components/ui/avatar/index.js';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { CardRow } from '#lib/components/ui/card-row/index.js';
-  import { Chip } from '#lib/components/ui/chip/index.js';
+  import { Chip, ChipClear } from '#lib/components/ui/chip/index.js';
   import {
     HeadingButton,
     PageTitleButton,
@@ -49,6 +50,8 @@
   // The files themselves, not the sidebar's index: that would split the whole sidebar off the app's start
   import SidebarFoldButton from '#lib/components/ui/sidebar/sidebar-fold-button.svelte';
   import SidebarGroupButton from '#lib/components/ui/sidebar/sidebar-group-button.svelte';
+  import { SettingsButton } from '#lib/components/ui/settings-button/index.js';
+  import SidebarAccountButton from '#lib/components/ui/sidebar/sidebar-account-button.svelte';
   import SidebarIconButton from '#lib/components/ui/sidebar/sidebar-icon-button.svelte';
   import SidebarMenuHint from '#lib/components/ui/sidebar/sidebar-menu-hint.svelte';
   import { WhenButton, WhenField } from '#lib/components/ui/when/index.js';
@@ -230,6 +233,7 @@
       </InputGroup.Addon>
     </InputGroup.Root>
     <Textarea placeholder="Textarea" />
+    <Textarea tall placeholder="Textarea tall" />
     <SearchWell.Root>
       <SearchWell.Field
         ><Search /><span>SearchWell: the sidebar head's search</span></SearchWell.Field
@@ -304,7 +308,9 @@
             >{/snippet}
         </DropdownMenu.Trigger>
         <DropdownMenu.Content>
-          <DropdownMenu.Item><Inbox />Move to Inbox</DropdownMenu.Item>
+          <DropdownMenu.Item current><Inbox />current</DropdownMenu.Item>
+          <DropdownMenu.Item tone="accent"><Inbox />accent</DropdownMenu.Item>
+          <DropdownMenu.Item tone="muted"><Inbox />muted</DropdownMenu.Item>
           <DropdownMenu.Item><Settings />Settings</DropdownMenu.Item>
           <DropdownMenu.Separator />
           <DropdownMenu.Item variant="destructive"><Trash2 />Delete</DropdownMenu.Item>
@@ -374,6 +380,8 @@
       <TextButton variant="action">action</TextButton>
       <TextButton variant="action-accent">action-accent</TextButton>
       <TextButton variant="strong">strong</TextButton>
+      <TextButton variant="opens">opens<ChevronRight class="size-4" /></TextButton>
+      <TextButton variant="opens-meta">opens-meta<ChevronRight class="size-4" /></TextButton>
     </p>
     {#each [false, true] as touch (touch)}
       <div class="flex flex-wrap items-center gap-1.5">
@@ -432,6 +440,7 @@
     </div>
     <div class="group/att flex text-sm">
       <FileButton look="name">FileButton name</FileButton>
+      <FileButton look="shot">FileButton shot</FileButton>
       <Button variant="ghost" size="icon-xs" reveal="file" aria-label="Button reveal file"
         ><Plus /></Button
       >
@@ -554,10 +563,12 @@
     {/each}
     <WhenField look="length" dense placeholder="WhenField dense" aria-label="WhenField dense" />
     <div class="flex gap-3">
-      <Label variant="plain">Label plain</Label><Label variant="quiet">Label quiet</Label>
+      <Label variant="plain">Label plain</Label><Label variant="quiet">Label quiet</Label><Label row
+        >Label row</Label
+      >
     </div>
     <div class="bg-sidebar rounded-surface flex items-center gap-2 p-2">
-      {#each ['foot', 'head', 'head-touch', 'close'] as const as size (size)}
+      {#each ['foot', 'head', 'head-touch', 'close', 'island'] as const as size (size)}
         <SidebarIconButton {size} aria-label="Sidebar.IconButton {size}"
           ><Settings class="size-4" /></SidebarIconButton
         >
@@ -567,6 +578,21 @@
       >
       <SidebarMenuHint>Sidebar.MenuHint</SidebarMenuHint>
     </div>
+    <div class="bg-sidebar rounded-surface flex p-2">
+      <SidebarAccountButton>Sidebar account button</SidebarAccountButton>
+    </div>
+    <div class="flex flex-col gap-1">
+      {#each ['row', 'rail', 'card', 'rail-card'] as const as look (look)}
+        <SettingsButton {look}><Settings class="size-4" />SettingsButton {look}</SettingsButton>
+      {/each}
+      {#each ['rail', 'rail-card'] as const as look (look)}
+        <SettingsButton {look} current>SettingsButton {look}, current</SettingsButton>
+      {/each}
+    </div>
+    <span class="relative inline-flex self-start">
+      <Chip look="set" class="pe-6">Chip with ChipClear</Chip>
+      <ChipClear aria-label="ChipClear"><Plus class="size-3 rotate-45" /></ChipClear>
+    </span>
     <div class="bg-sidebar group/filters rounded-surface relative p-1">
       <SidebarGroupButton look="fold"
         ><ChevronRight class="size-3.5" />Sidebar.GroupButton fold, add</SidebarGroupButton
@@ -613,8 +639,11 @@
   <div class="flex max-w-sm flex-col gap-3">
     <div class="flex items-center gap-3">
       {#each ['sm', 'default', 'lg'] as const as size (size)}
-        <Avatar.Root {size}><Avatar.Fallback>CS</Avatar.Fallback></Avatar.Root>
+        <Avatar.Root {size}
+          ><Avatar.Fallback class={colorBg('blue')}>CS</Avatar.Fallback></Avatar.Root
+        >
       {/each}
+      <Avatar.Root><Avatar.Fallback neutral><Avatar.Person /></Avatar.Fallback></Avatar.Root>
       <Kbd>⌘</Kbd><Kbd>K</Kbd>
       <Kbd variant="quiet">Q</Kbd><Kbd variant="segment">L</Kbd>
       <span class="bg-primary rounded-control p-1"><Kbd variant="on-primary">↵</Kbd></span>
