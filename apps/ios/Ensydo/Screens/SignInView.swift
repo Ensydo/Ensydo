@@ -35,7 +35,9 @@ struct SignInView: View {
 
   static var firstServer: String { Launch.server ?? "https://app.ensydo.com" }
 
-  init() { _step = State(initialValue: Self.first(Launch.signIn)) }
+  init(signUp: Bool = false) {
+    _step = State(initialValue: signUp ? .signUp : Self.first(Launch.signIn))
+  }
 
   /// The step the simulator's scripts ask for.
   private static func first(_ name: String?) -> Step {
