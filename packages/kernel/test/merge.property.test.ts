@@ -158,7 +158,9 @@ describe('merging two edits of a text', () => {
       fc.property(texts, ([older, base, newer]) => {
         const merged = mergeText(older, base, newer).split('\n');
         const was = new Set(base.split('\n'));
-        for (const line of [...older.split('\n'), ...newer.split('\n')])
+        // (An emptied text has no line of its own.)
+        const lines = [older, newer].flatMap((side) => (side ? side.split('\n') : []));
+        for (const line of lines)
           if (!was.has(line))
             expect(merged, JSON.stringify({ older, base, newer })).toContain(line);
       }),
