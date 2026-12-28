@@ -158,7 +158,7 @@ private struct ThreadSheet: View {
             HStack(spacing: 8) {
               ThreadStatus(thread: thread)
               if let began = Words.moment(thread.createdAt) {
-                Text("Started \(began.formatted(date: .abbreviated, time: .shortened))")
+                Text("Started \(Formats.shared.moment(began))")
                   .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
               }
               Spacer(minLength: 0)
@@ -215,7 +215,7 @@ private struct ThreadSheet: View {
     private var state: String {
       if message.waiting { return String(localized: "Waiting to send") }
       if message.failed { return String(localized: "Not sent") }
-      return Words.moment(message.at)?.formatted(date: .abbreviated, time: .shortened) ?? ""
+      return Words.moment(message.at).map { Formats.shared.moment($0) } ?? ""
     }
 
     private var attached: [String] {
