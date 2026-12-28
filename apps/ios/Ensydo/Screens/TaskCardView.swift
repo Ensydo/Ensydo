@@ -431,8 +431,33 @@ struct TaskCardView: View {
 
   // MARK: Notes and checklist
 
+  /// On trial.
+  private var oneField: some View {
+    let reading = focus != .notes && !notes.text.isEmpty
+    return ZStack(alignment: .topLeading) {
+      editor
+        .frame(height: reading ? 0 : nil, alignment: .top)
+        .opacity(reading ? 0 : 1)
+        .allowsHitTesting(!reading)
+        .accessibilityHidden(reading)
+      if reading {
+        Text(Words.marked(notes.text))
+          .type(Typography.body)
+          .foregroundStyle(Tone.foreground)
+          .tint(Tone.link)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(.rect)
+          .onTapGesture { focus = .notes }
+          .accessibilityAddTraits(.isButton)
+          .accessibilityHint("Edits the notes")
+      }
+    }
+  }
+
   @ViewBuilder private func notes(_ card: TaskCard) -> some View {
-    if focus != .notes, !notes.text.isEmpty {
+    if UserDefaults.standard.bool(forKey: "onefield") {
+      oneField
+    } else if focus != .notes, !notes.text.isEmpty {
       // Read as text; a tap edits its Markdown. Links stay links.
       Text(Words.marked(notes.text))
         .type(Typography.body)
