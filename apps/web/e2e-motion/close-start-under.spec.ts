@@ -18,7 +18,13 @@ import { openStage, PHONE } from './stage';
 
 test.use(PHONE);
 
-type Held = { a: Animation; effect: AnimationEffect | null; go: () => void };
+type Held = {
+  a: Animation;
+  effect: AnimationEffect | null;
+  /** Where it was when it was taken off */
+  at: CSSNumberish | null;
+  go: () => void;
+};
 type W = Window & { __holdAnims?: boolean; __held?: Held[]; __letGo?: () => void };
 
 /** In the page before the app: animations made while `__holdAnims` is on are held back */
@@ -32,21 +38,27 @@ function holdBack() {
     let go!: () => void;
     const ready = new Promise<Animation>((r) => (go = () => r(a)));
     Object.defineProperty(a, 'ready', { get: () => ready, configurable: true });
-    const held: Held = { a, effect: null, go };
+    const held: Held = { a, effect: null, at: null, go };
     w.__held!.push(held);
     // (Taken off before the next frame, not here: whoever made it reads it in the same task.)
     requestAnimationFrame(() => {
       if (!w.__holdAnims) return;
       held.effect = a.effect;
-      // (Nothing drawn, its timing kept: an animation without an effect would end at once)
-      a.effect = new KeyframeEffect(null, [], a.effect?.getTiming());
+      held.at = a.currentTime;
+      // (Nothing drawn, and not over before it's let go: an animation without an effect would end
+      // at once, and with its own length the close was done, its card gone, by the time a busy
+      // runner took the screenshot, xDzlhfj8.)
+      a.effect = new KeyframeEffect(null, [], { ...a.effect?.getTiming(), duration: 1e6 });
     });
     return a;
   };
   w.__letGo = () => {
     w.__holdAnims = false;
     for (const h of w.__held!.splice(0)) {
-      if (h.effect) h.a.effect = h.effect;
+      if (h.effect) {
+        h.a.effect = h.effect;
+        h.a.currentTime = h.at;
+      }
       h.go();
     }
   };
