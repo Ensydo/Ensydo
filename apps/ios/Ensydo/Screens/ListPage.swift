@@ -134,7 +134,8 @@ struct ListPage: View {
         // One run of headings and rows, so a row can be dragged from section to section.
         let lines = dropped ?? list.lines(folded: model.folded)
         ForEach(lines + [.end]) { one in
-          line(one, most: list.options.lines).moveDisabled(picking.on || area || !list.drags(one))
+          // All or none: a List lets nothing go at the place of a row that can't be moved itself.
+          line(one, most: list.options.lines).moveDisabled(picking.on || area || !list.sorts)
         }
         .onMove { from, to in
           guard let from = from.first, let (drop, page) = list.dropping(
