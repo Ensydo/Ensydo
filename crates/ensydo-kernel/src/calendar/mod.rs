@@ -1486,7 +1486,8 @@ pub fn content_hash(body: &str) -> String {
     hash_of(&content)
 }
 
-fn hash_of(text: &str) -> String {
+/// BLAKE2b-128 as hex.
+pub(crate) fn hash_of(text: &str) -> String {
     let hash = crate::sodium::generichash16(&[text.as_bytes()], None).unwrap_or([0; 16]);
     base16ct::lower::encode_string(&hash)
 }

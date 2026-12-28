@@ -1,0 +1,7 @@
+# A move that could not be taken back is taken back later
+
+A move whose write fails purges the copies it made, but on a full device that purge can fail too. The move's note ([`cutMoves`](a-move-cut-off-by-closing-the-app-is-finished-at-the-next-start.md)) was gone by then, so the task stayed in both lists for good (zrVb0iBW).
+
+- **The note stays until the copies are gone,** marked as being taken back, with the copies that go and a hash of what each holds (a change pulled from another device leaves a record's `rev` as it was). The mark and a start's "being finished" exclude each other in one storage transaction. The next sync (after its pull) or the next start tries again, until it works. The originals are read only once the mark is set, as another tab may have finished the move just before.
+- **Such a move is only ever taken back, never finished.** **Why:** the copies' purge may already be queued or on the server when the rest of it fails; purging the originals then would lose both.
+- **Only while nothing would be lost:** every copy is as the move left it, nothing was added to one, and every original is here, neither in the trash nor in a list that is. Otherwise the task stays in both lists, and a purge of the copies that was queued already is dropped. **Why:** someone who sees it twice may go on with the copy or delete the original as the one too many; a duplicate is better than a loss.

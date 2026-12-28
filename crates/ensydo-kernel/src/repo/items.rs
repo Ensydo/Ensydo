@@ -13,13 +13,14 @@ use super::write::{
     fresh, key_id_for, list_there, pruned, update_entries_and, update_fields, update_fields_many,
 };
 use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, truthy, type_of};
+use crate::calendar::hash_of;
 use crate::ids::new_id;
 use crate::js::{canonical_json, cmp_utf16};
 use crate::merge::{Obj, merge_payloads, set_fields};
 use crate::moved::{copy_files, not_there};
 use crate::order::order_between;
 use crate::repeat::split_repeat;
-use crate::sync::engine::{EngineError, RecordRef, SyncEngine, meta};
+use crate::sync::engine::{EngineError, QueuedPurge, RecordRef, SyncEngine, meta};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
@@ -567,24 +568,50 @@ impl Copies {
 
     /// Purges the copies this move made, but none whose original is gone (another device's move,
     /// synced meanwhile): that copy is all there is. None at all once another start of the app is
-    /// purging the originals ([`finish_cut_moves`]): of the two, only one side may go.
+    /// purging the originals ([`finish_cut_moves`]): of the two, only one side may go. The move
+    /// stays noted until they're gone: where the purge fails (the device is full), the next sync or
+    /// start takes it back ([`CutMove::take_back`]), so the task isn't left in both lists
+    /// (zrVb0iBW).
     async fn undo<St: StorageAdapter, T: Transport, Sh: Shell>(
         &self,
         engine: &SyncEngine<St, T, Sh>,
     ) -> Result<()> {
-        if CutMove::forget(engine, &self.made()).await? {
+        let made = self.made();
+        let going: Vec<(String, String)> = engine
+            .storage
+            .get_many(&made)
+            .await?
+            .into_iter()
+            .flatten()
+            .filter(|r| !self.there.contains(&r.id))
+            .map(|r| (r.id.clone(), content_of(&r)))
+            .collect();
+        if !CutMove::undoing(engine, &made, &going).await? {
             return Ok(());
         }
+        // Read only now: another tab may have finished the move just before it was marked.
         let there = engine.storage.get_many(&self.originals).await?;
-        let made: Vec<String> = self
-            .made()
+        let made: Vec<String> = made
             .into_iter()
             .zip(there)
             .filter_map(|(copy, original)| original.map(|_| copy))
             .filter(|copy| !self.there.contains(copy))
             .collect();
-        engine.purge(&made, &[], &[]).await
+        if let Err(e) = engine.purge(&made, &[], &[]).await {
+            engine.st().cut_moves.push(self.made());
+            return Err(e);
+        }
+        // Where this fails, the next start finds the copies gone and forgets it.
+        let _ = CutMove::forget(engine, &self.made()).await;
+        Ok(())
     }
+}
+
+/// A hash of a record's content, to tell later whether it was changed, here or elsewhere (a change
+/// pulled into a record that has none of its own leaves its `rev`).
+fn content_of(r: &LocalRecord) -> String {
+    let payload = r.payload.clone().map_or(Value::Null, Value::Object);
+    hash_of(&canonical_json(&payload))
 }
 
 /// [`CopyIds::RANDOM`] of these.
@@ -607,6 +634,10 @@ struct CutMove {
     stay: Vec<(String, String)>,
     /// A start of the app is purging the originals: the move can't be taken back any more.
     finishing: bool,
+    /// The move is being taken back: the copies that go, each with its content
+    /// ([`content_of`]). The originals can't go any more, as the copies' purge may be out already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    undoing: Option<Vec<(String, String)>>,
 }
 
 impl CutMove {
@@ -630,6 +661,7 @@ impl CutMove {
             copies: copies.made(),
             stay: copies.stay.clone(),
             finishing: false,
+            undoing: None,
         };
         engine
             .update_queue::<Self>(meta::CUT_MOVES, |mut all| {
@@ -639,24 +671,41 @@ impl CutMove {
             .await
     }
 
-    /// Forgets the move that made `copies`. Whether a start of the app was finishing it.
+    /// Forgets the move that made `copies`.
     async fn forget<St: StorageAdapter, T: Transport, Sh: Shell>(
         engine: &SyncEngine<St, T, Sh>,
         copies: &[String],
-    ) -> Result<bool> {
-        let mut finishing = false;
+    ) -> Result<()> {
         engine
             .update_queue::<Self>(meta::CUT_MOVES, |mut all| {
-                finishing = all.iter().any(|m| m.finishing && m.copies == copies);
                 all.retain(|m| m.copies != copies);
                 all
             })
+            .await
+    }
+
+    /// Marks the move that made `copies` as being taken back by purging `going`. Whether it may be:
+    /// not once a start of the app is finishing it.
+    async fn undoing<St: StorageAdapter, T: Transport, Sh: Shell>(
+        engine: &SyncEngine<St, T, Sh>,
+        copies: &[String],
+        going: &[(String, String)],
+    ) -> Result<bool> {
+        let mut may = true;
+        engine
+            .update_queue::<Self>(meta::CUT_MOVES, |mut all| {
+                may = !all.iter().any(|m| m.finishing && m.copies == copies);
+                for m in all.iter_mut().filter(|m| may && m.copies == copies) {
+                    m.undoing = Some(going.to_vec());
+                }
+                all
+            })
             .await?;
-        Ok(finishing)
+        Ok(may)
     }
 
     /// Marks the move as being finished. Whether it's still noted: another tab may have finished it
-    /// or taken it back meanwhile.
+    /// or taken it back meanwhile, or be taking it back.
     async fn begin<St: StorageAdapter, T: Transport, Sh: Shell>(
         &self,
         engine: &SyncEngine<St, T, Sh>,
@@ -665,7 +714,8 @@ impl CutMove {
         engine
             .update_queue::<Self>(meta::CUT_MOVES, |mut all| {
                 there = false;
-                for m in all.iter_mut().filter(|m| m.copies == self.copies) {
+                let this = |m: &&mut Self| m.copies == self.copies && m.undoing.is_none();
+                for m in all.iter_mut().filter(this) {
                     m.finishing = true;
                     there = true;
                 }
@@ -685,6 +735,12 @@ impl CutMove {
         engine: &SyncEngine<St, T, Sh>,
         originals: &[Option<LocalRecord>],
     ) -> Result<bool> {
+        // Being taken back after all: an older version in another tab writes the notes without the
+        // mark.
+        let purges = engine.queue::<QueuedPurge>(meta::PURGES).await?;
+        if purges.iter().any(|q| self.copies.contains(&q.purge.id)) {
+            return Ok(false);
+        }
         let copies = engine.storage.get_many(&self.copies).await?;
         let mut spaces: BTreeSet<&str> = BTreeSet::new();
         for ((was, now), copy) in self.copied.iter().zip(originals).zip(&copies) {
@@ -728,6 +784,79 @@ impl CutMove {
         Ok(true)
     }
 
+    /// Purges what's left of the copies (`going`) of a move whose undo failed, or leaves the task in
+    /// both lists where that could lose something: a copy was changed since or something was added
+    /// to it, or its original went or is on its way out (one of the two, seen twice, may have been
+    /// deleted as the one too many). False when it has to wait for a pull, as in [`Self::finish`].
+    async fn take_back<St: StorageAdapter, T: Transport, Sh: Shell>(
+        &self,
+        engine: &SyncEngine<St, T, Sh>,
+        going: &[(String, String)],
+        pulled: bool,
+    ) -> Result<bool> {
+        let ids: Vec<String> = going.iter().map(|(id, _)| id.clone()).collect();
+        let here: Vec<LocalRecord> = engine
+            .storage
+            .get_many(&ids)
+            .await?
+            .into_iter()
+            .flatten()
+            .collect();
+        if here.is_empty() {
+            return Ok(true);
+        }
+        if !pulled && !engine.spaces().await?.is_empty() {
+            return Ok(false);
+        }
+        if self.may_take_back(engine, going, &here).await? {
+            engine.purge(&ids, &[], &[]).await?;
+        } else {
+            // They stay, so a purge of them that was queued before the rest failed doesn't go out.
+            let stay = here.into_iter().map(|r| r.id).collect();
+            engine.take_back_purges(&stay).await?;
+        }
+        Ok(true)
+    }
+
+    /// Whether purging what's left of the copies (`here`) loses nothing ([`Self::take_back`]).
+    async fn may_take_back<St: StorageAdapter, T: Transport, Sh: Shell>(
+        &self,
+        engine: &SyncEngine<St, T, Sh>,
+        going: &[(String, String)],
+        here: &[LocalRecord],
+    ) -> Result<bool> {
+        let unchanged = |r: &LocalRecord| {
+            let content = content_of(r);
+            going.iter().any(|(id, was)| *id == r.id && *was == content)
+        };
+        if !here.iter().all(unchanged) {
+            return Ok(false);
+        }
+        let ids: Vec<String> = going.iter().map(|(id, _)| id.clone()).collect();
+        let added = engine.storage.children_of(&ids).await?;
+        if added.iter().any(|r| !ids.contains(&r.id)) {
+            return Ok(false);
+        }
+        let deleted = |r: &LocalRecord| {
+            r.payload
+                .as_ref()
+                .map(|p| truthy(fields_of(p).get("deletedAt")))
+        };
+        for (was, copy) in self.copied.iter().zip(&self.copies) {
+            if !ids.contains(copy) {
+                continue;
+            }
+            let now = engine.storage.get(&was.id).await?;
+            if now.is_none_or(|now| deleted(&now) != deleted(was))
+                || in_trash(engine, &was.space_id).await?
+                || list_there(engine, &was.space_id).await.is_err()
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// Does what the move had left to do, or leaves the task in both lists where that could lose
     /// something ([`Self::can_finish`]). False when it has to wait for a pull (`pulled`: there was
     /// one): the server may have the copies (even when it isn't known here: its answer may have been
@@ -738,6 +867,9 @@ impl CutMove {
         engine: &SyncEngine<St, T, Sh>,
         pulled: bool,
     ) -> Result<bool> {
+        if let Some(going) = &self.undoing {
+            return self.take_back(engine, going, pulled).await;
+        }
         let ids: Vec<String> = self.copied.iter().map(|r| r.id.clone()).collect();
         let originals = engine.storage.get_many(&ids).await?;
         if !self.can_finish(engine, &originals).await? {
@@ -747,7 +879,7 @@ impl CutMove {
             return Ok(false);
         }
         if !self.begin(engine).await? {
-            return Ok(true);
+            return Ok(false);
         }
         // One changed here since, whatever its `rev` says: that starts over where its list was
         // dropped and pulled again.
@@ -823,7 +955,8 @@ async fn in_trash<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// Finishes the moves the app was closed in the middle of, once their copies were written: those
 /// noted at this start, or after a pull those that waited for one (`waited`, by their copies).
 /// Another tab may be in the middle of one: its own purge then finds nothing left to do, and it
-/// can't take the move back any more. Returns those that wait for a pull.
+/// can't take the move back any more. Returns those that wait for a pull, or failed: the next one
+/// tries them again.
 ///
 /// # Errors
 /// The storage's.
@@ -832,23 +965,25 @@ pub(crate) async fn finish_cut_moves<St: StorageAdapter, T: Transport, Sh: Shell
     waited: Option<&[Vec<String>]>,
 ) -> Result<Vec<Vec<String>>> {
     let mut wait = Vec::new();
-    let mut failed = None;
     for m in engine.queue::<CutMove>(meta::CUT_MOVES).await? {
         if waited.is_some_and(|w| !w.contains(&m.copies)) {
             continue;
         }
         // One that can't be finished now doesn't keep the others from it.
-        match m.finish(engine, waited.is_some()).await {
-            Ok(true) => {
-                CutMove::forget(engine, &m.copies).await?;
-            }
-            Ok(false) => wait.push(m.copies),
-            Err(e) => {
-                failed.get_or_insert(e);
-            }
+        let done = match m.finish(engine, waited.is_some()).await {
+            Ok(true) => CutMove::forget(engine, &m.copies).await.map(|()| true),
+            other => other,
+        };
+        if let Err(e) = &done {
+            engine.shell.warn(&format!(
+                "a move cut off before is still in both lists: {e}"
+            ));
+        }
+        if !matches!(done, Ok(true)) {
+            wait.push(m.copies);
         }
     }
-    failed.map_or(Ok(wait), Err)
+    Ok(wait)
 }
 
 /// Has the noted moves start over with the records' seqs, as the server starts over

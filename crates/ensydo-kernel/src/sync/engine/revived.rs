@@ -214,10 +214,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         .await
     }
 
-    /// A restore wrote these over purges of them that are still to go out: those don't any more,
-    /// nor again should the server start over. (Sent already, the server's answer to the push
-    /// brings them back.)
-    pub(super) async fn take_back_purges(&self, ids: &BTreeSet<String>) -> Result<()> {
+    /// A restore wrote these over purges of them that are still to go out, or a move being taken
+    /// back leaves them after all: those don't go out any more, nor again should the server start
+    /// over. (Sent already, the server's answer to the push brings them back.)
+    pub(crate) async fn take_back_purges(&self, ids: &BTreeSet<String>) -> Result<()> {
         if ids.is_empty() {
             return Ok(());
         }

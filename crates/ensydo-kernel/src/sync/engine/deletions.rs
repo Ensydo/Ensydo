@@ -882,13 +882,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// Finishes the moves cut off before this start ([`crate::repo::items::finish_cut_moves`]),
-    /// noting those that wait for a pull. A failure is only warned about: the next start does it.
+    /// noting those that wait for a pull. A failure is only warned about: the next pull or start does
+    /// it.
     pub(crate) async fn finish_cut_moves(&self, waited: Option<&[Vec<String>]>) {
         match Box::pin(crate::repo::items::finish_cut_moves(self, waited)).await {
-            Ok(wait) => self.st().cut_moves = wait,
-            Err(e) => self.shell.warn(&format!(
-                "a move cut off before is still in both lists: {e}"
-            )),
+            Ok(wait) => self.st().cut_moves.extend(wait),
+            Err(e) => {
+                let again = waited.unwrap_or_default().iter().cloned();
+                self.st().cut_moves.extend(again);
+                self.shell.warn(&format!(
+                    "a move cut off before is still in both lists: {e}"
+                ));
+            }
         }
     }
 
