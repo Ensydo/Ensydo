@@ -8,7 +8,13 @@ struct RemindersView: View {
   /// How many were dealt with here, for the tap that's felt.
   @State private var dealt = 0
 
-  init(hub: ScreenHub) { _list = State(initialValue: RemindersList(hub)) }
+  /// The choice of what the Updates page shows.
+  private let parts: ViewTabs<UpdatesPage.Part>
+
+  init(hub: ScreenHub, parts: ViewTabs<UpdatesPage.Part>) {
+    _list = State(initialValue: RemindersList(hub))
+    self.parts = parts
+  }
 
   var body: some View {
     List {
@@ -30,10 +36,13 @@ struct RemindersView: View {
     .page()
     .animation(.snappy, value: list.shown)
     .header(
-      String(localized: "Reminders"),
-      below: list.shown.flatMap {
-        $0.kinds.isEmpty ? nil : AnyView(KindFilter(kinds: $0.kinds, toggle: list.toggle))
-      }
+      String(localized: "Updates"), below: AnyView(
+        VStack(spacing: 0) {
+          parts
+          if let kinds = list.shown?.kinds, !kinds.isEmpty {
+            KindFilter(kinds: kinds, toggle: list.toggle)
+          }
+        })
     ) { Glyph(.bell, 30).foregroundStyle(Tone.mutedForeground) }
     .sensoryFeedback(.success, trigger: dealt)
     .sensoryFeedback(.selection, trigger: list.kinds)
