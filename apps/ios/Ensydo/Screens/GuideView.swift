@@ -22,6 +22,18 @@ final class GuideMarks {
   }
 }
 
+enum Sheets {
+  /// Whether a sheet or an alert is up, besides the first few. UIKit knows of every one, whichever
+  /// view opened it.
+  static func up(past first: Int = 0) -> Bool {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    var top = scene?.keyWindow?.rootViewController?.presentedViewController
+    for _ in 0..<first { top = top?.presentedViewController }
+    return top.map { !$0.isBeingDismissed } ?? false
+  }
+}
+
 extension View {
   /// Something the guide points at; a task's own only for the one it's about. `beside` is air
   /// around it that isn't part of it. `used`: what it opens is up, so nothing points at it.
@@ -48,8 +60,14 @@ private struct GuideMarked: ViewModifier {
   func body(content: Content) -> some View {
     content.background {
       if on { Spot(mark: mark).padding(beside) }
-      if let ways, ways.tip?.mark == mark, !used { Spot(mark: nil).padding(beside) }
+      if tips, !used { Spot(mark: nil).padding(beside) }
     }
+  }
+
+  /// A tip points at it, or looks for one of them to come to.
+  private var tips: Bool {
+    guard let ways else { return false }
+    return ways.tip?.mark == mark || mark == .row && session.tips.next == .swipe
   }
 
   private struct Spot: View {
@@ -160,14 +178,8 @@ struct GuideHost: View {
       || card == nil && session.undoable != nil && (guide.beat == .routines || guide.beat == .calendar)
   }
 
-  /// UIKit knows of every sheet, whichever view opened it; the task's card is the first one.
-  private var isUnder: Bool {
-    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-    var top = scene?.keyWindow?.rootViewController?.presentedViewController
-    if card != nil { top = top?.presentedViewController }
-    return top.map { !$0.isBeingDismissed } ?? false
-  }
+  /// The task's card is a sheet itself.
+  private var isUnder: Bool { Sheets.up(past: card == nil ? 0 : 1) }
 
   private func bubble(_ marks: [Guide.Mark: CGRect], _ missing: Guide.Missing) -> Guide.Bubble? {
     if hidden { return nil }

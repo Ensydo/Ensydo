@@ -236,7 +236,7 @@ struct TaskCardView: View {
     settled {
       turning = to
       session.checklist(id, .mode(to))
-      if to { session.tips.explain(.checklist, on: id) }
+      if to, !session.guide.running { session.tips.explain(.checklist, on: id) }
       // Refused: the notes are saved again as before.
       try? await Task.sleep(for: .seconds(3))
       if turning == to { turning = nil }
@@ -586,7 +586,7 @@ struct TaskCardView: View {
           splitting = true
           // Its field is there from the next frame on.
           Task { focus = .subtask }
-          session.tips.explain(.subtask, on: card.id)
+          if !session.guide.running { session.tips.explain(.subtask, on: card.id) }
         }
       }
     }
