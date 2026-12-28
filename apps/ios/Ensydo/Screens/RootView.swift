@@ -270,7 +270,7 @@ private struct Tabs: View {
       case .task(let inbox): AddSheet(from: .list(inbox), session: session) { _ in }
       }
     }
-    .says(above: 72, besidePlus: true)
+    .says(above: 72, besidePlus: true, ways: ways)
     .environment(stack)
     // The demo's lists appear one by one while it fills.
     .onChange(of: session.browse.shown.model, initial: true) { _, browse in
@@ -333,8 +333,9 @@ private struct Tabs: View {
 extension View {
   /// Says a write that failed, and what was just done with its Undo. On the pages and on every
   /// sheet that writes: only the one in front does, for iOS shows neither from under a sheet.
-  func says(above bottom: CGFloat = 20, besidePlus: Bool = false) -> some View {
-    modifier(Says(bottom: bottom, besidePlus: besidePlus))
+  /// `ways`: what it says can lead to another page.
+  func says(above bottom: CGFloat = 20, besidePlus: Bool = false, ways: Ways? = nil) -> some View {
+    modifier(Says(bottom: bottom, besidePlus: besidePlus, ways: ways))
   }
 }
 
@@ -350,6 +351,7 @@ private struct Says: ViewModifier {
   let bottom: CGFloat
   /// Left of a page's plus, else in the middle.
   let besidePlus: Bool
+  let ways: Ways?
   @State private var id = UUID()
   /// What a tap on a routine asks, while its sheet is open: that sheet is then the one in front.
   @State private var asked: RoutineAsk?
@@ -371,7 +373,7 @@ private struct Says: ViewModifier {
     content
     .overlay(alignment: besidePlus ? .bottomLeading : .bottom) {
       if here {
-        UndoToast().padding(.bottom, bottom).padding(.leading, 16)
+        UndoToast().environment(ways).padding(.bottom, bottom).padding(.leading, 16)
           .padding(.trailing, besidePlus ? 96 : 16)
       }
     }
