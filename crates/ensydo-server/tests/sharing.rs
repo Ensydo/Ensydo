@@ -2079,6 +2079,30 @@ with_db!(a_full_account_is_not_handed_a_list, async |url: String| {
     let a = w.get(&ann, &format!("{path}?to=x")).await;
     assert_eq!(a.status, StatusCode::BAD_REQUEST, "{}", a.body);
 
+    // Only what he owns counts: not the full list he's an editor in, nor his profile or a list
+    // he deleted. With this one he has as many as one may.
+    db.execute(
+        "with made as (insert into spaces (id, kind, deleted_at)
+           select gen_random_uuid(), case when n = 1 then 'profile' else 'list' end,
+             case when n = 2 then now() end from generate_series(1, $1::bigint) n returning id)
+         insert into space_members (space_id, user_id, role) select id, $2, 'owner' from made",
+        &[&(more + 1), &bob.id],
+    )
+    .await
+    .unwrap();
+    let anns = w.list(&ann).await;
+    db.execute(
+        "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+        &[&anns, &bob.id],
+    )
+    .await
+    .unwrap();
+    holds(
+        anns,
+        [limits::RECORDS, limits::RECORD_BYTES, limits::MARKERS],
+    )
+    .await;
+
     // What leaves room for one more goes, and asking alone changes nothing. (Files over the quota are no
     // reason against a list without any.)
     holds(
@@ -2921,13 +2945,31 @@ with_db!(
             w.call(&ann, "POST", &path, Some(invite)).await
         };
         // Ann, 40 members, 6 invited, one by email (another one's time is over): two more fit.
-        // The second one is asked twice: it still counts once.
-        let dan = w.user("dan").await;
-        for to in [&bob, &cy, &cy] {
+        // Whoever is asked twice, or has an invitation by email already, still counts once.
+        let (dan, eve) = (w.user("dan").await, w.user("eve").await);
+        let by_email = async |email: &str| {
+            let path = format!("/api/groups/{group}/pending");
+            let to = json!({ "email": email });
+            w.call(&ann, "POST", &path, Some(to)).await
+        };
+        w.mailed_for(group, &ann, &dan, true, new_id()).await;
+        for to in [&cy, &cy, &dan] {
             let a = invite(to).await;
             assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
         }
-        assert_eq!(invite(&dan).await.body, r#"{"error":"group_full"}"#);
+        let full = r#"{"error":"group_full"}"#;
+        assert_eq!(invite(&eve).await.body, full);
+        assert_eq!(by_email("new@example.com").await.body, full);
+        w.sql(&format!(
+            "delete from group_invites where to_user = '{}'",
+            dan.id
+        ))
+        .await;
+        for _ in 0..2 {
+            let a = by_email("new@example.com").await;
+            assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        }
+        assert_eq!(by_email("newer@example.com").await.body, full);
     }
 );
 
@@ -3700,5 +3742,113 @@ with_db!(
                 .len(),
             3
         );
+    }
+);
+
+with_db!(
+    who_sees_a_profile_doesn_t_see_who_else_does,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let profile = w.list(&ann).await;
+        w.sql(&format!(
+            "update spaces set kind = 'profile' where id = '{profile}';
+             insert into space_members (space_id, user_id, role)
+               values ('{profile}', '{}', 'viewer'), ('{profile}', '{}', 'viewer')",
+            bob.id, cy.id
+        ))
+        .await;
+        let shown = async |to: &User| {
+            let mut ids = w.member_ids(to, profile).await;
+            ids.sort_by_key(ToString::to_string);
+            ids
+        };
+        let ids = |of: &[&User]| {
+            let mut ids: Vec<_> = of.iter().map(|u| json!(u.sid)).collect();
+            ids.sort_by_key(ToString::to_string);
+            ids
+        };
+        assert_eq!(shown(&ann).await, ids(&[&ann, &bob, &cy]));
+        assert_eq!(shown(&bob).await, ids(&[&ann, &bob]));
+        assert_eq!(shown(&cy).await, ids(&[&ann, &cy]));
+        // In a list everyone sees everyone.
+        w.sql(&format!(
+            "update spaces set kind = 'list' where id = '{profile}'"
+        ))
+        .await;
+        assert_eq!(shown(&bob).await, ids(&[&ann, &bob, &cy]));
+    }
+);
+
+with_db!(
+    invited_by_email_is_whoever_isn_t_there_yet,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let (cy, dan) = (w.user("cy").await, w.user("dan").await);
+        // Bob is in Ann's list and group, Cy only in others of hers.
+        let (trip, shop) = (w.list(&ann).await, w.list(&ann).await);
+        w.sql(&format!(
+            "insert into space_members (space_id, user_id, role) values
+               ('{trip}', '{0}', 'editor'), ('{shop}', '{1}', 'editor')",
+            bob.id, cy.id
+        ))
+        .await;
+        let home = w.group(&ann, &[&bob]).await;
+        w.group(&ann, &[&cy]).await;
+        let ask = async |by: &User, path: &str, email: &str| {
+            let to = json!({ "email": email });
+            w.call(by, "POST", &format!("/api/{path}/pending"), Some(to))
+                .await
+        };
+        for path in [format!("spaces/{trip}"), format!("groups/{home}")] {
+            let there = ask(&ann, &path, &bob.email).await;
+            assert_eq!(there.body, r#"{"error":"already_member"}"#);
+            let own = ask(&ann, &path, &ann.email).await;
+            assert_eq!(own.body, r#"{"error":"self"}"#);
+            for email in [&cy.email, "new@example.com"] {
+                let a = ask(&ann, &path, email).await;
+                assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+            }
+            // Nobody from outside.
+            let a = ask(&dan, &path, "new@example.com").await;
+            assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+        }
+        let a = ask(&bob, &format!("groups/{home}"), "x@example.com").await;
+        assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+
+        // Asked again by the same person, a yes or no stays; asked by someone else, it's theirs to
+        // answer anew.
+        let of_cy = async || {
+            let db = w.pool.get().await.unwrap();
+            let r = db
+                .query_one(
+                    "select from_user, accepted_by, accepted_at is not null, declined_at is not null
+                     from pending_shares where space_id = $1 and email_hmac = $2",
+                    &[
+                        &trip,
+                        &w.state.data_key.email_lookup(&cy.email).unwrap(),
+                    ],
+                )
+                .await
+                .unwrap();
+            (
+                r.get::<_, Uuid>(0),
+                r.get::<_, Option<Uuid>>(1),
+                r.get::<_, bool>(2),
+                r.get::<_, bool>(3),
+            )
+        };
+        w.sql(&format!(
+            "update pending_shares set accepted_by = '{}', accepted_at = now(), declined_at = now()
+             where space_id = '{trip}'",
+            cy.id
+        ))
+        .await;
+        let path = format!("spaces/{trip}");
+        ask(&ann, &path, &cy.email).await;
+        assert_eq!(of_cy().await, (ann.id, Some(cy.id), true, true));
+        ask(&bob, &path, &cy.email).await;
+        assert_eq!(of_cy().await, (bob.id, None, false, false));
     }
 );
