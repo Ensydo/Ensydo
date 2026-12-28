@@ -72,7 +72,7 @@ export interface AccountHost {
   message: string | null;
   readonly storage: DexieStorage;
   /** Opens the app; with a null master key it starts locked (offline start). */
-  start(masterKey: Uint8Array | null, opts?: { bind?: boolean }): Promise<void>;
+  start(masterKey: Uint8Array | null, opts?: { bind?: boolean; fresh?: boolean }): Promise<void>;
   /** Asks the server for the account's data anew (`me`, its email). */
   refreshMe(): Promise<unknown>;
 }
@@ -652,8 +652,8 @@ export class Account {
     // A new account: a passkey is offered next, so new devices log in and unlock with a tap
     // instead of the password or passphrase (PasskeyStep). Before the start, which shows it.
     markPasskeyStep();
-    // The Inbox is created after the first sync (see App.afterSync).
-    await this.host.start(p.masterKey, { bind: true });
+    // Its Inbox is made as soon as the server has answered (SyncLoop.firstInbox).
+    await this.host.start(p.masterKey, { bind: true, fresh: true });
     return true;
   }
 

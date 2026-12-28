@@ -581,7 +581,10 @@ class App {
   // Running (./app/sync-loop.svelte.ts)
 
   /** Opens the app; with a null master key it starts locked (offline start). */
-  async start(masterKey: Uint8Array | null, opts: { bind?: boolean } = {}): Promise<void> {
+  async start(
+    masterKey: Uint8Array | null,
+    opts: { bind?: boolean; fresh?: boolean } = {},
+  ): Promise<void> {
     this.starting = true;
     try {
       await this.loop.start(masterKey, opts);

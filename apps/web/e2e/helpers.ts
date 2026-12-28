@@ -1569,7 +1569,7 @@ export async function setUpPassword(
  * a phone (by the window's width) the page's heading, as the drawer's lists are only built while it's
  * open (05hJMaCc).
  */
-function appShown(page: Page): Locator {
+export function appShown(page: Page): Locator {
   if ((page.viewportSize()?.width ?? 1280) < 768) return page.getByRole('heading', { level: 1 });
   return page.getByTestId('list').first();
 }
