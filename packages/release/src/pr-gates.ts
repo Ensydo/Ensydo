@@ -350,6 +350,7 @@ const ALWAYS_RUN = [
   'test-coverage',
   'image-server',
   'image-web',
+  'image-site',
   'image',
 ];
 

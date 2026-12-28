@@ -60,7 +60,7 @@ each scene in light and dark and in English and German (`<scene>.<theme>.png`,
 
 ## Images
 
-CI's `image` job builds the site as `ensydo-site:sha-<commit>` (`apps/site/Dockerfile`, Caddy on
+CI's `image-site` job builds the site as `ensydo-site:sha-<commit>` (`apps/site/Dockerfile`, Caddy on
 8080). A release builds its own as `ensydo-site:<version>`, meant to run beside the app's image of the
 same version.
 
@@ -113,7 +113,7 @@ go there, never on the marketing pages, which link to them.
 - **Changelog** (`/docs/changelog/`, `src/pages/docs/changelog.astro`): the releases since
   `FIRST_RELEASE` from git (`packages/release/src/changelog.ts`, sorted like the release notes).
   The image builds without `.git`, so CI writes the history first (`dev/git-log.sh` into
-  `src/generated/`, in ci.yml's `image` job and release.yml's `site` job, which also names its
+  `src/generated/`, in ci.yml's `image-site` job and release.yml's `site` job, which also names its
   coming tag); a local build runs git itself. The image job writes it only up to the last release
   tag, so the site's image stays cached between releases. The image copies only `changelog.ts` and
   `conventional.ts` of packages/release: `changelog.test.ts` fails when they import anything else.
