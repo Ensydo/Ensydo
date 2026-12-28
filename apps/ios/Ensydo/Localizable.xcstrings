@@ -7435,6 +7435,16 @@
         }
       }
     },
+    "Nothing more today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute nichts mehr"
+          }
+        }
+      }
+    },
     "Nothing new. You’ve seen everything below.": {
       "localizations": {
         "de": {
