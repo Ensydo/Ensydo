@@ -997,11 +997,9 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     let all = engine.storage.all().await?;
     let here: BTreeSet<&str> = all.iter().map(|r| r.id.as_str()).collect_set();
     let by_id: BTreeMap<&str, &LocalRecord> = all.iter().map(|r| (r.id.as_str(), r)).collect_map();
-    // The live task each former ID went to; of two (moved at once on two devices), the same one
-    // on every device.
-    let mut moved_to: BTreeMap<String, &LocalRecord> = BTreeMap::new();
-    // All of them, the one above first. Routines apart: everyone who can edit a list can write any
-    // ID into `formerIds`, a task's into a routine's too, and nothing of a task may go to a routine.
+    // The live tasks each former ID went to, in the same order on every device. Routines apart:
+    // everyone who can edit a list can write any ID into `formerIds`, a task's into a routine's
+    // too, and nothing of a task may go to a routine.
     let mut copies: BTreeMap<String, Vec<&LocalRecord>> = BTreeMap::new();
     let mut routines: BTreeMap<String, Vec<&LocalRecord>> = BTreeMap::new();
     for r in &all {
@@ -1038,9 +1036,14 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             break;
         }
     }
-    for (id, to) in &copies {
-        moved_to.extend(to.first().map(|first| (id.clone(), *first)));
-    }
+    // The live task that a task went to, for a record in `space`: of two (moved at once on two
+    // devices, or a move that was cut off), the one in that list. In the other's list, others would
+    // see the record, and it would go with that list. Else the same one on every device.
+    let moved_to = |id: &str, space: &str| -> Option<&LocalRecord> {
+        let to = copies.get(id)?;
+        let own = to.iter().find(|r| r.space_id == space);
+        own.or(to.first()).copied()
+    };
     let roles: BTreeMap<String, SpaceRole> = engine
         .spaces()
         .await?
@@ -1050,11 +1053,13 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     // A list the server doesn't know (not synced yet) is this user's own.
     let writable = |s: &str| roles.get(s) != Some(&SpaceRole::Viewer);
 
-    // Where a move took a task (one of `copies`) or a routine (one of `routines`).
-    let gone_to = |id: &str, routine: bool| -> Option<&LocalRecord> {
+    // Where a move took a task (one of `copies`) or a routine (one of `routines`) of `space`: as
+    // `moved_to`, but one that can be written.
+    let gone_to = |id: &str, space: &str, routine: bool| -> Option<&LocalRecord> {
         let to = if routine { &routines } else { &copies }.get(id)?;
-        let can = to.iter().find(|r| writable(&r.space_id));
-        can.or(to.first()).copied()
+        let mut can = to.iter().filter(|r| writable(&r.space_id));
+        let own = can.clone().find(|r| r.space_id == space);
+        own.or_else(|| can.next()).or(to.first()).copied()
     };
     // A routine that was in `space`. Everyone who can edit a list can write any ID into
     // `formerIds` there, so that alone never takes what's in the personal space into a list: that
@@ -1068,13 +1073,13 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         .collect();
     let routine_gone_to = |id: &str, space: &str| -> Option<&LocalRecord> {
         if space != me {
-            return gone_to(id, true);
+            return gone_to(id, space, true);
         }
         mine.iter()
             .filter(|p| former_ids_in(p).any(|former| former == id))
             .filter_map(|p| str_field(fields_of(p), "habit"))
             // Maybe moved on from there since, by anyone in that list.
-            .filter_map(|to| by_id.get(to).copied().or_else(|| gone_to(to, true)))
+            .filter_map(|to| by_id.get(to).copied().or_else(|| gone_to(to, space, true)))
             .filter(|to| type_of_record(to) == "habit")
             .min_by(|a, b| {
                 let of = |r: &LocalRecord| !writable(&r.space_id);
@@ -1095,7 +1100,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         let p = &kept.payload;
         // Of several copies, one that can be written.
         let to: Option<&LocalRecord> = match type_of(p) {
-            "item" => gone_to(&kept.id, false),
+            "item" => gone_to(&kept.id, &kept.space_id, false),
             "habit" => routine_gone_to(&kept.id, &kept.space_id),
             "habitLog" => str_field(fields_of(p), "habit")
                 .and_then(|habit| routine_gone_to(habit, &kept.space_id)),
@@ -1181,7 +1186,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         if here.contains(id) {
             by_id.get(id).copied()
         } else {
-            moved_to.get(id).copied()
+            moved_to(id, &r.space_id)
         }
     };
     // A task whose parent a move took to another list: it follows it there.
@@ -1191,10 +1196,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         if here.contains(id) {
             return None;
         }
-        moved_to
-            .get(id)
-            .copied()
-            .filter(|to| to.space_id != r.space_id)
+        moved_to(id, &r.space_id).filter(|to| to.space_id != r.space_id)
     };
     // Of tasks that would each follow the other into its list (moved on two devices and nested
     // under each other there, bWtyqqbM), the one with the smallest ID stays where it is,
@@ -1244,7 +1246,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         if here.contains(rf) {
             continue;
         }
-        let Some(to) = moved_to.get(rf).copied() else {
+        let Some(to) = moved_to(rf, &r.space_id) else {
             continue;
         };
         if !writable(&r.space_id) || !writable(&to.space_id) {
