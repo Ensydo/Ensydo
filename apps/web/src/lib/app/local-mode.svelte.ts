@@ -26,6 +26,7 @@ import { m } from '../i18n';
 import { keptEdits } from '../kept-edits';
 import { localStarted } from '../local-card';
 import {
+  dropMoved,
   forgetMove,
   knowMovedIds,
   keepMove,
@@ -35,13 +36,14 @@ import {
   moveKeys,
   pendingMove,
   profileKeys,
+  profileStays,
 } from '../move';
 import { countsText, localCounts, nothingMade, type LocalTasks } from '../local-tasks';
 import { desktop } from '../native/desktop';
 import { apiUpload, isDesktop } from '../native/platform';
 import { openInWorker } from '../open-worker';
 import { reportError } from '../report';
-import { dbName, DexieStorage, EnsydoDb } from '../storage';
+import { dbName, deleteUserDbs, DexieStorage, EnsydoDb } from '../storage';
 import type { Account, Screen } from './account.svelte';
 import type { Boot } from './boot.svelte';
 import { keepLeftLocal, keepMe, leftLocal } from './records';
@@ -123,6 +125,7 @@ export class LocalMode {
 
   /** Continue (the start screen after Log out): the local profile logged out of, as it was. */
   private async continueLocal(me: AppMe) {
+    profileStays(me.id);
     keepMe(me);
     keepLeftLocal(null);
     this.app.screen = 'loading';
@@ -212,6 +215,7 @@ export class LocalMode {
     if (this.app.me && !this.app.local) await this.app.logout(true, false);
     await forgetMove(false);
     this.app.moving = false;
+    profileStays(move.me.id);
     keepMe(move.me);
     this.app.screen = 'loading';
     await this.boot.bootLocal(move.me);
@@ -385,7 +389,7 @@ export class LocalMode {
     const move = pendingMove();
     if (move && move.me.id === profile.id) await forgetMove(true);
     if (leftLocal()?.id === profile.id) keepLeftLocal(null);
-    await EnsydoDb.delete(dbName(profile.id)).catch(() => {});
+    await deleteUserDbs(dbName(profile.id)).catch(() => {});
     keptEdits.forget(dbName(profile.id));
     this.app.moving = false;
     feedback.clear('move');
@@ -526,6 +530,8 @@ export class LocalMode {
    * a lot.
    */
   finishMove() {
+    // A move that ended as its page closed: the rest of its local profile goes.
+    void dropMoved();
     const into = pendingMove()?.filesInto;
     if (!into || into !== this.app.me?.id || this.movingFiles || this.app.local) return;
     if (Date.now() - this.moveFilesFailed < MOVE_FILES_RETRY_MS) return;
