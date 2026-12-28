@@ -173,8 +173,8 @@ async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
     changes: &mut dyn FnMut(&str, &Obj) -> Obj,
 ) -> Result<()> {
     let mut refs = Vec::with_capacity(ids.len());
-    // A task moved meanwhile, by the ID it has now: the one its changes were asked for.
-    let mut moved: BTreeMap<String, &str> = BTreeMap::new();
+    // Tasks moved meanwhile, by the ID each has now: those its changes were asked for.
+    let mut moved: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     let mut lookup = Lookup::default();
     for id in ids {
         let record = if kind == "item" {
@@ -188,11 +188,12 @@ async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
                 .ok_or_else(|| fail(format!("No {kind} {id}")))?
         };
         if record.id != *id {
-            // Changed under both IDs at once: what was asked of the one it has now holds.
-            if ids.contains(&record.id) || moved.contains_key(&record.id) {
+            let of = moved.entry(record.id.clone()).or_default();
+            of.push(id);
+            // One write of it, whichever IDs it's changed under.
+            if of.len() > 1 || ids.contains(&record.id) {
                 continue;
             }
-            moved.insert(record.id.clone(), id);
         }
         // Writes use the space's newest key, so a rotated key takes over on the next edit.
         let key_id = engine
@@ -214,8 +215,14 @@ async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
                 let cur = cur
                     .filter(|c| type_of(c) == kind)
                     .ok_or_else(|| fail(format!("No {kind} {}", r.id)))?;
-                let id = moved.get(&r.id).copied().unwrap_or(&r.id);
-                let asked = changes_here(id, &r.id, &changes(id, fields_of(cur)));
+                let mut asked = Obj::new();
+                for id in moved.get(&r.id).into_iter().flatten() {
+                    asked.extend(changes_here(id, &r.id, &changes(id, fields_of(cur))));
+                }
+                // Changed under the ID it has now as well: that holds.
+                if ids.contains(&r.id) {
+                    asked.extend(changes(&r.id, fields_of(cur)));
+                }
                 changed_by(&me, cur, &asked, &mut |p| next(p))
             },
             true,

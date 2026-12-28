@@ -4508,6 +4508,10 @@ fn a_tap_on_a_task_another_device_has_just_moved_reaches_it() {
     let mut priority = batch("priority");
     priority["priority"] = json!(2);
     assert_eq!(tap(json!({}), priority).fields("b")["priority"], json!(2));
+    let mut day = one("batch", "dropDay", json!({ "id": "a" }));
+    day["day"] = json!("tomorrow");
+    let b = tap(json!({}), day).fields("b");
+    assert_eq!(b["start"]["date"], json!("2026-12-17"), "{b}");
     // Twice the same task: a repeating one moves on once.
     let daily = json!({ "start": { "date": "2026-12-16", "time": null },
                         "repeat": { "freq": "daily", "interval": 1 } });
@@ -4547,6 +4551,9 @@ fn a_title_typed_on_a_task_another_device_has_just_moved_is_its_title() {
         w.settle();
         assert!(!w.records.contains_key("a"), "a second task");
         assert_eq!(w.records["b"].space_id, "l2");
+        // The screens read again what's named here.
+        let wrote = |n: &SyncOp| matches!(n, SyncOp::Done { call: Call::Write { id }, error: None } if id == "b");
+        assert!(w.notes.iter().any(wrote), "{:?}", w.notes);
         w.fields("b")
     };
     let b = write(json!({ "title": "typed", "section": "s1" }));

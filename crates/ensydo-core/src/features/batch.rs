@@ -27,7 +27,7 @@ use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::complete::{complete_item, skip_changes, skip_item, undo_complete};
-use ensydo_kernel::repo::gone::ids_here;
+use ensydo_kernel::repo::gone::{id_here, ids_here};
 use ensydo_kernel::repo::habits::{create_habit, update_habit};
 use ensydo_kernel::repo::items::{
     Moved, RandomIds, descendant_ids, duplicate_item, item_changes, move_tree, trash_tree,
@@ -2105,6 +2105,9 @@ async fn run(
     if let Some(ids) = followed(&mut event) {
         ids_here(engine, ids).await.map_err(|e| e.to_string())?;
     }
+    if let Event::DropDay { id, .. } | Event::Quick { id, .. } = &mut event {
+        *id = id_here(engine, id).await.map_err(|e| e.to_string())?;
+    }
     let done = match event {
         Event::Complete { now, ids } => {
             #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
@@ -3275,6 +3278,7 @@ async fn complete_back(
     put_back(engine, reopen, wrote).await?;
     for (id, before, copy) in moved_on.into_iter().rev() {
         let Some(copy) = copy else { continue };
+        let id = id_here(engine, &id).await.map_err(|e| e.to_string())?;
         undo_complete(engine, &id, &before, &copy)
             .await
             .map_err(|e| e.to_string())?;
@@ -3293,7 +3297,11 @@ async fn put_back(
     if updates.is_empty() {
         return Ok(());
     }
-    let ids: Vec<String> = updates.iter().map(|(id, _)| id.clone()).collect();
+    let mut ids: Vec<String> = updates.iter().map(|(id, _)| id.clone()).collect();
+    // What's read again is each where it is now.
+    ids_here(engine, &mut ids)
+        .await
+        .map_err(|e| e.to_string())?;
     update_items(engine, updates, false)
         .await
         .map_err(|e| e.to_string())?;
