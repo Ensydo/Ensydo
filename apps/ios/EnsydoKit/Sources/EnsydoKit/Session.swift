@@ -55,6 +55,34 @@ public struct Undoable: Hashable, Sendable {
   public let routine: RoutineUndo?
   /// What the trash deletes for good once this has gone without an Undo.
   let purge: Purge?
+  /// What a card lost, which comes back by itself.
+  var lost: Lost?
+
+  enum Lost: Hashable, Sendable {
+    case comment(String)
+    case file(String, item: String)
+  }
+
+  init(lost: Lost) {
+    let kind =
+      switch lost {
+      case .comment: "commentDeleted"
+      case .file: "fileRemoved"
+      }
+    self.init(kind: kind)
+    self.lost = lost
+  }
+
+  private init(kind: String) {
+    self.kind = kind
+    undo = 0
+    call = "card"
+    count = 1
+    (movedOn, inbox, archived) = (false, false, false)
+    (list, name, next, into, routine, purge) = (nil, nil, nil, nil, nil, nil)
+    left = []
+    level = 0
+  }
 
   enum Purge: Hashable, Sendable {
     case task(String)
@@ -317,17 +345,26 @@ public final class Session {
   }
 
   @ObservationIgnored public let hub: ScreenHub
+  /// The files on their way and the ones opened, of the profile that's open.
+  public private(set) var files: Files
+  @ObservationIgnored public private(set) lazy var sharing = Sharing { [weak self] in
+    self?.sent($0, $1) ?? false
+  }
+  @ObservationIgnored public private(set) lazy var answering = Answering(sharing)
   /// The places, on show for as long as the session: the core adds a task to a list it has read.
   public let browse: ScreenModel<Browse>
   @ObservationIgnored private var browsing: Task<Void, Never>?
   /// The synced settings, on show for as long as the session: every page tells times by them.
   public let settings: ScreenModel<Settings>
   @ObservationIgnored private var setting: Task<Void, Never>?
+  /// The lists others offer, on show for as long as an account is: meanwhile the core keeps the
+  /// account's side of sharing going (its public key on the server, without which nobody can invite
+  /// it, and the keys of its lists).
+  public let invitations: ScreenModel<Invitations>
+  @ObservationIgnored private var inviting: Task<Void, Never>?
   /// The reminders to come, on show for as long as the session too.
   @ObservationIgnored private let alarms: ScreenModel<Alarms>
   @ObservationIgnored private var alarming: Task<Void, Never>?
-  @ObservationIgnored private var fronting: Task<Void, Never>?
-  private struct Front: Decodable, Sendable {}
   @ObservationIgnored private let reminders: Reminders?
   @ObservationIgnored private let keys: any KeyStore
   @ObservationIgnored private let folder: URL
@@ -408,8 +445,11 @@ public final class Session {
     self.locality = locality
     self.clock = clock
     hub = ScreenHub()
+    // Until a profile opens and brings its own.
+    files = Files(folder: folder.appendingPathComponent("none"), clock: clock) { _ in false }
     browse = ScreenModel(.browse, hub)
     settings = ScreenModel(.settings, hub)
+    invitations = ScreenModel(.page(.invitations), hub)
     alarms = ScreenModel(.alarms, hub)
     reminders = notices.map { 
       Reminders(
@@ -893,10 +933,29 @@ public final class Session {
   }
 
   private func remove(_ profile: Profile) {
+    try? FileManager.default.removeItem(at: files(of: profile))
     // SQLite's own files beside it too.
     for end in ["", "-wal", "-shm", "-journal"] {
       try? FileManager.default.removeItem(atPath: store(profile).path + end)
     }
+  }
+
+  /// The attachments' files of a profile, sealed ones and what's being picked and opened.
+  private func files(of profile: Profile) -> URL {
+    folder.appendingPathComponent("\(profile.store).files")
+  }
+
+  private func makeTransfers(_ profile: Profile, _ transport: any Transport) -> Transfers {
+    let all = files(of: profile)
+    let files = Files(folder: all.appendingPathComponent("open"), clock: clock) { [weak self] in
+      self?.sent("files", $0) ?? false
+    }
+    self.files = files
+    return Transfers(
+      temporary: files.folder, kept: all.appendingPathComponent("kept"),
+      local: all.appendingPathComponent("local"),
+      net: transport as? any FileNet ?? NoServer(),
+      sent: { transfer, share in Task { @MainActor in files.sent(transfer, share) } })
   }
 
   private func makeDriver(_ profile: Profile, _ transport: any Transport) async throws -> Driver {
@@ -906,15 +965,19 @@ public final class Session {
     http = transport as? Http
     opened += 1
     let mine = opened
+    let transfers = makeTransfers(profile, transport)
+    let left = files.folder
     let onNote: @Sendable (Note) -> Void = { note in
       // What a closed core still says is dropped.
       Task { @MainActor [weak self] in if self?.opened == mine { self?.noted(note) } }
     }
     return try await Task.detached(priority: .userInitiated) {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      Files.sweep(left)
       let store = try SqliteStore.open(path: file, key: profile.storageKey, seed: Self.random32())
       return Driver(
         core: try Core.withSeed(seed: Self.random32()), store: store, transport: transport,
+        transfers: transfers,
         onScreens: { keys in Task { @MainActor in hub.changed(keys) } }, onNote: onNote)
     }.value
   }
@@ -942,12 +1005,8 @@ public final class Session {
     hub.attach(driver)
     browsing = Task { [browse] in await browse.run() }
     setting = Task { [settings] in await settings.run() }
+    if profile.server != nil { inviting = Task { [invitations] in await invitations.run() } }
     if reminders != nil { alarming = Task { [alarms] in await alarms.run() } }
-    if profile.server != nil {
-      // Shown while signed in, whatever page is open: by it the core knows the app itself is in
-      // front, and gives the account its profile (`in_front_for_account`).
-      fronting = Task { [front = ScreenModel<Front>(.invitations, hub)] in await front.run() }
-    }
   }
 
   private func tell(_ me: String) {
@@ -1060,8 +1119,8 @@ public final class Session {
     http = nil
     browsing?.cancel()
     setting?.cancel()
+    inviting?.cancel()
     alarming?.cancel()
-    fronting?.cancel()
     // One on its way out for good stays: its Undo can't be pressed any more.
     purging = []
     if undoable?.purge != nil { undoable = nil }
@@ -1075,6 +1134,8 @@ public final class Session {
     sessionEnded = false
     told = nil
     // Its answers are dropped from here on, so nobody waits for one.
+    files.forget()
+    sharing.forget()
     let left = waiting.values.flatMap { $0 }
     waiting = [:]
     for w in left { w.continuation.resume(returning: Self.closed) }
@@ -1148,9 +1209,14 @@ public final class Session {
 
   /// An event at the time of the tap.
   func send(_ feature: String, _ event: String, _ fields: [String: JSON]) {
-    driver?.send(
-      .object(
-        fields.merging(["feature": .string(feature), "event": .string(event), "now": now]) { $1 }))
+    sent(feature, fields.merging(["event": .string(event)]) { $1 })
+  }
+
+  /// False when no core takes it: nothing will end.
+  @discardableResult private func sent(_ feature: String, _ event: [String: JSON]) -> Bool {
+    guard let driver else { return false }
+    driver.send(.object(event.merging(["feature": .string(feature), "now": now]) { $1 }))
+    return true
   }
 
   /// A new title; an empty one changes nothing.
@@ -1240,6 +1306,11 @@ public final class Session {
     if let purge = done.purge { purging.remove(purge.id) }
     if undoable == done { undoable = nil }
     if done.purge != nil { return }
+    switch done.lost {
+    case .comment(let id): return restoreComment(id)
+    case .file(let id, let item): return files.restore(id, to: item)
+    case nil: break
+    }
     if let routine = done.routine {
       driver?.send(routine.event(now: now))
       return
@@ -1249,6 +1320,7 @@ public final class Session {
     ])
   }
 
+  func say(_ done: Undoable) { undoable = done }
   public func forget(_ done: Undoable) { if undoable == done { undoable = nil } }
 
   // MARK: The trash
@@ -1562,6 +1634,12 @@ public final class Session {
       }
       answer(name, note)
     case .account(let call, _): answer(call, note)
+    case .ended("files", let call, let result):
+      files.ended(call, result)
+      if result["outcome"] == "removed", let id = call["id"]?.string, let item = call["item"]?.string {
+        undoable = Undoable(lost: .file(id, item: item))
+      }
+    case .ended(let feature, let call, let result): sharing.ended(feature, call, result)
     case .status(let status, _, let code):
       syncStatus = status
       // Offline afterwards it's still ended; only a sync that works says otherwise.
