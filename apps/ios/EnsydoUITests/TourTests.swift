@@ -677,7 +677,7 @@ nonisolated final class TourTests: XCTestCase {
     let field = app.searchFields.firstMatch
     see(field, "the search field")
     // With nothing typed: where one was last, to go back to.
-    see(app.buttons["recent Today"], "the page the app opened on")
+    see(app.buttons["recent Groceries"], "the list opened last")
     field.enter("family")
     let tag = app.buttons["tag family"]
     see(tag, "the tag found")
