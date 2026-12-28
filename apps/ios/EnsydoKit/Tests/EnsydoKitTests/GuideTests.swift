@@ -199,14 +199,23 @@ extension SessionTests {
     try await Task.sleep(for: .milliseconds(200))
     #expect(third.tips.next == nil)
 
+    // Kept: a later start's slow ways bring it no more.
+    third.close()
+    now.withLock { $0 += 24 * 3600 }
+    let later = session(clock: { now.withLock { $0 } })
+    await later.start()
+    for _ in 0..<4 { later.tips.slow(.swipe) }
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(later.tips.next == nil)
+
     // Show all tips again starts over.
-    third.tips.reset()
+    later.tips.reset()
     try await Task.sleep(for: .milliseconds(200))
-    #expect(third.tips.next == nil)
-    for _ in 0..<3 { third.tips.slow(.swipe) }
-    await until { third.tips.next == .swipe }
-    #expect(third.tips.next == .swipe)
-    #expect(third.problem == nil)
+    #expect(later.tips.next == nil)
+    for _ in 0..<3 { later.tips.slow(.swipe) }
+    await until { later.tips.next == .swipe }
+    #expect(later.tips.next == .swipe)
+    #expect(later.problem == nil)
   }
 
   // @feature:onboarding.tips
@@ -220,5 +229,20 @@ extension SessionTests {
     s.tips.explain(.subtask, on: id)
     try await Task.sleep(for: .milliseconds(200))
     #expect(s.tips.explaining == nil)
+
+    // Kept for the next start.
+    s.close()
+    let next = session()
+    await next.start()
+    let other = try #require(await next.add("Paint the shed", from: .today))
+    next.tips.explain(.subtask, on: other)
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(next.tips.explaining == nil)
+
+    // A card that closed before the answer: it isn't said on the next one.
+    next.tips.explain(.checklist, on: other)
+    next.tips.explained(false)
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(next.tips.explaining == nil)
   }
 }
