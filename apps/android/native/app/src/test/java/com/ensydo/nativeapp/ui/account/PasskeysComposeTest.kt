@@ -8,11 +8,13 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SignInBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -43,9 +45,9 @@ class PasskeysComposeTest : NotesComposeTest() {
     @Test
     fun theSignInSheetOffersAPasskeyForTheServerTyped() {
         var asked: String? = null
-        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(), onPasskey = { asked = it }) { _, _, _ -> } } } }
-        rule.onNodeWithText("Log in with a passkey").assertIsDisplayed()
-        rule.onNodeWithTag("signin-passkey").assertHeightIsAtLeast(48.dp).performClick()
+        rule.setContent { EnsydoTheme { Column { SheetForm { SignInBody(UiState(), onPasskey = { asked = it }) { _, _, _ -> } } } } }
+        rule.onNodeWithText("Log in with a passkey").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("signin-passkey").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         assertEquals("https://app.ensydo.com", asked)
     }
 

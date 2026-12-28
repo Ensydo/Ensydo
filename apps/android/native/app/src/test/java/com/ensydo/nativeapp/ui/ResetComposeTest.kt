@@ -157,6 +157,7 @@ class ResetComposeTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { JoinSignedInDialog(onDone = { taps += "done" }, text = com.ensydo.nativeapp.R.string.reset_signed_in, tag = "reset-signed-in") } }
         rule.onNodeWithText("This app is signed in already. Log out first to reset the password.").assertIsDisplayed()
         rule.onNodeWithTag("reset-signed-in-done").performClick()
+        rule.waitForIdle()
         assertEquals(listOf("done"), taps)
     }
 }

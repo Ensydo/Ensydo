@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui.account
 
 import android.net.Uri
+import android.view.WindowManager
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
@@ -21,12 +22,15 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.RecoveryKey
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.shadows.ShadowDialog
 
 /** Settings' new recovery key: the password, the key to keep, the key typed in again; and the check's dialog. */
 class RecoveryKeyComposeTest : NotesComposeTest() {
@@ -83,11 +87,40 @@ class RecoveryKeyComposeTest : NotesComposeTest() {
         val actions = RecoveryCheckActions({}, {}, {}, onSubmit = { sent += "check:$it" }, onDone = { sent += "done" })
         rule.setContent { EnsydoTheme { RecoveryCheckDialog(state, actions) } }
         rule.onNodeWithTag("recovery-check-submit").assertIsNotEnabled()
+        assertTrue(outOfScreenshots())
         rule.onNodeWithTag("recovery-check-input").performTextInput("K7QM")
         rule.onNodeWithTag("recovery-check-submit").performClick()
         assertEquals(listOf("check:K7QM"), sent)
         state = state.copy(error = "wrong")
         rule.onNodeWithTag("recovery-check-error").assertIsDisplayed()
+    }
+
+    /** Whether the newest sheet's window is kept out of screenshots. */
+    private fun outOfScreenshots(): Boolean =
+        ShadowDialog.getLatestDialog().window!!.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+
+    // Saved, the key typed is still on the sheet until it's gone.
+    // @feature:backup.recovery-key-new
+    @Test
+    fun theTypedKeyStaysOutOfScreenshotsUntilTheSheetIsGone() {
+        var state by mutableStateOf(NewRecoveryKeyState())
+        val actions = RecoveryKeyActionsVm(onNew = {}, onSave = {}, onClose = {})
+        rule.setContent { EnsydoTheme { RecoveryKeyGroup(state, "a@example.com", actions) } }
+        rule.onNodeWithTag("key-recovery-new").performClick()
+        rule.runOnIdle { state = NewRecoveryKeyState(key = key) }
+        rule.onNodeWithTag("rk-next").performScrollTo().performClick()
+        rule.onNodeWithTag("rk-confirm").performTextInput("k7qm 2p4d")
+        assertTrue(outOfScreenshots())
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { state = NewRecoveryKeyState(saved = true) }
+        var frames = 0
+        while (frames < 300) {
+            rule.mainClock.advanceTimeByFrame()
+            if (count("rk-confirm") == 0) break
+            assertTrue("frame $frames", outOfScreenshots())
+            frames++
+        }
+        assertTrue("it rode down with the key on it ($frames frames)", frames in 2..<300)
     }
 
     // A file the picker made that can't be written (a full disk, a cloud provider that fails):

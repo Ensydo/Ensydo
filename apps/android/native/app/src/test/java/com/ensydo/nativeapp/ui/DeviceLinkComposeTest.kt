@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.RecoverAsk
 import com.ensydo.nativeapp.UiState
@@ -47,12 +48,12 @@ class DeviceLinkComposeTest : NotesComposeTest() {
     // @feature:account.unlock-other-device
     @Test
     fun waitingShowsTheCodeAndItsLink() {
-        rule.setContent { EnsydoTheme { Column { DeviceLinkBody(LinkShown(LinkPhase.Waiting, "https://s/link#a.b.c", qr), actions) } } }
+        rule.setContent { EnsydoTheme { Column { SheetForm { DeviceLinkBody(LinkShown(LinkPhase.Waiting, "https://s/link#a.b.c", qr), actions) } } } }
         rule.onNodeWithTag("device-link-qr").assertIsDisplayed()
         rule.onNodeWithTag("device-link-waiting").assertTextContains("Waiting for the other device…")
         rule.onNodeWithTag("device-link-copy").assertTextContains("Copy link").performClick()
         rule.onNodeWithTag("device-link-copy").assertTextContains("Link copied")
-        rule.onNodeWithTag("device-link-back").performClick()
+        rule.onNodeWithTag("device-link-back").performScrollTo().performClick()
         assertEquals(listOf("back"), taps)
     }
 
@@ -84,6 +85,7 @@ class DeviceLinkComposeTest : NotesComposeTest() {
         ask = ask.copy(busy = false, result = LinkResult.Gone)
         rule.onNodeWithTag("device-link-text").assertTextContains("That code has expired or was used.", substring = true)
         rule.onNodeWithTag("device-link-done").performClick()
+        rule.waitForIdle()
         assertEquals(listOf("ok", "done"), taps)
     }
 

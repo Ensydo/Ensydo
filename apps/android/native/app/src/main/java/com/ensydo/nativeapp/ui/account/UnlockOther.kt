@@ -119,7 +119,7 @@ internal fun UnlockOtherGroup(camera: Boolean, take: suspend (String) -> LinkTak
         },
         modifier = modifier,
     )
-    EnsydoSheet(visible = pasting, onDismiss = { pasting = false }) {
+    EnsydoSheet(visible = pasting, onDismiss = { pasting = false }, secure = true) {
         SheetForm {
             PasteLinkBody(take, onClose = { pasting = false })
         }

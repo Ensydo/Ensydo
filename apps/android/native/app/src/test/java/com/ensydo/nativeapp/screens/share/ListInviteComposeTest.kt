@@ -28,7 +28,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** The invite part sends the core's sharing events and draws how each ended. */
 class ListInviteComposeTest : NotesComposeTest() {
     /** The core: records the events, and answers them with [answer] (a sharing `done`'s `result`, by the event). */
-    private class Fake(val members: String? = null, val answer: (JSONObject) -> JSONObject?) : ScreenSource {
+    private class Fake(@Volatile var members: String? = null, val answer: (JSONObject) -> JSONObject?) : ScreenSource {
         val events = CopyOnWriteArrayList<JSONObject>()
         val ends = MutableSharedFlow<String>(extraBufferCapacity = 16)
 
@@ -36,8 +36,12 @@ class ListInviteComposeTest : NotesComposeTest() {
 
         val watched = CopyOnWriteArrayList<String>()
 
+        /** Tells the screen its answer is another one. */
+        @Volatile var changed: () -> Unit = {}
+
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
             watched += key
+            changed = onChange
             onChange()
             return AutoCloseable { watched -= key }
         }
@@ -221,9 +225,14 @@ class ListInviteComposeTest : NotesComposeTest() {
     // @feature:share.invite
     @Test
     fun a_viewer_gets_no_field() {
-        val screens = Fake(members = """{"screen":"members","list":"l1","canInvite":false,"people":[],"pending":[]}""") { null }
+        val screens = Fake { null }
         open(screens)
-        await { count("list-invite") == 1 && count("list-invite-new-email") == 0 }
+        await { count("list-invite-new-email") == 1 }
+        // Who only watches has nothing to do here: no field, no empty group.
+        screens.members = """{"screen":"members","list":"l1","canInvite":false,"people":[],"pending":[]}"""
+        screens.changed()
+        await { count("list-invite") == 0 }
+        assertEquals(0, count("list-invite-new-email"))
         assertEquals(listOf(JSONObject().put("screen", "members").put("list", "l1").toString()), screens.watched.toList())
     }
 

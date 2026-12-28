@@ -118,7 +118,8 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
         }
     }
     // While the key shows, only its own buttons close it, and the window stays out of screenshots, until it has ridden down.
-    val secret = rememberHeld(open, state.key != null)
+    // (`saved` clears the key just before `open` turns false: what was typed still shows then.)
+    val secret = rememberHeld(open && !state.saved, state.key != null)
     EnsydoSheet(
         visible = open,
         dismissible = !secret,
@@ -166,7 +167,7 @@ internal fun ColumnScope.NewRecoveryKeyBody(
     val step = if (key == null) 0 else if (!confirming) 1 else 2
     val title = stringResource(listOf(R.string.recovery_key, R.string.rk_title, R.string.rk_confirm_title)[step])
     val wrong = state.error?.let { newKeyMessage(it) }
-    SheetForm(step, title) {
+    SheetForm(step) {
         when {
             key == null -> {
                 SheetHead(title, lines = 3)
