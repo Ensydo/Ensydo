@@ -1477,6 +1477,34 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  @Test func whatWasJustTypedGoesAlongToAnotherList() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    let work = try #require(await s.createList("Work"))
+    await s.add("Water the plants", from: .list(home))
+    let list = try await screen(s, .list(home), as: ListScreen.self) {
+      !$0.parts.flatMap(\.rows).isEmpty
+    }
+    let task = list.parts.flatMap(\.rows)[0].task
+    s.checklist(task.id, .mode(true))
+    _ = try await screen(s, .task(task.id), as: TaskCard.self) { $0.checklistMode }
+    // As the card does it: all at once, with nothing waited for.
+    s.note(task, "Not the cactus")
+    s.checklist(task.id, .add("Fill the can"))
+    s.addSubtask(of: task.id, "Buy soil")
+    s.move([task.id], to: work)
+    let moved = try await screen(s, .list(work), as: ListScreen.self) {
+      $0.parts.flatMap(\.rows).contains { $0.task.title == "Water the plants" }
+    }
+    let id = try #require(
+      moved.parts.flatMap(\.rows).first { $0.task.title == "Water the plants" }?.task.id)
+    let card = try await screen(s, .task(id), as: TaskCard.self) { !$0.subtasks.isEmpty }
+    #expect(card.body.contains("Not the cactus"))
+    #expect(card.checklist.map(\.text) == ["Fill the can"])
+    #expect(card.subtasks.map(\.title) == ["Buy soil"])
+    #expect(s.problem == nil)
+  }
+
   // @feature:tasks.templates
   @Test func aListIsMadeFromATemplate() async throws {
     let s = try await started()
