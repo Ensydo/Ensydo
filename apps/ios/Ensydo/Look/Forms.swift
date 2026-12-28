@@ -62,7 +62,7 @@ struct FormCard<Content: View>: View {
 /// One thing to type, its name above it.
 struct FormField: View {
   /// `secret`: dots, though no password to save.
-  enum Kind { case email, password, newPassword, secret, code, server, key, plain }
+  enum Kind { case email, password, newPassword, secret, code, server, link, key, plain }
 
   let name: LocalizedStringKey
   let kind: Kind
@@ -134,7 +134,7 @@ struct FormField: View {
     case .password: Launch.typedPassword ? .oneTimeCode : .password
     case .newPassword: Launch.typedPassword ? .oneTimeCode : .newPassword
     case .code: .oneTimeCode
-    case .server: .URL
+    case .server, .link: .URL
     case .key, .secret, .plain: nil
     }
   }
@@ -143,7 +143,7 @@ struct FormField: View {
     switch kind {
     case .email: .emailAddress
     case .code: .numbersAndPunctuation
-    case .server: .URL
+    case .server, .link: .URL
     case .key, .secret: .asciiCapable
     case .password, .newPassword, .plain: .default
     }
