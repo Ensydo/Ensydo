@@ -14,6 +14,7 @@ import {
 } from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnsydoDb } from './storage';
+import type { Adopt } from './waiting';
 
 const app = vi.hoisted(() => ({
   db: null as unknown,
@@ -51,11 +52,10 @@ let task: string;
 /** What `put` answers: up, or an error */
 let answer: () => void;
 let puts: string[];
-/** How often a file was tried with the server away */
-let tried: number;
 let n = 0;
 
 const online = () => dispatchEvent(new Event('online'));
+const never: Adopt = () => Promise.reject(new Error('not asked for'));
 const owner = () => ({ id: task, taskId: task, listId: list });
 const file = (name: string, text = name) => new File([text], name, { type: 'text/plain' });
 /** The names of a record's files */
@@ -84,7 +84,6 @@ beforeEach(async () => {
   said.length = errors.length = 0;
   refused.clear();
   puts = [];
-  tried = 0;
   answer = () => {};
   const files: FileTransport = {
     put: async (_space, id) => {
@@ -116,7 +115,6 @@ afterEach(async () => {
 });
 
 const offline = () => {
-  tried++;
   throw new TypeError('Failed to fetch');
 };
 /** Picks files with the server away, and waits until the first was tried */
@@ -126,7 +124,7 @@ async function pickOffline(...names: string[]) {
     owner(),
     names.map((name) => file(name)),
   );
-  await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+  await vi.waitFor(() => expect(said).toHaveLength(1));
   return sent;
 }
 
@@ -140,7 +138,8 @@ describe("a new task's files", () => {
 
   it('wait on the device offline, are counted, and go up once online', async () => {
     void pickOffline('scan.txt', 'ticket.txt');
-    await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    expect(said[0]).toContain('scan.txt');
     expect(await countWaiting(db)).toBe(2);
     answer = () => {};
     online();
@@ -168,15 +167,15 @@ describe("a new task's files", () => {
 
   it('go up after a restart, once', async () => {
     void pickOffline('scan.txt', 'ticket.txt');
-    await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(said).toHaveLength(1));
     restart();
     answer = () => {};
     // (The page that's gone lets go of them.)
     await vi.waitFor(async () => {
-      await sendWaitingFiles();
+      await sendWaitingFiles(never);
       expect(await filesOf(task)).toEqual(['scan.txt', 'ticket.txt']);
     });
-    await sendWaitingFiles();
+    await sendWaitingFiles(never);
     expect(puts).toHaveLength(2);
     expect(await countWaiting(db)).toBe(0);
     expect(errors).toEqual([]);
@@ -184,20 +183,20 @@ describe("a new task's files", () => {
 
   it('are not attached twice when the app closed before forgetting one', async () => {
     void pickOffline('scan.txt');
-    await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(said).toHaveLength(1));
     const [row] = await db.drafts.toArray();
     answer = () => {};
     online();
     await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
     await db.drafts.put(row!);
-    await sendWaitingFiles();
+    await sendWaitingFiles(never);
     expect(await filesOf(task)).toEqual(['scan.txt']);
     expect(await countWaiting(db)).toBe(0);
   });
 
   it('follow the task to another list', async () => {
     void pickOffline('scan.txt');
-    await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(said).toHaveLength(1));
     const other = await createList(engine, { name: 'Work', order: 'a1' });
     const now = await moveItem(engine, task, other);
     expect(now).not.toBe(task);
@@ -207,18 +206,29 @@ describe("a new task's files", () => {
     await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
   });
 
-  it('stay kept when their task is gone', async () => {
+  it('go on a new task when theirs is gone, but only once a sync says so', async () => {
     void pickOffline('scan.txt');
-    await vi.waitFor(() => expect(tried).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(said).toHaveLength(1));
     await purgeItems(engine, [task]);
-    restart();
     answer = () => {};
+    online();
+    const made: string[] = [];
+    // Not known yet whether it was only moved: kept.
     await vi.waitFor(async () => {
-      await sendWaitingFiles();
-      expect(refused.size).toBe(1);
+      expect(await countWaiting(db)).toBe(1);
+      expect(puts).toEqual([]);
     });
-    expect(puts).toEqual([]);
-    expect(await countWaiting(db)).toBe(1);
+    const adopt: Adopt = async (title) => {
+      const id = await createItem(engine, list, { title, order: 'a1' });
+      made.push(id);
+      return { id, taskId: id, listId: list };
+    };
+    await vi.waitFor(async () => {
+      await sendWaitingFiles(adopt);
+      expect(made).toHaveLength(1);
+    });
+    expect(await filesOf(made[0]!)).toEqual(['scan.txt']);
+    expect(await countWaiting(db)).toBe(0);
   });
 
   it('stay when the server refuses them, tried again at the next start', async () => {
@@ -228,11 +238,11 @@ describe("a new task's files", () => {
     await attachFiles(owner(), [file('scan.txt')]);
     expect(said).toHaveLength(1);
     expect(await countWaiting(db)).toBe(1);
-    await sendWaitingFiles();
+    await sendWaitingFiles(never);
     expect(said).toHaveLength(1);
     restart();
     answer = () => {};
-    await sendWaitingFiles();
+    await sendWaitingFiles(never);
     expect(await filesOf(task)).toEqual(['scan.txt']);
     expect(await countWaiting(db)).toBe(0);
   });
@@ -264,7 +274,7 @@ describe('a drawing that waits', () => {
     );
     restart();
     await vi.waitFor(async () => {
-      await sendWaitingDrawings();
+      await sendWaitingDrawings(never);
       expect(await filesOf(now)).toHaveLength(1);
     });
     expect(await countWaiting(db)).toBe(0);
@@ -282,16 +292,61 @@ describe('a drawing that waits', () => {
     await other.delete();
   });
 
-  it('stays kept when its task is gone', async () => {
+  it('goes on a new task when its own is gone, and only once', async () => {
     await drawOffline();
     await purgeItems(engine, [task]);
     restart();
-    await vi.waitFor(async () => {
-      await sendWaitingDrawings();
-      expect(refused.size).toBe(1);
+    const made: string[] = [];
+    const adopt: Adopt = async (title) => {
+      const id = await createItem(engine, list, { title, order: 'a1' });
+      made.push(id);
+      return { id, taskId: id, listId: list };
+    };
+    // The new task is there, but the server goes away before the drawing is up.
+    answer = offline;
+    await vi.waitFor(() => {
+      void sendWaitingDrawings(adopt);
+      expect(made).toHaveLength(1);
     });
-    expect(puts).toEqual([]);
+    answer = () => {};
+    restart();
+    await vi.waitFor(async () => {
+      await sendWaitingDrawings(adopt);
+      expect(await filesOf(made[0]!)).toHaveLength(1);
+    });
+    expect(made).toHaveLength(1);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('goes on one new task when two tabs find its own gone', async () => {
+    const queues = new Map<string, Promise<unknown>>();
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (name: string, run: () => Promise<unknown>) => {
+          const mine = (queues.get(name) ?? Promise.resolve()).then(run);
+          queues.set(name, mine);
+          return mine;
+        },
+      },
+    });
+    await drawOffline();
+    await purgeItems(engine, [task]);
+    restart();
+    // (The page before has stopped sending.)
+    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(await countWaiting(db)).toBe(1);
+    vi.resetModules();
+    const other = await import('./drawing/drawings');
+    let made = 0;
+    const adopt: Adopt = async (title) => {
+      // (Both tabs have looked by the time one has made it.)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const id = await createItem(engine, list, { title, order: `a${++made}` });
+      return { id, taskId: id, listId: list };
+    };
+    await Promise.all([sendWaitingDrawings(adopt), other.sendWaitingDrawings(adopt)]);
+    expect(made).toBe(1);
+    expect(await countWaiting(db)).toBe(0);
   });
 
   it('stays when the server refuses it, tried again at the next start', async () => {
@@ -301,11 +356,11 @@ describe('a drawing that waits', () => {
     await openDrawing(owner(), null);
     expect(await countWaiting(db)).toBe(1);
     const told = said.length;
-    await sendWaitingDrawings();
+    await sendWaitingDrawings(never);
     expect(said).toHaveLength(told);
     restart();
     answer = () => {};
-    await sendWaitingDrawings();
+    await sendWaitingDrawings(never);
     expect(await filesOf(task)).toHaveLength(1);
     expect(await countWaiting(db)).toBe(0);
   });

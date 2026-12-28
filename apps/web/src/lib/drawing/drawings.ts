@@ -22,6 +22,8 @@ import {
   refused,
   refusedForGood,
   waitingKeys,
+  oneTab,
+  type Adopt,
   type Owner,
 } from '../waiting.js';
 
@@ -181,13 +183,13 @@ const sending = new Set<string>();
  * Uploads a waiting drawing and removes the versions it replaces; while the server can't be
  * reached, tries again when the browser is back online (or a while later). `direct`: the
  * drawing just saved, for when this device can't keep it (no database): sent from memory. A task that
- * moved meanwhile is followed. `synced`: a sync just ended, so a task that isn't here is gone
- * (before, a moved one may only not have come yet).
+ * moved meanwhile is followed; one that's gone gets a new one from `adopt`, given only right after a
+ * sync (before, the moved one may only not have come yet).
  */
 async function deliver(
   engine: SyncEngine,
   key: string,
-  { direct, synced }: { direct?: { fresh: boolean; json: string; p: Pending }; synced?: boolean },
+  { direct, adopt }: { direct?: { fresh: boolean; json: string; p: Pending }; adopt?: Adopt },
 ) {
   if (sending.has(key)) return;
   sending.add(key);
@@ -202,11 +204,13 @@ async function deliver(
       const kept = stored?.p ?? direct?.p;
       const json = stored ? await stored.json.text() : direct?.json;
       if (!kept || json === undefined) return;
-      const owner = await ownerNow(engine, kept.owner);
+      let owner = await ownerNow(engine, kept.owner);
       if (!owner) {
-        // Kept all the same.
-        if (synced && !tried) refused.add(key);
-        return;
+        if (!adopt || tried) return;
+        owner = await adoptOnce(key, kept, json, adopt);
+        // (Another tab was first, and is sending it.)
+        if (!owner) return;
+        feedback.note(m.attachment_adopted({ name: kept.name }));
       }
       const p = { ...kept, owner };
       if (!coming || shownFor !== owner.taskId) {
@@ -248,6 +252,19 @@ async function deliver(
     sending.delete(key);
   }
 }
+
+/**
+ * A new task for a drawing whose own is gone, known here before it's up, so a start in between goes
+ * on with it. One tab makes it: null when another did.
+ */
+const adoptOnce = (key: string, kept: Pending, json: string, adopt: Adopt): Promise<Owner | null> =>
+  oneTab(key, async () => {
+    const now = await readPending(key);
+    if (app.db && now?.p.owner.id !== kept.owner.id) return null;
+    const owner = await adopt(kept.name);
+    await writePending({ ...(now?.p ?? kept), owner, seen: [] }, now?.json ?? json, key);
+    return owner;
+  });
 
 /**
  * Up with it: merged first with versions saved elsewhere since it was opened (synced in
@@ -315,9 +332,9 @@ function tell(
 }
 
 /** Uploads the drawings still waiting on this device (after a sync: at the start, once online). */
-export async function sendWaitingDrawings() {
+export async function sendWaitingDrawings(adopt: Adopt) {
   const engine = app.engine;
   if (!engine) return;
   const keys = await waitingKeys(app.db, (k) => isPendingKey(k) && !refused.has(k));
-  await Promise.all(keys.map((k) => deliver(engine, k, { synced: true })));
+  await Promise.all(keys.map((k) => deliver(engine, k, { adopt })));
 }

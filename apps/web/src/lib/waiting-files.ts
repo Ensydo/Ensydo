@@ -2,6 +2,7 @@ import { addAttachment, type SyncEngine } from '@ensydo/kernel';
 import { app } from './app.svelte';
 import { fileErrorMessage } from './attachments';
 import { feedback } from './feedback.svelte';
+import { m } from './i18n';
 import { reportError } from './report';
 import { saving } from './saving';
 import { sealed } from './sealed-store';
@@ -14,6 +15,7 @@ import {
   refused,
   refusedForGood,
   waitingKeys,
+  type Adopt,
   type Owner,
 } from './waiting';
 
@@ -38,8 +40,9 @@ interface How {
   /** The file just picked, for the first try, or when this device can't keep it */
   direct?: Kept;
   coming?: Coming;
-  /** A sync just ended: a task that isn't here is gone (before, a moved one may not have come yet) */
-  synced?: boolean;
+  adopt?: Adopt;
+  /** Shared by files that start together: one note says that they wait */
+  batch: { told: boolean };
 }
 
 async function read(key: string): Promise<Kept | null> {
@@ -85,8 +88,9 @@ export async function attachFiles(owner: Owner, files: File[]) {
   for (const { key, kept } of jobs)
     // (No room on the device: sent from memory.)
     await write(key, kept).catch((err: unknown) => reportError('new task: keeping a file', err));
+  const batch = { told: false };
   await Promise.all(
-    jobs.map(({ key, kept, coming }) => deliver(engine, key, { direct: kept, coming })),
+    jobs.map(({ key, kept, coming }) => deliver(engine, key, { direct: kept, coming, batch })),
   );
 }
 
@@ -122,11 +126,15 @@ async function deliver(engine: SyncEngine, key: string, how: How) {
   }
 }
 
-/** Sends one file until the task has it, the server refuses it, or its task is gone. */
+/**
+ * Sends one file until the task has it, the server refuses it, or its task is gone: then it goes
+ * on a new one (`adopt`, given only right after a sync: before, a moved task may only not have
+ * come yet). After waiting that's no longer known, so the next sync goes on with it.
+ */
 async function send(
   engine: SyncEngine,
   key: string,
-  { direct, coming, synced }: How,
+  { direct, coming, adopt, batch }: How,
 ): Promise<void> {
   let shownFor = coming ? direct?.w.owner.taskId : undefined;
   /** Whether to try again */
@@ -137,11 +145,13 @@ async function send(
     const kept = first && direct ? direct : ((await read(key)) ?? direct);
     if (!kept) return false;
     const { w, file } = kept;
-    const owner = await ownerNow(engine, w.owner);
+    let owner = await ownerNow(engine, w.owner);
     if (!owner) {
-      // Kept all the same.
-      if (synced && first) refused.add(key);
-      return false;
+      if (!adopt || !first) return false;
+      owner = await adopt(file.name);
+      // Known here before it's up: a start in between goes on with this task.
+      await write(key, { w: { ...w, owner }, file });
+      feedback.note(m.attachment_adopted({ name: file.name }));
     }
     if (await isUp(engine, owner, w.addedAt)) {
       await forget(key);
@@ -170,9 +180,14 @@ async function send(
       }
       if (refusedForGood(err)) {
         refused.add(key);
-        feedback.warn({ key: `attach:${file.name}`, message: fileErrorMessage(err) });
+        feedback.warn({
+          key: `attach:${file.name}`,
+          message: `${fileErrorMessage(err)} ${m.attachment_kept({ name: file.name })}`,
+        });
         return false;
       }
+      if (!batch.told) feedback.note(m.attachment_waiting({ name: file.name }));
+      batch.told = true;
       return true;
     }
     await forget(key);
@@ -200,12 +215,13 @@ async function forget(key: string) {
 }
 
 /** Sends what still waits (after a sync: at the start, once online again). */
-export async function sendWaitingFiles() {
+export async function sendWaitingFiles(adopt: Adopt) {
   const engine = app.engine;
   if (!engine) return;
   const keys = await waitingKeys(app.db, (k) => isFileKey(k) && !sending.has(k) && !refused.has(k));
   // In the order they were picked; claimed at once, for the sync that ends meanwhile.
   keys.sort();
   for (const k of keys) sending.add(k);
-  await Promise.all(keys.map((k) => deliver(engine, k, { synced: true })));
+  const batch = { told: false };
+  await Promise.all(keys.map((k) => deliver(engine, k, { adopt, batch })));
 }

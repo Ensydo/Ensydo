@@ -651,9 +651,14 @@ export class SyncLoop {
     {
       name: 'waiting files',
       // Not awaited: one still offline waits for the connection (drawings.ts, waiting-files.ts).
-      run: () => {
-        void sendWaitingDrawings();
-        void sendWaitingFiles();
+      run: ({ engine }) => {
+        const adopt = async (title: string) => {
+          const { taskId, listId } = await this.launch.newInboxTask(engine, { title, body: '' });
+          this.app.changed();
+          return { id: taskId, taskId, listId };
+        };
+        void sendWaitingDrawings(adopt);
+        void sendWaitingFiles(adopt);
       },
     },
     { name: 'move files', run: () => this.localMode.finishMove() },
