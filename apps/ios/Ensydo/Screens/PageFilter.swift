@@ -41,7 +41,7 @@ struct PageFilter: View {
       }
       .padding(.top, 6)
       .padding(.bottom, 8)
-      .task(id: words) { [words] in
+      .task(id: words) {
         guard words != filter.query else { return }
         // Not a new page for each letter; all tasks are back at once.
         if !words.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }

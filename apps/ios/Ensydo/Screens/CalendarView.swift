@@ -58,7 +58,7 @@ struct CalendarView: View {
       Glyph(tabs == nil ? .calendar : .calendarRange, 30).foregroundStyle(Tone.red)
     }
     .addButton(from: .calendar(date: day, minute: nil), over: true) { _ in }
-    .task(id: month) { [month] in await page.run(.calendar(month: month)) }
+    .task(id: month) { await page.run(.calendar(month: month)) }
     .task(id: page.shown?.nextDayAt) {
       guard let at = page.shown?.nextDayAt else { return }
       let left = Double(at) / 1000 + 1 - Date.now.timeIntervalSince1970
@@ -448,7 +448,7 @@ struct DaySheet: View {
         .padding(.bottom, 24)
       }
     }
-    .task(id: from) { [from] in await page.run(.calendarDays(from: from, count: 1)) }
+    .task(id: from) { await page.run(.calendarDays(from: from, count: 1)) }
     .sheet(item: $event) {
       EventSheet(key: $0.id, hub: session.hub).says().tint(Tone.primaryText)
     }
