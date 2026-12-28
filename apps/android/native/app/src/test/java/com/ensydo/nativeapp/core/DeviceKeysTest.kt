@@ -710,6 +710,7 @@ class DeviceKeysTest {
         assertFalse(writesWhileMoving(e("sync", "sync")))
         assertFalse(writesWhileMoving(e("sync", "open")))
         assertTrue(writesWhileMoving(e("sync", "write")))
+        assertTrue(writesWhileMoving(e("sync", "writeText")))
         for (f in com.ensydo.nativeapp.WRITE_FEATURES) assertTrue(f, writesWhileMoving(e(f, "any")))
         // Ask keeps its key, its yes and what was sent in the store: only a stop goes through.
         assertFalse(writesWhileMoving(e("ask", "stop")))

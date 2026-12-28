@@ -536,7 +536,7 @@ export class TaskActions {
       if (title !== later.title) changes.title = title;
       if (body !== later.body) changes.body = body;
       if (changes.title !== undefined || changes.body !== undefined)
-        await this.#update(id, changes);
+        await this.#update(id, changes, later.body);
     })().catch((err: unknown) => reportError('new task: link titles', err));
   }
 
@@ -784,7 +784,7 @@ export class TaskActions {
     );
   };
 
-  change = (id: string, changes: Partial<ItemValues>) => {
+  change = (id: string, changes: Partial<ItemValues>, was?: string) => {
     // What it also changes (core's itemChanges): reopened by a section, out of "This Evening".
     const task = this.#view.tasks.get(id);
     if (task) {
@@ -798,7 +798,7 @@ export class TaskActions {
     }
     if (['start', 'deadline', 'priority', 'tags'].some((k) => k in changes))
       this.#setAfterAdding(id);
-    return this.#update(id, changes);
+    return this.#update(id, changes, was);
   };
 
   /** A task's subtasks, theirs, and so on. */

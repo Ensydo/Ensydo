@@ -1,6 +1,7 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from '#lib/tasks.js';
+import { mergeTyped } from '@ensydo/kernel';
 import { createEditBuffer, type EditBuffer } from './edit-buffer.svelte';
 
 // Svelte's client build (vitest project `client`): the buffer's effects run as in the app, so a
@@ -10,13 +11,21 @@ type Saved = { title?: string; body?: string };
 
 /**
  * A buffer on a task whose saves land in it (as the app's store does, at once or `later`, when
- * the next flushSync runs them).
+ * the next flushSync runs them). A description is merged with what's stored, as the write does.
  */
 function setUp(title: string, body: string, { later = false } = {}) {
   const saves: Saved[] = [];
+  /** The description each save says it was typed over */
+  const over: (string | undefined)[] = [];
+  const stored: Record<string, string> = { a: body };
   const p = $state({
     task: { id: 'a', title, body } as Task,
-    onchange: (id: string, c: Saved) => {
+    onchange: (id: string, c: Saved, was?: string) => {
+      over.push(was);
+      if (c.body !== undefined) {
+        const now = was === undefined ? c.body : mergeTyped(stored[id] ?? was, was, c.body);
+        c = { ...c, body: (stored[id] = now) };
+      }
       saves.push({ ...c });
       // (A task no longer shown: not this one's.)
       const land = () => {
@@ -32,8 +41,10 @@ function setUp(title: string, body: string, { later = false } = {}) {
     buf = createEditBuffer(p, () => false);
   });
   flushSync();
-  /** Another device's change coming in */
-  const remote = (c: Saved) => {
+  /** Another device's change coming in: stored, then (unless `unseen`) shown */
+  const remote = (c: Saved, unseen = false) => {
+    stored.a = c.body ?? stored.a!;
+    if (unseen) return;
     p.task = { ...p.task, ...c };
     flushSync();
   };
@@ -50,7 +61,7 @@ function setUp(title: string, body: string, { later = false } = {}) {
     buf.editing = null;
     flushSync();
   };
-  return { p, buf, saves, stop, remote, type, leave };
+  return { p, buf, saves, over, stop, remote, type, leave };
 }
 
 describe('createEditBuffer, with what comes in from elsewhere', () => {
@@ -96,6 +107,56 @@ describe('createEditBuffer, with what comes in from elsewhere', () => {
     await leave();
     expect(buf.body).toBe('oat milk\neggs\nbread\nbutter\njam');
     expect(p.task.body).toBe(buf.body);
+    stop();
+  });
+
+  it('keeps a line both sides changed once, however long the typing goes on (xPVCgqqw)', async () => {
+    const { p, buf, remote, type, leave, stop } = setUp('T', 'milk');
+    type('body', 'milk 2');
+    remote({ body: 'oat milk' });
+    for (const text of ['milk 2', 'milk 2 l', 'milk 2 li', 'milk 2 litres']) {
+      type('body', text);
+      vi.advanceTimersByTime(300);
+      flushSync();
+      expect(p.task.body).toBe(`oat milk\n${text}`);
+    }
+    // Left and typed on, in the text with both.
+    await leave();
+    expect(buf.body).toBe('oat milk\nmilk 2 litres');
+    type('body', 'oat milk\nmilk 2 litres!');
+    await leave();
+    expect(p.task.body).toBe('oat milk\nmilk 2 litres!');
+    stop();
+  });
+
+  it('keeps such a line once when the change is shown only later (xPVCgqqw)', async () => {
+    const { p, buf, remote, type, leave, stop } = setUp('T', 'milk', { later: true });
+    type('body', 'milk 2');
+    // Stored, and not here yet.
+    remote({ body: 'oat milk' }, true);
+    vi.advanceTimersByTime(300);
+    type('body', 'milk 2 l');
+    vi.advanceTimersByTime(300);
+    await Promise.resolve();
+    flushSync();
+    type('body', 'milk 2 litres');
+    await leave();
+    expect(p.task.body).toBe('oat milk\nmilk 2 litres');
+    expect(buf.body).toBe('oat milk\nmilk 2 litres');
+    stop();
+  });
+
+  it('says what each description was typed over, so that the write keeps what came in since (xPVCgqqw)', async () => {
+    const { over, saves, type, remote, leave, stop } = setUp('T', 'milk');
+    type('body', 'milk\n\ntea');
+    await leave();
+    remote({ body: 'milk\n\ntea\n\neggs' });
+    type('body', 'bread\n\nmilk\n\ntea\n\neggs');
+    await leave();
+    type('title', 'T2');
+    await leave();
+    expect(over).toEqual(['milk', 'milk\n\ntea\n\neggs', undefined]);
+    expect(saves.at(-1)).toEqual({ title: 'T2' });
     stop();
   });
 
@@ -146,10 +207,9 @@ describe('createEditBuffer, with what comes in from elsewhere', () => {
   });
 
   it('takes a description written by checklist mode as the one typed from', async () => {
-    const { p, buf, saves, type, leave, stop } = setUp('T', '- [ ] milk\nnotes');
+    const { buf, saves, remote, type, leave, stop } = setUp('T', '- [ ] milk\nnotes');
     buf.wrote('notes');
-    p.task = { ...p.task, body: 'notes', checklistMode: true } as Task;
-    flushSync();
+    remote({ body: 'notes', checklistMode: true } as Saved);
     type('body', 'notes!');
     await leave();
     expect(saves.at(-1)).toEqual({ body: 'notes!' });

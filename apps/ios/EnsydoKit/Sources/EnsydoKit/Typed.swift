@@ -22,7 +22,10 @@ public struct Typed: Hashable, Sendable {
   public mutating func enter() { entered = text }
 
   /// Something was typed that isn't written yet.
-  public var changed: Bool { text != sent ?? base }
+  public var changed: Bool { text != over }
+
+  /// The text this is typed over: what was written last, else what the typing started from.
+  public var over: String { sent ?? base }
 
   /// The stored text, as it is now. While someone's `typing`, what they typed stays.
   public mutating func follow(_ stored: String, typing: Bool) {

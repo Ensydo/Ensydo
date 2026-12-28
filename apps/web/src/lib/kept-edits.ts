@@ -1,5 +1,5 @@
 import {
-  mergeText,
+  mergeTyped,
   randomUuid,
   updateItem,
   type ItemValues,
@@ -21,9 +21,11 @@ type TextField = 'title' | 'body';
 interface TextEdit {
   id: string;
   field: TextField;
-  /** What the task had when this was typed */
+  /** What this was typed over */
   from: string;
   to: string;
+  /** What the task then had, when that's not `to`: a description merged with what came in */
+  made?: string;
 }
 
 const PREFIX = 'ensydo:typed:';
@@ -34,6 +36,64 @@ function keysOf(db: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** The newest title typed over the one the task has `now` (or after one it has), or that */
+function titleOf(now: string, edits: TextEdit[]): string {
+  const at = edits.findLastIndex((e) => e.to === now || e.from === now);
+  return at < 0 ? now : edits.at(-1)!.to;
+}
+
+/** How many lines two texts don't share, in their order */
+function apart(a: string, b: string): number {
+  const [x, y] = [a.split('\n'), b.split('\n')];
+  let row = new Array<number>(y.length + 1).fill(0);
+  for (const line of x) {
+    const next = [0];
+    for (const [i, other] of y.entries())
+      next.push(line === other ? row[i]! + 1 : Math.max(row[i + 1]!, next[i]!));
+    row = next;
+  }
+  return x.length + y.length - 2 * row.at(-1)!;
+}
+
+/** What `edits` of a description make of the one the task has `now`, some of them stored maybe */
+function descriptionOf(now: string, edits: TextEdit[]): string {
+  const at = edits.findLastIndex((e) => e.to === now || e.made === now);
+  // From the last text they were typed over on, not from a failed edit before it.
+  const run = edits.findLastIndex(
+    (e, i) => i === 0 || ![edits[i - 1]!.to, edits[i - 1]!.made].includes(e.from),
+  );
+  // One text typed on, save after save, is one change; another once the field had been left.
+  const typed: { from: string; to: string[] }[] = [];
+  for (const [i, e] of edits.slice(at < 0 ? run : at + 1).entries()) {
+    const last = typed.at(-1);
+    if (i && last?.to.at(-1) === e.from) last.to.push(e.to);
+    else typed.push({ from: e.from, to: [e.to] });
+  }
+  if (!typed.length) return now;
+  // The newest that's stored: making its change again changes nothing, and what's there now is
+  // nearer to it than to the others. One typed after another also needs what that one did: what
+  // was added since the first is there, and what was taken out isn't.
+  const first = typed[0]!.from;
+  const lines = (text: string) => new Set(text.split('\n'));
+  const [had, there] = [lines(first), lines(now)];
+  let stored = { at: 0, text: first, away: apart(first, now) };
+  for (const [at, { from, to }] of typed.entries())
+    for (const text of to) {
+      const away = apart(text, now);
+      // As near as the first text says nothing: then all of it is made again.
+      if (away > stored.away || (away === stored.away && stored.text === first)) continue;
+      if (mergeTyped(now, from, text) !== now) continue;
+      const has = lines(text);
+      const did =
+        [...has].every((l) => had.has(l) || there.has(l)) &&
+        [...had].every((l) => has.has(l) || !there.has(l));
+      if (!at || did) stored = { at, text, away };
+    }
+  return typed
+    .slice(stored.at)
+    .reduce((text, { from, to }, i) => mergeTyped(text, i ? from : stored.text, to.at(-1)!), now);
 }
 
 export class KeptEdits {
@@ -64,17 +124,23 @@ export class KeptEdits {
 
   /**
    * Notes a task's title or description being stored in `db` until `write` is done. One that
-   * fails stays noted: a page going away can make it fail.
+   * fails stays noted: a page going away can make it fail. `typed`: the description it was typed
+   * over, and what the task shows with it, when it has had another since.
    */
   note(
     db: string,
     task: { id: string; title: string; body: string },
     changes: Partial<ItemValues>,
     write: Promise<unknown>,
+    typed?: { was: string; made: string },
   ) {
+    const had = { title: task.title, body: typed?.was ?? task.body };
+    const made = { title: undefined, body: typed?.made };
     const edits = (['title', 'body'] as const).flatMap((field): TextEdit[] => {
       const to = changes[field];
-      return to === undefined ? [] : [{ id: task.id, field, from: task[field], to }];
+      return to === undefined
+        ? []
+        : [{ id: task.id, field, from: had[field], to, made: made[field] }];
     });
     if (!edits.length) return;
     const all = this.#writing.get(db) ?? new Set();
@@ -129,14 +195,7 @@ export class KeptEdits {
       const payload = (await engine.storage.get(id))?.payload;
       if (payload?.type !== 'item') continue;
       const now = payload.fields[field] ?? '';
-      const at = edits.findLastIndex((e) => e.to === now || e.from === now);
-      // None matches: from the last text they were typed over on, not from a failed edit before it.
-      const run = edits.findLastIndex((e, i) => i === 0 || e.from !== edits[i - 1]!.to);
-      const left = edits.slice(at < 0 ? run : edits[at]!.to === now ? at + 1 : at);
-      if (!left.length) continue;
-      const from = left[0]!.from;
-      const to = left.at(-1)!.to;
-      const text = now === from ? to : field === 'body' ? mergeText(now, from, to) : now;
+      const text = field === 'body' ? descriptionOf(now, edits) : titleOf(now, edits);
       if (text === now) continue;
       // Noted as what it's about to become: a start cut off here doesn't merge it in again.
       byField.set(of, [{ id, field, from: now, to: text }]);

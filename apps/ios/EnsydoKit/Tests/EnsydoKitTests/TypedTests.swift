@@ -19,6 +19,17 @@ import Testing
     #expect(notes.take() == nil)
   }
 
+  @Test func whatIsTypedKnowsTheTextItWasTypedOver() {
+    var notes = Typed("Keys")
+    notes.text = "Keys, please"
+    // Another device's change waits: what's typed isn't over that one.
+    notes.follow("Keys at number 4", typing: true)
+    #expect(notes.over == "Keys")
+    #expect(notes.take() == "Keys, please")
+    notes.text = "Keys, please!"
+    #expect(notes.over == "Keys, please")
+  }
+
   @Test func afterItsOwnWriteItFollowsAgain() {
     var notes = Typed("Keys")
     notes.text = "Keys 1"
