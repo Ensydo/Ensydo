@@ -13,8 +13,6 @@ final class OpenCard {
   }
   /// Those opened last since the app started, newest first: Search's recent ones.
   private(set) var opened: [String] = []
-  /// Comments begun and not sent, by task.
-  @ObservationIgnored var drafts: [String: String] = [:]
   /// A new task written and not added.
   @ObservationIgnored var unadded: [(title: String, rest: NewTask.Draft)] = []
   func open(_ task: TaskRow) { self.task = ID(id: task.id) }
@@ -35,7 +33,6 @@ struct TaskCardView: View {
   @State private var subtask = ""
   /// A first subtask is being added.
   @State private var splitting = false
-  @State private var comment = ""
   @State private var dating: WhenPage?
   @State private var tagging = false
   /// Won't do was picked for one that repeats: just this one or all?
@@ -50,7 +47,7 @@ struct TaskCardView: View {
   @State private var turning: Bool?
   @FocusState private var focus: Field?
 
-  private enum Field: Hashable { case title, notes, newLine, subtask, comment }
+  private enum Field: Hashable { case title, notes, newLine, subtask }
 
   init(id: String, hub: ScreenHub) {
     self.id = id
@@ -65,6 +62,12 @@ struct TaskCardView: View {
       ScrollView {
         if let card = model.shown.model {
           content(card).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { text = $0 }
+            .task {
+              guard Launch.comments else { return }
+              whole = true
+              try? await Task.sleep(for: .seconds(1))
+              scroller.scrollTo("comments", anchor: .top)
+            }
         }
       }
       .scrollDismissesKeyboard(.interactively)
@@ -109,12 +112,10 @@ struct TaskCardView: View {
         title = card.row.title
       }
     }
-    .onAppear { comment = open.drafts[id] ?? "" }
     .onDisappear {
       save(focus)
       addLine()
       addSubtask()
-      open.drafts[id] = comment.allSatisfy(\.isWhitespace) ? nil : comment
     }
     // The app may be ended any time after it left the screen, or while someone's typing.
     .onChange(of: scene) { if scene != .active { save(focus) } }
@@ -177,7 +178,7 @@ struct TaskCardView: View {
     switch field {
     case .title: session.retitle(card.row, title)
     case .notes: if turning == nil, notes != card.body { session.note(card.row, notes) }
-    case .newLine, .subtask, .comment, nil: break
+    case .newLine, .subtask, nil: break
     }
   }
 
@@ -216,7 +217,10 @@ struct TaskCardView: View {
       notes(card).padding(.horizontal, 14).padding(.top, 2)
       if card.checklistMode { checklist(card).padding(.horizontal, 12).padding(.top, 16) }
       if !card.subtasks.isEmpty || splitting { subtasks(card).padding(.top, 24) }
-      comments(card).padding(.horizontal, 14).padding(.top, 24).id("comments")
+      if AttachmentsView.shown(card, session.files) {
+        AttachmentsView(card: card).padding(.horizontal, 14).padding(.top, 24)
+      }
+      CommentsView(card: card).padding(.horizontal, 14).padding(.top, 24).id("comments")
     }
     .padding(.top, 20)
     .padding(.bottom, 8)
@@ -273,7 +277,7 @@ struct TaskCardView: View {
   @ViewBuilder private func notes(_ card: TaskCard) -> some View {
     if focus != .notes, !notes.isEmpty {
       // Read as text; a tap edits its Markdown. Links stay links.
-      Text(Self.marked(notes))
+      Text(Words.marked(notes))
         .type(Typography.body)
         .foregroundStyle(Tone.foreground)
         .tint(Tone.link)
@@ -294,12 +298,6 @@ struct TaskCardView: View {
       .type(Typography.body)
       .focused($focus, equals: .notes)
       .accessibilityIdentifier("notes")
-  }
-
-  private static func marked(_ text: String) -> AttributedString {
-    (try? AttributedString(
-      markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-      ?? AttributedString(text)
   }
 
   private func checklist(_ card: TaskCard) -> some View {
@@ -391,52 +389,6 @@ struct TaskCardView: View {
     }
   }
 
-  // MARK: Comments
-
-  private func comments(_ card: TaskCard) -> some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text("Comments").type(Typography.label).foregroundStyle(Tone.mutedForeground)
-        .accessibilityAddTraits(.isHeader)
-      ForEach(card.comments) { comment in
-        HStack(alignment: .top, spacing: 10) {
-          Face(avatar: comment.avatar, size: 28)
-          VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-              Text(comment.own ? String(localized: "You") : comment.name)
-                .type(Typography.label).foregroundStyle(Tone.foreground)
-              if let at = comment.createdAt.flatMap(Words.moment) {
-                Text(at, format: .relative(presentation: .named)).type(Typography.xs)
-                  .foregroundStyle(Tone.mutedForeground)
-              }
-            }
-            Text(Self.marked(comment.body)).type(Typography.body).foregroundStyle(Tone.foreground)
-              .tint(Tone.link)
-          }
-        }
-        .accessibilityElement(children: .combine)
-      }
-      HStack(alignment: .bottom, spacing: 8) {
-        TextField(
-          card.comments.isEmpty ? "Add a comment" : "Reply…", text: $comment,
-          prompt: .quiet(card.comments.isEmpty ? "Add a comment" : "Reply…"), axis: .vertical
-        )
-        .type(Typography.body)
-        .focused($focus, equals: .comment)
-        .padding(.vertical, 4)
-        .accessibilityIdentifier("add comment")
-        SendButton(ready: !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-          session.comment(on: card.id, comment.trimmingCharacters(in: .whitespacesAndNewlines))
-          comment = ""
-          focus = nil
-        }
-        .accessibilityLabel("Send comment")
-      }
-      .padding(.leading, 10)
-      .padding(4)
-      .background(Tone.muted, in: .rect(cornerRadius: Corner.tile, style: .continuous))
-    }
-  }
-
   // MARK: The band
 
   private func band(_ card: TaskCard) -> some View {
@@ -470,6 +422,8 @@ struct TaskCardView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(card.checklistMode ? "Back to notes" : "Make a checklist")
       }
+      AttachButton { session.files.attach($0, to: card.id) } label: { BandIcon(icon: .attachment) }
+        .accessibilityIdentifier("attach")
       Menu { more(card) } label: { BandIcon(icon: .more) }
         .accessibilityLabel("More")
         .accessibilityIdentifier("more")

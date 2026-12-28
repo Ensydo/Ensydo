@@ -1,0 +1,292 @@
+import EnsydoKit
+import QuickLook
+import SwiftUI
+
+/// A task's files on its card, and those on their way to it.
+// @feature:attachments.add
+struct AttachmentsView: View {
+  let card: TaskCard
+  @Environment(Session.self) private var session
+
+  /// Whether there's anything to show.
+  static func shown(_ card: TaskCard, _ files: Files) -> Bool {
+    !card.attachments.isEmpty || files.problems[card.id] != nil
+      || files.uploads.contains { $0.item == card.id }
+  }
+
+  var body: some View {
+    let uploads = session.files.uploads.filter { $0.item == card.id }
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Attachments").type(Typography.label).foregroundStyle(Tone.mutedForeground)
+        .accessibilityAddTraits(.isHeader)
+      FilesView(files: card.attachments, item: card.id) { file in
+        session.files.remove(file.id, from: card.id)
+      }
+      ForEach(uploads) { UploadRow(upload: $0) }
+    }
+    .animation(.snappy, value: uploads.map(\.id))
+  }
+}
+
+/// A file on its way: how far it is, or why it failed.
+private struct UploadRow: View {
+  let upload: Upload
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    HStack(spacing: 8) {
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
+          Text(upload.problem == nil ? "Uploading \(upload.file.name)…" : "\(upload.file.name)")
+            .type(Typography.body).lineLimit(1).truncationMode(.middle)
+            .foregroundStyle(Tone.mutedForeground)
+          Spacer(minLength: 0)
+          if upload.problem == nil {
+            Text(upload.share, format: .percent.precision(.fractionLength(0)))
+              .type(Typography.xs).monospacedDigit().foregroundStyle(Tone.mutedForeground)
+          }
+        }
+        if let problem = upload.problem {
+          Problem(verbatim: Words.file(problem: problem))
+        } else {
+          ShareBar(share: upload.share)
+        }
+      }
+      .accessibilityElement(children: .combine)
+      if upload.problem != nil {
+        Button { session.files.retry(upload) } label: {
+          Glyph(.repeats, 16).foregroundStyle(Tone.primaryText)
+            .frame(width: 44, height: 44).contentShape(.rect)
+        }
+        .accessibilityLabel("Try again")
+      }
+      Button { session.files.cancel(upload) } label: {
+        Glyph(.close, 16).foregroundStyle(Tone.mutedForeground)
+          .frame(width: 44, height: 44).contentShape(.rect)
+      }
+      .accessibilityLabel("Remove \(upload.file.name)")
+      .padding(.trailing, -14)
+    }
+    .buttonStyle(.plain)
+    .frame(minHeight: 44)
+  }
+}
+
+/// How far something is, as a bar.
+struct ShareBar: View {
+  let share: Double
+  var body: some View {
+    GeometryReader { room in
+      Capsule().fill(Tone.border)
+        .overlay(alignment: .leading) {
+          Capsule().fill(Tone.primary).frame(width: room.size.width * min(max(share, 0), 1))
+        }
+    }
+    .frame(height: 4)
+    .accessibilityHidden(true)
+  }
+}
+
+/// Files that are there: pictures and pages as tiles, the others as rows. A tap shows one, with
+/// iOS's own viewer, which also saves and shares it.
+// @feature:attachments.viewer
+struct FilesView: View {
+  let files: [Attachment]
+  /// The task or comment they're on.
+  let item: String
+  var small = false
+  var remove: ((Attachment) -> Void)?
+  @Environment(Session.self) private var session
+  @State private var opened: OpenedFile?
+
+  private func tiled(_ file: Attachment) -> Bool { file.group == .media || file.group == .page }
+
+  var body: some View {
+    let media = files.filter { $0.group == .media }
+    let pages = files.filter { $0.group == .page }
+    VStack(alignment: .leading, spacing: 8) {
+      if !media.isEmpty { grid(media) }
+      if !pages.isEmpty { grid(pages) }
+      ForEach(files.filter { !tiled($0) }) { file in
+        button(file) { FileRow(file: file, opening: opening(file)) }
+      }
+      if let problem = session.files.problems[item] {
+        Problem(verbatim: Words.file(problem: problem, opening: true))
+      }
+    }
+    .quickLookPreview(.init(get: { opened?.url }, set: { if $0 == nil { close() } }))
+    .onDisappear(perform: close)
+  }
+
+  private func grid(_ files: [Attachment]) -> some View {
+    LazyVGrid(
+      columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3),
+      alignment: .leading, spacing: 8
+    ) {
+      ForEach(files) { file in
+        button(file) { FileTile(file: file, item: item, opening: opening(file)) }
+      }
+    }
+  }
+
+  private func opening(_ file: Attachment) -> Bool { session.files.opening.contains(file.id) }
+
+  private func button(_ file: Attachment, @ViewBuilder label: () -> some View) -> some View {
+    Button { open(file) } label: { label() }
+      .buttonStyle(.plain)
+      .contextMenu {
+        Button { open(file) } label: { Label { Text("Open") } icon: { Icon.seen.image() } }
+        if let remove {
+          Button(role: .destructive) { remove(file) } label: {
+            Label { Text("Remove attachment") } icon: { Icon.trash.image() }
+          }
+        }
+      }
+      .accessibilityLabel("Open \(file.name)")
+      .accessibilityValue(file.sizeWord.map(Words.size) ?? "")
+      .accessibilityIdentifier("file \(file.name)")
+  }
+
+  private func open(_ file: Attachment) {
+    Task {
+      let got = await session.files.open(file, of: item)
+      close()
+      opened = got
+    }
+  }
+
+  /// The plaintext goes with the viewer.
+  private func close() {
+    guard let was = opened else { return }
+    opened = nil
+    session.files.close(was)
+  }
+}
+
+extension Attachment {
+  /// Its badge's colour.
+  fileprivate var tint: Color {
+    switch kind {
+    case .pdf: Tints.color("red")
+    case .sheet: Tints.color("green")
+    case .doc: Tints.color("blue")
+    case .slides, .zip: Tints.color("orange")
+    case .audio: Tints.color("purple")
+    default: Tone.neutralSolid
+    }
+  }
+}
+
+private struct FileRow: View {
+  let file: Attachment
+  let opening: Bool
+
+  var body: some View {
+    HStack(spacing: 12) {
+      ZStack {
+        if opening {
+          ProgressView()
+        } else {
+          Text(file.label).type(Typography.chipMedium).foregroundStyle(.white).lineLimit(1)
+            .minimumScaleFactor(0.6).padding(.horizontal, 2)
+            .frame(width: 36, height: 36)
+            .background(file.tint, in: .rect(cornerRadius: Corner.row, style: .continuous))
+        }
+      }
+      .frame(width: 36, height: 36)
+      Text(file.name).type(Typography.body).foregroundStyle(Tone.foreground)
+        .lineLimit(1).truncationMode(.middle)
+      Spacer(minLength: 8)
+      if let size = file.sizeWord {
+        Text(Words.size(size)).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+      }
+    }
+    .frame(minHeight: 44)
+    .contentShape(.rect)
+  }
+}
+
+private struct FileTile: View {
+  let file: Attachment
+  let item: String
+  let opening: Bool
+  @Environment(Session.self) private var session
+  @Environment(\.displayScale) private var scale
+  @State private var picture: UIImage?
+
+  private var page: Bool { file.group == .page }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Color.clear.aspectRatio(page ? 3 / 4 : 1, contentMode: .fit)
+        .overlay {
+          ZStack {
+            Tone.muted
+            if let picture {
+              Image(uiImage: picture).resizable().scaledToFill()
+            } else if !page {
+              Glyph(file.kind == .video ? .play : .picture, 24).foregroundStyle(Tone.mutedForeground)
+            }
+            if opening { ProgressView() }
+          }
+        }
+        .overlay(alignment: .bottomTrailing) {
+          if page {
+            Text(file.label).type(Typography.chipMedium).foregroundStyle(.white)
+              .padding(.horizontal, 5).background(file.tint, in: .rect(cornerRadius: Corner.segment))
+              .padding(4)
+          } else if file.kind == .video, picture != nil {
+            Glyph(.play, 14, filled: 1).foregroundStyle(.white).padding(6)
+              .background(.black.opacity(0.45), in: .circle).padding(6)
+          }
+        }
+        .clipShape(.rect(cornerRadius: Corner.item, style: .continuous))
+      if page {
+        Text(file.name).type(Typography.xs).foregroundStyle(Tone.foreground)
+          .lineLimit(1).truncationMode(.middle).padding(.top, 4)
+        if let size = file.sizeWord {
+          Text(Words.size(size)).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+        }
+      }
+    }
+    .contentShape(.rect)
+    .task(id: file.id) {
+      picture = await Previews.shared.picture(of: file, on: item, session.files, scale: scale)
+    }
+  }
+}
+
+/// Small pictures of files, in memory only: what they show is the user's.
+@MainActor private final class Previews {
+  static let shared = Previews()
+  private var pictures: [String: UIImage] = [:]
+  /// Whose they are: another profile's start anew.
+  private weak var files: Files?
+
+  /// Larger ones are fetched only when they're opened.
+  private static let most: Int64 = 20 << 20
+
+  func picture(of file: Attachment, on item: String, _ files: Files, scale: CGFloat) async -> UIImage? {
+    if self.files !== files {
+      self.files = files
+      pictures = [:]
+    }
+    if let known = pictures[file.id] { return known }
+    switch file.kind {
+    case .image, .drawing, .video, .pdf, .text: break
+    default: return nil
+    }
+    guard (file.size ?? .max) <= Self.most,
+      let opened = await files.open(file, of: item, quietly: true)
+    else { return nil }
+    defer { files.close(opened) }
+    let request = QLThumbnailGenerator.Request(
+      fileAt: opened.url, size: CGSize(width: 160, height: 200), scale: scale,
+      representationTypes: .thumbnail)
+    guard let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
+    else { return nil }
+    let picture = made.uiImage
+    if self.files === files { pictures[file.id] = picture }
+    return picture
+  }
+}
