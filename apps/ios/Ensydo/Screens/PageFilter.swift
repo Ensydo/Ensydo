@@ -51,15 +51,18 @@ struct PageFilter: View {
   }
 }
 
-/// More that a page can do, beside its view options.
-struct PageMenu: View {
+/// How a page is shown, and more that it can do.
+struct PageMenu<Model: Viewed>: View {
+  let page: Listing<Model>
   @Binding var finding: Bool
   /// Whether it has tasks to select.
   let selects: Bool
+  @State var viewing = false
   @Environment(Picking.self) private var picking: Picking?
 
   var body: some View {
     Menu {
+      ViewItem(open: $viewing)
       FindButton(finding: $finding)
       if let picking, selects { SelectButton(picking: picking) }
     } label: {
@@ -68,6 +71,7 @@ struct PageMenu: View {
     .buttonStyle(.plain)
     .accessibilityLabel("More")
     .accessibilityIdentifier("page menu")
+    .viewCard(of: page, open: $viewing)
   }
 }
 

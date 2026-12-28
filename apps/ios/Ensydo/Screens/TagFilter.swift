@@ -1,6 +1,11 @@
 import EnsydoKit
 import SwiftUI
 
+extension Tone {
+  /// A chip on the page, and Browse's tiles.
+  static let chip = Color(light: 0xFFF6F6F6, dark: 0x0FEBEBED)
+}
+
 /// Under a page's title: which tags it shows. Not there while its tasks have none.
 struct TagFilter: View {
   let offers: ListFilters
@@ -27,27 +32,26 @@ struct TagFilter: View {
           .accessibilityIdentifier("reset filter")
         }
       }
-      // The icon under the title's, the shape out to the rows' highlight.
-      .padding(.horizontal, 6)
+      .padding(.horizontal, 16)
     }
   }
 
   private func chip(_ chosen: (tag: ListFilters.Tag, more: Int)?) -> some View {
     Button { open = true } label: {
-      HStack(spacing: 8) {
+      HStack(spacing: 6) {
         if let chosen {
           Circle().fill(Tints.color(chosen.tag.color)).frame(width: 10, height: 10)
             .frame(width: 16)
         } else {
           Glyph(.tag, 16)
         }
-        Text(chosen.map(says) ?? String(localized: "Tags")).type(Typography.body).lineLimit(1)
+        Text(chosen.map(says) ?? String(localized: "Tags")).type(Typography.row).lineLimit(1)
         Glyph(.chevronDown, 14)
       }
       .foregroundStyle(chosen == nil ? Tone.mutedForeground : Tone.foreground)
-      .padding(.horizontal, 10)
+      .padding(.horizontal, 12)
       .frame(minHeight: 32)
-      .background(chosen == nil ? Color.clear : Tone.accent, in: .capsule)
+      .background(chosen == nil ? Tone.chip : Tone.accent, in: .capsule)
       // 44 to the finger.
       .padding(.vertical, 6)
       .contentShape(.rect)

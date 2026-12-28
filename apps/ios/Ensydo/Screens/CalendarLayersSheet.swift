@@ -2,18 +2,22 @@ import EnsydoKit
 import SwiftUI
 
 /// The calendar's button for what it shows.
-struct LayersButton: View {
+struct CalendarMenu: View {
   let hub: ScreenHub
   @State private var open = Launch.layers
 
   var body: some View {
-    Button { open = true } label: {
-      Glyph(.view, 20).foregroundStyle(Tone.foreground)
-        .frame(width: 44, height: 44).contentShape(.rect)
+    Menu {
+      Button { open = true } label: {
+        Label { Text("Show in calendar") } icon: { Icon.view.image() }
+      }
+      .accessibilityIdentifier("calendar layers")
+    } label: {
+      Tool(.more)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("Show in calendar")
-    .accessibilityIdentifier("calendar layers")
+    .accessibilityLabel("More")
+    .accessibilityIdentifier("page menu")
     .sheet(isPresented: $open) { CalendarLayersSheet(hub: hub) }
   }
 }
