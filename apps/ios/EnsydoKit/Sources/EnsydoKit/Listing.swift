@@ -60,6 +60,8 @@ public protocol Viewed: Decodable, Sendable {
 public final class Listing<Model: Viewed> {
   public private(set) var shown: Shown<Model> = .loading
   public private(set) var look: ListLook
+  /// Its filter left tasks out of what's shown.
+  public private(set) var narrowed = false
   /// The parts folded on this device, by their keys.
   public private(set) var folded: Set<String>
   /// A list, which without a choice of its own is shown as this device's defaults say.
@@ -99,12 +101,14 @@ public final class Listing<Model: Viewed> {
       if folded != look.foldedSubtasks { look.foldedSubtasks = folded }
     }
     let screen = ScreenModel<Model>(key(look), hub)
+    let narrowed = look.filter.on
     screen.onModel = { [weak self] in
       guard let self else { return }
       if !look.asRows, let list = $0 as? ListScreen, list.area == true, list.layout == "board" {
         look.asRows = true
       } else {
         shown = .model($0)
+        if self.narrowed != narrowed { self.narrowed = narrowed }
       }
     }
     screen.onMissing = { [weak self] in self?.shown = .missing }

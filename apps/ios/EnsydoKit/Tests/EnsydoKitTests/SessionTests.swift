@@ -396,6 +396,45 @@ struct SessionTests {
     filter { $0.tap("home") }
     await until { rows().count == 4 }
     #expect(page.filter == ListFilter())
+    #expect(!page.narrowed)
+    running.cancel()
+  }
+
+  // @feature:views.page-filter
+  @Test func aPageShowsOnlyWhatMatchesTheWordsTyped() async throws {
+    let s = try await started()
+    await s.add("Call the plumber today #home", from: .other)
+    await s.add("Send the invoice today #work", from: .other)
+    let page = Listing(
+      today: s.hub, kept: try #require(UserDefaults(suiteName: UUID().uuidString)))
+    let rows = { page.shown.model?.groups.flatMap(\.rows).map(\.title) ?? [] }
+    var running = Task { await page.run() }
+    await until { rows().count == 2 }
+
+    func filter(_ edit: (inout ListFilter) -> Void) {
+      running.cancel()
+      edit(&page.filter)
+      running = Task { await page.run() }
+    }
+    filter { $0.find("  ") }
+    #expect(!page.filter.on)
+    filter { $0.find("plu call") }
+    await until { rows() == ["Call the plumber"] }
+    #expect(rows() == ["Call the plumber"])
+    #expect(page.narrowed)
+
+    // With a tag on as well both have to match; Reset leaves what's typed.
+    filter { $0.tap("work") }
+    await until { rows().isEmpty }
+    #expect(rows().isEmpty)
+    filter { $0.clear() }
+    await until { rows() == ["Call the plumber"] }
+    #expect(page.filter.query == "plu call")
+
+    filter { $0.find("") }
+    await until { rows().count == 2 }
+    #expect(rows().count == 2)
+    #expect(!page.narrowed)
     running.cancel()
   }
 

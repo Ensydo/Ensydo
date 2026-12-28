@@ -4863,6 +4863,16 @@
         }
       }
     },
+    "Close the filter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter schließen"
+          }
+        }
+      }
+    },
     "Code": {
       "localizations": {
         "de": {
@@ -7253,6 +7263,16 @@
         }
       }
     },
+    "Filter tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben filtern"
+          }
+        }
+      }
+    },
     "Filters": {
       "localizations": {
         "de": {
@@ -8471,6 +8491,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du trittst der Liste von %@ bei …"
+          }
+        }
+      }
+    },
+    "Jump in this list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In dieser Liste springen"
           }
         }
       }
@@ -12947,6 +12977,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Screenshot"
+          }
+        }
+      }
+    },
+    "Scroll to the bottom": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach unten scrollen"
+          }
+        }
+      }
+    },
+    "Scroll to the top": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach oben scrollen"
           }
         }
       }

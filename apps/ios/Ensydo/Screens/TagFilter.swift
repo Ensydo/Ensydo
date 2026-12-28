@@ -7,14 +7,6 @@ struct TagFilter: View {
   @Binding var filter: ListFilter
   @Binding var open: Bool
 
-  /// It, where the page's tasks have tags.
-  static func below(_ offers: ListFilters?, _ filter: Binding<ListFilter>, open: Binding<Bool>)
-    -> AnyView?
-  {
-    guard let offers, !offers.tags.isEmpty else { return nil }
-    return AnyView(TagFilter(offers: offers, filter: filter, open: open))
-  }
-
   var body: some View {
     if !offers.tags.isEmpty {
       let chosen = offers.chosen
