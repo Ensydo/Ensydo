@@ -125,7 +125,9 @@ test.use({ channel: 'chromium' });
 
 for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
   const scenario = ALL_SCENARIOS.find((s) => s.id === id);
-  if (!scenario || (ONLY && !ONLY.includes(id))) continue;
+  // (A renamed scenario would leave its check out unseen.)
+  if (!scenario) throw new Error(`card-frames: there's no scenario ${id}`);
+  if (ONLY && !ONLY.includes(id)) continue;
   /** What's watched: the card, or the sheet over it */
   const root = SHEETS.includes(id) ? SHEET : MENUS.includes(id) ? MENU : CARD;
   test(`frames ${id}`, async ({ browser }) => {
