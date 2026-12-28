@@ -76,15 +76,17 @@ look() {
   sleep 5
   xcrun simctl io "$sim" screenshot "$out/$name.png" 2>/dev/null
 }
-for theme in light dark; do
-  xcrun simctl ui "$sim" appearance "$theme"
-  while IFS='|' read -r name arguments; do
-    case $name in '' | '#'*) continue ;; esac
-    # The list's words, as a shell would split them.
-    eval "words=($arguments)"
-    look "$name-$theme" "${words[@]+"${words[@]}"}" </dev/null
-  done <inspect/screens.txt
-done
+# Each in light, then the open app turned dark: a launch for each took half of the run.
+while IFS='|' read -r name arguments; do
+  case $name in '' | '#'*) continue ;; esac
+  # The list's words, as a shell would split them.
+  eval "words=($arguments)"
+  xcrun simctl ui "$sim" appearance light
+  look "$name-light" "${words[@]+"${words[@]}"}" </dev/null
+  xcrun simctl ui "$sim" appearance dark
+  sleep 2
+  xcrun simctl io "$sim" screenshot "$out/$name-dark.png" 2>/dev/null
+done <inspect/screens.txt
 xcrun simctl ui "$sim" appearance light
 
 # No server: a cold start shows the same Today.

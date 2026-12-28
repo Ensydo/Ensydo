@@ -50,6 +50,9 @@ enum Launch {
   /// `-signin YES`: the welcome page with the sign-in open; `signup`, `mailed`, `code`, `forgot`,
   /// `sent` and `unlock` open that step of it.
   static let signIn = UserDefaults.standard.string(forKey: "signin")
+  /// `-typedpassword YES`: iOS doesn't offer a password of its own, whose sheet lies over the field
+  /// a UI test types into.
+  static let typedPassword = UserDefaults.standard.bool(forKey: "typedpassword")
   /// `-recoverykey YES`: the page a new account's recovery key is shown on, with a made-up one.
   static let sampleKey =
     UserDefaults.standard.bool(forKey: "recoverykey")
