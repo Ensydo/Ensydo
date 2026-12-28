@@ -601,8 +601,11 @@ test('start: a known device opens unlocked without the server, and an ended sess
   await syncNow(a);
   // The session ends (here: the cookie goes): the next start opens, the session check sends it
   // to the login and the device's copy goes, so the start after that doesn't open either.
+  // It goes with the app closed: a sync of the page still open got the 401 and started the page
+  // over itself, and that reload cancelled the test's (net::ERR_ABORTED, xDzlhfj8).
+  await a.goto('about:blank');
   await ctx.clearCookies();
-  await a.reload();
+  await a.goto('/');
   await expect(loginScreen(a)).toBeVisible();
   await a.reload();
   await expect(loginScreen(a)).toBeVisible();
