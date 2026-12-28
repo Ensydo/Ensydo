@@ -16,7 +16,7 @@ struct InvitationCard: View {
     VStack(spacing: 0) {
       if invitations.count == 1, let one = invitations.first {
         row(one).padding(16)
-          .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.card, style: .continuous))
+          .background { raised }
           .padding(.horizontal, 12).padding(.top, 8)
       } else if invitations.count > 1 {
         Button { all = true } label: {
@@ -28,7 +28,7 @@ struct InvitationCard: View {
             Text("Show").type(Typography.rowMedium).foregroundStyle(Tone.primaryText)
           }
           .padding(.horizontal, 16).frame(minHeight: 52)
-          .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.card, style: .continuous))
+          .background { raised }
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -55,6 +55,11 @@ struct InvitationCard: View {
         + Text(verbatim: "\n")
         + Text("End-to-end encrypted: only people you share lists with see it.")
     }
+  }
+
+  private var raised: some View {
+    RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(Tone.card)
+      .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
   }
 
   private func who(_ one: Invitations.Invitation) -> String {
@@ -90,18 +95,29 @@ struct InvitationCard: View {
       }
       if answering.failed { Problem("That didn’t work. Check your connection and try again.") }
       HStack(spacing: 8) {
-        WideButton("Decline", quiet: true) { Task { await answering.decline(one) } }
+        Spacer(minLength: 0)
+        Button { Task { await answering.decline(one) } } label: {
+          Text("Decline").type(Typography.rowMedium).foregroundStyle(Tone.mutedForeground)
+            .padding(.horizontal, 14).frame(minHeight: 44).contentShape(.rect)
+        }
         if one.canAccept {
-          WideButton("Accept") {
+          Button {
             if let page = session.invitations.shown.model, page.askName {
               name = page.nameGuess
               naming = one
             } else {
               accept(one, nil)
             }
+          } label: {
+            Text("Accept").type(Typography.rowMedium).foregroundStyle(Tone.primaryForeground)
+              .padding(.horizontal, 18).frame(minHeight: 36)
+              .background(Tone.primary, in: .rect(cornerRadius: Corner.control, style: .continuous))
+              .frame(minHeight: 44).contentShape(.rect)
           }
         }
       }
+      .buttonStyle(.plain)
+      .opacity(answering.under == nil ? 1 : 0.5)
       .disabled(answering.under != nil)
     }
   }
