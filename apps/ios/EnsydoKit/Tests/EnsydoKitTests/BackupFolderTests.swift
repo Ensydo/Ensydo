@@ -132,6 +132,11 @@ struct BackupFolderTests {
     try FileManager.default.moveItem(at: folder, to: aside)
     time.on(25)
     s.visible(true)
+    try await until { s.backups.lost && !s.backups.running }
+    // A cloud's app may just not have been ready: told at the second try.
+    #expect(s.problem == nil)
+    time.on(2)
+    s.visible(true)
     try await until { s.problem != nil }
     #expect(s.problem == "backup_folder")
     #expect(s.backups.lost)
@@ -170,6 +175,40 @@ struct BackupFolderTests {
     #expect(s.backups.name == nil)
     #expect(await !s.backUpNow())
     #expect(try FileManager.default.contentsOfDirectory(atPath: next.path).count == 2)
+  }
+
+  @Test func itCanBeStoppedWhileOneIsUnderWay() async throws {
+    let s = try await local()
+    #expect(await s.chooseBackupFolder(folder))
+    try await until { s.backups.last != nil && !s.backups.running }
+    time.on(1)
+    var stopped = false
+    let well = await s.backups.write(time.now, files: false) {
+      s.stopBackups()
+      stopped = !s.backups.running && s.backups.name == nil
+      return await s.makeBackup(withFiles: false)
+    } drop: { s.drop($0) }
+    #expect(stopped)
+    #expect(!well)
+    #expect(there.count == 1)
+    #expect(!s.backups.running)
+  }
+
+  @Test func aPartIsNeverLeftAndAnotherFileNeverWrittenOver() async throws {
+    let s = try await local()
+    let made = try await s.makeBackup(withFiles: false).get()
+    let mark = Data(folder.path.utf8)
+    // Fewer bytes than it should have: taken away again.
+    let more = MadeBackup(
+      url: made.url, bytes: made.bytes + 1, skipped: made.skipped, missing: made.missing)
+    #expect(BackupFolder.put(more, "a.zip", mark) == .nothing)
+    #expect(there.isEmpty)
+    let theirs = folder.appendingPathComponent("a.zip")
+    try Data("theirs".utf8).write(to: theirs)
+    #expect(BackupFolder.put(made, "a.zip", mark) == .nothing)
+    #expect(try Data(contentsOf: theirs) == Data("theirs".utf8))
+    #expect(BackupFolder.put(made, "b.zip", mark) == .written)
+    s.drop(made)
   }
 
   @Test func noneBeforeTheRecoveryKeyIsNoted() async throws {
