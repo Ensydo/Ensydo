@@ -148,11 +148,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for tag in v0.715.0 v0.690.0; do
+          for tag in v0.718.0 v0.690.0; do
             gh release download "$tag" --repo Ensydo/Ensydo --pattern '*-play.apk' --output "$RUNNER_TEMP/$tag.apk"
           done
           sha256sum -c - << EOF
-          1f547a6623ff08006087ae213bc76b1e4b9cb950d9d9f8f2d42ba7d485b7cc9f  $RUNNER_TEMP/v0.715.0.apk
+          ce2ffbf0efb4a27166b52c84fe3c923f17ea5c1ef1a61b4a1440498b22fc0ee5  $RUNNER_TEMP/v0.718.0.apk
           9302b525bbe82d14de3d79e2967b0e28fdc47b85e813873be81ca16b9f7247bb  $RUNNER_TEMP/v0.690.0.apk
           EOF
           corepack enable
@@ -167,7 +167,7 @@ jobs:
           INSPECT_TASKS: ${{ inputs.tasks }}
           MOVE_CASES: ${{ inputs.steps }}
           MOVE_ANDROID: ${{ matrix.android }}
-        run: apps/android/native/move/move.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/inspect" "$RUNNER_TEMP/v0.715.0.apk" "$RUNNER_TEMP/v0.690.0.apk"
+        run: apps/android/native/move/move.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/inspect" "$RUNNER_TEMP/v0.718.0.apk" "$RUNNER_TEMP/v0.690.0.apk"
 
       - name: Cold starts
         if: ${{ inputs.what == 'start' || inputs.what == 'record' }}
