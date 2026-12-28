@@ -52,7 +52,13 @@ class AskRealCoreTest {
                     val length = Regex("content-length: (\\d+)", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)?.toInt() ?: 0
                     val request = head.toString() + String(input.readNBytes(length))
                     asked += request
-                    val body = if (head.startsWith("GET")) """{"data":[{"id":"fake"}]}""" else answer(if (request.contains("Plan the trip")) PLAN else STEPS)
+                    val body = if (head.startsWith("GET")) """{"data":[{"id":"fake"}]}""" else answer(
+                        when {
+                            request.contains("Rename") -> CHANGE
+                            request.contains("Plan the trip") -> PLAN
+                            else -> STEPS
+                        },
+                    )
                     s.getOutputStream().write("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${body.toByteArray().size}\r\nconnection: close\r\n\r\n$body".toByteArray())
                 }
                 s.close()
@@ -126,6 +132,48 @@ class AskRealCoreTest {
         assertFalse(asked.last().contains("Buy tickets"))
     }
 
+    // @feature:ask.changes
+    @Test
+    fun tickedChangesAreWrittenAndUndone() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = AppViewModel(app).also { store.put("app", it) }
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("ready") { vm.states.value.phase == Phase.Ready && vm.states.value.browse?.inbox != null }
+        until("Ask's setup") { Ask.setup != null }
+        Ask.pick(AskProvider.Ollama)
+        Ask.address(base)
+        Ask.form.model = "fake"
+        Ask.save()
+        until("saved") { Ask.setup?.choice != null }
+        val before = vm.addEnds.newest
+        vm.addTask("Pack", inbox = true)
+        until("the task") { vm.addEnds.newest != before }
+
+        Ask.talk.draft = "Rename it and do it today"
+        Ask.talk.send()
+        val ex = Ask.talk.exchanges.single()
+        until("the question") { ex.reply is AskReply.Asks }
+        Ask.talk.agree(ex)
+        until("the changes") { ex.changes != null }
+        val changes = ex.changes!!
+        assertEquals(listOf("title", "start", "priority"), changes.tasks.single().fields.map { it.after.id })
+        changes.pick(0, 0)
+        fun today() = vm.states.value.browse!!.smart.any { it.today == 1 }
+        assertFalse(today())
+        Ask.talk.change(ex)
+        until("changed") { changes.written == 1 }
+        until("in Today") { today() }
+
+        until("it can be undone") { Ask.talk.last != null }
+        Ask.talk.startUndo()
+        until("what it would put back") { Ask.talk.last?.changes?.tasks?.single()?.fields?.size == 2 }
+        Ask.talk.undo()
+        until("undone") { Ask.talk.undone == 1 }
+        until("out of Today") { !today() }
+        until("nothing more to undo") { Ask.talk.last == null }
+    }
+
     // @feature:tasks.suggest-steps
     // @feature:ask.consent @feature:ask.sent-log
     @Test
@@ -194,6 +242,7 @@ class AskRealCoreTest {
 
     private companion object {
         const val STEPS = """{"steps":["Find the passport","Book the train"]}"""
+        val CHANGE = """{"answer":"","tasks":[],"make":[],"change":[{"task":"t1","title":"Pack the bag","start":"${LocalDate.now()}","deadline":null,"priority":"high","addTags":[],"removeTags":[],"list":null,"done":null}]}"""
         val PLAN = """{"answer":"Two tasks.","tasks":[],"make":[{"title":"Buy tickets","list":null,"date":null,"note":null},{"title":"Pack","list":null,"date":"${LocalDate.now()}","note":"Warm things"}]}"""
     }
 }

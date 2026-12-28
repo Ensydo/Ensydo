@@ -19,6 +19,55 @@
     <string name="ask_list_shared">geteilte Liste</string>
     <string name="ask_now_shared">Eine Liste wurde inzwischen geteilt. Noch wurde nichts hinzugefügt: Bitte prüf, was angehakt ist.</string>
     <string name="ask_make_none">Aufgaben zum Hinzufügen wählen</string>
+    <plurals name="ask_changes_apply">
+        <item quantity="one">%d Aufgabe ändern</item>
+        <item quantity="other">%d Aufgaben ändern</item>
+    </plurals>
+    <plurals name="ask_changes_applied">
+        <item quantity="one">%d Aufgabe geändert</item>
+        <item quantity="other">%d Aufgaben geändert</item>
+    </plurals>
+    <plurals name="ask_changes_more">
+        <item quantity="one">%d weitere nicht gezeigt: höchstens 50 auf einmal. Frag noch einmal nach dem Rest.</item>
+        <item quantity="other">%d weitere nicht gezeigt: höchstens 50 auf einmal. Frag noch einmal nach dem Rest.</item>
+    </plurals>
+    <string name="ask_change_title">Titel</string>
+    <string name="ask_change_done">Erledigt</string>
+    <string name="ask_change_start">Start</string>
+    <string name="ask_change_deadline">Frist</string>
+    <string name="ask_change_priority">Priorität</string>
+    <string name="ask_change_tags">Tags</string>
+    <string name="ask_change_list">Liste</string>
+    <string name="ask_change_none">Keine</string>
+    <string name="ask_change_open">Offen</string>
+    <string name="ask_change_checked">Erledigt</string>
+    <string name="ask_why_series">Wiederholt sich: die ganze Serie verschiebt sich</string>
+    <plurals name="ask_why_along">
+        <item quantity="one">Ihre Unteraufgabe geht mit</item>
+        <item quantity="other">Ihre %d Unteraufgaben gehen mit</item>
+    </plurals>
+    <string name="ask_why_sharing">In eine Liste, die andere sehen: zum Verschieben ankreuzen</string>
+    <string name="ask_why_changed">Seitdem geändert: angekreuzt wird diese Änderung überschrieben</string>
+    <string name="ask_why_repeats">Wiederholt sich: selbst abhaken</string>
+    <string name="ask_why_note">Eine Notiz hat kein Kästchen</string>
+    <string name="ask_why_subtask">Eine Unteraufgabe zieht mit ihrer Aufgabe um</string>
+    <string name="ask_why_gone">Gibt es nicht mehr</string>
+    <string name="ask_shared_with">Geteilt mit %1$s</string>
+    <string name="ask_undo_last">Letzte Änderung durch Fragen rückgängig machen</string>
+    <string name="ask_undo_title">Die Änderung von %1$s rückgängig machen</string>
+    <plurals name="ask_undo_apply">
+        <item quantity="one">Für %d Aufgabe rückgängig machen</item>
+        <item quantity="other">Für %d Aufgaben rückgängig machen</item>
+    </plurals>
+    <string name="ask_undo_cancel">Abbrechen</string>
+    <string name="ask_undo_nothing">Nichts rückgängig zu machen: Diese Aufgaben sind wie vorher, oder es gibt sie nicht mehr.</string>
+    <plurals name="ask_undone">
+        <item quantity="one">Änderung an %d Aufgabe rückgängig gemacht</item>
+        <item quantity="other">Änderung an %d Aufgaben rückgängig gemacht</item>
+    </plurals>
+    <string name="ask_changes_stale">Inzwischen hat sich etwas geändert. Noch wurde nichts gespeichert: Bitte prüf, was angehakt ist.</string>
+    <string name="ask_changes_partly">Nicht alles ließ sich speichern.</string>
+    <string name="ask_changes_apply_none">Wähle, was geändert werden soll</string>
     <string name="ask_setup_title">Wähle zuerst ein Modell</string>
     <string name="ask_setup_text">„Fragen“ antwortet mit einem Modell deiner Wahl: Ollama oder LM Studio auf deinem Computer oder eine Cloud-API mit deinem eigenen Schlüssel. Ensydo betreibt nie eins.</string>
     <string name="ask_setup_open">In Einstellungen › Assistenz einrichten</string>

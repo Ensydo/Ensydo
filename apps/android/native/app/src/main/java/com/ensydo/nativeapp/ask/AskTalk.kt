@@ -24,6 +24,61 @@ sealed interface AskReply {
     data class Failed(val failure: AskFailure?) : AskReply
 }
 
+/**
+ * Changes to tasks as they're shown, before → after with a tick per field: an answer's, or what
+ * undoing the last ones would do. Ticked at first as the core says; written only as ticked.
+ */
+@Stable
+class AskChanges internal constructor(tasks: List<AskTaskChange>) {
+    var tasks by mutableStateOf(tasks)
+        internal set
+    var writing by mutableStateOf(false)
+        internal set
+
+    /** Written: so many tasks. */
+    var written by mutableStateOf<Int?>(null)
+        internal set
+
+    /** Not everything could be written. */
+    var failed by mutableStateOf(false)
+        internal set
+
+    /** Something wasn't as shown any more: it's shown as it is now, unticked, and nothing was written. */
+    var stale by mutableStateOf(false)
+        internal set
+
+    val open: Boolean get() = !writing && written == null
+
+    /** How many tasks have something ticked. */
+    val ticked: Int get() = tasks.count { t -> t.fields.any { it.on } }
+
+    /** Whether there's anything to tick. */
+    val any: Boolean get() = tasks.any { it.fields.isNotEmpty() }
+
+    /** Field [field] of task [at] ticked or not. */
+    fun pick(at: Int, field: Int) {
+        if (!open) return
+        tasks = tasks.mapIndexed { i, t ->
+            if (i != at) t else t.copy(fields = t.fields.mapIndexed { j, f -> if (j == field) f.copy(on = !f.on) else f })
+        }
+    }
+
+    /** [now], the tasks at [sent] as they are by now: their unticked fields stay as they were. */
+    internal fun renew(sent: List<Int>, now: List<AskTaskChange>) {
+        val by = sent.zip(now).toMap()
+        tasks = tasks.mapIndexed { i, t ->
+            val n = by[i] ?: return@mapIndexed t
+            val fields = if (n.list == null) emptyList() else t.fields.mapNotNull { f -> if (f.on) n.fields.firstOrNull { it.after.id == f.after.id } else f }
+            n.copy(fields = fields, left = n.left + t.left)
+        }
+        stale = true
+    }
+}
+
+/** The last change, made [at] (ms), and what undoing it would put back. */
+@Stable
+class AskUndo internal constructor(val at: Long, val changes: AskChanges)
+
 /** One question of the conversation, its reply, and the tasks made of it. */
 @Stable
 class AskExchange internal constructor(val question: String) {
@@ -44,13 +99,17 @@ class AskExchange internal constructor(val question: String) {
     var makeFailed by mutableStateOf(false)
         internal set
 
+    /** The changes the answer proposes; null: none. */
+    var changes by mutableStateOf<AskChanges?>(null)
+        internal set
+
     /** A list was shared since the answer: its tasks say so now, unticked, and nothing was made. */
     var nowShared by mutableStateOf(false)
         internal set
 }
 
 /**
- * Ask's conversation (features `ask.ask`, `ask.make-tasks`; the web's `lib/ai/ask.svelte.ts`): the
+ * Ask's conversation (features `ask.ask`, `ask.make-tasks`, `ask.changes`; the web's `lib/ai/ask.svelte.ts`): the
  * core reads the tasks, asks the model and writes the tasks made; this holds the questions and
  * their answers while the app runs. Nothing of it is kept, or logged.
  */
@@ -71,6 +130,21 @@ class AskTalk internal constructor(
     private val questions = HashMap<Int, AskExchange>()
     private val makes = HashMap<Int, Pair<AskExchange, List<Int>>>()
 
+    /** The changes being written, and the last one asked for. */
+    private val writes = HashMap<Int, (AskOutcome?) -> Unit>()
+
+    /** The last change, while it can be undone. */
+    var last by mutableStateOf<AskUndo?>(null)
+        private set
+
+    /** What undoing it would do is shown. */
+    var undoing by mutableStateOf(false)
+        private set
+
+    /** Undone: so many tasks. Said until the next change or question. */
+    var undone by mutableStateOf<Int?>(null)
+        private set
+
     /** A question is on its way, or asks first: one at a time. */
     val waiting: Boolean get() = _exchanges.any { it.reply is AskReply.Busy || it.reply is AskReply.Asks }
 
@@ -81,6 +155,7 @@ class AskTalk internal constructor(
         if (!ask(ex)) return
         _exchanges += ex
         draft = ""
+        undone = null
     }
 
     /** Send, on the question before the first request to a place: the yes is kept, then it's asked again. */
@@ -127,11 +202,105 @@ class AskTalk internal constructor(
         }
     }
 
+    // @feature:ask.changes
+    /** Writes the ticked changes of [ex]'s answer: exactly those, as they were shown. */
+    fun change(ex: AskExchange) {
+        val changes = ex.changes ?: return
+        undone = null
+        write("change", changes) { loadLast() }
+    }
+
+    /** Asks whether there's a change to undo; it's shown as it would be put back now. */
+    fun loadLast() {
+        val call = next()
+        writes[call] = { outcome ->
+            // (Not while it's being undone: that ends by asking again.)
+            if (outcome is AskOutcome.Last && last?.changes?.writing != true) {
+                val now = AskChanges(outcome.tasks)
+                // (Some of it couldn't be undone: still said beside what's left.)
+                now.failed = undoing && last?.let { it.at == outcome.at && it.changes.failed } == true
+                last = if (undoing || now.tasks.isNotEmpty()) AskUndo(outcome.at, now) else null
+            }
+        }
+        if (!event("lastChange") { put("call", call) }) writes.remove(call)
+    }
+
+    /** "Undo last Ask change": what it would do shows, read again first. */
+    fun startUndo() {
+        if (last == null) return
+        undoing = true
+        undone = null
+        loadLast()
+    }
+
+    fun cancelUndo() {
+        if (last?.changes?.writing == true) return
+        undoing = false
+        loadLast()
+    }
+
+    /** Undoes the ticked fields of the last change. */
+    fun undo() {
+        val undo = last ?: return
+        if (!undoing) return
+        write("undoChange", undo.changes, { put("at", undo.at) }) { outcome ->
+            when {
+                // Another change was the last one by now, or it's too old.
+                outcome == AskOutcome.Gone || outcome is AskOutcome.Undone && !undo.changes.failed -> {
+                    undoing = false
+                    undone = undo.changes.written
+                    last = null
+                    loadLast()
+                }
+                // (It can be undone again for what's left: shown as it is by now.)
+                outcome is AskOutcome.Undone -> {
+                    undo.changes.written = null
+                    loadLast()
+                }
+            }
+        }
+    }
+
+    /** Sends [name] with what's ticked of [changes]; [then] once the core has said how it went. */
+    private fun write(name: String, changes: AskChanges, more: JSONObject.() -> Unit = {}, then: (AskOutcome?) -> Unit) {
+        val sent = changes.tasks.indices.filter { i -> changes.tasks[i].fields.any { it.on } }
+        if (!changes.open || sent.isEmpty()) return
+        val call = next()
+        val tasks = JSONArray(sent.map { changes.tasks[it].json() })
+        changes.failed = false
+        changes.stale = false
+        changes.writing = true
+        writes[call] = { outcome ->
+            changes.writing = false
+            when (outcome) {
+                is AskOutcome.Changed -> changes.wrote(sent.size, outcome.left)
+                is AskOutcome.Undone -> changes.wrote(sent.size, outcome.left)
+                is AskOutcome.Stale -> changes.renew(sent, outcome.tasks)
+                AskOutcome.Gone -> Unit
+                else -> changes.failed = true
+            }
+            then(outcome)
+        }
+        if (!event(name) { put("call", call).put("tasks", tasks).more() }) writes.remove(call)?.invoke(null)
+    }
+
+    private fun AskChanges.wrote(count: Int, left: Int) {
+        written = count
+        failed = left > 0
+    }
+
     /** Request [call] ended; false: it isn't of the conversation. */
     internal fun ended(call: Int, outcome: AskOutcome?): Boolean {
+        writes.remove(call)?.let { then ->
+            then(outcome)
+            return true
+        }
         questions.remove(call)?.let { ex ->
             when (outcome) {
-                is AskOutcome.Answer -> ex.reply = AskReply.Answer(outcome)
+                is AskOutcome.Answer -> {
+                    ex.reply = AskReply.Answer(outcome)
+                    ex.changes = if (outcome.change.isEmpty() && outcome.more == 0) null else AskChanges(outcome.change)
+                }
                 is AskOutcome.NeedsConsent -> ex.reply = AskReply.Asks(outcome.consent)
                 is AskOutcome.Failed -> ex.reply = AskReply.Failed(outcome.failure)
                 // No model any more: the sheet shows the way to one once the core has said so.
@@ -168,6 +337,10 @@ class AskTalk internal constructor(
         _exchanges.clear()
         questions.clear()
         makes.clear()
+        writes.clear()
+        last = null
+        undoing = false
+        undone = null
         draft = ""
     }
 

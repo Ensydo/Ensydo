@@ -33,7 +33,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.screens.routines.dayLabel
 import com.ensydo.nativeapp.screens.settings.FeedbackText
 import com.ensydo.nativeapp.ui.Checkbox
 import com.ensydo.nativeapp.ui.EnsydoSheet
@@ -50,14 +49,13 @@ import com.ensydo.nativeapp.ui.lucide.ArrowUp
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.Radii
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 
 /**
  * Ask (the web's AskSheet.svelte; behind the developer switch): a question about the tasks, the
- * answer in plain text, the tasks it's about ([onOpen]) and tasks to make, each shown whole and
- * made only once ticked. Without a model it shows the way to one ([onSetup]). Closed, what's under
- * way stops; the conversation stays until the app ends or the account goes.
+ * answer in plain text, the tasks it's about ([onOpen]), tasks to make, each shown whole and
+ * made only once ticked, and changes to tasks, written as ticked and undone for a day. Without a
+ * model it shows the way to one ([onSetup]). Closed, what's under way stops; the conversation stays
+ * until the app ends or the account goes.
  */
 // @feature:ask.ask
 @Composable
@@ -76,6 +74,8 @@ internal fun ColumnScope.AskBody(onSetup: () -> Unit, onOpen: (String) -> Unit) 
     val setup = Ask.setup
     val choice = setup?.choice
     val noModel = setup != null && choice == null
+    // Opened: whether there's a last change to undo.
+    LaunchedEffect(Unit) { talk.loadLast() }
     if (choice != null) {
         Txt(stringResource(R.string.ask_with, choice.provider.named(), choice.model), Type.meta, c.mutedForeground, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp).testTag("ask-model"), maxLines = 2)
     }
@@ -91,6 +91,7 @@ internal fun ColumnScope.AskBody(onSetup: () -> Unit, onOpen: (String) -> Unit) 
     ) {
         if (talk.exchanges.isEmpty() && !noModel) Txt(stringResource(R.string.ask_intro), Type.body, c.mutedForeground, Modifier.testTag("ask-intro"), maxLines = Int.MAX_VALUE)
         talk.exchanges.forEach { Exchange(talk, it, onOpen) }
+        UndoLast(talk)
     }
     if (noModel) SetupWay(onSetup) else AskField(talk)
 }
@@ -153,6 +154,7 @@ private fun Exchange(talk: AskTalk, ex: AskExchange, onOpen: (String) -> Unit) {
                 if (reply.answer.text.isNotBlank()) Txt(reply.answer.text, Type.body, c.foreground, Modifier.announced().testTag("ask-answer"), maxLines = Int.MAX_VALUE)
                 if (reply.answer.tasks.isNotEmpty()) About(reply.answer.tasks, onOpen)
                 if (reply.answer.make.isNotEmpty()) Suggested(talk, ex, reply.answer.make)
+                ex.changes?.let { ProposedChanges(talk, ex, it, reply.answer.more) }
             }
         }
     }
@@ -224,8 +226,5 @@ private fun Suggested(talk: AskTalk, ex: AskExchange, tasks: List<AskMade>) {
 private fun AskMade.place(): String {
     val name = if (list == null) stringResource(R.string.list_inbox) else list.name.ifBlank { stringResource(R.string.untitled) }
     val shared = if (list?.shared == true) stringResource(R.string.ask_list_shared) else null
-    val today = remember { LocalDate.now() }
-    val day = date?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-    val start = day?.let { dayLabel(it.toString(), ChronoUnit.DAYS.between(today, it), it.year == today.year) }
-    return listOfNotNull(name, shared, start).joinToString(" · ")
+    return listOfNotNull(name, shared, date?.let { askDay(it) }).joinToString(" · ")
 }

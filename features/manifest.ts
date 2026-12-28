@@ -87,7 +87,7 @@ export const FEATURES: Feature[] = [
   { id: 'areas.page', title: 'Open an area to see all its lists\' tasks grouped by list', web: 'done', android: 'done', ios: 'done' },
   { id: 'areas.share-confirm', title: 'Moving a list into a shared area asks before sharing it', web: 'done', android: 'done', ios: 'done' },
   { id: 'ask.ask', title: 'Ask questions about my tasks with a model I choose', web: 'partial:RDDu4kBq', android: 'partial:RDDu4kBq' },
-  { id: 'ask.changes', title: 'Ask proposes changes with before/after preview, apply, and undo the last change', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
+  { id: 'ask.changes', title: 'Ask proposes changes with before/after preview, apply, and undo the last change', web: 'partial:RDDu4kBq', android: 'partial:RDDu4kBq' },
   { id: 'ask.consent', title: 'Confirm before tasks are sent to a model', web: 'partial:RDDu4kBq', android: 'partial:RDDu4kBq' },
   { id: 'ask.make-tasks', title: 'Ask makes tasks from a request', web: 'partial:RDDu4kBq', android: 'partial:RDDu4kBq' },
   { id: 'ask.model-settings', title: 'Choose where Ask\'s model runs: local, LAN or cloud, API key, address, model', web: 'partial:RDDu4kBq', android: 'partial:RDDu4kBq' },
