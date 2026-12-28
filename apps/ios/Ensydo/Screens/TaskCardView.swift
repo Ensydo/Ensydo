@@ -146,15 +146,7 @@ struct TaskCardView: View {
     .task { await model.run() }
     .task(id: model.shown.model?.row.listId) { await others.run(model.shown.model?.row.listId) }
     .onChange(of: model.shown.model, initial: true) { old, new in
-      guard let new else { return }
-      if turning == new.checklistMode {
-        turning = nil
-        notes = Typed(new.body)
-      }
-      title.follow(new.row.title, typing: focus == .title)
-      notes.follow(new.body, typing: focus == .notes)
-      if old == nil, let page = Launch.when.flatMap(WhenPage.init) { dating = page }
-      if old == nil, Launch.tags { tagging = true }
+      if let new { follow(new, first: old == nil) }
     }
     .onChange(of: others.people.isEmpty) { if Launch.assign, !others.people.isEmpty { assigning = true } }
     // Deleted, here or on another device.
@@ -201,6 +193,25 @@ struct TaskCardView: View {
       Button("Stop repeating") { leave { session.wontDo([id], series: true) } }
     } message: {
       Text("Skip just this one (it moves on to the next) or stop the whole series?")
+    }
+  }
+
+  /// The card as it is now, in the fields too.
+  private func follow(_ card: TaskCard, first: Bool) {
+    if turning == card.checklistMode {
+      turning = nil
+      notes = Typed(card.body)
+    }
+    title.follow(card.row.title, typing: focus == .title)
+    notes.follow(card.body, typing: focus == .notes)
+    guard first else { return }
+    if let page = Launch.when.flatMap(WhenPage.init) { dating = page }
+    if Launch.tags { tagging = true }
+    if let path = Launch.attach {
+      Task {
+        guard let file = await session.files.take(URL(filePath: path)) else { return }
+        session.files.attach([file], to: card.id)
+      }
     }
   }
 
