@@ -733,6 +733,7 @@ struct AccountTests {
     _ = try await URLSession.shared.data(for: request)
     #expect(await !s.sync())
     try #require(s.sessionEnded)
+    #expect(s.problem == nil, "told twice")
     return (s, try #require(await s.createList("Never synced")))
   }
 
