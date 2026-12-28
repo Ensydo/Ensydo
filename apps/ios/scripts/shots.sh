@@ -159,6 +159,7 @@ calendar-dragging testCalendarDragging
 calendar-layers testCalendarLayers
 comments testComments
 sharing-to-it testSharingToIt
+tile testTileByTheApp
 favourites testFavourites
 holding testHoldingATask
 holding-add testHoldingAdd
