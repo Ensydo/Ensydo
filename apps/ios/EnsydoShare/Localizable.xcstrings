@@ -1,0 +1,106 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "A lot is waiting for Ensydo already. Open it, then share this again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wartet schon viel auf Ensydo. Öffne es und teile das hier dann noch einmal."
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
+          }
+        }
+      }
+    },
+    "Ensydo takes text, links and pictures. There were none in this.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ensydo nimmt Text, Links und Bilder. Davon war hier nichts dabei."
+          }
+        }
+      }
+    },
+    "It’s in your Inbox when you open Ensydo.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sobald du Ensydo öffnest, ist es in deinem Eingang."
+          }
+        }
+      }
+    },
+    "Not saved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gespeichert"
+          }
+        }
+      }
+    },
+    "Open Ensydo and get started there first. Then you can share to it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne zuerst Ensydo und leg dort los. Danach kannst du dorthin teilen."
+          }
+        }
+      }
+    },
+    "Picture": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild"
+          }
+        }
+      }
+    },
+    "Saved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichert"
+          }
+        }
+      }
+    },
+    "Something went wrong. Unlock your phone, check that it has room, and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etwas ging schief. Entsperre dein Handy, prüfe, ob noch Platz ist, und versuche es noch einmal."
+          }
+        }
+      }
+    },
+    "That’s too much at once: up to 10 pictures and 200 MB fit.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist zu viel auf einmal: Bis zu 10 Bilder und 200 MB passen."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
