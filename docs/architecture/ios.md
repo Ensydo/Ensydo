@@ -36,7 +36,7 @@ Later starts unlock with what's on the device and open the app; the sync runs be
 
 The core works out what there is to tell and when, 35 days ahead (`screens/alarms.rs`), and the session keeps that screen on show. `Reminders.swift` hands it to iOS, which fires it with the app closed and offline: a task's times, routines (those of one minute as one notification), the morning's overdue summary and calendars' events. Dates go by the clock on the wall, so they hold after a flight; a snooze and a timed event are at an instant.
 
-Calendars by link are fetched by the phone itself, never through the server (`CalendarFetch.swift`): when is the core's to say (`screens/calendars.rs`), and what came is kept sealed on the phone. iOS opens https links only, where Android takes http too.
+Calendars by link are fetched by the phone itself, never through the server (`CalendarFetch.swift`): when is the core's to say (`screens/calendars.rs`), and what came is kept sealed on the phone. iOS opens http links only on the local network, where Android takes any.
 
 - iOS keeps 64 notifications of an app and drops the rest, so it gets the 60 soonest; the later ones follow at the next start or change. **Whoever doesn't open the app for long gets no more after those.** What another device changes also reaches iOS only once the app syncs: there's no push yet.
 - Only what changed is handed over again (`NoticeRequest.mark`), and a notification on screen whose reminder is settled elsewhere is taken away at the next sync. One that grew older than the core's 12 h stays.
