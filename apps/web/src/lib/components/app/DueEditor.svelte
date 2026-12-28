@@ -26,6 +26,7 @@
   import type { Attachment } from 'svelte/attachments';
   import { monthEnd, reminderAt, type Due, type RepeatRule } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import BottomSheet from './BottomSheet.svelte';
   import * as Popover from '#lib/components/ui/popover/index.js';
   import {
@@ -739,12 +740,9 @@
       )}
     >
       {#if !large}<Type class="text-muted-foreground size-4 shrink-0" />{/if}
-      <input
+      <InlineField
+        size={large && !dense ? 'lg' : 'default'}
         bind:value={typed}
-        class={cn(
-          'placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none',
-          large && (dense ? 'text-sm' : 'text-base'),
-        )}
         placeholder={m.when_type_placeholder()}
         aria-label={m.when_type()}
         aria-invalid={typed.trim() !== '' && !reading}

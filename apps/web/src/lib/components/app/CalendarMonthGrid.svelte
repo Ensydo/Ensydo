@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import { ticked } from '#lib/motion.svelte.js';
   import { onActivate } from '#lib/activate.js';
   import { spanBars } from '#lib/calendar-layout.js';
@@ -195,14 +196,13 @@
               {#if place.pressDay === day || (place.newAt?.day === day && place.newAt.start === null && !place.draftSpan)}{@render bits.newGhost()}{/if}
               {#if target}{@render bits.dropGhost(target.task.title || m.untitled())}{/if}
               {#if items.length - shown + hiddenBars > 0}
-                <button
-                  type="button"
-                  class="text-muted-foreground hover:text-foreground self-start px-1.5 text-xs"
+                <TextButton
+                  class="self-start px-1.5"
                   data-testid="calendar-more"
                   onclick={() => {
                     cal.anchor = day;
                     cal.rangePref.show('day');
-                  }}>{m.calendar_more({ count: items.length - shown + hiddenBars })}</button
+                  }}>{m.calendar_more({ count: items.length - shown + hiddenBars })}</TextButton
                 >
               {/if}
             </div>

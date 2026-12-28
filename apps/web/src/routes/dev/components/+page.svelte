@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import { Textarea } from '#lib/components/ui/textarea/index.js';
   import * as InputGroup from '#lib/components/ui/input-group/index.js';
   import * as Select from '#lib/components/ui/select/index.js';
@@ -10,6 +12,7 @@
   import * as Popover from '#lib/components/ui/popover/index.js';
   import * as Avatar from '#lib/components/ui/avatar/index.js';
   import { Switch } from '#lib/components/ui/switch/index.js';
+  import { CardRow } from '#lib/components/ui/card-row/index.js';
   import { Checkbox } from '#lib/components/ui/checkbox/index.js';
   import { Slider } from '#lib/components/ui/slider/index.js';
   import { Progress } from '#lib/components/ui/progress/index.js';
@@ -249,6 +252,23 @@
       <MenuRow disabled>Disabled</MenuRow>
       <MenuRow large>In a phone’s sheet (large)</MenuRow>
     </div>
+    <div class="bg-card ring-outline rounded-surface flex flex-col overflow-hidden ring-1">
+      {#each ['default', 'lg', 'xl'] as const as size (size)}
+        <CardRow {size} class="row-rule">
+          <span class="flex-1 text-sm">CardRow {size}</span><ChevronRight
+            class="text-muted-foreground size-4"
+          />
+        </CardRow>
+      {/each}
+    </div>
+    <label class="border-input flex h-9 items-center gap-2 rounded-md border px-2.5">
+      <Inbox class="size-4" /><InlineField placeholder="InlineField" aria-label="InlineField" />
+    </label>
+    <p class="text-muted-foreground flex gap-3 text-xs">
+      <TextButton>TextButton</TextButton>
+      <TextButton variant="link">link</TextButton>
+      <TextButton variant="link-quiet">link-quiet</TextButton>
+    </p>
   </div>
 
   {@render heading('The rest', 'Avatar, Kbd, Progress, Skeleton, Separator')}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import { CardRow } from '#lib/components/ui/card-row/index.js';
   import { closeOnBack } from '#lib/back.svelte.js';
   import { readGoogleTasks } from '#lib/google-tasks.js';
   import { m } from '#lib/i18n.js';
@@ -85,15 +86,10 @@
     <ul class="contents">
       {#each sources as s (s.id)}
         <li class="row-rule">
-          <button
-            type="button"
-            class="hover:bg-accent active:bg-accent flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-start text-sm focus-ring-inset"
-            onclick={() => (source = s.id)}
-            data-testid="import-source-{s.id}"
-          >
-            <span class="min-w-0 flex-1 truncate">{s.name}</span>
+          <CardRow onclick={() => (source = s.id)} data-testid="import-source-{s.id}">
+            <span class="min-w-0 flex-1 truncate text-sm">{s.name}</span>
             <ChevronRight class="text-muted-foreground size-4 shrink-0" />
-          </button>
+          </CardRow>
         </li>
       {/each}
     </ul>

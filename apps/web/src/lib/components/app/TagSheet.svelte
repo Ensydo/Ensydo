@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import { m } from '#lib/i18n.js';
   import TagIcon from '@lucide/svelte/icons/tag';
   import Plus from '@lucide/svelte/icons/plus';
@@ -76,8 +77,8 @@
   >
     <div class="bg-muted flex h-11 items-center gap-2 rounded-control px-3">
       <TagIcon class="text-muted-foreground size-4 shrink-0" />
-      <input
-        class="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-base outline-none"
+      <InlineField
+        size="lg"
         placeholder={m.add_tag()}
         aria-label={m.add_tag()}
         enterkeyhint="done"

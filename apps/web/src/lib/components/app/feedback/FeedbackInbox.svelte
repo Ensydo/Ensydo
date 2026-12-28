@@ -2,6 +2,7 @@
   import Bot from '@lucide/svelte/icons/bot';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import type { FeedbackInboxItem, FeedbackInboxStatus } from '@ensydo/kernel/protocol';
+  import { CardRow } from '#lib/components/ui/card-row/index.js';
   import { app } from '#lib/app.svelte.js';
   import { timeAgo } from '#lib/devices.js';
   import { feedbackInbox } from '#lib/feedback-admin.js';
@@ -95,12 +96,7 @@
       <ul class="contents">
         {#each shown as item (item.id)}
           <li class="not-first:border-t">
-            <button
-              type="button"
-              class="focus-ring-inset hover:bg-accent active:bg-accent flex min-h-13 w-full items-center gap-3 px-4 py-2.5 text-left"
-              onclick={() => open(item.id)}
-              data-testid="inbox-row"
-            >
+            <CardRow size="lg" onclick={() => open(item.id)} data-testid="inbox-row">
               <span class="flex min-w-0 flex-1 flex-col gap-1">
                 <span class={cn('line-clamp-2 break-words', item.status === 'new' && 'font-medium')}
                   >{item.preview}</span
@@ -139,7 +135,7 @@
                 ></span>
               {/if}
               <ChevronRight class="text-muted-foreground size-4 shrink-0" />
-            </button>
+            </CardRow>
           </li>
         {/each}
       </ul>

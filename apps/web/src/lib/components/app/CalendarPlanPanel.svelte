@@ -9,7 +9,9 @@
   import { onActivate } from '#lib/activate.js';
   import { colorText } from '#lib/colors.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import { dayLabel } from '#lib/dates.js';
   import { m } from '#lib/i18n.js';
   import { tip } from '#lib/tip.js';
@@ -159,8 +161,8 @@
         class="bg-muted/70 focus-within:ring-ring/50 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 focus-within:ring-2"
       >
         <Search class="text-muted-foreground size-3.5 shrink-0" />
-        <input
-          class="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-xs outline-none"
+        <InlineField
+          size="sm"
           placeholder={m.calendar_plan_search()}
           aria-label={m.calendar_plan_search()}
           bind:value={sched.planQuery}
@@ -361,11 +363,10 @@
     </div>
   {/if}
   {#if sched.filtersOn}
-    <button
-      type="button"
-      class="text-muted-foreground hover:text-foreground self-start px-1.5 text-xs"
+    <TextButton
+      class="self-start px-1.5"
       onclick={() => (sched.planFilters.current = { lists: [], tags: [], priority: 0 })}
-      >{m.filter_reset()}</button
+      >{m.filter_reset()}</TextButton
     >
   {/if}
 {/snippet}
