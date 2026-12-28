@@ -460,3 +460,21 @@ extension Words {
     return all.indices.contains(day) ? all[day] : ""
   }
 }
+
+struct JoinButton: View {
+  @Environment(Session.self) private var session
+  let id: String
+
+  var body: some View {
+    Button { session.joinRoutine(id) } label: {
+      Text("Join").type(Typography.rowMedium).foregroundStyle(Tone.foreground)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 32)
+        .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+        .padding(.vertical, 6)
+        .contentShape(.rect)
+        .padding(.vertical, -6)
+    }
+    .buttonStyle(.plain)
+  }
+}
