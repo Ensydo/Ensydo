@@ -13,7 +13,7 @@
 use std::rc::Rc;
 
 use ensydo_kernel::repo::attachments::delete_removed_files;
-use ensydo_kernel::repo::drafts::{let_go_draft, restore_draft};
+use ensydo_kernel::repo::drafts::{is_draft, let_go_draft, restore_draft};
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::trash::{purge_expired, purge_items, purge_list};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
@@ -196,6 +196,10 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> 
                 reason = "ms since 1970 fit an f64 exactly"
             )]
             let at = iso_string(*now as f64).map_err(err)?;
+            // Tapped twice: the first one does it.
+            if !is_draft(engine, id).await.map_err(err)? {
+                return Ok(Vec::new());
+            }
             let task = restore_draft(engine, id, inbox, &at).await.map_err(err)?;
             Ok(vec![task, id.clone()])
         }
