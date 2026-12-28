@@ -1,0 +1,1014 @@
+{
+  "tag": "v0.723.0",
+  "records": [
+    {
+      "id": "04d00243-1aa2-8eee-dea8-cbe661b77cc4",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "key",
+        "schema": 4,
+        "spaceId": "3303b7e2-2c7f-4065-b27c-00470e0a8a8b",
+        "version": 1,
+        "key": "5YQybwBmzuDPMj6f1v/RsjDWG5QwkMrpaOyYSqvWSWg=",
+        "t": "0miu403xk001sohtm0ewze"
+      },
+      "seq": 0,
+      "dirty": true,
+      "rev": 1,
+      "synced": null,
+      "pending": null
+    },
+    {
+      "id": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+      "spaceId": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+      "keyId": "0c136a7a-091f-4e76-ab55-983dcddbd165:1",
+      "payload": {
+        "type": "list",
+        "schema": 4,
+        "t": "0mitxkmlk000sohtm0ewze",
+        "fields": {
+          "name": "Inbox",
+          "inbox": true,
+          "order": "a0",
+          "idKey": "nkdOrcBLpLEKTvykyQDStR66s5IJ5gJXZWIQ8HtH9qU=",
+          "forRoutine": false
+        }
+      },
+      "seq": 9,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "list",
+        "schema": 4,
+        "t": "0mitxkmlk000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+      "spaceId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+      "keyId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7:1",
+      "payload": {
+        "type": "list",
+        "schema": 4,
+        "t": "0mitxkqgg000sohtm0ewze",
+        "fields": {
+          "name": "Work",
+          "order": "a1",
+          "color": "blue",
+          "idKey": "GjYr9raEUlpSMIqpDrUXJdKw+YlxQFBAAsE/vTfJaBM=",
+          "forRoutine": false
+        }
+      },
+      "seq": 10,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "list",
+        "schema": 4,
+        "t": "0mitxkqgg000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "135e1e8c-2b34-88f7-cf64-c77164bc89f8",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "owner",
+        "schema": 4,
+        "t": "0mitxkoww000sohtm0ewze",
+        "fields": {
+          "list": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+          "user": "u"
+        }
+      },
+      "seq": 2,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "owner",
+        "schema": 4,
+        "t": "0mitxkoww000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "1809c9aa-51f8-8e72-db6c-7dc0cbd0d437",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "habitLog",
+        "schema": 4,
+        "t": "0mitzptx4000sohtm0ewze",
+        "fields": {
+          "habit": "ee9c1023-ee17-4655-91fe-bd1b19eeab04",
+          "user": "u",
+          "year": 2026,
+          "days": {
+            "2026-12-05": {
+              "t": "0mitzptx4000sohtm0ewze",
+              "fields": {
+                "count": 1,
+                "skipped": false
+              }
+            },
+            "2026-12-06": {
+              "t": "0miu1v20g000sohtm0ewze",
+              "fields": {
+                "count": 1,
+                "skipped": false
+              }
+            }
+          }
+        }
+      },
+      "seq": 22,
+      "dirty": true,
+      "rev": 2,
+      "synced": {
+        "type": "habitLog",
+        "schema": 4,
+        "t": "0mitzptx4000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "3303b7e2-2c7f-4065-b27c-00470e0a8a8b",
+      "spaceId": "3303b7e2-2c7f-4065-b27c-00470e0a8a8b",
+      "keyId": "3303b7e2-2c7f-4065-b27c-00470e0a8a8b:1",
+      "payload": {
+        "type": "list",
+        "schema": 4,
+        "t": "0miu403xk001sohtm0ewze",
+        "fields": {
+          "order": "a2",
+          "name": "Made offline",
+          "idKey": "LkCj3nzWxl5/5iLQ+S0PikvmD0W/RKXbHprZAOTIRtw=",
+          "forRoutine": false
+        }
+      },
+      "seq": 0,
+      "dirty": true,
+      "rev": 2,
+      "synced": null,
+      "pending": null
+    },
+    {
+      "id": "4107c8e7-1c0f-4ba3-bf5f-b531200d8123",
+      "spaceId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+      "keyId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7:1",
+      "payload": {
+        "type": "log",
+        "schema": 4,
+        "by": "u",
+        "entries": [
+          {
+            "at": 1765007205000,
+            "item": "invoice",
+            "k": "deleted",
+            "title": "Send invoice"
+          }
+        ],
+        "t": "0mitzpx08001sohtm0ewze"
+      },
+      "seq": 0,
+      "dirty": true,
+      "rev": 1,
+      "synced": null,
+      "pending": null
+    },
+    {
+      "id": "4a4b7783-b6dd-45eb-90c6-466146c1be71",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "calendar",
+        "schema": 4,
+        "t": "0mitxl9qw000sohtm0ewze",
+        "fields": {
+          "inToday": true,
+          "notifyAllDay": true,
+          "name": "Holidays",
+          "color": "red",
+          "order": "a0",
+          "source": {
+            "kind": "ics",
+            "url": "https://example.com/cal.ics"
+          }
+        }
+      },
+      "seq": 7,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "calendar",
+        "schema": 4,
+        "t": "0mitxl9qw000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "4ddbf4f4-6cb8-84cd-c4c2-374d13cde1b3",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "owner",
+        "schema": 4,
+        "t": "0miu403xk002sohtm0ewze",
+        "fields": {
+          "list": "3303b7e2-2c7f-4065-b27c-00470e0a8a8b",
+          "user": "u"
+        }
+      },
+      "seq": 0,
+      "dirty": true,
+      "rev": 1,
+      "synced": null,
+      "pending": null
+    },
+    {
+      "id": "61082706-23d3-4966-ae72-c59c7d719c11",
+      "spaceId": "3303b7e2-2c7f-4065-b27c-00470e0a8a8b",
+      "keyId": "3303b7e2-2c7f-4065-b27c-00470e0a8a8b:1",
+      "payload": {
+        "type": "log",
+        "schema": 4,
+        "by": "u",
+        "entries": [
+          {
+            "at": 1765014401000,
+            "item": "3303b7e2-2c7f-4065-b27c-00470e0a8a8b",
+            "on": "list",
+            "k": "created",
+            "title": "Made offline"
+          }
+        ],
+        "t": "0miu403xk004sohtm0ewze"
+      },
+      "seq": 0,
+      "dirty": true,
+      "rev": 1,
+      "synced": null,
+      "pending": null
+    },
+    {
+      "id": "6dc718e2-b773-4ff3-a291-0c2bb2bd4251",
+      "spaceId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+      "keyId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7:1",
+      "payload": {
+        "type": "log",
+        "schema": 4,
+        "by": "u",
+        "entries": [
+          {
+            "at": 1765003608000,
+            "item": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+            "on": "list",
+            "k": "created",
+            "title": "Work"
+          },
+          {
+            "at": 1765003614000,
+            "item": "report",
+            "k": "created",
+            "title": "Write report"
+          },
+          {
+            "at": 1765003616000,
+            "item": "invoice",
+            "k": "created",
+            "title": "Send invoice"
+          },
+          {
+            "at": 1765003618000,
+            "item": "sub",
+            "k": "created",
+            "title": "Sub step"
+          }
+        ],
+        "t": "0mitxledk000sohtm0ewze"
+      },
+      "seq": 20,
+      "dirty": false,
+      "rev": 5,
+      "synced": {
+        "type": "log",
+        "schema": 4,
+        "by": "u",
+        "entries": [
+          {
+            "at": 1765003608000,
+            "item": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+            "on": "list",
+            "k": "created",
+            "title": "Work"
+          },
+          {
+            "at": 1765003614000,
+            "item": "report",
+            "k": "created",
+            "title": "Write report"
+          },
+          {
+            "at": 1765003616000,
+            "item": "invoice",
+            "k": "created",
+            "title": "Send invoice"
+          },
+          {
+            "at": 1765003618000,
+            "item": "sub",
+            "k": "created",
+            "title": "Sub step"
+          }
+        ],
+        "t": "0mitxledk000sohtm0ewze"
+      },
+      "pending": null
+    },
+    {
+      "id": "75dcd8d4-797e-8897-dbbd-da77dda4d2d9",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "key",
+        "schema": 4,
+        "spaceId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+        "version": 1,
+        "key": "bhpIWpUzK3i99Zr7JFjp2j/CCyDU+Nubomqdz1wbyvE=",
+        "t": "0mitxkqgg000sohtm0ewze"
+      },
+      "seq": 3,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "key",
+        "schema": 4,
+        "spaceId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+        "version": 1,
+        "key": "bhpIWpUzK3i99Zr7JFjp2j/CCyDU+Nubomqdz1wbyvE=",
+        "t": "0mitxkqgg000sohtm0ewze"
+      },
+      "pending": null
+    },
+    {
+      "id": "765658ab-8654-4ffe-8d8a-b42364e78267",
+      "spaceId": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+      "keyId": "0c136a7a-091f-4e76-ab55-983dcddbd165:1",
+      "payload": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitzpt5c000sohtm0ewze",
+        "fields": {
+          "title": "Water plants",
+          "tags": ["home/garden"],
+          "order": "a8",
+          "createdBy": "u",
+          "completedAt": "2025-12-06T07:46:44.000Z",
+          "completedBy": "u"
+        },
+        "ts": {
+          "completedAt": "0mitzpuow000sohtm0ewze",
+          "completedBy": "0mitzpuow000sohtm0ewze"
+        }
+      },
+      "seq": 23,
+      "dirty": false,
+      "rev": 2,
+      "synced": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitzpuow000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "7b59e857-4ff1-40e0-8c41-60d1ece6630b",
+      "spaceId": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+      "keyId": "0c136a7a-091f-4e76-ab55-983dcddbd165:1",
+      "payload": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitzpsdk000sohtm0ewze",
+        "fields": {
+          "title": "Call the bank",
+          "start": {
+            "date": "2025-12-07",
+            "time": "15:00"
+          },
+          "reminders": [10],
+          "tags": ["errand"],
+          "order": "a7",
+          "createdBy": "u",
+          "completedAt": "2025-12-06T08:46:44.000Z",
+          "completedBy": "u"
+        },
+        "ts": {
+          "completedAt": "0miu1v0gw000sohtm0ewze",
+          "completedBy": "0miu1v0gw000sohtm0ewze"
+        }
+      },
+      "seq": 21,
+      "dirty": true,
+      "rev": 2,
+      "synced": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitzpsdk000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "7d9bf13b-e952-8374-c0c4-afca77820832",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "key",
+        "schema": 4,
+        "spaceId": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+        "version": 1,
+        "key": "OyIvfCnZO6UZ+7XQNZ/csBBNkqTdrrQyRkFtCYZB+D0=",
+        "t": "0mitxkmlk000sohtm0ewze"
+      },
+      "seq": 1,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "key",
+        "schema": 4,
+        "spaceId": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+        "version": 1,
+        "key": "OyIvfCnZO6UZ+7XQNZ/csBBNkqTdrrQyRkFtCYZB+D0=",
+        "t": "0mitxkmlk000sohtm0ewze"
+      },
+      "pending": null
+    },
+    {
+      "id": "a0cee33c-d98e-4def-8031-3260388af928",
+      "spaceId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+      "keyId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7:1",
+      "payload": {
+        "type": "comment",
+        "schema": 4,
+        "t": "0miu403xk000sohtm0ewze",
+        "fields": {
+          "item": "report",
+          "body": "Written offline",
+          "author": "u",
+          "createdAt": "2025-12-06T09:46:41.000Z"
+        }
+      },
+      "seq": 0,
+      "dirty": true,
+      "rev": 1,
+      "synced": null,
+      "pending": null
+    },
+    {
+      "id": "a30930be-fc37-4acb-b0d0-3adb5fc19b39",
+      "spaceId": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+      "keyId": "0c136a7a-091f-4e76-ab55-983dcddbd165:1",
+      "payload": {
+        "type": "item",
+        "schema": 4,
+        "t": "0miu1uzp4000sohtm0ewze",
+        "fields": {
+          "title": "Offline quick add",
+          "start": {
+            "date": "2025-12-12",
+            "time": null
+          },
+          "tags": ["errand"],
+          "order": "a9",
+          "createdBy": "u"
+        }
+      },
+      "seq": 0,
+      "dirty": true,
+      "rev": 1,
+      "synced": null,
+      "pending": null
+    },
+    {
+      "id": "a6157d74-d1a4-8f78-d228-98175ed765bf",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "settings",
+        "schema": 4,
+        "t": "0mitxlbag000sohtm0ewze",
+        "fields": {
+          "defaultReminder": 10
+        }
+      },
+      "seq": 8,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "settings",
+        "schema": 4,
+        "t": "0mitxlbag000sohtm0ewze",
+        "fields": {
+          "calendarHidden": [],
+          "habitsHidden": []
+        }
+      },
+      "pending": null
+    },
+    {
+      "id": "c250b0a8-fbde-4c15-9666-457ee27e50ca",
+      "spaceId": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+      "keyId": "0c136a7a-091f-4e76-ab55-983dcddbd165:1",
+      "payload": {
+        "type": "log",
+        "schema": 4,
+        "by": "u",
+        "entries": [
+          {
+            "at": 1765003620000,
+            "item": "olddone",
+            "k": "completed",
+            "title": "Old done"
+          },
+          {
+            "at": 1765003622000,
+            "item": "doomed",
+            "k": "created",
+            "title": "Doomed"
+          },
+          {
+            "at": 1765003624000,
+            "item": "note",
+            "k": "created",
+            "title": "Meeting notes"
+          }
+        ],
+        "t": "0mitxlf5c000sohtm0ewze"
+      },
+      "seq": 19,
+      "dirty": false,
+      "rev": 3,
+      "synced": {
+        "type": "log",
+        "schema": 4,
+        "by": "u",
+        "entries": [
+          {
+            "at": 1765003620000,
+            "item": "olddone",
+            "k": "completed",
+            "title": "Old done"
+          },
+          {
+            "at": 1765003622000,
+            "item": "doomed",
+            "k": "created",
+            "title": "Doomed"
+          },
+          {
+            "at": 1765003624000,
+            "item": "note",
+            "k": "created",
+            "title": "Meeting notes"
+          }
+        ],
+        "t": "0mitxlf5c000sohtm0ewze"
+      },
+      "pending": null
+    },
+    {
+      "id": "e9a97ea8-a11d-8a5a-dd91-7d5bce998bba",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "owner",
+        "schema": 4,
+        "t": "0mitxksrs000sohtm0ewze",
+        "fields": {
+          "list": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+          "user": "u"
+        }
+      },
+      "seq": 4,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "owner",
+        "schema": 4,
+        "t": "0mitxksrs000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "ea8623e4-d4d9-4237-9184-fd5df8cbeca8",
+      "spaceId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+      "keyId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7:1",
+      "payload": {
+        "type": "comment",
+        "schema": 4,
+        "t": "0mitxl6ns000sohtm0ewze",
+        "fields": {
+          "item": "report",
+          "body": "First comment",
+          "author": "u",
+          "createdAt": "2026-12-01T08:00:00.000Z"
+        }
+      },
+      "seq": 18,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "comment",
+        "schema": 4,
+        "t": "0mitxl6ns000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "ee9c1023-ee17-4655-91fe-bd1b19eeab04",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "habit",
+        "schema": 4,
+        "t": "0mitxl87c000sohtm0ewze",
+        "fields": {
+          "goal": {
+            "per": "day",
+            "count": 1
+          },
+          "name": "Read",
+          "startDate": "2026-12-01",
+          "createdBy": "u",
+          "order": "a0"
+        }
+      },
+      "seq": 5,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "habit",
+        "schema": 4,
+        "t": "0mitxl87c000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "febb7b96-9c2f-4d39-810b-d78b464b35e1",
+      "spaceId": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+      "keyId": "0c136a7a-091f-4e76-ab55-983dcddbd165:1",
+      "payload": {
+        "type": "log",
+        "schema": 4,
+        "by": "u",
+        "entries": [
+          {
+            "at": 1765007201000,
+            "item": "7b59e857-4ff1-40e0-8c41-60d1ece6630b",
+            "k": "created",
+            "title": "Call the bank"
+          },
+          {
+            "at": 1765007202000,
+            "item": "765658ab-8654-4ffe-8d8a-b42364e78267",
+            "k": "created",
+            "title": "Water plants"
+          },
+          {
+            "at": 1765007204000,
+            "item": "765658ab-8654-4ffe-8d8a-b42364e78267",
+            "k": "completed"
+          },
+          {
+            "at": 1765007205000,
+            "item": "doomed",
+            "k": "deleted",
+            "title": "Doomed"
+          }
+        ],
+        "t": "0mitzpx08000sohtm0ewze"
+      },
+      "seq": 0,
+      "dirty": true,
+      "rev": 4,
+      "synced": null,
+      "pending": null
+    },
+    {
+      "id": "ff1bd9cf-4cb8-8286-c051-642efa5ab77a",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "habitPrefs",
+        "schema": 4,
+        "t": "0mitxl87c000sohtm0ewze",
+        "fields": {
+          "habit": "ee9c1023-ee17-4655-91fe-bd1b19eeab04",
+          "order": "a0"
+        }
+      },
+      "seq": 6,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "habitPrefs",
+        "schema": 4,
+        "t": "0mitxl87c000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "invoice",
+      "spaceId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+      "keyId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7:1",
+      "payload": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitxkxeg000sohtm0ewze",
+        "fields": {
+          "title": "Send invoice",
+          "order": "a2",
+          "tags": ["work"],
+          "createdBy": "u",
+          "deletedAt": "2025-12-06T07:46:45.000Z"
+        },
+        "ts": {
+          "deletedAt": "0mitzpvgo000sohtm0ewze"
+        }
+      },
+      "seq": 24,
+      "dirty": false,
+      "rev": 2,
+      "synced": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitzpvgo000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "note",
+      "spaceId": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+      "keyId": "0c136a7a-091f-4e76-ab55-983dcddbd165:1",
+      "payload": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitxl3ko000sohtm0ewze",
+        "fields": {
+          "title": "Meeting notes",
+          "kind": "note",
+          "order": "a6",
+          "body": "Agenda\n\n1. one\n2. two",
+          "tags": ["notes"],
+          "createdBy": "u"
+        }
+      },
+      "seq": 16,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitxl3ko000sohtm0ewze",
+        "fields": {
+          "body": "Agenda\n\n1. one\n2. two"
+        }
+      },
+      "pending": null
+    },
+    {
+      "id": "offline-only",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "item",
+        "schema": 4,
+        "fields": {
+          "title": "Made offline",
+          "order": "b0",
+          "tags": ["offline/deep", "Urgent"]
+        },
+        "t": "0miu1uyxc000sohtm0ewze"
+      },
+      "seq": 0,
+      "dirty": true,
+      "rev": 1,
+      "synced": null,
+      "pending": null
+    },
+    {
+      "id": "olddone",
+      "spaceId": "0c136a7a-091f-4e76-ab55-983dcddbd165",
+      "keyId": "0c136a7a-091f-4e76-ab55-983dcddbd165:1",
+      "payload": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitxl0hk000sohtm0ewze",
+        "fields": {
+          "title": "Old done",
+          "order": "a4",
+          "completedAt": "2025-01-02T10:00:00.000Z",
+          "createdBy": "u",
+          "completedBy": "u"
+        }
+      },
+      "seq": 14,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitxl0hk000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "plain",
+      "spaceId": "u",
+      "keyId": "master",
+      "payload": {
+        "type": "item",
+        "schema": 4,
+        "fields": {
+          "title": "Plain write",
+          "order": "a9"
+        },
+        "t": "0mitzpw8g000sohtm0ewze"
+      },
+      "seq": 26,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "item",
+        "schema": 4,
+        "fields": {},
+        "t": "0mitzpw8g000sohtm0ewze"
+      },
+      "pending": null
+    },
+    {
+      "id": "report",
+      "spaceId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+      "keyId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7:1",
+      "payload": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitxkvuw000sohtm0ewze",
+        "fields": {
+          "title": "Write report (changed offline)",
+          "order": "a1",
+          "body": "new body, offline ✓",
+          "tags": ["work/reports", "Urgent"],
+          "start": {
+            "date": "2027-01-04",
+            "time": "09:30"
+          },
+          "priority": 2,
+          "section": "sec1",
+          "createdBy": "u",
+          "checklist": {
+            "l1": {
+              "t": "0mitxl548000sohtm0ewze",
+              "fields": {
+                "text": "outline",
+                "order": "a0"
+              }
+            },
+            "l2": {
+              "t": "0mitxl548000sohtm0ewze",
+              "fields": {
+                "text": "draft",
+                "order": "a1"
+              }
+            }
+          }
+        },
+        "ts": {
+          "title": "0miu1uy5k000sohtm0ewze",
+          "body": "0miu1uy5k000sohtm0ewze"
+        }
+      },
+      "seq": 17,
+      "dirty": true,
+      "rev": 3,
+      "synced": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitxl548000sohtm0ewze",
+        "fields": {
+          "body": "# Plan\n\n- **bold** ümlaut ✓ and a [link](https://example.com)"
+        }
+      },
+      "pending": null
+    },
+    {
+      "id": "sec1",
+      "spaceId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+      "keyId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7:1",
+      "payload": {
+        "type": "section",
+        "schema": 4,
+        "t": "0mitxkubc000sohtm0ewze",
+        "fields": {
+          "name": "Next up",
+          "order": "a0"
+        }
+      },
+      "seq": 11,
+      "dirty": false,
+      "rev": 1,
+      "synced": {
+        "type": "section",
+        "schema": 4,
+        "t": "0mitxkubc000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    },
+    {
+      "id": "sub",
+      "spaceId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7",
+      "keyId": "0cc2d75b-fa3c-496e-88e4-883c28e225d7:1",
+      "payload": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitxkyy0000sohtm0ewze",
+        "fields": {
+          "title": "Sub step",
+          "order": "a3",
+          "parent": "report",
+          "tags": ["errand"],
+          "createdBy": "u",
+          "deletedAt": "2025-12-06T08:46:45.000Z"
+        },
+        "ts": {
+          "deletedAt": "0miu1v18o000sohtm0ewze"
+        }
+      },
+      "seq": 13,
+      "dirty": true,
+      "rev": 2,
+      "synced": {
+        "type": "item",
+        "schema": 4,
+        "t": "0mitxkyy0000sohtm0ewze",
+        "fields": {}
+      },
+      "pending": null
+    }
+  ],
+  "meta": {
+    "appNote": "{\"pinned\":[\"report\"]}",
+    "clock": "0miu403xk003sohtm0ewze",
+    "cursors": "{\"u\":18,\"0c136a7a-091f-4e76-ab55-983dcddbd165\":0,\"0cc2d75b-fa3c-496e-88e4-883c28e225d7\":0}",
+    "deviceId": "sohtm0ewze",
+    "idKey2": "Vkbpl/ZfwW+zMCUCajF+3l7CoBVeHS4zGehn2XRlcIQ=",
+    "identityEpoch": "2",
+    "keyedIds": "2",
+    "lastBackup": "2026-12-20T10:00:00.000Z",
+    "localFormat": "1",
+    "payloadSchema": "4",
+    "pulledAll": "1",
+    "purges": "[{\"space_id\":\"0c136a7a-091f-4e76-ab55-983dcddbd165\",\"id\":\"doomed\"}]",
+    "sharesTag": "null",
+    "spaces": "[{\"id\":\"u\",\"kind\":\"personal\",\"role\":\"owner\",\"members\":1},{\"id\":\"0c136a7a-091f-4e76-ab55-983dcddbd165\",\"kind\":\"list\",\"role\":\"owner\",\"members\":1},{\"id\":\"0cc2d75b-fa3c-496e-88e4-883c28e225d7\",\"kind\":\"list\",\"role\":\"owner\",\"members\":1}]",
+    "syncEpoch": "e1",
+    "trashMarks": "1"
+  },
+  "calendars": [
+    {
+      "id": "4a4b7783-b6dd-45eb-90c6-466146c1be71",
+      "url": "https://example.com/cal.ics",
+      "body": [
+        66, 69, 71, 73, 78, 58, 86, 67, 65, 76, 69, 78, 68, 65, 82, 13, 10, 86, 69, 82, 83, 73, 79,
+        78, 58, 50, 46, 48, 13, 10, 66, 69, 71, 73, 78, 58, 86, 69, 86, 69, 78, 84, 13, 10, 85, 73,
+        68, 58, 49, 64, 101, 120, 97, 109, 112, 108, 101, 46, 99, 111, 109, 13, 10, 68, 84, 83, 84,
+        65, 82, 84, 59, 86, 65, 76, 85, 69, 61, 68, 65, 84, 69, 58, 50, 48, 50, 55, 48, 49, 48, 49,
+        13, 10, 83, 85, 77, 77, 65, 82, 89, 58, 78, 101, 119, 32, 89, 101, 97, 114, 13, 10, 69, 78,
+        68, 58, 86, 69, 86, 69, 78, 84, 13, 10, 69, 78, 68, 58, 86, 67, 65, 76, 69, 78, 68, 65, 82,
+        13, 10
+      ],
+      "hash": "b874bfcb65d2e5230d7e5f916c0d00ef",
+      "etag": "\"v1\"",
+      "lastModified": "Mon, 30 Nov 2026 10:00:00 GMT",
+      "fetchedAt": 1765007200000,
+      "checkedAt": 1765014400000,
+      "error": null
+    }
+  ]
+}
