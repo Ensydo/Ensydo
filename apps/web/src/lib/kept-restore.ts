@@ -50,10 +50,13 @@ export async function restoreKept(
   let failed: unknown;
   /** Tasks with an act that failed: what was done to them after it waits for it */
   const waiting = new Set<string>();
+  const typed = keys.filter((k) => k.startsWith(DRAFTS));
+  if (drafts && typed.length)
+    await restoreDrafts(typed, drafts).catch((err: unknown) => (failed = err));
   for (const key of keys) {
+    if (key.startsWith(DRAFTS)) continue;
     try {
-      if (key.startsWith(DRAFTS)) await restoreDrafts(key, drafts);
-      else await (key.startsWith(ACTS) ? restoreActs : restoreKey)(key, engine, waiting, drafts);
+      await (key.startsWith(ACTS) ? restoreActs : restoreKey)(key, engine, waiting, drafts);
     } catch (err) {
       // Stays for the next start; the other pages' are written all the same.
       failed ??= err;
@@ -62,11 +65,17 @@ export async function restoreKept(
   if (failed) throw failed;
 }
 
-async function restoreDrafts(key: string, drafts?: SavedDrafts) {
-  const kept = getSealedItem(key);
-  if (kept === null || !drafts) return;
-  for (const typed of JSON.parse(kept) as TypedDraft[]) await drafts.put(typed);
-  setSealedItem(key, null);
+/** Of what several pages left, only the newest of each: one emptied later stays so. */
+async function restoreDrafts(keys: string[], drafts: SavedDrafts) {
+  const opened = keys.flatMap((key) => {
+    const kept = getSealedItem(key);
+    return kept === null ? [] : [{ key, typed: JSON.parse(kept) as TypedDraft[] }];
+  });
+  const newest = new Map<string, TypedDraft>();
+  for (const typed of opened.flatMap((o) => o.typed))
+    if (typed.at >= (newest.get(typed.key)?.at ?? 0)) newest.set(typed.key, typed);
+  for (const typed of newest.values()) await drafts.put(typed);
+  for (const { key } of opened) setSealedItem(key, null);
 }
 
 /** Does the kept acts that weren't stored: each at most once, however often */
@@ -103,7 +112,12 @@ async function restoreActs(
     } catch (err) {
       failed ??= err;
       // (One too large never fits: not tried again at every start.)
-      if (err instanceof RecordTooLargeError) continue;
+      if (err instanceof RecordTooLargeError) {
+        // A comment's text goes back into the field, as in a page that's open.
+        if (act.op === 'comment')
+          await drafts?.put({ key: `comment:${act.id}`, draft: act.comment.body, at: Date.now() });
+        continue;
+      }
       left.push({ ...act, own });
       waiting.add(act.id);
     }
