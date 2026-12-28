@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fakeFetch } from './fake-fetch.ts';
 import {
   find,
+  findFull,
   findPush,
   main,
   notReusable,
@@ -95,7 +96,7 @@ describe('same tree as a passed pull request run', () => {
     );
     const got = await find(f, 't', { repo: REPO, tree: other, headRef: REF });
     expect(got.run).toBeNull();
-    expect(got.why).toEqual([`no passed pull request run left ci-pass-${other}`]);
+    expect(got.why).toEqual([`no passed run left ci-pass-${other}`]);
     expect(calls.map((c) => c.path)).toContain(
       `/repos/Ensydo/Ensydo/actions/artifacts?name=ci-pass-${other}&per_page=30`,
     );
@@ -267,7 +268,7 @@ describe('main’s push: the commit its merge group passed', () => {
       GITHUB_OUTPUT: out,
       GITHUB_REPOSITORY: REPO,
       GITHUB_EVENT_NAME: 'push',
-      GITHUB_REF: 'refs/heads/next',
+      GITHUB_REF: 'refs/heads/topic',
       GITHUB_SHA: SHA,
       GH_TOKEN: 't',
     };
@@ -275,6 +276,103 @@ describe('main’s push: the commit its merge group passed', () => {
     log.mockRestore();
     expect(existsSync(out)).toBe(false);
     expect(calls).toEqual([]);
+  });
+});
+
+// xDzlhfj8: next's push skips when the very commit passed a full run started by hand.
+describe('next’s push: a commit whose own full run was green', () => {
+  const SHA = 'e'.repeat(40);
+  const full = (over: Partial<Run> = {}) =>
+    run({ id: 31, event: 'workflow_dispatch', head_sha: SHA, run_attempt: 1, ...over });
+  const arts = `GET /repos/Ensydo/Ensydo/actions/artifacts?name=ci-full-pass-${SHA}&per_page=30`;
+  const jobsPath = (page: number) =>
+    `GET /repos/Ensydo/Ensydo/actions/runs/31/jobs?per_page=100&page=${page}`;
+  type Job = { name: string; conclusion: string | null };
+  const GREEN: Job[] = [
+    { name: 'gate', conclusion: 'success' },
+    { name: 'perf', conclusion: 'skipped' },
+  ];
+  const api = (r: Run, jobs: Job[] = GREEN) => ({
+    [arts]: [200, { artifacts: [{ expired: false, workflow_run: { id: r.id } }] }] as [
+      number,
+      unknown,
+    ],
+    'GET /repos/Ensydo/Ensydo/actions/runs/31': [200, r] as [number, unknown],
+    [jobsPath(1)]: [200, { total_count: jobs.length, jobs }] as [number, unknown],
+  });
+  const look = (routes: Parameters<typeof fakeFetch>[0]) =>
+    findFull(fakeFetch(routes).f, 't', { repo: REPO, sha: SHA });
+
+  it('every job green or skipped, first attempt: counts', async () => {
+    expect((await look(api(full()))).run?.id).toBe(31);
+  });
+
+  it('no full run of this commit: runs as always', async () => {
+    const got = await look({ [arts]: [200, { artifacts: [] }] });
+    expect(got).toEqual({ run: null, why: [`no passed run left ci-full-pass-${SHA}`] });
+  });
+
+  it('a run of another commit, workflow or event, a fork’s, a red or running one: no', async () => {
+    for (const [over, why] of [
+      [{ head_sha: HEAD }, /another commit/],
+      [{ path: '.github/workflows/nightly.yml' }, /nightly/],
+      [{ event: 'pull_request' }, /pull_request/],
+      [{ head_repository: { full_name: 'x/fork' } }, /fork/],
+      [{ conclusion: 'failure' }, /failure/],
+      [{ status: 'in_progress', conclusion: null }, /in_progress/],
+    ] as [Partial<Run>, RegExp][]) {
+      const got = await look(api(full(over)));
+      expect(got.run, String(why)).toBeNull();
+      expect(got.why.join()).toMatch(why);
+    }
+  });
+
+  it('green only when run again: no', async () => {
+    const got = await look(api(full({ run_attempt: 2 })));
+    expect(got).toEqual({ run: null, why: ['run 31 was run again (attempt 2)'] });
+    expect((await look(api(full({ run_attempt: undefined })))).run).toBeNull();
+  });
+
+  it('a green run with a job that wasn’t (continue-on-error, cancelled): no', async () => {
+    for (const conclusion of ['failure', 'cancelled', 'timed_out', null]) {
+      const got = await look(api(full(), [...GREEN, { name: 'motion (2)', conclusion }]));
+      expect(got).toEqual({ run: null, why: [`run 31: motion (2) ${conclusion}`] });
+    }
+    expect((await look(api(full(), [{ name: 'gate', conclusion: 'skipped' }]))).run).toBeNull();
+  });
+
+  it('reads every page of its jobs', async () => {
+    const routes = (last: Job[]) => ({
+      ...api(full()),
+      [jobsPath(1)]: [200, { total_count: 3, jobs: GREEN }] as [number, unknown],
+      [jobsPath(2)]: [200, { total_count: 3, jobs: last }] as [number, unknown],
+    });
+    expect((await look(routes([{ name: 'e2e (1)', conclusion: 'success' }]))).run?.id).toBe(31);
+    expect((await look(routes([{ name: 'e2e (1)', conclusion: 'failure' }]))).run).toBeNull();
+    expect((await look(routes([]))).why.join()).toMatch(/only some of its jobs/);
+  });
+
+  it('the reuse step names the run it relies on', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'same-tree-full-'));
+    const out = join(dir, 'out');
+    const env = {
+      GITHUB_OUTPUT: out,
+      GITHUB_REPOSITORY: REPO,
+      GITHUB_EVENT_NAME: 'push',
+      GITHUB_REF: 'refs/heads/next',
+      GITHUB_SHA: SHA,
+      GH_TOKEN: 't',
+    };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect(await main(env, fakeFetch(api(full())).f)).toBe(0);
+    const said = log.mock.calls.flat().join('\n');
+    // GitHub failing: the run as always, never red.
+    const none = join(dir, 'none');
+    expect(await main({ ...env, GITHUB_OUTPUT: none }, fakeFetch({}).f)).toBe(0);
+    log.mockRestore();
+    expect(readFileSync(out, 'utf8')).toBe('pr_run=31\n');
+    expect(said).toMatch(/Same commit as the full run https:\S+\/runs\/11, green in every job/);
+    expect(existsSync(none)).toBe(false);
   });
 });
 
