@@ -38,8 +38,8 @@ overrides:
   hono@<4.13.16: ^4.13.16
   '@hono/node-server@<2.1.6': ^2.1.6
   # GHSA-rwwr-mcmf-whxp (high), via apps/desktop > electron-builder (app-builder-lib pins 3.1.0,
-  # @electron/osx-sign and @electron/universal want ^3) and @capacitor/cli > native-run. 5 is ESM
-  # only with the same parse and build; Node 24's require() loads it.
+  # @electron/osx-sign and @electron/universal want ^3). 5 is ESM only with the same parse and
+  # build; Node 24's require() loads it.
   plist@<5.0.1: ^5.0.1
 patchedDependencies:
   '@dnd-kit/abstract@0.5.3': patches/@dnd-kit__abstract@0.5.3.patch
@@ -66,10 +66,9 @@ auditConfig:
     # crashes or memory blowups on crafted archives (deep symlink chains, unbuffered decompression:
     # Gm5aInEC; uncapped linkpaths driving quadratic getDirs in async extract: oAAwrMbU); all fixed
     # only in tar >=8, a new API (web streams, no callbacks) that node-gyp's
-    # tar.extract() pipeline and app-builder-lib can't use (node-gyp 13, app-builder-lib 26 and
-    # @capacitor/cli 9 still pin tar ^7.5). Only build tooling pulls it in (desktop:
-    # electron-builder, @electron/rebuild > node-gyp; android: @capacitor/cli), and it only extracts
-    # (async extract(), never UnpackSync) Capacitor's own templates, Electron release and
+    # tar.extract() pipeline and app-builder-lib can't use (node-gyp 13 and app-builder-lib 26 still
+    # pin tar ^7.5). Only build tooling pulls it in (desktop: electron-builder, @electron/rebuild >
+    # node-gyp), and it only extracts (async extract(), never UnpackSync) Electron release and
     # Node/Electron header archives fetched over HTTPS, never user input; nothing ships. Drop once
     # electron-builder and node-gyp move to tar 8: eogqmbdy (Q7mcDX0D)
     - GHSA-25mm-r35j-6hgm

@@ -1,12 +1,11 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import { localDay, setUp, test, touchAgain } from './helpers';
 
-// Large fonts on phones (sxMMh4jY). Android's Font size reaches the app's WebView as text zoom:
+// Large fonts on phones (sxMMh4jY). Android's Font size reached the WebView app as text zoom:
 // every font size shows f times larger. app.html measures f into <html data-font-scale>; controls'
 // labels (the bar, buttons, tabs, the header's title) then grow at most 1.3×, content
 // fully. Desktop Chromium has no text zoom, so these set f by hand and check what the page draws
-// for it: a label at 1.3 / f of its size (× f under zoom: 1.3×), content as it is (× f: f×). The
-// real WebView: apps/android/test/large-fonts.ts.
+// for it: a label at 1.3 / f of its size (× f under zoom: 1.3×), content as it is (× f: f×).
 //
 // Where even capped names don't fit (Display size and Font size both large, a narrow page), the
 // bar shows only its icons, the open tab keeping its name.

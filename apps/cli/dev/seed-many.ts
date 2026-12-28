@@ -1,15 +1,15 @@
 /**
- * Adds `n` tasks shaped like a real account's to the CLI user in ENSYDO_HOME (start-bench.ts
- * `--records`): a list per 500, titles and a few hundred characters of Markdown each, 60 % done
+ * Adds `n` tasks shaped like a real account's to the CLI user in ENSYDO_HOME (apps/web's
+ * dev/start-ab.ts `--records`): a list per 500, titles and a few hundred characters of Markdown each, 60 % done
  * long ago (cold: not read at start), 10 % done lately, every tenth a subtask. Then syncs them,
  * so the app's first sync pulls them all.
  *
- *   ENSYDO_HOME=… ENSYDO_PASSWORD=… tsx test/seed-many.ts 12000
+ *   ENSYDO_HOME=… ENSYDO_PASSWORD=… tsx dev/seed-many.ts 12000
  */
 import { createItem, createList, orderBetween } from '@ensydo/kernel';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { sync, withEngine } from '../../cli/src/session';
+import { sync, withEngine } from '../src/session';
 
 const n = Number(process.argv[2] ?? 12000);
 const DAY = 24 * 60 * 60 * 1000;

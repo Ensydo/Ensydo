@@ -28,8 +28,8 @@ export const WEAR_DIR = 'apps/android/android/wear';
 
 /**
  * What the watch APK is built from: its module and the Gradle files around it (root build files,
- * the wrapper, its version catalog). Not the phone app (`app/`), the web app or Capacitor's
- * plugins: the watch uses none of them.
+ * the wrapper, its version catalog). Not the phone app (apps/android/native) or the
+ * web app: the watch uses neither.
  */
 export const WEAR_PATHS = [
   `${WEAR_DIR}/`,

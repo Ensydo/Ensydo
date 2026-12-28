@@ -20,8 +20,8 @@
  *   `gate` is green, a moment before the run itself reads completed: a run still in progress is
  *   asked again for a while.
  * - Android unit (android-unit.yml), whose path filter says what it tests: a pull request's passed
- *   run leaves `android-unit-pass-<key>` (the hash of the files it reads: apps/android's tree, the
- *   workflow, the lockfile and what its install and `cap sync` read), and main's push with the
+ *   run leaves `android-unit-pass-<key>` (the hash of the files it reads: apps/android's tree and
+ *   the workflow), and main's push with the
  *   same key skips its tests.
  *
  * Never for the nightly or Run workflow: they run what nothing ran on this commit yet.

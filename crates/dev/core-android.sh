@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# The core's native binding for the Android app's developer build (fawPkq8d): ensydo-core-uniffi
+# The core's native binding for the Android app (fawPkq8d): ensydo-core-uniffi
 # built for Android's ABIs with cargo-ndk, and its Kotlin bindings, into <out>:
 #
 #   <out>/jniLibs/<abi>/libensydo_core_uniffi.so
 #   <out>/kotlin/uniffi/ensydo_core_uniffi/ensydo_core_uniffi.kt
 #
-# The app takes them only into a debug build, and only when asked to:
-#   apps/android/android/gradlew -p apps/android/android assembleFossDebug -PensydoNative=<out>
-# Release builds never carry them (apps/android/android/app/build.gradle).
+# The app's build takes them from there (apps/android/native/README.md).
 #
 #   crates/dev/core-android.sh <out> [abi ...]     (default: arm64-v8a armeabi-v7a x86_64)
 #

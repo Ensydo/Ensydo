@@ -1,11 +1,10 @@
 /**
- * The open-source packages the app, the Android app and the browser extension are made of, with
- * their licenses, for Settings → About (`/licenses.json`). The web app's are what its client build
- * actually bundles (each module from node_modules, by its package), so build tools and code that's
- * left out don't show; the extension's and the Android app's npm packages are their production
- * dependencies. The Android app's native libraries come from `apps/android/licenses.json`, which
- * Gradle writes (`writeLicenses`, run by its build.sh). Workspace packages (ours) are left out.
- * The server's Rust crates (crates/ensydo-server) aren't listed.
+ * The open-source packages the app and the browser extension are made of, with their licenses,
+ * for Settings → About (`/licenses.json`). The web app's are what its client build actually bundles
+ * (each module from node_modules, by its package), so build tools and code that's left out don't
+ * show; the extension's are its production dependencies. Workspace packages (ours) are left out.
+ * The Android app lists its own (apps/android/native/tokens/licenses.ts and its Gradle build); the
+ * server's Rust crates (crates/ensydo-server) aren't listed.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -13,7 +12,7 @@ import { join, sep } from 'node:path';
 import type { Plugin } from 'vite';
 
 /** Where a package ships */
-export type Part = 'app' | 'android' | 'extension';
+export type Part = 'app' | 'extension';
 
 export interface Package {
   name: string;
@@ -21,8 +20,6 @@ export interface Package {
   license: string;
   author?: string;
   url?: string;
-  /** Where its license is, when there's no text of it (the Android libraries) */
-  licenseUrl?: string;
   parts: Part[];
   /** The text of its license file, as it ships it; several packages may share one (`texts`) */
   text?: number;
@@ -119,25 +116,6 @@ function pnpmRoots(filter: string): string[] {
   }
 }
 
-/** Their names in POMs, as SPDX */
-const SPDX: [RegExp, string][] = [
-  [/^(the )?apache( software)?( license)?,? (version )?2\.0$/i, 'Apache-2.0'],
-  [/^mit( license)?$/i, 'MIT'],
-];
-
-/** The Android app's native libraries, as Gradle wrote them */
-function androidLibraries(): Omit<Package, 'text' | 'parts'>[] {
-  const file = join(import.meta.dirname, '../../android/licenses.json');
-  if (!existsSync(file)) return [];
-  return (JSON.parse(readFileSync(file, 'utf8')) as Omit<Package, 'text' | 'parts'>[]).map((l) => ({
-    ...l,
-    license: l.license
-      .split(' OR ')
-      .map((n) => SPDX.find(([re]) => re.test(n.trim()))?.[1] ?? n)
-      .join(' OR '),
-  }));
-}
-
 /** What the app credits beside the packages: what ships without being an npm package */
 const EXTRA: Omit<Package, 'text'>[] = [
   {
@@ -166,7 +144,6 @@ export function collect(roots: Partial<Record<Part, Iterable<string>>>): License
       if (p && !p.name.startsWith('@ensydo/')) add(p, part);
     }
   }
-  for (const l of androidLibraries()) add(l, 'android');
   const inter = join(import.meta.dirname, '../static/fonts/Inter-LICENSE.txt');
   const extra = EXTRA.map((e) => ({
     ...e,
@@ -192,7 +169,6 @@ export function collect(roots: Partial<Record<Part, Iterable<string>>>): License
 /** Everything but the web app's client: what the other parts ship */
 function others(): Partial<Record<Part, string[]>> {
   return {
-    android: pnpmRoots('@ensydo/android'),
     extension: pnpmRoots('@ensydo/extension'),
   };
 }

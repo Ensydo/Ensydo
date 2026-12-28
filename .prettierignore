@@ -36,8 +36,6 @@ playwright-report/
 apps/web/src/lib/components/ui/
 apps/web/static/
 apps/android/android/
-# Written by Gradle (writeLicenses)
-apps/android/licenses.json
 apps/web/src/lib/paraglide/
 apps/web/messages/
 apps/web/project.inlang/cache/

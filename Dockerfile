@@ -52,8 +52,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # Fixes to dependencies (pnpm patchedDependencies), applied as they're installed.
 COPY patches patches/
-# Android and the extension too: Settings → About credits their packages (apps/web/dev/licenses.ts).
-COPY apps/android/package.json apps/android/
+# The extension too: Settings → About credits its packages (apps/web/dev/licenses.ts).
 COPY apps/cli/package.json apps/cli/
 COPY apps/extension/package.json apps/extension/
 COPY apps/web/package.json apps/web/
@@ -63,7 +62,6 @@ COPY packages/test-support/package.json packages/test-support/
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY dev/heavy dev/precompress.ts dev/
-COPY apps/android/licenses.json apps/android/
 COPY --exclude=**/*.test.ts packages/client packages/client/
 COPY --exclude=**/*.test.ts packages/kernel packages/kernel/
 COPY --exclude=**/*.test.ts --exclude=e2e* --exclude=playwright*.config.ts apps/web apps/web/

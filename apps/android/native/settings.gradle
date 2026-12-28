@@ -1,5 +1,6 @@
 // The native Android app (apps/android/native/README.md): Jetpack Compose over the Rust core.
-// Its own build, beside the Capacitor app's (../android), so it needs no web build (only Mermaid from the web's node_modules, for the notes' diagrams: app/build.gradle).
+// Its own build, beside the watch app's (../android). It needs no web build, only Mermaid from the
+// web's node_modules, for the notes' diagrams (app/build.gradle).
 pluginManagement {
     repositories {
         google()
@@ -9,6 +10,6 @@ pluginManagement {
 }
 rootProject.name = 'ensydo-native'
 include ':app'
-// Platform Kotlin shared with the Capacitor app (Keystore, …): apps/android/README.md
+// Platform Kotlin (Keystore, …), once shared with the Capacitor app: apps/android/README.md
 include ':shared'
 project(':shared').projectDir = new File(settingsDir, '../android/shared')

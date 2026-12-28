@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compatible, fromAndroid, fromPnpm, incompatible } from './licenses-check.ts';
+import { compatible, fromPnpm, incompatible } from './licenses-check.ts';
 
 describe('licenses-check', () => {
   it('passes permissive and GPL-3-compatible licenses', () => {
@@ -43,17 +43,5 @@ describe('licenses-check', () => {
     expect(incompatible(deps)).toEqual([
       { name: 'mystery', license: 'Unknown', where: 'apps/web' },
     ]);
-  });
-
-  it("maps Gradle's license names and lets the Play build's excepted Google libraries through", () => {
-    const deps = fromAndroid(
-      JSON.stringify([
-        { name: 'androidx.core:core', license: 'The Apache Software License, Version 2.0' },
-        { name: 'com.google.mlkit:common', license: 'ML Kit Terms of Service' },
-        { name: 'x:y', license: 'GNU General Public License, version 2' },
-        { name: 'x:z' },
-      ]),
-    );
-    expect(incompatible(deps).map((d) => d.name)).toEqual(['x:y', 'x:z']);
   });
 });

@@ -12,8 +12,8 @@
  *   spec runs itself; anything else (the runtime, shared components, build setup, a file the import
  *   scan can't place) runs all of the push set (`forPush`). Static imports only, by module name, so
  *   a same-named file elsewhere counts as an importer too (more runs, not fewer).
- * - **The emulator**: only when the change touches what it sees (ANDROID_SEES: the runtime, the
- *   Android app and the gate's own harness).
+ * - **The emulator**: only when the change touches what it sees (ANDROID_SEES: the runtime and
+ *   the gate's own harness).
  */
 import { posix } from 'node:path';
 import type { Git } from './git.ts';
@@ -139,22 +139,12 @@ export function gitTree(ctx: { git: Git }, sha: string, seen: (p: string) => boo
 
 /**
  * What the emulator check (dev/android-smoke.sh: card-frames and keyboard-card in Brave on the
- * emulator) can tell apart: the WebView-facing primitive, the Android app (its WebView and
- * Capacitor setup), and the gate's own harness. A change anywhere else can't turn it red without
- * also turning a browser check red (motion:check, the motion-on e2e, the conformance specs).
+ * emulator) can tell apart: the WebView-facing primitive and the gate's own harness. A change
+ * anywhere else can't turn it red without also turning a browser check red (motion:check, the
+ * motion-on e2e, the conformance specs).
  */
-/**
- * The Android app's WebView-facing part: its native project but the watch, its Capacitor setup.
- * Visual sees it (unseen.ts UNSEEN), not the
- * rest of apps/android (ANDROID_NOT_WEBVIEW: the watch, scripts, tests, docs).
- */
-export const ANDROID_WEBVIEW =
-  /^apps\/android\/(android\/(?!wear\/)|capacitor\.config\.json$|package\.json$)/;
-export const ANDROID_NOT_WEBVIEW =
-  /^apps\/android\/(?!android\/(?!wear\/)|capacitor\.config\.json$|package\.json$)/;
 export const ANDROID_SEES = [
   /^apps\/web\/src\/lib\/motion\/runtime\/(?!.*\.test\.ts$)/,
-  ANDROID_WEBVIEW,
   /^apps\/web\/e2e-motion\/(card-frames\.spec|keyboard-card\.spec|card-layers|perform|stage)\.ts$/,
   /^dev\/(android-smoke\.sh|android-emu\.Dockerfile|compose\.e2e\.yaml)$/,
 ];
