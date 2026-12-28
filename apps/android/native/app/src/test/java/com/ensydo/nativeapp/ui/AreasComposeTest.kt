@@ -192,6 +192,7 @@ class AreasComposeTest : NotesComposeTest() {
         rule.onNodeWithText("Share “Groceries”?").assertExists()
         rule.onNodeWithText("Everyone in Family will see “Groceries” and its tasks.").assertExists()
         rule.onNodeWithTag("area-move-cancel").performClick()
+        rule.waitForIdle()
         move = AreaMove("g", "f", ask = ShareAsk.Share, listName = "Groceries", areaName = "Family")
         rule.onNodeWithTag("area-move-share").performClick()
         assertEquals(listOf(false to false, true to false), answers)
@@ -232,6 +233,7 @@ class AreasComposeTest : NotesComposeTest() {
         failed = UnshareFailed("c", "Chess", stillIn = true)
         rule.onNodeWithText("It moved, but some of its people are still in a list inside it.", substring = true).assertExists()
         rule.onNodeWithTag("unshare-failed-ok").performClick()
+        rule.waitForIdle()
         assertEquals(1 to 1, shared to closed)
     }
 }

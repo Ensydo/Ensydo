@@ -107,9 +107,10 @@ class AccountSheetComposeTest : NotesComposeTest() {
     @Test
     fun logOutAnywayOrCancel() {
         rule.setContent { EnsydoTheme { LogoutDialog(2, { taps += "anyway" }, { taps += "cancel" }) } }
-        rule.onNodeWithTag("logout-cancel").performClick()
         rule.onNodeWithTag("logout-confirm").performClick()
-        assertEquals(listOf("cancel", "anyway"), taps)
+        rule.onNodeWithTag("logout-cancel").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("anyway", "cancel"), taps)
     }
 
     // @feature:account.logout

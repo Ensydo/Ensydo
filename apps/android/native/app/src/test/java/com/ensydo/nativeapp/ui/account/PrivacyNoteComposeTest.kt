@@ -8,10 +8,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SignInBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -21,18 +23,18 @@ class PrivacyNoteComposeTest : NotesComposeTest() {
     // @feature:account.privacy-note
     @Test
     fun createAccountSaysTheServerCantReadAndOpensTheNote() {
-        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(phase = Phase.SignedOut, signingUp = true)) { _, _, _ -> } } } }
-        rule.onNodeWithTag("privacy-short").assertIsDisplayed()
-        rule.onNodeWithTag("privacy-open").performClick()
+        rule.setContent { EnsydoTheme { Column { SheetForm { SignInBody(UiState(phase = Phase.SignedOut, signingUp = true)) { _, _, _ -> } } } } }
+        rule.onNodeWithTag("privacy-short").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("privacy-open").performScrollTo().performClick()
         rule.onNodeWithTag("privacy-note").assertExists()
     }
 
     // @feature:account.privacy-note
     @Test
     fun signingInOffersTheNoteByItsLink() {
-        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(phase = Phase.SignedOut)) { _, _, _ -> } } } }
+        rule.setContent { EnsydoTheme { Column { SheetForm { SignInBody(UiState(phase = Phase.SignedOut)) { _, _, _ -> } } } } }
         assertEquals(0, count("privacy-short"))
-        rule.onNodeWithTag("login-privacy").performClick()
+        rule.onNodeWithTag("login-privacy").performScrollTo().performClick()
         rule.onNodeWithTag("privacy-note").assertExists()
     }
 

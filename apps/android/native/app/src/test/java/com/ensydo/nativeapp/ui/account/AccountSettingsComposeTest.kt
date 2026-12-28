@@ -8,9 +8,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.SheetForm
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -85,14 +87,14 @@ class AccountSettingsComposeTest : NotesComposeTest() {
     @Test
     fun changePasswordChecksTheRepeatHere() {
         rule.setContent {
-            EnsydoTheme { Column { ChangePasswordBody(AccountSettingsState(), { c, n -> taps += "change:$c:$n" }, { taps += "cancel" }) } }
+            EnsydoTheme { Column { SheetForm { ChangePasswordBody(AccountSettingsState(), { c, n -> taps += "change:$c:$n" }, { taps += "cancel" }) } } }
         }
         rule.onNodeWithTag("password-current").performTextInput("old password")
         rule.onNodeWithTag("password-new").performTextInput("new password")
         rule.onNodeWithTag("password-repeat").performTextInput("other password")
-        rule.onNodeWithTag("password-submit").performClick()
-        rule.onNodeWithText("The passwords don't match.").assertIsDisplayed()
-        rule.onNodeWithTag("password-cancel").performClick()
+        rule.onNodeWithTag("password-submit").performScrollTo().performClick()
+        rule.onNodeWithText("The passwords don't match.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("password-cancel").performScrollTo().performClick()
         assertEquals(listOf("cancel"), taps)
     }
 

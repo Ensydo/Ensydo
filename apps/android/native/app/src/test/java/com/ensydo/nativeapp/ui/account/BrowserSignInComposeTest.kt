@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.Join
@@ -20,6 +21,7 @@ import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SignInBody
 import com.ensydo.nativeapp.ui.UndoHost
 import org.junit.Assert.assertEquals
@@ -69,9 +71,9 @@ class BrowserSignInComposeTest : NotesComposeTest() {
     @Test
     fun theSignInSheetContinuesWithTheBrowserForTheServerTyped() {
         var asked: String? = null
-        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(), onBrowser = { asked = it }) { _, _, _ -> } } } }
-        rule.onNodeWithText("Logged in on this phone's browser? One tap there").assertIsDisplayed()
-        rule.onNodeWithTag("signin-browser").assertHeightIsAtLeast(48.dp).performClick()
+        rule.setContent { EnsydoTheme { Column { SheetForm { SignInBody(UiState(), onBrowser = { asked = it }) { _, _, _ -> } } } } }
+        rule.onNodeWithText("Logged in on this phone's browser? One tap there").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("signin-browser").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         assertEquals("https://app.ensydo.com", asked)
     }
 
