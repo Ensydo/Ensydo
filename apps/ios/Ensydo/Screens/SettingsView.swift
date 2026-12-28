@@ -135,11 +135,6 @@ struct AccountView: View {
           head
           if session.server != nil {
             sync
-            if session.sessionEnded {
-              Button { logInAgain() } label: { SettingsLabel("Log in again", .logIn) }
-                .disabled(leaving)
-                .accessibilityIdentifier("log in again")
-            }
             if let waiting = session.localWaiting {
               Text(Self.words(waiting)).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
             }
@@ -210,7 +205,6 @@ struct AccountView: View {
         isPresented: .init(get: { unsynced != nil }, set: { if !$0 { unsynced = nil } }),
         titleVisibility: .visible
       ) {
-        if session.sessionEnded { Button("Log in again") { logInAgain() } }
         Button("Log out and lose them", role: .destructive) { signOut(force: true) }
       }
       .leavingFiles($files) { signOut(force: false, dropping: true) }
@@ -296,18 +290,6 @@ struct AccountView: View {
     return waiting.tasks > 0
       ? String(localized: "\(waiting.tasks) tasks from this phone will be added when you’re online.")
       : String(localized: "The lists from this phone will be added when you’re online.")
-  }
-
-  private func logInAgain() {
-    leaving = true
-    Task {
-      if await session.logInAgain() {
-        dismiss()
-      } else {
-        session.problem = String(localized: "That didn’t work. Try again in a moment.")
-      }
-      leaving = false
-    }
   }
 
   private func signOut(force: Bool, dropping: Bool = false) {
