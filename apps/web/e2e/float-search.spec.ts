@@ -30,14 +30,15 @@ function finger(cdp: CDPSession) {
 async function settledTop(l: Locator) {
   await expect(l).toBeVisible();
   // (Not on a scroll timeline: the phone's scroll indicator follows the scroll, it doesn't end)
-  await l.evaluate(() =>
-    Promise.all(
+  // One cancelled as another takes its place rejects `finished`: then the next one is waited for.
+  await l.evaluate(async () => {
+    const moving = () =>
       document
         .getAnimations()
-        .filter((a) => a.timeline instanceof DocumentTimeline)
-        .map((a) => a.finished),
-    ),
-  );
+        .filter((a) => a.timeline instanceof DocumentTimeline && a.playState !== 'finished');
+    for (let now = moving(); now.length; now = moving())
+      await Promise.all(now.map((a) => a.finished.catch(() => {})));
+  });
   return (await l.boundingBox())!.y;
 }
 
