@@ -1,0 +1,185 @@
+// Writes one upgrade fixture with the code of the tag it's copied into (see README.md beside the
+// fixtures): apps/web/src/lib/write-upgrade-fixture.test.ts there, run with FIXTURE_OUT (the
+// directory) and FIXTURE_TAG (the tag's name). v0.700.0: `@ensydo/kernel` is `@ensydo/core`, the
+// fake server `@ensydo/core/fake-server`.
+import 'fake-indexeddb/auto';
+import { writeFileSync } from 'node:fs';
+import * as kernel from '@ensydo/kernel';
+import { FAKE_USER_ID, FakeServer } from '@ensydo/test-support/fake-server';
+import { expect, it } from 'vitest';
+import { keyring } from './local-key';
+import { sealed } from './sealed-store';
+import { dbName, DexieStorage, EnsydoDb } from './storage';
+
+/** The throwaway master key of every fixture */
+const MASTER = new Uint8Array(32).fill(0x5c);
+const T0 = 1_765_000_000_000;
+const CUTOFF = '2026-01-01T00:00:00.000Z';
+
+const b64 = (b: Uint8Array) => Buffer.from(b).toString('base64');
+
+/** A stored value as JSON: bytes and Blobs tagged, everything else as it is */
+async function encode(v: unknown): Promise<unknown> {
+  if (v instanceof Uint8Array) return { $u8: b64(v) };
+  if (v instanceof Blob)
+    return { $blob: v.type, $u8: b64(new Uint8Array(await v.arrayBuffer())) };
+  if (v instanceof ArrayBuffer || ArrayBuffer.isView(v) || v instanceof CryptoKey || v instanceof Date)
+    throw new Error(`Not dumped: ${Object.prototype.toString.call(v)}`);
+  if (Array.isArray(v)) return Promise.all(v.map(encode));
+  if (v === null || typeof v !== 'object') return v;
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) if (x !== undefined) out[k] = await encode(x);
+  return out;
+}
+
+const request = <T>(r: IDBRequest<T>) =>
+  new Promise<T>((ok, fail) => {
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => fail(r.error);
+  });
+
+/** Every object store as IndexedDB holds it */
+async function dump(name: string) {
+  const db = await request(indexedDB.open(name));
+  const stores = [];
+  for (const storeName of [...db.objectStoreNames]) {
+    const store = db.transaction(storeName).objectStore(storeName);
+    const indexes = [...store.indexNames].map((n) => {
+      const { keyPath, unique, multiEntry } = store.index(n);
+      return { name: n, keyPath, unique, multiEntry };
+    });
+    const { keyPath, autoIncrement } = store;
+    const rows = await request(store.getAll());
+    stores.push({ name: storeName, keyPath, autoIncrement, indexes, rows: await encode(rows) });
+  }
+  const { version } = db;
+  db.close();
+  return { version, stores };
+}
+
+it('writes the fixture', async () => {
+  const out = process.env.FIXTURE_OUT!;
+  const tag = process.env.FIXTURE_TAG!;
+  const name = dbName(FAKE_USER_ID);
+  const db = new EnsydoDb(name);
+  const storage = new DexieStorage(db);
+  await keyring(db).keepWith(MASTER);
+  const server = new FakeServer();
+  let clock = T0;
+  const e = await kernel.SyncEngine.create({
+    storage,
+    transport: server.transport(),
+    userId: FAKE_USER_ID,
+    masterKey: MASTER,
+    clock: () => (clock += 1000),
+  });
+
+  // ── Synced part ──
+  const inbox = await kernel.createList(e, { name: 'Inbox', inbox: true, order: 'a0' });
+  const work = await kernel.createList(e, { name: 'Work', order: 'a1', color: 'blue' });
+  await kernel.createSection(e, work, { name: 'Next up', order: 'a0' }, 'sec1');
+  const item = (list: string, id: string, values: Record<string, unknown>) =>
+    kernel.createItem(e, list, values as never, id);
+  await item(work, 'report', {
+    title: 'Write report',
+    order: 'a1',
+    body: '# Plan\n\n- **bold** ümlaut ✓ and a [link](https://example.com)',
+    tags: ['work/reports', 'Urgent'],
+    start: { date: '2027-01-04', time: '09:30' },
+    due: { date: '2027-01-08' },
+    priority: 2,
+    section: 'sec1',
+  });
+  await item(work, 'invoice', { title: 'Send invoice', order: 'a2', tags: ['work'] });
+  await item(work, 'sub', { title: 'Sub step', order: 'a3', parent: 'report', tags: ['errand'] });
+  await item(inbox, 'olddone', { title: 'Old done', order: 'a4', completedAt: '2025-01-02T10:00:00.000Z' });
+  await item(inbox, 'doomed', { title: 'Doomed', order: 'a5' });
+  await item(inbox, 'note', { title: 'Meeting notes', kind: 'note', order: 'a6', body: 'Agenda\n\n1. one\n2. two', tags: ['notes'] });
+  await item(inbox, 'donesub', { title: 'Old done step', order: 'a7', parent: 'report', completedAt: '2025-02-02T10:00:00.000Z' });
+  await kernel.updateChecklist(e, 'report', {
+    l1: { text: 'outline', order: 'a0' },
+    l2: { text: 'draft', order: 'a1' },
+  });
+  await kernel.createComment(e, 'report', { body: 'First comment', author: FAKE_USER_ID, createdAt: '2026-12-01T08:00:00.000Z' });
+  const habit = await kernel.createHabit(e, { name: 'Read', order: 'a0', startDate: '2026-12-01' });
+  await kernel.setCheckin(e, habit, '2026-12-05', { count: 1 });
+  const calendar = await kernel.createCalendar(e, { name: 'Holidays', color: 'red', order: 'a0', source: { kind: 'ics', url: 'https://example.com/cal.ics' } });
+  await kernel.updateSettings(e, { defaultReminder: 10 } as never);
+  await kernel.completeItem(e, 'invoice', new Date('2026-12-02T10:00:00.000Z'));
+  await kernel.trashTree(e, 'doomed');
+  await e.sync();
+  // The server as the device last saw it: everything after this stays on the device.
+  const held = await encode({
+    seq: server.seq,
+    spaces: [...server.spaces],
+    fixed: [...server.fixed],
+    records: [...server.records],
+  });
+
+  // ── What only this device has, outside the records ──
+  await sealed(db).calendars.put({
+    id: calendar,
+    url: 'https://example.com/cal.ics',
+    body: 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n',
+    etag: '"1"',
+    fetchedAt: T0,
+    error: null,
+  });
+  await sealed(db).previews.put({ id: 'att1', thumb: new Blob(['not a jpeg'], { type: 'image/jpeg' }), width: 40, height: 30 });
+  const picked = { name: 'a.txt', type: 'text/plain', lastModified: T0, data: new Blob(['a waiting file ✓'], { type: 'text/plain' }) };
+  await sealed(db).drafts.put({ key: 'new', draft: { title: 'Half written ✓' }, files: [], at: T0 });
+  await sealed(db).drafts.put({ key: 'new:files', draft: null, files: [picked], at: T0 });
+  await sealed(db).drafts.put({ key: 'comment:report', draft: 'A comment not sent', files: [], at: T0 });
+  const addedAt = '2026-12-20T09:00:00.000Z';
+  await sealed(db).drafts.put({
+    key: `drawing:report:${addedAt}`,
+    draft: { owner: { id: 'report', taskId: 'report', listId: work }, name: 'Drawing.excalidraw', addedAt, seen: [], at: T0 },
+    files: [{ name: 'Drawing.excalidraw', type: 'application/vnd.excalidraw+json', lastModified: T0, data: new Blob(['{"elements":[]}'], { type: 'application/vnd.excalidraw+json' }) }],
+    at: T0,
+  });
+  await db.files.put({ id: 'att1', data: new Uint8Array([1, 2, 3, 4]), at: T0, keep: true });
+  await db.files.put({ id: 'att2', data: new Uint8Array([5, 6]), at: T0 });
+  await storage.setMeta('lastBackup', '2026-12-20T10:00:00.000Z');
+  await storage.setMeta('appNote', '{"pinned":["report"]}');
+  // As the app does once after a start
+  await storage.sealAll();
+  await storage.tagLater();
+
+  // ── Not synced: what waits to be sent ──
+  await kernel.updateItem(e, 'report', { title: 'Write report (changed offline)', body: 'new body, offline ✓' });
+  await item(inbox, 'offline-only', { title: 'Made offline', order: 'b0', tags: ['offline/deep', 'Urgent'] });
+  await kernel.completeItem(e, 'note', new Date('2026-12-21T10:00:00.000Z'));
+  await kernel.trashTree(e, 'sub');
+  await kernel.setCheckin(e, habit, '2026-12-06', { count: 1 });
+  await kernel.createComment(e, 'report', { body: 'Written offline', author: FAKE_USER_ID, createdAt: '2026-12-21T08:00:00.000Z' });
+  await kernel.updateChecklist(e, 'report', { l3: { text: 'offline line', order: 'a2' } });
+  await kernel.createList(e, { name: 'Made offline', order: 'a2' });
+  await kernel.purgeItems(e, ['doomed']);
+
+  // ── What the tag reads ──
+  const byId = (a: { id?: string; key?: string }, b: { id?: string; key?: string }) =>
+    (a.id ?? a.key)!.localeCompare((b.id ?? b.key)!);
+  const records = (await storage.all()).sort(byId);
+  const meta: Record<string, string> = {};
+  for (const key of (await db.meta.toCollection().primaryKeys()).sort())
+    meta[key] = (await storage.getMeta(key))!;
+  const read = {
+    records,
+    hot: (await storage.hot(CUTOFF)).map((r) => r.id).sort(),
+    meta,
+    calendars: (await sealed(db).calendars.toArray()).sort(byId),
+    drafts: (await sealed(db).drafts.toArray()).sort(byId),
+    previews: (await sealed(db).previews.toArray()).sort(byId),
+    files: (await db.files.toArray()).sort(byId),
+  };
+  expect(records.some((r) => r.id === 'doomed')).toBe(false);
+  expect(meta.purges).toContain('doomed');
+  const dirty = records.filter((r) => r.dirty).length;
+  const types: Record<string, [number, number]> = {};
+  for (const r of records) (types[r.payload!.type] ??= [0, 0])[r.dirty ? 1 : 0]++;
+  db.close();
+  const database = await dump(name);
+  console.log(tag, records.length, 'records', records.length - dirty, 'clean', dirty, 'dirty', JSON.stringify(types), Object.keys(meta).join(','), database.version);
+  const json = { tag, database: { name, ...database }, read: await encode(read), server: held };
+  writeFileSync(`${out}/${tag}.fixture.json`, `${JSON.stringify(json)}\n`);
+});
