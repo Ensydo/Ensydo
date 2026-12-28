@@ -66,6 +66,7 @@ struct AccountView: View {
   @AppStorage(Theme.key) private var theme = Theme.system
   @State private var unsynced: Int?
   @State private var leaving = false
+  @State private var problem: String?
   @State private var path: [SettingsPage]
   @State private var detent: PresentationDetent
 
@@ -82,9 +83,18 @@ struct AccountView: View {
           head
           if session.server != nil {
             sync
+            if let waiting = session.localWaiting {
+              Text(Self.words(waiting)).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+            }
           } else {
             Text("Without an account your tasks are encrypted on this phone and nowhere else.")
               .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+            Button { startSyncing() } label: { SettingsLabel("Start syncing", .synced) }
+              .disabled(leaving)
+              .accessibilityIdentifier("start syncing")
+            if let problem {
+              Text(verbatim: problem).type(Typography.meta).foregroundStyle(Tone.destructive)
+            }
           }
           HStack(spacing: 12) {
             SettingsLabel("Theme", .theme)
@@ -185,6 +195,32 @@ struct AccountView: View {
     case "error": String(localized: "Didn’t work, trying again")
     default: String(localized: "Everything is on the server.")
     }
+  }
+
+  // @feature:sync.start
+  private func startSyncing() {
+    leaving = true
+    problem = nil
+    Task {
+      switch await session.startSyncing() {
+      case nil: break
+      case "files": problem = String(localized: "A file is still being attached. Try again in a moment.")
+      default:
+        problem = String(
+          localized: "Start syncing didn’t work. Your tasks are all still on this phone.")
+      }
+      leaving = false
+    }
+  }
+
+  private static func words(_ waiting: Session.LocalWaiting) -> String {
+    if waiting.onlyFiles {
+      return String(
+        localized: "Some attachments from this phone aren’t uploaded yet. They go up by themselves.")
+    }
+    return waiting.tasks > 0
+      ? String(localized: "\(waiting.tasks) tasks from this phone will be added when you’re online.")
+      : String(localized: "The lists from this phone will be added when you’re online.")
   }
 
   private func signOut(force: Bool) {
