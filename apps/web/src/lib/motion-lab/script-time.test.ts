@@ -44,6 +44,12 @@ describe('scriptTime', () => {
     expect(scriptTime(on, click, paint)).toEqual({ script: 72, forced: 20, gc: 8 });
   });
 
+  it('counts from the input when it is a stamp inside a dispatch already begun', () => {
+    const stamp = { ...span('TimeStamp', 12, 0), ph: 'I', dur: undefined, tdur: undefined };
+    const on = [click, stamp, span('FunctionCall', 20, 50), paint];
+    expect(scriptTime(on, stamp, paint).script).toBe(98);
+  });
+
   it('counts nothing before the input or after the last event', () => {
     const on = [span('TimerFire', 0, 5), click, paint, span('TimerFire', 130, 50)];
     expect(scriptTime(on, click, paint).script).toBe(100);

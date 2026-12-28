@@ -26,6 +26,7 @@
  * only, nothing checked. Names need a build without minifying: `MINIFY=0 pnpm build`, then
  * MOTION_BASE_URL on its preview.
  */
+import type { Page } from '@playwright/test';
 import { expect, test, type Browser } from './fixtures';
 import { ALL_SCENARIOS, VIEWPORTS, type MotionAction } from '../src/lib/motion-lab/scenarios';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -204,7 +205,8 @@ const BUDGETS: Budget[] = [
  * (Both sizes have the same 40 more lists, lib/motion-lab/bulk.ts: what grows with the lists, a
  * sidebar's rows, isn't measured here.) The browser runs without V8's inlining, so each function
  * is in the profile wherever it ran, and V8's JS↔WASM wrappers count as one (`wasmWrapper`).
- * Each tap starts from a heap just collected, so what's in it already doesn't count.
+ * Each tap starts from a heap just collected, so garbage left from before it doesn't count
+ * (`collected`).
  */
 const SCALE: { scenario: string; action: MotionAction; why: string }[] = [
   { scenario: 'path-long-middle', action: 'open', why: 'opening a task on a phone' },
@@ -280,6 +282,17 @@ async function stageFor(browser: Browser, id: string, bulk = 0, rest = bulk > 10
   return { scenario, stage, context };
 }
 
+/**
+ * Collects the page's heap, so a tap measured next starts the same at every size: what a full heap
+ * adds to every call into the DOM grew with the account, an insertion's time doubled with nothing
+ * more inserted, and read as a walk (E15yVxkj).
+ */
+async function collected(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('HeapProfiler.collectGarbage');
+  await cdp.detach();
+}
+
 if (TAP_SURVEY) {
   for (const { scenario: id, actions } of TAP_FIRST.filter(
     (t) => !ONLY || ONLY.split(',').includes(t.scenario),
@@ -303,6 +316,7 @@ if (TAP_SURVEY) {
             continue;
           }
           await stage.page.evaluate(() => window.__hotPathReports?.splice(0));
+          await collected(stage.page);
           const c = await firstFrame(stage, action, { profile: true });
           // (What the hot-path guard saw in its window: lib/hot-path.ts)
           const hot = await stage.page.evaluate(() =>
@@ -381,12 +395,7 @@ if (TAP_SURVEY) {
               await stage.act(action);
               await stage.settled();
             }
-            // (Both sizes from a heap just collected: what a full one adds to every call into the
-            // DOM grew with the account, an insertion's time doubled with nothing more inserted,
-            // and read as a walk, E15yVxkj.)
-            const cdp = await context.newCDPSession(stage.page);
-            await cdp.send('HeapProfiler.collectGarbage');
-            await cdp.detach();
+            await collected(stage.page);
             const r = await firstFrame(stage, c.action, { profile: true });
             console.log(firstFrameLine(`${c.scenario} ${c.action} @${size} #${round + 1}`, r));
             // (What a tap throws away shows in the collections only.)

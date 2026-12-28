@@ -1,7 +1,7 @@
 /**
  * The scale budget's verdict (e2e-motion/first-frame.spec.ts, qG079enN): one interaction's rounds
- * on a small and a big account, each with our script's ms before its first frame and every
- * function's ms there (with what it called). The fastest script at each size, and the functions
+ * on a small and a big account, each with our script's ms before its first frame (V8's collections
+ * in it included) and every function's ms there (with what it called). The fastest script at each size, and the functions
  * that took more at the big size in every round than `fnFactor` × their most at the small size +
  * `fnSlack` ms: a walk over every task (tap-first rule 2).
  */
