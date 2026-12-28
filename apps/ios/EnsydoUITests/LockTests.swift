@@ -32,7 +32,10 @@ nonisolated final class LockTests: XCTestCase {
     /// iOS asks to save the password up to seconds later, and not every time.
     func answered() {
       let no = app.buttons["Not Now"]
-      if no.waitForExistence(timeout: 10) { no.tap() }
+      guard no.waitForExistence(timeout: 10) else { return }
+      no.tap()
+      // Until it's gone it takes the next tap.
+      XCTAssert(no.waitForNonExistence(timeout: 10), "iOS's question stays")
     }
     let task = app.field("new task")
     func newTask() {
