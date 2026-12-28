@@ -35,32 +35,7 @@ struct StartView: View {
         .multilineTextAlignment(.center)
         .padding(.bottom, 12)
       }
-      WideButton("Get started") { Task { await session.startLocal() } }
-        .accessibilityIdentifier("get started")
-      HStack(spacing: 8) {
-        Glyph(.safe, 14)
-        Text("Free, all features, private to this device").type(Typography.xs)
-      }
-      .foregroundStyle(Tone.mutedForeground)
-      .padding(.top, 12)
-      .accessibilityElement(children: .combine)
-      Button { signingIn = true } label: {
-        Text(signUp ? "Log in or sign up" : "Log in").type(Typography.bodyMedium)
-          .foregroundStyle(Tone.foreground)
-          .frame(maxWidth: .infinity, minHeight: ControlSize.control)
-          .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      .padding(.top, 16)
-      .accessibilityIdentifier("sign in")
-      Button { restoring = true } label: {
-        Text("Restore from backup").type(Typography.bodyMedium)
-          .foregroundStyle(Tone.mutedForeground)
-          .frame(maxWidth: .infinity, minHeight: ControlSize.control)
-          .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("restore")
+      if session.startingSync { syncing } else { beginning }
     }
     .padding(.horizontal, 24)
     .padding(.bottom, 20)
@@ -70,12 +45,57 @@ struct StartView: View {
       Engraving().frame(width: 240, height: 240).offset(x: 64, y: -40).ignoresSafeArea()
     }
     .background(Tone.background.ignoresSafeArea())
-    .sheet(isPresented: $signingIn) { SignInView() }
+    .sheet(isPresented: $signingIn) { SignInView(signUp: session.startingSync) }
     .sheet(isPresented: $restoring) { RestoreSheet(merge: false) }
     .task {
       guard let url = SignInView.url(SignInView.firstServer) else { return }
       signUp = await ServerOffer.ask(url)?.signUp ?? false
     }
+  }
+
+  @ViewBuilder private var beginning: some View {
+    WideButton("Get started") { Task { await session.startLocal() } }
+      .accessibilityIdentifier("get started")
+    aside(.safe, "Free, all features, private to this device")
+    quiet(signUp ? "Log in or sign up" : "Log in", Tone.foreground, id: "sign in") {
+      signingIn = true
+    }
+    .padding(.top, 16)
+    quiet("Restore from backup", Tone.mutedForeground, id: "restore") { restoring = true }
+  }
+
+  /// Start syncing was tapped: this phone's tasks wait for the account they go into.
+  // @feature:sync.start
+  @ViewBuilder private var syncing: some View {
+    WideButton(signUp ? "Log in or sign up" : "Log in") { signingIn = true }
+      .accessibilityIdentifier("sign in")
+    aside(.safe, "Your tasks stay on this phone until your account has them")
+    quiet("Keep using this device only", Tone.foreground, id: "keep local") {
+      Task { await session.resumeLocal() }
+    }
+    .padding(.top, 16)
+  }
+
+  private func aside(_ icon: Icon, _ words: LocalizedStringKey) -> some View {
+    HStack(spacing: 8) {
+      Glyph(icon, 14)
+      Text(words).type(Typography.xs)
+    }
+    .foregroundStyle(Tone.mutedForeground)
+    .padding(.top, 12)
+    .accessibilityElement(children: .combine)
+  }
+
+  private func quiet(
+    _ name: LocalizedStringKey, _ colour: Color, id: String, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      Text(name).type(Typography.bodyMedium).foregroundStyle(colour)
+        .frame(maxWidth: .infinity, minHeight: ControlSize.control)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier(id)
   }
 
   private static let name = TypeStyle(
