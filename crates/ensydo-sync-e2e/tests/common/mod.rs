@@ -27,7 +27,7 @@ use ensydo_core::features::sharing::{Event as SharingEvent, Outcome as SharingOu
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::features::view_links::ViewLinksOp;
 use ensydo_core::{
-    Answer, Bytes, Core, Effect, Event, Request, Secrets, ServerOp, SyncOp, TransferOp,
+    Answer, Bytes, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp, TransferOp,
 };
 use ensydo_kernel::account::{
     AccountApi, AccountError, IncomingShare, LoginWrapKeys, ShareKind, SharesResponse,
@@ -1240,6 +1240,9 @@ pub struct Phone {
     pub faults: Vec<(String, Fault)>,
     /// The app is killed once this many more requests of the core were answered.
     pub kill_after: Option<usize>,
+    /// The same, counting only what changes something: writes to its store and what's sent to the
+    /// server. (Killed after a read, it's as if killed after the write before.)
+    pub kill_after_writes: Option<usize>,
     /// It was: the run ended there, and the phone needs [`Phone::reopen`].
     pub killed: bool,
     /// An event that comes in once this many requests of the next run were answered: the user
@@ -1280,6 +1283,22 @@ pub fn fresh_core() -> Core {
     core_with(None)
 }
 
+/// Whether carrying it out leaves the phone's store or the server other than before.
+fn changes_something(effect: &Effect) -> bool {
+    match effect {
+        Effect::Storage(op) => matches!(
+            op,
+            StorageOp::PutIfUnchanged { .. }
+                | StorageOp::Remove { .. }
+                | StorageOp::RemoveUnchanged { .. }
+                | StorageOp::SetMeta { .. }
+                | StorageOp::SetMetaIf { .. }
+        ),
+        Effect::Server(ServerOp::Fetch { method, .. }) => method.as_str() != "GET",
+        _ => false,
+    }
+}
+
 impl Phone {
     pub fn new(clock: &Clock, name: &str) -> Self {
         Self::with_master_key(clock, name, None)
@@ -1309,6 +1328,7 @@ impl Phone {
             rng: 0x2545_f491_4f6c_dd1d,
             faults: Vec::new(),
             kill_after: None,
+            kill_after_writes: None,
             killed: false,
             meanwhile: None,
             before: None,
@@ -1328,6 +1348,7 @@ impl Phone {
         self.core = core_with(Some(master_key));
         self.killed = false;
         self.kill_after = None;
+        self.kill_after_writes = None;
         self.meanwhile = None;
         self.before = None;
     }
@@ -1339,7 +1360,7 @@ impl Phone {
         let before = self.done.len();
         let first = self.core.update(event);
         self.take(first, &mut open, &mut account);
-        let mut answered = 0;
+        let (mut answered, mut written) = (0, 0);
         loop {
             let due = self
                 .meanwhile
@@ -1354,12 +1375,15 @@ impl Phone {
             if open.is_empty() {
                 break;
             }
-            if self.kill_after.is_some_and(|n| n <= answered) {
+            if self.kill_after.is_some_and(|n| n <= answered)
+                || self.kill_after_writes.is_some_and(|n| n <= written)
+            {
                 self.killed = true;
                 break;
             }
             answered += 1;
             let r = open.remove(0);
+            written += usize::from(changes_something(&r.effect));
             let id = r.id.expect("a request without an id");
             let answer = match r.effect {
                 Effect::Storage(op) => self.store.answer(op),
