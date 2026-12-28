@@ -310,6 +310,7 @@ struct AddSheet: View {
     let browse = session.browse.shown.model
     if let goes = new.goes { return browse?.place(goes) }
     if case .list(let id) = from { return browse?.place(id) }
+    if case .section(_, let id) = from { return browse?.place(id) }
     return browse?.inbox
   }
 
