@@ -62,7 +62,7 @@ struct BrowseView: View {
           }
         }
         row(String(localized: "Notes")) {
-          Glyph(.notebook, 20).foregroundStyle(Tone.mutedForeground)
+          Glyph(.description, 20).foregroundStyle(Tone.mutedForeground)
         } action: {
           ways.open(.notes)
         }
