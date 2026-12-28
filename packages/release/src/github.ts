@@ -53,6 +53,14 @@ export interface GhRun {
   html_url: string;
 }
 
+/** A run's job, cut to the same. */
+export interface GhJob {
+  /** Its `name:`, else its key; in a called workflow `<caller> / <job>` */
+  name: string;
+  status: string;
+  conclusion: string | null;
+}
+
 /**
  * Answers worth another try: 5xx, 429, and 403 when the rate limit ran out (GitHub answers that
  * with 403 and `x-ratelimit-remaining: 0`). A 401 is a real refusal.
@@ -301,6 +309,14 @@ export class GitHub {
         )
       ).workflow_runs;
     return [...(await of('push')), ...(await of('merge_group'))];
+  }
+
+  /** The jobs of a run's newest attempt, those made so far; null when there are more than a page. */
+  async jobs(run: number): Promise<GhJob[] | null> {
+    const r = await this.get<{ total_count: number; jobs: GhJob[] }>(
+      `/actions/runs/${run}/jobs?filter=latest&per_page=100`,
+    );
+    return r.jobs.length < r.total_count ? null : r.jobs;
   }
 
   /** A workflow's newest completed runs on main for an event (`schedule`), newest first. */
