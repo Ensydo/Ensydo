@@ -8,8 +8,8 @@ import Foundation
 ///
 /// Every name is a bare one: `<transfer>.sealed` and `<transfer>.plain` are the core's
 /// temporaries, `<name>.picked` a copy of what the user picked, all in `temporary`; `<name>.taken`
-/// a photo or scan made here, in `taken`, its only copy until it's attached; `<id>.kept` the sealed
-/// copies in `kept`; `<id>.local` a local profile's sealed attachments in `local`, their only copy.
+/// what waits to be attached, in `taken`: a photo or scan made here, whose only copy it is, or a
+/// file picked for a task; `<id>.kept` the sealed copies in `kept`; `<id>.local` a local profile's sealed attachments in `local`, their only copy.
 ///
 /// Never clear `kept` to save space: once a trial has lapsed and the server deleted its copy, a file
 /// there can be the only one (`Session.holdFiles`).
