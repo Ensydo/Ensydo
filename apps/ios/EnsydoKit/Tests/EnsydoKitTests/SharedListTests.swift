@@ -101,7 +101,11 @@ struct SharedListTests {
     let words = Data("Two nights, with a boat.".utf8)
     let offer = try #require(await ben.files.take(words, name: "offer.txt", type: "text/plain"))
     ben.files.add([offer], toCommentOn: task)
-    #expect(await ben.files.comment(on: task, "What about this one?"))
+    ben.draft("What about this one?", on: task)
+    _ = try await screen(ben, .task(task), as: TaskCard.self) { $0.draft != nil }
+    #expect(await ben.commentWithFiles(on: task, "What about this one?"))
+    // Its card, open or not, doesn't have the words again.
+    #expect(try await screen(ben, .task(task), as: TaskCard.self) { $0.draft == nil }.draft == nil)
     #expect(ben.files.comments[task] == nil)
     let card = try await screen(ann, .task(task), as: TaskCard.self) {
       $0.comments.first?.files.isEmpty == false && $0.comments.first?.name == "Ben"
