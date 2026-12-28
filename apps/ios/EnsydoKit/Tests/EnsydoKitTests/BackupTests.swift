@@ -31,7 +31,9 @@ struct BackupTests {
       if let m = model.shown.model, until(m) { return m }
       try await Task.sleep(for: .milliseconds(10))
     }
-    Issue.record("\(key) never got there")
+    // An upload that failed says so here, one still under way has no problem.
+    let uploads = s.files.uploads.map { "\($0.file.name): \($0.problem ?? "under way, \($0.share)")" }
+    Issue.record("\(key) never got there; uploads: \(uploads); sync: \(s.syncStatus)")
     return try #require(model.shown.model)
   }
 
