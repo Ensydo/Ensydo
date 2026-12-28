@@ -88,6 +88,11 @@ enum Launch {
     UserDefaults.standard.bool(forKey: "ended")
     ? URL(string: "https://app.ensydo.com").map { Session.Waiting(server: $0, email: "ana@example.com") }
     : nil
+  /// `-guide YES` or `NO`: the guide for someone new. A throwaway profile and a UI test's with a
+  /// server go without it.
+  static let guide =
+    UserDefaults.standard.object(forKey: "guide") == nil
+    ? !(demo || fresh || server != nil) : UserDefaults.standard.bool(forKey: "guide")
   /// `-server http://…`: what the sign-in's server field begins with.
   static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).
@@ -189,6 +194,7 @@ enum Launch {
     session.feedbackServer = SignInView.firstServer
     notices.session = session
     session.onTransfers = Finishing().transfers
+    session.guide.begins = guide
     // iOS holds its delegate weakly.
     kept = notices
     return session

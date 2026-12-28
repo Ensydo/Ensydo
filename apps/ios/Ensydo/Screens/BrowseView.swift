@@ -259,6 +259,7 @@ struct BrowseView: View {
         after: next.map { ", " + Words.time($0.time) }
       ) { ways.open(.calendar) }
       .accessibilityIdentifier("calendar")
+      .guideMark(.calendar)
     }
     .fixedSize(horizontal: false, vertical: true)
     .padding(.horizontal, 10)

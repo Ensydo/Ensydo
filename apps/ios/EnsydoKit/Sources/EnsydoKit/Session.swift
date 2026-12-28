@@ -49,7 +49,7 @@ public struct Undoable: Hashable, Sendable {
   /// `done`, `trashed`, `moved`, …
   public let kind: String
   /// Get started's only say something.
-  public var canUndo: Bool { kind != "startDone" && kind != "startLater" }
+  public var canUndo: Bool { !["startDone", "startLater", "guideDone", "guideDoneAway"].contains(kind) }
   public let count: Int
   /// A repeating task that went on to its next date.
   public let movedOn: Bool
@@ -74,6 +74,8 @@ public struct Undoable: Hashable, Sendable {
   let purge: Purge?
   /// What a card lost, which comes back by itself.
   var lost: Lost?
+  /// Where the guide stood when it was skipped.
+  var guide: JSON?
 
   enum Lost: Hashable, Sendable {
     case comment(String)
@@ -88,6 +90,11 @@ public struct Undoable: Hashable, Sendable {
       }
     self.init(kind: kind)
     self.lost = lost
+  }
+
+  init(kind: String, guide: JSON?) {
+    self.init(kind: kind)
+    self.guide = guide
   }
 
   init(kind: String) {
@@ -387,6 +394,12 @@ public final class Session {
     allowed: reminders.map { reminders in { @MainActor in await reminders.allowed(asking: $0) } },
     toast: { [weak self] in self?.say($0) },
     send: { [weak self] in self?.send("settings", $0, $1) })
+  @ObservationIgnored public private(set) lazy var guide = Guide(
+    hub, toast: { [weak self] in self?.say($0) },
+    send: { [weak self] in
+      guard let self else { return }
+      send("guide", $0, $1.merging(["now": now]) { $1 })
+    })
   @ObservationIgnored public private(set) lazy var importer = Importer(
     now: { [weak self] in self?.now ?? 0 },
     read: { [weak self] reader, input in
@@ -1151,6 +1164,7 @@ public final class Session {
   public func sync() async -> Bool {
     if case .done(_, nil) = await run(["feature": "sync", "event": "sync", "now": now], call: "sync") {
       first.synced()
+      guide.synced()
       return true
     }
     return false
@@ -1327,9 +1341,11 @@ public final class Session {
     try await filling?()
     // A new account gets this device's Inbox: before any other is made.
     if firstSync, aside?.join == false { _ = await settleAside(files: false) }
+    first.waits = { [weak self] in self?.guide.running == true }
     first.begin(
       steps(of: profile), local: profile.server == nil,
       began: profile.server == nil && !profile.begun ? now.int : nil)
+    guide.begin(ready: first.ready)
     if profile.server != nil {
       // The account's Inbox comes with a sync; made only once one went through, so there aren't two.
       if firstSync, await sync() { await ensureInbox() }
@@ -1442,6 +1458,7 @@ public final class Session {
   func close() {
     stopSync()
     first.end()
+    guide.end()
     http = nil
     browsing?.cancel()
     setting?.cancel()
@@ -1694,6 +1711,7 @@ public final class Session {
     if undoable == done { undoable = nil }
     if done.purge != nil { return }
     if done.kind == "startHidden" { return first.show() }
+    if let left = done.guide { return guide.resume(left) }
     switch done.lost {
     case .comment(let id): return restoreComment(id)
     case .file(let id, let item): return files.restore(id, to: item)
@@ -1750,8 +1768,9 @@ public final class Session {
     _ text: String, from: AddedFrom, note: Bool = false, draft: NewTask.Draft? = nil
   ) async -> String? {
     let end = await run(addEvent(text, from: from, note: note, draft: draft), call: "add")
-    guard case .done(let call, nil) = end else { return nil }
-    return call["id"]?.string
+    guard case .done(let call, nil) = end, let id = call["id"]?.string else { return nil }
+    guide.added(id)
+    return id
   }
 
   private func addEvent(
@@ -2070,7 +2089,9 @@ public final class Session {
         stillShared = .init(list: list, inside: error == "still_in_lists")
       } else if let error {
         // An import says so on its page.
-        if !["import", "feedback", "feedbackThreads"].contains(name) { problem = error }
+        if !["import", "feedback", "feedbackThreads", "guide"].contains(name) { problem = error }
+      } else if name == "guide" {
+        guide.answer(call)
       } else if name == "feedbackThreads" {
         feedback.told(call)
       } else if let end = CheckinEnd(call: call) {
