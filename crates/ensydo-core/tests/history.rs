@@ -793,6 +793,38 @@ fn a_kept_task_shows_with_what_happened_to_it_and_comes_back() {
     assert!(w.records.contains_key(task), "a task again");
 }
 
+/// Its row is there until the restore is through: a second tap doesn't make a second task, and a
+/// late one is no failure.
+// @feature:history.drafts
+#[test]
+fn a_draft_restored_twice_is_one_task() {
+    let mut w = kept_world();
+    let tap = || HistoryEvent::RestoreDraft {
+        now: NOON,
+        id: "t9".into(),
+        inbox: "l1".into(),
+    };
+    let tasks = |w: &World| {
+        let of = |r: &&LocalRecord| {
+            let p = r.payload.as_ref().unwrap();
+            p["type"] == "item" && p["fields"]["title"] == "Call [Ana](https://example.com)"
+        };
+        w.records.values().filter(of).count()
+    };
+    w.event(Event::History(tap()));
+    let mut notes = w.history(tap());
+    assert_eq!(tasks(&w), 1);
+    notes.extend(w.history(tap()));
+    assert_eq!(tasks(&w), 1);
+    assert!(
+        !notes
+            .iter()
+            .any(|n| matches!(n, SyncOp::Done { error: Some(_), .. })),
+        "{notes:?}"
+    );
+    assert_eq!(w.screen(&ScreenKey::Drafts)["drafts"], json!([]));
+}
+
 /// The apps tell of a draft that wasn't there the first time they looked: until what's kept was
 /// read there's no page, not an empty one.
 // @feature:history.drafts
