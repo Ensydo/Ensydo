@@ -463,7 +463,33 @@ nonisolated final class TourTests: XCTestCase {
     let file = app.descendants(matching: .any).matching(
       NSPredicate(format: "identifier BEGINSWITH 'file '")).firstMatch
     see(file, "the picture on its task")
-    look(2)
+    XCTAssertEqual(file.identifier, "file leak.png")
+    // Its tile shows it, and not the sign for a picture.
+    var blue = 0.0
+    for _ in 0..<15 {
+      blue = Self.blueness(file.screenshot().image)
+      if blue > 0.03 { break }
+      look(1)
+    }
+    XCTAssertGreaterThan(blue, 0.03, "the tile shows no picture")
+    look(1)
+  }
+
+  /// How much more blue than red there is in all of a picture, 0 to 1: grey has none.
+  @MainActor private static func blueness(_ image: UIImage) -> Double {
+    guard let cg = image.cgImage else { return 0 }
+    var pixel = [UInt8](repeating: 0, count: 4)
+    let drawn = pixel.withUnsafeMutableBytes { bytes in
+      guard
+        let one = CGContext(
+          data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+      else { return false }
+      one.interpolationQuality = .high
+      one.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+      return true
+    }
+    return drawn ? (Double(pixel[2]) - Double(pixel[0])) / 255 : 0
   }
 
   /// With what there was instead, when another app's screen isn't as it was.
