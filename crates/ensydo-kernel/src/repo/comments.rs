@@ -6,13 +6,14 @@ use indexmap::IndexSet;
 use serde_json::{Value, json};
 
 use super::attachments::file_entry;
-use super::gone::item_here;
+use super::gone::{find_item, item_here};
+use super::items::CopyIds;
 use super::write::{fresh, key_id_for, update_fields};
 use super::{Result, fail, fields_of, iso_string, parse_date, str_field, type_of};
 use crate::files::encrypt_file;
 use crate::ids::new_id;
 use crate::merge::Obj;
-use crate::moved::copy_files;
+use crate::moved::{MovedIds, copy_files};
 use crate::sync::engine::{RecordRef, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
@@ -70,7 +71,8 @@ pub async fn create_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
 
 /// `createComment`: comments a task. `files` are uploaded under the comment's ID first (needs a
 /// connection), so nobody sees the comment without them, each with its own `addedAt` in the order
-/// sent (`createdAt` plus its index in ms); `progress` hears how much of them all is up.
+/// sent (`createdAt` plus its index in ms); `progress` hears how much of them all is up. Returns the
+/// comment's ID: another than the chosen one when it had to follow its task to another list.
 ///
 /// # Errors
 /// `No item …`, `No file storage`; the uploads' and the engine's.
@@ -177,11 +179,23 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
         id: id.clone(),
         key_id: key_id_for(engine, &item.space_id).await?,
     };
+    if !up.is_empty() {
+        // Its task may be moving right now: noted first, so that a comment that misses the move
+        // follows also when the app is closed before the look below.
+        engine.look_at_moves(std::slice::from_ref(&item.id)).await?;
+    }
     engine.write(&r, |_| Ok(payload.clone())).await?;
-    // Moved in the moment before the write, the task didn't take it along: it follows now.
+    // Moved in the moment before the write, the task didn't take it along: it follows now, under
+    // the ID a move gives it.
     if engine.storage.get(&item.id).await?.is_none() {
         engine.look_at_moves(std::slice::from_ref(&item.id)).await?;
         engine.rejoin_moved().await;
+        if let Some(now) = find_item(engine, item_id).await? {
+            let copy = MovedIds(engine).copy_id(&id, &now.id).await?;
+            if engine.storage.get(&copy).await?.is_some() {
+                return Ok(copy);
+            }
+        }
     }
     Ok(id)
 }
