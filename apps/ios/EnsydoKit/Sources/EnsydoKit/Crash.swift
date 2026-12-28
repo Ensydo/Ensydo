@@ -23,15 +23,21 @@ public struct Crash: Codable, Hashable, Sendable {
 
   /// `json`: an `MXCrashDiagnostic`'s own; nil if it isn't one.
   public init?(diagnostic json: Data, at: Date, version: String) {
-    guard let told = try? JSONDecoder().decode(JSON.self, from: json),
-      let about = told["diagnosticMetaData"], about["exceptionType"] != nil || about["signal"] != nil
+    // Each part on its own: Foundation refuses JSON as deep as an endless recursion's stack, and
+    // that crash is told of without its frames.
+    let text = String(decoding: json, as: UTF8.self)
+    func part(_ name: String) -> JSON? {
+      RawJSON.field(text, name).flatMap { try? JSONDecoder().decode(JSON.self, from: Data($0.utf8)) }
+    }
+    guard let about = part("diagnosticMetaData"),
+      about["exceptionType"] != nil || about["signal"] != nil
     else { return nil }
     let kinds = [
       about["exceptionType"]?.int.map { Self.exceptions[$0] ?? "EXC \($0)" },
       about["signal"]?.int.map { Self.signals[$0] ?? "SIG \($0)" },
     ]
     name = kinds.compactMap { $0 }.joined(separator: " ")
-    let stacks = told["callStackTree"]?["callStacks"]?.array ?? []
+    let stacks = part("callStackTree")?["callStacks"]?.array ?? []
     let stack = stacks.first { $0["threadAttributed"]?.bool == true } ?? stacks.first
     frames = Self.frames(stack?["callStackRootFrames"]?.array?.first)
     self.at = Int64(at.timeIntervalSince1970 * 1000)
@@ -118,7 +124,7 @@ extension Session {
   // @feature:feedback.crash-report
   /// `sample`: offered without an account too, for a made-up one; none of it can go then.
   public func tellCrash(ask: Bool, always: Bool, sample: Bool = false) async {
-    guard let told = crash, undoable == nil else { return }
+    guard let told = crash, !saying else { return }
     if crashReport?.crash != told {
       crashReport = nil
       switch ReportPlan(local: server == nil && !sample, ask: ask, always: always) {
@@ -131,11 +137,12 @@ extension Session {
         // Once, also when what it says is said again.
         if sentCrash != told {
           sentCrash = told
+          crashSent()
           Task { _ = await report(of: told, send: true) }
         }
       }
     }
-    if crash == told, undoable == nil { say(Undoable(kind: "crashed")) }
+    if crash == told, !saying { say(Undoable(kind: "crashed")) }
   }
 
   /// After a yes. Refused for good counts as sent; without an answer it can be tried again.
