@@ -97,6 +97,8 @@ final class Ways {
   var start: Start?
   /// Help's "Try it": pointed at until it's tried.
   var tip: HelpTip?
+  /// It came by itself, not by "Try it".
+  var tipCame = false
 
   /// A tab, a list or a filter, as Search offers it again.
   enum Seen: Hashable {
