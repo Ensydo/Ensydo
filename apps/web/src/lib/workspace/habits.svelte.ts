@@ -116,6 +116,8 @@ export class HabitUi {
   creating = $state(false);
   /** The list a new habit goes into (New habit from a list); null: the user's own */
   newList = $state<string | null>(null);
+  /** A new habit's name as far as it was typed while the editor was still loading */
+  typed = $state('');
   /** A new habit's category, when it was added by a category's + */
   newCategory = $state<string | null>(null);
   /**
@@ -517,6 +519,7 @@ export class HabitUi {
   editorClosed = () => {
     this.editing = null;
     this.creating = false;
+    this.typed = '';
     this.newCategory = null;
     this.newList = null;
     this.#newPlace = null;

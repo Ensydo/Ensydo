@@ -77,6 +77,41 @@ test('⌘K and typing at once: what was typed while search loaded is the search,
   await ctx.close();
 });
 
+// @feature:habits.create @feature:keys.global
+test('H and typing at once: what was typed while the routine editor loaded is its name (wfgdxuBA)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  });
+  const a = await ctx.newPage();
+  const editor = await holdPart(a, 'habit-editor');
+  await setUp(a, `e2e-lazy-habit-${Date.now()}`, (s) => s.tasks(s.inbox, ['Untouched']));
+  await expect(tasks(a)).toHaveCount(1);
+  await a.keyboard.press('Escape');
+
+  const name = a.getByTestId('habit-editor').getByRole('textbox').first();
+  await a.keyboard.press('h');
+  await expect.poll(editor.asked).toBe(true);
+  // T is a shortcut too: a new task.
+  await a.keyboard.type('stretch');
+  editor.release();
+  await expect(a.getByTestId('habit-editor')).toBeVisible();
+  await expect(name).toHaveValue('stretch');
+  // And on, with the focus in the name.
+  await a.keyboard.type('ing');
+  await expect(name).toHaveValue('stretching');
+  await expect(a.getByTestId('new-task-card')).toHaveCount(0);
+  // Called off, the next one starts empty.
+  await a.keyboard.press('Escape');
+  await expect(a.getByTestId('habit-editor')).toHaveCount(0);
+  await a.keyboard.press('h');
+  await expect(name).toHaveValue('');
+  await expect(tasks(a)).toHaveCount(1);
+  await ctx.close();
+});
+
 // @feature:keys.global @feature:settings.sections-nav
 test('Escape while Settings loads calls it off: it doesn’t come up afterwards over the app', async ({
   browser,
