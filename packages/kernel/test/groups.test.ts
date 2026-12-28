@@ -408,9 +408,53 @@ describe('sharing with a group', () => {
     expect(g.handedOver).toEqual([]);
     expect(g.groups.get(group)!.members.has(bob.id)).toBe(true);
     world.full.clear();
-    await leaveGroup(bob.s, bob.groups, await bob.lists(), await groupOf(bob, group), [give]);
+    // One that can't be handed over for another reason stays his, and he still leaves.
+    const now = await groupOf(bob, group);
+    expect(await leaveGroup(bob.s, bob.groups, await bob.lists(), now, [give, 'gone'])).toEqual([
+      'gone',
+    ]);
     expect(g.handedOver).toEqual([give]);
     expect(g.groups.get(group)!.members.has(bob.id)).toBe(false);
+  });
+
+  it('leaves out someone’s agent: it would read a list only its person was let into', async () => {
+    const { g, people } = await setUp(['ann', 'bob', 'bot']);
+    const [ann, bob, bot] = people as [(typeof people)[0], (typeof people)[0], (typeof people)[0]];
+    const group = await createGroup(ann.s, ann.groups, 'Family');
+    const trip = await createList(ann.engine, { name: 'Trip', order: 'a0' });
+    const list = (await ann.lists()).find((l) => l.id === trip)!;
+    const members = [ann.info, bob.info, { ...bot.info, agentOf: bob.id }];
+    const now = { ...(await groupOf(ann, group)), members };
+    expect(await shareWithGroup(ann.s, ann.groups, await ann.lists(), list, now)).toBe(1);
+    expect([...g.tagged.get(trip)!.keys()]).toEqual([bob.id]);
+  });
+
+  it('someone who only views a list in the group can still invite people to the group', async () => {
+    const { world, people } = await setUp(['ann', 'bob', 'cy']);
+    const [ann, bob, cy] = people as [(typeof people)[0], (typeof people)[0], (typeof people)[0]];
+    const group = await createGroup(ann.s, ann.groups, 'Family');
+    await inviteToGroup(ann.s, ann.groups, await ann.lists(), await groupOf(ann, group), bob.info);
+    const [i] = (await readGroups(bob.s, await bob.groups.list())).invitations;
+    await acceptGroupInvitation(bob.s, bob.groups, i!, false);
+    const trip = await createList(bob.engine, { name: 'Trip', order: 'a0' });
+    const list = (await bob.lists()).find((l) => l.id === trip)!;
+    await shareWithGroup(bob.s, bob.groups, await bob.lists(), list, await groupOf(bob, group));
+    expect(await ann.accept()).toBe(1);
+    await bob.s.api.setRole!(trip, ann.id, 'viewer');
+    await ann.engine.sync();
+    expect(world.roleOf(trip, ann.id)).toBe('viewer');
+
+    // Cy gets the group without Bob's list: only Bob can let people into that one.
+    await inviteToGroup(ann.s, ann.groups, await ann.lists(), await groupOf(ann, group), cy.info);
+    const [invitation] = (await readGroups(cy.s, await cy.groups.list())).invitations;
+    expect(invitation!.shares).toEqual([]);
+    expect(await acceptGroupInvitation(cy.s, cy.groups, invitation!, false)).toBe(true);
+    expect(
+      await keepGroupsInStep(ann.s, ann.groups, await ann.lists(), [await groupOf(ann, group)]),
+    ).toBe(0);
+    expect(
+      await keepGroupsInStep(bob.s, bob.groups, await bob.lists(), [await groupOf(bob, group)]),
+    ).toBe(1);
   });
 
   it('never invites by itself someone only the server says is in the group', async () => {
