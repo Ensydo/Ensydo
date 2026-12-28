@@ -405,6 +405,63 @@ async fn a_file_deleted_while_it_is_copied_again_leaves_nothing_stored() {
     db.finish().await;
 }
 
+/// The same file came another way while an upload was being recorded, and the upload is refused: the
+/// file that is on the list stays.
+#[tokio::test]
+async fn a_refused_upload_leaves_the_file_that_came_another_way() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let bob = db.user("bob@example.com").await;
+    let list = db.list(ann).await;
+    db.member(list, bob, "editor").await;
+    let (files, dir) = files();
+    let [kept, dropped] = [1, 2].map(Uuid::from_u128);
+    let stored = |id: Uuid| dir.join(list.to_string()).join(id.to_string());
+
+    // Bob's uploads are stored and wait to be recorded.
+    let mut conn = db.pool.get().await.unwrap();
+    let hold = conn.transaction().await.unwrap();
+    hold.execute("select 1 from users where id = $1 for update", &[&bob])
+        .await
+        .unwrap();
+    let put = |id| {
+        put_file(
+            &db.pool,
+            &files,
+            upload(list, id, bob),
+            Body::from("sealed"),
+        )
+    };
+    let meanwhile = async {
+        let both = async {
+            while !(stored(kept).exists() && stored(dropped).exists()) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), both)
+            .await
+            .expect("both uploads are stored");
+        hold.execute(
+            "insert into files (space_id, id, item_id, size) values ($1, $2, $2, 6)",
+            &[&list, &kept],
+        )
+        .await
+        .unwrap();
+        hold.execute("delete from space_members where user_id = $1", &[&bob])
+            .await
+            .unwrap();
+        hold.commit().await.unwrap();
+    };
+    let (one, two, ()) = tokio::join!(put(kept), put(dropped), meanwhile);
+    assert!(one.is_err() && two.is_err());
+    assert_eq!(db.rows(list).await, [kept]);
+    assert_eq!(std::fs::read(stored(kept)).unwrap(), b"sealed");
+    assert!(!stored(dropped).exists());
+    drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
 /// A task restored from a backup after it was deleted for good goes on under a new ID, in the same
 /// list, with the file the server still has (zrVb0iBW).
 #[tokio::test]
