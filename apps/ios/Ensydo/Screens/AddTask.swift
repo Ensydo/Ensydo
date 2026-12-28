@@ -2,41 +2,106 @@ import EnsydoKit
 import SwiftUI
 
 extension View {
-  /// The round plus at the bottom of a page: a task added with it lands on that page.
+  /// The round plus at the bottom of a page: a task added with it lands on that page. Held, it
+  /// asks what to add. `section` is the list on screen, where that can get one.
   /// `added` hears of each, by its id.
-  func addButton(from: AddedFrom, added: @escaping (String) -> Void) -> some View {
-    modifier(AddButton(from: from, added: added))
+  func addButton(
+    from: AddedFrom, section list: String? = nil, added: @escaping (String) -> Void
+  ) -> some View {
+    modifier(AddButton(from: from, list: list, added: added))
+  }
+}
+
+extension Session {
+  /// A new note is made at once: it's written in its card.
+  func newNote(from: AddedFrom) async -> String? {
+    let day = Date.now.formatted(date: .numeric, time: .omitted)
+    return await add(String(localized: "New note \(day)"), from: from, note: true)
   }
 }
 
 private struct AddButton: ViewModifier {
   let from: AddedFrom
+  let list: String?
   let added: (String) -> Void
   @State private var adding = false
+  @State private var routine = false
+  @State private var naming = false
+  @State private var section = ""
   @Environment(Session.self) private var session
+  @Environment(OpenCard.self) private var card
   @Environment(Picking.self) private var picking: Picking?
 
   func body(content: Content) -> some View {
     content
       .safeAreaInset(edge: .bottom, alignment: .trailing) {
         if picking?.on != true {
-          PlusButton("Add task") { adding = true }.accessibilityIdentifier("add")
+          PlusButton("Add task") { adding = true } menu: { kinds }
+            .accessibilityIdentifier("add")
         }
       }
       .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }
       .sheet(isPresented: $adding) { AddSheet(from: from, session: session, onAdd: added) }
+      .background {
+        // A view of its own: one view's sheets would take each other's place.
+        Color.clear
+          .sheet(isPresented: $routine) {
+            RoutineEditorSheet(session: session, list: list).says().tint(Tone.primaryText)
+          }
+          .alert("New section", isPresented: $naming) {
+            TextField("Section name", text: $section)
+            Button("Add") {
+              let name = section.trimmingCharacters(in: .whitespacesAndNewlines)
+              if let list, !name.isEmpty { session.addSection(to: list, name: name) }
+            }
+            Button("Cancel", role: .cancel) {}
+          }
+      }
       .onAppear { if Launch.add != nil, from == .today { adding = true } }
+  }
+
+  // @feature:tasks.add-hold-menu
+  /// The one used most is nearest the thumb.
+  @ViewBuilder private var kinds: some View {
+    if list != nil {
+      Button {
+        section = ""
+        naming = true
+      } label: {
+        kind("Section", .section)
+      }
+    }
+    Button { routine = true } label: { kind("Routine", .routines) }
+    Button(action: note) { kind("Note", .note) }
+    Button { adding = true } label: { kind("Task", .task) }
+  }
+
+  private func kind(_ name: LocalizedStringKey, _ icon: Icon) -> some View {
+    Label { Text(name) } icon: { icon.image() }
+  }
+
+  private func note() {
+    Task {
+      guard let id = await session.newNote(from: from) else { return }
+      added(id)
+      card.open(note: id)
+    }
   }
 }
 
 /// The round plus over a page's end.
-struct PlusButton: View {
+struct PlusButton<Held: View>: View {
   let name: LocalizedStringKey
   let action: () -> Void
+  /// What it offers when it's held.
+  let menu: Held
 
-  init(_ name: LocalizedStringKey, action: @escaping () -> Void) {
+  init(
+    _ name: LocalizedStringKey, action: @escaping () -> Void, @ViewBuilder menu: () -> Held
+  ) {
     self.name = name
     self.action = action
+    self.menu = menu()
   }
 
   var body: some View {
@@ -46,18 +111,28 @@ struct PlusButton: View {
         .frame(width: 60, height: 60)
         .background(Tone.primary, in: .circle)
         .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
+        .contentShape(.contextMenuPreview, .circle)
     }
-    .buttonStyle(Press())
+    .buttonStyle(PlusPress())
+    // With nothing in it there's none.
+    .contextMenu { menu }
+    .menuOrder(.fixed)
     .accessibilityLabel(name)
     .padding(.trailing, 20)
     .padding(.bottom, 12)
   }
+}
 
-  private struct Press: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-      configuration.label.scaleEffect(configuration.isPressed ? 0.93 : 1)
-        .animation(.snappy(duration: 0.15), value: configuration.isPressed)
-    }
+extension PlusButton where Held == EmptyView {
+  init(_ name: LocalizedStringKey, action: @escaping () -> Void) {
+    self.init(name, action: action) { EmptyView() }
+  }
+}
+
+private struct PlusPress: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label.scaleEffect(configuration.isPressed ? 0.93 : 1)
+      .animation(.snappy(duration: 0.15), value: configuration.isPressed)
   }
 }
 
