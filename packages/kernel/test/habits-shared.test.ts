@@ -10,6 +10,7 @@ import {
   joinHabit,
   moveHabit,
   setCheckin,
+  setHabitDay,
   updateHabit,
 } from '@ensydo/kernel';
 import { PAYLOAD_SCHEMA } from '@ensydo/kernel';
@@ -257,6 +258,32 @@ describe('shared habits', () => {
     expect(h?.data.checkins['2026-10-28']).toEqual({ count: 2, skipped: false });
     expect(h?.byPerson[me]?.['2026-10-27']?.count).toBe(1);
     expect(h?.byPerson[anna]?.['2026-10-28']?.count).toBe(1);
+  });
+
+  it('Together: setting a day’s count changes the user’s part, never someone else’s', async () => {
+    const { engine, list } = await setup();
+    const day = '2026-10-28';
+    const own = await createHabit(engine, {
+      name: 'Walk Bruno',
+      order: 'a0',
+      startDate: '2026-10-01',
+      goal: { per: 'day', count: 5 },
+    });
+    const id = await moveHabit(engine, own, list, 'together');
+    await annaChecksIn(engine, id, day, 2);
+    /** The day set to `count` for everyone: the new total, the user's part and Anna's. */
+    const set = async (count: number) => {
+      await setHabitDay(engine, (await view(engine))[0]!, day, { count });
+      const [h] = await view(engine);
+      return [h?.data, { checkins: h?.byPerson[me] }, { checkins: h?.byPerson[anna] }].map(
+        (d) => d?.checkins?.[day]?.count ?? 0,
+      );
+    };
+    expect(await set(3)).toEqual([3, 1, 2]);
+    expect(await set(5)).toEqual([5, 3, 2]);
+    expect(await set(4)).toEqual([4, 2, 2]);
+    // Not below what Anna did.
+    expect(await set(0)).toEqual([2, 0, 2]);
   });
 
   it('a habit in a list the user only watches is shown, not done (6p0xZrPZ)', async () => {
