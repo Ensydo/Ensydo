@@ -4394,3 +4394,131 @@ with_db!(
         assert!(w.missing(ann, t.work, t.trip).await.is_empty());
     }
 );
+
+with_db!(
+    a_handover_changes_no_one_else_s_rights,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let list = w.list(&ann).await;
+        for user in [&bob, &cy] {
+            w.invite(&ann, list, user, None).await;
+            w.join(user, list).await;
+        }
+        let role = json!({ "role": "viewer" });
+        w.ok(&ann, "PUT", &member_path(list, cy.id), Some(role))
+            .await;
+        let to = json!({ "to": bob.sid });
+        let path = format!("/api/spaces/{list}/owner");
+        w.ok(&ann, "POST", &path, Some(to.clone())).await;
+        let members = w.members(&bob, list).await["members"].clone();
+        let role_of = |u: &User| {
+            let of = |m: &&Value| m["id"] == u.sid.as_str();
+            members.as_array().unwrap().iter().find(of).unwrap()["role"].clone()
+        };
+        // Whoever could only look at it still can't change it.
+        assert_eq!(
+            [role_of(&ann), role_of(&bob), role_of(&cy)],
+            ["editor", "owner", "viewer"]
+        );
+        // One that was deleted has nothing to hand on.
+        w.sql(&format!(
+            "update spaces set deleted_at = now() where id = '{list}'"
+        ))
+        .await;
+        let to = json!({ "to": ann.sid });
+        let a = w.call(&bob, "POST", &path, Some(to)).await;
+        assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+    }
+);
+
+with_db!(
+    nobody_invites_without_end_but_new_keys_always_go_out,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let list = w.list(&ann).await;
+        w.invite(&ann, list, &bob, None).await;
+        w.join(&bob, list).await;
+        for _ in 1..100 {
+            w.invite(&ann, list, &cy, None).await;
+        }
+        let path = format!("/api/spaces/{list}/shares");
+        let share = json!({ "to": cy.sid, "kind": "invite", "sealed": SEALED });
+        let a = w.call(&ann, "POST", &path, Some(share)).await;
+        assert_eq!(a.status, StatusCode::TOO_MANY_REQUESTS, "{}", a.body);
+        // Without the list's new key Bob couldn't read what comes next.
+        let share = json!({ "to": bob.sid, "kind": "key", "sealed": SEALED });
+        w.ok(&ann, "POST", &path, Some(share)).await;
+    }
+);
+
+with_db!(
+    declining_what_a_group_shares_is_for_good_and_a_direct_invitation_isn_t,
+    async |url: String| {
+        let w = world(&url);
+        let t = two_groups(&w).await;
+        let [ann, bob, _, dan] = &t.people;
+        let new = w.list(ann).await;
+        let path = format!("/api/spaces/{new}/groups");
+        let group = json!({ "group": t.home.to_string() });
+        w.ok(ann, "POST", &path, Some(group)).await;
+        let decline = async |user: &User| {
+            let share = w.shares(user).await[0]["id"].as_str().unwrap().to_owned();
+            w.ok(user, "DELETE", &format!("/api/shares/{share}"), None)
+                .await;
+        };
+        let missing = async |user: &User| {
+            let all = w.missing(ann, t.home, new).await;
+            all.contains(&json!(user.sid))
+        };
+        assert!(missing(bob).await && missing(dan).await);
+        // Bob says no to what the group shares: its people aren't asked to invite him again.
+        w.invite(ann, new, bob, Some(t.home)).await;
+        decline(bob).await;
+        assert!(!missing(bob).await);
+        // Dan says no to an invitation of his own; that says nothing about the group's.
+        w.invite(ann, new, dan, None).await;
+        decline(dan).await;
+        assert!(missing(dan).await);
+    }
+);
+
+with_db!(
+    a_profile_goes_only_to_whom_a_list_is_shared_with_now,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let list = w.list(&ann).await;
+        w.invite(&ann, list, &bob, None).await;
+        w.join(&bob, list).await;
+        // The profiles they made, one of which Bob has already.
+        let profiles = [new_id(), new_id()];
+        for p in profiles {
+            w.sql(&format!(
+                "insert into spaces (id, kind) values ('{p}', 'profile');
+                 insert into space_members (space_id, user_id, role)
+                   values ('{p}', '{}', 'owner')",
+                ann.id
+            ))
+            .await;
+        }
+        w.sql(&format!(
+            "insert into space_members (space_id, user_id, role)
+               values ('{}', '{}', 'viewer')",
+            profiles[0], bob.id
+        ))
+        .await;
+        let share = json!({ "to": bob.sid, "kind": "profile", "sealed": SEALED });
+        let path = format!("/api/spaces/{}/shares", profiles[1]);
+        w.ok(&ann, "POST", &path, Some(share.clone())).await;
+        // The list they shared is deleted: they have nothing together any more.
+        w.sql(&format!(
+            "update spaces set deleted_at = now() where id = '{list}'"
+        ))
+        .await;
+        let a = w.call(&ann, "POST", &path, Some(share)).await;
+        assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+        assert_eq!(a.json()["error"], "no_shared_list");
+    }
+);
