@@ -726,12 +726,21 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["kind repeat"].tap()
     see(fern, "every kind")
 
-    // Swiped: seen, so its dot goes and with it All seen, which was for it alone.
+    // Swiped: seen, so its dot goes.
+    let new = app.buttons.matching(
+      NSPredicate(format: "identifier BEGINSWITH 'missed ' AND value == 'New'"))
+    let newFern = new["missed Water the fern"]
+    see(newFern, "it's new")
     fern.swipeLeft()
     see(app.buttons["Seen"], "the swipe's buttons")
     look(0.8)
     app.buttons["Seen"].tap()
-    XCTAssert(app.buttons["all seen"].waitForNonExistence(timeout: 15), "it's still new")
+    XCTAssert(newFern.waitForNonExistence(timeout: 15), "it's still new")
+    see(fern, "seen, and still missed")
+    // All seen goes with the last new one. By the clock the sample's own are missed by now too.
+    let all = app.buttons["all seen"]
+    if new.firstMatch.exists { all.tap() }
+    XCTAssert(all.waitForNonExistence(timeout: 15), "something is still new")
     look(1)
     fern.tap()
     see(app.buttons["card check"], "its card")
