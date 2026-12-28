@@ -24,9 +24,11 @@ final class GuideMarks {
 
 extension View {
   /// Something the guide points at; a task's own only for the one it's about. `beside` is air
-  /// around it that isn't part of it.
-  func guideMark(_ mark: Guide.Mark, task: String? = nil, beside: EdgeInsets = .init()) -> some View {
-    modifier(GuideMarked(mark: mark, task: task, beside: beside))
+  /// around it that isn't part of it. `used`: what it opens is up, so nothing points at it.
+  func guideMark(
+    _ mark: Guide.Mark, task: String? = nil, beside: EdgeInsets = .init(), used: Bool = false
+  ) -> some View {
+    modifier(GuideMarked(mark: mark, task: task, beside: beside, used: used))
   }
 }
 
@@ -34,12 +36,13 @@ private struct GuideMarked: ViewModifier {
   let mark: Guide.Mark
   let task: String?
   let beside: EdgeInsets
+  let used: Bool
   @Environment(Session.self) private var session
   @Environment(Ways.self) private var ways: Ways?
 
   /// Measured only while the guide runs.
   private var on: Bool {
-    session.guide.running && (task == nil || task == session.guide.taskId)
+    session.guide.running && !used && (task == nil || task == session.guide.taskId)
   }
 
   func body(content: Content) -> some View {
