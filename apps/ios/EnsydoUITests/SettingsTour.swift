@@ -1,6 +1,6 @@
 import XCTest
 
-/// Settings: the search beside its name.
+/// Settings: the way out, and the search beside its name.
 nonisolated extension TourTests {
   // @feature:settings.sections-nav
   @MainActor func testSettingsSearch() {
@@ -9,6 +9,14 @@ nonisolated extension TourTests {
     app.launch()
     let look = app.buttons["settings search"]
     XCTAssert(look.waitForExistence(timeout: 20), "no search beside the name")
+    // One way out: Done on the first page, the arrow on those after it.
+    let done = app.buttons["Done"]
+    XCTAssert(done.exists, "no way out")
+    app.buttons["settings general"].tap()
+    XCTAssert(look.waitForNonExistence(timeout: 5), "Language & region doesn't open")
+    XCTAssertFalse(done.exists, "two ways out")
+    app.navigationBars.buttons.firstMatch.tap()
+    XCTAssert(look.waitForExistence(timeout: 5), "the arrow doesn't go back")
     let field = app.textFields["settings search field"]
     XCTAssertFalse(field.exists, "the field is there before it's asked for")
     look.tap()
@@ -24,5 +32,7 @@ nonisolated extension TourTests {
     app.buttons["settings search close"].tap()
     XCTAssert(look.waitForExistence(timeout: 5), "the button doesn't come back")
     XCTAssert(app.staticTexts["Connections"].waitForExistence(timeout: 5), "the pages stay away")
+    done.tap()
+    XCTAssert(done.waitForNonExistence(timeout: 5), "Settings stays open")
   }
 }

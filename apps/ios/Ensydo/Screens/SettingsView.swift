@@ -137,7 +137,10 @@ struct AccountView: View {
   /// Asked: files picked and not sent go with the log-in.
   @State private var dropping = false
   @State private var problem: String?
-  @State private var path: [SettingsPage]
+  /// The page it opened on, which then is the first one: Done leaves from there, and there's
+  /// nothing to go back to.
+  private let first: SettingsPage?
+  @State private var path: [SettingsPage] = []
   @State private var detent: PresentationDetent
 
   /// As tall as the groups are, about.
@@ -145,113 +148,26 @@ struct AccountView: View {
 
   /// `page`: opened right on it.
   init(page: SettingsPage?) {
-    _path = State(initialValue: page.map { [$0] } ?? [])
+    first = page
     _detent = State(initialValue: page == nil ? Self.half : .large)
   }
 
   var body: some View {
     NavigationStack(path: $path) {
-      List {
-        SettingsGroup {
-          head
-          if session.server != nil {
-            sync
-            // It locks by itself, but not over files that can't go up without a login.
-            if session.sessionEnded {
-              Button {
-                if session.files.unsent { dropping = true } else { logInAgain() }
-              } label: { SettingsLabel("Log in again", .logIn) }
-                .disabled(leaving)
-                .accessibilityIdentifier("log in again")
-              if let problem {
-                Text(verbatim: problem).type(Typography.meta).foregroundStyle(Tone.destructive)
-              }
-            }
-            if let waiting = session.localWaiting {
-              Text(Self.words(waiting)).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
-            }
+      Group {
+        if let first {
+          if first == .all {
+            SettingsPageView(page: first, first: true) { dismiss() }
           } else {
-            Text("Without an account your tasks are encrypted on this phone and nowhere else.")
-              .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
-            Button { startSyncing() } label: { SettingsLabel("Start syncing", .synced) }
-              .disabled(leaving)
-              .accessibilityIdentifier("start syncing")
-            if let problem {
-              Text(verbatim: problem).type(Typography.meta).foregroundStyle(Tone.destructive)
-            }
+            SettingsPageView(page: first) { dismiss() }
+              .toolbar { Button("Done") { dismiss() } }
           }
-        }
-        SettingsGroup {
-          HStack(spacing: 12) {
-            SettingsLabel("Theme", .theme)
-            ThemePicker(theme: $theme)
-          }
-        }
-        SettingsGroup {
-          if let steps = session.first.screen, steps.begun, steps.open > 0 {
-            Button {
-              session.first.open()
-              ways.pages[.inbox] = nil
-              ways.tab = .inbox
-              dismiss()
-            } label: {
-              HStack(spacing: 12) {
-                SettingsLabel("Get started (steps)", .rocket)
-                  .frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(steps.done) of \(steps.steps.count)").monospacedDigit()
-                  .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
-              }
-              .contentShape(.rect)
-            }
-            .accessibilityIdentifier("get started")
-          }
-          NavigationLink(value: SettingsPage.all) { SettingsLabel("Settings", .settings) }
-            .accessibilityIdentifier("settings")
-        }
-        SettingsGroup {
-          NavigationLink(value: SettingsPage.feedback) {
-            HStack(spacing: 12) {
-              SettingsLabel("Send feedback", .feedback)
-              Spacer(minLength: 0)
-              if !session.feedback.unread.isEmpty { NewReply() }
-            }
-          }
-          .accessibilityIdentifier("feedback")
-          NavigationLink(value: SettingsPage.help) { SettingsLabel("Help & tips", .help) }
-            .accessibilityIdentifier("help")
-          if let website = URL(string: "https://ensydo.com") {
-            Link(destination: website) { SettingsLabel("Website", .website) }
-          }
-        }
-        if session.server != nil {
-          SettingsGroup {
-            Button { signOut(force: false) } label: { SettingsLabel("Log out", .logOut) }
-              .disabled(leaving)
-          }
+        } else {
+          account
         }
       }
-      .settingsList()
-      .listSectionSpacing(12)
-      .navigationTitle("Account")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar { Button("Done") { dismiss() } }
       .navigationDestination(for: SettingsPage.self) { page in
-        SettingsPageView(page: page) { dismiss() }.toolbar { Button("Done") { dismiss() } }
-      }
-      .confirmationDialog(
-        "\(unsynced ?? 0) changes haven’t been synced yet",
-        isPresented: .init(get: { unsynced != nil }, set: { if !$0 { unsynced = nil } }),
-        titleVisibility: .visible
-      ) {
-        Button("Log out and lose them", role: .destructive) { signOut(force: true) }
-      }
-      .leavingFiles($files) { signOut(force: false, dropping: true) }
-      .confirmationDialog(
-        "Files you picked haven’t been sent yet", isPresented: $dropping, titleVisibility: .visible
-      ) {
-        Button("Log in and drop them", role: .destructive) { logInAgain() }
-      } message: {
-        Text("You’ll have to pick them again. Everything else you changed stays on this phone.")
+        SettingsPageView(page: page) { dismiss() }
       }
     }
     .presentationDetents([Self.half, .large], selection: $detent)
@@ -259,6 +175,108 @@ struct AccountView: View {
     .presentationBackground(Tone.ground)
     // Settings has more to show than half a screen.
     .onChange(of: path) { if !path.isEmpty { detent = .large } }
+  }
+
+  private var account: some View {
+    List {
+      SettingsGroup {
+        head
+        if session.server != nil {
+          sync
+          // It locks by itself, but not over files that can't go up without a login.
+          if session.sessionEnded {
+            Button {
+              if session.files.unsent { dropping = true } else { logInAgain() }
+            } label: { SettingsLabel("Log in again", .logIn) }
+              .disabled(leaving)
+              .accessibilityIdentifier("log in again")
+            if let problem {
+              Text(verbatim: problem).type(Typography.meta).foregroundStyle(Tone.destructive)
+            }
+          }
+          if let waiting = session.localWaiting {
+            Text(Self.words(waiting)).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+          }
+        } else {
+          Text("Without an account your tasks are encrypted on this phone and nowhere else.")
+            .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+          Button { startSyncing() } label: { SettingsLabel("Start syncing", .synced) }
+            .disabled(leaving)
+            .accessibilityIdentifier("start syncing")
+          if let problem {
+            Text(verbatim: problem).type(Typography.meta).foregroundStyle(Tone.destructive)
+          }
+        }
+      }
+      SettingsGroup {
+        HStack(spacing: 12) {
+          SettingsLabel("Theme", .theme)
+          ThemePicker(theme: $theme)
+        }
+      }
+      SettingsGroup {
+        if let steps = session.first.screen, steps.begun, steps.open > 0 {
+          Button {
+            session.first.open()
+            ways.pages[.inbox] = nil
+            ways.tab = .inbox
+            dismiss()
+          } label: {
+            HStack(spacing: 12) {
+              SettingsLabel("Get started (steps)", .rocket)
+                .frame(maxWidth: .infinity, alignment: .leading)
+              Text("\(steps.done) of \(steps.steps.count)").monospacedDigit()
+                .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+            }
+            .contentShape(.rect)
+          }
+          .accessibilityIdentifier("get started")
+        }
+        NavigationLink(value: SettingsPage.all) { SettingsLabel("Settings", .settings) }
+          .accessibilityIdentifier("settings")
+      }
+      SettingsGroup {
+        NavigationLink(value: SettingsPage.feedback) {
+          HStack(spacing: 12) {
+            SettingsLabel("Send feedback", .feedback)
+            Spacer(minLength: 0)
+            if !session.feedback.unread.isEmpty { NewReply() }
+          }
+        }
+        .accessibilityIdentifier("feedback")
+        NavigationLink(value: SettingsPage.help) { SettingsLabel("Help & tips", .help) }
+          .accessibilityIdentifier("help")
+        if let website = URL(string: "https://ensydo.com") {
+          Link(destination: website) { SettingsLabel("Website", .website) }
+        }
+      }
+      if session.server != nil {
+        SettingsGroup {
+          Button { signOut(force: false) } label: { SettingsLabel("Log out", .logOut) }
+            .disabled(leaving)
+        }
+      }
+    }
+    .settingsList()
+    .listSectionSpacing(12)
+    .navigationTitle("Account")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar { Button("Done") { dismiss() } }
+    .confirmationDialog(
+      "\(unsynced ?? 0) changes haven’t been synced yet",
+      isPresented: .init(get: { unsynced != nil }, set: { if !$0 { unsynced = nil } }),
+      titleVisibility: .visible
+    ) {
+      Button("Log out and lose them", role: .destructive) { signOut(force: true) }
+    }
+    .leavingFiles($files) { signOut(force: false, dropping: true) }
+    .confirmationDialog(
+      "Files you picked haven’t been sent yet", isPresented: $dropping, titleVisibility: .visible
+    ) {
+      Button("Log in and drop them", role: .destructive) { logInAgain() }
+    } message: {
+      Text("You’ll have to pick them again. Everything else you changed stays on this phone.")
+    }
   }
 
   private var head: some View {
@@ -377,6 +395,8 @@ extension View {
 
 private struct SettingsPageView: View {
   let page: SettingsPage
+  /// The account and its settings begin with it.
+  var first = false
   /// Out of the account and its settings.
   let leave: () -> Void
   @Environment(Session.self) private var session
@@ -385,7 +405,8 @@ private struct SettingsPageView: View {
   var body: some View {
     Group {
       if page == .all {
-        AllSettings(settings: session.settings.shown.model, hub: session.hub)
+        AllSettings(
+          settings: session.settings.shown.model, hub: session.hub, leave: first ? leave : nil)
       } else if page == .privacy {
         SecurityPage()
       } else if page == .data {
@@ -398,9 +419,9 @@ private struct SettingsPageView: View {
       } else if page == .feedback {
         FeedbackPage(feedback: session.feedback)
       } else if page == .groups {
-        GroupsPage(hub: session.hub, leave: leave)
+        GroupsPage(hub: session.hub)
       } else if page == .agents {
-        AccessPage(session: session, leave: leave)
+        AccessPage(session: session)
       } else if page == .templates {
         TemplatesPage(hub: session.hub) {
           ways.open(.list($0))
@@ -457,6 +478,8 @@ private struct SettingsHead: ViewModifier {
 /// The pages in their groups, or what a search finds.
 private struct AllSettings: View {
   let settings: Settings?
+  /// It's the sheet's first page, and has the way out.
+  let leave: (() -> Void)?
   @Environment(Session.self) private var session
   @AppStorage(Theme.key) private var theme = Theme.system
   @State private var finder: SettingsFinder
@@ -464,8 +487,9 @@ private struct AllSettings: View {
   @State private var looking = Launch.settingsSearch
   private var query: String { looking ?? "" }
 
-  init(settings: Settings?, hub: ScreenHub) {
+  init(settings: Settings?, hub: ScreenHub, leave: (() -> Void)?) {
     self.settings = settings
+    self.leave = leave
     _finder = State(initialValue: SettingsFinder(hub))
   }
 
@@ -501,7 +525,7 @@ private struct AllSettings: View {
     }
     .scrollDismissesKeyboard(.immediately)
     // The owner's: no bar below the name, the button turns into it.
-    .header(SettingsPage.all.name, looking: $looking) {
+    .header(SettingsPage.all.name, looking: $looking, leave: leave) {
       Glyph(SettingsPage.all.icon, 30).foregroundStyle(Tone.mutedForeground)
     }
     .task(id: query) { await finder.run(query, words) }
