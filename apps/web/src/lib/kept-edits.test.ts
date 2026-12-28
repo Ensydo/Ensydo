@@ -1,12 +1,9 @@
 import {
-  createComment,
   createItem,
   createList,
-  deleteComment,
   generateKey,
   localCrypto,
   MemoryStorage,
-  RecordTooLargeError,
   SyncEngine,
   updateItem,
 } from '@ensydo/kernel';
@@ -194,138 +191,5 @@ describe('text edits the page went away with', () => {
     next.forget(DB);
     expect(Object.keys(storage)).toEqual([]);
     expect((await stored())!.title).toBe('Groceries');
-  });
-});
-
-describe('comments the page went away with', () => {
-  const COMMENT = '00000000-0000-4000-8000-0000000000cc';
-  const sent = (body = 'Oat milk') => ({
-    id,
-    op: 'comment' as const,
-    comment: { id: COMMENT, body, author: 'u1', createdAt: '2026-12-28T10:00:00.000Z' },
-  });
-  const comments = async () =>
-    (await engine.storage.all()).filter((r) => r.payload?.type === 'comment');
-
-  it('are added once under the ID they had, however often the app starts, sealed until then', async () => {
-    const page = new KeptEdits();
-    page.noteSent(DB, sent(), never);
-    page.keep();
-    expect(Object.values(storage).join()).not.toContain('Oat');
-    const kept = { ...storage };
-    for (let i = 0; i < 2; i++) {
-      Object.assign(storage, kept);
-      await new KeptEdits().restore(DB, engine);
-      const all = await comments();
-      expect(all.map((r) => r.id)).toEqual([COMMENT]);
-      expect(all[0]!.payload).toMatchObject({ fields: { body: 'Oat milk', item: id } });
-      expect(Object.keys(storage)).toEqual([]);
-    }
-  });
-
-  it('stay deleted, and need their task', async () => {
-    const { comment } = sent();
-    await createComment(engine, id, comment);
-    await deleteComment(engine, COMMENT, '2026-12-28T10:00:01.000Z');
-    const page = new KeptEdits();
-    page.noteSent(DB, sent(), never);
-    page.noteSent(DB, { ...sent(), id: 'gone', comment: { ...comment, id: 'x' } }, never);
-    page.keep();
-    await new KeptEdits().restore(DB, engine);
-    expect(await engine.storage.get('x')).toBeUndefined();
-    const all = await comments();
-    expect(all).toHaveLength(1);
-    expect(all[0]!.payload).toMatchObject({ fields: { deletedAt: expect.any(String) as string } });
-    expect(Object.keys(storage)).toEqual([]);
-  });
-
-  it('too large to sync go back into the field', async () => {
-    const page = new KeptEdits();
-    page.noteDraft(DB, { key: `comment:${id}`, draft: null, at: 1 }, never);
-    page.noteSent(DB, sent('x'.repeat(600_000)), never);
-    page.keep();
-    const put = vi.fn(() => Promise.resolve());
-    await expect(new KeptEdits().restore(DB, engine, put)).rejects.toThrow(RecordTooLargeError);
-    expect(put).toHaveBeenLastCalledWith(
-      expect.objectContaining({ key: `comment:${id}`, draft: 'x'.repeat(600_000) }),
-    );
-    expect(await comments()).toEqual([]);
-    expect(Object.keys(storage)).toEqual([]);
-  });
-
-  it('wait for the next start when they fail', async () => {
-    const page = new KeptEdits();
-    page.noteSent(DB, sent(), never);
-    page.keep();
-    const get = vi.spyOn(engine.storage, 'get').mockRejectedValueOnce(new Error('disk'));
-    await expect(new KeptEdits().restore(DB, engine)).rejects.toThrow('disk');
-    get.mockRestore();
-    expect(Object.keys(storage)).toHaveLength(1);
-    await new KeptEdits().restore(DB, engine);
-    expect(await comments()).toHaveLength(1);
-  });
-
-  it("aren't posted by the next start when they failed and the page is looked at again", async () => {
-    const page = new KeptEdits();
-    let fail!: (err: Error) => void;
-    page.noteSent(DB, sent(), new Promise<void>((_, no) => (fail = no)));
-    page.keep();
-    fail(new Error('disk full'));
-    await Promise.resolve();
-    // (Stays while hidden: the page going away can make it fail.)
-    expect(Object.keys(storage)).toHaveLength(1);
-    page.shown();
-    expect(Object.keys(storage)).toEqual([]);
-    // One still being stored is kept again as the page goes.
-    page.noteSent(DB, sent(), never);
-    page.keep();
-    page.shown();
-    page.keep();
-    expect(Object.keys(storage)).toHaveLength(1);
-  });
-
-  it('go once stored, and with their database; another account never gets them', async () => {
-    const page = new KeptEdits();
-    let done!: () => void;
-    page.noteSent(DB, sent(), new Promise<void>((r) => (done = r)));
-    page.noteDraft(DB, { key: 'comment:a', draft: 'x', at: 1 }, never);
-    page.keep();
-    expect(Object.keys(storage)).toHaveLength(2);
-    const put = vi.fn(() => Promise.resolve());
-    await new KeptEdits().restore('ensydo-u2', engine, put);
-    expect(await comments()).toEqual([]);
-    expect(put).not.toHaveBeenCalled();
-    done();
-    await vi.waitFor(() => expect(Object.keys(storage)).toHaveLength(1));
-    page.forget(DB);
-    expect(Object.keys(storage)).toEqual([]);
-    // Nothing of it is written again as the page goes.
-    page.keep();
-    expect(Object.keys(storage)).toEqual([]);
-  });
-
-  it('being written are saved as they were last: the newest text, or none once sent', async () => {
-    const page = new KeptEdits();
-    page.noteDraft(DB, { key: 'comment:a', draft: 'Hal', at: 1 }, never);
-    page.noteDraft(DB, { key: 'comment:a', draft: 'Half a line', at: 2 }, never);
-    page.noteDraft(DB, { key: 'comment:b', draft: 'Sent', at: 3 }, never);
-    page.noteDraft(DB, { key: 'comment:b', draft: null, at: 4 }, never);
-    page.noteDraft(DB, { key: 'comment:c', draft: 'Stored', at: 5 }, Promise.resolve());
-    await Promise.resolve();
-    page.keep();
-    expect(Object.values(storage).join()).not.toContain('Half');
-    // What pages that went away before had of them, whichever is read first
-    for (let i = 0; i < 4; i++) {
-      const older = new KeptEdits();
-      older.noteDraft(DB, { key: 'comment:a', draft: 'old', at: 0 }, never);
-      older.noteDraft(DB, { key: 'comment:b', draft: 'old', at: 0 }, never);
-      older.keep();
-    }
-    const put = vi.fn(() => Promise.resolve());
-    await new KeptEdits().restore(DB, engine, put);
-    expect(put.mock.calls.flat()).toHaveLength(2);
-    expect(put).toHaveBeenCalledWith({ key: 'comment:a', draft: 'Half a line', at: 2 });
-    expect(put).toHaveBeenCalledWith({ key: 'comment:b', draft: null, at: 4 });
-    expect(Object.keys(storage)).toEqual([]);
   });
 });

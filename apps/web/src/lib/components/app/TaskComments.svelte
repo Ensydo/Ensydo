@@ -60,7 +60,6 @@
   import MemberAvatar from './MemberAvatar.svelte';
   import { notePreview } from '#lib/notes.js';
   import { commentDraft, keepCommentDraft } from '#lib/comment-drafts.js';
-  import { keptEdits } from '#lib/kept-edits.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { offsetHeight } from '#lib/observed-size.js';
 
@@ -518,27 +517,11 @@
       }
       try {
         // Refused (too large to sync): data.edit says so, and the text stays.
-        const write = data.edit(
-          async () => {
-            // Added by another tab's start, while this page was left and came back
-            if (id && (await data.engine().storage.get(id))) return id;
-            return createComment(data.engine(), taskId, {
-              body,
-              author,
-              createdAt,
-              id: id ?? undefined,
-            });
-          },
+        const sent = await data.edit(
+          () =>
+            createComment(data.engine(), taskId, { body, author, createdAt, id: id ?? undefined }),
           { shows },
         );
-        // The page reloaded or closed right after sending it: the next start adds it (wfgdxuBA).
-        if (id && app.db)
-          keptEdits.noteSent(
-            app.db.name,
-            { id: taskId, op: 'comment', comment: { id, body, author, createdAt } },
-            write,
-          );
-        const sent = await write;
         if (sent && !shows) {
           if (draft.trim() === body) clearField();
           void showSent(before, from, top);
@@ -577,13 +560,9 @@
         { long: true },
       );
       if (sent) {
-        // Only what was sent goes: more may be written by now, or another task be open.
-        pending = pending.filter((f) => !files.includes(f));
-        if (draftFor === taskId) {
-          if (draft.trim() === body) clearField();
-          void showSent(before, from, top);
-        } else if ((await commentDraft(app.db, taskId)).trim() === body)
-          void keepCommentDraft(app.db, taskId, '');
+        clearField();
+        pending = [];
+        void showSent(before, from, top);
       }
     } catch (err) {
       problem = fileErrorMessage(err);

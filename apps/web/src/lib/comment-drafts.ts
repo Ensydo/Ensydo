@@ -1,4 +1,3 @@
-import { keptEdits, type TypedDraft } from './kept-edits';
 import { saving } from './saving';
 import { sealed } from './sealed-store';
 import type { EnsydoDb } from './storage';
@@ -28,27 +27,13 @@ export async function commentDraft(db: EnsydoDb | null, taskId: string): Promise
 export function keepCommentDraft(db: EnsydoDb | null, taskId: string, text: string): Promise<void> {
   if (!db) return Promise.resolve();
   const k = key(taskId);
-  const at = Date.now();
-  const draft = text.trim() ? text : null;
-  const write: Promise<unknown> =
-    draft === null
-      ? sealed(db).drafts.delete(k)
-      : sealed(db).drafts.put({ key: k, draft, files: [], at });
-  // The last words typed right before the page goes (wfgdxuBA)
-  keptEdits.noteDraft(db.name, { key: k, draft, at }, write);
   // A full disk or a private window: it's kept until the page goes.
-  return saving(write).then(
+  return saving<unknown>(
+    text.trim()
+      ? sealed(db).drafts.put({ key: k, draft: text, files: [], at: Date.now() })
+      : sealed(db).drafts.delete(k),
+  ).then(
     () => undefined,
     () => undefined,
   );
 }
-
-/** Saves one a page that went away was still saving, unless a newer one is there (kept-edits.ts). */
-export const putKeptDraft =
-  (db: EnsydoDb) =>
-  async ({ key, draft, at }: TypedDraft): Promise<void> => {
-    const row = await sealed(db).drafts.get(key);
-    if (row && row.at > at) return;
-    if (draft === null) await sealed(db).drafts.delete(key);
-    else await sealed(db).drafts.put({ key, draft, files: [], at });
-  };

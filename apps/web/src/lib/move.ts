@@ -1,7 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { BackupManifest, Me, RecoverySlot, SyncEngine } from '@ensydo/kernel';
 import { keepLeftLocal, knownMe, leftLocal } from './app/records';
-import { keptEdits } from './kept-edits';
 import {
   LOCAL_KEYS_META,
   openLocalMasterKey,
@@ -227,7 +226,6 @@ async function dropNoted() {
     // (Another tab went back to it meanwhile.)
     if (localStorage.getItem(MOVED_KEY) !== id) return;
     await deleteUserDbs(dbName(id));
-    keptEdits.forget(dbName(id));
   } catch (err) {
     // Still noted: tried again after the next sync.
     return console.warn("the moved local profile isn't deleted yet:", (err as Error).message);
