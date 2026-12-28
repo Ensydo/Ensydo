@@ -2307,6 +2307,42 @@ describe('SyncEngine', () => {
         });
       });
 
+      it("keeps a list's keys when its deletion is refused after its first page was cut off (AfgZ1ESQ)", async () => {
+        const server = new FakeServer();
+        const masterKey = await generateKey();
+        class Killed extends MemoryStorage {
+          kill = false;
+          override setMeta(key: string, value: string) {
+            if (this.kill && key === 'spaces') return Promise.reject(new Error('killed'));
+            return super.setMeta(key, value);
+          }
+        }
+        const storage = new Killed();
+        const device = (storage: MemoryStorage) =>
+          SyncEngine.create({ storage, transport: server.transport(), userId, masterKey });
+        const a = await device(new MemoryStorage());
+        await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+        await a.sync();
+        await (await device(storage)).sync();
+        const shared = await createList(a, { name: 'Shared', order: 'a1' });
+        const task = await createItem(a, shared, { title: 'x', order: 'a0' });
+        await a.sync();
+        server.roles.set(shared, 'editor');
+        // The app's end: the page's records are stored, but not yet whose list it is.
+        storage.kill = true;
+        await expect((await device(storage)).sync()).rejects.toThrow('killed');
+        storage.kill = false;
+        const b = await device(storage);
+        await purgeList(b, shared);
+        await b.sync();
+        // Only its owner may delete it: it's back here, and every device can still read it.
+        expect(await storage.get(task)).toMatchObject({ payload: { fields: { title: 'x' } } });
+        await a.sync();
+        const fresh = new MemoryStorage();
+        await (await device(fresh)).sync();
+        expect(await fresh.get(task)).toMatchObject({ payload: { fields: { title: 'x' } } });
+      });
+
       it('drops a list pushed from here and deleted elsewhere before this device pulled again (0pTdpHbX)', async () => {
         const { server, a, b } = await twoDevices();
         await a.sync();
