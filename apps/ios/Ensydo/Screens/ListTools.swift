@@ -16,6 +16,7 @@ struct ListTools: View {
   @State private var asking: MoveTarget?
   @State private var confirming = false
   @State private var adding = false
+  @State private var routine = false
   @State private var section = ""
 
   private var name: String { list.name.isEmpty ? String(localized: "Untitled") : list.name }
@@ -34,6 +35,9 @@ struct ListTools: View {
     .sheet(isPresented: $sharing) {
       ShareSheet(list: list.id, name: list.name, session: session, left: close).says()
         .tint(Tone.primaryText)
+    }
+    .sheet(isPresented: $routine) {
+      RoutineEditorSheet(session: session, list: list.id).says().tint(Tone.primaryText)
     }
     .alert("New section", isPresented: $adding) {
       TextField("Section name", text: $section)
@@ -88,6 +92,7 @@ struct ListTools: View {
       } label: {
         label("Add section", .section)
       }
+      Button { routine = true } label: { label("New routine", .routines) }
     }
     if let picking, list.parts.contains(where: { !$0.rows.isEmpty }) {
       Button { picking.start() } label: { label("Select tasks", .completed) }
