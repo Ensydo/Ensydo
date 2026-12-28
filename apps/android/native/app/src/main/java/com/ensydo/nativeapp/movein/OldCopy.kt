@@ -3,20 +3,14 @@ package com.ensydo.nativeapp.movein
 import android.content.Context
 import android.net.Uri
 import android.util.Log
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -27,10 +21,7 @@ import com.ensydo.nativeapp.core.Aside
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
-import com.ensydo.nativeapp.ui.DialogText
-import com.ensydo.nativeapp.ui.EnsydoTokens
-import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.TextButton
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -413,21 +404,9 @@ fun StuckAlert() {
 
 @Composable
 internal fun StuckAlert(onAgain: () -> Unit, onLater: () -> Unit) {
-    val c = LocalColors.current
-    AlertDialog(
-        onDismissRequest = onLater,
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("move-in-stuck"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(R.string.move_in_stuck_title)) },
-        text = { DialogText(stringResource(R.string.move_in_stuck_text)) },
-        dismissButton = {
-            TextButton(onLater, Modifier.testTag("move-in-stuck-leave")) { Text(stringResource(R.string.move_in_stuck_leave), color = c.mutedForeground) }
-        },
-        confirmButton = {
-            TextButton(onAgain, Modifier.testTag("move-in-stuck-again")) { Text(stringResource(R.string.action_try_again), color = c.foreground) }
-        },
+    ConfirmSheet(
+        "move-in-stuck", stringResource(R.string.move_in_stuck_title), stringResource(R.string.move_in_stuck_text), stringResource(R.string.action_try_again),
+        onConfirm = onAgain, onCancel = onLater, yes = "move-in-stuck-again", destructive = false,
+        cancel = stringResource(R.string.move_in_stuck_leave), no = "move-in-stuck-leave", dialog = "move-in-stuck",
     )
 }

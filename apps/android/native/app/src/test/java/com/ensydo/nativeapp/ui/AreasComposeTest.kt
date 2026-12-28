@@ -151,6 +151,7 @@ class AreasComposeTest : NotesComposeTest() {
         showMenu(home)
         rule.onNodeWithTag("area-delete").performClick()
         rule.onNodeWithTag("area-lists-cancel").performClick()
+        rule.waitForIdle() // The sheet has ridden down.
         assertEquals(emptyList<String>(), sent)
         menus.pick(job, AreaPick.Archive)
         menus.pick(job, AreaPick.Delete)

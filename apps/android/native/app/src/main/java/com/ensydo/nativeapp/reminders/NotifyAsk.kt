@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,16 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.PressBox
-import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.tokens.Radii
@@ -241,17 +237,9 @@ fun NotifyExplain(hasAlarms: StateFlow<Boolean>) {
 
 @Composable
 fun NotifyExplainDialog(onAllow: () -> Unit, onSkip: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onSkip,
-        title = { Text(stringResource(R.string.start_step_reminders)) },
-        text = { Text(stringResource(R.string.start_step_reminders_desc)) },
-        confirmButton = {
-            TextButton(onAllow, Modifier.testTag("notify-explain-allow")) { Text(stringResource(R.string.start_step_reminders_go)) }
-        },
-        dismissButton = {
-            TextButton(onSkip, Modifier.testTag("notify-explain-skip")) { Text(stringResource(R.string.start_skip)) }
-        },
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("notify-explain"),
+    ConfirmSheet(
+        "notify-explain", stringResource(R.string.start_step_reminders), stringResource(R.string.start_step_reminders_desc), stringResource(R.string.start_step_reminders_go),
+        onConfirm = onAllow, onCancel = onSkip, yes = "notify-explain-allow", destructive = false,
+        cancel = stringResource(R.string.start_skip), no = "notify-explain-skip", dialog = "notify-explain",
     )
 }

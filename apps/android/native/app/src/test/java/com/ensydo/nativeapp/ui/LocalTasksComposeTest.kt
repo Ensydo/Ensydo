@@ -139,8 +139,9 @@ class LocalTasksComposeTest : NotesComposeTest() {
     fun unsentCommentsAreAskedAboutFirst() {
         rule.setContent { EnsydoTheme { UnsentCommentsDialog(2, onContinue = { taps += "continue" }, onCancel = { taps += "cancel" }) } }
         rule.onNodeWithText("2 unsent comments will be lost.").assertExists()
-        rule.onNode(hasTestTag("unsent-comments-cancel") and inSight).performClick()
         rule.onNode(hasTestTag("unsent-comments-continue") and inSight).performClick()
-        assertEquals(listOf("cancel", "continue"), taps)
+        rule.onNode(hasTestTag("unsent-comments-cancel") and inSight).performClick()
+        rule.waitForIdle() // The sheet has ridden down.
+        assertEquals(listOf("continue", "cancel"), taps)
     }
 }
