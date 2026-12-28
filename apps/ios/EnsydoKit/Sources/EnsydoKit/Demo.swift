@@ -42,8 +42,10 @@ extension Session {
         ["Oat milk", "Coffee beans", "Lemons", "Sourdough", "Basil"]
       ),
     ]
+    var templates: [(list: String, name: String)] = []
     for (name, icon, color, tasks) in lists {
       guard let list = await createList(name, icon: "lucide:\(icon)", color: color) else { continue }
+      if name != "Home" { templates.append((list, name == "Groceries" ? "Weekly shop" : "Moving house")) }
       for text in tasks {
         let id = await add(text, from: .list(list))
         if let id, text.hasPrefix("Send the") || text == "Lemons" { done.append(id) }
@@ -53,6 +55,13 @@ extension Session {
     // Nobody ticked these: no Undo for them.
     for _ in 0..<200 where undoable == nil { try? await Task.sleep(for: .milliseconds(10)) }
     if let undoable { forget(undoable) }
+    for template in templates {
+      send(
+        "lists", "saveTemplate",
+        ["id": .string(template.list), "name": .string(template.name)])
+      for _ in 0..<200 where undoable == nil { try? await Task.sleep(for: .milliseconds(10)) }
+      if let undoable { forget(undoable) }
+    }
   }
 
   /// A few routines with some days behind them, one of each kind and one counted in pages.
