@@ -70,6 +70,7 @@ both start-syncing -demo YES -startsync YES
 both local-tasks -demo YES -localtasks YES
 both first-task -fresh YES -local YES -tab inbox
 both guide -fresh YES -local YES -guide YES -tab inbox
+both usage-offer -demo YES -usageoffer YES -tab inbox
 both get-started -demo YES -steps YES -tab inbox
 both settings -demo YES -tab lists -settings all
 for page in account profile appearance notifications general calendars tags templates import todoist help about licenses; do

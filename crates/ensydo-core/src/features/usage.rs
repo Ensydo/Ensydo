@@ -3,8 +3,8 @@
 //! per device, the person says yes or no once. A yes makes a random ID of this device; a no
 //! forgets it and every day not sent yet. After a yes each day the app syncs counts as `active`,
 //! and the days of the last week go to the server's `POST /api/usage` at most hourly, without
-//! the session ([`Api::post_anonymous`]): the device's random ID, `android` and the named events
-//! of each day, never content, never the account.
+//! the session ([`Api::post_anonymous`]): the device's random ID, `android` or `ios` and the named
+//! events of each day, never content, never the account.
 //!
 //! The question comes once it's due ([`ask_due`]): never answered here, on a server that takes
 //! them (`/api/me`'s `usageStats`), and not before the app was used on an earlier day. Kept in
@@ -39,7 +39,11 @@ pub const KEEP_DAYS: i64 = 7;
 /// What's unsent goes at most this often, in ms (`FLUSH_MS`).
 pub const FLUSH_MS: i64 = 60 * 60_000;
 /// The platform the reports name.
-const PLATFORM: &str = "android";
+const PLATFORM: &str = if cfg!(target_os = "ios") {
+    "ios"
+} else {
+    "android"
+};
 /// A day in ms.
 const DAY_MS: i64 = 86_400_000;
 
@@ -464,7 +468,7 @@ mod tests {
         let report = s.pending("2026-12-14").unwrap();
         assert_eq!(
             report,
-            json!({"device": "id-1", "platform": "android", "days": [
+            json!({"device": "id-1", "platform": PLATFORM, "days": [
                 {"day": "2026-12-15", "events": ["active"]},
                 {"day": "2026-12-19", "events": ["active"]},
                 {"day": "2026-12-20", "events": ["active"]},
