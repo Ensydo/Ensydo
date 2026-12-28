@@ -337,7 +337,8 @@ export class RandomUser {
     const word = this.#word();
     this.#told('write in the description of', task.title, word);
     const field = task.note ? 'Note' : 'Description';
-    await this.#press(this.#detail.getByLabel(field, { exact: true }));
+    // (By its role: a note's icon has the same label.)
+    await this.#press(this.#detail.getByRole('textbox', { name: field, exact: true }));
     await this.page.keyboard.press('Control+End');
     await this.page.keyboard.type(` ${word}`);
     this.#change(() => task.notes.push(word));
@@ -464,7 +465,16 @@ export class RandomUser {
     // (A list with sections opens them first; the list itself is the first there.)
     const target = this.page.getByTestId('move-target').filter({ hasText: to });
     const sections = this.page.getByTestId('move-list').filter({ hasText: to });
-    await expect(target.or(sections).first()).toBeVisible({ timeout: PRESS });
+    // (On a computer an area opens its lists first, once there are areas of the user's own.)
+    const areas = this.page.getByTestId('move-area');
+    await expect(target.or(sections).or(areas).first()).toBeVisible({ timeout: PRESS });
+    for (let i = 0; i < (await areas.count()) && !(await target.or(sections).count()); i++) {
+      await this.#press(areas.nth(i));
+      await settled(this.page);
+    }
+    await this.#sees(`${to} to move to`, () =>
+      expect(target.or(sections).first()).toBeVisible({ timeout: PRESS }),
+    );
     if (await sections.count()) await this.#press(sections.first());
     await this.#press(target.first());
     this.#change(
@@ -678,6 +688,12 @@ export class RandomUser {
     this.#told(on ? 'Back' : 'Forward');
     this.#at = null;
     await (on ? this.page.goBack({ timeout: SHOWS }) : this.page.goForward({ timeout: SHOWS }));
+    // (To the entry of a task deleted since: shown again, as its link would.)
+    await settled(this.page);
+    if (await this.#detail.count()) {
+      const title = await this.#field.inputValue({ timeout: PRESS });
+      if (this.#trash.has(title)) await this.home();
+    }
   };
 
   keys = async () => {
