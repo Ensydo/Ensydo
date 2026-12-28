@@ -95,7 +95,8 @@ final class ShareViewController: UIViewController {
         guard let file else { return done.resume(returning: .failure(.nothing)) }
         do {
           try draft.add(file, as: index)
-          done.resume(returning: .success(Self.name(given, file.pathExtension)))
+          // Safari names it only by its file.
+          done.resume(returning: .success(Self.name(given ?? file.lastPathComponent, file.pathExtension)))
         } catch {
           done.resume(returning: .failure(error as? SharedInbox.Refusal ?? .failed))
         }
