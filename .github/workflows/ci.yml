@@ -107,7 +107,8 @@ env:
 jobs:
   # A merge group whose files (its tree) its pull request's run already passed: main hasn't moved
   # since, so nothing can turn out differently. main's push whose commit its merge group's run
-  # passed: the same. Its output `pr_run` (that run's ID) makes every other job skip (but the
+  # passed: the same. next's push of a commit whose own full run (Run workflow) was green in every
+  # job at its first attempt: the same. Its output `pr_run` (that run's ID) makes every other job skip (but the
   # `warm` ones) and `gate` pass (packages/release src/same-tree.ts). It looks only in merge groups and pushes
   # but runs on every event, its steps skipped: a skipped job would skip every job below it that has
   # no status check in its `if:` (GitHub's implicit success() looks at the whole chain). `gate`
@@ -181,7 +182,7 @@ jobs:
   # their scopes again.
   warm-missing:
     needs: reuse
-    if: github.event_name == 'push' && needs.reuse.outputs.pr_run != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.reuse.outputs.pr_run != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     continue-on-error: true
@@ -1972,6 +1973,20 @@ jobs:
           name: ci-pass-${{ steps.tree.outputs.tree }}
           path: ci-pass.txt
           retention-days: 7
+
+      # A full run started by hand, by its commit: pushed to next as it is, that commit isn't run
+      # again (`reuse`). Only a run of everything: `full`, and no part or test picked.
+      - name: This commit passed in full
+        if: github.event_name == 'workflow_dispatch' && needs.plan.outputs.full == 'true' && inputs.only == 'all' && inputs.android_grep == '' && inputs.android_repeat == '1'
+        run: echo "$GITHUB_SHA" > ci-full-pass.txt
+
+      - name: Mark this commit as passed in full
+        if: github.event_name == 'workflow_dispatch' && needs.plan.outputs.full == 'true' && inputs.only == 'all' && inputs.android_grep == '' && inputs.android_repeat == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-full-pass-${{ github.sha }}
+          path: ci-full-pass.txt
+          retention-days: 1
 
   # ── Nightly only ──────────────────────────────────────────────────────────────────────────────
 

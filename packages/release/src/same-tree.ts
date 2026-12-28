@@ -23,8 +23,14 @@
  *   run leaves `android-unit-pass-<key>` (the hash of the files it reads: apps/android's tree and
  *   the workflow), and main's push with the
  *   same key skips its tests.
+ * - next's push (xDzlhfj8): a commit whose own full run (Run workflow on its branch) passed before it
+ *   was pushed there. That run is a superset of next's. Stricter than above, since nothing gates
+ *   it: the very commit, a run of everything (`gate` leaves `ci-full-pass-<sha>` only then), its
+ *   first attempt, and every one of its jobs green or skipped by the plan. The marker is kept one
+ *   day: what the run looked up outside the repo (the advisories) may have changed since.
  *
- * Never for the nightly or Run workflow: they run what nothing ran on this commit yet.
+ * Never for the nightly or Run workflow: they run what nothing ran on this commit yet, or what
+ * someone asked to run again.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
@@ -33,6 +39,9 @@ import { rest, type Fetch } from './github-api.ts';
 /** The workflow whose passes count, as a run's `path` names it. */
 export const WORKFLOW = '.github/workflows/ci.yml';
 const MAIN = 'refs/heads/main';
+const NEXT = 'refs/heads/next';
+/** The marker of a full run started by hand, by the commit it ran on (ci.yml `gate`). */
+export const FULL_MARK = 'ci-full-pass';
 
 /** Whose passes count (a run's `path`) and their markers' name (`<mark>-<tree>`). */
 interface Kind {
@@ -49,6 +58,7 @@ export interface Run {
   conclusion: string | null;
   head_sha: string;
   html_url: string;
+  run_attempt?: number;
   head_repository: { full_name: string } | null;
 }
 
@@ -67,7 +77,7 @@ export function notReusable(
   if (!events.includes(run.event)) return `run ${run.id} ran for ${run.event}`;
   if (run.head_repository?.full_name !== repo) return `run ${run.id} is a fork's`;
   if (prHead !== null && run.head_sha !== prHead)
-    return `run ${run.id} tested an older head of the pull request`;
+    return `run ${run.id} tested another commit (an older head of the pull request)`;
   if (run.status !== 'completed' || run.conclusion !== 'success')
     return `run ${run.id} is ${run.conclusion ?? run.status}`;
   return null;
@@ -100,7 +110,7 @@ async function marked(
   token: string,
   repo: string,
   name: string,
-  no: (run: Run) => string | null,
+  no: (run: Run) => string | null | Promise<string | null>,
   why: string[],
 ): Promise<{ run: Run | null; why: string[] }> {
   const arts = await rest<{
@@ -114,11 +124,11 @@ async function marked(
       'GET',
       `/repos/${repo}/actions/runs/${a.workflow_run.id}`,
     );
-    const not = no(run);
+    const not = await no(run);
     if (!not) return { run, why };
     why.push(not);
   }
-  if (!arts.artifacts.length) why.push(`no passed pull request run left ${name}`);
+  if (!arts.artifacts.length) why.push(`no passed run left ${name}`);
   return { run: null, why };
 }
 
@@ -157,6 +167,44 @@ export async function findPush(
   }
 }
 
+/** Why not every job of `run` is green or skipped, or null when they are. */
+async function notAllGreen(
+  f: Fetch,
+  token: string,
+  repo: string,
+  run: Run,
+): Promise<string | null> {
+  const jobs: { name: string; conclusion: string | null }[] = [];
+  for (let page = 1; ; page++) {
+    const got = await rest<{ total_count: number; jobs: typeof jobs }>(
+      f,
+      token,
+      'GET',
+      `/repos/${repo}/actions/runs/${run.id}/jobs?per_page=100&page=${page}`,
+    );
+    jobs.push(...got.jobs);
+    if (jobs.length >= got.total_count) break;
+    if (!got.jobs.length) return `run ${run.id}: GitHub listed only some of its jobs`;
+  }
+  const bad = jobs.filter((j) => j.conclusion !== 'success' && j.conclusion !== 'skipped');
+  if (bad.length) return `run ${run.id}: ${bad.map((j) => `${j.name} ${j.conclusion}`).join(', ')}`;
+  return jobs.some((j) => j.conclusion === 'success') ? null : `run ${run.id} ran nothing`;
+}
+
+/** next's push: a full run of this very commit, green in every job at its first attempt. */
+export async function findFull(
+  f: Fetch,
+  token: string,
+  { repo, sha }: { repo: string; sha: string },
+): Promise<{ run: Run | null; why: string[] }> {
+  const no = (run: Run) =>
+    notReusable(run, repo, sha, ['workflow_dispatch']) ??
+    (run.run_attempt !== 1
+      ? `run ${run.id} was run again (attempt ${run.run_attempt})`
+      : notAllGreen(f, token, repo, run));
+  return marked(f, token, repo, `${FULL_MARK}-${sha}`, no, []);
+}
+
 /** Another workflow's push (android-unit.yml): a pull request's passed run that left `<mark>-<tree>`. */
 export async function findMarked(
   f: Fetch,
@@ -170,7 +218,7 @@ export async function findMarked(
 
 /**
  * cli.ts `same-tree`, in ci.yml's `reuse` job: writes `pr_run=<id>` (the run that passed these files)
- * to $GITHUB_OUTPUT when the merge group or main's push may skip. Never fails the job: an error
+ * to $GITHUB_OUTPUT when the merge group, main's push or next's may skip. Never fails the job: an error
  * means the whole run. Another workflow sets SAME_WORKFLOW, SAME_MARK and SAME_TREE (its key in
  * place of the commit's tree).
  */
@@ -181,9 +229,12 @@ export async function main(
 ): Promise<number> {
   const repo = env.GITHUB_REPOSITORY ?? '';
   const headRef = env.HEAD_REF ?? '';
-  // A push to another branch than main (`next`) always runs: only main's push is a commit the
-  // queue checked, and only main's skipped push may write caches (ci.yml `warm`).
-  if (env.GITHUB_EVENT_NAME === 'push' && (env.GITHUB_REF ?? MAIN) !== MAIN) {
+  const ref = env.GITHUB_REF ?? MAIN;
+  const workflow = env.SAME_WORKFLOW || CI.workflow;
+  const next = env.GITHUB_EVENT_NAME === 'push' && ref === NEXT && workflow === WORKFLOW;
+  // A push to any other branch than main and next always runs. (Only main's skipped push may write
+  // caches: ci.yml `warm`.)
+  if (env.GITHUB_EVENT_NAME === 'push' && ref !== MAIN && !next) {
     console.log(`a push to ${env.GITHUB_REF}: the whole run`);
     return 0;
   }
@@ -192,13 +243,14 @@ export async function main(
       env.SAME_TREE ||
       execFileSync('git', ['rev-parse', 'HEAD^{tree}'], { encoding: 'utf8' }).trim();
     const kind: Kind = {
-      workflow: env.SAME_WORKFLOW || CI.workflow,
+      workflow,
       mark: env.SAME_MARK || CI.mark,
     };
     const token = env.GH_TOKEN ?? '';
     const push = env.GITHUB_EVENT_NAME === 'push';
-    const { run, why } =
-      push && kind.workflow === CI.workflow
+    const { run, why } = next
+      ? await findFull(f, token, { repo, sha: env.GITHUB_SHA ?? '' })
+      : push && kind.workflow === CI.workflow
         ? await findPush(f, token, { repo, sha: env.GITHUB_SHA ?? '' }, wait)
         : push
           ? await findMarked(f, token, { repo, tree }, kind)
@@ -209,7 +261,9 @@ export async function main(
       return 0;
     }
     const by = run.event === 'merge_group' ? 'merge group' : 'pull request';
-    const line = `Same files as ${by} run ${run.html_url}, which passed: nothing to check again.`;
+    const line = next
+      ? `Same commit as the full run ${run.html_url}, green in every job at its first attempt: nothing to check again.`
+      : `Same files as ${by} run ${run.html_url}, which passed: nothing to check again.`;
     console.log(line);
     if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `pr_run=${run.id}\n`);
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
