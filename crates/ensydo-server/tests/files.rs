@@ -703,3 +703,106 @@ async fn a_file_may_come_before_its_new_list_but_not_from_an_agent() {
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
+
+/// The row of a file says whose attachment it is, and the cleanup goes by it: a copy that took
+/// the row from a task that's still there would delete that task's attachment with the copy.
+#[tokio::test]
+async fn a_copy_takes_no_file_away_from_a_task_that_still_has_it() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let (home, trip) = (db.list(ann).await, db.list(ann).await);
+    let (files, dir) = files();
+    let record = async |space: Uuid, item: Uuid, content: Option<&[u8]>| {
+        let conn = db.pool.get().await.unwrap();
+        conn.execute(
+            "insert into records (space_id, id, key_id, seq, ciphertext)
+             values ($1, $2, case when $3::bytea is null then null else 'k' end,
+               (select count(*) from records), $3)
+             on conflict (space_id, id) do update
+               set ciphertext = excluded.ciphertext, key_id = excluded.key_id",
+            &[&space, &item, &content],
+        )
+        .await
+        .unwrap();
+    };
+    // Three tasks at home with a file each, and one on the trip.
+    let mut ups = Vec::new();
+    for space in [home, home, home, trip] {
+        let up = upload(space, new_id(), ann);
+        put_file(&db.pool, &files, up, Body::from("sealed"))
+            .await
+            .unwrap();
+        record(space, up.item, Some(b"sealed")).await;
+        ups.push(up);
+    }
+    let whose = async || {
+        let conn = db.pool.get().await.unwrap();
+        let rows = conn
+            .query("select space_id, id, item_id from files", &[])
+            .await
+            .unwrap();
+        let mut all: Vec<(Uuid, Uuid, Uuid)> = rows
+            .iter()
+            .map(|r| (r.get(0), r.get(1), r.get(2)))
+            .collect();
+        all.sort();
+        all
+    };
+    let copy = async |from: (Uuid, Uuid), to: (Uuid, Uuid), item: Uuid| {
+        let copy = Copy {
+            from: from.0,
+            source: from.1,
+            space: to.0,
+            id: to.1,
+            item,
+            user: ann,
+        };
+        copy_file_to(&db.pool, &files, copy).await
+    };
+    let before = whose().await;
+    let one = (home, ups[0].id);
+    // Onto itself, from another file of the list, from one on another list.
+    for from in [one, (home, ups[1].id), (trip, ups[3].id)] {
+        copy(from, one, new_id()).await.unwrap();
+        assert_eq!(whose().await, before);
+    }
+
+    // The first task is deleted for good (another list has a task with its ID, as after a move):
+    // now the file goes to the copy, and only that file.
+    record(home, ups[0].item, None).await;
+    record(trip, ups[0].item, Some(b"sealed")).await;
+    let next = new_id();
+    copy(one, one, next).await.unwrap();
+    let mut want = before.clone();
+    for row in &mut want {
+        if (row.0, row.1) == one {
+            row.2 = next;
+        }
+    }
+    assert_eq!(whose().await, want);
+
+    // A task moved away and back (Undo) finds its file: only that one becomes the new task's.
+    let two = (home, ups[1].id);
+    let away = Upload {
+        item: new_id(),
+        ..upload(trip, two.1, ann)
+    };
+    put_file(&db.pool, &files, away, Body::from("sealed"))
+        .await
+        .unwrap();
+    want.push((trip, two.1, away.item));
+    copy((trip, two.1), two, next).await.unwrap();
+    want.iter_mut()
+        .filter(|row| (row.0, row.1) == two)
+        .for_each(|row| row.2 = next);
+    want.sort();
+    assert_eq!(whose().await, want);
+
+    // The stored file is gone: so is its row, for the app to upload it again. The others stay.
+    std::fs::remove_file(dir.join(home.to_string()).join(one.1.to_string())).unwrap();
+    assert!(copy(one, one, next).await.is_err());
+    want.retain(|row| (row.0, row.1) != one);
+    assert_eq!(whose().await, want);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
