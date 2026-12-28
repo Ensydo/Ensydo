@@ -4,6 +4,6 @@ calendar|-tab calendar
 shared-inbox|-tab inbox
 shared-list|-list Groceries
 share|-list Groceries -share YES
-files|-card 'Bake the plum cake'
 comments|-card 'Bake the plum cake' -comments YES
+files|-card 'Bake the plum cake'
 updates|-tab updates
