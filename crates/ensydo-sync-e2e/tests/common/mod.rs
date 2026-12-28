@@ -171,6 +171,8 @@ pub struct Server {
     db_name: String,
     db_url: String,
     addr: SocketAddr,
+    /// Keeps the port of `addr` this server's own while it's down ([`Self::up`]).
+    port: Option<tokio::net::TcpSocket>,
     serving: Option<JoinHandle<()>>,
     state: Option<Arc<AppState>>,
     client: Client<HttpConnector, Full<std::io::Cursor<Vec<u8>>>>,
@@ -354,6 +356,7 @@ impl Server {
             db_name,
             db_url,
             addr: SocketAddr::from(([127, 0, 0, 1], 0)),
+            port: None,
             serving: None,
             state: None,
             client,
@@ -400,11 +403,20 @@ impl Server {
             let app = routes::api(Arc::clone(&state)).unwrap().into_router();
             (state, app)
         };
+        // A second socket on the port, which never listens: a stopped server refuses connections,
+        // and nothing else on the machine is given its port before it's back (the tests run side
+        // by side: another one's server or connection took it, "Address already in use").
+        if self.port.is_none() {
+            let port = tokio::net::TcpSocket::new_v4().unwrap();
+            port.set_reuseaddr(true).unwrap();
+            port.bind(self.addr).unwrap();
+            self.addr = port.local_addr().unwrap();
+            self.port = Some(port);
+        }
         let listener = self
             .rt
             .block_on(tokio::net::TcpListener::bind(self.addr))
             .unwrap();
-        self.addr = listener.local_addr().unwrap();
         self.serving = Some(self.rt.spawn(async move {
             axum::serve(
                 listener,
@@ -423,6 +435,11 @@ impl Server {
             let _ = self.rt.block_on(task);
         }
         self.state = None;
+    }
+
+    /// The address it serves at, the same after every [`Self::up`].
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
     }
 
     /// Whether it serves.
