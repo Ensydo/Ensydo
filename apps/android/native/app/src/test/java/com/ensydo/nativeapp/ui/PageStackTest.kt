@@ -493,6 +493,24 @@ class PageStackTest : NotesComposeTest() {
         assertEquals(0f, left(Route.Today), 0.01f)
     }
 
+    /** Taken back it's fast at first (at an even pace it would still be past the middle here); let go, only what's left of the way is played. */
+    // @feature:views.phone-bar
+    @Test
+    fun signalIsBackSoonAndLetGoPlaysOnlyTheRest() {
+        twoPages(dev = DevState())
+        gesture(1f)
+        cancel()
+        step(80)
+        assertTrue("nearly back: ${left(garden)}", left(garden) in 0.5f..24f)
+        repeat(3) { step(200) }
+        assertEquals(0f, left(garden), 0.01f)
+        gesture(0.6f)
+        back()
+        step(100)
+        step()
+        assertEquals("gone in what was left of the 200 ms", listOf<Route>(Route.Today), nav.stack.value)
+    }
+
     @Test
     fun theBackButtonPlaysSignalsTooInAFifthOfASecond() {
         twoPages(dev = trying(BackShift.PICK))

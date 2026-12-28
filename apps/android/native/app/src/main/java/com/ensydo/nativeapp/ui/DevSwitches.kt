@@ -538,7 +538,8 @@ class DevStore(private val prefs: () -> SharedPreferences) {
                     developerAt = p.getInt(AT_ITEM, 0) to p.getInt(AT_OFFSET, 0)
                     val kept = DevState(p.getBoolean(SHOWN, false), p.getStringSet(ON, null).orEmpty().toSet())
                     if (p.getBoolean(SIGNAL, false)) kept
-                    else kept.withSlideKept().also { p.edit().putBoolean(SIGNAL, true).putStringSet(ON, it.on).commit() }
+                    // (The first frame waits for what's read here, not for the disk.)
+                    else kept.withSlideKept().also { p.edit().putBoolean(SIGNAL, true).putStringSet(ON, it.on).apply() }
                 }
             }.getOrDefault(DevState())
             _state.compareAndSet(null, read)

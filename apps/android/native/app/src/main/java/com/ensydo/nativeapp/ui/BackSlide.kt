@@ -102,12 +102,12 @@ internal object BackShift {
 
 /** What lies on the previous page in [BackShift]: the shadow along the left edge of the page on top, fading with it. */
 internal fun DrawScope.shiftShade(v: Float) {
-    val alpha = BackShift.top(v).alpha
-    if (v <= 0f || alpha <= 0f) return
+    val top = BackShift.top(v)
+    if (v <= 0f || top.alpha <= 0f) return
     val wide = 28.dp.toPx()
-    // (Drawn on the previous page, which is itself aside: the two are always as far apart.)
-    val edge = round(BackShift.WAY * size.width)
-    drawRect(Brush.horizontalGradient(BackShift.SHADOW.map { Color.Black.copy(alpha = it) }, edge, edge - wide), Offset(edge - wide, 0f), Size(wide, size.height), alpha = alpha)
+    // (Drawn on the previous page, which is itself aside; each is on whole pixels, as [posed] has them.)
+    val edge = round(top.x * size.width) - round(BackShift.under(v).x * size.width)
+    drawRect(Brush.horizontalGradient(BackShift.SHADOW.map { Color.Black.copy(alpha = it) }, edge, edge - wide), Offset(edge - wide, 0f), Size(wide, size.height), alpha = top.alpha)
 }
 
 internal val BackStyle.shifts: Boolean get() = pick == BackShift.PICK

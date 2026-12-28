@@ -139,6 +139,15 @@ class PageEdgeTest : NotesComposeTest() {
             assertTrue("softer further out", darker(edge - 14, y) in 0 until darker(edge - 2, y))
             assertTrue("none on it: ${darker(edge + 2, y)}", abs(darker(edge + 2, y)) <= 2)
         }
+        // It ends where the page starts, wherever the finger is: no bright line between the two.
+        for (p in listOf(0.2f, 0.25f, 0.3f, 0.35f, 0.45f)) {
+            rule.runOnUiThread { activity.onBackPressedDispatcher.dispatchOnBackProgressed(event(p)) }
+            step()
+            val at = (BackShift.top(p).x * 412).roundToInt()
+            val held = shot()
+            val shade = { x: Int -> (rest[MIDDLE, 200] and 0xFF) - (held[x, 200] and 0xFF) }
+            assertTrue("at $p: ${shade(at - 1)} beside it, ${shade(at - 3)} further out", shade(at - 1) >= shade(at - 3) && shade(at - 1) > 0)
+        }
     }
 
     private companion object {
