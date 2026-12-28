@@ -17,12 +17,17 @@ final class SyncPoll {
   /// Heard from up to this long before a reconnect: a short cut, whose catch-up is spread out.
   static let shortCut = 120.0
   static let catchUpSpread = 30.0
+  /// Right after coming back online the first requests often still fail: a sync that fails in the
+  /// first `onlineFor` seconds is tried again after this.
+  static let onlineRetry = 3.0
+  static let onlineFor = 30.0
 
   private let sync: () async -> Bool
   /// The stream went quiet: drop it and connect anew.
   private let reconnect: () -> Void
   private let random: () -> Double
-  /// Seconds, from any start.
+  /// Seconds, from any start, on a clock nobody sets: a phone back online often corrects its own,
+  /// which would move a retry.
   private let now: () -> Double
   private let pauses: [Double]
   /// The stream is connected and has been heard from lately.
@@ -32,6 +37,10 @@ final class SyncPoll {
   private var catchUpAt: Double?
   private var visible = true
   private var failures = 0
+  /// When the sync after a failed one runs: set once, as the sync fails, so nothing puts it off.
+  private var retryAt = 0.0
+  /// When the network last came back.
+  private var onlineAt: Double?
   private var polls = 0
   private var running: Task<Void, Never>?
   private var again = false
@@ -44,7 +53,7 @@ final class SyncPoll {
   init(
     pauses: [Double] = SyncPoll.usual, sync: @escaping () async -> Bool,
     reconnect: @escaping () -> Void = {}, random: @escaping () -> Double = { .random(in: 0..<1) },
-    now: @escaping () -> Double = { Date().timeIntervalSince1970 }
+    now: @escaping () -> Double = SyncPoll.clock
   ) {
     self.pauses = pauses
     self.sync = sync
@@ -53,14 +62,25 @@ final class SyncPoll {
     self.now = now
   }
 
+  /// Seconds since the first call, the device's sleep included; setting the time doesn't change it.
+  private nonisolated static let start = ContinuousClock.now
+  nonisolated static func clock() -> Double { (ContinuousClock.now - start) / .seconds(1) }
+
   /// The app came on screen, which syncs at once, or left it.
   func show(_ shown: Bool) {
     visible = shown
-    if shown { polls = 0; online() } else { schedule() }
+    guard shown else { return schedule() }
+    polls = 0
+    catchUp()
   }
 
   /// Back online: the stream may have died with the old network.
   func online() {
+    onlineAt = now()
+    catchUp()
+  }
+
+  private func catchUp() {
     if live, silence >= Self.stale { drop() }
     run()
   }
@@ -113,7 +133,7 @@ final class SyncPoll {
       while let self, !self.stopped {
         // This sync catches up too.
         self.catchUpAt = nil
-        self.failures = await self.sync() ? 0 : self.failures + 1
+        if await self.sync() { self.failures = 0 } else { self.failed() }
         if !self.again || self.failures > 0 { break }
         self.again = false
       }
@@ -136,8 +156,9 @@ final class SyncPoll {
     if stopped || running != nil { return }
     let wait: Double
     var watch = false
-    if let catchUpAt { wait = max(0, catchUpAt - now()) }
-    else if failures > 0 { wait = step(failures - 1) }
+    // A failed sync's retry is a catch-up too: whichever comes first.
+    let retry = failures > 0 ? retryAt : nil
+    if let next = [catchUpAt, retry].compactMap({ $0 }).min() { wait = max(0, next - now()) }
     else if !visible { return }
     else if !live { wait = step(polls) }
     else {
@@ -158,5 +179,13 @@ final class SyncPoll {
     }
   }
 
-  private func step(_ n: Int) -> Double { pauses[min(n, pauses.count - 1)] * (0.5 + random()) }
+  private func failed() {
+    failures += 1
+    let back = onlineAt.map { now() - $0 < Self.onlineFor } ?? false
+    retryAt = now() + (back ? spread(Self.onlineRetry) : step(failures - 1))
+  }
+
+  private func step(_ n: Int) -> Double { spread(pauses[min(n, pauses.count - 1)]) }
+
+  private func spread(_ seconds: Double) -> Double { seconds * (0.5 + random()) }
 }
