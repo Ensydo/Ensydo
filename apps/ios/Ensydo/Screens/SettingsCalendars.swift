@@ -68,7 +68,7 @@ private struct CalendarLine: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      Circle().fill(Tints.color(calendar.color)).frame(width: 10, height: 10).frame(width: 22)
+      Circle().fill(Tints.color(calendar.color)).frame(width: 10, height: 10).frame(minWidth: 22)
         .opacity(calendar.hidden ? 0.4 : 1)
       VStack(alignment: .leading, spacing: 0) {
         Text(verbatim: calendar.name).type(Typography.row).lineLimit(1)

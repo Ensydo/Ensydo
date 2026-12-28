@@ -305,7 +305,7 @@ struct AccountView: View {
 
   private var sync: some View {
     HStack(spacing: 12) {
-      Glyph(.synced, 18).foregroundStyle(Tone.mutedForeground).frame(width: 22)
+      Glyph(.synced, 18).foregroundStyle(Tone.mutedForeground).frame(minWidth: 22)
       Text(status).type(Typography.meta)
         .foregroundStyle(session.syncTrouble ? Tone.destructive : Tone.mutedForeground)
         .fixedSize(horizontal: false, vertical: true)
@@ -543,7 +543,7 @@ private struct AllSettings: View {
     SettingsGroup {
       NavigationLink(value: SettingsPage.privacy) {
         HStack(spacing: 12) {
-          Glyph(.key, 18).foregroundStyle(Tone.warning).frame(width: 22)
+          Glyph(.key, 18).foregroundStyle(Tone.warning).frame(minWidth: 22)
           SettingsWithHint(
             "Your recovery key isn’t saved yet",
             "It’s the only way back in if you forget your password. Make a new one and keep it.")
@@ -688,7 +688,7 @@ struct SettingsLabel: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      Glyph(icon, 18).foregroundStyle(Tone.mutedForeground).frame(width: 22)
+      Glyph(icon, 18).foregroundStyle(Tone.mutedForeground).frame(minWidth: 22)
       name.foregroundStyle(Tone.foreground)
     }
   }
@@ -719,6 +719,7 @@ struct SettingsPicker<Value: Hashable, Choices: View>: View {
   let hint: LocalizedStringKey
   @Binding var selection: Value
   @ViewBuilder let choices: Choices
+  @Environment(\.dynamicTypeSize) private var size
 
   init(
     _ name: LocalizedStringKey, _ hint: LocalizedStringKey, selection: Binding<Value>,
@@ -731,7 +732,12 @@ struct SettingsPicker<Value: Hashable, Choices: View>: View {
   }
 
   var body: some View {
-    HStack(spacing: 12) {
+    // In large text there's no room for the choice beside the name.
+    let layout =
+      size.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+      : AnyLayout(HStackLayout(spacing: 12))
+    layout {
       SettingsWithHint(name, hint).frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityHidden(true)
       Picker(name, selection: $selection) { choices }.labelsHidden().fixedSize()
