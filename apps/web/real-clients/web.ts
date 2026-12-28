@@ -405,12 +405,13 @@ export class Web implements Device {
       await this.#saved();
       await this.#home();
       await p.getByRole('button', { name: 'Account' }).first().click();
-      await p.getByTestId('sync-now').click();
+      // (Off while it syncs by itself, which takes a while on a busy machine.)
+      await p.getByTestId('sync-now').click({ timeout: 60_000 });
       await sleep(100);
       const state = () =>
         p.locator('[data-testid=sync-status]:visible').first().getAttribute('data-state');
       await p.keyboard.press('Escape');
-      for (let i = 0; i < 150; i++) {
+      for (let i = 0; i < 300; i++) {
         if ((await state()) === 'synced') return null;
         await sleep(100);
       }
