@@ -86,6 +86,8 @@ async function setUp() {
       view: { subtasks: new Map(), tasks: new Map(), lists: [] },
       engine: () => engine,
       edit: <T>(fn: () => Promise<T>) => fn(),
+      // (Not kept for the next start here, and no other tab does it.)
+      keepAct: () => () => false,
     },
   };
   const task = {

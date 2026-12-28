@@ -14,6 +14,7 @@
   import { touchOnly } from '#lib/pointer.js';
   import type { ChecklistItem } from '#lib/checklist.js';
   import { oneLine } from '#lib/one-line.js';
+  import { holdUnsaved } from '#lib/unsaved.js';
 
   let {
     item,
@@ -98,6 +99,8 @@
     pending = null;
   }
   $effect(() => () => flush());
+  // Typed right before the page goes: stored, or kept for the next start.
+  $effect(() => holdUnsaved(flush));
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->

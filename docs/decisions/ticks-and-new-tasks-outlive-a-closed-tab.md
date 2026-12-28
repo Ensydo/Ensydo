@@ -6,13 +6,26 @@
   only after the pause that shows it, so one made in the last 0.3 s before closing the tab was lost
   every time although the box showed it; the others were lost now and then, when the page went in
   the turns their write takes.
-- **Each is done only if the task shows it wasn't stored after all:** a new task if its ID isn't
-  there (chosen at the press), a tick if the task is open and on the same day (a repeating task has
-  moved on otherwise), a field if it still has the value from before, a line's text if it's the one
-  it was typed over. **Why:** a page can go away between its write and clearing what it kept, and
-  another tab may have changed the task since; nothing may be done twice or over something newer.
+- **Each is done only if the task shows it wasn't stored after all, and nobody changed the same
+  thing since:** a new task if its ID isn't there (chosen at the press; if it is, the lines its
+  checklist still lacks are added), a tick if the task is open and on the same day (a repeating task
+  has moved on otherwise), a line's text if it's the one it was typed over, and a tick, a delete or a
+  field only if that field's timestamp is still the one from before the change, or an earlier kept
+  change set it. **Why:** a page can go away between its write and clearing what it kept, and another
+  tab may have changed the task since; nothing may be done twice or over something newer. The value
+  alone doesn't tell: set and set back, it's the old one again.
+- **Another device's newer change that hasn't come in yet loses to it.** What was kept is stored
+  before the start's first sync, with the time of that start, as typed text is. **Why accepted:** it
+  takes a change to the same field of the same task on two devices between leaving the app and
+  opening it again; giving the write the time of the press would need a kernel write that stamps
+  the past.
+- **A page left but not closed asks before it goes on** (a phone's browser, Back to a page): if the
+  app started in another tab meanwhile, that one did the kept ticks. **Why:** ticked off twice, a
+  repeating task skips a day.
+- **A new task takes its saved draft with it.** **Why:** the draft is deleted by a write of its own;
+  cut off before that, the added task would also come back in the next new task's card.
 - **One that fails stays for the next start, alone.** **Why:** the others are done; kept along, they
-  would come back over what was changed until then.
+  would come back over what was changed until then. One too large to store is dropped: it never fits.
 - **The app's own reloads wait for a tick from the press on** (`saving()`). **Why:** an update's
   reload in the pause lost it the same way.
 - **Not moves to another list, changes to lists and sections, comments or files.** **Why:** they are
