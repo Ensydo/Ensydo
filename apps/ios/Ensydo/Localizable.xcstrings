@@ -81,6 +81,16 @@
         }
       }
     },
+    "%@ get the new key on their next sync.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bekommen den neuen Schlüssel bei ihrer nächsten Synchronisierung."
+          }
+        }
+      }
+    },
     "%@ h": {
       "localizations": {
         "de": {
@@ -97,6 +107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ Std. %2$@"
+          }
+        }
+      }
+    },
+    "%@ invites you to watch “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ lädt dich ein, bei „%@“ zuzuschauen"
           }
         }
       }
@@ -167,6 +187,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Priorität %@"
+          }
+        }
+      }
+    },
+    "%@ shared the routine “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat die Routine „%@“ mit dir geteilt"
+          }
+        }
+      }
+    },
+    "%@ shared “%@” with you": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat „%@“ mit dir geteilt"
           }
         }
       }
@@ -561,6 +601,16 @@
         }
       }
     },
+    "%lld invitations to shared lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Einladungen zu geteilten Listen"
+          }
+        }
+      }
+    },
     "%lld minutes": {
       "localizations": {
         "de": {
@@ -637,6 +687,26 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld more changes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld weitere Änderungen"
+          }
+        }
+      }
+    },
+    "%lld new changes since you last looked": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld neue Änderungen seit deinem letzten Blick"
           }
         }
       }
@@ -1461,6 +1531,36 @@
         }
       }
     },
+    "A deleted list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine gelöschte Liste"
+          }
+        }
+      }
+    },
+    "A deleted task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine gelöschte Aufgabe"
+          }
+        }
+      }
+    },
+    "Accept": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annehmen"
+          }
+        }
+      }
+    },
     "Account": {
       "localizations": {
         "de": {
@@ -1581,6 +1681,16 @@
         }
       }
     },
+    "Add your name so %@ knows it’s you": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib deinen Namen an, damit %@ weiß, dass du es bist"
+          }
+        }
+      }
+    },
     "Add “%@”": {
       "localizations": {
         "de": {
@@ -1661,6 +1771,16 @@
         }
       }
     },
+    "Agent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent"
+          }
+        }
+      }
+    },
     "All": {
       "localizations": {
         "de": {
@@ -1677,6 +1797,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle %@"
+          }
+        }
+      }
+    },
+    "All caught up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles gesehen"
           }
         }
       }
@@ -1747,6 +1877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Menge"
+          }
+        }
+      }
+    },
+    "Anyone with the link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle mit dem Link"
           }
         }
       }
@@ -1831,6 +1971,26 @@
         }
       }
     },
+    "Area archived": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich archiviert"
+          }
+        }
+      }
+    },
+    "Area created": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich erstellt"
+          }
+        }
+      }
+    },
     "Area menu": {
       "localizations": {
         "de": {
@@ -1841,12 +2001,82 @@
         }
       }
     },
+    "Area moved to the trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich in den Papierkorb gelegt"
+          }
+        }
+      }
+    },
+    "Area renamed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich umbenannt"
+          }
+        }
+      }
+    },
+    "Area restored from the trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich aus dem Papierkorb geholt"
+          }
+        }
+      }
+    },
+    "Area taken out of the archive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich aus dem Archiv geholt"
+          }
+        }
+      }
+    },
+    "Ask the admin to invite %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Admin bitten, %@ einzuladen"
+          }
+        }
+      }
+    },
+    "Assigned to %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugewiesen an %@"
+          }
+        }
+      }
+    },
     "Assigned to me": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Mir zugewiesen"
+          }
+        }
+      }
+    },
+    "Assigned to you": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dir zugewiesen"
           }
         }
       }
@@ -2021,6 +2251,56 @@
         }
       }
     },
+    "Attach a file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei anhängen"
+          }
+        }
+      }
+    },
+    "Attachment removed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhang entfernt"
+          }
+        }
+      }
+    },
+    "Attachments": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhänge"
+          }
+        }
+      }
+    },
+    "Attachments changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhänge geändert"
+          }
+        }
+      }
+    },
+    "Attachments need a connection. Try again when you’re online.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Anhänge brauchst du eine Verbindung. Versuch es noch einmal, wenn du online bist."
+          }
+        }
+      }
+    },
     "Automatic": {
       "localizations": {
         "de": {
@@ -2121,6 +2401,16 @@
         }
       }
     },
+    "Board": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Board"
+          }
+        }
+      }
+    },
     "Bottom": {
       "localizations": {
         "de": {
@@ -2137,6 +2427,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Übersicht"
+          }
+        }
+      }
+    },
+    "Calendar": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalender"
+          }
+        }
+      }
+    },
+    "Can edit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kann bearbeiten"
           }
         }
       }
@@ -2191,12 +2501,32 @@
         }
       }
     },
+    "Changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geändert"
+          }
+        }
+      }
+    },
     "Changed: %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Geändert: %@"
+          }
+        }
+      }
+    },
+    "Change…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ändern…"
           }
         }
       }
@@ -2221,12 +2551,32 @@
         }
       }
     },
+    "Checklist changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkliste geändert"
+          }
+        }
+      }
+    },
     "Choose again to leave them out": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Nochmal wählen, um sie auszuschließen"
+          }
+        }
+      }
+    },
+    "Choose photos or videos": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fotos oder Videos auswählen"
           }
         }
       }
@@ -2291,6 +2641,36 @@
         }
       }
     },
+    "Comment deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommentar gelöscht"
+          }
+        }
+      }
+    },
+    "Comment menu": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommentarmenü"
+          }
+        }
+      }
+    },
+    "Commented": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommentiert"
+          }
+        }
+      }
+    },
     "Comments": {
       "localizations": {
         "de": {
@@ -2331,12 +2711,62 @@
         }
       }
     },
+    "Confirm your email first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestätige zuerst deine E-Mail-Adresse"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieren"
+          }
+        }
+      }
+    },
     "Copy link": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Link kopieren"
+          }
+        }
+      }
+    },
+    "Copy link to this comment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link zu diesem Kommentar kopieren"
+          }
+        }
+      }
+    },
+    "Couldn’t load who’s in it. Check your connection.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer dabei ist, konnte nicht geladen werden. Prüf deine Verbindung."
           }
         }
       }
@@ -2371,12 +2801,32 @@
         }
       }
     },
+    "Create link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link erstellen"
+          }
+        }
+      }
+    },
     "Create routine": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Routine erstellen"
+          }
+        }
+      }
+    },
+    "Created": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellt"
           }
         }
       }
@@ -2451,6 +2901,16 @@
         }
       }
     },
+    "Date changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum geändert"
+          }
+        }
+      }
+    },
     "Date removed": {
       "localizations": {
         "de": {
@@ -2491,12 +2951,32 @@
         }
       }
     },
+    "Deadline changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frist geändert"
+          }
+        }
+      }
+    },
     "Deadline time": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Uhrzeit der Frist"
+          }
+        }
+      }
+    },
+    "Decline": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ablehnen"
           }
         }
       }
@@ -2517,6 +2997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Löschen"
+          }
+        }
+      }
+    },
+    "Delete comment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommentar löschen"
           }
         }
       }
@@ -2687,6 +3177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beschreibung (optional)"
+          }
+        }
+      }
+    },
+    "Description edited": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschreibung bearbeitet"
           }
         }
       }
@@ -2871,6 +3371,16 @@
         }
       }
     },
+    "Edit comment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommentar bearbeiten"
+          }
+        }
+      }
+    },
     "Edit list": {
       "localizations": {
         "de": {
@@ -2921,12 +3431,42 @@
         }
       }
     },
+    "Email address": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail-Adresse"
+          }
+        }
+      }
+    },
+    "Email them an invite": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per E-Mail einladen"
+          }
+        }
+      }
+    },
     "Emerald": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Smaragd"
+          }
+        }
+      }
+    },
+    "End-to-end encrypted: only people you share lists with see it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ende-zu-Ende-verschlüsselt: Nur wer Listen mit dir teilt, sieht ihn."
           }
         }
       }
@@ -2997,6 +3537,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ensydo konnte deine Aufgaben nicht öffnen"
+          }
+        }
+      }
+    },
+    "Ensydo makes a new key for “%@”, so the old link can’t read anything new.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ensydo erstellt einen neuen Schlüssel für „%@“, damit der alte Link nichts Neues mehr lesen kann."
           }
         }
       }
@@ -3291,6 +3841,16 @@
         }
       }
     },
+    "Expires": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läuft ab"
+          }
+        }
+      }
+    },
     "Files": {
       "localizations": {
         "de": {
@@ -3331,12 +3891,32 @@
         }
       }
     },
+    "For you": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für dich"
+          }
+        }
+      }
+    },
     "Get started": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Loslegen"
+          }
+        }
+      }
+    },
+    "Go to today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu heute"
           }
         }
       }
@@ -3471,6 +4051,16 @@
         }
       }
     },
+    "In %lld days": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %lld Tagen"
+          }
+        }
+      }
+    },
     "In a list": {
       "localizations": {
         "de": {
@@ -3511,6 +4101,46 @@
         }
       }
     },
+    "Invite %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ einladen"
+          }
+        }
+      }
+    },
+    "Invited": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingeladen"
+          }
+        }
+      }
+    },
+    "Invited to watch": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Zuschauen eingeladen"
+          }
+        }
+      }
+    },
+    "Invited · waiting for them to join": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingeladen · wartet, bis die Person dabei ist"
+          }
+        }
+      }
+    },
     "It moved, but its people still have it: the server couldn’t be reached.": {
       "localizations": {
         "de": {
@@ -3531,6 +4161,16 @@
         }
       }
     },
+    "It stops working right away. People who opened it keep what they already saw.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er funktioniert sofort nicht mehr. Wer ihn geöffnet hat, behält, was er schon gesehen hat."
+          }
+        }
+      }
+    },
     "It was deleted, here or on another device.": {
       "localizations": {
         "de": {
@@ -3547,6 +4187,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Punkt"
+          }
+        }
+      }
+    },
+    "Its tasks disappear from your devices. %@ can invite you again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Aufgaben verschwinden von deinen Geräten. %@ kann dich wieder einladen."
+          }
+        }
+      }
+    },
+    "Its tasks disappear from your devices. Its owner can invite you again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Aufgaben verschwinden von deinen Geräten. Der Besitzer kann dich wieder einladen."
           }
         }
       }
@@ -3691,6 +4351,36 @@
         }
       }
     },
+    "Leave list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste verlassen"
+          }
+        }
+      }
+    },
+    "Leave list…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste verlassen…"
+          }
+        }
+      }
+    },
+    "Leave “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ verlassen?"
+          }
+        }
+      }
+    },
     "Light": {
       "localizations": {
         "de": {
@@ -3731,12 +4421,72 @@
         }
       }
     },
+    "List archived": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste archiviert"
+          }
+        }
+      }
+    },
+    "List created": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste erstellt"
+          }
+        }
+      }
+    },
     "List deleted for good": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Liste endgültig gelöscht"
+          }
+        }
+      }
+    },
+    "List moved to the trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste in den Papierkorb gelegt"
+          }
+        }
+      }
+    },
+    "List renamed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste umbenannt"
+          }
+        }
+      }
+    },
+    "List restored from the trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste aus dem Papierkorb geholt"
+          }
+        }
+      }
+    },
+    "List taken out of the archive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste aus dem Archiv geholt"
           }
         }
       }
@@ -3891,12 +4641,32 @@
         }
       }
     },
+    "Make %@ the owner?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zum Besitzer machen?"
+          }
+        }
+      }
+    },
     "Make a checklist": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Checkliste daraus machen"
+          }
+        }
+      }
+    },
+    "Make owner": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Besitzer machen"
           }
         }
       }
@@ -4001,6 +4771,26 @@
         }
       }
     },
+    "Missed reminders": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verpasste Erinnerungen"
+          }
+        }
+      }
+    },
+    "Missed reminders and what others do in your shared lists show up here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verpasste Erinnerungen und was andere in deinen geteilten Listen tun, erscheinen hier."
+          }
+        }
+      }
+    },
     "Monday": {
       "localizations": {
         "de": {
@@ -4091,6 +4881,26 @@
         }
       }
     },
+    "Moved from %@ → %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschoben von %@ → %@"
+          }
+        }
+      }
+    },
+    "Moved here from %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus %@ hierher verschoben"
+          }
+        }
+      }
+    },
     "Moved to %@": {
       "localizations": {
         "de": {
@@ -4101,12 +4911,32 @@
         }
       }
     },
+    "Moved to the trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Papierkorb gelegt"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Name"
+          }
+        }
+      }
+    },
+    "Needs a connection. You can turn it off any time.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Braucht eine Verbindung. Du kannst ihn jederzeit ausschalten."
           }
         }
       }
@@ -4187,6 +5017,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neueste zuerst"
+          }
+        }
+      }
+    },
+    "Next day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächster Tag"
           }
         }
       }
@@ -4281,6 +5121,16 @@
         }
       }
     },
+    "No one with a confirmed email %@ uses Ensydo here yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niemand mit der bestätigten E-Mail %@ nutzt Ensydo hier bisher."
+          }
+        }
+      }
+    },
     "No open tasks with this tag.": {
       "localizations": {
         "de": {
@@ -4327,6 +5177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Routinen"
+          }
+        }
+      }
+    },
+    "No section": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Abschnitt"
           }
         }
       }
@@ -4401,6 +5261,16 @@
         }
       }
     },
+    "Not opened yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht geöffnet"
+          }
+        }
+      }
+    },
     "Notes": {
       "localizations": {
         "de": {
@@ -4451,12 +5321,32 @@
         }
       }
     },
+    "Nothing new. You’ve seen everything below.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts Neues. Alles darunter hast du schon gesehen."
+          }
+        }
+      }
+    },
     "Nothing planned for today.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Für heute ist nichts geplant."
+          }
+        }
+      }
+    },
+    "Nothing planned.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts geplant."
           }
         }
       }
@@ -4527,6 +5417,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aus"
+          }
+        }
+      }
+    },
+    "Off. Only the people above can open it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus. Nur die Personen oben können sie öffnen."
           }
         }
       }
@@ -4731,12 +5631,52 @@
         }
       }
     },
+    "Only the owner can copy, change or turn it off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur wer die Liste besitzt, kann ihn kopieren, ändern oder ausschalten."
+          }
+        }
+      }
+    },
+    "Only you so far.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisher nur du."
+          }
+        }
+      }
+    },
     "Open": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Offen"
+          }
+        }
+      }
+    },
+    "Open %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ öffnen"
+          }
+        }
+      }
+    },
+    "Opened %lld times, last %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld-mal geöffnet, zuletzt %@"
           }
         }
       }
@@ -4811,6 +5751,26 @@
         }
       }
     },
+    "Owner": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Besitzer"
+          }
+        }
+      }
+    },
+    "Parent task changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übergeordnete Aufgabe geändert"
+          }
+        }
+      }
+    },
     "Password": {
       "localizations": {
         "de": {
@@ -4827,6 +5787,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pausieren"
+          }
+        }
+      }
+    },
+    "People you add can see and edit its tasks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wen du hinzufügst, kann ihre Aufgaben sehen und bearbeiten."
           }
         }
       }
@@ -4857,6 +5827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Persönlich"
+          }
+        }
+      }
+    },
+    "Photo %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto %@"
           }
         }
       }
@@ -4901,6 +5881,26 @@
         }
       }
     },
+    "Planned %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geplant %@"
+          }
+        }
+      }
+    },
+    "Previous day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorheriger Tag"
+          }
+        }
+      }
+    },
     "Previous month": {
       "localizations": {
         "de": {
@@ -4921,6 +5921,16 @@
         }
       }
     },
+    "Priority changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Priorität geändert"
+          }
+        }
+      }
+    },
     "Priority: %@": {
       "localizations": {
         "de": {
@@ -4937,6 +5947,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lila"
+          }
+        }
+      }
+    },
+    "Put off to Someday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Irgendwann verschoben"
           }
         }
       }
@@ -5011,6 +6031,36 @@
         }
       }
     },
+    "Remove %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ entfernen"
+          }
+        }
+      }
+    },
+    "Remove %@ from “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ aus „%@“ entfernen?"
+          }
+        }
+      }
+    },
+    "Remove attachment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhang entfernen"
+          }
+        }
+      }
+    },
     "Remove deadline": {
       "localizations": {
         "de": {
@@ -5081,6 +6131,16 @@
         }
       }
     },
+    "Renamed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umbenannt"
+          }
+        }
+      }
+    },
     "Renaming changes the tag on every task that has it. A name that exists merges the two.": {
       "localizations": {
         "de": {
@@ -5111,12 +6171,32 @@
         }
       }
     },
+    "Reopened": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wieder geöffnet"
+          }
+        }
+      }
+    },
     "Repeat": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wiederholen"
+          }
+        }
+      }
+    },
+    "Repeat changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholung geändert"
           }
         }
       }
@@ -5141,12 +6221,32 @@
         }
       }
     },
+    "Repeats; not a task yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholung, noch keine Aufgabe"
+          }
+        }
+      }
+    },
     "Reply…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Antworten…"
+          }
+        }
+      }
+    },
+    "Requested · waiting for the admin": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angefragt · wartet auf den Admin"
           }
         }
       }
@@ -5187,6 +6287,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgabe %@ wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restored from the trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus dem Papierkorb geholt"
           }
         }
       }
@@ -5251,6 +6361,16 @@
         }
       }
     },
+    "Routine, open today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine, heute offen"
+          }
+        }
+      }
+    },
     "Routines": {
       "localizations": {
         "de": {
@@ -5291,6 +6411,16 @@
         }
       }
     },
+    "Same code on their phone (Settings › Profile)? Then it’s really them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derselbe Code auf ihrem Handy (Einstellungen › Profil)? Dann ist es wirklich die Person."
+          }
+        }
+      }
+    },
     "Sand": {
       "localizations": {
         "de": {
@@ -5307,6 +6437,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Speichern"
+          }
+        }
+      }
+    },
+    "Scan %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan %@"
+          }
+        }
+      }
+    },
+    "Scan a document": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokument scannen"
           }
         }
       }
@@ -5361,6 +6511,16 @@
         }
       }
     },
+    "Section changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschnitt geändert"
+          }
+        }
+      }
+    },
     "Section deleted": {
       "localizations": {
         "de": {
@@ -5391,12 +6551,32 @@
         }
       }
     },
+    "Security code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherheitscode"
+          }
+        }
+      }
+    },
     "Seen": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Gesehen"
+          }
+        }
+      }
+    },
+    "Seen up to here": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis hier gesehen"
           }
         }
       }
@@ -5461,6 +6641,16 @@
         }
       }
     },
+    "Share “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ teilen"
+          }
+        }
+      }
+    },
     "Share “%@”?": {
       "localizations": {
         "de": {
@@ -5501,12 +6691,32 @@
         }
       }
     },
+    "Show": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anzeigen"
+          }
+        }
+      }
+    },
     "Show completed": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Erledigte zeigen"
+          }
+        }
+      }
+    },
+    "Show more": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehr zeigen"
           }
         }
       }
@@ -5527,6 +6737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeigt"
+          }
+        }
+      }
+    },
+    "Shows as": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansicht"
           }
         }
       }
@@ -5617,6 +6837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ausrutscher"
+          }
+        }
+      }
+    },
+    "Snooze": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlummern"
           }
         }
       }
@@ -5941,12 +7171,32 @@
         }
       }
     },
+    "Tags changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags geändert"
+          }
+        }
+      }
+    },
     "Take %@ out of the archive": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ aus dem Archiv holen"
+          }
+        }
+      }
+    },
+    "Take a photo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foto aufnehmen"
           }
         }
       }
@@ -5967,6 +7217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ von allen Aufgaben entfernen?"
+          }
+        }
+      }
+    },
+    "Taken out of Someday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus Irgendwann geholt"
           }
         }
       }
@@ -6091,6 +7351,26 @@
         }
       }
     },
+    "That didn’t work. Check your connection and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das hat nicht geklappt. Prüf deine Verbindung und versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "That file is too big, or you’ve reached this server’s limit for attachments.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei ist zu groß, oder du hast das Limit dieses Servers für Anhänge erreicht."
+          }
+        }
+      }
+    },
     "That wasn’t added. Try again.": {
       "localizations": {
         "de": {
@@ -6117,6 +7397,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die E-Mail oder das Passwort ist falsch."
+          }
+        }
+      }
+    },
+    "The file couldn’t be saved. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei konnte nicht gespeichert werden. Versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "The key of %@ changed since you last shared with them. This can mean a new account, or someone pretending to be them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Schlüssel von %@ hat sich seit dem letzten Teilen geändert. Das kann ein neues Konto bedeuten, oder dass sich jemand als diese Person ausgibt."
           }
         }
       }
@@ -6161,12 +7461,92 @@
         }
       }
     },
+    "Their key changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel hat sich geändert"
+          }
+        }
+      }
+    },
+    "Their key changed since last time: only accept if you’re sure it’s them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihr Schlüssel hat sich seit dem letzten Mal geändert: nimm nur an, wenn du sicher bist, dass sie es ist."
+          }
+        }
+      }
+    },
+    "Their key changed since you last shared with them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihr Schlüssel hat sich seit dem letzten Teilen geändert."
+          }
+        }
+      }
+    },
     "Theme": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Design"
+          }
+        }
+      }
+    },
+    "They can remove people and delete “%@”. You stay in it and can still edit, but you can no longer remove anyone or delete the list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er oder sie kann dann Leute entfernen und „%@“ löschen. Du bleibst in der Liste und kannst weiter bearbeiten, aber niemanden mehr entfernen und die Liste nicht löschen."
+          }
+        }
+      }
+    },
+    "They get a link to sign up with that address. Once they have, the list’s invitation goes to them by itself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Person bekommt einen Link, um sich mit dieser Adresse anzumelden. Danach bekommt sie die Einladung zur Liste von selbst."
+          }
+        }
+      }
+    },
+    "They lose its tasks. You can invite them again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Person verliert die Aufgaben der Liste. Du kannst sie wieder einladen."
+          }
+        }
+      }
+    },
+    "They’ll get an invitation. You’ll see them here once they accept.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Person bekommt eine Einladung. Sobald sie annimmt, siehst du sie hier."
+          }
+        }
+      }
+    },
+    "They’re already in this list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Person ist schon in der Liste."
           }
         }
       }
@@ -6191,12 +7571,32 @@
         }
       }
     },
+    "This file couldn’t be loaded.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei konnte nicht geladen werden."
+          }
+        }
+      }
+    },
     "This filter is gone": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Diesen Filter gibt es nicht mehr"
+          }
+        }
+      }
+    },
+    "This invitation can’t be opened (sent with another key).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Einladung lässt sich nicht öffnen (mit einem anderen Schlüssel gesendet)."
           }
         }
       }
@@ -6217,6 +7617,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Monat"
+          }
+        }
+      }
+    },
+    "This server can’t send emails. Send them its address to sign up, and invite them again once they have:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server kann keine E-Mails senden. Schick der Person seine Adresse zum Anmelden und lade sie danach noch einmal ein:"
+          }
+        }
+      }
+    },
+    "This server is invite-only: its admin decides who joins. Once they’re in, the list’s invitation goes to them by itself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Server kommt man nur mit Einladung rein: Der Admin entscheidet. Sobald die Person dabei ist, bekommt sie die Einladung zur Liste von selbst."
           }
         }
       }
@@ -6361,6 +7781,26 @@
         }
       }
     },
+    "Trust the new key and invite": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuem Schlüssel vertrauen und einladen"
+          }
+        }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nochmal versuchen"
+          }
+        }
+      }
+    },
     "Turn into a note": {
       "localizations": {
         "de": {
@@ -6381,6 +7821,56 @@
         }
       }
     },
+    "Turn off": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausschalten"
+          }
+        }
+      }
+    },
+    "Turn off link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link ausschalten"
+          }
+        }
+      }
+    },
+    "Turn off the link?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link ausschalten?"
+          }
+        }
+      }
+    },
+    "Turned into a note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In eine Notiz umgewandelt"
+          }
+        }
+      }
+    },
+    "Turned into a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In eine Aufgabe umgewandelt"
+          }
+        }
+      }
+    },
     "Twice a day": {
       "localizations": {
         "de": {
@@ -6397,6 +7887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Datum eingeben"
+          }
+        }
+      }
+    },
+    "Unassigned": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuweisung entfernt"
           }
         }
       }
@@ -6471,6 +7971,36 @@
         }
       }
     },
+    "Updates": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuigkeiten"
+          }
+        }
+      }
+    },
+    "Uploading %@…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird hochgeladen…"
+          }
+        }
+      }
+    },
+    "Uploading files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien werden hochgeladen"
+          }
+        }
+      }
+    },
     "Use for new lists": {
       "localizations": {
         "de": {
@@ -6487,6 +8017,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ansicht"
+          }
+        }
+      }
+    },
+    "View only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur ansehen"
+          }
+        }
+      }
+    },
+    "View only · expires %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur ansehen · läuft am %@ ab"
+          }
+        }
+      }
+    },
+    "View only · never expires": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur ansehen · läuft nie ab"
           }
         }
       }
@@ -6611,6 +8171,26 @@
         }
       }
     },
+    "Withdraw": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurückziehen"
+          }
+        }
+      }
+    },
+    "Withdraw the invitation to %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einladung an %@ zurückziehen"
+          }
+        }
+      }
+    },
     "Without an account your tasks are encrypted on this phone and nowhere else.": {
       "localizations": {
         "de": {
@@ -6711,6 +8291,16 @@
         }
       }
     },
+    "You can’t add files to this list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst dieser Liste keine Dateien hinzufügen."
+          }
+        }
+      }
+    },
     "You did it for %@. It stays %@’s turn.": {
       "localizations": {
         "de": {
@@ -6721,12 +8311,32 @@
         }
       }
     },
+    "Your contacts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Kontakte"
+          }
+        }
+      }
+    },
     "Your login ended. Log out and in again to sync.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Deine Anmeldung ist abgelaufen. Melde dich ab und wieder an, um zu synchronisieren."
+          }
+        }
+      }
+    },
+    "Your name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Name"
           }
         }
       }
@@ -6757,6 +8367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du bist nicht dabei. Mach mit, um deine eigene Spur zu bekommen."
+          }
+        }
+      }
+    },
+    "You’ve sent a lot of invitations today. Try again tomorrow.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast heute schon sehr viele Einladungen verschickt. Versuch es morgen wieder."
           }
         }
       }
