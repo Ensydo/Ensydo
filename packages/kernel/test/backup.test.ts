@@ -174,6 +174,39 @@ describe('backup', () => {
     expect((await a.storage.get(extra))?.payload).toBeTruthy();
   });
 
+  it('keeps the lines another device added to a note at the same time (zrVb0iBW)', async () => {
+    const server = new FakeServer();
+    const mk = await generateKey();
+    const recoveryKey = await generateRecoveryKey();
+    const device = () =>
+      SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId: alice,
+        masterKey: mk,
+      });
+    const [phone, laptop] = [await device(), await device()];
+    const list = await createList(phone, { name: 'Groceries', order: 'a0' });
+    const note = await createItem(phone, list, { title: 'Shop', order: 'a0', body: 'milk\neggs' });
+    await phone.sync();
+    await laptop.sync();
+    const body = async (e: SyncEngine) =>
+      ((await e.storage.get(note))!.payload as { fields: { body: string } }).fields.body;
+
+    // Both change it before hearing of each other; the laptop's backup has only its own line.
+    await updateItem(phone, note, { body: 'milk\nbread\neggs' });
+    await updateItem(laptop, note, { body: 'milk\neggs\nsoap' });
+    const { bytes } = await backupOf(laptop, recoveryKey, mk, []);
+    for (const e of [phone, laptop, phone, laptop]) await e.sync();
+    const both = 'milk\nbread\neggs\nsoap';
+    expect([await body(phone), await body(laptop)]).toEqual([both, both]);
+
+    const { head } = await read(bytes);
+    await laptop.restoreBackup(head.records, head.manifest);
+    for (const e of [laptop, phone, laptop]) await e.sync();
+    expect([await body(phone), await body(laptop)]).toEqual([both, both]);
+  });
+
   it('moves everything to a new account, lists to new spaces', async () => {
     const mk = await generateKey();
     const recoveryKey = await generateRecoveryKey();
