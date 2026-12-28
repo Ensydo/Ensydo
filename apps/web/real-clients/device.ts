@@ -75,6 +75,8 @@ export interface Person {
   email: string;
   password: string;
   user: string;
+  /** Somebody asked them into a list, and they haven't said yes since */
+  invited?: boolean;
 }
 
 export interface Device {
@@ -246,7 +248,7 @@ export function choose(d: Device, view: View, random: Random, people: Person[]):
       const theirs = lists.filter((l) => role.has(l.spaceId) && role.get(l.spaceId) !== 'owner');
       return theirs.length ? { do: 'leave', list: random.one(theirs).spaceId } : null;
     },
-    accept: () => ({ do: 'accept' }),
+    accept: () => (d.person.invited ? { do: 'accept' } : null),
   };
   function own() {
     return view.records.filter(

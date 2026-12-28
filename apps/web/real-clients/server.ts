@@ -1,14 +1,14 @@
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { sleep } from './random';
 
 const ROOT = join(import.meta.dirname, '../../..');
 const ADMIN =
   process.env.TEST_ADMIN_DATABASE_URL ?? 'postgres://ensydo:ensydo@127.0.0.1:55432/ensydo';
-/** debug or release: which of cargo's builds runs (server, core device) */
-export const BUILD = join(ROOT, 'crates/target', process.env.REAL_CLIENTS_BUILD ?? 'debug');
+/** debug, release or a directory of its own: which of cargo's builds runs (server, core device) */
+export const BUILD = resolve(ROOT, 'crates/target', process.env.REAL_CLIENTS_BUILD ?? 'debug');
 
 const freePort = () =>
   new Promise<number>((done, failed) => {
@@ -116,6 +116,8 @@ export class Server {
   dump = () =>
     execFileSync('pg_dump', ['--data-only', '--inserts', this.#database], {
       encoding: 'latin1',
+      // (Its hints about circular keys)
+      stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 2 ** 30,
     });
 
