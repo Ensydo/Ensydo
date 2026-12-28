@@ -130,7 +130,9 @@ struct BoardView: View {
           ForEach(card.rows) { row in
             TaskRowView(
               task: row.task, depth: row.depth, description: row.description,
-              lines: board.options.lines, fold: row.fold, menu: false
+              lines: board.options.lines, fold: row.fold,
+              // Its own, not the card's: that's about the task it's under.
+              menu: row.depth > 0
             ) { page.foldSubtasks(row.task.id) }
           }
         }
