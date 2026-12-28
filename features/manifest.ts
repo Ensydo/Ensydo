@@ -419,7 +419,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.command-palette', title: 'Command palette to jump to views or act on the open task', web: 'done', android: 'done' },
   { id: 'views.completed-toggle', title: 'Show completed tasks in place, at the end, or hide them, per list or view', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'views.jump-menu', title: 'Jump menu: scroll to top, bottom, a section or a board column', web: 'done', android: 'done' },
-  { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'done' },
+  { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'done', ios: 'partial:EWmyD8lm' }, // iOS: since the app started
   { id: 'views.kind-filter', title: 'Filter a view by type: tasks, notes, routines', web: 'done', android: 'done' },
   { id: 'views.layout-switch', title: 'Switch a list between list, board and notebook layouts (keys L and B)', web: 'done', android: 'done' },
   { id: 'views.layout-sync', title: 'A list\'s view type (list, board or notebook) follows you to your other devices; each member of a shared list keeps their own', web: 'done', android: 'done' },
