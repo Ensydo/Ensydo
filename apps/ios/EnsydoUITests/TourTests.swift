@@ -554,7 +554,7 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["list menu"], "the list again")
     app.buttons["list menu"].tap()
     app.buttons["Archive"].tap()
-    see(app.buttons["account"], "Browse")
+    see(app.buttons["new list"], "Browse, scrolled as it was")
     go("archive")
     see(past("Groceries"), "the archived list")
     look(1)
@@ -743,9 +743,10 @@ nonisolated final class TourTests: XCTestCase {
   @MainActor private func closeSheet(_ app: XCUIApplication, _ title: String) {
     let head = app.staticTexts["sheet title"]
     see(head, "the sheet's title")
-    head.press(
-      forDuration: 0.05, thenDragTo: app.windows.firstMatch, withVelocity: .fast,
-      thenHoldForDuration: 0)
+    // To the screen's end: from half way down a tall sheet springs back.
+    let end = app.windows.firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.97))
+    head.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).press(
+      forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
     XCTAssert(head.waitForNonExistence(timeout: 15), "\(title) is still open")
   }
 
@@ -789,7 +790,7 @@ nonisolated final class TourTests: XCTestCase {
     wheels.element(boundBy: 0).adjust(toPickerWheelValue: "2")
     look(1)
     app.buttons["reminder add"].tap()
-    let mine = app.buttons["reminder 120"]
+    let mine = app.buttons["reminder -120"]
     see(mine, "the reminder")
     XCTAssert(mine.isSelected, "the reminder isn't set")
     look(1.5)
