@@ -939,6 +939,32 @@ fn debug_shows_neither_the_key_nor_what_is_sent_or_answered() {
 }
 
 #[test]
+fn debug_hides_every_meta_value_the_key_is_one() {
+    let shown = format!(
+        "{:?} {:?} {:?}",
+        StorageOp::SetMeta {
+            key: KEYS.into(),
+            value: KEY.into(),
+        },
+        StorageOp::SetMetaIf {
+            key: KEYS.into(),
+            expected: Some(KEY.into()),
+            value: KEY.into(),
+        },
+        Answer::Meta {
+            value: Some(KEY.into()),
+        },
+    );
+    assert!(!shown.contains(KEY), "{shown}");
+    assert!(shown.contains(KEYS), "{shown}");
+    // Whether there was one still shows.
+    assert_eq!(
+        format!("{:?}", Answer::Meta { value: None }),
+        "Meta { value: None }"
+    );
+}
+
+#[test]
 fn events_and_requests_read_back_from_the_shells_json() {
     let choose: AskEvent = serde_json::from_value(json!({
         "event": "choose", "now": NOON, "key": {"kind": "typed", "value": KEY},
