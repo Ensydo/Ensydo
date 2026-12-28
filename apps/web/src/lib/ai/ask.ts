@@ -75,7 +75,7 @@ const TITLE_CHARS = 200;
 export const ANSWER_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['answer', 'tasks', 'make'],
+  required: ['answer', 'tasks', 'make', 'change'],
   properties: {
     answer: {
       type: 'string',
