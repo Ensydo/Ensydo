@@ -273,6 +273,15 @@ jobs:
       postgres:
         image: ghcr.io/ensydo/mirror/docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
         env:
+          POSTGRES_USER: ensydo
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: ensydo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ensydo -h 127.0.0.1" --health-interval 2s --health-timeout 3s
+          --health-retries 30
+    env:
       TEST_ADMIN_DATABASE_URL: postgres://ensydo:test@127.0.0.1:5432/ensydo
     steps:
       - name: Checkout code
