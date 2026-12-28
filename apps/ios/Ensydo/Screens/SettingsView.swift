@@ -535,7 +535,8 @@ private struct AllSettings: View {
     .header(SettingsPage.all.name, looking: $looking, leave: leave) {
       Glyph(SettingsPage.all.icon, 30).foregroundStyle(Tone.mutedForeground)
     }
-    .task(id: query) { await finder.run(query, words) }
+    // Again once the pages are there: only what's on them is found.
+    .task(id: [query] + pages.map(\.id)) { await finder.run(query, words) }
   }
 
   /// The key an account began with was never typed in again.
