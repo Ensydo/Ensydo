@@ -22,6 +22,9 @@ name: Nightly
 # native-user: the native Android app on the emulator (apps/android/native/monkey, its README): two
 # random users with a fresh seed each, and the app ended at any moment. A red run names its seed:
 # replay it with native-inspect.yml, what `monkey`, monkey `user <seed>`.
+# backups: random accounts through a backup and its restore (apps/web's
+# backup-roundtrip.property.test.ts, zrVb0iBW), also into the native apps' core, which CI's run
+# leaves out. A red run names the account's seed: replay it with `ACCOUNT=<seed>`, see the test's header.
 permissions:
   contents: read
 
@@ -115,7 +118,53 @@ jobs:
       - name: Web
         timeout-minutes: 20
         if: ${{ !cancelled() }}
-        run: pnpm --filter @ensydo/web exec vitest run --project node property --testTimeout=1200000
+        # (The backups' accounts take a second each: they have their own job.)
+        run: pnpm --filter @ensydo/web exec vitest run --project node property --exclude '**/backup-roundtrip*' --testTimeout=1200000
+
+  # On the runner itself: the phone's program is built here, for its glibc.
+  backups:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        timeout-minutes: 10
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+
+      - name: Set up Node
+        timeout-minutes: 5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Build the kernel and the phone
+        timeout-minutes: 30
+        working-directory: crates
+        run: |
+          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
+          ensydo-wasm/shim/build.sh --app
+          cargo build --locked -p ensydo-core-uniffi --example backup_device
+
+      - name: Install
+        timeout-minutes: 15
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter @ensydo/web...
+          pnpm --filter @ensydo/web i18n
+          pnpm --filter @ensydo/web exec svelte-kit sync
+
+      - name: Random accounts
+        timeout-minutes: 40
+        env:
+          FUZZ_RUNS: '2500'
+        run: |
+          export BACKUP_DEVICE="$PWD/crates/target/debug/examples/backup_device"
+          pnpm --filter @ensydo/web exec vitest run --project node backup-roundtrip --testTimeout=2400000
 
   sync-sim:
     needs: kernel
