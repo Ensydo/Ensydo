@@ -10,6 +10,8 @@ struct CalendarView: View {
   /// `2026-12`; nil: this one, also after midnight on the last.
   @State private var month: String?
   @Environment(OpenCard.self) private var card
+  /// A task is being dragged: no swipe to another month.
+  @State private var holding = false
   /// Which way the page last turned: 1 on, -1 back.
   @State private var turn = 1
   /// Upcoming's switch between its views, when it's one of them.
@@ -33,7 +35,9 @@ struct CalendarView: View {
   var body: some View {
     VStack(spacing: 0) {
       if let shown = page.shown {
-        MonthWeeks(month: shown) { card.day = .init(id: $0) }
+        MonthWeeks(month: shown) { card.day = .init(id: $0) } move: {
+          session.schedule($0, keepingItsTimeOn: $1)
+        } holds: { holding = $0 }
           .id(shown.month)
           .transition(still ? .opacity : .push(from: turn > 0 ? .trailing : .leading))
           .contentShape(.rect)
@@ -100,7 +104,7 @@ struct CalendarView: View {
   private func swipe(_ shown: CalendarMonth) -> some Gesture {
     DragGesture(minimumDistance: 24).onEnded { drag in
       let x = drag.predictedEndTranslation.width
-      guard abs(x) > 90, abs(x) > 1.5 * abs(drag.translation.height) else { return }
+      guard !holding, abs(x) > 90, abs(x) > 1.5 * abs(drag.translation.height) else { return }
       let on = (x < 0) == (direction == .leftToRight)
       go(to: on ? shown.next : shown.prev, shown, on ? 1 : -1)
     }
@@ -131,12 +135,27 @@ struct TodayButton: View {
 }
 
 /// A month's weeks, all as tall as each other, with thin lines between the days: the one place
-/// that has them (DESIGN.md).
+/// that has them (DESIGN.md). A task held is dragged to another day, where it keeps its time.
 struct MonthWeeks: View {
   let month: CalendarMonth
   let open: (String) -> Void
+  /// A task's id and the day it was dragged to.
+  let move: (String, String) -> Void
+  let holds: (Bool) -> Void
+  @State private var held: Held?
+
+  private struct Held: Equatable {
+    let item: CalendarMonth.Item
+    let from: String
+    var to: String?
+    var loose = false
+    var moved: Bool { to != nil && to != from }
+  }
+
   @ScaledMetric(relativeTo: .caption2) private var head = 22.0
   @ScaledMetric(relativeTo: .caption2) private var chip = 16.0
+
+  @Environment(\.layoutDirection) private var direction
 
   private var line: Color { Tone.border.opacity(0.8) }
 
@@ -160,12 +179,67 @@ struct MonthWeeks: View {
               .overlay(alignment: .top) { line.frame(height: 1) }
           }
         }
+        .gesture(Hold(space: "weeks") { phase, at, _ in drag(phase, at, room.size) })
+        .coordinateSpace(.named("weeks"))
+        .sensoryFeedback(trigger: held) { old, new in
+          new?.loose != false ? nil : old == nil ? .impact(weight: .medium) : .selection
+        }
+      }
+    }
+  }
+
+  private func lines(_ tall: CGFloat) -> Int { max(2, Int((tall - head - 2) / chip)) }
+
+  /// The day at a point of the weeks; nil beside them.
+  private func day(_ at: CGPoint, _ size: CGSize) -> CalendarMonth.Day? {
+    guard CGRect(origin: .zero, size: size).contains(at) else { return nil }
+    let week = Int(at.y / size.height * CGFloat(month.weeks.count))
+    guard month.weeks.indices.contains(week) else { return nil }
+    let days = month.weeks[week].days
+    let column = Int(at.x / size.width * 7)
+    let day = direction == .rightToLeft ? 6 - column : column
+    return days.indices.contains(day) ? days[day] : nil
+  }
+
+  /// The task held: the one under the finger, or on the line beside it, so small they are.
+  private func task(_ at: CGPoint, _ size: CGSize, on day: CalendarMonth.Day) -> CalendarMonth.Item? {
+    let tall = size.height / CGFloat(max(month.weeks.count, 1))
+    let line = (at.y.truncatingRemainder(dividingBy: tall) - head) / chip - 0.5
+    return day.fit(lines(tall)).items
+      .filter { $0.item.kind == .task && $0.item.taskId != nil && abs(CGFloat($0.line) - line) <= 1 }
+      .min { abs(CGFloat($0.line) - line) < abs(CGFloat($1.line) - line) }?.item
+  }
+
+  // @feature:calendar.drag-move
+  private func drag(_ phase: Hold.Phase, _ at: CGPoint, _ size: CGSize) {
+    let day = day(at, size)
+    switch phase {
+    case .began:
+      guard let day, let item = task(at, size, on: day) else { return }
+      held = Held(item: item, from: day.date, to: day.date)
+      holds(true)
+    case .moved:
+      if held != nil, held?.to != day?.date { held?.to = day?.date }
+    case .ended, .cancelled:
+      guard var now = held, !now.loose else { return }
+      if phase == .cancelled { now.to = nil }
+      // Still held for a moment: it's shown there until the core has it, and a hold is no tap.
+      now.loose = true
+      held = now
+      let moved = now.moved
+      if moved, let id = now.item.taskId, let to = now.to { move(id, to) }
+      Task {
+        try? await Task.sleep(for: .milliseconds(moved ? 300 : 50))
+        if held?.loose == true {
+          held = nil
+          holds(false)
+        }
       }
     }
   }
 
   private func week(_ week: CalendarMonth.Week, wide: CGFloat, tall: CGFloat) -> some View {
-    let lines = max(2, Int((tall - head - 2) / chip))
+    let lines = lines(tall)
     return ZStack(alignment: .topLeading) {
       HStack(spacing: 0) {
         ForEach(Array(week.days.enumerated()), id: \.element.id) { at, day in
@@ -198,7 +272,7 @@ struct MonthWeeks: View {
 
   private func cell(_ day: CalendarMonth.Day, _ bars: [CalendarMonth.Bar], lines: Int) -> some View {
     let fit = day.fit(lines)
-    return Button { open(day.date) } label: {
+    return Button { if held == nil { open(day.date) } } label: {
       ZStack(alignment: .top) {
         Text(day.day, format: .number).type(Typography.microNumber)
           .foregroundStyle(
@@ -209,6 +283,7 @@ struct MonthWeeks: View {
         ForEach(fit.items, id: \.item.id) { at in
           MonthChip(title: at.item.title, look: .init(at.item))
             .frame(height: chip - 1).padding(.horizontal, 1)
+            .opacity(held?.moved == true && held?.item.key == at.item.key ? 0.35 : 1)
             .offset(y: head + chip * CGFloat(at.line))
         }
         if fit.more > 0 {
@@ -217,8 +292,16 @@ struct MonthWeeks: View {
             .frame(height: chip - 1)
             .offset(y: head + chip * CGFloat(lines - 1))
         }
+        if let held, held.moved, held.to == day.date {
+          MonthChip(title: held.item.title, look: .init(held.item))
+            .background(Tone.background, in: .rect(cornerRadius: 2))
+            .frame(height: chip - 1).padding(.horizontal, 1)
+            .shadow(color: .black.opacity(0.2), radius: 4, y: 1)
+            .offset(y: head)
+        }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .background(held?.moved == true && held?.to == day.date ? Tone.selection : .clear)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

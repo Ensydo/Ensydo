@@ -143,6 +143,7 @@ guide testGuide
 arranging testArrangingLists
 board testBoard
 calendars testCalendarAndUpdates
+calendar-dragging testCalendarDragging
 comments testComments
 favourites testFavourites
 holding testHoldingATask
