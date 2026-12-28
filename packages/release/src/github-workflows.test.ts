@@ -293,7 +293,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
 
   // 5Pc6Ajlu: a checkout's silent connection hung for its step's 5 minutes, without a second try.
   it('git gives up on a silent connection in time for a third try of the checkout', () => {
-    for (const f of ['native-app.yml', 'android-unit.yml']) {
+    for (const f of ['ci.yml', 'native-app.yml', 'android-unit.yml']) {
       const code = read(f);
       expect(code, f).toMatch(/^env:\n {2}GIT_HTTP_LOW_SPEED_LIMIT: '1000'$/m);
       const seconds = Number(/^ {2}GIT_HTTP_LOW_SPEED_TIME: '(\d+)'$/m.exec(code)?.[1]);
