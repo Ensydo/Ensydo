@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,7 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -37,7 +34,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -47,8 +43,6 @@ import com.ensydo.nativeapp.core.Aside
 import com.ensydo.nativeapp.core.LostData
 import com.ensydo.nativeapp.ui.WordRow
 import com.ensydo.nativeapp.ui.ConfirmSheet
-import com.ensydo.nativeapp.ui.DialogText
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.OutlinedButton
@@ -262,24 +256,20 @@ fun LostGroup(data: LostData, onDelete: (Int) -> Unit) {
 
 /** How a way back after a log-in ended, said over the app. */
 // @feature:app.lost-key
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun LostSaid(said: Aside.Said?, onHeard: () -> Unit) {
     if (said != Aside.Said.Closed && said != Aside.Said.OldToo) return
-    val c = LocalColors.current
     val closed = said == Aside.Said.Closed
-    AlertDialog(
-        onDismissRequest = onHeard,
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("lost-said"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(if (closed) R.string.lost_said_closed_title else R.string.lost_said_old_title)) },
-        text = { DialogText(stringResource(if (closed) R.string.lost_said_closed_text else R.string.lost_said_old_text)) },
-        confirmButton = {
-            TextButton(onHeard, Modifier.testTag("lost-said-ok")) { Text(stringResource(R.string.action_continue), color = c.foreground) }
-        },
+    ConfirmSheet(
+        tag = "lost-said",
+        title = stringResource(if (closed) R.string.lost_said_closed_title else R.string.lost_said_old_title),
+        text = stringResource(if (closed) R.string.lost_said_closed_text else R.string.lost_said_old_text),
+        action = null,
+        onConfirm = {},
+        onCancel = onHeard,
+        cancel = stringResource(R.string.action_continue),
+        no = "lost-said-ok",
+        dialog = "lost-said",
     )
 }
 
@@ -288,32 +278,21 @@ fun LostSaid(said: Aside.Said?, onHeard: () -> Unit) {
  * aside, whole and sealed, until that account logs in here ([Aside.setAside]). Nothing says whose they are.
  */
 // @feature:app.lost-key
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SetAsideDialog(shown: Boolean, onSetAside: () -> Unit) {
     var open by remember(shown) { mutableStateOf(shown) }
     if (!open) return
-    val c = LocalColors.current
-    AlertDialog(
-        onDismissRequest = { open = false },
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("set-aside"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(R.string.set_aside_title)) },
-        text = { DialogText(stringResource(R.string.set_aside_text)) },
-        dismissButton = {
-            TextButton({ open = false }, Modifier.testTag("set-aside-cancel")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
+    ConfirmSheet(
+        tag = "set-aside",
+        title = stringResource(R.string.set_aside_title),
+        text = stringResource(R.string.set_aside_text),
+        action = stringResource(R.string.set_aside_go),
+        onConfirm = {
+            open = false
+            onSetAside()
         },
-        confirmButton = {
-            TextButton(
-                {
-                    open = false
-                    onSetAside()
-                },
-                Modifier.testTag("set-aside-confirm"),
-            ) { Text(stringResource(R.string.set_aside_go), color = c.foreground) }
-        },
+        onCancel = { open = false },
+        dialog = "set-aside",
+        destructive = false,
     )
 }

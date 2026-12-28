@@ -1,26 +1,12 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.ScreenSource
@@ -60,10 +46,8 @@ fun arrangeMove(browse: BrowseModel, id: String, area: String?, to: Int): AreaMo
  * it stops being shared; Cancel, back or a tap outside leave it where it is.
  */
 // @feature:areas.share-confirm
-@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun AreaMoveDialog(move: AreaMove, onAnswer: (go: Boolean, stop: Boolean) -> Unit) {
-    val c = LocalColors.current
     val untitled = stringResource(R.string.untitled)
     val list = move.listName.ifEmpty { untitled }
     val ask = move.ask ?: return
@@ -72,36 +56,16 @@ fun AreaMoveDialog(move: AreaMove, onAnswer: (go: Boolean, stop: Boolean) -> Uni
         is ShareAsk.Unshare -> ask.area
     }.ifEmpty { untitled }
     val share = ask == ShareAsk.Share
-    AlertDialog(
-        onDismissRequest = { onAnswer(false, false) },
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.padding(horizontal = 24.dp).semantics { testTagsAsResourceId = true }.testTag("area-move-dialog"),
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(if (share) R.string.area_share_title else R.string.area_unshare_title, list)) },
-        text = { Text(stringResource(if (share) R.string.area_share_body else R.string.area_unshare_body, area, list)) },
-        confirmButton = {
-            FlowRow(horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { onAnswer(false, false) }, modifier = Modifier.testTag("area-move-cancel")) {
-                    Text(stringResource(R.string.action_cancel), color = c.foreground)
-                }
-                if (share) {
-                    TextButton(onClick = { onAnswer(true, false) }, modifier = Modifier.testTag("area-move-share")) {
-                        Text(stringResource(R.string.area_share_confirm), color = c.primary)
-                    }
-                } else {
-                    TextButton(onClick = { onAnswer(true, false) }, modifier = Modifier.testTag("area-move-keep")) {
-                        Text(stringResource(R.string.area_unshare_keep), color = c.foreground)
-                    }
-                    TextButton(onClick = { onAnswer(true, true) }, modifier = Modifier.testTag("area-move-stop")) {
-                        Text(stringResource(R.string.area_unshare_confirm), color = c.destructive)
-                    }
-                }
-            }
-        },
+    ConfirmSheet(
+        tag = "area-move",
+        title = stringResource(if (share) R.string.area_share_title else R.string.area_unshare_title, list),
+        text = stringResource(if (share) R.string.area_share_body else R.string.area_unshare_body, area, list),
+        action = stringResource(if (share) R.string.area_share_confirm else R.string.area_unshare_confirm),
+        yes = if (share) "area-move-share" else "area-move-stop",
+        destructive = !share,
+        other = if (share) null else OtherAnswer(stringResource(R.string.area_unshare_keep), "area-move-keep") { onAnswer(true, false) },
+        onConfirm = { onAnswer(true, !share) },
+        onCancel = { onAnswer(false, false) },
     )
 }
 
@@ -131,31 +95,19 @@ fun UnshareFailedHost(failed: UnshareFailed?, screens: ScreenSource, server: Str
 }
 
 /** The note itself: what happened, OK, and Share… to remove them there. */
-@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun UnshareFailedDialog(failed: UnshareFailed, onShare: () -> Unit, onDismiss: () -> Unit) {
-    val c = LocalColors.current
     val list = failed.name.ifEmpty { stringResource(R.string.untitled) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.padding(horizontal = 24.dp).semantics { testTagsAsResourceId = true }.testTag("unshare-failed-dialog"),
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(R.string.area_unshare_failed_title, list)) },
-        text = { Text(stringResource(if (failed.stillIn) R.string.area_unshare_failed_still_in else R.string.area_unshare_failed_body)) },
-        confirmButton = {
-            FlowRow(horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss, modifier = Modifier.testTag("unshare-failed-ok")) {
-                    Text(stringResource(R.string.area_unshare_failed_close), color = c.foreground)
-                }
-                TextButton(onClick = onShare, modifier = Modifier.testTag("unshare-failed-share")) {
-                    Text(stringResource(R.string.share_list), color = c.primary)
-                }
-            }
-        },
+    ConfirmSheet(
+        tag = "unshare-failed",
+        title = stringResource(R.string.area_unshare_failed_title, list),
+        text = stringResource(if (failed.stillIn) R.string.area_unshare_failed_still_in else R.string.area_unshare_failed_body),
+        action = stringResource(R.string.share_list),
+        yes = "unshare-failed-share",
+        destructive = false,
+        cancel = stringResource(R.string.area_unshare_failed_close),
+        no = "unshare-failed-ok",
+        onConfirm = onShare,
+        onCancel = onDismiss,
     )
 }

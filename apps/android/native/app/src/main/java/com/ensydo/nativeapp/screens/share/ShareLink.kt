@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,7 +36,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -58,6 +56,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
@@ -227,26 +226,16 @@ fun ShareLink(screens: ScreenSource, listId: String, name: String, people: Share
         val others = people.people.filter { !it.me && !it.invited }.map { it.name.ifEmpty { stringResource(R.string.untitled) } }
         var rekey = stringResource(R.string.sharelink_off_rekey, name.ifEmpty { stringResource(R.string.untitled) })
         if (others.isNotEmpty()) rekey += " " + stringResource(R.string.sharelink_off_members, others.joinToString(", "))
-        AlertDialog(
-            onDismissRequest = { asking = false },
-            // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-            modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("share-link-off-dialog"),
-            title = { Text(stringResource(R.string.sharelink_off_title)) },
-            text = { Text(stringResource(R.string.sharelink_off_desc) + "\n\n" + rekey) },
-            dismissButton = {
-                TextButton(onClick = { asking = false }, modifier = Modifier.testTag("share-link-off-cancel")) {
-                    Text(stringResource(R.string.action_cancel), color = c.foreground)
-                }
+        ConfirmSheet(
+            tag = "share-link-off",
+            title = stringResource(R.string.sharelink_off_title),
+            text = stringResource(R.string.sharelink_off_desc) + "\n\n" + rekey,
+            action = stringResource(R.string.sharelink_off_confirm),
+            onConfirm = {
+                asking = false
+                vm.turnOff()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        asking = false
-                        vm.turnOff()
-                    },
-                    modifier = Modifier.testTag("share-link-off-confirm"),
-                ) { Text(stringResource(R.string.sharelink_off_confirm), color = c.destructive) }
-            },
+            onCancel = { asking = false },
         )
     }
 }

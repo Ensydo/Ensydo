@@ -5,23 +5,18 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.SheetAction
 import com.ensydo.nativeapp.ui.SheetMenu
-import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.ArchiveRestore
 import com.ensydo.nativeapp.ui.lucide.Repeat
@@ -113,29 +108,20 @@ internal fun ColumnScope.RoutineFile(choices: List<CategoryChoice>, current: Str
 }
 
 /**
- * Stop watching's or Leave routine's question (`LeaveListDialog.svelte` for a routine's list, stock
- * M3): it goes from the Routines page, and [owner] (else its owner) can invite the user again.
+ * Stop watching's or Leave routine's question (`LeaveListDialog.svelte` for a routine's
+ * list): it goes from the Routines page, and [owner] (else its owner) can invite the user again.
  */
 // @feature:habits.watch
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun RoutineLeaveDialog(name: String, watched: Boolean, owner: String?, onDismiss: () -> Unit, onLeave: () -> Unit) {
-    val c = LocalColors.current
     val shown = name.ifEmpty { stringResource(R.string.untitled) }
-    // The theme's dialog: the popover, its corners and text colours (ui/Material.kt).
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("routine-leave-dialog"),
-        title = { Text(stringResource(if (watched) R.string.unwatch_title else R.string.leave_title, shown)) },
-        text = { Text(if (owner != null) stringResource(R.string.unwatch_desc, owner) else stringResource(R.string.unwatch_desc_owner)) },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
-        },
-        confirmButton = {
-            TextButton(onClick = onLeave, modifier = Modifier.testTag("routine-leave-yes")) {
-                Text(stringResource(if (watched) R.string.routine_unwatch else R.string.routine_leave), color = c.destructive)
-            }
-        },
+    ConfirmSheet(
+        tag = "routine-leave",
+        title = stringResource(if (watched) R.string.unwatch_title else R.string.leave_title, shown),
+        text = if (owner != null) stringResource(R.string.unwatch_desc, owner) else stringResource(R.string.unwatch_desc_owner),
+        action = stringResource(if (watched) R.string.routine_unwatch else R.string.routine_leave),
+        yes = "routine-leave-yes",
+        onConfirm = onLeave,
+        onCancel = onDismiss,
     )
 }
