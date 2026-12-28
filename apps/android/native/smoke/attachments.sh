@@ -141,11 +141,12 @@ audio_seconds() {
 # each later than the one before); then Play again pauses it, and a tap at 80 % of its waveform
 # takes it there (10 s: 0:07 to 0:09).
 plays_and_seeks() {
-  local n=$1 name=$2 file=$3 seen=() s last=-1 box x1 y1 x2 y2 at
+  local n=$1 name=$2 file=$3 seen=() s last=-1 box x1 y1 x2 y2 at losses error
   look
   at=$(nth audio-play "$n" | cut -f1)
   [ -n "$at" ] || { echo "$name: no play button" >&2; return 1; }
   read -r x1 y1 x2 y2 <<< "$at"
+  losses=$(tunnel_losses)
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
   for _ in $(seq 1 20); do
     s=$(audio_seconds "$n")
@@ -154,7 +155,14 @@ plays_and_seeks() {
       last=$s
     fi
     [ "${#seen[@]}" -ge 2 ] && break
-    grep -q 'resource-id="audio-error"' "$OUT/ui.xml" && { echo "$name: $(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" audio-error text)" >&2; return 1; }
+    if grep -q 'resource-id="audio-error"' "$OUT/ui.xml"; then
+      error=$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" audio-error text)
+      echo "$name: $error" >&2
+      # Offline is right while adb's tunnel is gone, and only then: Play again, as it asks for.
+      [[ $error == *"need a connection"* && $(tunnel_losses) -gt $losses ]] || return 1
+      losses=$(tunnel_losses)
+      adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+    fi
     sleep 0.5
   done
   [ "${#seen[@]}" -ge 2 ] || { echo "$name: the time didn't move on while playing (saw: ${seen[*]:-nothing})" >&2; shot "audio-$n-stuck"; return 1; }

@@ -140,6 +140,17 @@ describe("the native smoke's adb", () => {
     expect(calls).toHaveLength(2);
   });
 
+  // For a moment after a drop adb lists no device at all: nothing reached it either.
+  it.each(['adb: no devices/emulators found', "error: device 'emulator-5554' not found"])(
+    'taps again after "%s"',
+    (said) => {
+      const { status, stdout, calls } = tap(1, said);
+      expect(status).toBe(0);
+      expect(stdout).toBe('ran shell input tap 1 2\ndone\n');
+      expect(calls).toHaveLength(2);
+    },
+  );
+
   it('fails the run when the device stays offline', () => {
     const { status, stdout, stderr, calls } = tap(9, 'error: device offline');
     expect(status).not.toBe(0);
@@ -291,6 +302,13 @@ describe("the native smoke's tunnel", () => {
 
   it('is left alone while it stands', () => {
     expect(held('host-12 tcp:8080 tcp:18080')).toEqual(['reverse --list']);
+  });
+
+  // The audio player says "offline" when it went: Play is tapped again for that, and only for that.
+  it('has its losses counted', () => {
+    const counted = 'a=$(tunnel_losses); hold_tunnel; b=$(tunnel_losses); [ "$a $b" =';
+    held('', `${counted} "0 1" ]`);
+    held('host-12 tcp:8080 tcp:18080', `rm "$OUT/tunnel-lost"; ${counted} "0 0" ]`);
   });
 
   it('stays away while a run keeps the app offline', () => {
