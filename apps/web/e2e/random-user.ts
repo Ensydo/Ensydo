@@ -336,7 +336,8 @@ export class RandomUser {
     const task = await this.#opened();
     const word = this.#word();
     this.#told('write in the description of', task.title, word);
-    await this.#press(this.#detail.getByLabel('Description', { exact: true }));
+    const field = task.note ? 'Note' : 'Description';
+    await this.#press(this.#detail.getByLabel(field, { exact: true }));
     await this.page.keyboard.press('Control+End');
     await this.page.keyboard.type(` ${word}`);
     this.#change(() => task.notes.push(word));
@@ -646,6 +647,8 @@ export class RandomUser {
     const dialog = page.getByRole('dialog').filter({ visible: true });
     await dialog.getByLabel('Name').fill(name, { timeout: PRESS });
     await this.#press(dialog.getByRole('button', { name: 'Create area' }));
+    // (Its own page opens.)
+    this.#at = null;
     this.#change(() => this.#areas.push(name), { kept: false });
   };
 
