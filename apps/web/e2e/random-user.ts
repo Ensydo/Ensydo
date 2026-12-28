@@ -208,9 +208,8 @@ export class RandomUser {
 
   async #opened(can: (t: Known) => boolean = () => true): Promise<Known> {
     // (A card on its way out is none: the task just added, or deleted.)
-    await this.#oneOpen();
-    if (await this.#detail.count()) {
-      const title = await this.#field.inputValue({ timeout: PRESS });
+    const title = await this.#openTitle();
+    if (title !== null) {
       const task = this.#tasks.get(title);
       if (task && can(task)) return task;
       if (task) return this.#open(can);
@@ -534,7 +533,8 @@ export class RandomUser {
     this.#moved = [what, ...this.#under(what)];
     const place = await page.getByRole('heading', { level: 1 }).first().innerText();
     const inList = this.#lists.includes(place);
-    if (!inList)
+    // (Only Today sorts by it, defaultConfig in lib/arrange.ts.)
+    if (place === 'Today')
       this.#takes = { title: what, priorities: rows.map((t) => this.#tasks.get(t)!.priority) };
     // The rows as they show just before it's let go, its gap among them
     let held: string[] = [];
@@ -720,20 +720,27 @@ export class RandomUser {
     await this.#leaveDeleted();
   };
 
-  /** One task's details at most, once those before are gone (Back from one to another) */
-  async #oneOpen() {
+  /**
+   * The open task's title, null with none open. One task's details at most, once those before are
+   * gone: Back from one to another shows both for a moment, so it's read only with one there.
+   */
+  async #openTitle() {
+    let title: string | null = null;
     await settled(this.page);
     await this.#sees("one task's details at most", () =>
-      expect.poll(() => this.#detail.count(), { timeout: SHOWS }).toBeLessThan(2),
+      expect(async () => {
+        const all = await this.#detail.count();
+        expect(all).toBeLessThan(2);
+        title = all ? await this.#field.inputValue({ timeout: 500 }) : null;
+      }).toPass({ timeout: SHOWS, intervals: [100] }),
     );
+    return title as string | null;
   }
 
   /** On the address of a task deleted since its details are shown again, as its link would */
   async #leaveDeleted() {
-    await this.#oneOpen();
-    if (!(await this.#detail.count())) return;
-    const title = await this.#field.inputValue({ timeout: PRESS });
-    if (this.#trash.has(title)) await this.home();
+    const title = await this.#openTitle();
+    if (title !== null && this.#trash.has(title)) await this.home();
   }
 
   keys = async () => {
@@ -763,7 +770,21 @@ export class RandomUser {
   };
 
   async #again() {
-    await this.page.reload();
+    // (Not Playwright's own wait for `load`: right after a deletion, whose page the app leaves, it
+    // sometimes never ended, with the page loaded and working. The page itself is asked.)
+    const { page } = this;
+    await page.evaluate(() => ((window as unknown as { __before: boolean }).__before = true));
+    const both = [
+      page.reload({ timeout: 60_000 }),
+      page.waitForFunction(
+        () => !('__before' in window) && document.readyState === 'complete',
+        undefined,
+        { timeout: 60_000 },
+      ),
+    ];
+    // (The one that comes second may fail unheard.)
+    for (const one of both) one.catch(() => undefined);
+    await Promise.race(both);
     this.#before = null;
     await this.#sees('the app again', () =>
       expect(this.page.getByRole('main').first()).toBeVisible({ timeout: SHOWS }),
