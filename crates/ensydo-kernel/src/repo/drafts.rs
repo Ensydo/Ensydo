@@ -571,6 +571,10 @@ struct Restore<'e, St: StorageAdapter, T: Transport, Sh: Shell> {
     here: BTreeSet<String>,
     /// What each kept record is restored as, by its old ID.
     ids: BTreeMap<String, String>,
+    /// The kept record that's restored.
+    k: Rescued,
+    /// The task it goes under, or a comment on its own goes on, and that one's list.
+    on: Option<(String, String)>,
 }
 
 /// Whether kept record `c` is restored with task `k` of `draft`: a comment on it, or its subtask.
@@ -586,16 +590,47 @@ fn goes_with(draft: &Draft, c: &Rescued, k: &Rescued) -> bool {
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + 'a>>;
 
 impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
-    /// Gives `k` and what's restored with it their new IDs, and copies their files over to those
-    /// in space `to`, as a move does ([`crate::moved::copy_files`]). Before anything is written:
-    /// without a connection the restore fails here, with the draft as it was, and trying again
-    /// doesn't make the task twice.
-    async fn bring_files(&mut self, k: &Rescued, to: &str) -> Result<()> {
-        let mut next = vec![k.clone()];
+    /// Whether nothing has changed that `other`, made earlier, goes by.
+    fn goes_as(&self, other: &Self) -> bool {
+        let left = |r: &Self| -> Vec<(String, Option<Obj>)> {
+            let all = r.left.values().flatten();
+            all.map(|r| (r.id.clone(), r.payload.clone())).collect()
+        };
+        let kept = |r: &Self| -> Vec<Obj> {
+            let with = |k: &&Rescued| k.id == r.k.id || r.draft.with.contains(&k.id);
+            r.kept
+                .iter()
+                .filter(with)
+                .map(|k| k.payload.clone())
+                .collect()
+        };
+        self.space_id == other.space_id
+            && self.on == other.on
+            && left(self) == left(other)
+            && kept(self) == kept(other)
+    }
+
+    /// Gives what's restored its new IDs, and copies the files over to those, also the ones of
+    /// comments left in a list it doesn't go back to, as a move does
+    /// ([`crate::moved::copy_files`]). Before anything is written: without a connection the
+    /// restore fails here, with the draft as it was, and trying again doesn't make the task twice.
+    async fn bring_files(&mut self) -> Result<()> {
+        let to = match &self.on {
+            Some((_, space_id)) => space_id.clone(),
+            None => self.space_id.clone(),
+        };
+        let to = to.as_str();
+        let mut next = vec![self.k.clone()];
         while let Some(k) = next.pop() {
             let id = new_id(&mut ShellRandom(&self.engine.shell));
             let files = live_entries(fields_of(&k.payload), "attachments");
             crate::moved::copy_files(self.engine, &k.space_id, to, &id, files.keys()).await?;
+            // (Only a task has comments left on it.)
+            for r in self.left.get(&k.id).into_iter().flatten() {
+                if r.space_id != to {
+                    crate::moved::bring_comment_files(self.engine, r, &id, to).await?;
+                }
+            }
             self.ids.insert(k.id.clone(), id);
             if type_of(&k.payload) == "item" {
                 let with =
@@ -657,7 +692,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
                     changes.insert("item".into(), json!(copy));
                     update_fields(engine, "comment", &r.id, changes).await?;
                 } else {
-                    crate::moved::move_comment(engine, r, &copy, &self.space_id).await?;
+                    crate::moved::move_brought_comment(engine, r, &copy, &self.space_id).await?;
                 }
             }
             for c in &self.kept {
@@ -739,12 +774,13 @@ pub async fn is_draft<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok(kept && !engine.st().restoring.contains(id))
 }
 
-async fn restore_once<St: StorageAdapter, T: Transport, Sh: Shell>(
-    engine: &SyncEngine<St, T, Sh>,
+/// What restoring draft `id` goes by, as things are now.
+async fn look<'e, St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &'e SyncEngine<St, T, Sh>,
     id: &str,
     inbox_id: &str,
     now: &str,
-) -> Result<String> {
+) -> Result<Restore<'e, St, T, Sh>> {
     let kept = engine.rescued().await?;
     let Some(draft) = draft_of(engine, &kept, id).await? else {
         return Err(fail(format!("No draft {id}")));
@@ -779,11 +815,24 @@ async fn restore_once<St: StorageAdapter, T: Transport, Sh: Shell>(
     let Some(k) = kept.iter().find(|k| k.id == id).cloned() else {
         return Err(fail(format!("No draft {id}")));
     };
-    let forget: Vec<String> = std::iter::once(id.to_owned())
-        .chain(draft.with.iter().cloned())
-        .collect();
-    let item = draft.item.clone();
-    let kind = draft.kind.clone();
+    let f = fields_of(&k.payload);
+    let on = match (draft.kind.as_str(), draft.item.as_ref()) {
+        ("item", _) => str_field(f, "parent").filter(|p| !p.is_empty() && there),
+        (_, item) => item.and_then(Value::as_str),
+    };
+    let on = match on {
+        Some(on) => engine.storage.get(on).await?,
+        None => None,
+    };
+    let on = on
+        .filter(|on| {
+            if draft.kind == "item" {
+                live(Some(on), "item", &space_id)
+            } else {
+                on.payload.as_ref().is_some_and(|p| type_of(p) == "item") && !viewer(&on.space_id)
+            }
+        })
+        .map(|on| (on.id, on.space_id));
     let here: BTreeSet<String> = engine
         .storage
         .all()
@@ -792,7 +841,7 @@ async fn restore_once<St: StorageAdapter, T: Transport, Sh: Shell>(
         .filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "item"))
         .map(|r| r.id)
         .collect_set();
-    let mut restore = Restore {
+    Ok(Restore {
         engine,
         kept,
         draft,
@@ -802,39 +851,48 @@ async fn restore_once<St: StorageAdapter, T: Transport, Sh: Shell>(
         now: now.to_owned(),
         here,
         ids: BTreeMap::new(),
+        k,
+        on,
+    })
+}
+
+async fn restore_once<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    inbox_id: &str,
+    now: &str,
+) -> Result<String> {
+    let mut tries = 3;
+    let restore = loop {
+        let mut restore = look(engine, id, inbox_id, now).await?;
+        restore.bring_files().await?;
+        // Copying takes a while: a list, a comment or the draft itself may be gone since.
+        if look(engine, id, inbox_id, now).await?.goes_as(&restore) {
+            break restore;
+        }
+        tries -= 1;
+        if tries == 0 {
+            return Err(fail(format!("Draft {id} keeps changing")));
+        }
     };
-    let task = if kind == "item" {
-        let f = fields_of(&k.payload);
-        let parent = match str_field(f, "parent") {
-            Some(p) if !p.is_empty() && there => engine.storage.get(p).await?,
-            _ => None,
-        };
-        let parent = parent
-            .filter(|p| live(Some(p), "item", &restore.space_id))
-            .map(|p| p.id);
-        let to = restore.space_id.clone();
-        restore.bring_files(&k, &to).await?;
-        restore.item(&k, parent).await?
+    let k = &restore.k;
+    let on = restore.on.as_ref().map(|(id, _)| id.clone());
+    let task = if restore.draft.kind == "item" {
+        restore.item(k, on).await?
     } else {
-        let on = match item.as_ref().and_then(Value::as_str) {
-            Some(i) => engine.storage.get(i).await?,
-            None => None,
-        };
-        let on = on.filter(|on| {
-            on.payload.as_ref().is_some_and(|p| type_of(p) == "item") && !viewer(&on.space_id)
-        });
-        let to = on.as_ref().map_or(&restore.space_id, |on| &on.space_id);
-        restore.bring_files(&k, &to.clone()).await?;
         let on = if let Some(on) = on {
-            on.id
+            on
         } else {
             let values = json!({ "title": "", "order": "a0" });
             let values = values.as_object().cloned().unwrap_or_default();
             create_item(engine, &restore.space_id, &values, None).await?
         };
-        restore.comment(&k, &on).await?;
+        restore.comment(k, &on).await?;
         on
     };
+    let forget: Vec<String> = std::iter::once(id.to_owned())
+        .chain(restore.draft.with.iter().cloned())
+        .collect();
     engine.forget_rescued(&forget).await?;
     Ok(task)
 }
