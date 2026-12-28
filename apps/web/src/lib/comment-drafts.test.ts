@@ -1,6 +1,13 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { commentDraft, keepCommentDraft } from './comment-drafts';
+import {
+  commentDraft,
+  commentEdits,
+  dropCommentEdit,
+  editedComment,
+  keepCommentDraft,
+  keepCommentEdit,
+} from './comment-drafts';
 import { EnsydoDb } from './storage';
 
 describe('comment drafts', () => {
@@ -23,5 +30,40 @@ describe('comment drafts', () => {
   it('does nothing without a database', async () => {
     await keepCommentDraft(null, 'a', 'x');
     expect(await commentDraft(null, 'a')).toBe('');
+  });
+});
+
+describe('comments being edited', () => {
+  const edit = (id: string, text: string) => ({ taskId: 'a', id, was: 'before', text });
+
+  it('are kept until saved, cancelled or as they were', async () => {
+    const db = new EnsydoDb(`comment-drafts-${Math.random()}`);
+    void keepCommentEdit(db, edit('c1', 'aft'));
+    await keepCommentEdit(db, edit('c1', 'after'));
+    await keepCommentEdit(db, edit('c2', 'other'));
+    await keepCommentDraft(db, 'a', 'a new one');
+    // The task moved since: `a` is what it was.
+    expect((await commentEdits(db, ['b', 'a'])).map((e) => e.text)).toEqual(['after', 'other']);
+    expect(await commentEdits(db, ['b'])).toEqual([]);
+    await keepCommentEdit(db, edit('c1', 'before'));
+    await dropCommentEdit(db, edit('c2', ''));
+    expect(await commentEdits(db, ['a'])).toEqual([]);
+    expect(await commentDraft(db, 'a')).toBe('a new one');
+    db.close();
+  });
+
+  it('are of the same comment, or of its copy in the list its task moved to', () => {
+    const here = { id: 'c1', body: 'before' };
+    const copy = { id: 'x', body: 'before' };
+    expect(editedComment(edit('c1', 'after'), 'moved', [copy, here])).toBe(here);
+    expect(editedComment(edit('c1', 'after'), 'moved', [{ id: 'y', body: 'z' }, copy])).toBe(copy);
+    expect(editedComment(edit('c1', 'after'), 'moved', [])).toBeUndefined();
+    // Its task didn't move: the comment was deleted elsewhere, and this one only says the same.
+    expect(editedComment(edit('c1', 'after'), 'a', [copy])).toBeUndefined();
+  });
+
+  it('are nothing without a database', async () => {
+    await keepCommentEdit(null, edit('c1', 'after'));
+    expect(await commentEdits(null, ['a'])).toEqual([]);
   });
 });
