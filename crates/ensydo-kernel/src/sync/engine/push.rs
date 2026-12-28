@@ -11,12 +11,14 @@ use ensydo_types::protocol::{
 use indexmap::IndexMap;
 use serde_json::Value;
 
+use super::deletions::older_than;
 use super::{
     EngineError, Forget, MAX_PUSH_ROUNDS, MoveBase, QueuedPurge, Result, SyncEngine, meta,
     parse_key_id,
 };
 use crate::js::stringify_fields;
 use crate::merge::{Obj, merge_base};
+use crate::moved::changed_since;
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
@@ -605,12 +607,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 st.unanswered.remove(id);
             }
         }
-        self.base_moved_on(&seqs).await?;
         let accepted: Vec<LocalRecord> = batch
             .iter()
             .filter(|(record, _)| seqs.contains_key(&record.id))
             .map(|(_, local)| local.clone())
             .collect();
+        self.base_moved_on(&seqs, &accepted).await?;
         self.check_files_of(&accepted).await?;
         let spaces: Vec<String> = res.accepted.iter().map(|a| a.space_id.clone()).collect();
         self.know_spaces(&spaces).await?;
@@ -623,7 +625,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// one it copied, so the purge goes only of that one from now on. Newer versions other
     /// devices write come back to the copy (keepForMoved), rather than going with an
     /// unconditional purge.
-    async fn base_moved_on(&self, seqs: &IndexMap<String, u64>) -> Result<()> {
+    ///
+    /// Unless it was changed here after the copy: the app's end cut the purge off before the
+    /// record was gone here, and it was there to be edited. The purge is of an older version then,
+    /// so what was changed comes back to the copy too (AfgZ1ESQ).
+    async fn base_moved_on(
+        &self,
+        seqs: &IndexMap<String, u64>,
+        stored: &[LocalRecord],
+    ) -> Result<()> {
         let early: Vec<MoveBase> = self
             .queue::<MoveBase>(meta::MOVE_BASES)
             .await?
@@ -633,13 +643,29 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if early.is_empty() {
             return Ok(());
         }
-        let ids: BTreeSet<&str> = early.iter().map(|b| b.id.as_str()).collect_set();
+        let mut of: BTreeMap<String, u64> = BTreeMap::new();
+        for b in &early {
+            let Some(&seq) = seqs.get(&b.id) else {
+                continue;
+            };
+            let pushed = stored.iter().find(|r| r.id == b.id);
+            let changed = match pushed.and_then(|r| r.payload.as_ref()) {
+                Some(p) => changed_since(p, &b.payload, b.synced.as_ref())?,
+                None => None,
+            };
+            of.insert(
+                b.id.clone(),
+                if changed.is_some() {
+                    older_than(seq)
+                } else {
+                    seq
+                },
+            );
+        }
         self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
             list.into_iter()
-                .map(|b| match seqs.get(&b.id) {
-                    Some(seq) if b.seq == 0 && ids.contains(b.id.as_str()) => {
-                        MoveBase { seq: *seq, ..b }
-                    }
+                .map(|b| match of.get(&b.id) {
+                    Some(&seq) if b.seq == 0 => MoveBase { seq, ..b },
                     _ => b,
                 })
                 .collect()
@@ -649,8 +675,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             queue
                 .into_iter()
                 .map(|mut p| {
-                    if ids.contains(p.purge.id.as_str()) && p.purge.base_seq.is_none() {
-                        p.purge.base_seq = seqs.get(&p.purge.id).copied();
+                    if p.purge.base_seq.is_none() {
+                        p.purge.base_seq = of.get(&p.purge.id).copied();
                     }
                     p
                 })
