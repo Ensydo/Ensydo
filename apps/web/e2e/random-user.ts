@@ -90,8 +90,8 @@ export class RandomUser {
   #undoWas: string | null = null;
   /** The last change is one a page going away keeps (kept-edits.ts) */
   #kept = false;
-  /** Where a drag drops a task is read from the core; the rest must stay as it was */
-  #moved = false;
+  /** Dragged, with its subtasks: where they are now is read from the core, the rest stayed */
+  #moved: string[] = [];
   #words = 0;
   #offline = false;
   /** The page shown, as gone to; null: somewhere else (Back, a search) */
@@ -227,6 +227,8 @@ export class RandomUser {
     const rows = (await this.#rows()).filter((t) => can(this.#tasks.get(t)!));
     const title = this.#one(rows, 'a row');
     this.#told('open', title);
+    // (A list just gone to still comes in: pressed then, it's the row that came under the finger.)
+    await settled(this.page);
     await this.#press(this.#row(title).getByTestId('task-title'));
     await this.#sees(`${title}'s details open`, () =>
       expect(this.#field).toHaveValue(title, { timeout: SHOWS }),
@@ -512,7 +514,8 @@ export class RandomUser {
     const rows = (await this.#rows()).filter((t) => !this.#tasks.get(t)!.done);
     const what = this.#one(rows, 'a row');
     const onto = this.#one(
-      rows.filter((t) => t !== what),
+      // (Not its own subtasks: they fold away as it's lifted.)
+      rows.filter((t) => !this.#under(what).includes(t)),
       'a second row',
     );
     const { page } = this;
@@ -526,14 +529,15 @@ export class RandomUser {
       throw new Missed('two rows on the screen');
     const below = b.y > a.y;
     this.#told('drag', what, below ? 'below' : 'above', onto);
-    this.#moved = true;
+    this.#moved = [what, ...this.#under(what)];
     if (this.#phone) await this.#fingerDrag(a, b);
     else {
       await page.mouse.move(a.x + 60, a.y + a.height / 2);
       await page.mouse.down();
       await page.mouse.move(a.x + 60, a.y + a.height / 2 + (below ? 12 : -12), { steps: 4 });
       try {
-        if (this.#chance(0.5)) await aimDrag(page, what, onto, below);
+        // (Where it can't go, it's dropped where it is: nothing may be lost by that either.)
+        if (this.#chance(0.5)) await aimDrag(page, what, onto, below, SHOWS).catch(() => undefined);
         else await page.mouse.move(b.x + 60, b.y + b.height / 2, { steps: 8 });
       } finally {
         await page.mouse.up();
@@ -688,13 +692,16 @@ export class RandomUser {
     this.#told(on ? 'Back' : 'Forward');
     this.#at = null;
     await (on ? this.page.goBack({ timeout: SHOWS }) : this.page.goForward({ timeout: SHOWS }));
-    // (To the entry of a task deleted since: shown again, as its link would.)
-    await settled(this.page);
-    if (await this.#detail.count()) {
-      const title = await this.#field.inputValue({ timeout: PRESS });
-      if (this.#trash.has(title)) await this.home();
-    }
+    await this.#leaveDeleted();
   };
+
+  /** On the address of a task deleted since its details are shown again, as its link would */
+  async #leaveDeleted() {
+    await settled(this.page);
+    if (!(await this.#detail.count())) return;
+    const title = await this.#field.inputValue({ timeout: PRESS });
+    if (this.#trash.has(title)) await this.home();
+  }
 
   keys = async () => {
     if (this.#phone) throw new Missed('a keyboard');
@@ -725,6 +732,10 @@ export class RandomUser {
   async #again() {
     await this.page.reload();
     this.#before = null;
+    await this.#sees('the app again', () =>
+      expect(this.page.getByRole('main').first()).toBeVisible({ timeout: SHOWS }),
+    );
+    await this.#leaveDeleted();
   }
 
   /** The account's other device adds a task: it must come in here */
@@ -842,7 +853,8 @@ export class RandomUser {
       if (t.note !== task.note) wrong.push(`${title} is a ${t.note ? 'note' : 'task'}`);
       same('done');
       same('priority');
-      if (!this.#moved) for (const what of ['list', 'section', 'parent'] as const) same(what);
+      if (!this.#moved.includes(title))
+        for (const what of ['list', 'section', 'parent'] as const) same(what);
       for (const w of task.notes)
         if (t.notes.split(w).length !== 2)
           wrong.push(`${title}: ${w} is ${t.notes.split(w).length - 1} times in its description`);
@@ -850,6 +862,10 @@ export class RandomUser {
       if (t.checklist.join() !== lines)
         wrong.push(`${title}: its checklist is ${t.checklist.join()}, not ${lines}`);
     }
+    for (const t of this.#trash)
+      if (!there.trash.includes(t)) wrong.push(`${t} isn't in the trash`);
+    for (const t of there.trash)
+      if (!this.#trash.has(t)) wrong.push(`${t} is in the trash, and shouldn't be`);
     for (const l of this.#lists)
       if (there.lists.filter((o) => o === l).length !== 1)
         wrong.push(`the list ${l} isn't there once`);
@@ -871,10 +887,10 @@ export class RandomUser {
       if (!wrong.length) {
         for (const { title, list, section, parent } of there.tasks) {
           const task = this.#tasks.get(title)!;
-          if (this.#moved) Object.assign(task, { list, section, parent });
+          if (this.#moved.includes(title)) Object.assign(task, { list, section, parent });
           else if (task.section === undefined) task.section = section;
         }
-        this.#moved = false;
+        this.#moved = [];
         return;
       }
       if (Date.now() > end)
