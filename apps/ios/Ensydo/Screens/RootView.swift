@@ -64,11 +64,31 @@ enum Place: Hashable {
 /// Which tab is open, and the pages on each.
 @Observable
 final class Ways {
-  var tab = MainTab.first
+  var tab = MainTab.first { didSet { if tab != oldValue { see(.tab(tab)) } } }
   var pages: [MainTab: [Place]] = [:]
 
+  /// A tab, a list or a filter, as Search offers it again.
+  enum Seen: Hashable {
+    case tab(MainTab), list(String), filter(String), assigned
+  }
+  /// Those opened last since the app started, newest first.
+  private(set) var seen: [Seen] = MainTab.first == .browse ? [] : [.tab(MainTab.first)]
+
   /// On the tab that shows.
-  func open(_ place: Place) { pages[tab, default: []].append(place) }
+  func open(_ place: Place) {
+    pages[tab, default: []].append(place)
+    switch place {
+    case .list(let list): see(.list(list.id))
+    case .filter(let filter): see(.filter(filter.id))
+    case .assigned: see(.assigned)
+    default: break
+    }
+  }
+
+  private func see(_ place: Seen) {
+    guard place != .tab(.browse) else { return }
+    seen = Array(([place] + seen.filter { $0 != place }).prefix(8))
+  }
 
   /// Back from it, while it's still in front.
   func leave(_ place: Place) {
