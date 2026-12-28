@@ -40,7 +40,9 @@ struct ShareSheet: View {
         VStack(alignment: .leading, spacing: 0) {
           Text("People you add can see and edit its tasks.")
             .type(Typography.body).foregroundStyle(Tone.mutedForeground)
-            .padding(.bottom, 16)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 20)
           if let shown = members.shown.model {
             if shown.canInvite { InviteField(inviting: inviting, typed: $typed, members: shown) }
             people(shown)
@@ -250,10 +252,11 @@ extension Members.Person {
 
 /// What went wrong, in words.
 struct Problem: View {
-  let words: LocalizedStringKey
-  init(_ words: LocalizedStringKey) { self.words = words }
+  private let words: Text
+  init(_ words: LocalizedStringKey) { self.words = Text(words) }
+  init(verbatim words: String) { self.words = Text(verbatim: words) }
   var body: some View {
-    Text(words).type(Typography.meta).foregroundStyle(Tone.destructive)
+    words.type(Typography.meta).foregroundStyle(Tone.destructive)
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.vertical, 4)
   }
@@ -271,7 +274,7 @@ private struct InviteField: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 4) {
+      HStack(spacing: 8) {
         TextField("Email address", text: $typed, prompt: .quiet("Email address"))
           .type(Typography.input)
           .textContentType(.emailAddress).keyboardType(.emailAddress)
@@ -280,17 +283,21 @@ private struct InviteField: View {
           .focused($focused)
           .onSubmit { if ready { invite(typed) } }
           .accessibilityIdentifier("invite email")
+          .padding(.horizontal, 12)
+          .frame(minHeight: 48)
+          .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
         Button { invite(typed) } label: {
           Text("Add").type(Typography.rowMedium)
-            .foregroundStyle(ready ? Tone.primaryText : Tone.mutedForeground)
-            .padding(.horizontal, 12).frame(minHeight: 44).contentShape(.rect)
+            .foregroundStyle(Tone.primaryForeground)
+            .padding(.horizontal, 18).frame(minHeight: 48)
+            .background(
+              Tone.primary.opacity(ready ? 1 : 0.5),
+              in: .rect(cornerRadius: Corner.control, style: .continuous))
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(!ready)
       }
-      .padding(.leading, 12)
-      .frame(minHeight: 48)
-      .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
       .disabled(inviting.busy)
       if let question = inviting.question { answer(question) }
       if let email = inviting.passOn { passOn(email) }
