@@ -4,21 +4,23 @@
 # apps/android/README.md "Dependency verification"). Run it after changing a dependency, a plugin
 # or the Gradle version, and commit both files; review the diff (only what changed should move).
 #
-#   apps/android/scripts/verification-metadata.sh
+#   apps/android/scripts/verification-metadata.sh [android|native]   # one of them; default both
 #
 # Runs, with Gradle writing what they resolve: the tasks of CI and the release (release.yml's
-# `android` and `android-native`, android-unit.yml, native-app.yml, android-native.yml). Each file
+# `android` and `android-native`, android-unit.yml, native-app.yml, native-inspect.yml). Each file
 # is written anew, so a dependency no longer used goes away (Gradle only ever adds). Through
 # Google's copy of Maven Central (maven-central-mirror.gradle), as the release fetches.
-# Needs what those builds need: pnpm install, a JDK 21, ANDROID_HOME, and for the native app the
+# Needs what those builds need: a JDK 21, ANDROID_HOME, and for the native app pnpm install and the
 # Rust core (crates/dev/core-android.sh <dir> x86_64; ENSYDO_CORE_DIR, default
 # native/build/rust-core). The unit tests may fail here (Robolectric downloads its Android jars
 # itself); only a dependency Gradle can't resolve stops it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 here=$PWD
+builds=${1:-android native}
+[[ " android native " == *" $builds "* ]] || { echo "which build? android or native" >&2; exit 2; }
 core=${ENSYDO_CORE_DIR:-$here/native/build/rust-core}
-[ -d "$core/kotlin" ] || {
+[[ $builds != *native* ]] || [ -d "$core/kotlin" ] || {
   echo "no Rust core at $core: run crates/dev/core-android.sh $core x86_64" >&2
   exit 1
 }
@@ -61,23 +63,18 @@ gradle() {
 }
 user_home=${GRADLE_USER_HOME:-$HOME/.gradle}
 
-# The Capacitor app: cap sync makes its plugin projects (a stub page without a web build, as
-# scripts/unit-tests.sh does).
-web=../web/build
-stub=
-if [ ! -f "$web/index.html" ]; then
-  mkdir -p "$web" && echo '<!doctype html><html><head><title>Ensydo</title></head></html>' > "$web/index.html" && stub=1
+# The watch app and :shared's own tests
+if [[ $builds == *android* ]]; then
+  empty android
+  gradle android :shared:testDebugUnitTest :wear:testDebugUnitTest \
+    :wear:assembleDebug :wear:assembleRelease :wear:bundleRelease
 fi
-pnpm exec cap sync android
-[ -n "$stub" ] && rm -f "$web/index.html" && rmdir "$web" 2> /dev/null
-empty android
-gradle android \
-  testPlayDebugUnitTest testFossDebugUnitTest :shared:testDebugUnitTest :wear:testDebugUnitTest \
-  assemblePlayRelease bundlePlayRelease :wear:assembleRelease :wear:bundleRelease assembleFossDebug
 
-# The native app (its own build; :shared is the Capacitor app's module)
-empty native
-gradle native -PensydoCore="$core" -PensydoUnsigned=true \
-  :shared:testDebugUnitTest :app:verifyRoborazziPlayRelease :app:assemblePlayRelease :app:bundlePlayRelease :app:noGoogleInFoss :app:testFossReleaseUnitTest --tests '*.store.*' --tests '*.push.*'
+# The native app (its own build, with :shared from android/)
+if [[ $builds == *native* ]]; then
+  empty native
+  gradle native -PensydoCore="$core" -PensydoUnsigned=true \
+    :shared:testDebugUnitTest :app:verifyRoborazziPlayRelease :app:assemblePlayRelease :app:bundlePlayRelease :app:noGoogleInFoss :app:testFossReleaseUnitTest --tests '*.store.*' --tests '*.push.*'
+fi
 
-echo "written: android/gradle/verification-metadata.xml native/gradle/verification-metadata.xml"
+for b in $builds; do echo "written: $b/gradle/verification-metadata.xml"; done

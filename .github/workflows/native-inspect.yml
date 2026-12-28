@@ -140,7 +140,8 @@ jobs:
           INSPECT_LANGUAGE: ${{ inputs.language }}
         run: apps/android/native/inspect/inspect.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/inspect"
 
-      # The newest release's APK of the Capacitor app and the oldest there is.
+      # The old Capacitor app, which the data move updates: its source is gone from the repo, so its
+      # last release and the oldest there is, pinned by checksum.
       - name: Released apps to update
         if: ${{ inputs.what == 'move' }}
         timeout-minutes: 10
@@ -150,6 +151,10 @@ jobs:
           for tag in v0.715.0 v0.690.0; do
             gh release download "$tag" --repo Ensydo/Ensydo --pattern '*-play.apk' --output "$RUNNER_TEMP/$tag.apk"
           done
+          sha256sum -c - << EOF
+          1f547a6623ff08006087ae213bc76b1e4b9cb950d9d9f8f2d42ba7d485b7cc9f  $RUNNER_TEMP/v0.715.0.apk
+          9302b525bbe82d14de3d79e2967b0e28fdc47b85e813873be81ca16b9f7247bb  $RUNNER_TEMP/v0.690.0.apk
+          EOF
           corepack enable
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm install --frozen-lockfile --ignore-scripts --filter '@ensydo/android'
       - name: Update them to this app
@@ -205,19 +210,9 @@ jobs:
       - name: Checkout code
         timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      # Its Gradle project is the Capacitor app's, whose plugins `cap sync` puts there; a stub page
-      # is all it wants of the web app (apps/android/scripts/unit-tests.sh).
       - name: The watch app
         timeout-minutes: 25
         run: |
-          corepack enable
-          pnpm install --frozen-lockfile --filter '@ensydo/android...'
-          mkdir -p apps/web/build
-          echo '<!doctype html><html><head><title>Ensydo</title></head></html>' > apps/web/build/index.html
-          (cd apps/android && pnpm exec cap sync android)
           export JAVA_HOME="$JAVA_HOME_21_X64"
           cd apps/android/android
           ./gradlew --init-script ../maven-central-mirror.gradle --console=plain --dependency-verification=strict :wear:assembleDebug
