@@ -219,7 +219,7 @@ struct CalendarDaysView: View {
       GeometryReader { room in
         let wide = room.size.width / CGFloat(max(shown.days.count, 1))
         ForEach(shown.bars) { bar in
-          opens(bar.taskId, on: shown.days[min(bar.start, shown.days.count - 1)].date) {
+          opens(bar.taskId, else: { card.event = .init(id: bar.key) }) {
             MonthChip(
               title: bar.title, look: .init(bar), leading: !bar.cutStart, trailing: !bar.cutEnd)
           }
@@ -318,25 +318,29 @@ struct CalendarDaysView: View {
   private func opens(
     _ item: CalendarMonth.Item, on day: CalendarDays.Day, @ViewBuilder label: () -> some View
   ) -> some View {
-    opens(item.taskId, on: day.date, label: label)
+    opens(
+      item.taskId,
+      else: {
+        if item.kind == .event { card.event = .init(id: item.key) } else { card.day = .init(id: day.date) }
+      }, label: label)
   }
 
-  /// A task opens its card; an event, its day.
-  private func opens(_ task: String?, on date: String, @ViewBuilder label: () -> some View)
-    -> some View
-  {
-    Opener(task: task, event: { card.day = .init(id: date) }, label: label())
+  /// A task opens its card; an event, its sheet.
+  private func opens(
+    _ task: String?, else other: @escaping () -> Void, @ViewBuilder label: () -> some View
+  ) -> some View {
+    Opener(task: task, other: other, label: label())
   }
 }
 
 private struct Opener<Label: View>: View {
   let task: String?
-  let event: () -> Void
+  let other: () -> Void
   let label: Label
   @Environment(OpenCard.self) private var card
 
   var body: some View {
-    Button { if let task { card.task = .init(id: task) } else { event() } } label: { label }
+    Button { if let task { card.task = .init(id: task) } else { other() } } label: { label }
       .buttonStyle(.plain)
   }
 }
