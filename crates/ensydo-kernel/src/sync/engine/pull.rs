@@ -300,6 +300,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             st.trash_unsure.clear();
             st.start_over.clear();
         }
+        let new_here = epoch.is_none() && cursors.0.is_empty();
+        let mut unknown = self.unknown_spaces(&cursors).await?;
         let mut spaces: Vec<String>;
         let mut started_over = false;
         // The highest cursor seen per space: a page that says there's more moves one on.
@@ -323,6 +325,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if page.restart.is_some() && !started_over {
                 // Same epoch, but the server is behind this device: start over, this device only.
                 started_over = true;
+                unknown = None;
                 known = self.restart(&page.spaces, false).await?;
                 cursors = Record::default();
                 reached.clear();
@@ -341,6 +344,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         return Err(EngineError::Other("The server keeps starting over".into()));
                     }
                     *restarts += 1;
+                    unknown = None;
                     known = self.restart(&page.spaces, true).await?;
                     cursors = Record::default();
                     reached.clear();
@@ -406,12 +410,51 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 ));
             }
         }
+        if let Some(unknown) = &unknown {
+            let gone: Vec<&String> = unknown.iter().filter(|id| !spaces.contains(id)).collect();
+            if !gone.is_empty() {
+                self.history_written().await?;
+            }
+            for id in gone {
+                self.drop_space(id, true).await?;
+            }
+        }
+        if new_here || unknown.is_some() {
+            self.storage.set_meta(meta::UNKNOWN_CLEARED, "1").await?;
+        }
         self.storage.set_meta(meta::PULLED, "1").await?;
         // Deletions queued for spaces the user isn't in (any more) can't go out, and needn't.
         self.unqueue_deletions(|space| !spaces.iter().any(|s| s == space))
             .await?;
         self.retry_pending().await?;
         Ok(())
+    }
+
+    /// Before a pull: the spaces with records here that this device has no cursor for (it doesn't
+    /// know them), though the server had them. An app that ended during its first pull of a list
+    /// left it so (since AfgZ1ESQ a list is known before its records come). Those that a whole
+    /// pull doesn't name either went meanwhile and are dropped, once for each device.
+    ///
+    /// A seq says that the server had them: the server's own of this epoch, as starting over
+    /// takes them all back (`restart`, after which nothing is dropped here). A list that was
+    /// never pushed has none. `None`: looked already, or nothing was pulled in full yet.
+    async fn unknown_spaces(&self, cursors: &Record<u64>) -> Result<Option<BTreeSet<String>>> {
+        if cursors.0.is_empty()
+            || self
+                .storage
+                .get_meta(meta::UNKNOWN_CLEARED)
+                .await?
+                .is_some_and(|s| !s.is_empty())
+        {
+            return Ok(None);
+        }
+        let me = self.personal_space();
+        let had = self.storage.all().await?.into_iter();
+        Ok(Some(
+            had.filter(|r| r.seq > 0 && r.space_id != me && cursors.get(&r.space_id).is_none())
+                .map(|r| r.space_id)
+                .collect_set(),
+        ))
     }
 
     /// What a pulled page brings, stored: its records, purges and spaces, and last its cursors

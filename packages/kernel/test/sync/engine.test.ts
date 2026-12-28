@@ -2211,6 +2211,102 @@ describe('SyncEngine', () => {
         },
       );
 
+      describe('a list left here that the device never knew, from before AfgZ1ESQ', () => {
+        const E1 = '00000000-0000-4000-8000-0000000000e1';
+        const E2 = '00000000-0000-4000-8000-0000000000e2';
+        /** b as a device was left: it has the shared list's records, but not that it's there. */
+        async function left() {
+          const all = await flakyDevices();
+          const { b, shared } = all;
+          const cursors = JSON.parse((await b.storage.getMeta('cursors'))!) as Record<
+            string,
+            number
+          >;
+          const spaces = JSON.parse((await b.storage.getMeta('spaces'))!) as { id: string }[];
+          delete cursors[shared];
+          await b.storage.setMeta('cursors', JSON.stringify(cursors));
+          await b.storage.setMeta('spaces', JSON.stringify(spaces.filter((s) => s.id !== shared)));
+          await b.storage.setMeta('unknownSpacesCleared', '');
+          return all;
+        }
+
+        it('goes with the next whole pull that does not name it', async () => {
+          const { server, b, inbox, shared } = await left();
+          server.roles.set(shared, 'gone');
+          await b.sync();
+          expect(await b.storage.bySpace(shared)).toEqual([]);
+          expect(await b.rescued()).toEqual([]);
+          expect(await b.storage.get(inbox)).toBeDefined();
+        });
+
+        it('leaves what was changed in it and never synced as a draft', async () => {
+          const { server, b, shared, task } = await left();
+          server.roles.set(shared, 'gone');
+          await updateItem(b, task, { title: 'changed here' });
+          await b.sync();
+          expect(await b.storage.bySpace(shared)).toEqual([]);
+          expect((await b.rescued()).map((r) => r.id)).toEqual([task]);
+        });
+
+        it('stays while a pull breaks off', async () => {
+          const { server, a, b, inbox, shared, task, failPage2 } = await left();
+          server.roles.set(shared, 'gone');
+          for (let i = 0; i < 4; i++)
+            await createItem(a, inbox, { title: `t${i}`, order: `a${i + 1}` });
+          await a.sync();
+          failPage2();
+          await expect(b.sync()).rejects.toThrow('network lost');
+          expect(await b.storage.get(task)).toBeDefined();
+          await b.sync();
+          expect(await b.storage.bySpace(shared)).toEqual([]);
+        });
+
+        it('stays, and is known again, when the user is in it', async () => {
+          const { b, shared, task } = await left();
+          await b.sync();
+          expect(await b.storage.get(task)).toBeDefined();
+          expect((await b.cursors())[shared]).toBeGreaterThan(0);
+        });
+
+        it('stays when the server started over', async () => {
+          const { server, b, task } = await left();
+          server.epoch = E1;
+          await b.sync();
+          await b.storage.setMeta('unknownSpacesCleared', '');
+          const dump = new Map(server.records);
+          const other = await createList(b, { name: 'Other', order: 'a2' });
+          await b.sync();
+          const cursors = JSON.parse((await b.storage.getMeta('cursors'))!) as Record<
+            string,
+            number
+          >;
+          delete cursors[other];
+          await b.storage.setMeta('cursors', JSON.stringify(cursors));
+          await b.storage.setMeta('unknownSpacesCleared', '');
+          // The dump is from before the list.
+          server.records = dump;
+          server.spaces.delete(other);
+          server.epoch = E2;
+          await b.sync();
+          expect(await b.storage.get(other)).toBeDefined();
+          expect(await b.storage.get(task)).toBeDefined();
+        });
+
+        it('is no list that is only here', async () => {
+          const { b, fail } = await left();
+          const mine = await createList(b, { name: 'Mine', order: 'a2' });
+          const task = await createItem(b, mine, { title: 'only here', order: 'a0' });
+          fail.push = true;
+          await expect(b.sync()).rejects.toThrow('network lost');
+          expect(await b.storage.getMeta('unknownSpacesCleared')).toBe('1');
+          expect(await b.storage.get(mine)).toBeDefined();
+          expect(await b.storage.get(task)).toBeDefined();
+          fail.push = false;
+          await b.sync();
+          expect((await b.storage.get(task))!.seq).toBeGreaterThan(0);
+        });
+      });
+
       it('drops a list pushed from here and deleted elsewhere before this device pulled again (0pTdpHbX)', async () => {
         const { server, a, b } = await twoDevices();
         await a.sync();
