@@ -244,6 +244,12 @@ pub enum Outcome {
         /// They.
         ids: Vec<String>,
     },
+    /// Lists of [`Event::Make`]'s tasks are shared by now, which the person wasn't told: nothing
+    /// was written. The shell says so and lets them pick again.
+    NowShared {
+        /// The lists' ids.
+        lists: Vec<String>,
+    },
     /// No model is picked: nothing was sent.
     NoModel,
     /// The person is asked first; nothing was sent. After [`Event::Agree`] the shell asks again.
@@ -614,6 +620,20 @@ pub fn update(
         Event::Make { now, call, tasks } => {
             let batch = add::batch(adds, screens, now, &tasks);
             host.run_task(now, fx, move |engine| async move {
+                match now_shared(engine.as_deref(), &tasks).await {
+                    Ok(lists) if lists.is_empty() => {}
+                    Ok(lists) => return vec![told(call, Outcome::NowShared { lists })],
+                    Err(e) => {
+                        let outcome = None;
+                        return vec![done(
+                            Call::Ask {
+                                asked: call,
+                                outcome,
+                            },
+                            Some(e),
+                        )];
+                    }
+                }
                 let (ids, error) = batch.write(engine).await;
                 match error {
                     Some(e) if ids.is_empty() => vec![done(
@@ -886,6 +906,19 @@ async fn answer(
         Sent::Ended(outcome) => Some(outcome),
         Sent::Over => None,
     })
+}
+
+/// The lists of `tasks` that others see by now, though it wasn't said with the task.
+async fn now_shared(engine: Option<&Engine>, tasks: &[MadeTask]) -> Result<Vec<String>, String> {
+    let spaces = engine.ok_or_else(not_open)?.spaces().await;
+    let spaces = spaces.map_err(|e| e.to_string())?;
+    let lists: BTreeSet<&str> = tasks
+        .iter()
+        .filter_map(|t| t.list.as_ref())
+        .filter(|l| !l.shared && is_shared(&spaces, &l.id))
+        .map(|l| l.id.as_str())
+        .collect();
+    Ok(lists.into_iter().map(str::to_owned).collect())
 }
 
 /// How [`send`] ended.

@@ -43,6 +43,10 @@ class AskExchange internal constructor(val question: String) {
     /** Not all of the ticked ones could be written on this device. */
     var makeFailed by mutableStateOf(false)
         internal set
+
+    /** A list was shared since the answer: its tasks say so now, unticked, and nothing was made. */
+    var nowShared by mutableStateOf(false)
+        internal set
 }
 
 /**
@@ -109,12 +113,13 @@ class AskTalk internal constructor(
     /** Makes the ticked tasks of [ex]'s answer: exactly those, as they were shown. */
     fun make(ex: AskExchange) {
         val answer = (ex.reply as? AskReply.Answer)?.answer ?: return
-        val picked = ex.picked.sorted()
+        val picked = answer.make.indices.filter { it in ex.picked }
         if (ex.making || picked.isEmpty()) return
         val call = next()
         makes[call] = ex to picked
         val tasks = JSONArray(picked.map { answer.make[it].json() })
         ex.makeFailed = false
+        ex.nowShared = false
         ex.making = event("make") { put("call", call).put("tasks", tasks) }
         if (!ex.making) {
             makes.remove(call)
@@ -140,6 +145,15 @@ class AskTalk internal constructor(
             return true
         }
         val (ex, picked) = makes.remove(call) ?: return false
+        val answer = (ex.reply as? AskReply.Answer)?.answer
+        if (outcome is AskOutcome.NowShared && answer != null) {
+            ex.making = false
+            ex.nowShared = true
+            val make = answer.make.map { t -> if (t.list?.id in outcome.lists) t.copy(list = t.list?.copy(shared = true)) else t }
+            ex.reply = AskReply.Answer(answer.copy(make = make))
+            ex.picked = ex.picked.filterTo(HashSet()) { make[it].list?.id !in outcome.lists }
+            return true
+        }
         // The first ones were made where writing one failed: those aren't made twice.
         val made = picked.take((outcome as? AskOutcome.Made)?.count ?: 0).toSet()
         ex.making = false
