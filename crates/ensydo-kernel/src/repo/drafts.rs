@@ -694,8 +694,35 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
 /// get. Returns the task's ID.
 ///
 /// # Errors
-/// `No draft …`; the engine's; a file copy's other than a 404.
+/// `No draft …`, also of one being restored already; the engine's; a file copy's other than a 404.
 pub async fn restore_draft<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    inbox_id: &str,
+    now: &str,
+) -> Result<String> {
+    // Restore tapped twice: the draft is there until the first is through, and would be two tasks.
+    if !engine.st().restoring.insert(id.to_owned()) {
+        return Err(fail(format!("No draft {id}")));
+    }
+    let restored = restore_once(engine, id, inbox_id, now).await;
+    engine.st().restoring.remove(id);
+    restored
+}
+
+/// Whether draft `id` is here to restore: not restored already, or just now.
+///
+/// # Errors
+/// The storage's.
+pub async fn is_draft<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<bool> {
+    let kept = engine.rescued().await?.iter().any(|k| k.id == id);
+    Ok(kept && !engine.st().restoring.contains(id))
+}
+
+async fn restore_once<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
     inbox_id: &str,
