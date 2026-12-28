@@ -69,6 +69,9 @@ extension ListScreen {
     options.group == "section" && (part == "none" || part == "pinned" || part.hasPrefix("sec:"))
   }
 
+  /// Whether anything on the page can be dragged.
+  public var sorts: Bool { options.group == "section" }
+
   /// Whether its row can be dragged: a task with its subtasks. A subtask alone can't, here.
   public func drags(_ line: Line) -> Bool {
     guard let row = line.row, row.depth == 0 else { return false }
