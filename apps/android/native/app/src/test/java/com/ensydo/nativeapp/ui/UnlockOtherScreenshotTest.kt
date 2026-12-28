@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -42,6 +41,6 @@ class UnlockOtherScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h500dp-night-xxhdpi")
     fun pasteDark() = captureRoboImage("screenshots/unlock-other-paste-dark.png") {
-        EnsydoTheme { Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { PasteLinkBody({ LinkTake.Asked }, {}) } }
+        EnsydoTheme { SheetSurface { PasteLinkBody({ LinkTake.Asked }, {}) } }
     }
 }

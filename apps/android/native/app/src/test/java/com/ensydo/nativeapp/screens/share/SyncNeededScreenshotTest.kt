@@ -1,13 +1,9 @@
 package com.ensydo.nativeapp.screens.share
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onRoot
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.SheetSurface
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -20,7 +16,7 @@ class SyncNeededScreenshotTest : NotesComposeTest() {
     private fun sheet(name: String) {
         rule.setContent {
             EnsydoTheme {
-                Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) {
+                SheetSurface {
                     SyncNeededBody("Together", canStart = true, onStart = {}, onNotNow = {})
                 }
             }
