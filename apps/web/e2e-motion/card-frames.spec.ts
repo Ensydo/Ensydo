@@ -159,11 +159,39 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
           back();
         };
         addEventListener('popstate', () => say('pop'), true);
-        for (const t of ['touchstart', 'click'] as const)
+        let dragging = false;
+        new MutationObserver(() => {
+          const now = !!document.querySelector('[data-dragging]');
+          if (now !== dragging) say((dragging = now) ? 'DRAG begins' : 'DRAG ends');
+        }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-dragging'] });
+        let card = false;
+        new MutationObserver(() => {
+          const now = !!document.querySelector('[data-float-card]:not([data-closing])');
+          if (now !== card) say((card = now) ? 'CARD there' : 'CARD gone');
+        }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-closing', 'data-float-card'] });
+        for (const t of [
+          'pointerdown',
+          'touchstart',
+          'pointerup',
+          'pointercancel',
+          'touchend',
+          'touchcancel',
+          'contextmenu',
+          'click',
+        ] as const)
           addEventListener(
             t,
             (e) => {
               const el = e.target as Element;
+              say(`${t} made ${Math.round(e.timeStamp)}`);
+              const w = window as unknown as { hold_?: number };
+              if (t === 'pointerdown' && w.hold_) {
+                const until = performance.now() + w.hold_;
+                w.hold_ = 0;
+                while (performance.now() < until);
+                say('held');
+              }
+              if (t !== 'touchstart' && t !== 'click') return;
               say(
                 `${t} on ${el.tagName} ${el.closest('[data-testid]')?.getAttribute('data-testid')}`,
               );
@@ -194,8 +222,12 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
       if (NOT_HERE[id]?.includes(i)) continue;
       if (id === 'phone-card-bar')
         await page.evaluate(
-          (a) => (window as unknown as { say_: (s: string) => void }).say_(`--- ${a}`),
-          `${i + 1} ${action}`,
+          ([a, hold]) => {
+            const w = window as unknown as { say_: (s: string) => void; hold_?: number };
+            w.hold_ = hold;
+            w.say_(`--- ${a} hold ${hold}`);
+          },
+          [`${i + 1} ${action}`, i === 2 && test.info().repeatEachIndex % 2 ? 1200 : 0] as const,
         );
       const gesture = await stage.gesture(action);
       const name = `${String(i + 1).padStart(2, '0')}-${action}`;
