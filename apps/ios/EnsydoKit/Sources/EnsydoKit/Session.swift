@@ -55,6 +55,8 @@ public struct Undoable: Hashable, Sendable {
       "draftMoved", "draftDeleted", "crashed",
     ].contains(kind)
   }
+  /// Of one task, its card shows the change: nothing is said.
+  public var isSilent: Bool { count <= 1 && ["dated", "pinned", "prioritized"].contains(kind) }
   public let count: Int
   /// A repeating task that went on to its next date.
   public let movedOn: Bool
@@ -835,6 +837,8 @@ public final class Session {
   public internal(set) var crashReport: CrashReport?
   /// The one already sent without asking.
   @ObservationIgnored var sentCrash: Crash?
+  /// Told before a report goes by itself: the crash isn't to be kept for another start.
+  @ObservationIgnored public var crashSent: () -> Void = {}
   /// Send report was tapped: its sheet opens over the page in front.
   public var crashAsk: CrashReport?
 
@@ -1864,6 +1868,8 @@ public final class Session {
   }
 
   func say(_ done: Undoable) { undoable = done }
+  /// Something is being said.
+  public var saying: Bool { undoable.map { !$0.isSilent } ?? false }
   public func forget(_ done: Undoable) {
     guard undoable == done else { return }
     undoable = nil

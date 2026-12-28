@@ -330,9 +330,8 @@ enum Words {
       String(localized: "\(done.count) tasks turned into notes")
     case "kinded": String(localized: "\(done.count) notes turned into tasks")
     case "unnested": String(localized: "\(done.count) tasks no longer subtasks")
-    // Of one task, its card shows the change.
     case "dated", "pinned", "prioritized":
-      done.count > 1 ? String(localized: "\(done.count) tasks changed") : nil
+      done.isSilent ? nil : String(localized: "\(done.count) tasks changed")
     case "tagRenamed": String(localized: "Tag renamed on \(done.count) tasks")
     case "tagRemoved": String(localized: "Tag removed from \(done.count) tasks")
     case "rescheduled": String(localized: "\(done.count) tasks rescheduled")
