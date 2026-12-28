@@ -29,15 +29,17 @@ extension View {
         mark: AnyView(mark())))
   }
 
-  /// `looking`: the page has a search of its own, whose button beside the name turns into its field;
-  /// nil until then.
-  func header(_ title: String, looking: Binding<String?>, @ViewBuilder mark: () -> some View)
-    -> some View
-  {
+  /// `looking`: the page has a search of its own, whose button turns into its field; nil until then.
+  /// `leave`: the first page of a sheet, which goes with it: name and buttons are in one row.
+  func header(
+    _ title: String, looking: Binding<String?>, leave: (() -> Void)?,
+    @ViewBuilder mark: () -> some View
+  ) -> some View {
     modifier(
       Header(
-        title: title, about: nil, root: false, heading: false, fixed: false, finds: false,
-        tools: nil, kept: nil, below: nil, mark: AnyView(mark()), looking: looking))
+        title: title, about: nil, root: leave != nil, heading: false, fixed: false, finds: false,
+        tools: leave.map { AnyView(SheetDone(leave: $0)) }, kept: nil, below: nil,
+        mark: AnyView(mark()), looking: looking))
   }
 
   func header(
@@ -47,6 +49,21 @@ extension View {
     header(
       title, about: about, root: root, heading: heading, finds: finds, tools: EmptyView?.none,
       below: below, mark: mark)
+  }
+}
+
+/// Beside the name of a sheet's first page.
+private struct SheetDone: View {
+  let leave: () -> Void
+
+  var body: some View {
+    Button(action: leave) {
+      Text("Done").type(Typography.rowMedium).foregroundStyle(Tone.primaryText)
+        .padding(.leading, 6).padding(.trailing, 14)
+        .frame(minHeight: 44)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
   }
 }
 
@@ -68,6 +85,9 @@ private struct Header: ViewModifier {
   @State private var scrolled: CGFloat = 0
   /// How high the part is that goes away.
   @State private var extra: CGFloat = 0
+
+  /// The first page of a sheet, with its name in the row of its buttons.
+  private var sheet: Bool { root && looking != nil }
 
   private var slid: CGFloat { fixed ? 0 : min(scrolled, extra) }
 
@@ -110,10 +130,11 @@ private struct Header: ViewModifier {
               .animation(.easeOut(duration: Seconds.fade), value: scrolled > 40)
               .accessibilityHidden(true)
           }
-          if finds || tools != nil {
+          if finds || tools != nil || (looking != nil && looking?.wrappedValue == nil) {
             ToolbarItem(placement: .topBarTrailing) {
               HStack(spacing: 0) {
                 if finds { search.foregroundStyle(Tone.foreground) }
+                if let looking, looking.wrappedValue == nil { look(looking) }
                 if let tools { tools }
               }
             }
@@ -128,12 +149,14 @@ private struct Header: ViewModifier {
   /// Over what slides away under it, up to the screen's edge.
   @ViewBuilder private var staying: some View {
     Group {
-      if root {
+      if let looking, looking.wrappedValue != nil {
+        field(looking).padding(.top, sheet ? 16 : 0)
+      } else if root {
         HStack(spacing: 8) {
           name
           Spacer(minLength: 0)
           HStack(spacing: 0) {
-            search
+            if let looking { look(looking) } else { search }
             if let tools { tools }
           }
           .foregroundStyle(Tone.foreground)
@@ -142,9 +165,8 @@ private struct Header: ViewModifier {
         }
         .padding(.leading, 16)
         .padding(.trailing, 12)
-        .padding(.top, 8)
-      } else if let looking, looking.wrappedValue != nil {
-        field(looking)
+        // Below the handle a sheet is drawn by.
+        .padding(.top, sheet ? 16 : 8)
       } else {
         Color.clear.frame(height: 1)
       }
@@ -184,7 +206,7 @@ private struct Header: ViewModifier {
   /// Turns into the field.
   private func look(_ looking: Binding<String?>) -> some View {
     Button { withAnimation(.snappy) { looking.wrappedValue = "" } } label: {
-      Tool(.search).background(Tone.cardsCard, in: .circle)
+      Tool(.search)
     }
     .buttonStyle(.plain).foregroundStyle(Tone.foreground)
     .accessibilityLabel("Search settings")
@@ -201,21 +223,14 @@ private struct Header: ViewModifier {
   private var going: some View {
     VStack(alignment: .leading, spacing: 0) {
       if !root, looking?.wrappedValue == nil {
-        HStack(spacing: 8) {
-          name
-          if let looking {
-            Spacer(minLength: 0)
-            look(looking)
-          }
-        }
-        .padding(.leading, 16).padding(.trailing, 12)
+        name.padding(.leading, 16).padding(.trailing, 12)
       }
       if let about, !about.isEmpty {
         Text((try? AttributedString(markdown: about)) ?? AttributedString(about))
           .type(Typography.body).foregroundStyle(Tone.mutedForeground)
           .padding(.leading, 56).padding(.trailing, 16)
       }
-      if root, !fixed { UsageOffer() }
+      if root, !sheet, !fixed { UsageOffer() }
       if let below { below }
       Color.clear.frame(height: below == nil ? 14 : 2)
     }
