@@ -2997,7 +2997,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     private fun startSyncing(lose: Boolean) {
         if (!canStartSyncing || localMove.busy) return
-        val drafts = unsentComments(_commentDrafts.value)
+        val drafts = unsentComments(_commentDrafts.value) + _commentEdits.value.size
         if (drafts > 0 && !lose) {
             state = state.copy(unsentComments = drafts)
             return
@@ -4354,6 +4354,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // [forgetHere]); the ones typed go from the screen.
         draftQueue.flush()
         _commentDrafts.value = emptyMap()
+        _commentEdits.value = emptyMap()
         // An open editor goes too: its draft names the account's lists, tags and people.
         routineEditor.close()
         filterEditor.close()
@@ -6206,6 +6207,19 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             val url = links.share(list, task, server) ?: return@launch
             putOnClipboard(getApplication(), "$url#c-$code")
         }
+    }
+
+    /**
+     * The edits of comments begun and not saved since the app started, by comment: a card closed
+     * and opened again goes on with them.
+     */
+    private val _commentEdits = MutableStateFlow<Map<String, String>>(emptyMap())
+    val commentEdits: StateFlow<Map<String, String>> = _commentEdits.asStateFlow()
+
+    /** Keeps the edit of comment [id] as typed so far; null: it was saved or cancelled, or is as it was. */
+    // @feature:comments.reply-edit-delete
+    fun keepCommentEdit(id: String, body: String?) {
+        _commentEdits.update { if (body == null) it - id else it + (id to body) }
     }
 
     /** Saves the user's own comment [id] as [body] (`comments.edit`). */

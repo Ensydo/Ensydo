@@ -94,6 +94,8 @@ class CommentActions(
     val onCopyLink: (code: String) -> Unit = {},
     /** The comment a link asked for was shown, or won't come: it's not asked for again. */
     val onAimed: () -> Unit = {},
+    /** The edit of a comment as typed so far, kept until it's saved or cancelled (null). */
+    val onEditing: (id: String, body: String?) -> Unit = { _, _ -> },
     /** Files with comments: picking them, and opening a comment's; null: none (no picker here). */
     val files: CommentFileActions? = null,
 )
@@ -134,6 +136,8 @@ fun CardCommentsSection(
     files: CommentFilesState = CommentFilesState(),
     /** The attachments being opened (their ids): a spinner where their badge is. */
     opening: Set<String> = emptySet(),
+    /** The edits begun and not saved, by comment: they're open again with the card. */
+    edits: Map<String, String> = emptyMap(),
 ) {
     val c = LocalColors.current
     // The ones new when the card opened keep their dot while it's open, after they're marked read
@@ -215,7 +219,7 @@ fun CardCommentsSection(
                         .then(if (it.id == first) Modifier.bringIntoViewRequester(firstNew) else Modifier)
                         .then(if (it.id == target) Modifier.bringIntoViewRequester(aimedAt) else Modifier),
                 ) {
-                    CommentRow(it, it.id in fresh || it.unread, actions, notesCore, lit = lit?.takeIf { l -> l.first == it.id }?.second ?: 0, opening = opening)
+                    CommentRow(it, it.id in fresh || it.unread, actions, notesCore, lit = lit?.takeIf { l -> l.first == it.id }?.second ?: 0, opening = opening, kept = edits[it.id])
                 }
             }
         }
@@ -240,9 +244,15 @@ val LocalCommentsJump = staticCompositionLocalOf { CommentsJump() }
 
 // @feature:comments.reply-edit-delete
 @Composable
-private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActions, notesCore: NotesCore, lit: Int = 0, opening: Set<String> = emptySet()) {
+private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActions, notesCore: NotesCore, lit: Int = 0, opening: Set<String> = emptySet(), kept: String? = null) {
     val c = LocalColors.current
-    var editing by rememberSaveable(comment.id) { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable(comment.id) { mutableStateOf(kept?.takeIf { comment.own }) }
+    // Only where the user began it now: one open again with its card doesn't bring up the keyboard.
+    var begun by remember(comment.id) { mutableStateOf(false) }
+    val edited = { text: String? ->
+        editing = text
+        actions.onEditing(comment.id, text?.takeIf { it != comment.body })
+    }
     var menu by remember { mutableStateOf(false) }
     // @feature:comments.links
     // Lit by a link to it (the web's row-flash, its LIT_MS): up, then fading out.
@@ -301,14 +311,14 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                 NotesView(comment.body, notesCore, Modifier.testTag("comment-body-${comment.id}"))
                 if (comment.files.isNotEmpty()) CommentFilesList(comment, actions.files, opening)
             } else {
-                NotesEditor(markdown = edit, onChange = { editing = it }, core = notesCore, links = LocalNoteLinks.current, autofocus = true, modifier = Modifier.testTag("comment-editor-${comment.id}"))
+                NotesEditor(markdown = edit, onChange = { if (editing != null) edited(it) }, core = notesCore, links = LocalNoteLinks.current, autofocus = begun, modifier = Modifier.testTag("comment-editor-${comment.id}"))
                 // (4 under them: the next comment's icons reach that far over it, NpTdkIHp.)
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton({ editing = null }, Modifier.testTag("comment-cancel-${comment.id}")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
+                    TextButton({ edited(null) }, Modifier.testTag("comment-cancel-${comment.id}")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
                     TextButton(
                         {
                             actions.onEdit(comment.id, edit)
-                            editing = null
+                            edited(null)
                         },
                         Modifier.testTag("comment-save-${comment.id}"),
                     ) { Text(stringResource(R.string.action_save)) }
@@ -355,7 +365,10 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                     contentAlignment = Alignment.Center,
                 ) { Ico(LucidePaths.Ellipsis, c.mutedForeground, 16.dp) }
                 EnsydoMenu(menu, { menu = false }) {
-                    EnsydoMenuItem(stringResource(R.string.comment_edit), "comment-edit-${comment.id}", icon = LucidePaths.Pencil) { editing = comment.body }
+                    EnsydoMenuItem(stringResource(R.string.comment_edit), "comment-edit-${comment.id}", icon = LucidePaths.Pencil) {
+                        begun = true
+                        editing = comment.body
+                    }
                     MenuLine()
                     EnsydoMenuItem(stringResource(R.string.comment_delete), "comment-delete-${comment.id}", icon = LucidePaths.Trash2, destructive = true) { actions.onDelete(comment.id) }
                 }
