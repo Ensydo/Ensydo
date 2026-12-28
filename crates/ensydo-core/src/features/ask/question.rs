@@ -1,21 +1,22 @@
 //! Ask's question and its answer (the web's `lib/ai/ask.ts` and `ask-context.ts`): a question
 //! about the person's tasks goes to the model with a few hundred of them at most (the ones its
 //! words find first, then what's due, then the rest), and comes back as text, the tasks it's
-//! about and tasks to make, which are written only once the person picked them
-//! ([`super::Event::Make`]).
+//! about, tasks to make and changes to existing ones, which are written only once the person
+//! picked them ([`super::Event::Make`], [`super::Event::Change`]).
 //!
 //! Tasks and lists go as short refs (`t1`, `l1`): a ref the model makes up matches nothing.
-//! Changes to tasks aren't asked for here yet, unlike on the web (`ask.changes`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_kernel::dates::add_days;
 use ensydo_kernel::habits::weekday_of;
+use ensydo_kernel::tags::{clean_tag_name, tag_key};
 use ensydo_kernel::tasks::{Obj, SearchText, search_tasks_in, search_text};
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::changes::{Due, Lists, Proposed, TaskChange};
 use super::request::{Exchange, Prompt};
 use super::steps::{cut, one_line, text};
 use crate::features::account::Sensitive;
@@ -32,6 +33,8 @@ const BODY_CHARS: usize = 600;
 const TITLE_CHARS: usize = 200;
 /// The most characters of a task to make's title.
 const MADE_CHARS: usize = 500;
+/// The most changes read of an answer; past [`super::changes::MAX_CHANGES`] they're only counted.
+const MAX_READ: usize = 200;
 /// Done tasks go along for this many days.
 const DONE_DAYS: f64 = 14.0;
 /// A question's words shorter than this find nothing on their own.
@@ -92,14 +95,14 @@ pub struct MadeTask {
     pub note: Option<Sensitive>,
 }
 
-/// The schema of the answer (`ANSWER_SCHEMA`, without the changes).
+/// The schema of the answer (`ANSWER_SCHEMA`).
 pub(super) fn schema() -> Value {
     let or_null =
         |description: &str| json!({"type": ["string", "null"], "description": description});
     json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["answer", "tasks", "make"],
+        "required": ["answer", "tasks", "make", "change"],
         "properties": {
             "answer": {
                 "type": "string",
@@ -126,6 +129,41 @@ pub(super) fn schema() -> Value {
                             Inbox"),
                         "date": or_null("Start date YYYY-MM-DD, or null"),
                         "note": or_null("A short description, or null"),
+                    },
+                },
+            },
+            "change": {
+                "type": "array",
+                "description": "Changes to existing tasks, only when the person asks to change, \
+                    move, reschedule, tag or complete tasks; else empty. One entry per task; null \
+                    or [] leaves a field as it is",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["task", "title", "start", "deadline", "priority", "addTags",
+                        "removeTags", "list", "done"],
+                    "properties": {
+                        "task": {"type": "string", "description": "Ref of the task (t1, t2, …)"},
+                        "title": or_null("A new title, or null"),
+                        "start": or_null("New start date YYYY-MM-DD (or YYYY-MM-DD HH:MM), \
+                            \"none\" to clear, or null"),
+                        "deadline": or_null("New deadline YYYY-MM-DD (or YYYY-MM-DD HH:MM), \
+                            \"none\" to clear, or null"),
+                        "priority": {
+                            "type": ["string", "null"],
+                            "enum": ["none", "low", "medium", "high", null],
+                        },
+                        "addTags": {
+                            "type": "array",
+                            "description": "Tags to add, no #",
+                            "items": {"type": "string"},
+                        },
+                        "removeTags": {"type": "array", "items": {"type": "string"}},
+                        "list": or_null("Ref (l1, …) of a list to move it to, or null"),
+                        "done": {
+                            "type": ["boolean", "null"],
+                            "description": "true to check it off, else null",
+                        },
                     },
                 },
             },
@@ -156,6 +194,8 @@ pub(super) struct Asked {
     pub prompt: Prompt,
     /// The lists named in it, with their names.
     pub lists: Vec<(String, String)>,
+    /// They, as the changes' rules need them.
+    pub known: Lists,
     /// Its refs.
     pub refs: Refs,
 }
@@ -305,7 +345,7 @@ fn task_lines(name: &str, list: &str, t: &Obj, detailed: bool) -> String {
 }
 
 /// The names of the others in `list`, as far as they're known here.
-fn others(view: &ViewData, cx: &Cx, list: &str) -> Vec<String> {
+pub(super) fn others(view: &ViewData, cx: &Cx, list: &str) -> Vec<String> {
     cx.people
         .get(list)
         .into_iter()
@@ -389,7 +429,10 @@ pub(super) fn ask(view: &ViewData, cx: &Cx, question: &str, earlier: Vec<Exchang
         "Suggest tasks in \"make\" only when asked to make, plan or break something down; the \
          person picks which are made."
             .into(),
-        "You can’t change, complete or delete tasks that exist; say so when asked to.".into(),
+        "Propose changes in \"change\" only when asked to change existing tasks (dates, titles, \
+         priority, tags, list, done); the person confirms them. Never more than 50. You can’t \
+         delete tasks."
+            .into(),
         format!("Answer in the language of the question (the app is in {language})."),
         format!("Today is {weekday}{}.", cx.today),
         String::new(),
@@ -407,6 +450,7 @@ pub(super) fn ask(view: &ViewData, cx: &Cx, question: &str, earlier: Vec<Exchang
             user: question.into(),
         },
         lists,
+        known: Lists::of(view, cx),
         refs,
     }
 }
@@ -416,9 +460,79 @@ fn a_day(s: &str) -> Option<String> {
     (s.len() == 10 && weekday_of(s).is_ok() && add_days(s, 0.0) == s).then(|| s.to_owned())
 }
 
-/// The model's answer (`readAnswer`), what's unknown or malformed in it left out; none when
+/// `YYYY-MM-DD`, maybe with a time.
+fn a_due(s: &str) -> Option<Due> {
+    let day = a_day(s.get(..10)?)?;
+    let rest = s.get(10..)?;
+    if rest.is_empty() {
+        return Some(Due {
+            date: day,
+            time: None,
+        });
+    }
+    let time = rest.strip_prefix([' ', 'T'])?;
+    let (h, m) = time.split_once(':')?;
+    let within = |n: &str, max: u8| {
+        n.len() == 2
+            && n.bytes().all(|b| b.is_ascii_digit())
+            && n.parse::<u8>().is_ok_and(|n| n <= max)
+    };
+    (within(h, 23) && within(m, 59)).then(|| Due {
+        date: day,
+        time: Some(time.to_owned()),
+    })
+}
+
+/// The changes `answer` proposes (`readChanges`), what's unknown or malformed left out.
+pub(super) fn proposed(answer: &Value, refs: &Refs) -> Vec<Proposed> {
+    let changes = answer.get("change").and_then(Value::as_array);
+    changes
+        .into_iter()
+        .flatten()
+        .take(MAX_READ)
+        .filter_map(|c| {
+            let field = |key: &str| c.get(key).and_then(Value::as_str).map(str::trim);
+            let date = |key: &str| match field(key)? {
+                "none" => Some(None),
+                due => a_due(due).map(Some),
+            };
+            let tags = |key: &str| {
+                let mut seen = BTreeSet::new();
+                let tags = c.get(key).and_then(Value::as_array);
+                tags.into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(clean_tag_name)
+                    .filter(|t| !t.is_empty() && seen.insert(tag_key(t)))
+                    .collect::<Vec<String>>()
+            };
+            let title = field("title").map(one_line).filter(|t| !t.is_empty());
+            Some(Proposed {
+                id: refs.tasks.get(field("task")?)?.id.clone(),
+                title: title.map(|t| cut(&t, MADE_CHARS)),
+                start: date("start"),
+                deadline: date("deadline"),
+                priority: field("priority").and_then(|p| {
+                    let names = ["none", "low", "medium", "high"];
+                    u8::try_from(names.iter().position(|n| *n == p)?).ok()
+                }),
+                add_tags: tags("addTags"),
+                remove_tags: tags("removeTags"),
+                list: field("list").and_then(|l| Some(refs.lists.get(l)?.id.clone())),
+                done: c.get("done").and_then(Value::as_bool) == Some(true),
+            })
+        })
+        .collect()
+}
+
+/// The model's answer (`readAnswer`) with the `change`s it proposes as they're shown and how many
+/// tasks `more` it named, what's unknown or malformed in it left out; none when
 /// nothing is left.
-pub(super) fn read(answer: &Value, refs: &Refs) -> Option<super::Outcome> {
+pub(super) fn read(
+    answer: &Value,
+    refs: &Refs,
+    (change, more): (Vec<TaskChange>, usize),
+) -> Option<super::Outcome> {
     let list = |key: &str| {
         answer
             .get(key)
@@ -449,9 +563,12 @@ pub(super) fn read(answer: &Value, refs: &Refs) -> Option<super::Outcome> {
             })
         })
         .collect();
-    (!said.is_empty() || !tasks.is_empty() || !make.is_empty()).then(|| super::Outcome::Answer {
+    let empty = said.is_empty() && tasks.is_empty() && make.is_empty() && change.is_empty();
+    (!empty).then(|| super::Outcome::Answer {
         text: said.into(),
         tasks,
         make,
+        change,
+        more,
     })
 }
