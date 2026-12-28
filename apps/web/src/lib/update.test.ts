@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$app/env', () => ({ version: 'v1' }));
 vi.mock('./i18n', () => ({ m: { update_reload: () => '', update_reload_short: () => '' } }));
 const reloadPage = vi.fn();
-vi.mock('./native/platform', () => ({ reloadPage: () => reloadPage() }));
+vi.mock('./native/platform', () => ({
+  reloadPage: () => reloadPage(),
+  reachable: () => Promise.resolve(),
+}));
 const feedback = vi.hoisted(() => ({ update: null as unknown }));
 vi.mock('./feedback.svelte', () => ({ feedback }));
 
@@ -194,5 +197,66 @@ describe('the server refusing to sync with the version', () => {
     serverRefused();
     await settle();
     expect(reloadPage).not.toHaveBeenCalled();
+  });
+});
+
+describe('a file of the version that fails to load', () => {
+  /** What Vite does with a failed `import()`: its event with the error, then the error itself */
+  const failing = (error: Error) => async (): Promise<{ default: string }> => {
+    window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: error }));
+    throw error;
+  };
+
+  it('reloads the page when the part is wanted, at most once a minute', async () => {
+    await start();
+    const { part } = await import('./lazy.svelte');
+    const search = part(failing(new TypeError('gone')));
+    await expect(search.load()).rejects.toThrow('gone');
+    await settle();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+    await expect(search.load()).rejects.toThrow('gone');
+    await settle();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the page alone when it was only loaded ahead, until it is wanted', async () => {
+    await start();
+    const { part } = await import('./lazy.svelte');
+    const search = part(failing(new TypeError('gone')));
+    await expect(search.ahead()).rejects.toThrow('gone');
+    await settle();
+    expect(reloadPage).not.toHaveBeenCalled();
+    // Wanted and failing still, even with the same error (a module that throws as it runs).
+    await expect(search.load()).rejects.toThrow('gone');
+    await settle();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads for a stylesheet loaded ahead: Vite wouldn't ask for it again", async () => {
+    await start();
+    const { part } = await import('./lazy.svelte');
+    const settings = part(failing(new Error('Unable to preload CSS for /settings.css')));
+    await expect(settings.ahead()).rejects.toThrow('Unable to preload CSS');
+    await settle();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads when the part is wanted while it was still loading ahead', async () => {
+    await start();
+    const { part } = await import('./lazy.svelte');
+    const search = part(failing(new TypeError('gone')));
+    const ahead = search.ahead();
+    const wanted = search.load();
+    await expect(ahead).rejects.toThrow('gone');
+    await expect(wanted).rejects.toThrow('gone');
+    await settle();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads for any other file', async () => {
+    await start();
+    await expect(failing(new TypeError('gone'))()).rejects.toThrow('gone');
+    await settle();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 });
