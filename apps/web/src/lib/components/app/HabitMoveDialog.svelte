@@ -537,9 +537,7 @@
             aria-checked={on}
             class={cn(
               'flex max-w-full items-center gap-1.5 rounded-pill py-1 ps-1 pe-3 text-sm',
-              on
-                ? 'bg-state/5 ring-state ring-[1.5px] ring-inset'
-                : 'bg-fill-quiet hover:bg-accent',
+              on ? 'bg-state/5 ring-state ring-mark ring-inset' : 'bg-fill-quiet hover:bg-accent',
               left && 'text-muted-foreground line-through',
             )}
             data-testid="habit-share-person"
@@ -639,7 +637,7 @@
           </DropdownMenu.Trigger>
           <DropdownMenu.Content
             align="start"
-            class="max-h-[60vh] w-(--bits-dropdown-menu-anchor-width) min-w-48 overflow-y-auto"
+            class="max-h-menu w-(--bits-dropdown-menu-anchor-width) min-w-48 overflow-y-auto"
             data-testid="habit-move-lists"
           >
             {@render listItems('dropdown')}

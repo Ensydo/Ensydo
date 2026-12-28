@@ -77,7 +77,7 @@
         {@render name(l, shown)}
         {#if l.id === listId}<Check class="size-4" />{/if}
       </P.SubTrigger>
-      <P.SubContent class="max-h-[60vh] min-w-48 overflow-y-auto">
+      <P.SubContent class="max-h-menu min-w-48 overflow-y-auto">
         <P.Item onSelect={() => onpick(l.id, null)} data-testid="move-target">
           {@render name(l, shown)}
           {#if l.id === listId && (!section || !l.sections.some((s) => s.id === section))}
@@ -135,7 +135,7 @@
         >
         {#if g.lists.some((x) => x.list.id === listId)}<Check class="size-4" />{/if}
       </P.SubTrigger>
-      <P.SubContent class="max-h-[60vh] min-w-48 overflow-y-auto">
+      <P.SubContent class="max-h-menu min-w-48 overflow-y-auto">
         {#each g.lists as x (x.list.id)}{@render node(x.list, x.name)}{/each}
       </P.SubContent>
     </P.Sub>

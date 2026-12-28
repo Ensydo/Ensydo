@@ -510,7 +510,7 @@
   <div
     bind:this={menu.contentEl}
     class={cn(
-      'pointer-events-none absolute left-1/2 flex flex-col gap-px overflow-hidden p-[round(0.375rem,1px)] will-change-transform [&>*]:shrink-0',
+      'pointer-events-none absolute left-1/2 flex flex-col gap-px overflow-hidden p-1.5 will-change-transform [&>*]:shrink-0',
       !menu.shown && '[content-visibility:hidden]',
     )}
     style:width="{menu.cardW}px"

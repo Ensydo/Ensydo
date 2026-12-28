@@ -39,6 +39,8 @@
   --text-micro: calc(0.6875rem * var(--text-k, 1));
   /* 10 px: badges, the kbd hints in a segmented control */
   --text-tiny: calc(0.625rem * var(--text-k, 1));
+  /* The letters in a row's smallest avatar (14 to 16 px): part of the picture, so in px */
+  --text-initials: 8px;
 }
 
 /* Large fonts (sxMMh4jY). Android's Font size reaches the app's WebView as text zoom: every font
@@ -105,6 +107,34 @@ html[data-font-scale] {
   --spacing-control-icon: var(--control-icon);
   --spacing-section-icon: var(--section-icon);
   --spacing-section-mark: var(--section-mark);
+}
+
+/* ------------------------------------------------------------------------- Measures
+   Sizes several places share that are no step of --spacing. */
+@theme inline {
+  /* How tall something that floats gets before it scrolls: a menu of choices, a popover with
+     settings, a dialog (tall: an editor; full: nearly the whole screen), a menu that may fill it */
+  --max-height-menu: 60vh;
+  --max-height-popover: 70vh;
+  --max-height-dialog: 85dvh;
+  --max-height-dialog-tall: 90dvh;
+  --max-height-dialog-full: 92dvh;
+  --max-height-menu-full: calc(100dvh - 1rem);
+  /* A line that marks (today, a drop target, what's chosen): between a hairline and a border */
+  --border-width-mark: 1.5px;
+  --ring-width-mark: 1.5px;
+  /* A row's and a step's checkbox on phones, and what stands in its place; its corners go with
+     its size (lib/checkbox.ts) */
+  --spacing-tick: 1.1875rem;
+  --radius-tick: 32%;
+  /* A thin bar: storage used, the bottom bar's mark */
+  --spacing-bar-thin: 3px;
+  /* The line of a calendar's bar: on a desktop, in the phone's month */
+  --leading-event: 1.125rem;
+  --leading-event-phone: 0.9375rem;
+  --spacing-event-phone: 0.9375rem;
+  /* The ✓ and ↑ in a filled button */
+  --stroke-width-bold: 2.5;
 }
 
 /* ------------------------------------------------------------------ Edges of the screen and page

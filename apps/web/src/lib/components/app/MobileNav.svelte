@@ -1555,7 +1555,7 @@
                 <span class="pill-label max-w-full truncate px-0.5">{item.label}</span>
                 {#if hot}
                   <span
-                    class="bg-primary pointer-events-none absolute bottom-0.5 left-1/2 h-[3px] w-4 -translate-x-1/2 rounded-full"
+                    class="bg-primary pointer-events-none absolute bottom-0.5 left-1/2 h-bar-thin w-4 -translate-x-1/2 rounded-full"
                     aria-hidden="true"
                   ></span>
                 {/if}

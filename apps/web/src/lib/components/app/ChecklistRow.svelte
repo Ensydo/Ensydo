@@ -161,7 +161,7 @@
         ontoggle(v === true);
       }}
       aria-label={item.done ? m.mark_not_done() : m.mark_done()}
-      class={cn(TASK_CHECKBOX, 'mt-[0.53125rem] size-[1.1875rem] md:mt-[0.5rem] md:size-4')}
+      class={cn(TASK_CHECKBOX, 'mt-[0.53125rem] size-tick md:mt-[0.5rem] md:size-4')}
     />
     <!-- (Its text centred in a one-line row: (row − 1.2 lines) / 2 above and below.) -->
     <textarea

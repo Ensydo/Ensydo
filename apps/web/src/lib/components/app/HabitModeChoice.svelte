@@ -36,7 +36,7 @@
       class={cn(
         'rounded-surface p-2.5 text-left',
         mode === id
-          ? 'bg-state/5 ring-state ring-[1.5px] ring-inset'
+          ? 'bg-state/5 ring-state ring-mark ring-inset'
           : 'bg-fill-quiet hover:bg-accent',
       )}
       aria-describedby="habit-mode-{id}-desc"

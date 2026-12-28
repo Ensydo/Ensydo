@@ -231,7 +231,7 @@
           {#if draft}
             {@const b = draft}
             <div
-              class="border-state bg-selection pointer-events-none flex min-w-0 items-center rounded-item border-2 px-1.5 text-xs leading-[1.125rem] font-medium"
+              class="border-state bg-selection pointer-events-none flex min-w-0 items-center rounded-item border-2 px-1.5 text-xs leading-event font-medium"
               style="grid-row: {lines + 2}; grid-column: {b.start + 1} / {b.end +
                 2}; margin: 0 3px; z-index: 2; align-self: start; height: 1.25rem"
               {@attach !b.cutStart ? place.anchorNewCard : undefined}
