@@ -139,6 +139,14 @@ private struct TabStack<Root: View>: View {
   let hub: ScreenHub
   @ViewBuilder let root: Root
   @Environment(Ways.self) private var ways
+  @Environment(Session.self) private var session
+
+  /// The first sync stopped before it brought anything: an empty page would say there's nothing.
+  private var missing: Bool {
+    let browse = session.browse.shown.model
+    return session.firstSync != nil && browse?.inbox == nil
+      && browse?.areas.contains { !$0.lists.isEmpty } != true
+  }
 
   private var pages: Binding<[Place]> {
     Binding(get: { ways.pages[tab] ?? [] }, set: { ways.pages[tab] = $0 })
@@ -146,7 +154,10 @@ private struct TabStack<Root: View>: View {
 
   var body: some View {
     NavigationStack(path: pages) {
-      root.navigationDestination(for: Place.self) { PlacePage(place: $0, hub: hub) }
+      Group {
+        if missing, tab != .browse { FirstSyncPage() } else { root }
+      }
+      .navigationDestination(for: Place.self) { PlacePage(place: $0, hub: hub) }
     }
     .tint(Tone.primaryText)
   }
@@ -317,7 +328,6 @@ private struct Says: ViewModifier {
     } message: {
       Text(Words.problem(session.problem ?? ""))
     }
-    // @feature:sync.session-ended
     .onChange(of: session.sessionEnded, initial: true) { _, over in ended = over && here }
     .alert("You were logged out", isPresented: $ended) {
       Button("Log in again") {

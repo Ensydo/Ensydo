@@ -180,6 +180,10 @@ struct BrowseView: View {
           Face(avatar: browse.me, size: 28)
           Text(name)
             .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
+          if session.syncTrouble {
+            Circle().fill(Tone.destructive).frame(width: 8, height: 8)
+              .accessibilityLabel("Not everything syncs")
+          }
           Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground)
           Spacer(minLength: 0)
         }

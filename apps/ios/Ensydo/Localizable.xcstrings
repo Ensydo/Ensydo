@@ -751,6 +751,46 @@
         }
       }
     },
+    "%lld items received": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Eintrag empfangen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Einträge empfangen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld item received"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld items received"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld lists": {
       "localizations": {
         "de": {
@@ -1933,6 +1973,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Erinnerung am letzten Tag, an dem eine Routine ihre Serie hält"
+          }
+        }
+      }
+    },
+    "A shared list isn’t syncing: its owner’s account has reached this server’s storage limit. Your changes stay on this device until there’s room again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine geteilte Liste wird nicht synchronisiert: Das Konto ihres Besitzers hat das Speicherlimit dieses Servers erreicht. Deine Änderungen bleiben auf diesem Gerät, bis dort wieder Platz ist."
           }
         }
       }
@@ -3319,6 +3369,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abbrechen"
+          }
+        }
+      }
+    },
+    "Can’t reach the server. Your tasks show up here once this device is back online.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server ist nicht erreichbar. Deine Aufgaben erscheinen hier, sobald dieses Gerät wieder online ist."
           }
         }
       }
@@ -5539,6 +5599,16 @@
         }
       }
     },
+    "Getting your tasks…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben werden geladen…"
+          }
+        }
+      }
+    },
     "Give a task a date": {
       "localizations": {
         "de": {
@@ -7601,6 +7671,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch nicht bestätigt: Andere können Listen mit dir teilen, sobald sie es ist."
+          }
+        }
+      }
+    },
+    "Not everything syncs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht alles wird synchronisiert"
           }
         }
       }
@@ -9925,6 +10005,16 @@
         }
       }
     },
+    "Some of your changes can’t sync: the server doesn’t accept them. They stay on this device and are tried again every hour. Everything else syncs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige deiner Änderungen lassen sich nicht synchronisieren: Der Server nimmt sie nicht an. Sie bleiben auf diesem Gerät und werden jede Stunde noch einmal versucht. Alles andere wird synchronisiert."
+          }
+        }
+      }
+    },
     "Someday": {
       "localizations": {
         "de": {
@@ -10161,6 +10251,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wische eine Aufgabe nach links, tippe auf Auswählen und dann weitere an. Die Leiste unten ändert alle auf einmal."
+          }
+        }
+      }
+    },
+    "Sync is paused for a few minutes: there were a lot of changes at once. Your changes are kept on this device and sync once the pause is over.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung pausiert ein paar Minuten: Es gab sehr viele Änderungen auf einmal. Deine Änderungen bleiben auf diesem Gerät und werden nach der Pause synchronisiert."
           }
         }
       }
@@ -10741,6 +10841,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Datei konnte nicht gespeichert werden. Versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "The first sync on this device brings everything from your account. After this, the app opens straight away.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die erste Synchronisierung auf diesem Gerät holt alles aus deinem Konto. Danach öffnet sich die App sofort."
+          }
+        }
+      }
+    },
+    "The first sync stopped. Your tasks show up here once it gets through.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die erste Synchronisierung wurde unterbrochen. Deine Aufgaben erscheinen hier, sobald sie durchkommt."
           }
         }
       }
@@ -11815,6 +11935,16 @@
         }
       }
     },
+    "Update the app to keep syncing. Your changes are kept on this device and sync once the app is updated.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisier die App, damit sie weiter synchronisiert. Deine Änderungen bleiben auf diesem Gerät und werden nach dem Update synchronisiert."
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "de": {
@@ -12405,6 +12535,16 @@
         }
       }
     },
+    "Your changes can’t sync: your account has reached this server’s storage limit. They stay on this device. Delete tasks or lists you no longer need to make room, or ask the server’s admin.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Änderungen können nicht synchronisiert werden: Dein Konto hat das Speicherlimit dieses Servers erreicht. Sie bleiben auf diesem Gerät. Lösch Aufgaben oder Listen, die du nicht mehr brauchst, um Platz zu schaffen, oder frag den Admin des Servers."
+          }
+        }
+      }
+    },
     "Your contacts": {
       "localizations": {
         "de": {
@@ -12491,6 +12631,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein Name, Bild, deine Buchstaben und Farbe."
+          }
+        }
+      }
+    },
+    "Your new list can’t sync: you’ve reached this server’s limit for lists. It stays on this device. Delete lists you no longer need to make room, or ask the server’s admin.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine neue Liste kann nicht synchronisiert werden: Du hast das Listen-Limit dieses Servers erreicht. Sie bleibt auf diesem Gerät. Lösch Listen, die du nicht mehr brauchst, um Platz zu schaffen, oder frag den Admin des Servers."
           }
         }
       }
