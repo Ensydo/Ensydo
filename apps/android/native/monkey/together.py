@@ -8,6 +8,7 @@ Every case runs, also after one that failed; the exit code says whether all pass
 import sys
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 
 from killed import Cases
 from phone import ENTER, MOVE_END, PKG, Broken, Missed, Phone, cli, shell, tasks_there
@@ -16,6 +17,8 @@ from user import typing_into
 BACKSPACE = 67
 # Longer than typing has to stop for the app to save it (300 ms), with the emulator's slowness.
 PAUSE = 1.5
+# Just long enough for a word half typed to be saved.
+HALF = 0.4
 
 
 def paragraphs(text):
@@ -60,6 +63,16 @@ class Together(Cases):
 
     def body(self):
         return next(t["body"] for t in tasks_there() if t["id"] == self.id)
+
+    def has_come(self, words):
+        """The notes there once they have [words]. `edit` writes the whole notes as they're given: read with a word
+        half typed, they'd take the rest of it back, on purpose for all the merge knows, and both lines would stay."""
+        end = time.monotonic() + 30
+        while words not in (body := self.body()):
+            if time.monotonic() > end:
+                raise Broken(f"what the phone typed, {words!r}, never came: the other device has {body!r}")
+            time.sleep(0.5)
+        return body
 
     # --- typing
 
@@ -172,13 +185,33 @@ class Together(Cases):
         for n in ("one", "two", "three", "four"):
             self.type(f" {n}")
             mine += f" {n}"
-            body = self.body()
+            body = self.has_come(mine)
             if body.count(theirs) != 1:
                 raise Broken(f"after the phone typed {mine!r} the other device has {body!r}, with its own line {theirs!r} not once")
             self.edit(body.replace(theirs, f"{theirs} {n}"))
             theirs += f" {n}"
         self.in_row(mine)
         self.ends_as("milk", mine, theirs, order=False)
+
+    def words_halved(self):
+        """Every word is saved half typed, and the other device writes lines of its own at any moment, also right then."""
+        self.begin("milk")
+        self.focus("milk")
+        self.phone.key(ENTER)
+        self.type("mine")
+        mine, theirs = "mine", []
+        with ThreadPoolExecutor(1) as other:
+            for n, (first, rest) in enumerate((("o", "ne"), ("t", "wo"), ("th", "ree"), ("fo", "ur"), ("f", "ive"), ("s", "ix"))):
+                theirs.append(f"theirs {first}{rest}")
+                written = other.submit(cli, "edit", self.id, f"--append={theirs[-1]}")
+                time.sleep(n * 0.2)
+                self.phone.type(f" {first}")
+                time.sleep(HALF)
+                self.type(rest)
+                mine += f" {first}{rest}"
+                written.result()
+        self.in_row(mine)
+        self.ends_as("milk", mine, *theirs, order=False)
 
     def line_deleted(self):
         self.begin("milk\n\nflour\n\neggs")
@@ -287,7 +320,7 @@ class Together(Cases):
         self.ends_as(*theirs)
 
 
-CASES = ("another_line", "new_line_above", "same_line", "both_at_the_end", "line_deleted", "undo_after", "letter_taken_back", "word_taken_back", "checkboxes", "checklist_on", "long_text")
+CASES = ("another_line", "new_line_above", "same_line", "both_at_the_end", "words_halved", "line_deleted", "undo_after", "letter_taken_back", "word_taken_back", "checkboxes", "checklist_on", "long_text")
 
 
 def main():
