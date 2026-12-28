@@ -5,6 +5,7 @@ import SwiftUI
 /// this app has no page for yet are left out.
 enum SettingsPage: String, Hashable, CaseIterable {
   case all, profile, appearance, notifications, general, calendars, tags, templates, importing = "import", data, privacy, help, about
+  case feedback = "yourfeedback"
   /// Under About.
   case licenses
   /// Under Import, one for each `ImportSource`.
@@ -24,6 +25,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .data: String(localized: "Backup & export")
     case .privacy: String(localized: "Privacy & security")
     case .help: String(localized: "Help")
+    case .feedback: String(localized: "Feedback")
     case .about: String(localized: "About")
     case .licenses: String(localized: "Open-source licenses")
     case .ticktick: "TickTick"
@@ -54,6 +56,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
         localized:
           "How you sign in and unlock, the devices signed in, and what the server can and can’t see."
       )
+    case .feedback: String(localized: "What you sent us, and what the team answered.")
     case .licenses:
       String(localized: "Every open-source package in Ensydo, with its license.")
     case .ticktick:
@@ -98,6 +101,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .data: .archive
     case .privacy: .shield
     case .help: .help
+    case .feedback: .feedback
     case .about: .about
     case .licenses: .licenses
     case .importing, .ticktick, .google, .todoist, .ics, .pasted: .imports
@@ -171,6 +175,14 @@ struct AccountView: View {
           }
           NavigationLink(value: SettingsPage.all) { SettingsLabel("Settings", .settings) }
             .accessibilityIdentifier("settings")
+          NavigationLink(value: SettingsPage.feedback) {
+            HStack(spacing: 12) {
+              SettingsLabel("Send feedback", .feedback)
+              Spacer(minLength: 0)
+              if !session.feedback.unread.isEmpty { NewReply() }
+            }
+          }
+          .accessibilityIdentifier("feedback")
           if let website = URL(string: "https://ensydo.com") {
             Link(destination: website) { SettingsLabel("Website", .website) }
           }
@@ -364,6 +376,7 @@ private struct SettingsPageView: View {
     case .importing: ImportPage()
     case .appearance: AppearancePage()
     case .help: HelpPage()
+    case .feedback: FeedbackPage(feedback: session.feedback)
     case .about: AboutPage()
     case .licenses: LicensesPage()
     case .profile, .notifications, .general, .calendars, .tags:
@@ -494,6 +507,7 @@ private struct AllSettings: View {
       HStack(spacing: 12) {
         SettingsLabel(verbatim: name, page.icon)
         Spacer(minLength: 0)
+        if page == .feedback, !session.feedback.unread.isEmpty { NewReply() }
         if let value { Text(verbatim: value).foregroundStyle(Tone.mutedForeground) }
       }
     }

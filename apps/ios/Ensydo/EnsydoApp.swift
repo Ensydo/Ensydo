@@ -139,6 +139,10 @@ enum Launch {
   /// simulator reads the Mac's), or `-settings pasted -importtext <text>`: with that pasted.
   static let importFile = demo ? UserDefaults.standard.string(forKey: "importfile") : nil
   static let importText = demo ? UserDefaults.standard.string(forKey: "importtext") : nil
+  /// `-demo YES -tab lists -settings yourfeedback -feedback YES`: being written, with the picture
+  /// at `-feedbackpicture <path>`.
+  static let feedback = demo && UserDefaults.standard.bool(forKey: "feedback")
+  static let feedbackPicture = demo ? UserDefaults.standard.string(forKey: "feedbackpicture") : nil
 
   /// `-list Home -share YES`: with its people, link and invitations open.
   static let share = UserDefaults.standard.bool(forKey: "share")
@@ -164,12 +168,15 @@ enum Launch {
 
   @MainActor static func session() -> Session {
     if demo || fresh {
-      return told { notices in
+      let session = told { notices in
         Session(
           keys: MemoryKeys(),
           folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
           notices: reminders ? notices : nil)
       }
+      // What's written in a throwaway profile isn't meant for the team.
+      session.elsewhere = { _ in NoServer() }
+      return session
     }
     return told { notices in
       Session(
@@ -182,6 +189,8 @@ enum Launch {
   @MainActor private static func told(_ make: (Notices) -> Session) -> Session {
     let notices = Notices()
     let session = make(notices)
+    // Against a server of one's own, feedback goes there too.
+    session.feedbackServer = SignInView.firstServer
     notices.session = session
     session.onTransfers = Finishing().transfers
     // iOS holds its delegate weakly.
