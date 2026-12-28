@@ -345,6 +345,8 @@ pub(crate) struct State {
     /// Lists the pull under way is to be followed by one from the start for (`stay_unmoved`):
     /// the cursors its pages bring don't count for them.
     pub start_over: BTreeSet<String>,
+    /// The drafts being restored ([`crate::repo::drafts::restore_draft`]).
+    pub restoring: BTreeSet<String>,
     /// What the merge under way left out ([`CrowdedOut`]), not stored yet.
     pub crowded_out: BTreeSet<CrowdedOut>,
     pub pulled: PullStats,
