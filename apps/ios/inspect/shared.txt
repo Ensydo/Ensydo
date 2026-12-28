@@ -14,3 +14,5 @@ files|-card 'Bake the plum cake'
 updates|-tab updates
 group|-tab lists -settings groups -group 'The Lakesiders' -groupwith mara@example.test,ben@example.test
 groups|-tab lists -settings groups
+agent|-tab lists -settings agents -agent Claude
+agents|-tab lists -settings agents

@@ -281,6 +281,49 @@ struct AccountTests {
     s.close()
   }
 
+  // @feature:settings.agents
+  // @feature:settings.agent-keys
+  // @feature:settings.api-keys
+  @Test func keysAndAgentsAreMadeAndTakenBack() async throws {
+    let server = try #require(server)
+    let one = await Device().session()
+    #expect(await one.signUp(server: server, email: email, password: password) == .signedIn)
+    #expect(await one.confirmPassword(password) == nil)
+    let access = ExternalAccess(one)
+    await access.load()
+    #expect(access.agents == [])
+    #expect(access.keys == [])
+
+    #expect(try await access.makeKey("Backup").get().text.contains(" --key "))
+    let key = try #require(access.keys?.first)
+    #expect(key.name == "Backup")
+    #expect(!key.usedEver)
+    #expect(await access.revokeKey(key.id) == nil)
+    #expect(access.keys == [])
+
+    let id = try await access.addAgent("Claude").get()
+    #expect(access.agents?.map(\.name) == ["Claude"])
+    #expect(await access.renameAgent(id, "Claudia") == nil)
+    #expect(access.agents?.map(\.name) == ["Claudia"])
+    let pairing = try await access.connect(id).get()
+    #expect(pairing.command.contains(" --agent "))
+    #expect(pairing.expires > .now)
+    await access.loadAgents()
+    #expect(access.agents?.first?.pairingExpiresAt != nil)
+    await access.cancel(pairing)
+    #expect(access.agents?.first?.pairingExpiresAt == nil)
+    #expect(access.agents?.first?.sessions == [])
+
+    #expect(try await access.makeKey("Cloud", for: id).get().login?.hasSuffix("--key -") == true)
+    let its = try #require(access.agentKeys[id]?.first)
+    #expect(its.name == "Cloud")
+    #expect(await access.revokeKey(its.id, of: id) == nil)
+    #expect(access.agentKeys[id] == [])
+    #expect(await access.removeAgent(id) == nil)
+    #expect(access.agents == [])
+    one.close()
+  }
+
   // @feature:account.sign-up
   // @feature:account.change-password
   // @feature:account.logout-others
