@@ -17,6 +17,7 @@
  */
 import { wasmWrapper } from '../src/lib/motion-lab/scale-verdict';
 import type { MotionAction } from '../src/lib/motion-lab/scenarios';
+import { scriptTime } from '../src/lib/motion-lab/script-time';
 import type { Stage } from './stage';
 
 type TraceEvent = {
@@ -24,6 +25,9 @@ type TraceEvent = {
   ph: string;
   ts: number;
   dur?: number;
+  /** `ts` and `dur` in the thread's own time: what it worked, a busy machine's waits left out */
+  tts?: number;
+  tdur?: number;
   pid: number;
   tid: number;
   id?: string;
@@ -61,14 +65,19 @@ export interface FirstFrame {
    * The page's own script in that time, ms (at the throttled CPU): event handlers, timers, frame
    * callbacks, microtasks, less the style and layout they forced (`forced`). What the tap's own
    * code costs before anything moves (vqIA5OV6). (An event's dispatch holds the browser's own
-   * default actions too, a focus: a few ms.)
+   * default actions too, a focus: a few ms.) What the page's thread worked, not the clock: a busy
+   * runner made a tap wait 100 to 200 ms (ehDjr46L).
+   * V8's collections are apart (`gc`): one runs when the heap is full, whoever filled it.
    */
   script: number;
-  /** Style and layout our script forced (read before the frame), ms */
+  /** Style and layout our script forced (read before the frame), ms the thread worked */
   forced: number;
+  /** V8's garbage collector in that script (outside `forced`), ms the thread worked */
+  gc: number;
   /**
-   * With `profile`: where that script's time went, from the CPU profile's samples: each
-   * function's own time (`self`) and with what it called (`total`), the most first, ms
+   * With `profile`: where the time went, from the CPU profile's samples: each function's own
+   * time (`self`) and with what it called (`total`), the most first, ms. By the clock, with
+   * what it forced and waited for, so it doesn't add up to `script`.
    */
   top?: { self: [string, number][]; total: [string, number][] };
   /**
@@ -388,7 +397,7 @@ export async function firstFrame(
     }
   }
 
-  const { script, forced } = scriptTime(on, start, end);
+  const { script, forced, gc } = scriptTime(on, inputs[0]!, drawn);
   return {
     restyled,
     restyles: restyles.length,
@@ -400,56 +409,10 @@ export async function firstFrame(
     ms: (end - start) / 1000,
     script,
     forced,
+    gc,
     ...(profile ? profiled(events, pid, tid, start, end) : {}),
     ...(reasons ? { why: reasons } : {}),
   };
-}
-
-/** Trace events that run the page's script (each may hold others: counted once) */
-const SCRIPT = new Set([
-  'EventDispatch',
-  'FunctionCall',
-  'TimerFire',
-  'FireAnimationFrame',
-  'FireIdleCallback',
-  'RunMicrotasks',
-  'EvaluateScript',
-  'v8.evaluateModule',
-  'ResizeObserver',
-]);
-
-/** Merged [from, to] spans of `events` clipped to [start, end], µs */
-function spans(events: TraceEvent[], start: number, end: number): [number, number][] {
-  const all = events
-    .filter((e) => e.ph === 'X' && e.dur && e.ts < end && e.ts + e.dur > start)
-    .map((e): [number, number] => [Math.max(start, e.ts), Math.min(end, e.ts + e.dur!)])
-    .sort((a, b) => a[0] - b[0]);
-  const merged: [number, number][] = [];
-  for (const s of all) {
-    const last = merged.at(-1);
-    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
-    else merged.push([...s]);
-  }
-  return merged;
-}
-
-const length = (s: [number, number][]) => s.reduce((n, [a, b]) => n + b - a, 0);
-
-/** Our script's time between `start` and `end` and the style and layout it forced, ms */
-function scriptTime(on: TraceEvent[], start: number, end: number) {
-  const js = spans(
-    on.filter((e) => SCRIPT.has(e.name)),
-    start,
-    end,
-  );
-  // Style and layout inside a script's span: forced by a read (the frame's own come after it).
-  const inside = on.filter(
-    (e) =>
-      (e.name === 'UpdateLayoutTree' || e.name === 'Layout') &&
-      js.some(([a, b]) => e.ts >= a && e.ts < b),
-  );
-  const forced = length(spans(inside, start, end));
-  return { script: (length(js) - forced) / 1000, forced: forced / 1000 };
 }
 
 type ProfileNode = {
@@ -546,7 +509,7 @@ function profiled(events: TraceEvent[], pid: number, tid: number, start: number,
 export const firstFrameLine = (name: string, c: FirstFrame) =>
   `${name}: ${c.restyled} restyled (${c.restyles}×), ${c.built} built, ${c.layouts} layouts, ${
     c.moving ? `moving at frame ${c.frames}${c.visible ? '' : ' (UNSEEN)'}` : 'NOT moving'
-  }, ${c.ms.toFixed(0)} ms, script ${c.script.toFixed(0)} ms (+${c.forced.toFixed(0)} forced)` +
+  }, ${c.ms.toFixed(0)} ms, script ${c.script.toFixed(0)} ms (+${c.forced.toFixed(0)} forced, ${c.gc.toFixed(0)} GC)` +
   (c.top
     ? `\n    total: ${c.top.total.map(([k, ms]) => `${k} ${ms}`).join(', ')}` +
       `\n    self: ${c.top.self.map(([k, ms]) => `${k} ${ms}`).join(', ')}`
