@@ -119,7 +119,7 @@ phone_time() { adb shell date +%s | tr -d '\r'; }
 reminder_shown() { adb shell dumpsys notification --noredact | grep -qF "android.title=String ($1)"; }
 zone=$(adb shell getprop persist.sys.timezone | tr -d '\r')
 reminder="Reminder from the CLI"
-remind_soon "$reminder" 210
+remind_soon "$reminder" 61
 
 # Rename the phone's task on its card; the CLI sees the new title.
 id=$(task_id "Task from the phone") || true
