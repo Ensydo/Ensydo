@@ -521,6 +521,127 @@ struct AccountTests {
     #expect(phone.files.isEmpty)
   }
 
+  /// A login ended from another device, with a list the server never got.
+  private func ended(_ phone: Device, _ server: URL) async throws -> (Session, list: String) {
+    let s = await phone.session()
+    #expect(await s.signUp(server: server, email: email, password: password) == .signedIn)
+    let profile = try JSON(text: String(decoding: #require(phone.keys.read("profile")), as: UTF8.self))
+    var request = URLRequest(url: server.appendingPathComponent("api/auth/logout"))
+    request.httpMethod = "POST"
+    let token = try #require(profile["token"]?.string)
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+    _ = try await URLSession.shared.data(for: request)
+    #expect(await !s.sync())
+    try #require(s.sessionEnded)
+    return (s, try #require(await s.createList("Never synced")))
+  }
+
+  private func lists(_ s: Session) -> [String] {
+    s.browse.shown.model?.areas.flatMap(\.lists).map(\.id) ?? []
+  }
+
+  // @feature:sync.session-ended
+  @Test func anEndedLoginGoesOnWithItsChanges() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let (s, list) = try await ended(phone, server)
+    let store = try #require(phone.files.first { $0.hasSuffix(".db") })
+    #expect(await s.logInAgain())
+    #expect(s.phase == .welcome)
+    #expect(s.loginEnded == .init(server: server, email: email))
+    #expect(try phone.keys.read("profile") == nil)
+    #expect(phone.files.contains(store))
+    // The app is closed at the start, and a password mistyped: it waits on.
+    let again = await phone.session()
+    #expect(again.phase == .welcome)
+    #expect(again.loginEnded?.email == email)
+    #expect(
+      await again.signIn(server: server, email: email, password: "not the password")
+        == .failed("invalid_credentials"))
+    #expect(again.loginEnded != nil)
+    #expect(await again.signIn(server: server, email: email.uppercased(), password: password) == .signedIn)
+    #expect(again.loginEnded == nil)
+    try await wait("the list that never reached the server") { lists(again) == [list] }
+    #expect(await again.sync())
+    #expect(!again.sessionEnded)
+    // The server has it now: another device finds it.
+    let other = await Device().session()
+    #expect(await other.signIn(server: server, email: email, password: password) == .signedIn)
+    try await wait("the list on another device") { lists(other) == [list] }
+    // And it opens as ever.
+    again.close()
+    let next = await phone.session()
+    #expect(next.phase == .open)
+    try await wait("the list after a start") { lists(next) == [list] }
+    #expect(await next.signOut() == .signedOut)
+    #expect(phone.files.isEmpty)
+    other.close()
+  }
+
+  @Test func anotherAccountLeavesAnEndedLoginsDataAlone() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let (s, list) = try await ended(phone, server)
+    #expect(await s.logInAgain())
+    let theirs = "\(UUID().uuidString.lowercased())@example.com"
+    let elsewhere = await Device().session()
+    #expect(await elsewhere.signUp(server: server, email: theirs, password: password) == .signedIn)
+    #expect(await elsewhere.sync())
+    elsewhere.close()
+    #expect(await s.signIn(server: server, email: theirs, password: password) == .signedIn)
+    #expect(await s.sync())
+    #expect(lists(s).isEmpty)
+    #expect(s.loginEnded?.email == email)
+    #expect(await s.signOut() == .signedOut)
+    #expect(await s.signIn(server: server, email: email, password: password) == .signedIn)
+    try await wait("the first account's list") { lists(s) == [list] }
+    #expect(await s.sync())
+    s.close()
+  }
+
+  /// Stopped between two steps of it, the app opens as before or shows the log-in.
+  @Test func anEndedLoginStoppedHalfwayIsPutRight() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let (s, list) = try await ended(phone, server)
+    let profile = try #require(phone.keys.read("profile"))
+    s.close()
+    // The entry is written, the core hasn't let go.
+    try phone.keys.write("ended", Data("[".utf8) + profile + Data("]".utf8))
+    let opened = await phone.session()
+    #expect(opened.phase == .open)
+    #expect(opened.loginEnded == nil)
+    #expect(try phone.keys.read("ended") == nil)
+    try await wait("the list") { lists(opened) == [list] }
+    #expect(await !opened.sync())
+    #expect(await opened.logInAgain())
+    // The core let go, the profile is still there.
+    try phone.keys.write("profile", profile)
+    let shut = await phone.session()
+    #expect(shut.phase == .welcome)
+    #expect(shut.loginEnded?.email == email)
+    #expect(try phone.keys.read("profile") == nil)
+    #expect(await shut.signIn(server: server, email: email, password: password) == .signedIn)
+    try await wait("the list again") { lists(shut) == [list] }
+    // Signed in, the entry still there.
+    shut.close()
+    try phone.keys.write("ended", Data("[".utf8) + profile + Data("]".utf8))
+    let last = await phone.session()
+    #expect(last.phase == .open)
+    #expect(last.loginEnded == nil)
+    last.close()
+  }
+
+  @Test func plainHttpStaysInTheOwnNetwork() async throws {
+    let s = await Device().session()
+    let far = try #require(URL(string: "http://example.com"))
+    #expect(
+      await s.signIn(server: far, email: email, password: password) == .failed("plain_http"))
+    #expect(
+      await s.signUp(server: far, email: email, password: password) == .failed("plain_http"))
+    #expect(s.phase == .welcome)
+  }
+
   @Test func aWrongPasswordLeavesNothingBehind() async throws {
     let server = try #require(server)
     let device = Device()
@@ -548,7 +669,8 @@ struct AccountTests {
     let server = try #require(server)
     let device = Device()
     let one = await device.session()
-    #expect(await one.signUp(server: server, email: email, password: password) == .signedIn)
+    let up = await one.signUp(server: server, email: email, password: password)
+    #expect(up == .signedIn)
     let profile = try JSON(text: String(decoding: #require(device.keys.read("profile")), as: UTF8.self))
     let token = try #require(profile["token"]?.string)
     func post(_ path: String, _ body: JSON) async throws -> JSON {
