@@ -1175,10 +1175,14 @@ export class TaskActions {
     };
   };
 
-  /** A new subtask at the end of the parent's open ones, in the parent's section. */
-  addSubtask = async (parent: Task, text: string) => {
+  /**
+   * A new subtask at the end of the parent's open ones, in the parent's section. `asWritten`:
+   * `text` is its title word for word, no date, tag or priority is read from it (a suggested step).
+   */
+  addSubtask = async (parent: Task, text: string, { asWritten = false } = {}) => {
     // A subtask's line shows no chip for what was read
-    const q = parseQuickAdd(text, undefined, silentReading());
+    const q = parseQuickAdd(asWritten ? '' : text, undefined, silentReading());
+    if (asWritten) q.text = text.trim();
     if (!q.text) return;
     const engine = this.#engine;
     // (The view has the edits asked for before it: PendingChanges.)
