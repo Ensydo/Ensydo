@@ -371,6 +371,12 @@ test('calendar view on a phone: Schedule, the month menu, Day, Plan mode and tap
   await page.getByTestId('calendar-planbar').getByRole('button', { name: 'Open' }).click();
   await a.getByTestId('calendar-plan-sheet').getByText('Call the plumber').click();
   await expect(page.getByTestId('calendar-placing')).toContainText('Call the plumber');
+  // Cancel puts it back (the + lay over the bar's last button, and a new task opened, AGvzrtMO).
+  await page.getByTestId('calendar-place-cancel').click();
+  await expect(page.getByTestId('calendar-placing')).toHaveCount(0);
+  await page.getByTestId('calendar-planbar').getByRole('button', { name: 'Open' }).click();
+  await a.getByTestId('calendar-plan-sheet').getByText('Call the plumber').click();
+  await expect(page.getByTestId('calendar-placing')).toContainText('Call the plumber');
   const dayCol = page.getByTestId('calendar-day').first();
   await page
     .getByTestId('calendar-grid')
@@ -388,6 +394,8 @@ test('calendar view on a phone: Schedule, the month menu, Day, Plan mode and tap
     9 * 50,
   );
   if (SHOTS) await a.screenshot({ path: `${SHOTS}/phone-day-plan.png` });
+  await page.getByTestId('calendar-plan-done').click();
+  await expect(page.getByTestId('calendar-planbar')).toHaveCount(0);
 });
 
 // @feature:calendar.plan-mode @feature:calendar.layers
