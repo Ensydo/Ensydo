@@ -1,6 +1,7 @@
 {
-  "about": "The performance guard's baseline (DR-3, zQK6zDIE): the scale tests' times (µs, the fastest of their rounds) and the bytes that cross the bridge to the shell, at 20,000 and 100,000 tasks in release. .github/workflows/perf.yml fails when one is more than `tolerance` above it (times: plus `slackUs`). Refresh it from that workflow's `perf-baseline` artifact (crates/dev/perf-check.mjs --write), on the runner it guards.",
+  "about": "The performance guard's baseline (DR-3, zQK6zDIE): the scale tests' times (µs, the fastest of their rounds) and the bytes that cross the bridge to the shell, at 20,000 and 100,000 tasks in release. .github/workflows/perf.yml fails when the bytes are more than `tolerance` above these, or a time above that of the commit `timesOf`, measured on the same runner (plus `slackUs`); the times here are for reading. Refresh it from that workflow's `perf-baseline` artifact (crates/dev/perf-check.mjs --write), on the runner it guards.",
   "measuredOn": "the Perf workflow on ubuntu-latest (its first run, on the pull request that added it)",
+  "timesOf": "353ceea6d13e66081072f9e75f9dd0cd854673f5",
   "tolerance": 0.25,
   "slackUs": 50,
   "entries": {
