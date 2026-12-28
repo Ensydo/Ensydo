@@ -1,19 +1,23 @@
 import EnsydoKit
 import SwiftUI
 
-/// All routines and their last days, each day a mark to tap.
+/// All routines: a card each with its days, a table of the last ones, or a line each.
 struct RoutinesView: View {
-  @State private var model: ScreenModel<RoutinesPage>
+  @State private var model: RoutinesModel
+  /// The one the page has shown.
+  @State private var drawn: RoutinesPage.Look?
+  @AppStorage("routines-view", store: Launch.looks) private var look = Launch.routinesView
   @State private var width: CGFloat = 0
   @State private var archive = false
   @State private var adding = Launch.newRoutine
   @Environment(Session.self) private var session
   @Environment(OpenRoutine.self) private var open
+  @ScaledMetric(relativeTo: .body) private var scale = 1.0
 
   private static let nameRoom: CGFloat = 176
   fileprivate static let column: CGFloat = 32
 
-  init(hub: ScreenHub) { _model = State(initialValue: ScreenModel(.routines, hub)) }
+  init(hub: ScreenHub) { _model = State(initialValue: RoutinesModel(hub)) }
 
   /// How many days stand beside the names.
   private func fit(_ days: Int) -> Int {
@@ -22,7 +26,7 @@ struct RoutinesView: View {
 
   var body: some View {
     List {
-      if let page = model.shown.model {
+      if let page = model.page {
         if page.groups.allSatisfy(\.routines.isEmpty) {
           EmptyPage(
             title: "No routines yet",
@@ -30,11 +34,10 @@ struct RoutinesView: View {
               "Routines are things you want to do regularly: you check them off here or in Today, and see your streaks."
           )
         } else if width > 0 {
-          let days = fit(page.days.count)
-          header(page.days.suffix(days))
+          if page.view == .table { header(page.days.suffix(fit(page.days.count))) }
           ForEach(page.groups) { group in
             if page.headed { heading(group) }
-            ForEach(group.routines) { card in row(card, days) }
+            routines(group, page)
           }
         }
         if !page.archived.isEmpty { archived(page.archived) }
@@ -42,10 +45,16 @@ struct RoutinesView: View {
     }
     .page()
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-    .animation(.snappy, value: model.shown.model)
+    // Another view is there at once; what changes in one moves.
+    .animation(drawn == model.page?.view ? .snappy : nil, value: model.page)
+    .onChange(of: model.page?.view) { drawn = $1 }
     .header(
       String(localized: "Routines"), about: String(localized: "All your routines in one view"),
-      root: true
+      root: true,
+      below: AnyView(
+        ViewTabs(
+          choices: RoutinesPage.Look.allCases.map { ($0, Words.look($0), "routines \($0.rawValue)") },
+          chosen: $look))
     ) { Glyph(.routines, 24).foregroundStyle(Tone.mutedForeground) }
     .safeAreaInset(edge: .bottom, alignment: .trailing) {
       PlusButton("New routine") { adding = true }.accessibilityIdentifier("add routine")
@@ -54,7 +63,7 @@ struct RoutinesView: View {
     .sheet(isPresented: $adding) {
       RoutineEditorSheet(session: session).says().tint(Tone.primaryText)
     }
-    .task { await model.run() }
+    .task(id: look) { await model.run(look) }
   }
 
   private func header(_ days: ArraySlice<RoutinesPage.Day>) -> some View {
@@ -88,8 +97,36 @@ struct RoutinesView: View {
     return Heading(name, hint: "\(group.routines.count)")
   }
 
-  private func row(_ card: RoutineCard, _ days: Int) -> some View {
-    RoutineLine(card: card, days: days) { open.open(card.id) }
+  @ViewBuilder private func routines(_ group: RoutinesPage.Group, _ page: RoutinesPage) -> some View {
+    switch page.view {
+    case .table:
+      let days = fit(page.days.count)
+      ForEach(group.routines) { card in
+        RoutineLine(card: card, days: days) { open.open(card.id) }
+      }
+    case .compact:
+      ForEach(group.routines) { card in
+        RoutineBrief(card: card, today: page.today) { open.open(card.id) }
+      }
+    case .week, .month, .year:
+      let columns = CardColumns(page.view, width: width, scale: scale)
+      let rows = stride(from: 0, to: group.routines.count, by: columns.count).map {
+        Array(group.routines[$0..<min($0 + columns.count, group.routines.count)])
+      }
+      ForEach(rows, id: \.first?.id) { row in
+        HStack(alignment: .top, spacing: 8) {
+          ForEach(row) { card in
+            RoutineCardView(card: card, page: page, dense: columns.dense) { open.open(card.id) }
+          }
+          ForEach(row.count..<columns.count, id: \.self) { _ in
+            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+          }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .pageRow()
+      }
+    }
   }
 
   @ViewBuilder private func archived(_ all: [RoutinesPage.Archived]) -> some View {
@@ -149,15 +186,7 @@ private struct RoutineLine: View {
       HStack(spacing: 8) {
         ListIconView(icon: .init(stored: card.icon), color: ink.icon, size: 18)
         Text(name).type(Typography.body).foregroundStyle(Tone.foreground).lineLimit(1)
-        if card.kind == .build, let streak = card.stats.streak, streak > 0 {
-          HStack(spacing: 2) {
-            Glyph(.flame, 12).foregroundStyle(Tone.warning)
-            Text(Words.number(streak)).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
-          }
-          .fixedSize()
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel("\(Words.number(streak)) \(Words.inARow(streak, card.stats.unit))")
-        }
+        Streak(card: card)
       }
       .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
       .contentShape(.rect)

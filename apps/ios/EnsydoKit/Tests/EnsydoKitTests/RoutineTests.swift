@@ -27,7 +27,7 @@ extension SessionTests {
     #expect(!row.done)
 
     s.tap(routine: id, on: "2026-11-10", .ring)
-    let page = try await screen(s, .routines, as: RoutinesPage.self) {
+    let page = try await screen(s, .routines(), as: RoutinesPage.self) {
       $0.groups.first?.routines.first?.done == true
     }
     #expect(page.days.last?.today == true)
@@ -128,19 +128,19 @@ extension SessionTests {
     #expect(details.per == "week")
 
     s.archiveRoutine(id)
-    let page = try await screen(s, .routines, as: RoutinesPage.self) { !$0.archived.isEmpty }
+    let page = try await screen(s, .routines(), as: RoutinesPage.self) { !$0.archived.isEmpty }
     #expect(page.archived.map(\.id) == [id])
     let archived = try #require(s.undoable)
     #expect(archived.kind == "archived")
     #expect(archived.name == "Run in the park")
     s.undo(archived)
-    _ = try await screen(s, .routines, as: RoutinesPage.self) { $0.archived.isEmpty }
+    _ = try await screen(s, .routines(), as: RoutinesPage.self) { $0.archived.isEmpty }
     s.deleteRoutine(id)
     await until { s.undoable?.kind == "trashed" }
-    let gone = try await screen(s, .routines, as: RoutinesPage.self) { !$0.any }
+    let gone = try await screen(s, .routines(), as: RoutinesPage.self) { !$0.any }
     #expect(!gone.any)
     s.undo(try #require(s.undoable))
-    #expect(try await screen(s, .routines, as: RoutinesPage.self) { $0.any }.any)
+    #expect(try await screen(s, .routines(), as: RoutinesPage.self) { $0.any }.any)
   }
 
   @Test func anEditorSaysWhatClosingItWouldLose() async throws {
@@ -169,7 +169,7 @@ extension SessionTests {
   @Test func theDemosRoutinesHaveDaysBehindThem() async throws {
     let s = try await started()
     await s.fillDemoRoutines()
-    let page = try await screen(s, .routines, as: RoutinesPage.self) { page in
+    let page = try await screen(s, .routines(), as: RoutinesPage.self) { page in
       page.groups.flatMap(\.routines).allSatisfy {
         ($0.recent ?? []).contains { $0.state == "done" || $0.state == "slip" }
       }
@@ -178,6 +178,19 @@ extension SessionTests {
     #expect(Set(cards.map(\.name)) == ["Stretch", "Read", "Smoking", "Water the plants inside"])
     #expect(cards.first { $0.name == "Stretch" }?.stats.streak == 4)
     #expect(cards.first { $0.name == "Read" }?.stats.streak == 2)
+    // @feature:habits.page
+    for look in RoutinesPage.Look.allCases {
+      let shown = try await screen(s, .routines(look), as: RoutinesPage.self)
+      let card = try #require(shown.groups.flatMap(\.routines).first { $0.name == "Stretch" })
+      #expect(shown.view == look)
+      #expect((card.recent != nil) == (look == .table))
+      #expect((card.week?.count == 7) == (look == .week))
+      #expect((card.month != nil && shown.month?.weekdays.count == 7) == (look == .month))
+      #expect((card.year.map { $0.count % 7 } == 0) == (look == .year))
+      #expect(shown.days.isEmpty == [.month, .year, .compact].contains(look))
+    }
+    let plants = try #require(cards.first { $0.kind == .chore })
+    #expect(plants.last?.you == true && plants.last?.days == 6)
     let tiles = try await screen(s, .tiles, as: Tiles.self)
     #expect(tiles.routines == 4)
     #expect(tiles.due > 0 && tiles.done <= tiles.due)
