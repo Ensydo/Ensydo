@@ -748,15 +748,28 @@ struct AccountTests {
     rest.notes = "the long one"
     s.leave("Call the pl", rest, in: s.openStore)
     s.feedback.text = "It would be ni"
+    s.importer.type("Milk\nBread")
+    // A file picked for a comment holds it too, once no form does.
+    let file = try #require(await s.files.take(Data("page".utf8), name: "a.txt", type: "text/plain"))
+    s.files.add([file], toCommentOn: "t")
     s.unsaved(form, false)
+    try await Task.sleep(for: .milliseconds(2200))
+    #expect(s.phase == .open && !s.locking, "locked over a picked file")
+    // An opened one's plaintext goes with the lock.
+    let opened = s.files.folder.appendingPathComponent("opened")
+    try Data("plain".utf8).write(to: opened)
+    s.files.remove(file, fromCommentOn: "t")
     try await wait("the log-in") { s.phase == .welcome }
+    #expect(!FileManager.default.fileExists(atPath: s.files.folder.path))
     #expect(s.takeUnadded() == nil)
     #expect(s.feedback.text.isEmpty)
+    #expect(s.importer.text.isEmpty)
     // Another account on this phone doesn't see it.
     let other = "\(UUID().uuidString.lowercased())@example.com"
     #expect(await s.signUp(server: server, email: other, password: password) == .signedIn)
     #expect(s.takeUnadded() == nil)
     #expect(s.feedback.text.isEmpty)
+    #expect(s.importer.text.isEmpty)
     #expect(await s.signOut(force: true) == .signedOut)
     #expect(await s.signIn(server: server, email: email, password: password) == .signedIn)
     let left = try #require(s.takeUnadded())
@@ -764,6 +777,7 @@ struct AccountTests {
     #expect(left.rest == rest)
     #expect(s.takeUnadded() == nil)
     #expect(s.feedback.text == "It would be ni")
+    #expect(s.importer.text == "Milk\nBread")
     // Signed out for good, nothing of it stays.
     s.leave("Call the pl", rest, in: s.openStore)
     #expect(await s.signOut(force: true) == .signedOut)

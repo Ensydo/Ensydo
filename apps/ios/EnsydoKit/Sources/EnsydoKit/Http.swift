@@ -68,6 +68,9 @@ public final class Http: Transport {
     session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
   }
 
+  /// A session lives on by itself until it's told that no more comes.
+  deinit { session.finishTasksAndInvalidate() }
+
   /// https to any server; plain http only to this phone or its own network, a self-hosted server at
   /// home: over the internet anyone on the way could read the login (Android's `serverConnection`).
   /// iOS looks names up by itself, so of names only those count that aren't the internet's.
