@@ -52,6 +52,8 @@ struct TaskCardView: View {
   @State private var splitting = false
   @State private var dating: WhenPage?
   @State private var tagging = false
+  /// What happened to it.
+  @State private var looking = false
   @State private var assigning = false
   /// Whom it can be given to.
   @State private var others: Assignees
@@ -149,6 +151,7 @@ struct TaskCardView: View {
     .sheet(item: $dating) { which in
       if let card = model.shown.model { WhenSheet(Dates(card), first: which) { session.when(id, $0) }.says() }
     }
+    .sheet(isPresented: $looking) { TaskActivitySheet(id, hub: session.hub) }
     .sheet(isPresented: $tagging) { TagSheet(tasks: [id], hub: session.hub).says() }
     .sheet(isPresented: $assigning) {
       AssignSheet(people: others.people, current: model.shown.model?.assignee?.id) {
@@ -537,6 +540,7 @@ struct TaskCardView: View {
         Button("Make it a normal task", systemImage: "decrease.indent") { session.unnest([card.id]) }
       }
     }
+    Button("Activity", systemImage: "clock.arrow.circlepath") { looking = true }
     // @feature:tasks.follow
     if others.canFollow {
       Button(
