@@ -16,12 +16,9 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -34,18 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.RecoveryKey
-import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.PressBox
-import com.ensydo.nativeapp.ui.Txt
-import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.largestLetters
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
-import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -173,19 +164,7 @@ fun RecoveryKeyActions(key: RecoveryKey, account: String, onError: (String?) -> 
     }
 }
 
-/** One of [RecoveryKeyActions]' buttons: grey ([OutlinedButton]'s fill), its label in up to two lines. */
+/** One of [RecoveryKeyActions]' buttons: three share a row, so less room beside the words, which take up to two lines. */
 @Composable
-private fun KeyAction(label: String, tag: String, modifier: Modifier, onClick: () -> Unit) {
-    val c = LocalColors.current
-    val shape = RoundedCornerShape(Radii.radiusControl)
-    PressBox(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = ControlsTouch.control).testTag(tag),
-        shape = shape,
-        fill = c.fillQuiet,
-    ) {
-        Column(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Txt(label, Type.rowMedium, c.foreground, maxLines = 2)
-        }
-    }
-}
+private fun KeyAction(label: String, tag: String, modifier: Modifier, onClick: () -> Unit) =
+    SecondaryButton(label, tag, modifier = modifier, lines = 2, inset = 6.dp, onClick = onClick)
