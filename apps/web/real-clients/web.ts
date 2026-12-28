@@ -93,7 +93,23 @@ export class Web implements Device {
 
   // --- its own copy
 
+  /**
+   * The page may load itself anew: a part of the app it hadn't loaded yet didn't come while the
+   * server was away (lib/update.ts). It has to come back signed in, with what it had.
+   */
   async view(): Promise<View> {
+    for (let tries = 1; ; tries++)
+      try {
+        return await this.#stored();
+      } catch (e) {
+        if (tries === 3 || !/context was destroyed|because of a navigation/.test(String(e)))
+          throw e;
+        this.log('the page loads itself anew');
+        await this.#p.getByTestId('sidebar-new').first().waitFor({ timeout: 60_000 });
+      }
+  }
+
+  async #stored(): Promise<View> {
     const raw = await this.#p.evaluate(async () => {
       const name = (await indexedDB.databases()).find((d) =>
         /^ensydo-(?!.*-(meaning|ai)$)/.test(d.name ?? ''),

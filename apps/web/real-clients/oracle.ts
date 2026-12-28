@@ -78,6 +78,18 @@ export class Oracle {
   shutOut(user: string, list: string) {
     this.#shutOut.add(`${user} ${list}`);
   }
+  /**
+   * An error the app may show: what somebody asked for was about a list they had just been taken
+   * out of, or a task that was there or was deleted for good.
+   */
+  rightlyRefused(p: Person, error: string) {
+    const [, kind, id] = /Error: No (list|item) ([0-9a-f-]{36})\b/.exec(error) ?? [];
+    if (!id) return false;
+    const out = (list: string) => this.#shutOut.has(`${p.user} ${list}`);
+    if (kind === 'list') return out(id);
+    const key = this.#keys.get(id);
+    return !!key && (this.#purged.has(key) || [...this.#spaces.get(key)!].some(out));
+  }
   shutOutEmail(email: string, list: string) {
     this.shutOut(this.people.find((p) => p.email === email)!.user, list);
   }
