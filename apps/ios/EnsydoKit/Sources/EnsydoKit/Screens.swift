@@ -54,7 +54,8 @@ public enum ScreenKey: Hashable, Sendable {
   case trash
   /// What was done, or what won't be; the days folded, sorted; the most rows, nil for the core's.
   case completed(wontdo: Bool = false, folded: [String] = [], limit: Int? = nil)
-  case routines
+  /// How this device shows them is part of which screen it is.
+  case routines(RoutinesPage.Look = .table)
   case routine(String)
   /// A day of a routine's, for the sheets that ask about it.
   case routineDay(String, String)
@@ -96,7 +97,10 @@ public enum ScreenKey: Hashable, Sendable {
           .merging(wontdo ? ["wontdo": .bool(true)] : [:]) { $1 }
           .merging(folded.isEmpty ? [:] : ["folded": .array(folded.map(JSON.string))]) { $1 }
           .merging(limit.map { ["limit": .int(Int64($0))] } ?? [:]) { $1 })
-    case .routines: ["screen": "routines"]
+    case .routines(let look):
+      look == .table
+        ? ["screen": "routines"]
+        : ["screen": "routines", "look": ["view": .string(look.rawValue)]]
     case .routine(let id): ["screen": "routine", "id": .string(id)]
     case .routineDay(let id, let date):
       ["screen": "routineDay", "id": .string(id), "date": .string(date)]
@@ -262,6 +266,24 @@ public final class Finder {
     let blank = query.allSatisfy(\.isWhitespace)
     let screen = ScreenModel<SearchResults>(.search(query, opened: blank ? opened : []), hub)
     screen.onModel = { [weak self] in self?.found = $0 }
+    await screen.run()
+  }
+}
+
+/// The Routines page: a screen of the core's for each way to show it. One stays until the next is
+/// there, so changing never blanks the page.
+@MainActor
+@Observable
+public final class RoutinesModel {
+  public private(set) var page: RoutinesPage?
+  @ObservationIgnored private let hub: ScreenHub
+
+  public init(_ hub: ScreenHub) { self.hub = hub }
+
+  /// Until it's cancelled: in a `.task(id:)` of the look.
+  public func run(_ look: RoutinesPage.Look) async {
+    let screen = ScreenModel<RoutinesPage>(.routines(look), hub)
+    screen.onModel = { [weak self] in self?.page = $0 }
     await screen.run()
   }
 }

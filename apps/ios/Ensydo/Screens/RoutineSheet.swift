@@ -291,7 +291,7 @@ struct RoutineSheet: View {
 }
 
 /// The year in small squares, a column a week, today's at the right: as many weeks as fit.
-private struct YearGrid: View {
+struct YearGrid: View {
   let days: [RoutineDayMark]
   let today: String
   let ink: RoutineInk
