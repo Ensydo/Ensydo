@@ -36,7 +36,8 @@ struct TransferTests {
 
   func transfers(sent: @escaping @Sendable (String, Double) -> Void = { _, _ in }) -> Transfers {
     Transfers(
-      temporary: folder.appendingPathComponent("t"), kept: folder.appendingPathComponent("k"),
+      temporary: folder.appendingPathComponent("t"), taken: folder.appendingPathComponent("p"),
+      kept: folder.appendingPathComponent("k"),
       local: folder.appendingPathComponent("l"), net: shelf, sent: sent)
   }
 
@@ -65,7 +66,34 @@ struct TransferTests {
     for name in ["", ".", "..", "../a", "a/b", "a\\b", "a\0b"] { #expect(t.url(name) == nil) }
     #expect(t.url("x.kept")?.deletingLastPathComponent().lastPathComponent == "k")
     #expect(t.url("x.local")?.deletingLastPathComponent().lastPathComponent == "l")
+    #expect(t.url("x.taken")?.deletingLastPathComponent().lastPathComponent == "p")
     #expect(t.url("x.plain")?.deletingLastPathComponent().lastPathComponent == "t")
+  }
+
+  /// Behind the lock a file can't be opened, only gone on with: here it's out of its place instead.
+  @Test func plaintextIsHeldOpenUntilItsLastPiece() async throws {
+    let t = transfers()
+    let file = try #require(t.url("a.plain"))
+    let away = folder.appendingPathComponent("away")
+    func append(_ word: String) async throws -> JSON? {
+      try answer(
+        await t.carryOut(
+          ["op": "append", "file": "a.plain", "bytes": ["$bytes": [0, 2]]], Data(word.utf8)))["answer"]
+    }
+    #expect(try await append("he") == "done")
+    try FileManager.default.moveItem(at: file, to: away)
+    #expect(try await append("ll") == "done")
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+    try FileManager.default.moveItem(at: away, to: file)
+
+    func read(_ from: Int64) async -> Data {
+      await t.carryOut(["op": "read", "file": "a.plain", "offset": .int(from), "len": 3], Data()).bytes
+    }
+    #expect(await read(0) == Data("hel".utf8))
+    try FileManager.default.moveItem(at: file, to: away)
+    // The last piece lets it go.
+    #expect(await read(3) == Data("l".utf8))
+    #expect(await read(0).isEmpty)
   }
 
   @Test func bytesOutsideTheCallAreRefused() {
@@ -106,5 +134,132 @@ struct TransferTests {
     let long = Files.bare(String(repeating: "ü", count: 300) + ".pdf")
     #expect(long.utf8.count < 255)
     #expect(long.hasSuffix(".pdf"))
+  }
+}
+
+/// The user's files at both ends of the flows, with a stand-in for the core.
+@MainActor
+struct FilesTests {
+  let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+
+  @MainActor final class Stand {
+    var sent: [[String: JSON]] = []
+    var files: Files!
+    var last: String { sent.last?["transfer"]?.string ?? "" }
+
+    init(_ folder: URL) {
+      files = Files(
+        folder: folder.appendingPathComponent("open"), taken: folder.appendingPathComponent("taken"),
+        clock: { Date(timeIntervalSince1970: 0) }
+      ) { [unowned self] in
+        sent.append($0)
+        return true
+      }
+    }
+
+    /// The core's end of what was sent last with this event.
+    func end(_ event: String, _ result: JSON) {
+      guard let of = sent.last(where: { $0["event"]?.string == event }) else { return }
+      files.ended(["call": .string(event), "transfer": of["transfer"] ?? .null], result)
+    }
+
+    func asked(_ event: String) async {
+      while !sent.contains(where: { $0["event"]?.string == event }) { await Task.yield() }
+    }
+  }
+
+  func left() -> [String] {
+    (try? FileManager.default.contentsOfDirectory(
+      atPath: folder.appendingPathComponent("taken").path)) ?? []
+  }
+
+  func gone() async {
+    for _ in 0..<200 where !left().isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  // @feature:attachments.camera-scan
+  @Test func aPhotoTakenHereStaysUntilItIsAttached() async throws {
+    let data = Data("a photo".utf8)
+    let first = Stand(folder)
+    let photo = try #require(
+      await first.files.take(data, name: "Photo.jpg", type: "image/jpeg", for: .init(task: "t1", comment: false)))
+    first.files.attach([photo], to: "t1")
+    first.end("attach", ["outcome": "failed", "code": "unreachable"])
+
+    // The app ended; what it had open is swept, the photo is offered again.
+    Files.sweep(first.files.folder)
+    let again = Stand(folder)
+    await again.files.offerLeft()
+    let upload = try #require(again.files.uploads.first)
+    #expect((upload.item, upload.file, upload.problem) == ("t1", photo, "interrupted"))
+    #expect(try Data(contentsOf: again.files.taken.appendingPathComponent(photo.id)) == data)
+
+    again.files.retry(upload)
+    #expect(again.sent.last?["source"]?.string == photo.id)
+    again.end("attach", ["outcome": "attached"])
+    #expect(again.files.uploads.isEmpty)
+    await gone()
+    #expect(left().isEmpty)
+  }
+
+  @Test func aPhotoForACommentWaitsInItAgain() async throws {
+    let first = Stand(folder)
+    let photo = try #require(
+      await first.files.take(Data([1]), name: "Photo.jpg", type: "image/jpeg", for: .init(task: "t1", comment: true)))
+    first.files.add([photo], toCommentOn: "t1")
+    let again = Stand(folder)
+    await again.files.offerLeft()
+    #expect(again.files.uploads.isEmpty)
+    #expect(again.files.comments["t1"]?.files == [photo])
+    again.files.remove(photo, fromCommentOn: "t1")
+    await gone()
+    #expect(left().isEmpty)
+  }
+
+  @Test func aNoteWithoutItsPhotoIsCleared() async throws {
+    let s = Stand(folder)
+    let photo = try #require(
+      await s.files.take(Data([1]), name: "Photo.jpg", type: "image/jpeg", for: .init(task: "t1", comment: false)))
+    try FileManager.default.removeItem(at: s.files.taken.appendingPathComponent(photo.id))
+    await s.files.offerLeft()
+    #expect(s.files.uploads.isEmpty)
+    #expect(left().isEmpty)
+  }
+
+  // @feature:comments.add
+  @Test(.timeLimit(.minutes(1))) func aFilePickedWhileACommentIsSentWaitsForTheNext() async throws {
+    let s = Stand(folder)
+    var busy: [Bool] = []
+    s.files.onBusy = { busy.append($0) }
+    let one = try #require(await s.files.take(Data([1]), name: "1", type: ""))
+    let two = try #require(await s.files.take(Data([2]), name: "2", type: ""))
+    s.files.add([one], toCommentOn: "t1")
+    let sending = Task { await s.files.comment(on: "t1", "Hi") }
+    await s.asked("comment")
+    s.files.add([two], toCommentOn: "t1")
+    s.end("comment", ["outcome": "commented"])
+    #expect(await sending.value)
+    #expect(s.files.comments["t1"] == CommentFiles(files: [two]))
+    #expect(busy == [true, false])
+  }
+
+  // @feature:attachments.viewer
+  @Test(.timeLimit(.minutes(1))) func aFileOpenedForNobodyLeavesNothingReadable() async throws {
+    let s = Stand(folder)
+    let file = try JSONDecoder().decode(
+      Attachment.self,
+      from: Data(
+        #"{"id":"f1","name":"a.txt","type":"text/plain","size":1,"kind":"text","group":"row","label":"TXT","sizeWord":null}"#
+          .utf8))
+    let opening = Task { await s.files.open(file, of: "t1") }
+    await s.asked("open")
+    try FileManager.default.createDirectory(at: s.files.folder, withIntermediateDirectories: true)
+    try Data("secret".utf8).write(to: s.files.folder.appendingPathComponent("x.plain"))
+    // The card closes when the core is done already.
+    opening.cancel()
+    s.end("open", ["outcome": "opened", "file": "x.plain"])
+    #expect(await opening.value == nil)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: s.files.folder.path).isEmpty)
+    #expect(s.files.opening.isEmpty)
   }
 }

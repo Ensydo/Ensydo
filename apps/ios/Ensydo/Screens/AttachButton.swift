@@ -7,6 +7,10 @@ import VisionKit
 /// The paperclip: a photo, pictures and videos, files or a scan, copied into the app at once.
 // @feature:attachments.add
 struct AttachButton<Label: View>: View {
+  /// What a photo or scan made here is kept for until it's attached.
+  let purpose: Files.Purpose
+  /// While what was picked is being copied.
+  var copying: Binding<Bool> = .constant(false)
   let take: ([Picked]) -> Void
   @ViewBuilder let label: Label
   @Environment(Session.self) private var session
@@ -38,6 +42,7 @@ struct AttachButton<Label: View>: View {
     }
     .buttonStyle(.plain)
     .disabled(busy)
+    .onChange(of: busy) { copying.wrappedValue = busy }
     .accessibilityLabel("Attach a file")
     .photosPicker(
       isPresented: $photos, selection: $picked, selectionBehavior: .ordered,
@@ -98,10 +103,12 @@ struct AttachButton<Label: View>: View {
         format:
           "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits)",
         timeZone: .current, calendar: .init(identifier: .gregorian)))
+    let purpose = purpose
     copy([data]) { data, files in
       which == .photo
-        ? await files.take(data, name: String(localized: "Photo \(at)") + ".jpg", type: "image/jpeg")
-        : await files.take(data, name: String(localized: "Scan \(at)") + ".pdf", type: "application/pdf")
+        ? await files.take(data, name: String(localized: "Photo \(at)") + ".jpg", type: "image/jpeg", for: purpose)
+        : await files.take(
+          data, name: String(localized: "Scan \(at)") + ".pdf", type: "application/pdf", for: purpose)
     }
   }
 }
