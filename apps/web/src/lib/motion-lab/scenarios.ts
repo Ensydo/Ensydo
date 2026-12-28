@@ -687,16 +687,25 @@ const PATH_SCENARIOS: Scenario[] = [
         'a long title, long description (the 2026-10-23 video)',
         'Damp patch by the window',
         'center',
+        'Repaint the garden gate',
       ],
-      ['low', 'a row just above the round buttons', 'Storage: how to reduce', 'end'],
+      // (The other task above it: the rows below are under the phone's bar, whose Inbox took the
+      // tap, so nothing was open for the last close.)
+      [
+        'low',
+        'a row just above the round buttons',
+        'Storage: how to reduce',
+        'end',
+        'Damp patch by the window',
+      ],
     ] as const
-  ).map(([id, title, task, rowAt]): Scenario => ({
+  ).map(([id, title, task, rowAt, other]): Scenario => ({
     id: `path-long-${id}`,
     title: `Title path, phone, a long list: ${title}`,
     note: 'Sections, long titles and descriptions, as in a long list of everyday tasks.',
     list: 'Renovation',
     task,
-    other: 'Repaint the garden gate',
+    other,
     viewport: 'phone',
     rowAt,
     sequence: PHONE_CLOSINGS,
