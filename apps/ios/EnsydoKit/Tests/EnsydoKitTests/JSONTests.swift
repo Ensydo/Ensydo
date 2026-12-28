@@ -24,6 +24,25 @@ struct JSONTests {
     #expect(try JSON(text: "[true,1,0.5,null]") == [.bool(true), .int(1), .double(0.5), .null])
   }
 
+  @Test func nullIsNotPresent() throws {
+    let some = try JSON(text: #"{"a":null,"b":0}"#)
+    #expect(some["a"]?.present == Optional.none && some["c"]?.present == Optional.none)
+    #expect(some["b"]?.present == .int(0))
+  }
+
+  /// A toast without a `next` says its `day`; a change without an undo offers none.
+  @Test func aNullInAnAnswerIsPassedOver() throws {
+    let day = #"{"date":"2026-12-29","time":null,"days":1,"word":"tomorrow"}"#
+    let said = try JSON(
+      text: #"{"call":"batch","undo":{"undo":1,"toast":{"kind":"scheduled","next":null,"day":\#(day)}}}"#)
+    let next = try JSON(
+      text: #"{"call":"batch","undo":{"undo":1,"toast":{"kind":"scheduled","next":\#(day)}}}"#)
+    #expect(Undoable(call: said)?.next?.word == .tomorrow)
+    #expect(Undoable(call: next)?.next?.word == .tomorrow)
+    #expect(
+      Undoable.routineSet(try JSON(text: #"{"call":"routineSet","id":"r","undo":null}"#)) == nil)
+  }
+
   @Test func aServerRequestTakesItsBodyFromTheBytes() throws {
     let effect =
       #"{"effect":"server","op":"fetch","method":"POST","path":"/sync","headers":[["a","b"]],"body":{"$bytes":[1,2]}}"#
