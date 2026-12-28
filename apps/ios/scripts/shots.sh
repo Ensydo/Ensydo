@@ -66,6 +66,7 @@ both signin-forgot -fresh YES -signin forgot
 both signin-unlock -fresh YES -signin unlock
 both recovery-key -demo YES -recoverykey YES
 both settings -demo YES -tab lists -settings all
+both settings-data -demo YES -tab lists -settings data
 both settings-privacy -demo YES -tab lists -settings privacy
 both today -demo YES
 both upcoming -demo YES -tab upcoming
