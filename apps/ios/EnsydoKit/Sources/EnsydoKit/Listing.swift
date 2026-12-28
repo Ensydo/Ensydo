@@ -14,6 +14,8 @@ public struct ListLook: Hashable, Sendable, Codable {
   var foldedSubtasks: [String] = []
   /// For as long as the page is open.
   var filter = ListFilter()
+  /// An area laid out as a board elsewhere, whose lists the core would leave out.
+  var asRows = false
 
   private enum CodingKeys: CodingKey { case view, defaultView, done }
 
@@ -35,15 +37,14 @@ public struct ListLook: Hashable, Sendable, Codable {
     return look.isEmpty ? nil : .object(look)
   }
 
-  /// A list's. As rows, unless the user chose otherwise (`setLayout`): the core leaves an area's
-  /// lists out of one laid out as a board.
-  var listed: JSON {
+  /// A list's: as rows or as a board as the list itself says, or the user on any of their devices.
+  var listed: JSON? {
     var look: [String: JSON] = if case .object(let look) = json { look } else { [:] }
-    look["layout"] = "list"
+    if asRows { look["layout"] = "list" }
     if !foldedSubtasks.isEmpty {
       look["foldedSubtasks"] = .array(foldedSubtasks.map { .string($0) })
     }
-    return .object(look)
+    return look.isEmpty ? nil : .object(look)
   }
 }
 
@@ -98,7 +99,14 @@ public final class Listing<Model: Viewed> {
       if folded != look.foldedSubtasks { look.foldedSubtasks = folded }
     }
     let screen = ScreenModel<Model>(key(look), hub)
-    screen.onModel = { [weak self] in self?.shown = .model($0) }
+    screen.onModel = { [weak self] in
+      guard let self else { return }
+      if !look.asRows, let list = $0 as? ListScreen, list.area == true, list.layout == "board" {
+        look.asRows = true
+      } else {
+        shown = .model($0)
+      }
+    }
     screen.onMissing = { [weak self] in self?.shown = .missing }
     await screen.run()
   }
