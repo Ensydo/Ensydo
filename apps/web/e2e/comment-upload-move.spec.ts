@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { fromMore, saved, setUp, tasks, test, viewOptions } from './helpers';
+import { fromMore, keptComments, saved, setUp, tasks, test, viewOptions } from './helpers';
 
 // @feature:comments.add @feature:tasks.move
 test('a comment whose file is still uploading as the task moves goes along, with its file (wfgdxuBA)', async ({
@@ -79,6 +79,8 @@ test('a comment sent with a file isn’t in the field again when its task was cl
   release();
   await expect(row.getByTestId('comment-count')).toHaveAttribute('aria-label', '1 comment');
   await saved(page);
+  // Nothing of it is left for the field to open with.
+  await expect.poll(() => keptComments(page)).toEqual([]);
   await row.getByTestId('task-title').click();
   await expect(detail.getByTestId('comment')).toHaveCount(1);
   await expect(detail.getByText('Ask about the ferry')).toHaveCount(1);
