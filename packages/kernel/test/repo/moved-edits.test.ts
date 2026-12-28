@@ -129,39 +129,49 @@ describe('an edit of a task another device has just moved', () => {
 });
 
 describe('a task whose device never heard that it had arrived', () => {
-  it('keeps the lines of both when it is moved meanwhile', async () => {
-    const server = new FakeServer();
-    const transport = server.transport();
-    let cut = false;
-    const { a, b } = await two(server, undefined, {
-      ...transport,
-      push: async (request) => {
-        const answer = await transport.push(request);
-        if (cut) throw new Error('cut off');
-        return answer;
-      },
-    });
-    const from = await createList(a, { name: 'From', order: 'a0' });
-    const to = await createList(a, { name: 'To', order: 'a1' });
-    await a.sync();
-    const x = await createItem(a, from, { title: 'x', order: 'a0' });
-    // It gets there, its answer doesn't.
-    cut = true;
-    await a.sync().catch(() => {});
-    cut = false;
-    expect((await a.storage.get(x))?.synced ?? null).toBeNull();
-    await b.sync();
-    const moved = await moveTree(b, x, to);
-    await updateItem(b, moved, { body: 'bread' });
-    await b.sync();
-    await updateItem(a, x, { body: 'milk' });
-    await a.sync();
-    await b.sync();
-    for (const e of [a, b])
-      expect((await e.storage.get(moved))?.payload).toMatchObject({
-        fields: { body: 'bread\nmilk' },
+  // `sent`: the description it went up with; then what each side made of it (undefined: nothing).
+  it.each([
+    { sent: undefined, there: 'bread', here: 'milk', both: 'bread\nmilk' },
+    { sent: 'eggs', there: 'eggs\nbread', here: 'milk\neggs', both: 'milk\neggs\nbread' },
+    { sent: 'mil', there: undefined, here: 'milk', both: 'milk' },
+    { sent: 'milk\neggs', there: undefined, here: 'milk', both: 'milk' },
+    { sent: 'milk\neggs', there: 'milk', here: undefined, both: 'milk' },
+    { sent: 'milk\neggs', there: '', here: undefined, both: '' },
+    { sent: 'milk\neggs', there: 'oat milk\neggs', here: undefined, both: 'oat milk\neggs' },
+  ])(
+    'sent $sent, moved with $there, here $here: $both on both',
+    async ({ sent, there, here, both }) => {
+      const server = new FakeServer();
+      const transport = server.transport();
+      let cut = false;
+      const { a, b } = await two(server, undefined, {
+        ...transport,
+        push: async (request) => {
+          const answer = await transport.push(request);
+          if (cut) throw new Error('cut off');
+          return answer;
+        },
       });
-  });
+      const from = await createList(a, { name: 'From', order: 'a0' });
+      const to = await createList(a, { name: 'To', order: 'a1' });
+      await a.sync();
+      const x = await createItem(a, from, { title: 'x', order: 'a0', body: sent });
+      // It gets there, its answer doesn't.
+      cut = true;
+      await a.sync().catch(() => {});
+      cut = false;
+      expect((await a.storage.get(x))?.synced ?? null).toBeNull();
+      await b.sync();
+      const moved = await moveTree(b, x, to);
+      if (there !== undefined) await updateItem(b, moved, { body: there });
+      await b.sync();
+      if (here !== undefined) await updateItem(a, x, { body: here });
+      await a.sync();
+      await b.sync();
+      for (const e of [a, b])
+        expect((await e.storage.get(moved))?.payload?.fields.body ?? '').toBe(both);
+    },
+  );
 });
 
 describe("whose task it is, when a list's task claims to have been this one", () => {

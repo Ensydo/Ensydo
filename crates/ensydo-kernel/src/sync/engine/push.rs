@@ -530,6 +530,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .cloned())
     }
 
+    /// What the first push without an answer sent of a record the server turned out to have, where
+    /// this device knows no synced version: what's here and the version elsewhere were both written
+    /// on it. The first of several: against a later one the server never got, a line only this
+    /// device has would count as taken out elsewhere.
+    pub(crate) fn first_sent(&self, id: &str) -> Option<Obj> {
+        self.st().unanswered.get(id)?.first().cloned()
+    }
+
     /// `pushBatch`: sends one request and takes the server's answer in: seqs, conflicts, spaces
     /// paused, full or deleted.
     async fn push_batch(&self, batch: &[(PushRecord, LocalRecord)]) -> Result<()> {
