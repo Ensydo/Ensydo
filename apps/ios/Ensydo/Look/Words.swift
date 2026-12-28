@@ -55,9 +55,11 @@ enum Words {
     case ("cli", _, _): String(localized: "Command line")
     case ("extension", let browser?, _): String(localized: "\(browser) extension")
     // Every browser on iOS says which it is: this is Ensydo's own app (Http.app).
-    case ("browser", "Browser", "iOS"): String(localized: "iPhone app")
+    case ("browser", nil, "iOS"): String(localized: "iPhone app")
     case ("browser", let browser?, let os?): String(localized: "\(browser) on \(os)")
     case ("browser", let browser?, nil): browser
+    case ("browser", nil, let os?): String(localized: "Browser on \(os)")
+    case ("browser", nil, nil): String(localized: "Browser")
     default: String(localized: "Unknown device")
     }
   }
