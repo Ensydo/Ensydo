@@ -68,7 +68,10 @@ metadata`, kept current by `rust-lint`'s `native-sees --check`; the Gradle build
   app's unit tests and its release APK on the emulator (R8 breaks things no unit test sees) and one shard of core e2e specs (`NEXT_SPECS` in
   `pr-gates.ts`), whatever it changed. One run at a time; pushes that
   wait collapse into the newest, so a green run stands for every commit before it. Its summary
-  check is named `next`, not `gate`, and `gh-release.ts` counts only main's pushes.
+  check is named `next`, not `gate`, and `gh-release.ts` counts only main's pushes. A commit that
+  passed a full run started by hand on its branch, every job green at the first attempt, isn't run
+  again when it's pushed to `next` as it is: `reuse` names that run in its log
+  ([decision](decisions/next-trusts-a-full-run-of-the-same-commit.md)).
 - **Run workflow on a branch** checks everything by default (`full`). With `full` off it checks what
   the branch's whole diff can break, from where the branch left `next`
   (`packages/release/src/ci-mode.ts`); when that commit can't be told, everything.
