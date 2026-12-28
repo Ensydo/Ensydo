@@ -16,6 +16,16 @@ const sharer = (): core.Sharer => ({ engine: app.engine!, api: api.sharing, me: 
 export const sublistsDeep = (view: View, id: string): List[] => core.sublistsDeep(view.lists, id);
 
 /**
+ * Every list, the archived and trashed ones too: for the flows that take someone out, change their
+ * role or hand a list on. A list put away keeps its members and its key.
+ */
+const everyList = (view: View): List[] => [
+  ...view.lists,
+  ...view.archivedLists,
+  ...view.trashedLists,
+];
+
+/**
  * Invites someone (whose key was checked) to a list and the lists shared inside it; `role`
  * `viewer`: to read only (6p0xZrPZ, watching a routine).
  */
@@ -26,7 +36,7 @@ export async function inviteToList(view: View, list: List, user: UserInfo, role?
 
 /** (6p0xZrPZ) The owner makes someone in a list (or invited) an editor or a viewer. */
 export async function setRole(view: View, list: List, userId: string, role: core.MemberRole) {
-  await core.setRole(sharer(), view.lists, list, userId, role);
+  await core.setRole(sharer(), everyList(view), list, userId, role);
   app.changed();
 }
 
@@ -42,19 +52,20 @@ export async function nestList(
 
 /** Removes someone from a list and the lists shared inside it; true if they were a member. */
 export async function removeFromList(view: View, list: List, userId: string): Promise<boolean> {
-  const wasMember = await core.removeFromList(sharer(), view.lists, list, userId);
+  const wasMember = await core.removeFromList(sharer(), everyList(view), list, userId);
   app.changed();
   return wasMember;
 }
 
 /** Hands a list (and the lists shared inside it this user owns) to another member. */
 export async function makeOwner(view: View, list: List, userId: string): Promise<void> {
-  await core.makeOwner(sharer(), view.lists, list, userId);
+  await core.makeOwner(sharer(), everyList(view), list, userId);
   app.changed();
 }
 
 /** Leaves a shared list and the lists shared inside it. */
-export const leaveList = (view: View, list: List) => core.leaveList(sharer(), view.lists, list);
+export const leaveList = (view: View, list: List) =>
+  core.leaveList(sharer(), everyList(view), list);
 
 /**
  * Folds lists nested from before areas into areas (core's foldAreas), after a sync; local mode
