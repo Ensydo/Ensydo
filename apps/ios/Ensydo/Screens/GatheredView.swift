@@ -1,8 +1,8 @@
 import EnsydoKit
 import SwiftUI
 
-/// Tasks from every list that have something in common: assigned to the user, with a tag, or a
-/// saved filter's.
+/// Tasks from every list that have something in common: assigned to the user, with a tag, a saved
+/// filter's, for anytime or put off.
 struct GatheredView: View {
   private let what: Gathering
   /// The filter as Browse has it, until its page is there.
@@ -20,6 +20,8 @@ struct GatheredView: View {
   private var name: String {
     switch what {
     case .assigned: return String(localized: "Assigned to me")
+    case .anytime: return String(localized: "Anytime")
+    case .someday: return String(localized: "Someday")
     case .tag(let tag): return tag
     case .filter:
       let name = model.shown.model?.name ?? filter?.name ?? ""
@@ -30,6 +32,8 @@ struct GatheredView: View {
   private var about: String? {
     switch what {
     case .assigned: String(localized: "Everything assigned to you, from all your lists")
+    case .anytime: String(localized: "Everything you can do whenever it suits you")
+    case .someday: String(localized: "Ideas and plans for later")
     case .tag: nil
     case .filter: model.shown.model?.description
     }
@@ -39,13 +43,19 @@ struct GatheredView: View {
     switch what {
     case _ where model.shown.model?.filters.chosen != nil: "No tasks match this filter."
     case .assigned: "Nothing assigned to you."
+    case .anytime, .someday: "No open tasks."
     case .tag: "No open tasks with this tag."
     case .filter: "No tasks match this filter."
     }
   }
 
   private var from: AddedFrom {
-    if case .tag(let tag) = what { .tag(tag) } else { .other }
+    switch what {
+    case .tag(let tag): .tag(tag)
+    case .anytime: .anytime
+    case .someday: .someday
+    case .assigned, .filter: .other
+    }
   }
 
   var body: some View {
@@ -86,6 +96,8 @@ struct GatheredView: View {
   @ViewBuilder private var mark: some View {
     switch what {
     case .assigned: Glyph(.assigned, 24).foregroundStyle(Tone.pin)
+    case .anytime: Glyph(.area, 24).foregroundStyle(Tone.anytime)
+    case .someday: Glyph(.someday, 24).foregroundStyle(Tone.someday)
     case .tag:
       Glyph(.tag, 24).foregroundStyle(
         model.shown.model?.tagColor.map { Tints.color($0.color) } ?? Tone.mutedForeground)
