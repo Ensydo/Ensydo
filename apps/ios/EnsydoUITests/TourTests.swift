@@ -862,12 +862,16 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertFalse(app.buttons["save list"].isEnabled, "a list without a name")
     name.tap()
     name.enter("Garden")
+    look(0.8)
+    app.buttons["list look"].tap()
     let search = app.textFields["icon search"]
     search.tap()
     search.enter("sprout")
     see(app.buttons["sprout"], "the icon searched for")
     app.buttons["sprout"].tap()
     look(0.8)
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+    see(name, "the form again")
     app.buttons["save list"].tap()
 
     // It opens, and has a description after an edit.

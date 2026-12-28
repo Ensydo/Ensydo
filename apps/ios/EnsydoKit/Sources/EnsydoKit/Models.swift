@@ -49,6 +49,8 @@ public enum ListChange: Hashable, Sendable {
   case icon(ListIcon?)
   /// Markdown.
   case description(String)
+  /// Its tasks show its colour in Today and other views that mix lists.
+  case marked(Bool)
 }
 
 /// A list's mark on a row of another page: its icon in its colour.
@@ -629,10 +631,15 @@ public struct ListOptions: Hashable, Sendable, Decodable {
   let view: JSON
   let reset: JSON?
 
-  /// Today's overdue tasks come last (`overdue` in the view).
-  public var overdueLast: Bool {
-    if case .object(let v) = view { v["overdue"] == "bottom" } else { false }
+  /// Where Today's overdue tasks go (`overdue` in the view).
+  public var overdue: OverduePlace {
+    if case .object(let v) = view { v["overdue"]?.string.flatMap(OverduePlace.init) ?? .default } else { .default }
   }
+}
+
+/// Where Today's overdue tasks are: above the routines, after them, or after everything else.
+public enum OverduePlace: String, CaseIterable, Sendable {
+  case top, `default`, bottom
 }
 
 /// An area a list can go to.
@@ -661,6 +668,8 @@ public struct Browse: Hashable, Sendable, Decodable {
     public let count: Count
     public let icon: ListIcon
     public let color: String?
+    /// Its tasks show its colour in views that mix lists.
+    public let marked: Bool?
     /// Where it may be dragged; nil: its owner is the user, so into any area.
     public let reach: Reach?
     /// The areas a drop into asks first.
@@ -675,6 +684,7 @@ public struct Browse: Hashable, Sendable, Decodable {
     }
 
     public init(id: String, name: String, icon: ListIcon, color: String?) {
+      marked = nil
       reach = nil
       asks = nil
       self.id = id
