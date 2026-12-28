@@ -2,9 +2,8 @@ import { expect, type Browser } from '@playwright/test';
 import { setUp, settled, swipeFull, test, touchAgain } from './helpers';
 
 /**
- * A phone's status bar: from WebView 140 Capacitor 8 lays the page under it and hands its height
- * to CSS as env(safe-area-inset-top) (the emulator's WebView 133 shrank the window instead, so it
- * never showed). CDP's safe-area override gives the page that inset here. A task's card pulled up
+ * A phone's status bar: a page laid under it gets its height in CSS as
+ * env(safe-area-inset-top). CDP's safe-area override gives the page that inset here. A task's card pulled up
  * to full screen kept its grip 9 px below the screen's top, under the status bar (j1wrMMzn: the task sheet's top handle should stop below the phone status bar).
  */
 

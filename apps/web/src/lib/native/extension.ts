@@ -3,8 +3,8 @@ import type { Snapshot } from './snapshot';
 
 /**
  * The browser extension's side of the bridge (bridge.ts), in chrome.storage.local: the snapshot
- * the popup shows and the queue of what was done there (saved pages, ticks). Like the Android
- * app's Store.kt: plaintext titles that never leave the browser's profile.
+ * the popup shows and the queue of what was done there (saved pages, ticks):
+ * plaintext titles that never leave the browser's profile.
  *
  * Each queue entry is a key of its own (`q:<qid>`), so the popup, the extension's service worker
  * and the background page add and remove entries without overwriting each other's.

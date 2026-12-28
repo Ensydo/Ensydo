@@ -213,34 +213,6 @@ export function tones(h: number, theme: Theme, gamut: Gamut = 'srgb'): HueTones 
   };
 }
 
-/** An OKLCH colour as "#rrggbb" in sRGB, its chroma lowered until it fits */
-export function lchHex([l, c, h]: Lch): string {
-  const rgb = toLinearSrgb([l, Math.min(c, maxChroma(l, h)), h]);
-  const encode = (v: number) => {
-    const x = Math.min(1, Math.max(0, v));
-    const s = x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
-    return Math.round(s * 255)
-      .toString(16)
-      .padStart(2, '0');
-  };
-  return `#${rgb.map(encode).join('')}`;
-}
-
-const inks = new Map<string, string>();
-/**
- * A hue's ink (its readable text tone) as "#rrggbb", for what native code draws: an Android
- * notification's accent, which must read on the light and the dark shade (yS5JGtyB).
- */
-export function inkHex(h: number, theme: Theme, share = 1): string {
-  const key = `${h} ${theme} ${share}`;
-  let hex = inks.get(key);
-  if (!hex) {
-    const ink = readableInk(h, theme, 'srgb');
-    inks.set(key, (hex = lchHex([ink.l, ink.c * share, h])));
-  }
-  return hex;
-}
-
 /** The hues the app has classes for (`tint-h-*`) */
 export const HUES = Array.from({ length: 72 }, (_, i) => i * 5);
 

@@ -22,7 +22,7 @@
   import StateIcon from './auth/StateIcon.svelte';
   import QuietLink from './auth/QuietLink.svelte';
   import { renderSVG } from 'uqr';
-  import { isBundled, isNative, serverUrl } from '#lib/native/platform.js';
+  import { isBundled, serverUrl } from '#lib/native/platform.js';
   import { appOpenIntent, doneKind } from '#lib/sync-done.js';
   import { androidApp, appLink } from '#lib/android-app.js';
   import { SITE_DOWNLOADS, openSite } from '#lib/site-links.js';
@@ -41,7 +41,6 @@
   });
   const what = keptWhat();
   const kind = doneKind({
-    native: isNative,
     standalone:
       typeof matchMedia !== 'undefined' && matchMedia('(display-mode: standalone)').matches,
     userAgent: typeof navigator === 'undefined' ? '' : navigator.userAgent,

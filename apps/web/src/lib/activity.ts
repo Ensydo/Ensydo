@@ -2,11 +2,8 @@ import {
   activityFrom,
   activityPrefs,
   isSeen,
-  project,
   type Activity,
-  type LocalRecord,
   type Received,
-  type SettingsFields,
   type Task,
   type View,
 } from '@ensydo/kernel';
@@ -14,7 +11,6 @@ import { m } from './i18n';
 import { inParts } from './in-parts';
 import { plainTitle } from './links';
 import { queueOwn } from './own-edits';
-import { displayName } from './people';
 
 /**
  * Activity notifications on the web (docs/decisions.md): what a sync brought in is
@@ -29,11 +25,6 @@ import { displayName } from './people';
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/**
- * How old news the Android app's background sync still tells: the phone may not have reached
- * the server for days (out of its reach, no network, Android holding back background work).
- */
-export const BACKGROUND_NEWS_DAYS = 7;
 /** A record whose task the view doesn't have yet waits this long, then it's dropped */
 const WAIT_MS = 60_000;
 /** How many event keys a device remembers */
@@ -328,83 +319,6 @@ export function ownerNews(
 /** Member news not told on this device yet, marked as told. */
 export const unseenNews = (me: string, news: MemberNews[]) => unseen(me, news);
 
-/** A notification about others' activity, ready to show */
-export interface Notice {
-  key: string;
-  title: string;
-  body: string;
-  itemId: string;
-  listId: string;
-  /** What it tells, to take it back once seen elsewhere */
-  told: Told | null;
-}
-
-/**
- * The Android app's background sync (native/background.ts): the events in what it brought in,
- * not seen on any device nor told on this one yet (by the app or an earlier run), marked as
- * told. Live ones as notices of their own; ones a catch-up brought late as one quiet summary,
- * with what the summary told before. Works from the records alone: the view, the settings
- * record and the members the app kept for offline starts (`fetchMembers` for a list with none).
- */
-export async function backgroundNotices(
-  received: Received[],
-  records: LocalRecord[],
-  me: string,
-  settings: Partial<SettingsFields> | undefined,
-  cached: Record<string, { id: string; email: string | null }[]>,
-  fetchMembers: (listId: string) => Promise<{ id: string; email: string | null }[]> = () =>
-    Promise.resolve([]),
-  now = Date.now(),
-): Promise<{ notices: Notice[]; late: Told[] }> {
-  const none = { notices: [], late: [] };
-  const relevant = received.filter((r) => r.after.type === 'item' || r.after.type === 'comment');
-  if (!relevant.length) return none;
-  const first = read<number | null>(sinceKey(me), null);
-  if (first === null) {
-    // Never looked on this device: from now on.
-    write(sinceKey(me), now);
-    return none;
-  }
-  const view = project(records);
-  const events = activityFrom(
-    relevant,
-    view,
-    me,
-    activityPrefs(settings),
-    Math.max(first, now - BACKGROUND_NEWS_DAYS * DAY_MS),
-  ).filter((e) => !isSeen(e, view.seen));
-  if (!events.length) return none;
-  const members = { ...cached };
-  const nameOf = (listId: string, id: string | null) => {
-    if (!id) return '';
-    const space = view.profileSpaces.get(id);
-    const profile = space ? view.profiles.get(space) : undefined;
-    const email = members[listId]?.find((u) => u.id === id)?.email;
-    return profile?.name || (email ? displayName(email) : '');
-  };
-  const fresh = await unseen(me, events);
-  noteTold(me, fresh);
-  // A list shared while the app was closed: no members cached and no profile yet, so ask the
-  // server who's in it rather than say "Someone" (0mn7OSZk).
-  const nameless = new Set(
-    fresh.filter((e) => e.by && !nameOf(e.listId, e.by)).map((e) => e.listId),
-  );
-  for (const listId of nameless)
-    members[listId] = await fetchMembers(listId).catch(() => members[listId] ?? []);
-  const { live, late } = splitLive(fresh, now);
-  const said = (e: Activity) => describe(e, view.tasks.get(e.itemId), nameOf(e.listId, e.by));
-  return {
-    notices: live.map((e) => ({
-      key: e.itemId,
-      ...said(e),
-      itemId: e.itemId,
-      listId: e.listId,
-      told: toldOf(e),
-    })),
-    late: late.flatMap((e) => toldOf(e, said(e).title) ?? []),
-  };
-}
-
 /** News this fresh is told on every device online, each by itself; older is caught up on quietly */
 export const LIVE_MS = 10 * 60 * 1000;
 
@@ -436,9 +350,6 @@ export const joinTold = (told: Told[], more: Told[]) => [
 /** The events of `told` not seen on any device yet */
 export const stillUnseen = (told: Told[], seen: ReadonlyMap<string, number>) =>
   told.filter((t) => t.q > (seen.get(t.s) ?? 0));
-
-/** The `[space, seq]` pairs a notification's swipe marks as seen (ActivityNotice.kt) */
-export const seenPairs = (told: Told[]) => JSON.stringify(told.map((t) => [t.s, t.q]));
 
 const toldKey = (me: string) => `ensydo:activity-told:${me}`;
 
@@ -490,94 +401,8 @@ export function awaySummary(told: Told[]): { title: string; body: string } {
   };
 }
 
-/** The key of the catch-up summary, on Android and as a web notification's tag */
+/** The key of the catch-up summary: its notification's tag */
 export const AWAY_KEY = 'activity:away';
-
-const postedKey = (me: string) => `ensydo:activity-posted:${me}`;
-const POSTED_MAX = 100;
-
-/** Android: what the notice with this key tells (added to what it told before: it replaced it). */
-export function notePosted(me: string, key: string, told: Told[], replace = false): Told[] {
-  const posted = read<Record<string, Told[]>>(postedKey(me), {});
-  const all = joinTold(replace ? [] : (posted[key] ?? []), told);
-  delete posted[key];
-  posted[key] = all;
-  // Ones never seen (in a list left since) don't pile up: the oldest go.
-  const keys = Object.keys(posted);
-  for (const k of keys.slice(0, Math.max(0, keys.length - POSTED_MAX))) delete posted[k];
-  write(postedKey(me), posted);
-  return all;
-}
-
-const ownKey = (me: string) => `ensydo:activity-own:${me}`;
-
-/**
- * Android: seen marks this device wrote itself (the app opened or used, a notice swiped away).
- * They tell other devices, but don't take this device's other notices away: tapping one notice
- * opened the app and so marked everything seen, which cleared them all (l2nJEgMT).
- */
-export function noteOwnMarks(me: string, marks: Record<string, number>) {
-  const own = read<Record<string, number>>(ownKey(me), {});
-  let changed = false;
-  for (const [space, seq] of Object.entries(marks)) {
-    if (seq > (own[space] ?? 0)) {
-      own[space] = seq;
-      changed = true;
-    }
-  }
-  if (changed) write(ownKey(me), own);
-}
-
-/**
- * The marks seen on other devices: a space's mark no higher than this device's own covers
- * nothing (what it covered below that was retracted when it came in, or never told).
- */
-function seenElsewhere(me: string, seen: ReadonlyMap<string, number>): Map<string, number> {
-  const own = read<Record<string, number>>(ownKey(me), {});
-  const out = new Map<string, number>();
-  for (const [space, seq] of seen) if (seq > (own[space] ?? 0)) out.set(space, seq);
-  return out;
-}
-
-/** Android: forgets the notice with this key (the task was opened here); whether it was posted. */
-export function dropPosted(me: string, key: string): boolean {
-  const posted = read<Record<string, Told[]>>(postedKey(me), {});
-  if (!(key in posted)) return false;
-  delete posted[key];
-  write(postedKey(me), posted);
-  return true;
-}
-
-/**
- * Android: the notices on screen now seen elsewhere, to cancel, and what the catch-up summary
- * still tells if that changed (it's shown again with the new count). Marks of this device's own
- * don't count (`noteOwnMarks`): a notice here goes when it's tapped, swiped away, or its task
- * opened (`dropPosted`).
- */
-export function retractPosted(
-  me: string,
-  marks: ReadonlyMap<string, number>,
-): { cancel: string[]; away: Told[] | null } {
-  const posted = read<Record<string, Told[]>>(postedKey(me), {});
-  const seen = seenElsewhere(me, marks);
-  const cancel: string[] = [];
-  let away: Told[] | null = null;
-  let changed = false;
-  for (const [key, told] of Object.entries(posted)) {
-    const left = stillUnseen(told, seen);
-    if (left.length === told.length) continue;
-    changed = true;
-    if (!left.length) {
-      cancel.push(key);
-      delete posted[key];
-    } else {
-      posted[key] = left;
-      if (key === AWAY_KEY) away = left;
-    }
-  }
-  if (changed) write(postedKey(me), posted);
-  return { cancel, away };
-}
 
 /** For tests */
 export const _reset = () => (queue = []);

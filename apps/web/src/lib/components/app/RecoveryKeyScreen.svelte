@@ -12,7 +12,6 @@
   import { billing } from '#lib/billing.svelte.js';
   import { reportError } from '#lib/report.js';
   import PlanPicker from './PlanPicker.svelte';
-  import { playHere, type Bought } from '#lib/store/index.svelte.js';
   import { startTrial, syncFlow } from '#lib/sync-flow.svelte.js';
 
   /**
@@ -78,12 +77,6 @@
     !!moving && !fresh && app.me?.plan !== undefined && !app.me.plan?.syncs && !trialPending,
   );
   if (app.moving) void billing.load();
-  /** The Play build's store (`play-billing` flag, H4wPz55r): the plan bought in Play here */
-  const play = $derived(playHere(() => app.me?.billingAccount));
-  async function boughtInPlay(r: Bought) {
-    if (r.kind === 'bought' || r.kind === 'paid-elsewhere') await app.refreshMe().catch(() => null);
-  }
-
   let timer: ReturnType<typeof setInterval> | undefined;
   /** The payment page opened: ask for the plan until it syncs (10 minutes at most) */
   function waitForPlan() {
@@ -101,7 +94,7 @@
    * app comes back to the front, and the move goes on.
    */
   $effect(() => {
-    if (!needsPlan || billing.sells || play) return;
+    if (!needsPlan || billing.sells) return;
     const back = () => {
       if (!document.hidden) void app.refreshMe().catch(() => null);
     };
@@ -166,17 +159,12 @@
 {:else if needsPlan}
   <!-- The Play build (hTzfvT2F): only that a plan is needed and where, no link to it. -->
   <AuthFrame
-    title={billing.sells || play ? m.move_plan_title() : m.move_plan_title_play()}
-    sub={billing.sells || play ? m.move_plan_desc() : m.move_plan_web()}
+    title={billing.sells ? m.move_plan_title() : m.move_plan_title_play()}
+    sub={billing.sells ? m.move_plan_desc() : m.move_plan_web()}
   >
-    {#if billing.sells || play}
+    {#if billing.sells}
       <div class="flex flex-col gap-4" data-testid="move-plan">
-        <PlanPicker
-          onopened={waitForPlan}
-          {play}
-          plan={app.me?.plan ?? null}
-          onbought={boughtInPlay}
-        />
+        <PlanPicker onopened={waitForPlan} />
       </div>
     {/if}
     {#snippet actions()}

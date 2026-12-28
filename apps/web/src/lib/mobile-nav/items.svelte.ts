@@ -1,4 +1,4 @@
-import { primeKeyboard, keyboardOnFocus } from '#lib/keyboard.svelte.js';
+import { primeKeyboard } from '#lib/keyboard.svelte.js';
 import { viewInset } from '#lib/glass.js';
 import { reducedMotion } from '#lib/motion.svelte.js';
 import { glideScroll } from '#lib/scroll-motion.svelte.js';
@@ -446,10 +446,9 @@ export function navItems(p: {
       run: () => {
         // The floating search takes the keyboard itself, in this tap.
         if (p.onlift?.()) return;
-        // (Within the tap, for the keyboard, except in the app: there the search focuses its field
-        // once it has slid in. The sheet rises as the menu goes, its history entry pushed once
+        // (Within the tap, for the keyboard. The sheet rises as the menu goes, its history entry pushed once
         // the menu's is left, else that one stays behind it and Back seems to do nothing.)
-        if (!keyboardOnFocus) primeKeyboard();
+        primeKeyboard();
         void openAfterClose(p.onsearch);
       },
     },

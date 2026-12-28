@@ -62,7 +62,6 @@
     serverUrl,
     setServerUrl,
   } from '#lib/native/platform.js';
-  import { native } from '#lib/native/bridge.js';
   import { saveToken } from '#lib/native/vault.js';
   import { offerToSave } from '#lib/password-manager.js';
 
@@ -81,9 +80,6 @@
    * server's line) or Another server (More ways).
    */
   let editingServer = $state(!(serverUrl() || DEFAULT_SERVER));
-
-  // In the app, autofill offers what the password manager saved for this server's website.
-  $effect(() => native.autofillDomain(server));
 
   function revealServer() {
     showServer = true;
@@ -646,7 +642,7 @@
         onclick: () => void passkeyLogin('modal'),
         testid: 'passkey-login',
       });
-    if (isBundled && !isExtension && !app.fromBrowser && mode === 'login')
+    if (isBundled && !isExtension && mode === 'login')
       list.push({
         icon: Globe,
         label: m.login_way_browser_label(),
@@ -1036,9 +1032,8 @@
           options={tabs}
         />
       {/if}
-      {#if (isExtension || app.fromBrowser) && mode === 'login'}
-        <!-- The extension: very likely signed in on the web in this same browser, so first. So is
-        the app Play installed from a signed-in browser's link (app.fromBrowser). -->
+      {#if isExtension && mode === 'login'}
+        <!-- The extension: very likely signed in on the web in this same browser, so first. -->
         <div class="flex flex-col gap-1.5">
           <AuthButton
             disabled={busy}

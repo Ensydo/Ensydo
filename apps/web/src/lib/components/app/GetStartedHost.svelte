@@ -8,7 +8,7 @@
   import { app } from '#lib/app.svelte.js';
   import { backupFolder, folderBackups, lastDownload } from '#lib/backup.js';
   import { getStarted, LATER_KEY, NET_KEY } from '#lib/get-started.svelte.js';
-  import { isDesktop, isExtension, isNative } from '#lib/native/platform.js';
+  import { isDesktop, isExtension } from '#lib/native/platform.js';
   import {
     notificationState,
     notificationsAllowed,
@@ -63,11 +63,10 @@
   $effect(() => {
     getStarted.env = {
       local: app.local,
-      native: isNative,
       desktop: isDesktop,
       extension: isExtension,
-      mobile: isNative ? null : mobile,
-      notifications: isNative || notificationsSupported(),
+      mobile: mobile,
+      notifications: notificationsSupported(),
       // Local mode asks no server (its prices load once the flow opens).
       sync: app.local,
     };

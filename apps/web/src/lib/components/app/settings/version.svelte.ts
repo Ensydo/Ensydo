@@ -1,5 +1,4 @@
 import { app } from '#lib/app.svelte.js';
-import { isNative } from '#lib/native/platform.js';
 
 /** The versions Settings shows under its sections, as they come in (`loadAppVersion`). */
 export const appVersion = $state({
@@ -13,7 +12,7 @@ export const appVersion = $state({
  * Settings is signed in, as /api/version wants. Not in local mode: that sends nothing to a server.
  */
 export function loadAppVersion() {
-  if (!isNative && !__APP_TAG__ && !app.local)
+  if (!__APP_TAG__ && !app.local)
     void fetch('/api/version')
       .then((r) => r.json() as Promise<{ version?: string }>)
       .then((h) => {

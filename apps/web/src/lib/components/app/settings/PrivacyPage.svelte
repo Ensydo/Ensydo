@@ -5,7 +5,7 @@
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { m } from '#lib/i18n.js';
   import { setTelemetry } from '#lib/api.js';
-  import { isExtension, isNative } from '#lib/native/platform.js';
+  import { isExtension } from '#lib/native/platform.js';
   import { openLink } from '#lib/open.js';
   import { SITE } from '#lib/site-links.js';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -156,10 +156,10 @@
       </SettingsRow>
     </SettingsGroup>
   {/if}
-  <!-- Titles for typed links (u16iJLeB): the Android app reads pages itself, the web only
+  <!-- Titles for typed links (u16iJLeB): the web reads pages only
      through the server, so it's asked for here. Its note says it's this switch alone that isn't
      end-to-end encrypted (the banner above read as "nothing is"). -->
-  {#if app.me && !isNative}
+  {#if app.me}
     <SettingsGroup>
       <SettingsRow label={m.link_titles()} desc={m.link_titles_desc()} for="link-titles">
         <Switch

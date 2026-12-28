@@ -129,7 +129,7 @@
   },
   "apps/web/src/lib/components/app/AttachSourceSheet.svelte": {
     "svelte/no-restricted-html-elements": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/web/src/lib/components/app/AttachmentList.svelte": {
@@ -901,14 +901,9 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/PlanPicker.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/PlanSettings.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/web/src/lib/components/app/PrivacyDialog.svelte": {
@@ -1593,7 +1588,7 @@
   },
   "apps/web/src/lib/components/app/settings/DeveloperPage.svelte": {
     "svelte/no-restricted-html-elements": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/web/src/lib/components/app/settings/EmailStatus.svelte": {

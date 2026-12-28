@@ -23,19 +23,12 @@ vi.mock('./native/platform', () => ({
   get isBundled() {
     return platform.bundled;
   },
-  get isNative() {
-    return platform.bundled;
-  },
   isDesktop: false,
   isExtension: false,
   serverUrl: () => platform.server,
   token: () => platform.token,
 }));
 vi.mock('./report', () => ({ recentErrors: () => ['TypeError: x · board-drop · 2026-11-17'] }));
-const review = vi.hoisted(() => ({ waiting: (): boolean => false }));
-vi.mock('./review-prompt', () => ({
-  setFeedbackWaiting: (fn: () => boolean) => void (review.waiting = fn),
-}));
 
 type Call = { url: string; body: Record<string, unknown>; init: RequestInit };
 let calls: Call[];
@@ -320,25 +313,6 @@ describe('replies', () => {
   });
   const asks = () => calls.filter((c) => c.url.endsWith('/api/feedback/replies')).length;
 
-  it('holds the store review prompt back while a thread waits for our answer (BSEQ5pHl)', async () => {
-    const fb = await load();
-    expect(review.waiting()).toBe(false);
-    answer = () => 'offline';
-    await fb.send({ text: 'Hi', withDevice: false });
-    // Still in the outbox: it waits for us too
-    expect(review.waiting()).toBe(true);
-    const id = fb.threads[0]!.id;
-    answer = (path) =>
-      path === '/api/feedback/replies'
-        ? Response.json({ threads: [thread(id, '2026-11-17T09:00:00Z')] })
-        : new Response(null, { status: 201 });
-    await fb.flush();
-    expect(review.waiting()).toBe(true);
-    await fb.refresh();
-    expect(fb.threads[0]!.status).toBe('replied');
-    expect(review.waiting()).toBe(false);
-  });
-
   it('a thread sent while a refresh is out stays, and its replies are asked for', async () => {
     const fb = await load();
     await fb.send({ text: 'First', withDevice: false });
@@ -454,14 +428,13 @@ describe('what the sheet shows', () => {
     expect(maskEmail('carol@example.org')).toBe('c•••@example.org');
   });
 
-  it('the platform and the phone from an Android WebView', async () => {
+  it('the platform and the phone from a browser on Android', async () => {
     vi.stubGlobal('navigator', {
       userAgent:
-        'Mozilla/5.0 (Linux; Android 16; Pixel 8 Build/BP2A; wv) AppleWebKit/537.36 Chrome/142.0',
+        'Mozilla/5.0 (Linux; Android 16; Pixel 8 Build/BP2A) AppleWebKit/537.36 Chrome/142.0',
       language: 'en-GB',
     });
-    platform.bundled = true;
     const { deviceInfo } = await import('./send-feedback.svelte');
-    expect(deviceInfo()).toMatchObject({ platform: 'Android 16 (Android app)', device: 'Pixel 8' });
+    expect(deviceInfo()).toMatchObject({ platform: 'Android 16 (web)', device: 'Pixel 8' });
   });
 });

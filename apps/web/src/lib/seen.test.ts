@@ -9,15 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   _reset,
   awaySummary,
-  AWAY_KEY,
-  backgroundNotices,
   drain,
-  dropPosted,
   marksToWrite,
-  noteOwnMarks,
-  notePosted,
   received,
-  retractPosted,
   splitLive,
   stillUnseen,
   toldOf,
@@ -108,7 +102,7 @@ describe('seen on one device, seen everywhere', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('phone offline, laptop online but unattended: nothing is lost, the phone catches up quietly', async () => {
+  it('one device offline, the other online but unattended: nothing is lost, the first catches up quietly', async () => {
     const laptop = device();
     const phone = device();
     const c1 = comment(1, 10, T0);
@@ -133,51 +127,19 @@ describe('seen on one device, seen everywhere', () => {
     // An hour later the phone is back online: one pull brings the comments and the mark (5).
     vi.setSystemTime(T0 + 65 * MIN);
     phone.use();
-    const records = [list, task, c1.record, c2.record, seenRecord(5)];
-    const { notices, late } = await backgroundNotices(
-      [c1.received, c2.received],
-      records,
-      ME,
-      undefined,
-      {},
-    );
+    received([c1.received, c2.received]);
+    const late = await drain(view([list, task, c1.record, c2.record, seenRecord(5)]), ME, {});
     // Not 2 notifications: one quiet summary of both.
-    expect(notices).toEqual([]);
-    expect(late.map((t) => t.q)).toEqual([10, 11]);
-    expect(awaySummary(notePosted(ME, AWAY_KEY, late)).title).toBe('2 updates while you were away');
-
-    // The user opens the phone (or taps the summary): the phone writes how far it had synced.
-    const phoneMarks = marksToWrite(ME, { [LIST]: 11 }, new Map([[LIST, 5]]));
-    expect(phoneMarks).toEqual({ [LIST]: 11 });
-    noteOwnMarks(ME, phoneMarks);
-    const seen = new Map([[LIST, 11]]);
-    // What the laptop told goes once the mark gets there. The phone's own mark leaves its
-    // notices alone (a tapped one is gone already; l2nJEgMT).
-    expect(stillUnseen(laptopTold, seen)).toEqual([]);
-    expect(retractPosted(ME, seen)).toEqual({ cancel: [], away: null });
-  });
-
-  it('a notification only shown on the phone (not tapped or swiped away) is not seen', async () => {
-    const laptop = device();
-    const phone = device();
-    const c1 = comment(1, 10, T0);
-    phone.use();
-    const shown = await backgroundNotices(
-      [c1.received],
-      [list, task, c1.record],
-      ME,
-      undefined,
-      {},
+    expect(splitLive(late).live).toEqual([]);
+    expect(late.map((e) => e.seq)).toEqual([10, 11]);
+    expect(awaySummary(late.flatMap((e) => toldOf(e) ?? [])).title).toBe(
+      '2 updates while you were away',
     );
-    expect(shown.notices).toHaveLength(1);
-    // No input on the phone, so no mark. The laptop, opened later, still tells it.
-    vi.setSystemTime(T0 + 3 * 60 * MIN);
-    laptop.use();
-    received([c1.received]);
-    const told = await drain(view([list, task, c1.record]), ME, {});
-    expect(told.map((e) => e.seq)).toEqual([10]);
-    // Old news by now: it goes into the quiet summary, not a notification of its own.
-    expect(splitLive(told).late).toHaveLength(1);
+
+    // The user opens it there: it writes how far it had synced, and what the laptop told goes
+    // once the mark gets there.
+    expect(marksToWrite(ME, { [LIST]: 11 }, new Map([[LIST, 5]]))).toEqual({ [LIST]: 11 });
+    expect(stillUnseen(laptopTold, new Map([[LIST, 11]]))).toEqual([]);
   });
 
   it('both online, something happens now: both tell it, and it goes on the other once read', async () => {
@@ -193,15 +155,12 @@ describe('seen on one device, seen everywhere', () => {
     const laptopTold = onLaptop.flatMap((e) => toldOf(e) ?? []);
 
     phone.use();
-    const { notices } = await backgroundNotices([c3.received], records, ME, undefined, {});
-    expect(notices.map((n) => n.told?.q)).toEqual([12]);
-    notePosted(ME, TASK, [notices[0]!.told!]);
+    received([c3.received]);
+    const onPhone = await drain(view(records), ME, {});
+    expect(onPhone.map((e) => e.seq)).toEqual([12]);
 
-    // Read on the laptop: its mark covers seq 12, and the phone's notification goes.
-    laptop.use();
+    // Read on the phone: its mark covers seq 12, and the laptop's notification goes.
     expect(marksToWrite(ME, { [LIST]: 12 }, new Map([[LIST, 11]]))).toEqual({ [LIST]: 12 });
-    phone.use();
-    expect(retractPosted(ME, new Map([[LIST, 12]]))).toEqual({ cancel: [TASK], away: null });
     expect(stillUnseen(laptopTold, new Map([[LIST, 12]]))).toEqual([]);
   });
 
@@ -221,32 +180,12 @@ describe('seen on one device, seen everywhere', () => {
     expect(marksToWrite(ME, { [LIST]: 50 }, new Map())).toEqual({});
   });
 
-  it('tapping one of several notices on the phone leaves the others', () => {
-    const phone = device();
-    phone.use();
-    const OTHER = '00000000-0000-4000-8000-000000000101';
-    notePosted(ME, `activity:${TASK}`, [{ k: 'a', s: LIST, q: 10 }]);
-    notePosted(ME, `activity:${OTHER}`, [{ k: 'b', s: LIST, q: 11 }]);
-    // The tap opens the app on that task: the phone marks the list seen up to 11.
-    noteOwnMarks(ME, { [LIST]: 11 });
-    expect(dropPosted(ME, `activity:${TASK}`)).toBe(true);
-    expect(dropPosted(ME, `activity:${TASK}`)).toBe(false);
-    expect(retractPosted(ME, new Map([[LIST, 11]]))).toEqual({ cancel: [], away: null });
-    // Read further on the laptop: that mark is past the phone's own, so the other one goes.
-    expect(retractPosted(ME, new Map([[LIST, 12]]))).toEqual({
-      cancel: [`activity:${OTHER}`],
-      away: null,
-    });
-  });
-
   it('the catch-up summary counts down as parts are seen elsewhere', () => {
-    device().use();
     const told: Told[] = [
       { k: 'a', s: LIST, q: 10, h: 'Ann commented' },
       { k: 'b', s: LIST, q: 20, h: 'Ann completed a task' },
     ];
-    notePosted(ME, AWAY_KEY, told);
-    expect(retractPosted(ME, new Map([[LIST, 10]]))).toEqual({ cancel: [], away: [told[1]] });
+    expect(stillUnseen(told, new Map([[LIST, 10]]))).toEqual([told[1]]);
     expect(awaySummary([told[1]!])).toEqual({
       title: 'One update while you were away',
       body: 'Ann completed a task',

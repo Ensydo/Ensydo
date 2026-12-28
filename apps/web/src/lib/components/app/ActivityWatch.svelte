@@ -7,9 +7,7 @@
     describe,
     describeNews,
     drain,
-    dropPosted,
     joinTold,
-    notePosted,
     splitLive,
     stillUnseen,
     summarize,
@@ -20,11 +18,7 @@
   } from '#lib/activity.js';
   import { activityCards } from '#lib/activity-card.svelte.js';
   import { app } from '#lib/app.svelte.js';
-  import { notifyAway, retractSeen } from '#lib/native/background.js';
-  import { native } from '#lib/native/bridge.js';
-  import { isNative } from '#lib/native/platform.js';
   import { shownNotices, showNotice } from '#lib/activity-notices.js';
-  import { notifyNow } from '#lib/native/reminders.js';
   import { newInvitations } from '#lib/invitation-notices.js';
   import { drainOwn, ownCard, ownTelemetry } from '#lib/own-edits.js';
   import { traceSpan } from '#lib/telemetry-span.js';
@@ -35,8 +29,8 @@
 
   /**
    * Tells this user what others did that concerns them (lib/activity.ts), as syncs bring it in:
-   * a card in the app while it's in view (ActivityCard), a system notification while the tab (or
-   * the Android app) is in the background. What's seen on another device isn't told, and goes
+   * a card in the app while it's in view (ActivityCard), a system notification while the tab
+   * is in the background. What's seen on another device isn't told, and goes
    * away here once it's seen there (seen marks, lib/seen.ts).
    */
   const { data, sel, nav } = getWorkspace();
@@ -92,7 +86,7 @@
       notifyCompleted: s.notifyCompleted.current,
       notifyAll: s.notifyAll.current,
     };
-    void drain(view, me, settings).then((events) => tellAll(events, view, me));
+    void drain(view, me, settings).then((events) => tellAll(events, view));
   });
 
   /** The user's own edits on another device, while the app is in view (lib/own-edits.ts) */
@@ -147,16 +141,7 @@
     const me = app.me?.id;
     if (!me || seen === lastSeen) return;
     lastSeen = seen;
-    untrack(() => void retract(seen, me));
-  });
-
-  // Android: a task opened here (from its notice, or in the app) takes its notice away.
-  $effect(() => {
-    const id = sel.selectedId;
-    const me = app.me?.id;
-    if (!isNative || !id || !me) return;
-    const key = `activity:${id}`;
-    if (dropPosted(me, key)) void native.cancelActivity([key]);
+    untrack(() => void retract(seen));
   });
 
   // Someone joined or left a list this user owns (lib/app/sharing.svelte.ts finds it).
@@ -208,7 +193,7 @@
     await notify(title, body, { listId: n.listId }, `member:${n.listId}`, []);
   }
 
-  /** A system notification (on Android, ActivityNotice); tapping it opens the task or the list. */
+  /** A system notification; tapping it opens the task or the list. */
   async function notify(
     title: string,
     body: string,
@@ -219,22 +204,6 @@
   ) {
     const me = app.me?.id;
     if (!me) return;
-    if (isNative) {
-      const all = told.length && to.taskId ? notePosted(me, to.taskId, told) : [];
-      return notifyNow(
-        title,
-        body,
-        to.taskId ?? null,
-        to.listId,
-        all,
-        // About neither (an invitation): its own key.
-        to.taskId || to.listId ? {} : { key: tag },
-      ).then(
-        // The tag only: the title is task content.
-        () => reportDev('activity notified', tag),
-        (err: unknown) => reportDev('activity notify failed', `${tag}: ${String(err)}`),
-      );
-    }
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const reg = await serviceWorker();
     // It takes the place of the one with its tag: that one's events are told by it too.
@@ -274,7 +243,7 @@
    * card keeps count until they're back. In the background, live news each its own
    * notification, on every device online; what a catch-up brought late, one quiet summary.
    */
-  function tellAll(events: Activity[], view: View, me: string) {
+  function tellAll(events: Activity[], view: View) {
     if (!events.length) return;
     const visible = document.visibilityState === 'visible';
     reportDev('activity', JSON.stringify({ visible, events: events.map((e) => e.key) }));
@@ -293,8 +262,7 @@
       const told = late.flatMap(
         (e) => toldOf(e, describe(e, view.tasks.get(e.itemId), nameOf(e)).title) ?? [],
       );
-      if (isNative) void notifyAway(me, notePosted(me, AWAY_KEY, told));
-      else void tellAway(told);
+      void tellAway(told);
     }
   }
 
@@ -340,7 +308,7 @@
     );
   }
 
-  /** The web's catch-up summary: one quiet notification, counting what it told before too. */
+  /** The catch-up summary: one quiet notification, counting what it told before too. */
   async function tellAway(told: Told[]) {
     const had = (await shownNotices(await serviceWorker(), AWAY_KEY)).flatMap(
       (n) => (n.data as NoticeData | null)?.told ?? [],
@@ -352,7 +320,7 @@
   }
 
   /** Takes back what's been seen on another device: the card, notifications, the summary's count. */
-  async function retract(seen: ReadonlyMap<string, number>, me: string) {
+  async function retract(seen: ReadonlyMap<string, number>) {
     // While the user is here, the card is seen here (and the mark may be this device's own).
     if (card && activityCards.shown?.key === card.key && !presence.present()) {
       const left = card.events.filter((e) => !isSeen(e, seen));
@@ -360,10 +328,6 @@
         activityCards.dismiss();
         card = null;
       } else if (left.length < card.events.length) showCard(left, data.view, card.away);
-    }
-    if (isNative) {
-      await retractSeen(me, seen);
-      return;
     }
     const reg = await serviceWorker();
     for (const n of await shownNotices(reg)) {

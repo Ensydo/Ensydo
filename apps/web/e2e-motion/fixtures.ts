@@ -1,14 +1,7 @@
 import { expect, test as base, type Browser, type Page } from '@playwright/test';
 
 export { _android, chromium, expect } from '@playwright/test';
-export type {
-  AndroidDevice,
-  Browser,
-  BrowserContext,
-  CDPSession,
-  Locator,
-  Page,
-} from '@playwright/test';
+export type { Browser, BrowserContext, CDPSession, Locator, Page } from '@playwright/test';
 
 /**
  * Playwright for the motion specs, with the hot-path guard's check (qG079enN): a builder that walks

@@ -8,7 +8,7 @@ import { app } from '#lib/app.svelte.js';
 import { billing, planDay } from '#lib/billing.svelte.js';
 import { getStarted } from '#lib/get-started.svelte.js';
 import { intlLocale, m } from '#lib/i18n.js';
-import { inAnApp } from '#lib/native/platform.js';
+import { isDesktop } from '#lib/native/platform.js';
 import { sendFeedback } from '#lib/send-feedback.svelte.js';
 import { syncStatus } from '#lib/trial-status.js';
 import { isApple } from '#lib/ui.svelte.js';
@@ -58,7 +58,7 @@ export function liveAccountMenu(phone: boolean, actions: AccountMenuActions): Ac
       local: app.local,
       sync: syncRow(),
       phone,
-      inAnApp,
+      inAnApp: isDesktop,
       admin: !app.local && (!!app.me?.admin || !!app.me?.feedback),
       feedbackNew: (app.me?.feedback?.new ?? 0) > 0,
       steps:

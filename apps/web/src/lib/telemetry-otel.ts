@@ -25,8 +25,6 @@ import { traceInteractions } from './telemetry-interactions';
 import { flipsNear, shiftAttributes, shiftSources, shiftTarget } from './telemetry-shift';
 import { metricExporter, sharedPause, traceExporter } from './telemetry-export';
 import { ScrubbingSpanProcessor, UNTRACED_URLS } from './telemetry-scrub';
-import { native } from './native/bridge';
-import { VAULT_MEASURE, type StartTimes } from './native/vault-timing';
 import { firstShown, hiddenSince } from './visibility';
 import { START_MARKS, startSpan, startVersion } from './telemetry-start';
 import { buildRelease } from './telemetry-release';
@@ -64,14 +62,11 @@ function traceStart(tracer: Tracer, meter: Meter): () => void {
     const painted = list.getEntriesByName('ensydo:painted')[0] as PerformanceMark | undefined;
     if (!painted) return;
     observer.disconnect();
-    // The Android app's native start, asked only now: no plugin call on the start's path. Not
-    // waited for long: the start goes out without it.
-    const late = new Promise<null>((ok) => setTimeout(() => ok(null), 2000));
-    void Promise.race([native.startTimes(), late]).then((times) => sendStart(painted, times));
+    sendStart(painted);
   });
   // Stopped meanwhile (diagnostics off, a login): this one sends nothing, a new one may.
   let stopped = false;
-  const sendStart = (painted: PerformanceMark, times: StartTimes | null) => {
+  const sendStart = (painted: PerformanceMark) => {
     if (stopped || startSent) return;
     const marks = START_MARKS.flatMap(
       (name) => performance.getEntriesByName(name, 'mark') as PerformanceMark[],
@@ -82,8 +77,6 @@ function traceStart(tracer: Tracer, meter: Meter): () => void {
       shown: firstShown(),
       newVersion: newVersion ?? null,
       sw: !!navigator.serviceWorker?.controller,
-      vault: performance.getEntriesByName(VAULT_MEASURE, 'measure'),
-      launch: times ? { times, timeOrigin: performance.timeOrigin } : undefined,
     });
     if (!start) return;
     startSent = true;

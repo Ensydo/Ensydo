@@ -2,12 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Update on the banner of a version the server no longer syncs with (BEDaDKMt): what each app
 // does to get the new one.
-const on = vi.hoisted(() => ({ native: false, desktop: false, extension: false }));
+const on = vi.hoisted(() => ({ desktop: false, extension: false }));
 const reloadPage = vi.fn(async () => {});
 vi.mock('./native/platform', () => ({
-  get isNative() {
-    return on.native;
-  },
   get isDesktop() {
     return on.desktop;
   },
@@ -25,32 +22,13 @@ const feedback = vi.hoisted(() => ({
   update: null as null | { label: string; short: string; run: () => unknown },
 }));
 vi.mock('./feedback.svelte', () => ({ feedback }));
-const play = vi.hoisted(() => ({ answer: 'unavailable' as string, offer: false }));
-const checkPlayUpdate = vi.fn(async () => {
-  if (play.offer) feedback.update = { label: '', short: '', run: playRun };
-  return play.answer;
-});
-const playRun = vi.fn();
-vi.mock('./native/play-update', () => ({ checkPlayUpdate: () => checkPlayUpdate() }));
-const release = vi.hoisted(() => ({ found: false }));
-const checkAppUpdate = vi.fn(async (..._args: unknown[]) => {
-  if (release.found) feedback.update = { label: '', short: '', run: releaseRun };
-  return release.found ? 'apk' : 'none';
-});
-const releaseRun = vi.fn();
-vi.mock('./native/update', () => ({
-  checkAppUpdate: (...args: unknown[]) => checkAppUpdate(...args),
-}));
 const reportError = vi.fn();
 vi.mock('./report', () => ({ reportError: (...a: unknown[]) => reportError(...a) }));
-vi.mock('@capacitor/app', () => ({ App: { getInfo: async () => ({ build: '900' }) } }));
 
 import { downloadFor, FETCH_WAIT_MS, updateNow } from './update-now';
 
 beforeEach(() => {
-  Object.assign(on, { native: false, desktop: false, extension: false });
-  Object.assign(play, { answer: 'unavailable', offer: false });
-  release.found = false;
+  Object.assign(on, { desktop: false, extension: false });
   feedback.update = null;
   vi.clearAllMocks();
 });
@@ -140,50 +118,5 @@ it('names the download for the system the desktop app runs on', () => {
   const desktop = { desktop: true, extension: false };
   expect(downloadFor(desktop, 'Mozilla/5.0 (X11; Linux x86_64)')).toMatch(/#linux$/);
   expect(downloadFor(desktop, 'Mozilla/5.0 (Windows NT 10.0)')).toMatch(/#windows$/);
-});
-
-describe('the Android app', () => {
-  beforeEach(() => {
-    on.native = true;
-  });
-
-  it("takes Play's update where Play installed it", async () => {
-    Object.assign(play, { answer: 'offered', offer: true });
-    await updateNow();
-    expect(playRun).toHaveBeenCalledTimes(1);
-    expect(checkAppUpdate).not.toHaveBeenCalled();
-  });
-
-  it("leaves it to Play's screen once that is up", async () => {
-    play.answer = 'started';
-    await updateNow();
-    expect(checkAppUpdate).not.toHaveBeenCalled();
-    expect(openSite).not.toHaveBeenCalled();
-  });
-
-  it('else asks its releases now (the APK outside Play) and takes what it found', async () => {
-    release.found = true;
-    await updateNow();
-    expect(checkAppUpdate).toHaveBeenCalledWith('900', true);
-    expect(releaseRun).toHaveBeenCalledTimes(1);
-  });
-
-  it.each(['none', 'failed'])(
-    "never asks the releases from a Play install (Play said '%s'): the download instead",
-    async (answer) => {
-      Object.assign(play, { answer });
-      release.found = true;
-      await updateNow();
-      expect(checkAppUpdate).not.toHaveBeenCalled();
-      expect(releaseRun).not.toHaveBeenCalled();
-      expect(openSite).toHaveBeenCalledWith('https://ensydo.com/download/#android');
-      expect(reloadPage).not.toHaveBeenCalled();
-    },
-  );
-
-  it('opens the download when nothing newer could be found here', async () => {
-    await updateNow();
-    expect(checkAppUpdate).toHaveBeenCalledTimes(1);
-    expect(openSite).toHaveBeenCalledWith('https://ensydo.com/download/#android');
-  });
+  expect(downloadFor({ desktop: false, extension: false }, '')).toMatch(/#android$/);
 });

@@ -116,33 +116,3 @@ export function withLink(
   if (link.length > MAX_LINK) return { title, body: [link, body].filter(Boolean).join('\n\n') };
   return { title: linkedTitle(title, link), body };
 }
-
-/** Files shared from another app (Android share sheet), kept by the app until attached. */
-export interface SharedFiles {
-  id: string;
-  title: string;
-  text: string;
-  /** The task they go into, once it's made (a retry attaches to it) */
-  taskId: string | null;
-  files: { path: string; name: string; type: string; size: number }[];
-}
-
-/** Where shared files come from: the Android app (lib/native); the web has none. */
-export interface SharedFileSource {
-  pending(): Promise<SharedFiles[]>;
-  read(path: string): Promise<Uint8Array>;
-  setTask(id: string, taskId: string): Promise<void>;
-  /** Attached or given up on: the app deletes its copy. */
-  done(id: string, path: string): Promise<void>;
-}
-
-let fileSource: SharedFileSource | null = null;
-export const setSharedFileSource = (source: SharedFileSource) => (fileSource = source);
-export const sharedFileSource = () => fileSource;
-
-/** Title and description for shared files: the shared text if any, else the file names. */
-export function sharedFilesTask(s: SharedFiles): { title: string; body: string } {
-  if (s.title.trim() || s.text.trim()) return sharedTask({ title: s.title, text: s.text, url: '' });
-  const names = s.files.map((f) => f.name);
-  return { title: names.length === 1 ? names[0]! : names.join(', ').slice(0, MAX_TITLE), body: '' };
-}

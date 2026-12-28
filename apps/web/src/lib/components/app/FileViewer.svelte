@@ -15,7 +15,6 @@
   import ZoomIn from '@lucide/svelte/icons/zoom-in';
   import ZoomOut from '@lucide/svelte/icons/zoom-out';
   import { backCloses, closeOnBack } from '#lib/back.svelte.js';
-  import { holdDarkBars } from '#lib/dark-bars.js';
   import { isPdf, type Attachment } from '#lib/attachments.js';
   import { kindOf } from '#lib/attachment-kind.js';
   import { m } from '#lib/i18n.js';
@@ -209,7 +208,6 @@
       el.removeEventListener('touchcancel', end);
     };
   }
-  $effect(() => holdDarkBars());
   closeOnBack(
     () => open,
     close,

@@ -33,7 +33,6 @@
   import {
     heightWithoutKeyboard,
     holdKeyboardResize,
-    holdOverlay,
     keyboardComing,
     imeMotion,
   } from '#lib/keyboard.svelte.js';
@@ -54,7 +53,6 @@
     type View,
   } from '#lib/tasks.js';
   import { ui } from '#lib/ui.svelte.js';
-  import { isNative } from '#lib/native/platform.js';
   import { askFlag } from '#lib/dev-flags.svelte.js';
   import type { RelatedByMeaning } from '#lib/meaning/related.svelte.js';
   import { MOTION, reducedMotion } from '#lib/motion.svelte.js';
@@ -144,15 +142,6 @@
       return ys[i]! + (ys[i + 1]! - ys[i]!) * (at - i);
     };
     return { css, y, slope: (x: number) => (y(x + 1e-3) - y(x - 1e-3)) / 2e-3 };
-  }
-
-  /**
-   * The Android app: the keyboard slides over the page instead of shrinking it (ImeMotion.hold),
-   * and this rides up with the `ime` event's timing. Shrunk, the page was cut off right at the
-   * tap, this with it, and the list re-laid out behind while the keyboard rose (jumpy during most actions).
-   */
-  function nativeOverlay(): (() => void) | null {
-    return isNative ? holdOverlay() : null;
   }
 
   /** The keyboard has been up since `lift` (its going away re-attaches this) */
@@ -313,9 +302,8 @@
     liftedAt = performance.now();
     flushSync();
     release?.();
-    release = nativeOverlay() ?? holdKeyboardResize();
-    // (The app hears where the keyboard ends as it starts: no guess, ImeMotion.kt.)
-    guessTop = isNative ? null : keyboardComing();
+    release = holdKeyboardResize();
+    guessTop = keyboardComing();
     if (document.activeElement !== input) input?.focus({ preventScroll: true });
   }
 

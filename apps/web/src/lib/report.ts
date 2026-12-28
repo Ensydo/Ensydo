@@ -1,15 +1,7 @@
 import { version } from '$app/env';
 import { redact } from '@ensydo/kernel/redact';
 import { isNetworkFailure } from './network-failure';
-import { noteProblem } from './review-prompt';
-import {
-  DEFAULT_SERVER,
-  isBundled,
-  isExtension,
-  isNative,
-  serverUrl,
-  token,
-} from './native/platform';
+import { DEFAULT_SERVER, isBundled, isExtension, serverUrl, token } from './native/platform';
 import type { WorkerReport } from './worker-report';
 
 /**
@@ -35,7 +27,8 @@ interface ClientError {
   message: string;
   stack?: string;
   version: string;
-  native: boolean;
+  /** From the old Android app, which is gone: the server still asks for it */
+  native: false;
 }
 
 function queued(): ClientError[] {
@@ -181,8 +174,6 @@ export function forgetRecentErrors() {
 }
 
 function queue(entry: Omit<ClientError, 'at' | 'version' | 'native'>) {
-  // A client error holds the store review prompt back for a few days (sent or not).
-  if (entry.level === 'error') noteProblem();
   remember(entry);
   if (!wanted()) return;
   const key = `${entry.level} ${entry.where} ${entry.message}`;
@@ -190,7 +181,7 @@ function queue(entry: Omit<ClientError, 'at' | 'version' | 'native'>) {
   const counted = entry.level === 'info' ? seenDev : seen;
   if (counted.has(key) || counted.size >= MAX_PER_PAGE) return;
   counted.add(key);
-  save([...queued(), { ...entry, at: Date.now(), version, native: isNative }]);
+  save([...queued(), { ...entry, at: Date.now(), version, native: false }]);
   void flushErrors();
 }
 
@@ -356,8 +347,6 @@ export function reportUncaught() {
     reportError('uncaught', event.error ?? event.message);
   });
   window.addEventListener('unhandledrejection', (event) => {
-    // native/bridge.ts: the background page's run was ended by native code, not an error
-    if ((event.reason as { name?: unknown } | null)?.name === 'BridgeGone') return;
     reportError('unhandled', event.reason);
   });
   reportConsole();

@@ -8,19 +8,15 @@ import { setUp, tasks, test, withServiceWorker } from './helpers';
 /** The start stops itself there, so its `load` never comes */
 const STOPPED = { waitUntil: 'commit' } as const;
 
-/** The page's browser says it doesn't know `lacks`; the Android app's WebView if `app` says so */
-const without = (page: Page, lacks: string[], app = false) =>
-  page.addInitScript(
-    ([lacks, app]) => {
-      if (window.name === 'updated') return;
-      const supports = CSS.supports.bind(CSS) as (...a: string[]) => boolean;
-      CSS.supports = (...a: string[]) => !lacks.some((l) => a.join().includes(l)) && supports(...a);
-      if (app) Object.assign(window, { Capacitor: { isNativePlatform: () => true } });
-    },
-    [lacks, app] as const,
-  );
+/** The page's browser says it doesn't know `lacks` */
+const without = (page: Page, lacks: string[]) =>
+  page.addInitScript((lacks) => {
+    if (window.name === 'updated') return;
+    const supports = CSS.supports.bind(CSS) as (...a: string[]) => boolean;
+    CSS.supports = (...a: string[]) => !lacks.some((l) => a.join().includes(l)) && supports(...a);
+  }, lacks);
 /** Chromium before 119 */
-const old = (page: Page, app = false) => without(page, ['round(', 'oklab(from'], app);
+const old = (page: Page) => without(page, ['round(', 'oklab(from']);
 
 test('an old browser is asked to update, in its language, and nothing is stored', async ({
   browser,
@@ -87,17 +83,6 @@ test('once the browser is updated, the same tab opens the app', async ({ page })
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Please update your browser' })).toBeHidden();
   await expect(page.getByRole('button').first()).toBeVisible();
-});
-
-test('the Android app says to update the WebView, and opens anyway', async ({ page }) => {
-  await old(page, true);
-  await page.goto('/', STOPPED);
-  await expect(page.getByRole('heading')).toHaveText('Please update Android System WebView');
-  await expect(page.getByRole('link', { name: 'open it anyway' })).toBeVisible();
-  // Shown by Capacitor itself (a WebView before 111), the app wouldn't start: no way in.
-  await page.goto('/webview-outdated.html');
-  await expect(page.getByRole('heading')).toHaveText('Please update Android System WebView');
-  await expect(page.getByRole('link', { name: 'open it anyway' })).toBeHidden();
 });
 
 // @feature:tasks.add

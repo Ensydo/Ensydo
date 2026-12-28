@@ -42,10 +42,7 @@ import { forgetLink, keepLink, parseLink, type LinkRequest } from './device-link
 import { JOIN_KEY, parseJoinLink, sameServer, type JoinAsk } from './join-link';
 import { forgetHandoff, type HandoffRequest } from './app-handoff';
 import { m } from './i18n';
-import { native, type OpenRequest } from './native/bridge';
-import type { QuickDraft } from './new-task';
-import type { SharedFiles } from './share';
-import { forgetWake } from './native/wake';
+import { native } from './native/bridge';
 import { DEFAULT_SERVER, isBundled, reloadPage, serverUrl, setServerUrl } from './native/platform';
 import { keptEdits } from './kept-edits';
 import { storePending } from './unsaved';
@@ -140,11 +137,6 @@ class App {
    * it. Kept until an account is signed in, so local mode's Start syncing can still use it.
    */
   joinToken = $state<string | null>(localStorage.getItem(JOIN_KEY));
-  /**
-   * Google Play installed the app from a browser signed in to this server (lib/play-invite.ts):
-   * Log in offers Continue with the browser first. This start only.
-   */
-  fromBrowser = $state(false);
   /** Unsynced changes a logout would lose, while LogoutDialog asks whether to go ahead. */
   logoutPending = $state<number | null>(null);
 
@@ -264,7 +256,7 @@ class App {
     return true;
   }
   /**
-   * An invitation (or a Play install's link) that would take the app to another server or move
+   * An invitation that would take the app to another server or move
    * the local tasks: JoinAskDialog asks. Until its yes nothing is kept, switched or moved.
    */
   pendingJoin = $state.raw<JoinAsk | null>(null);
@@ -556,46 +548,14 @@ class App {
     this.launch.focus = value;
   }
   focusTask = (id: string) => this.launch.focusTask(id);
-  /** A view the Android app's widget asked for */
+  /** A view a reminder email's link asked for */
   get nativeView() {
     return this.launch.view;
   }
   set nativeView(value: string | null) {
     this.launch.view = value;
   }
-  /** A section of Settings the Android app asked for */
-  get nativeSettings() {
-    return this.launch.settings;
-  }
-  set nativeSettings(value: string | null) {
-    this.launch.settings = value;
-  }
-  /** The Android app's "Add to Inbox" shortcut: a new task's card at the top of the Inbox */
-  get nativeAddToInbox() {
-    return this.launch.addToInbox;
-  }
-  set nativeAddToInbox(value: boolean) {
-    this.launch.addToInbox = value;
-  }
-  /** A new task from the Android app's quick add, to go on with in the quick-add sheet */
-  get nativeDraft() {
-    return this.launch.draft;
-  }
-  set nativeDraft(value: QuickDraft | null) {
-    this.launch.draft = value;
-  }
-  /** A notification, the widget or quick add asked to show something (native/index.ts). */
-  openNative = (req: OpenRequest) => this.launch.openNative(req);
   inboxId = () => this.launch.inboxId();
-  /** Saves content shared to the app (Android share sheet), like the Web Share Target. */
-  async shared() {
-    if (this.engine) await this.launch.saveShared();
-  }
-  /** Files shared to the Android app while it runs: the app's list of them, with its event. */
-  async sharedFiles(shares: SharedFiles[]) {
-    if (this.engine) await this.launch.saveSharedFiles(shares);
-  }
-
   /** Call after every local change: syncs shortly after the edits stop. */
   changed() {
     if (this.demo) return;
@@ -605,10 +565,6 @@ class App {
 
   // Starting (./app/boot.svelte.ts)
 
-  /** What a known user's start needs, begun as soon as the app's code runs. */
-  prepare(): void {
-    this.booting.prepare();
-  }
   /** Starts the app: the launch link, the user, the local data, unlocking. */
   boot(): Promise<void> {
     return this.booting.boot();
@@ -857,7 +813,6 @@ class App {
     }
     if (isBundled) {
       await saveToken(null);
-      forgetWake();
       await native.loggedOut().catch(() => {});
     }
     this.db = null;

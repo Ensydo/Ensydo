@@ -12,7 +12,7 @@
   import ReauthDialog from '#lib/components/app/ReauthDialog.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
   import Guard from '#lib/components/app/Guard.svelte';
-  import { isBundled, isDesktop, isNative } from '#lib/native/platform.js';
+  import { isBundled, isDesktop } from '#lib/native/platform.js';
   import { setupScreen, setupTab } from '#lib/native/extension-setup.svelte.js';
   import { hiddenSince } from '#lib/visibility.js';
   import { reportError } from '#lib/report.js';
@@ -91,7 +91,6 @@
 
   // The app's code runs: telemetry's "app start" tells loading it from waiting for the server.
   performance.mark('ensydo:js');
-  app.prepare();
 
   /**
    * The app itself is the biggest part: it loads (and is parsed) while boot waits for the
@@ -227,16 +226,6 @@
   });
 
   onMount(() => {
-    if (isNative) {
-      void import('#lib/native/index.js')
-        .then(({ startNative }) => startNative(app))
-        .catch((err: unknown) => {
-          // Start without the native parts rather than not at all.
-          reportError('native start', err);
-          if (app.screen === 'loading') void app.boot();
-        });
-      return;
-    }
     if (isDesktop) {
       void import('#lib/native/desktop-start.js')
         .then(({ startDesktop }) => startDesktop(app))

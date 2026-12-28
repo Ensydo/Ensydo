@@ -73,8 +73,6 @@ import { plainTitle } from '#lib/links.js';
 import { linkTitles, linkTitlesOn, linksToTitle, withLinkTitles } from '#lib/link-titles.js';
 import { taskLinkCode } from '#lib/task-links.svelte.js';
 import { reportError } from '#lib/report.js';
-import { isAllDone, reviewAfterTick } from '#lib/review-prompt.js';
-import { reviewEnv } from '#lib/review-env.js';
 import { reportAddLoss } from '#lib/add-trail.js';
 import type { NewTask } from '#lib/new-task.js';
 import { NOTE_PREFIX } from './views.js';
@@ -636,11 +634,6 @@ export class TaskActions {
         throw e;
       })
       .finally(() => setTimeout(() => checking.delete(task.id), 400));
-    // The store review prompt (Play build): counts the tick; the last open task of its list
-    // ticked off is the moment, once the tick has played. A repeating one moved on stays open.
-    const list = this.#view.lists.find((l) => l.id === task.listId);
-    const closed = !copy || !task.start || !before;
-    void reviewAfterTick(closed && !!list && isAllDone(list.open, task.id), reviewEnv);
     if (!copy || !task.start || !before) {
       // Open again, it slides back from Completed.
       const reopen = () => this.change(task.id, { completedAt: null });

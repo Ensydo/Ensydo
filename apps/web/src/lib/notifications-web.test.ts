@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./native/platform', async (orig) => ({
   ...(await orig<typeof import('./native/platform')>()),
   isDesktop: false,
-  isNative: false,
 }));
 
 const { notificationState } = await import('./notifications');

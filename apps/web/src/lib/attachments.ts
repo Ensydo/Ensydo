@@ -1,11 +1,9 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
 import {
   attachmentRefs,
   decryptFile,
   HttpError,
   randomUuid,
   restoreFiles,
-  toBase64,
   type Attachment,
   type FileTransport,
   type LocalRecord,
@@ -14,7 +12,6 @@ import {
 } from '@ensydo/kernel';
 import { feedback } from './feedback.svelte';
 import { getLocale, m } from './i18n';
-import { isBackground, isNative } from './native/platform';
 import type { EnsydoDb } from './storage';
 
 import { typeByName } from '@ensydo/kernel';
@@ -70,8 +67,8 @@ let persisting: Promise<boolean> | null = null;
 /**
  * Asks the browser to keep this origin's storage when the disk runs low, instead of evicting it
  * whole (best-effort storage is evicted all at once, records and files alike). Chromium grants it
- * without asking (installed app, bookmarked, much used) or says no; Firefox asks the user once;
- * Android's WebView keeps app data anyway. Asked once per page load, when there's an account.
+ * without asking (installed app, bookmarked, much used) or says no; Firefox asks the user once.
+ * Asked once per page load, when there's an account.
  */
 export function persistStorage(): Promise<boolean> {
   return (persisting ??= (async () => {
@@ -292,50 +289,8 @@ export async function keepFilesBeforeDeletion(
   return n;
 }
 
-// The Android app saves through DownloadsPlugin.kt: its WebView ignores `<a download>` of a blob.
-interface DownloadsPlugin {
-  start(o: { name: string; type: string }): Promise<{ handle?: string }>;
-  write(o: { handle: string; data: string }): Promise<void>;
-  /** `uri`: the saved file, for `open` (none when `ok` was false) */
-  finish(o: { handle: string; ok: boolean }): Promise<{ uri?: string }>;
-  open(o: { uri: string }): Promise<void>;
-}
-const downloads =
-  isNative && !isBackground && Capacitor.isPluginAvailable('Downloads')
-    ? registerPlugin<DownloadsPlugin>('Downloads')
-    : null;
-/** Pieces handed to native code at a time (base64 over the bridge), like backups */
-const PIECE = 512 * 1024;
-
-/**
- * Saves an attachment to the device (a download), and says so in a note (8rpuqrLN). In the Android
- * app the note opens the file, and so does the notification DownloadsPlugin.kt posts.
- */
-export async function download(blob: Blob, name: string) {
-  if (downloads) {
-    const { handle } = await downloads.start({ name, type: blob.type });
-    // Backed out of where to save it (older Androids ask).
-    if (!handle) return;
-    let ok = false;
-    let uri: string | undefined;
-    try {
-      for (let at = 0; at < blob.size; at += PIECE) {
-        const piece = new Uint8Array(await blob.slice(at, at + PIECE).arrayBuffer());
-        await downloads.write({ handle, data: await toBase64(piece) });
-      }
-      ok = true;
-    } finally {
-      ({ uri } = await downloads.finish({ handle, ok }));
-    }
-    if (uri) {
-      const saved = uri;
-      feedback.offer(m.attachment_downloaded({ name }), {
-        label: m.attachment_open_saved(),
-        run: () => downloads.open({ uri: saved }).catch(() => undefined),
-      });
-    } else feedback.note(m.attachment_downloaded({ name }));
-    return;
-  }
+/** Saves an attachment to the device (a download), and says so in a note (8rpuqrLN). */
+export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -346,43 +301,17 @@ export async function download(blob: Blob, name: string) {
   feedback.note(m.attachment_downloaded_web({ name }));
 }
 
-// The Android app shares through ShareFilePlugin.kt: its WebView has no `navigator.share`.
-interface ShareFilePlugin {
-  start(o: { name: string; type: string }): Promise<{ handle: string }>;
-  write(o: { handle: string; data: string }): Promise<void>;
-  finish(o: { handle: string; ok: boolean }): Promise<void>;
-}
-const shares =
-  isNative && !isBackground && Capacitor.isPluginAvailable('ShareFile')
-    ? registerPlugin<ShareFilePlugin>('ShareFile')
-    : null;
-
 /**
- * Files can be handed to another app here (the viewers' Share, 5flV9Rrl): the Android app, or a
- * browser that shares files (Chrome on Android, Safari, Edge on Windows; not Firefox or Linux).
+ * Files can be handed to another app here (the viewers' Share, 5flV9Rrl): a browser
+ * that shares files (Chrome on Android, Safari, Edge on Windows; not Firefox or Linux).
  */
 export function canShareFiles(): boolean {
-  if (shares) return true;
   if (typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) return false;
   return navigator.canShare({ files: [new File([''], 'a.txt', { type: 'text/plain' })] });
 }
 
 /** Hands an attachment to another app (the system's share sheet). Backing out of it is no error. */
 export async function shareFile(blob: Blob, name: string) {
-  if (shares) {
-    const { handle } = await shares.start({ name, type: blob.type });
-    let ok = false;
-    try {
-      for (let at = 0; at < blob.size; at += PIECE) {
-        const piece = new Uint8Array(await blob.slice(at, at + PIECE).arrayBuffer());
-        await shares.write({ handle, data: await toBase64(piece) });
-      }
-      ok = true;
-    } finally {
-      await shares.finish({ handle, ok });
-    }
-    return;
-  }
   const file = new File([blob], name, { type: blob.type });
   try {
     await navigator.share({ files: [file] });

@@ -2,27 +2,24 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { Switch } from '#lib/components/ui/switch/index.js';
-  import { showBackupReminder } from '#lib/local-card.js';
   import { m } from '#lib/i18n.js';
-  import { isNative, reloadPage } from '#lib/native/platform.js';
+  import { reloadPage } from '#lib/native/platform.js';
   import { prefs } from '#lib/prefs.svelte.js';
   import { devFlags } from '#lib/dev-flags.svelte.js';
   import { reportError } from '#lib/report.js';
-  import { ui } from '#lib/ui.svelte.js';
   import { resetApp } from '#lib/update.js';
   import { cn } from '#lib/utils.js';
   import { SettingsGroup, SettingsRow, SettingsSelect } from './index.js';
   import { devLabs } from '#lib/dev-labs.js';
 
-  // Developer: the newest code now, past the update checks' timers. Web: the service worker and
-  // cached files go (resetApp). The app: a newer APK's release page opens, else it reloads.
+  // Developer: the newest code now, past the update checks' timers: the service worker and
+  // cached files go (resetApp).
   let reloading = $state(false);
 
   async function reloadLatest() {
     reloading = true;
     try {
-      if (isNative) await (await import('#lib/native/update.js')).forceAppUpdate();
-      else await resetApp();
+      await resetApp();
     } catch (err) {
       reportError('dev reload', err);
       void reloadPage();
@@ -75,26 +72,6 @@
       reloading,
       'settings-dev-reload',
     )}
-    {#if isNative}
-      <button
-        type="button"
-        class="hover:bg-accent active:bg-accent flex min-h-11 items-center gap-3 px-4 py-2.5 text-start row-rule focus-ring-inset"
-        onclick={() => {
-          showBackupReminder();
-          ui.settings = false;
-        }}
-        data-testid="settings-dev-backup-reminder"
-      >
-        <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span class="text-sm font-medium">Show backup reminder</span>
-          <span class="text-muted-foreground text-meta"
-            >The banner local mode shows while backups are off (Android: after 5 tasks, then every 7
-            days). Shows it now and counts as shown.</span
-          >
-        </span>
-        <ChevronRight class="text-muted-foreground size-4 shrink-0" />
-      </button>
-    {/if}
   </SettingsGroup>
   <SettingsGroup>
     <SettingsRow

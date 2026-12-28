@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { QuickDraft } from '#lib/new-task.js';
   import { actionLabel } from '#lib/telemetry-span.js';
   import type { ChecklistValues, Due, RepeatRule } from '@ensydo/kernel';
   import { dateSpans, parseMarks, parseQuickAdd } from '#lib/quickadd.js';
@@ -437,22 +436,6 @@
       keep('closed');
     });
   });
-
-  /** Starts from what was written elsewhere (the Android app's quick add, "Open in the app"). */
-  export function fill(d: QuickDraft) {
-    ownStart = true;
-    draft.title = d.title;
-    ignored = [];
-    if (d.start) {
-      draft.start = d.start;
-      picked = true;
-    }
-    if (d.listId && targets.some((l) => l.id === d.listId)) {
-      draft.listId = d.listId;
-      draft.section = firstSection(d.listId);
-    }
-    if (d.priority) pickedPriority = d.priority;
-  }
 
   /**
    * A note's title keeps its words: no dates, priority or deadline

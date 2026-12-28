@@ -22,32 +22,6 @@ const all = [...marks, painted];
 const visible = { nav, hidden: false, shown: undefined, newVersion: false, sw: true };
 
 describe('startSpan', () => {
-  it("adds the Android app's Keystore calls before painted (NyeOW4tD)", () => {
-    const vault = [
-      {
-        name: 'ensydo:vault',
-        entryType: 'measure',
-        startTime: 300,
-        duration: 200,
-        detail: { op: 'open', wait: 150, ms: 40, warm: 60 },
-      },
-    ] as unknown as PerformanceEntry[];
-    const span = startSpan(all, painted, { ...visible, vault })!;
-    expect(span.attributes).toMatchObject({
-      'ensydo.start.vault.calls': 1,
-      'ensydo.start.vault.wait_ms': 150,
-      'ensydo.start.vault.op_ms': 40,
-      'ensydo.start.vault.first_warm_ms': 60,
-    });
-    expect(span.events.filter((e) => e.name.startsWith('vault'))).toEqual([
-      { name: 'vault open', at: 300 },
-      { name: 'vault open done', at: 500 },
-    ]);
-    expect(
-      startSpan(all, painted, visible)!.attributes['ensydo.start.vault.calls'],
-    ).toBeUndefined();
-  });
-
   it('names the events after the marks without their prefix, in order, the html first', () => {
     const span = startSpan(all, painted, visible)!;
     expect(span.events.map((e) => e.name)).toEqual([

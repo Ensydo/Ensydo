@@ -4,7 +4,7 @@ import en from '../../messages/en.json';
 
 /**
  * The Android paperclip's photo entry opens a picker for photos and videos
- * (AttachPickerPlugin.photosRequest, ImageAndVideo; its own Kotlin test), so it says both.
+ * (ImageAndVideo), so it says both.
  */
 describe('the photo entry of the attach sheet', () => {
   it('names videos too', () => {

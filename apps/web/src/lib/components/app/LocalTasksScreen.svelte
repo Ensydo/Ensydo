@@ -3,7 +3,7 @@
   import { app } from '#lib/app.svelte.js';
   import { madeText } from '#lib/local-tasks.js';
   import { saveBackupFile } from '#lib/backup.js';
-  import { isDesktop, isNative } from '#lib/native/platform.js';
+  import { isDesktop } from '#lib/native/platform.js';
   import { WrongRecoveryKeyError } from '@ensydo/kernel';
   import Check from '@lucide/svelte/icons/check';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -35,23 +35,9 @@
   let typed = $state('');
   const wordTyped = $derived(typed.trim().toLocaleUpperCase() === word.toLocaleUpperCase());
 
-  const title = isNative
-    ? m.local_tasks_title_phone()
-    : isDesktop
-      ? m.local_tasks_title_computer()
-      : m.local_tasks_title_device();
-  const keepLabel = isNative
-    ? m.local_tasks_keep_phone()
-    : isDesktop
-      ? m.local_tasks_keep_computer()
-      : m.move_back();
-  const deleteLabel = isNative
-    ? m.local_tasks_delete_phone()
-    : isDesktop
-      ? m.local_tasks_delete_computer()
-      : m.local_tasks_delete_device();
-  // The Android app keeps its backups in a folder: no download there.
-  const offerBackup = $derived(asked.recoveryKnown && !isNative);
+  const title = isDesktop ? m.local_tasks_title_computer() : m.local_tasks_title_device();
+  const keepLabel = isDesktop ? m.local_tasks_keep_computer() : m.move_back();
+  const deleteLabel = isDesktop ? m.local_tasks_delete_computer() : m.local_tasks_delete_device();
 
   async function run(what: () => Promise<unknown>) {
     if (busy) return;
@@ -152,7 +138,7 @@
         </div>
         <AlertDialog.Footer>
           <AlertDialog.Cancel>{m.action_cancel()}</AlertDialog.Cancel>
-          {#if offerBackup}
+          {#if asked.recoveryKnown}
             <AlertDialog.Action
               variant="outline"
               disabled={downloading}

@@ -2,10 +2,9 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Svelte's client build (vitest project `client`): what Back closes, in which order, for each kind
-// of layer (`closeOnBack`, `backEntry`, `screenEntry`, `closeOnOutside`), and Android's Back button
-// in the web-based app (native/back-button.ts). Over a browser history in miniature.
+// of layer (`closeOnBack`, `backEntry`, `screenEntry`, `closeOnOutside`). Over a browser history in
+// miniature.
 
-import { onBackButton } from './native/back-button';
 import { backEntry, closeLayers, closeOnBack, closeOnOutside, screenEntry } from './back.svelte.js';
 
 const h = vi.hoisted(() => ({
@@ -31,7 +30,6 @@ const go = (n: number) =>
     h.events.dispatchEvent(new Event('popstate'));
   }, 20);
 
-let phone = true;
 let stop: (() => void)[] = [];
 /** Runs a component's script part, its effects too */
 function mount(script: () => void) {
@@ -43,22 +41,19 @@ const settle = async () => {
   await vi.advanceTimersByTimeAsync(200);
   flushSync();
 };
-const minimize = vi.fn();
-/** Android's Back button, as @capacitor/app tells it */
+/** The browser's Back button (a phone's Back gesture) */
 async function back() {
-  onBackButton(h.index > 0, minimize);
+  go(-1);
   await settle();
 }
 
 beforeEach(() => {
   vi.useFakeTimers();
-  phone = true;
   h.entries.splice(0, Infinity, {});
   h.index = 0;
   h.page.state = {};
-  minimize.mockClear();
   vi.stubGlobal('document', { documentElement: { dataset: {} } });
-  vi.stubGlobal('matchMedia', () => ({ matches: phone }));
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
   vi.stubGlobal('history', { back: () => go(-1), go });
   vi.stubGlobal('addEventListener', h.events.addEventListener.bind(h.events));
   vi.stubGlobal('removeEventListener', h.events.removeEventListener.bind(h.events));
@@ -74,8 +69,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe("Android's Back button", () => {
-  it('closes the open layers one by one, the newest first, then goes back a page, then leaves the app', async () => {
+describe('Back', () => {
+  it('closes the open layers one by one, the newest first, then goes back a page', async () => {
     // The page before, then the one shown
     h.entries.push({});
     h.index = 1;
@@ -106,34 +101,6 @@ describe("Android's Back button", () => {
     expect(h.index).toBe(1);
     await back();
     expect(h.index).toBe(0);
-    expect(minimize).not.toHaveBeenCalled();
-    await back();
-    expect(minimize).toHaveBeenCalledOnce();
-  });
-
-  it('closes a layer without an entry (a tablet) at the start instead of leaving the app', async () => {
-    phone = false;
-    const open = $state({ lower: true, upper: false });
-    mount(() => {
-      closeOnBack(
-        () => open.lower,
-        () => (open.lower = false),
-      );
-      closeOnBack(
-        () => open.upper,
-        () => (open.upper = false),
-      );
-    });
-    open.upper = true;
-    await settle();
-    expect(h.index).toBe(0);
-    await back();
-    expect(open).toEqual({ lower: true, upper: false });
-    await back();
-    expect(open.lower).toBe(false);
-    expect(minimize).not.toHaveBeenCalled();
-    await back();
-    expect(minimize).toHaveBeenCalledOnce();
   });
 
   it('goes back to the page before with only a menu open: a menu has no part in Back', async () => {
@@ -177,6 +144,5 @@ describe("Android's Back button", () => {
     await back();
     expect([login.on, h.index]).toEqual([null, 0]);
     expect(seen).toEqual(['two-step', 'form']);
-    expect(minimize).not.toHaveBeenCalled();
   });
 });

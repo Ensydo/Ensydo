@@ -34,24 +34,15 @@ import {
   uploadAfterRestart,
 } from '../attachments';
 import { billing } from '../billing.svelte';
-import { restorePurchases, sellsHere } from '../store/index.svelte';
 import { HOLD_MAX_MS, afterMotion, holdForMotion, whenIdle } from '../calm';
 import { unbindDevice, unlockFromSession } from '../device';
 import { showEmailConfirm } from '../email-confirm';
 import { feedback } from '../feedback.svelte';
 import { m } from '../i18n';
 import { native } from '../native/bridge';
-import {
-  apiFetch,
-  apiUpload,
-  isBundled,
-  isDesktop,
-  isExtension,
-  isNative,
-} from '../native/platform';
+import { apiFetch, apiUpload, isBundled, isDesktop, isExtension } from '../native/platform';
 import { applyQueue } from '../native/queue';
-import { askOnce, writeSnapshot } from '../native/reminders';
-import { syncWake } from '../native/wake';
+import { writeSnapshot } from '../native/write-snapshot';
 import { refreshSubscription } from '../notifications';
 import { openInWorker } from '../open-worker';
 import { ownOpened } from '../own-edits';
@@ -212,7 +203,7 @@ export interface SyncLoopParts {
 /**
  * The running app: start (the engine, the triggers, the first sync) and stop, the sync loop
  * itself with what follows each sync (afterSync's jobs, the plan, the support prompt), and the
- * snapshot for the Android app's native parts and the tab's reminders.
+ * snapshot for the extension's background page and the tab's reminders.
  */
 export class SyncLoop {
   /** The next sync is the start's own (runSync: it doesn't wait for motion) */
@@ -241,8 +232,6 @@ export class SyncLoop {
   /** keepFilesBeforeDeletion while it runs (in the background, once at a time) */
   private keepingFiles: Promise<void> | null = null;
   private subscriptionChecked = false;
-  /** Instant sync's registration, once per start (and when native code has a new endpoint) */
-  private wakeChecked = false;
   /** This device is on the user's list of their devices (afterSync) */
   private deviceListed = false;
   /** A network failure while online was reported already (once per start) */
@@ -276,8 +265,8 @@ export class SyncLoop {
   private snapshotTimer: ReturnType<typeof setTimeout> | undefined;
 
   /**
-   * The Android app's native parts (reminders, widget, quick add) show the snapshot: written
-   * shortly after local changes, so a reminder set here is armed even offline.
+   * What works outside the app's page (the extension's background page) shows the snapshot:
+   * written shortly after local changes, so a reminder set here is armed even offline.
    */
   snapshotSoon() {
     if (!native.available) {
@@ -301,12 +290,10 @@ export class SyncLoop {
 
   /**
    * This device's external calendar event reminders changed (Calendars, Rv6Ratd8; kept in meta):
-   * the tab's schedule takes them now, the Android snapshot shortly, the server with the upload
-   * after a sync, started now.
+   * the tab's schedule takes them now, the server with the upload after a sync, started now.
    */
   eventRemindersChanged(events: readonly EventReminder[]) {
     this.tabReminders?.setEvents(events);
-    if (native.available) this.snapshotSoon();
     if (!this.app.local && this.app.engine && !this.app.demo) void this.syncNow();
   }
 
@@ -324,18 +311,13 @@ export class SyncLoop {
     const engine = this.app.engine;
     if (!engine) return;
     try {
-      await writeSnapshot(
-        await this.app.records(engine),
-        await engine.spaces(),
-        undefined,
-        readEventReminders(await engine.storage.getMeta(META_EVENT_REMINDERS)),
-      );
+      await writeSnapshot(await this.app.records(engine), await engine.spaces());
     } catch (err) {
       reportError('native snapshot', err);
     }
   }
 
-  /** What was done outside the app (reminder buttons, widget, quick add): applied now. */
+  /** What was done outside the app (a reminder's buttons): applied now. */
   async applyNativeQueue() {
     const engine = this.app.engine;
     if (!native.available || !engine || this.app.demo) return;
@@ -353,7 +335,7 @@ export class SyncLoop {
     this.app.bootStep = m.boot_sync();
     this.app.lastSynced = readLastSync(this.app.me!.id);
     // The local key (local-key.ts): kept sealed with the master key too, and opened with it when
-    // the Keystore lost its own (a phone moved), before anything reads records.
+    // the device's keyring lost its own, before anything reads records.
     if (masterKey) {
       await keyring(this.app.db!).keepWith(masterKey);
       await this.account.cacheLeftKeys();
@@ -385,7 +367,7 @@ export class SyncLoop {
       onFull: (ids) => (this.fullSpaces = ids),
       onRefused: (count) => (this.refused = count),
       // What it pulled is merged after a motion playing now, at most HOLD_MAX_MS a merge in all
-      // (calm.ts). (On Android inside the sync lock: the background page waits that long more.)
+      // (calm.ts).
       beforeMerge: (held) => holdForMotion(undefined, HOLD_MAX_MS - held),
     }).catch((err: unknown) => {
       // Opened after a newer version: its data stays as it is until this one is updated.
@@ -403,24 +385,9 @@ export class SyncLoop {
       !this.app.local &&
       !this.app.demo &&
       Object.keys(await this.app.engine.cursors()).length === 0;
-    if (!this.app.local && !this.app.demo)
-      void billing
-        .load()
-        // The Play build: a purchase the server never heard of (H4wPz55r) goes to it now, and
-        // a pending payment that goes through later, then.
-        .then(() =>
-          restorePurchases(
-            () => this.app.me?.billingAccount,
-            () => this.refreshMe(),
-          ),
-        )
-        .then(async (changed) => {
-          if (changed) await this.refreshMe();
-        })
-        .catch((err: unknown) => reportError('restore purchases', err));
+    if (!this.app.local && !this.app.demo) void billing.load();
     ownOpened();
-    // Not in the extension's pages (their own origin, so a claim there wouldn't stop the web tab's)
-    // nor the Android app (native reminders); the desktop app has no push, so its window does it.
+    // Not in the extension's pages (their own origin, so a claim there wouldn't stop the web tab's); the desktop app has no push, so its window does it.
     setLocalNotifications(this.app.local);
     if (firesReminders(this.app.demo)) {
       this.tabReminders?.stop();
@@ -452,7 +419,7 @@ export class SyncLoop {
     void this.sealPlain();
     this.triggers.start({ live: !this.app.local });
     this.localMode.startBackups();
-    // What was shared into the app (the Android share sheet, the Web Share Target) opens as a task
+    // What was shared into the app (the Web Share Target) opens as a task
     // now, from this device's data: after the first sync it showed a second or more after the app,
     // the server's round trips in between (WDYeGRm7). Only into an Inbox this device has: one still
     // on the server (a first sync not done) waits for the sync, or a new one would be a second.
@@ -460,8 +427,6 @@ export class SyncLoop {
       ? null
       : this.launch.saveShared(true).catch((err: unknown) => reportError('shared', err));
     if (masterKey) await this.account.unlocked(masterKey, bind);
-    // (The Android app's banner: GetStartedHost, once the devices are read. Local mode's backups
-    // are a Get started step.)
     this.startSync = true;
     await this.syncNow();
     this.startSync = false;
@@ -657,7 +622,6 @@ export class SyncLoop {
       },
     },
     { name: 'move files', run: () => this.localMode.finishMove() },
-    { name: 'ask notifications', when: () => isNative, run: () => askOnce() },
     // OCR's files into the service worker's cache, in the background (bundled in the apps).
     {
       name: 'ocr files',
@@ -726,17 +690,8 @@ export class SyncLoop {
         this.deviceListed = true;
         const ua = isDesktop
           ? 'Desktop app'
-          : (coarseUserAgent(isNative ? 'Android app' : navigator.userAgent, isExtension) ??
-            'Browser');
+          : (coarseUserAgent(navigator.userAgent, isExtension) ?? 'Browser');
         if (await registerDevice(engine, ua)) this.app.changed();
-      },
-    },
-    {
-      name: 'wake subscription',
-      when: () => !this.app.local && isNative && !this.wakeChecked,
-      run: async () => {
-        this.wakeChecked = true;
-        await syncWake();
       },
     },
     {
@@ -759,7 +714,7 @@ export class SyncLoop {
 
   /** The next login starts over (forget): its device entry and subscriptions are checked again. */
   reset() {
-    this.deviceListed = this.wakeChecked = this.subscriptionChecked = false;
+    this.deviceListed = this.subscriptionChecked = false;
   }
 
   /** The user as the server has it now (the plan may have changed); the known one offline. */
@@ -836,11 +791,7 @@ export class SyncLoop {
         return;
       }
     }
-    showPlanNotices(
-      this.app.me,
-      billing.paused,
-      sellsHere(() => this.app.me?.billingAccount),
-    );
+    showPlanNotices(this.app.me, billing.paused, billing.sells);
     // An account that never had its trial: offered once, over the app (T0GEFYhj).
     if (!this.app.local && !this.app.demo) offerTrialOnce(this.app.me, !!this.app.moving);
   }
@@ -899,7 +850,7 @@ export class SyncLoop {
       const start = this.startSync;
       this.startSync = false;
       if (!start || !this.app.firstSync) await afterMotion();
-      // Not at the same time as the Android app's background page (native/background.ts).
+      // Not at the same time as the extension's background page (native/background.ts).
       if (native.available) await navigator.locks.request('ensydo:sync', () => engine.sync());
       else await engine.sync();
       this.app.sync = 'synced';

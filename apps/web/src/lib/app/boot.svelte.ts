@@ -4,28 +4,16 @@ import * as api from '../api';
 import type { AppMe } from '../app.svelte';
 import { keepHandoff, keptHandoff, parseHandoff, type HandoffRequest } from '../app-handoff';
 import { persistStorage } from '../attachments';
-import { feedback } from '../feedback.svelte';
 import { isBound, unbindDevice, unlockFromSession, unlockOnDevice } from '../device';
 import { keptLink, type LinkRequest } from '../device-link';
 import { m } from '../i18n';
-import { sameServer, type JoinAsk } from '../join-link';
+import type { JoinAsk } from '../join-link';
 import { isMotionStage } from '../motion-lab/stage-env';
-import { native } from '../native/bridge';
-import {
-  isBundled,
-  isExtension,
-  isNative,
-  reloadPage,
-  restoreServerUrl,
-  serverUrl,
-  setServerUrl,
-  token,
-} from '../native/platform';
+import { isBundled, isExtension, reloadPage, token } from '../native/platform';
 import { loadToken } from '../native/vault';
 import { dbName, DexieStorage, startCutoff, EnsydoDb } from '../storage';
 import { syncTelemetry } from '../telemetry';
 import type { Account, Screen } from './account.svelte';
-import type { PlayReferrer } from '../play-invite';
 import type { Launch } from './launch.svelte';
 import { routeLaunch } from './launch-route';
 import { LOCAL_FILES } from './local-mode.svelte';
@@ -42,14 +30,6 @@ export type Ended = 'logged-out' | 'deleted' | 'expired';
  * logs out, if the session ended meanwhile).
  */
 const LOGIN_WAIT_MS = 4000;
-/** The Play referrer's invitation handle that was claimed already (or no longer worked) */
-const CLAIMED_KEY = 'ensydo:play-claimed';
-/**
- * How long the first start waits for Play's referrer, and for the server's answer to its handle (a
- * later answer still opens the invitation: firstStart's `late`)
- */
-const PLAY_WAIT_MS = 4000;
-
 /** What Boot needs from the app. */
 export interface BootHost {
   me: AppMe | null;
@@ -63,8 +43,6 @@ export interface BootHost {
   loggedOut: boolean;
   accountDeleted: boolean;
   readonly joinToken: string | null;
-  /** Installed from a signed-in browser's Play link: Log in offers Continue with the browser first */
-  fromBrowser: boolean;
   readonly moving: boolean;
   pendingLink: LinkRequest | null;
   pendingHandoff: HandoffRequest | null;
@@ -120,21 +98,6 @@ export class Boot {
     this.account = parts.account;
     this.launch = parts.launch;
     this.stop = parts.stop;
-  }
-
-  /**
-   * What a known user's start needs in the Android app, begun as soon as the app's code runs: the
-   * token from the Keystore, the server's answers and the local data, while the native parts start
-   * before `boot` (native/index). The web's app.html asks the server itself; `boot` reads the local data there.
-   */
-  prepare() {
-    if (!isNative || isMotionStage()) return;
-    const known = knownMe();
-    if (!known || known.local) return;
-    this.readEarly();
-    void loadToken()
-      .then(() => api.askEarly())
-      .catch(() => {}); // boot loads it again and says why it failed
   }
 
   async boot() {
@@ -202,12 +165,7 @@ export class Boot {
       // in here (moved to a new phone: its token doesn't open there) signs in again, and one
       // opened with an invitation (openedJoin) signs up with it.
       if (isBundled && !token()) {
-        if (!isExtension && !known && !this.app.joinToken && !this.app.pendingJoin && !ended)
-          await this.fromPlay();
-        this.app.screen =
-          isExtension || known || this.app.joinToken || this.app.fromBrowser || ended
-            ? 'login'
-            : 'start';
+        this.app.screen = isExtension || known || this.app.joinToken || ended ? 'login' : 'start';
         return;
       }
       if (!this.early) this.readEarly();
@@ -294,90 +252,6 @@ export class Boot {
       this.app.message = err instanceof Error ? err.message : String(err);
       this.app.screen = 'error';
     }
-  }
-
-  /**
-   * The app's first start after Google Play installed it from one of our links (vRcXnnYn,
-   * lib/play-invite.ts). Loaded only here: a browser never runs it.
-   */
-  private async fromPlay() {
-    const { firstStart } = await import('../play-first-start');
-    const join = (got: { join: string; server: string }) => {
-      setServerUrl(got.server);
-      this.app.keepJoinToken(got.join);
-    };
-    const claimed = {
-      get: () => localStorage.getItem(CLAIMED_KEY),
-      set: (handle: string) => localStorage.setItem(CLAIMED_KEY, handle),
-    };
-    // Any page can link to Play with a referrer of its own: another server than the app's is asked
-    // about before it's used or even called.
-    const got = await firstStart({
-      ours: (server) => sameServer(server, this.app.currentServer),
-      referrer: () => native.installReferrer(),
-      // The claim goes to the referrer's server; nothing claimed, the app's own server stays.
-      claim: async (server, handle) => {
-        const was = serverUrl();
-        setServerUrl(server);
-        this.app.bootStep = m.boot_invitation();
-        const token = await api.claimJoinHandle(handle).catch(() => undefined);
-        if (!token) restoreServerUrl(was);
-        if (token === undefined) throw new Error('no answer');
-        return token;
-      },
-      claimed,
-      waitMs: PLAY_WAIT_MS,
-      // Answered after the start screen came up: the invitation still opens.
-      late: (late) => {
-        if (this.app.me || token()) return;
-        join(late);
-        if (this.app.screen === 'start') this.app.screen = 'login';
-      },
-    });
-    if (!got) return;
-    if ('ask' in got) {
-      // An invitation opened meanwhile goes first; the next start asks about this one.
-      if (this.app.pendingJoin || this.app.joinToken) return;
-      const { ask } = got;
-      this.app.askJoin({
-        server: ask.server,
-        login: ask.kind === 'browser',
-        yes: () => void this.playJoin(ask, claimed.set),
-        no: got.declined,
-      });
-      return;
-    }
-    if ('browser' in got) {
-      // Every first start from that link, until the app is signed in: it's the browser's server.
-      setServerUrl(got.browser);
-      this.app.fromBrowser = true;
-      return;
-    }
-    join(got);
-  }
-
-  /** A yes to the Play link's server (fromPlay): the login there, with the invitation if it had one. */
-  private async playJoin(ref: PlayReferrer, claimed: (handle: string) => void) {
-    const was = serverUrl();
-    setServerUrl(ref.server);
-    if (ref.kind === 'browser') {
-      this.app.fromBrowser = true;
-      this.app.screen = 'login';
-      return;
-    }
-    this.app.bootStep = m.boot_invitation();
-    this.app.screen = 'loading';
-    const token = await api.claimJoinHandle(ref.handle).catch(() => undefined);
-    if (token !== undefined) claimed(ref.handle);
-    if (token) {
-      this.app.keepJoinToken(token);
-      this.app.screen = 'login';
-      return;
-    }
-    restoreServerUrl(was);
-    this.app.screen = 'start';
-    // Used up, or no answer: the next start asks again then.
-    feedback.note(token === null ? m.join_expired_title() : m.settings_offline());
   }
 
   /**

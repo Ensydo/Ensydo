@@ -53,9 +53,6 @@
     "vite": "^8.3.8"
   },
   "dependencies": {
-    "@capacitor/app": "8.1.2",
-    "@capacitor/browser": "8.0.5",
-    "@capacitor/core": "8.6.2",
     "@dnd-kit/abstract": "0.5.3",
     "@dnd-kit/dom": "0.5.3",
     "@dnd-kit/helpers": "0.5.3",

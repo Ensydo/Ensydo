@@ -3,7 +3,7 @@
   import { tick, untrack } from 'svelte';
   import { releaseKeyboard } from '#lib/keyboard.svelte.js';
   import type { Due } from '@ensydo/kernel';
-  import type { NewTask, Place, QuickDraft } from '#lib/new-task.js';
+  import type { NewTask, Place } from '#lib/new-task.js';
   import type { List } from '#lib/tasks.js';
   import BottomSheet from './BottomSheet.svelte';
   import NewTaskDraft from './NewTaskDraft.svelte';
@@ -20,7 +20,6 @@
     listId,
     place = null,
     defaultDue,
-    draft = null,
     onadd,
   }: {
     open: boolean;
@@ -34,8 +33,6 @@
     place?: Place | null;
     /** The date a task without one gets (Today and Tomorrow) */
     defaultDue: Due | null;
-    /** What it starts with (else empty) */
-    draft?: QuickDraft | null;
     /** Adds it; may return the save (NewTaskDraft keeps what was written if it fails). */
     onadd: (task: NewTask) => unknown;
   } = $props();
@@ -45,11 +42,7 @@
   // Once the sheet's content is there (on the first open it mounts after `open` flips).
   $effect(() => {
     const c = card;
-    if (open && c)
-      untrack(() => {
-        c.reset(!draft);
-        if (draft) c.fill(draft);
-      });
+    if (open && c) untrack(() => c.reset());
   });
 
   // Closed some other way than Enter or send (swiped down, Back, a tap outside): not added, but

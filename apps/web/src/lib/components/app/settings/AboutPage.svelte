@@ -8,8 +8,6 @@
   import Globe from '@lucide/svelte/icons/globe';
   import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import Scale from '@lucide/svelte/icons/scale';
-  import Star from '@lucide/svelte/icons/star';
-  import { native } from '#lib/native/bridge.js';
   import { closeOnBack } from '#lib/back.svelte.js';
   import { openSite, SITE, SITE_DOWNLOADS, SITE_GUIDE, SOURCE } from '#lib/site-links.js';
   import OpenSource from '../OpenSource.svelte';
@@ -44,12 +42,6 @@
       url: SOURCE,
     },
   ];
-
-  // The Play build (installed from Play or not) links to its store page: "Rate on Google Play".
-  let playBuild = $state(false);
-  $effect(() => {
-    void native.reviewInfo().then((i) => (playBuild = !!i?.playBuild));
-  });
 </script>
 
 {#snippet row(
@@ -110,15 +102,6 @@
       () => openSite(SITE_DOWNLOADS),
       'settings-get-apps',
     )}
-    {#if playBuild}
-      {@render row(
-        Star,
-        m.about_rate(),
-        'play.google.com',
-        () => void native.openStore(),
-        'about-rate',
-      )}
-    {/if}
   </SettingsGroup>
   <OpenSource show="tools" />
   <SettingsGroup>

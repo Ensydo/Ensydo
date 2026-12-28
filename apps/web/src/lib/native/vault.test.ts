@@ -1,19 +1,15 @@
 import { MemoryStorage } from '@ensydo/kernel';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-/** A stand-in for Vault.kt: `phone` is the Keystore key; another value = another phone. */
-const fake = { phone: 'A', can: true, garbleStored: false };
-vi.mock('./bridge', () => ({
-  native: {
-    vaultSeal: async (plain: string) => (fake.can ? `ks1:${fake.phone}:${plain}` : null),
-    vaultOpen: async (sealed: string) => {
-      const [, phone, ...rest] = sealed.split(':');
-      return phone === fake.phone ? rest.join(':') : null;
-    },
+/** A stand-in for the desktop's vault: `computer` is the keyring's key; another value = another one. */
+const fake = { computer: 'A', can: true, garbleStored: false };
+vi.stubGlobal('ensydoDesktop', {
+  vaultSeal: async (plain: string) => (fake.can ? `ks1:${fake.computer}:${plain}` : null),
+  vaultOpen: async (sealed: string) => {
+    const [, computer, ...rest] = sealed.split(':');
+    return computer === fake.computer ? { plain: rest.join(':') } : { gone: true };
   },
-}));
-// The app: platform.ts reads it at import.
-vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+});
 
 const store = new Map<string, string>();
 const stubStorage = () =>
@@ -34,7 +30,7 @@ const load = async () => {
 beforeEach(() => {
   store.clear();
   stubStorage();
-  Object.assign(fake, { phone: 'A', can: true, garbleStored: false });
+  Object.assign(fake, { computer: 'A', can: true, garbleStored: false });
 });
 
 describe('the token', () => {
@@ -51,7 +47,7 @@ describe('the token', () => {
     expect(again.token()).toBe('t1');
   });
 
-  it('stays plain on an APK without the vault', async () => {
+  it('stays plain without a keyring', async () => {
     fake.can = false;
     store.set('ensydo:token', 't1');
     const { loadToken, token, saveToken } = await load();
@@ -74,9 +70,9 @@ describe('the token', () => {
     expect(store.has('ensydo:token-ks')).toBe(false);
   });
 
-  it('is gone on another phone: signed out, nothing left', async () => {
+  it('is gone on another computer: signed out, nothing left', async () => {
     store.set('ensydo:token-ks', 'ks1:A:t1');
-    fake.phone = 'B';
+    fake.computer = 'B';
     const { loadToken, token } = await load();
     await loadToken();
     expect(token()).toBeNull();
@@ -130,7 +126,7 @@ describe('the sealed master key', () => {
     expect(await storage.getMeta('sealedMasterKey')).toBe('');
   });
 
-  it('stays plain on an APK without the vault', async () => {
+  it('stays plain without a keyring', async () => {
     fake.can = false;
     const storage = new MemoryStorage();
     await storage.setMeta('sealedMasterKey', '{"n":1}');
@@ -139,10 +135,10 @@ describe('the sealed master key', () => {
     expect(await storage.getMeta('sealedMasterKey')).toBe('{"n":1}');
   });
 
-  it('reads as none on another phone, so the app asks to unlock', async () => {
+  it('reads as none on another computer, so the app asks to unlock', async () => {
     const storage = new MemoryStorage();
     await storage.setMeta('sealedMasterKey', 'ks1:A:{"n":1}');
-    fake.phone = 'B';
+    fake.computer = 'B';
     const { vaultMeta } = await load();
     expect(await vaultMeta(storage).getMeta('sealedMasterKey')).toBe('');
     expect(await storage.getMeta('sealedMasterKey')).toBe('');
@@ -150,13 +146,13 @@ describe('the sealed master key', () => {
 });
 
 describe('the device copy of the session key', () => {
-  it('is wrapped like the sealed key, and reads as none on another phone', async () => {
+  it('is wrapped like the sealed key, and reads as none on another computer', async () => {
     const storage = new MemoryStorage();
     const { vaultMeta } = await load();
     await vaultMeta(storage).setMeta('sessionKeyCopy', 'k1');
     expect(await storage.getMeta('sessionKeyCopy')).toBe('ks1:A:k1');
     expect(await vaultMeta(storage).getMeta('sessionKeyCopy')).toBe('k1');
-    fake.phone = 'B';
+    fake.computer = 'B';
     expect(await vaultMeta(storage).getMeta('sessionKeyCopy')).toBe('');
     expect(await storage.getMeta('sessionKeyCopy')).toBe('');
   });

@@ -4,15 +4,12 @@ import { searchSettings } from './search.js';
 
 const t = vi.hoisted(() => ({
   app: { me: null as unknown, local: false },
-  platform: { isExtension: false, isNative: false },
+  platform: { isExtension: false },
 }));
 vi.mock('#lib/app.svelte.js', () => ({ app: t.app }));
 vi.mock('#lib/native/platform.js', () => ({
   get isExtension() {
     return t.platform.isExtension;
-  },
-  get isNative() {
-    return t.platform.isNative;
   },
 }));
 // The messages by their keys, a few in words, so the tests read like the app
@@ -65,9 +62,9 @@ describe('settings search', () => {
     expect(searchSettings('delete everything', [data]).map((h) => h.title)).toEqual([
       'Delete everything',
     ]);
-    // Link titles: signed in, and not in the Android app (it reads pages itself)
+    // Link titles: signed in
     expect(searchSettings('link titles', [privacy])).toHaveLength(1);
-    t.platform.isNative = true;
+    t.app.me = null;
     expect(searchSettings('link titles', [privacy])).toEqual([]);
   });
 });

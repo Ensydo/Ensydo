@@ -1,11 +1,9 @@
 import type { Attributes } from '@opentelemetry/api';
 import { pathClass } from './addresses';
-import type { StartTimes } from './native/vault-timing';
-import { nativeAttributes, vaultAttributes, vaultEvents } from './telemetry-vault';
 
 /**
  * Marks the app sets while starting, in order: its code runs ([...path]/+page.svelte), boot
- * begins (after the native parts in the Android app), the token is loaded, the local database is
+ * begins, the token is loaded, the local database is
  * open (`db`: its upgrades included), then app.svelte.ts's, sync-loop's and workspace/data's
  * steps. `device`: unlocked with the device's copy of the session key (offline-first, its unwrap
  * done), so `me` comes later, from the first sync's session check. Between `unlocked` and `ready`
@@ -14,7 +12,7 @@ import { nativeAttributes, vaultAttributes, vaultEvents } from './telemetry-vaul
  * engine made (`engine`); from there to `ready`, the rest of the early read of the records
  * (boot's `readEarly`), which the first frame waits for. The local key's own steps (local-key.ts,
  * NyeOW4tD), begun by that early read and so often before `unlocked`: its value read from the
- * database (`key-read`), unwrapped by the vault (`key-vault`: the Keystore in the Android app),
+ * database (`key-read`), unwrapped by the vault (`key-vault`: the keyring in the desktop app),
  * the kernel there for it (`key-sodium`); and in `kept`'s check, the master key's copy read and
  * opened (`key-copy`) beside the key's load, then that load awaited (`key-loaded`); after it, a
  * copy sealed anew or a key wrapped anew, up to `kept`.
@@ -84,8 +82,6 @@ export function startSpan(
     shown,
     newVersion,
     sw,
-    vault = [],
-    launch,
   }: {
     nav: PerformanceNavigationTiming | undefined;
     /** Whether the page was in the background at some point (visibility.ts hiddenSince(0)) */
@@ -96,10 +92,6 @@ export function startSpan(
     newVersion: boolean | null;
     /** Whether a service worker controls the page */
     sw: boolean;
-    /** The Android app's Keystore calls (native/vault-timing.ts `ensydo:vault` measures) */
-    vault?: PerformanceEntry[];
-    /** The Android app's native start (NativePlugin.startTimes), with the page's timeOrigin */
-    launch?: { times: StartTimes | null; timeOrigin: number };
   },
 ): StartSpan | null {
   if (!marks.some((m) => m.name === 'ensydo:unlocked')) return null;
@@ -121,13 +113,10 @@ export function startSpan(
     'ensydo.start.new_version': newVersion ?? undefined,
     // navigate (a launch, a link), reload (an update's, or the user's), back_forward
     'ensydo.start.nav': nav?.type,
-    ...vaultAttributes(vault, painted.startTime),
-    ...(launch ? nativeAttributes(launch.times, launch.timeOrigin) : {}),
   };
   const events = [
     ...(nav ? [{ name: 'html', at: nav.responseEnd }] : []),
     ...marks.map((m) => ({ name: m.name.slice('ensydo:'.length), at: m.startTime })),
-    ...vaultEvents(vault, painted.startTime),
     ...(hidden && shown !== undefined && shown <= painted.startTime
       ? [{ name: 'shown', at: shown }]
       : []),

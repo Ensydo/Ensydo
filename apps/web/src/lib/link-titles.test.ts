@@ -4,7 +4,6 @@ const { fetchLinkTitle } = vi.hoisted(() => ({
   fetchLinkTitle: vi.fn<(url: string) => Promise<string | null>>(),
 }));
 vi.mock('./api', () => ({ fetchLinkTitle }));
-vi.mock('@capacitor/core', () => ({ CapacitorHttp: {} }));
 
 const { linkLabel, linkTitle, linkTitles, linkTitlesOn, linksToTitle, withLinkTitles } =
   await import('./link-titles');
