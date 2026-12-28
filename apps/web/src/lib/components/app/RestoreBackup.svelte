@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { FilePick } from '#lib/components/ui/file-pick/index.js';
   import { m } from '#lib/i18n.js';
   import { app } from '#lib/app.svelte.js';
   import { OtherKeysError, readHead, type Restored } from '#lib/backup.js';
@@ -124,11 +125,9 @@
           ? m.local_restore_desc()
           : m.backup_restore_new_desc()}
   </p>
-  <input
-    bind:this={input}
-    type="file"
+  <FilePick
+    bind:ref={input}
     accept=".zip,application/zip"
-    class="hidden"
     data-testid="restore-file"
     onchange={() => picked()}
   />

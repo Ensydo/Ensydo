@@ -1,5 +1,6 @@
 <script lang="ts">
   import { addAttachment, setAttachmentDeleted } from '@ensydo/kernel';
+  import { FilePick } from '#lib/components/ui/file-pick/index.js';
   import { editAttached } from '#lib/edit-attached.js';
   import { SvelteSet } from 'svelte/reactivity';
   import { app } from '#lib/app.svelte.js';
@@ -125,11 +126,9 @@
   }
 </script>
 
-<input
-  bind:this={input}
-  type="file"
+<FilePick
+  bind:ref={input}
   multiple
-  class="hidden"
   data-testid="attach-input"
   onchange={(e) => {
     const files = [...(e.currentTarget.files ?? [])];

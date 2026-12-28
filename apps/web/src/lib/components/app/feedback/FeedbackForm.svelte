@@ -15,6 +15,7 @@
   import { app } from '#lib/app.svelte.js';
   import { captureView } from '#lib/capture-view.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { FilePick } from '#lib/components/ui/file-pick/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
   import { Switch } from '#lib/components/ui/switch/index.js';
@@ -241,11 +242,9 @@
     'text-muted-foreground flex items-start gap-2.5 [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0';
 </script>
 
-<input
-  bind:this={input}
-  type="file"
+<FilePick
+  bind:ref={input}
   accept="image/png,image/jpeg,image/webp,image/*"
-  class="hidden"
   data-testid="feedback-screenshot-input"
   onchange={(e) => {
     const files = [...(e.currentTarget.files ?? [])];

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import { ticked } from '#lib/motion.svelte.js';
   import Video from '@lucide/svelte/icons/video';
   import { onActivate } from '#lib/activate.js';
@@ -239,22 +240,20 @@
           {#if target}{@render bits.dropGhost(target.task.title || m.untitled())}{/if}
           {#if place.plusAt?.day === day && place.plusAt.start === null}{@render bits.plusGhost()}{/if}
           {#if items.length > cal.cap || folded}
-            <button
-              type="button"
-              class="text-muted-foreground hover:text-foreground self-start px-1.5 text-xs"
+            <TextButton
+              class="self-start px-1.5"
               data-testid="calendar-more"
               onclick={() => (cal.expanded = true)}
-              >+{Math.max(0, items.length - cal.cap) + folded}</button
+              >+{Math.max(0, items.length - cal.cap) + folded}</TextButton
             >
           {/if}
         </div>
       {/each}
       {#if less}
-        <button
-          type="button"
-          class="text-muted-foreground hover:text-foreground justify-self-start px-2 text-xs"
+        <TextButton
+          class="justify-self-start px-2"
           style="grid-row: {off + lines + 2}; grid-column: 2 / -1"
-          onclick={() => (cal.expanded = false)}>{m.calendar_less()}</button
+          onclick={() => (cal.expanded = false)}>{m.calendar_less()}</TextButton
         >
       {/if}
     </div>
