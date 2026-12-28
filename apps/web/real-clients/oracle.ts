@@ -65,6 +65,10 @@ export class Oracle {
   readonly #shutOut = new Set<string>();
   /** Lists each person ever had, or was invited to */
   readonly #allowed = new Map<Person, Set<string>>();
+  /** `user list`: how often they were invited there */
+  readonly #invites = new Map<string, number>();
+  /** `user list`: who was taken out, and not invited again since */
+  readonly #removed = new Set<string>();
   readonly problems: string[] = [];
   seen = 0;
 
@@ -73,7 +77,20 @@ export class Oracle {
   }
 
   invited(email: string, list: string) {
-    this.#allowed.get(this.people.find((p) => p.email === email)!)!.add(list);
+    const p = this.people.find((p) => p.email === email)!;
+    this.#allowed.get(p)!.add(list);
+    const at = `${p.user} ${list}`;
+    this.#invites.set(at, (this.#invites.get(at) ?? 0) + 1);
+    this.#removed.delete(at);
+  }
+  /** (An invitation from before they were taken out may be what they say yes to.) */
+  accepts(p: Person) {
+    for (const at of this.#removed)
+      if (at.startsWith(`${p.user} `) && this.#invites.get(at)! > 1) this.#removed.delete(at);
+  }
+  removed(user: string, list: string) {
+    this.shutOut(user, list);
+    this.#removed.add(`${user} ${list}`);
   }
   shutOut(user: string, list: string) {
     this.#shutOut.add(`${user} ${list}`);
@@ -186,6 +203,10 @@ export class Oracle {
         if (isOf('member')(r) && field(r, 'removed') === true)
           away.add(`${String(field(r, 'user'))} ${r.spaceId}`);
     const isAway = (d: Device, space: string) => away.has(`${d.person.user} ${space}`);
+    for (const { device, view } of all)
+      for (const s of view.spaces)
+        if (isAway(device, s.id) && this.#removed.has(`${device.person.user} ${s.id}`))
+          problems.push(`${device.name} still has the list ${s.id}, which they were taken out of`);
 
     const shown = all.map(({ device, view }) => {
       const mine = new Map<string, Rec>();

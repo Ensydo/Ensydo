@@ -129,7 +129,9 @@ export function choose(d: Device, view: View, random: Random, people: Person[]):
   const trashed = items.filter((i) => !live(i));
   const mine = writable.filter((l) => role.get(l.spaceId) === 'owner' && !isInbox(l, d.person));
   const other = random.one(people.filter((p) => p !== d.person));
-  const item = open.length ? random.one(open) : null;
+  // People work on what they (or the others) just had in hand: that's where changes meet.
+  const newest = () => open.sort((a, b) => (changed(a) < changed(b) ? 1 : -1)).slice(0, 3);
+  const item = open.length ? random.one(random.chance(0.4) ? newest() : open) : null;
   const say = (key: string) => `${key} #${token()} ${PLAIN}`;
 
   const make: { [K in Kind]?: () => Act | null } = {
@@ -266,6 +268,10 @@ export function choose(d: Device, view: View, random: Random, people: Person[]):
   ) as Record<Kind, number>;
   return make[random.weighted(often)]?.() ?? null;
 }
+
+/** The time of a record's newest change */
+const changed = (r: Rec) =>
+  [r.payload!.t, ...Object.values(r.payload!.ts ?? {})].reduce((a, b) => (a > b ? a : b));
 
 const OFTEN: Record<Kind, number> = {
   add: 14,
