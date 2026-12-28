@@ -6,6 +6,7 @@ import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.DraftFiles
 import com.ensydo.nativeapp.DraftFile
 import com.ensydo.nativeapp.CardFiles
+import com.ensydo.nativeapp.CardLines
 import com.ensydo.nativeapp.AttachActions
 import androidx.test.core.app.ApplicationProvider
 import android.net.Uri
@@ -107,10 +108,10 @@ class KeptDraftCardTest : NotesComposeTest() {
     }
 
     /** [ownStart]: the notification's Speak (App.kt's `req.listen`); [picks]: each card's. */
-    private fun show(store: KeptDrafts, files: (() -> CardFiles)? = null, ownStart: Boolean = false, picks: () -> DraftPicks? = { null }, owner: LifecycleOwner? = null) = rule.setContent {
+    private fun show(store: KeptDrafts, files: (() -> CardFiles)? = null, ownStart: Boolean = false, picks: () -> DraftPicks? = { null }, owner: LifecycleOwner? = null, lines: CardLines? = null) = rule.setContent {
         back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
         view = LocalView.current
-        CompositionLocalProvider(LocalLifecycleOwner provides (owner ?: LocalLifecycleOwner.current)) {
+        CompositionLocalProvider(LocalLifecycleOwner provides (owner ?: LocalLifecycleOwner.current), LocalCardLines provides lines) {
             EnsydoTheme {
                 // A new card each time (App.kt's key of the request).
                 key(card) {
@@ -297,6 +298,26 @@ class KeptDraftCardTest : NotesComposeTest() {
         next()
         titleIs("")
         assertEquals(0, count("draft-restored"))
+    }
+
+    // Back after a kill with a line half typed: started empty, that's gone too, and isn't kept with the next one.
+    // @feature:tasks.draft-kept
+    @Test
+    fun startedEmptyTheHalfTypedLineGoesToo() {
+        val store = memory()
+        val lines = memoryLines()
+        store.keep(KeptDraft("Shop", checklistMode = true))
+        lines.save(CardLines.key(CardLines.CHECKLIST, null), "Butt")
+        show(store, lines = lines)
+        await { count("draft-restored") > 0 && count("checklist-add") > 0 }
+        rule.onNode(hasTestTag("checklist-add") and inSight).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("Butt")))
+        rule.onNode(hasTestTag("draft-restored") and inSight).performClick()
+        rule.waitForIdle()
+        titleIs("")
+        rule.runOnIdle { back.onBackPressed() }
+        await { closed == 1 }
+        assertNull(store.value.value)
+        assertEquals(emptyMap<String, String>(), lines.value.value)
     }
 
     // The chip goes with the first change to the restored one (RQ4ZD01J); what's kept stays until it's given up.
