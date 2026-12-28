@@ -47,12 +47,15 @@ class BackupFolderWriteTest {
 
     private fun name(day: Int) = "ensydo-backup-2026-12-$day-0800.zip"
 
-    /** One backup of [owner] named for [day]; [missing]: attachments it couldn't take along. Null when none was written. */
-    private fun backup(day: Int, owner: String = "ada", missing: Int = 0): BackupZip.Written? {
+    /**
+     * One backup of [owner] named for [day]; [unfetched]: attachments the core had no copy of (null: left out), [missing]: ones gone
+     * before they were zipped, [skipped]: records it couldn't read. Null when none was written.
+     */
+    private fun backup(day: Int, owner: String = "ada", unfetched: Int? = 0, missing: Int = 0, skipped: Int = 0): BackupZip.Written? {
         val doc = DocumentsContract.buildDocumentUriUsingTree(tree, name(day))
         // The new file's bytes go to the fake folder's file of the same name.
         shadowOf(c.contentResolver).registerOutputStreamSupplier(doc) { FileOutputStream(File(dir, name(day))) }
-        return BackupFolder.write(c, owner, name(day)) { out ->
+        return BackupFolder.write(c, owner, name(day), skipped, unfetched) { out ->
             out.write(byteArrayOf(1, 2, 3))
             BackupZip.Written(3, 0, missing)
         }
@@ -74,7 +77,7 @@ class BackupFolderWriteTest {
         val other = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "other")
         BackupFolder.chosen(c, tree, "ada")
         shadowOf(c.contentResolver).registerOutputStreamSupplier(DocumentsContract.buildDocumentUriUsingTree(tree, name(10))) { FileOutputStream(File(dir, name(10))) }
-        BackupFolder.write(c, "ada", name(10)) { out ->
+        BackupFolder.write(c, "ada", name(10), skipped = 0, unfetched = 0) { out ->
             out.write(1)
             BackupFolder.chosen(c, other, "ada")
             BackupZip.Written(1, 0, 0)
@@ -120,6 +123,36 @@ class BackupFolderWriteTest {
         assertLeft(13, 14)
     }
 
+    // zrVb0iBW: attachments that couldn't be fetched weren't counted, and the last backup with all of them went.
+    @Test
+    fun theOneWithEveryAttachmentStaysWhileNewerOnesCouldNotFetchThem() {
+        BackupFolder.chosen(c, tree, "ada")
+        backup(10)
+        backup(11, unfetched = 2)
+        backup(12, unfetched = 2, missing = 1)
+        backup(13, unfetched = 2)
+        assertLeft(10, 12, 13)
+        assertEquals(2, BackupFolder.last(c, "ada")!!.missing)
+        backup(14)
+        assertLeft(13, 14)
+        assertEquals(0, BackupFolder.last(c, "ada")!!.missing)
+    }
+
+    // zrVb0iBW: with attachments switched off, two days later no backup had any.
+    @Test
+    fun theNewestOneWithAttachmentsStaysWhileTheyAreSwitchedOff() {
+        BackupFolder.chosen(c, tree, "ada")
+        backup(10)
+        backup(11)
+        backup(12, unfetched = null)
+        backup(13, unfetched = null)
+        backup(14, unfetched = null)
+        assertLeft(11, 13, 14)
+        // Switched on again: a complete one with them takes its place.
+        backup(15)
+        assertLeft(14, 15)
+    }
+
     @Test
     fun aFailedWriteLeavesNoFileAndDeletesNothing() {
         BackupFolder.chosen(c, tree, "ada")
@@ -127,7 +160,7 @@ class BackupFolderWriteTest {
         backup(11)
         val doc = DocumentsContract.buildDocumentUriUsingTree(tree, name(12))
         shadowOf(c.contentResolver).registerOutputStreamSupplier(doc) { FileOutputStream(File(dir, name(12))) }
-        assertNull(BackupFolder.write(c, "ada", name(12)) { throw java.io.IOException("disk full") })
+        assertNull(BackupFolder.write(c, "ada", name(12), skipped = 0, unfetched = 0) { throw java.io.IOException("disk full") })
         assertLeft(10, 11)
         assertEquals(listOf(name(10), name(11)), BackupFolder.made(c, "ada").map { it.id })
     }
