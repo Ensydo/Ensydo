@@ -87,8 +87,14 @@ nonisolated final class LockTests: XCTestCase {
     see(app.buttons["remove ended"], "the start screen, with the card gone")
     XCTAssertFalse(title.exists, "the card lies over the start screen")
     again()
-    see(app.any("open Half a thou End it again"), "the task with its new title")
-    app.any("open Half a thou End it again").tap()
+    // Where in the title the tap put the cursor isn't what's looked at here.
+    let renamed = app.descendants(matching: .any).matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH 'open ' AND identifier CONTAINS 'Half a thou' "
+          + "AND identifier CONTAINS 'End it again'")
+    ).firstMatch
+    see(renamed, "the task with its new title")
+    renamed.tap()
     see(app.any("Take the blue folder"), "the note typed before the lock")
     app.buttons["close card"].tap()
 
