@@ -340,7 +340,7 @@ struct ListForm: View {
     if named != list.name { changes.append(.name(named)) }
     if color != list.color { changes.append(.color(color)) }
     if icon != list.icon { changes.append(.icon(icon)) }
-    if about != list.about { changes.append(.description(about)) }
+    if about != list.about { changes.append(.description(about, over: list.about)) }
     if let marked, marked != wasMarked { changes.append(.marked(marked)) }
     return changes
   }

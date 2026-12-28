@@ -37,7 +37,7 @@ fun RouteScope.areaRoutes() {
             // @feature:areas.page
             onDrop = { id, slot -> vm.dropTask(id, route.id, slot) },
             // @feature:notes.list-description
-            onDescribe = { md -> vm.setListDescription(route.id, md) },
+            onDescribe = { md, was -> vm.setListDescription(route.id, md, was) },
             notesCore = remember(state.session?.server) { UniffiNotesCore(state.session?.server.orEmpty()) },
             // Gone while open: the view before shows, or the Inbox.
             below = below,
