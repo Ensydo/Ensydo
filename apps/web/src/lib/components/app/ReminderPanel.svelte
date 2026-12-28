@@ -23,6 +23,7 @@
   } from '#lib/notifications.js';
   import { cn } from '#lib/utils.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
+  import { WhenButton } from '#lib/components/ui/when/index.js';
   import PickWheel from './PickWheel.svelte';
 
   /**
@@ -48,6 +49,7 @@
     /** A "This Evening" task: the evening's hours instead of 9:00 and days before */
     evening?: boolean;
   } = $props();
+  const size = $derived(large ? 'touch' : 'mouse');
   const timed = $derived(!!due.time);
   const red = $derived(anchor === 'deadline');
   let otherOpen = $state(false);
@@ -206,17 +208,14 @@
             >{reminderLabel(offset, timed)}</span
           >
         </span>
-        <button
-          type="button"
-          class={cn(
-            'text-muted-foreground hover:bg-accent hover:text-foreground focus-ring grid size-8 shrink-0 place-items-center rounded-full',
-            large && 'size-9',
-          )}
+        <WhenButton
+          look="remove"
+          {size}
           aria-label={m.reminder_remove()}
           onclick={() => onchange(reminders.filter((r) => r !== offset))}
         >
           <X class="size-4" />
-        </button>
+        </WhenButton>
       </li>
     {:else}
       <li class={cn('bg-fill-quiet text-muted-foreground p-3 text-meta', large && 'text-sm')}>
@@ -251,37 +250,30 @@
     <div class="flex flex-wrap gap-1.5">
       {#each chips as offset (offset)}
         {@const on = reminders.includes(offset)}
-        <button
-          type="button"
-          class={cn(
-            'bg-fill-quiet hover:bg-accent focus-ring h-9 rounded-pill px-3.5 text-meta font-medium disabled:pointer-events-none disabled:opacity-50',
-            large && 'h-9.5 text-sm',
-            on &&
-              (red
-                ? 'bg-destructive hover:bg-destructive text-white'
-                : 'bg-state text-state-foreground hover:bg-state'),
-          )}
+        <WhenButton
+          look="choice"
+          {size}
+          {on}
+          tone={on && red ? 'red' : undefined}
           aria-pressed={on}
           disabled={!on && full}
-          onclick={() => toggle(offset)}>{chipLabel(offset)}</button
+          onclick={() => toggle(offset)}>{chipLabel(offset)}</WhenButton
         >
       {/each}
     </div>
     <!-- Any other: a row of its own, an action rather than one more choice (2026-12-03) -->
-    <button
-      type="button"
-      class={cn(
-        'text-primary-text hover:bg-accent focus-ring -mx-0.5 inline-flex h-9 items-center gap-1.5 self-start rounded-control px-2 text-meta font-medium',
-        large && 'h-10 text-sm',
-        otherOpen && 'bg-accent',
-      )}
+    <WhenButton
+      look="other"
+      {size}
+      on={otherOpen}
+      class="-mx-0.5 self-start"
       aria-expanded={otherOpen}
       data-testid="reminder-custom-{anchor}"
       onclick={() => (otherOpen = !otherOpen)}
     >
       <Plus class="size-4" />
       {m.reminder_other()}
-    </button>
+    </WhenButton>
   </div>
 
   {#if otherOpen}
@@ -301,13 +293,10 @@
           class={cn('min-w-0 flex-1 truncate text-meta font-semibold', large && 'text-row')}
           data-testid="reminder-other-when">{reminderWhen(due, other)}</span
         >
-        <button
-          type="button"
-          class={cn(
-            'bg-state text-state-foreground focus-ring h-9 shrink-0 rounded-control px-4 text-meta font-semibold disabled:opacity-40',
-            large && 'h-10 text-sm',
-            red && 'bg-destructive text-white',
-          )}
+        <WhenButton
+          look="add"
+          {size}
+          tone={red ? 'red' : undefined}
           disabled={!canAdd}
           onclick={() => {
             // A column still turning counts at the row it shows.
@@ -318,7 +307,7 @@
           }}
         >
           {m.action_add()}
-        </button>
+        </WhenButton>
       </div>
     </div>
   {/if}

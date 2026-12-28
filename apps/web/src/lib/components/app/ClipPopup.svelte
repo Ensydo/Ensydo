@@ -361,7 +361,7 @@
           </div>
         {/if}
         <div class="flex items-center justify-between gap-3">
-          <Label for="clip-content" class="font-normal">{m.clip_page_content()}</Label>
+          <Label for="clip-content" variant="plain">{m.clip_page_content()}</Label>
           <Switch
             id="clip-content"
             checked={settings.content}
@@ -369,7 +369,7 @@
           />
         </div>
         <div class="flex items-center justify-between gap-3">
-          <Label for="clip-one-click" class="flex-col items-start gap-0.5 font-normal">
+          <Label for="clip-one-click" variant="plain" class="flex-col items-start gap-0.5">
             <span>{m.clip_one_click()}</span>
             <span class="text-muted-foreground text-xs">{m.clip_one_click_hint()}</span>
           </Label>

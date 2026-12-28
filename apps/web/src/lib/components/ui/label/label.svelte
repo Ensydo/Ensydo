@@ -5,8 +5,12 @@
   let {
     ref = $bindable(null),
     class: className,
+    variant = 'default',
     ...restProps
-  }: LabelPrimitive.RootProps = $props();
+  }: LabelPrimitive.RootProps & {
+    /** `plain`: beside a switch or checkbox, `quiet` the same in grey */
+    variant?: 'default' | 'plain' | 'quiet';
+  } = $props();
 </script>
 
 <LabelPrimitive.Root
@@ -14,6 +18,8 @@
   data-slot="label"
   class={cn(
     'gap-2 text-sm leading-none font-medium group-data-[disabled=true]:opacity-50 peer-disabled:opacity-50 flex items-center select-none group-data-[disabled=true]:pointer-events-none peer-disabled:cursor-not-allowed',
+    variant !== 'default' && 'font-normal',
+    variant === 'quiet' && 'text-muted-foreground',
     className,
   )}
   {...restProps}

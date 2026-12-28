@@ -235,9 +235,6 @@
     }
   },
   "apps/web/src/lib/components/app/ClipPopup.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -301,9 +298,6 @@
       "count": 4
     },
     "ensydo-style/primitive-looks": {
-      "count": 17
-    },
-    "svelte/no-restricted-html-elements": {
       "count": 1
     }
   },
@@ -315,7 +309,7 @@
       "count": 2
     },
     "svelte/no-restricted-html-elements": {
-      "count": 17
+      "count": 1
     }
   },
   "apps/web/src/lib/components/app/EmojiPicker.svelte": {
@@ -629,7 +623,7 @@
   },
   "apps/web/src/lib/components/app/ReminderPanel.svelte": {
     "svelte/no-restricted-html-elements": {
-      "count": 5
+      "count": 1
     }
   },
   "apps/web/src/lib/components/app/ReminderRow.svelte": {
@@ -641,14 +635,8 @@
     }
   },
   "apps/web/src/lib/components/app/RepeatPanel.svelte": {
-    "ensydo-style/arbitrary-values": {
-      "count": 1
-    },
     "ensydo-style/primitive-looks": {
       "count": 2
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 5
     }
   },
   "apps/web/src/lib/components/app/RescheduleButton.svelte": {
@@ -883,14 +871,6 @@
   "apps/web/src/lib/components/app/TemplateSettings.svelte": {
     "ensydo-style/primitive-looks": {
       "count": 1
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/TimePanel.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
     },
     "svelte/no-restricted-html-elements": {
       "count": 1

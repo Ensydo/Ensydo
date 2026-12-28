@@ -26,6 +26,7 @@
   import type { Attachment } from 'svelte/attachments';
   import { monthEnd, reminderAt, type Due, type RepeatRule } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { WhenButton, WhenField } from '#lib/components/ui/when/index.js';
   import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import BottomSheet from './BottomSheet.svelte';
   import * as Popover from '#lib/components/ui/popover/index.js';
@@ -139,6 +140,8 @@
   const phone = new IsMobile(640);
   /** Desktops: the phone sheet's look, sized for a mouse (2026-12-03) */
   const dense = $derived(!phone.current);
+  /** The size of a phone page's buttons */
+  const tight = $derived(dense ? 'dense' : 'touch');
   let sheet = $state<HTMLElement | null>(null);
   /**
    * Opened on the deadline's page (desktop): its pages take the menu's place, as on phones, since
@@ -782,19 +785,11 @@
 {#snippet typedReading()}
   <div class="flex items-center px-4 pt-2.5">
     {#if readingLabel}
-      <button
-        type="button"
-        class={cn(
-          'bg-accent text-primary-text focus-ring flex h-14 w-full items-center gap-2.5 rounded-control px-3.5 font-medium [&_svg]:size-4.5',
-          dense && 'h-8 text-meta [&_svg]:size-4',
-        )}
-        data-testid="when-typed"
-        onclick={applyTyped}
-      >
+      <WhenButton look="reading" size={tight} data-testid="when-typed" onclick={applyTyped}>
         {#if reading?.someday}<Sofa />{:else}<CalendarDays />{/if}
         <span class="min-w-0 flex-1 truncate text-start">{readingLabel}</span>
         <CornerDownLeft class="text-muted-foreground" />
-      </button>
+      </WhenButton>
     {:else}
       <p
         class={cn(
@@ -819,16 +814,11 @@
   >
     {#each tiles as t (t.testid)}
       {@const on = isOn(t)}
-      <button
-        type="button"
-        class={cn(
-          'hover:bg-accent focus-ring label-cap flex h-16 flex-col items-center justify-start gap-1 rounded-control pt-2 text-xs font-medium',
-          large &&
-            'bg-fill-quiet h-14 min-w-0 justify-center rounded-control px-0.5 pt-0 text-meta',
-          large && dense && 'h-12 gap-0.5 text-xs',
-          // The calendar's dark day marks the date; only Evening (the same day) needs its own mark.
-          on && t.evening && 'bg-accent ring-state/40 ring-1 ring-inset',
-        )}
+      <!-- The calendar's dark day marks the date; only Evening (the same day) needs its own mark. -->
+      <WhenButton
+        look="tile"
+        size={large ? tight : 'mouse'}
+        on={on && t.evening}
         aria-pressed={on}
         aria-label={t.label}
         data-testid={t.testid}
@@ -838,7 +828,7 @@
           class={cn('text-muted-foreground size-5', large && 'size-4.5', dense && 'size-4')}
         />
         <span class="text-center leading-tight whitespace-nowrap">{t.label}</span>
-      </button>
+      </WhenButton>
     {/each}
   </div>
 {/snippet}
@@ -862,15 +852,10 @@
         })}
       {:else}
         {@const expanded = cascaded && chipOf(panel) === c.name}
-        <button
-          type="button"
-          class={cn(
-            'hover:bg-accent focus-ring label-cap flex h-8 min-w-0 items-center gap-1.5 rounded-pill border px-3 text-meta disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0',
-            c.value && 'bg-accent border-transparent',
-            c.value && c.name === 'deadline' && 'text-destructive bg-destructive-soft',
-            c.value && c.name === 'deadline' && late && 'text-foreground',
-            expanded && 'border-ring',
-          )}
+        <WhenButton
+          look="chip"
+          on={!!c.value}
+          tone={c.value && c.name === 'deadline' ? (late ? 'late' : 'red') : undefined}
           data-row={c.name}
           aria-label={c.value ? `${c.label}: ${c.value}` : c.label}
           aria-haspopup={cascaded ? 'dialog' : undefined}
@@ -880,7 +865,7 @@
         >
           <c.icon class={cn(!c.value && 'text-muted-foreground')} />
           <span class="truncate" data-testid="{c.name}-value">{c.value ?? c.label}</span>
-        </button>
+        </WhenButton>
       {/if}
     {/each}
   </div>
@@ -901,13 +886,10 @@
   onclick: () => void;
 })}
   <div class="relative min-w-0">
-    <button
-      type="button"
-      class={cn(
-        'bg-fill-quiet hover:bg-accent focus-ring flex h-12 w-full min-w-0 items-center gap-2.5 rounded-control ps-3.5 pe-3 text-start text-sm disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0',
-        t.value && 'pe-9',
-        dense && 'h-9 gap-2 ps-2.5 text-meta [&_svg]:size-3.5',
-      )}
+    <WhenButton
+      look="row"
+      size={tight}
+      on={!!t.value}
       data-row={t.name}
       aria-label={t.value ? `${t.label}: ${t.value}` : t.label}
       disabled={t.disabled}
@@ -929,17 +911,15 @@
       {:else}
         <span class="truncate" data-testid="{t.name}-value">{t.label}</span>
       {/if}
-    </button>
+    </WhenButton>
     {#if t.value && !t.disabled}
-      <button
-        type="button"
-        class={cn(
-          'text-muted-foreground focus-ring hover:bg-accent absolute end-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full [&_svg]:size-3.5',
-          dense && 'size-6 [&_svg]:size-3',
-        )}
+      <WhenButton
+        look="clear"
+        size={tight}
+        class="absolute end-1.5 top-1/2 -translate-y-1/2"
         aria-label={m.clear_named({ label: t.label })}
         data-testid="{t.name}-clear"
-        onclick={t.clear}><X /></button
+        onclick={t.clear}><X /></WhenButton
       >
     {/if}
   </div>
@@ -971,9 +951,9 @@
         if (t) setTime(which, t);
       }}
     >
-      <input
+      <WhenField
         name="time"
-        class="bg-fill-quiet focus-ring h-8 w-full rounded-control px-3 text-meta placeholder:text-muted-foreground"
+        look="time"
         placeholder={m.time_placeholder()}
         aria-label={m.type_time()}
         autocomplete="off"
@@ -1004,31 +984,23 @@
       aria-label={m.duration()}
     >
       {#each [null, ...presets] as d (d)}
-        <button
-          type="button"
+        <WhenButton
           role="radio"
           aria-checked={pickedLen === d}
-          class={cn(
-            'bg-fill-quiet focus-ring h-10 rounded-control text-sm tabular-nums',
-            dense && 'hover:bg-accent h-7 text-meta',
-            // (The picked one keeps its fill under the pointer: the hover's grey under its light
-            // text was unreadable in dark mode)
-            pickedLen === d && 'bg-state text-state-foreground hover:bg-state',
-          )}
+          look="length"
+          size={tight}
+          on={pickedLen === d}
           onclick={() => {
             customLen = false;
             onchange({ duration: d });
-          }}>{d === null ? m.value_none() : durationLabel(d)}</button
+          }}>{d === null ? m.value_none() : durationLabel(d)}</WhenButton
         >
       {/each}
       <!-- Any other length, typed: "75", "1:15", "1h 15m" (vIohy5ee) -->
       {#if customLen}
-        <!-- svelte-ignore a11y_autofocus -->
-        <input
-          class={cn(
-            'bg-fill-quiet focus-ring h-10 min-w-0 rounded-control px-2 text-center text-sm tabular-nums placeholder:text-muted-foreground',
-            dense && 'h-7 text-meta',
-          )}
+        <WhenField
+          look="length"
+          {dense}
           placeholder={m.duration_custom()}
           aria-label={m.duration_custom()}
           data-testid="duration-custom"
@@ -1045,18 +1017,18 @@
           }}
         />
       {:else}
-        <button
-          type="button"
+        <WhenButton
           role="radio"
           aria-checked={other}
-          class={cn(
-            'bg-fill-quiet focus-ring h-10 truncate rounded-control px-1 text-sm tabular-nums',
-            dense && 'hover:bg-accent h-7 text-meta',
-            other && 'bg-state text-state-foreground hover:bg-state',
-          )}
+          look="length"
+          size={tight}
+          on={other}
+          class="truncate px-1"
           data-testid="duration-other"
           onclick={() => (customLen = true)}
-          >{other && pickedLen !== null ? durationLabel(pickedLen) : m.duration_custom()}</button
+          >{other && pickedLen !== null
+            ? durationLabel(pickedLen)
+            : m.duration_custom()}</WhenButton
         >
       {/if}
     </div>
@@ -1083,9 +1055,9 @@
 {#snippet pageHead(large: boolean, p: Panel)}
   {#if p !== 'main' && large}
     <!-- On the phone no head row: where you are, which also goes back; Done is at the bottom -->
-    <button
-      type="button"
-      class="text-muted-foreground focus-ring flex h-9 items-center gap-1 self-start rounded-control ps-2.5 pe-3 text-sm font-medium [&_svg]:size-4"
+    <WhenButton
+      look="back"
+      class="self-start"
       aria-label="{m.action_back()}: {TITLES[p]}"
       data-panel-back
       onclick={() => void show(parentOf(p))}
@@ -1093,7 +1065,7 @@
       <ChevronLeft />
       {#if p === 'deadline'}<Hourglass class="text-destructive size-3.5!" />{/if}
       {TITLES[p]}
-    </button>
+    </WhenButton>
   {:else if p !== 'main'}
     <div
       class={cn(
@@ -1144,14 +1116,10 @@
   >
     {#each deadlineTiles as t (t.label)}
       {@const on = deadline?.date === t.date}
-      <button
-        type="button"
-        class={cn(
-          'hover:bg-accent focus-ring label-cap flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-control text-xs font-medium',
-          large && 'bg-fill-quiet text-meta',
-          large && dense && 'h-12',
-          on && 'bg-destructive hover:bg-destructive text-white',
-        )}
+      <WhenButton
+        look="day"
+        size={large ? tight : 'mouse'}
+        {on}
         aria-pressed={on}
         onclick={() => quickDeadline(t.date)}
       >
@@ -1159,7 +1127,7 @@
         <span class={cn('text-xs font-normal', on ? 'opacity-80' : 'text-muted-foreground')}
           >{t.note}</span
         >
-      </button>
+      </WhenButton>
     {/each}
   </div>
   <div class={cn('px-4 pt-2 pb-1', large && 'pt-2')}>
@@ -1234,21 +1202,18 @@
           <div class="text-muted-foreground pb-2 text-xs font-medium">{m.duration()}</div>
           <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label={m.duration()}>
             {#each [null, ...presets, ...(pickedLen !== null && !presets.includes(pickedLen) ? [pickedLen] : [])] as d (d)}
-              <button
-                type="button"
+              <WhenButton
                 role="radio"
                 aria-checked={pickedLen === d}
-                class={cn(
-                  'hover:bg-accent focus-ring h-8 rounded-pill border px-3 text-meta tabular-nums',
-                  pickedLen === d && 'bg-state text-state-foreground border-state hover:bg-state',
-                )}
+                look="pill"
+                on={pickedLen === d}
                 onclick={() => onchange({ duration: d })}
-                >{d === null ? m.value_none() : durationLabel(d)}</button
+                >{d === null ? m.value_none() : durationLabel(d)}</WhenButton
               >
             {/each}
             <!-- Any other length, typed: "75", "1:15", "1h 15m" (vIohy5ee) -->
-            <input
-              class="focus-ring h-8 w-24 rounded-pill border bg-transparent px-3 text-meta tabular-nums placeholder:text-muted-foreground"
+            <WhenField
+              look="pill"
               placeholder={m.duration_custom()}
               aria-label={m.duration_custom()}
               data-testid="duration-custom"
@@ -1341,25 +1306,20 @@
     data-testid="when-bar"
   >
     {#if p === 'main'}
-      <button
-        type="button"
-        class={cn(
-          'text-destructive focus-ring h-control rounded-control ps-3.5 pe-1 text-sm font-medium disabled:invisible',
-          dense && 'ps-3 text-meta',
-        )}
+      <WhenButton
+        look="wipe"
+        size={tight}
         disabled={!many && !given && !someday && !deadline}
         aria-label={m.remove_dates()}
-        onclick={clear}>{m.action_clear()}</button
+        onclick={clear}>{m.action_clear()}</WhenButton
       >
     {:else if p === 'deadline' && deadline}
-      <button
-        type="button"
-        class={cn(
-          'text-destructive focus-ring h-control truncate rounded-control ps-3.5 pe-1 text-sm font-medium',
-          dense && 'ps-3 text-meta',
-        )}
+      <WhenButton
+        look="wipe"
+        size={tight}
+        class="truncate"
         data-testid="remove-deadline"
-        onclick={removeDeadline}>{m.remove_deadline()}</button
+        onclick={removeDeadline}>{m.remove_deadline()}</WhenButton
       >
     {/if}
     <!-- On a page it goes back to Wann (edits saved at once), on Wann it closes -->
@@ -1511,11 +1471,8 @@
                       {@render subPanel(true, beside)}
                       <!-- Cancel undoes what was changed here, ✓ keeps it (2026-12-03) -->
                       <div class="flex items-center gap-2 px-3 pt-1 pb-3">
-                        <button
-                          type="button"
-                          class="text-muted-foreground hover:text-foreground focus-ring h-control rounded-control px-3 text-meta font-medium"
-                          data-testid="page-cancel"
-                          onclick={cancelPage}>{m.action_cancel()}</button
+                        <WhenButton look="cancel" data-testid="page-cancel" onclick={cancelPage}
+                          >{m.action_cancel()}</WhenButton
                         >
                         <Button
                           size="confirm"

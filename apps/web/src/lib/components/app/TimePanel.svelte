@@ -8,6 +8,7 @@
   import { parseTime, timeLabel } from '#lib/dates.js';
   import { lastTime, rememberTime, type TimeKind } from '#lib/last-time.js';
   import { cn } from '#lib/utils.js';
+  import { WhenButton } from '#lib/components/ui/when/index.js';
   import TimeWheel from './TimeWheel.svelte';
 
   /**
@@ -88,19 +89,10 @@
     data-sheet-no-drag
   >
     {#each SUGGESTED as t (t)}
-      <button
-        type="button"
-        class={cn(
-          'shrink-0 rounded-pill border px-3 py-1 text-meta tabular-nums',
-          large && 'px-3.5 py-1.5 text-sm',
-          bare && 'focus-ring h-10 rounded-control px-0 py-0',
-          bare && !large && 'h-7',
-          draft === t
-            ? 'bg-state text-state-foreground border-state'
-            : large || bare
-              ? 'bg-fill-quiet hover:bg-accent border-transparent'
-              : 'bg-background hover:bg-accent',
-        )}
+      <WhenButton
+        look={bare ? 'time-tile' : 'time'}
+        size={large ? 'touch' : 'mouse'}
+        on={draft === t}
         aria-pressed={draft === t}
         onclick={() => {
           take(t);
@@ -108,7 +100,7 @@
         }}
       >
         {timeLabel(t)}
-      </button>
+      </WhenButton>
     {/each}
   </div>
   <TimeWheel
@@ -137,7 +129,7 @@
         if (onlive && value) onlive(draft);
       }}
     />
-    <Label for="time-exact" class="text-muted-foreground font-normal">{m.time_exact()}</Label>
+    <Label for="time-exact" variant="quiet">{m.time_exact()}</Label>
     <span class="flex-1"></span>
     {#if value}
       <Button variant="muted" size={large ? 'default' : 'sm'} onclick={() => onpick(null)}>
