@@ -380,6 +380,14 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["upcoming month"], "the month still open")
   }
 
+  @MainActor func testAfterTheUpdate() {
+    let app = launch()
+    let kept = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'check Kept' OR identifier BEGINSWITH 'check Kept'"))
+      .firstMatch
+    if !kept.waitForExistence(timeout: 20) { XCTFail("lost: \(app.debugDescription)") }
+    look(1)
+  }
+
   // @feature:capture.share-target
   @MainActor func testSharingToIt() throws {
     let app = launch("-demo", "YES")

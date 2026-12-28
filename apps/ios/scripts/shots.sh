@@ -57,86 +57,13 @@ both() {
   xcrun simctl ui "$sim" appearance light
 }
 xcrun simctl ui "$sim" appearance light
-both welcome -fresh YES
-both login-ended -fresh YES -ended YES
-both signin -fresh YES -signin YES
-both signup -fresh YES -signin signup
-both signin-mailed -fresh YES -signin mailed
-both signin-code -fresh YES -signin code
-both signin-forgot -fresh YES -signin forgot
-both signin-unlock -fresh YES -signin unlock
-both recovery-key -demo YES -recoverykey YES
-both start-syncing -demo YES -startsync YES
-both local-tasks -demo YES -localtasks YES
-both first-task -fresh YES -local YES -tab inbox
-both guide -fresh YES -local YES -guide YES -tab inbox
-both get-started -demo YES -steps YES -tab inbox
-both settings -demo YES -tab lists -settings all
-for page in account profile appearance notifications general calendars tags templates import todoist help about licenses; do
-  both "settings-$page" -demo YES -tab lists -settings "$page"
-done
-both settings-google -demo YES -tab lists -settings google -importfile "$PWD/EnsydoUITests/takeout.zip"
-both settings-pasted -demo YES -tab lists -settings pasted -importtext $'# Packing\n\n## Clothes\n- Rain jacket !high\n- Hiking boots tomorrow\n  - Fresh laces\n\n## Papers\n- [x] Passport\n- Train tickets friday 9am #travel'
-both settings-data -demo YES -tab lists -settings data
-both settings-privacy -demo YES -tab lists -settings privacy
-both settings-feedback -demo YES -tab lists -settings yourfeedback
-both feedback -demo YES -tab lists -settings yourfeedback -feedback YES
-both today -demo YES
-both upcoming -demo YES -tab upcoming
-both card -demo YES -card "Order internet for the new flat"
-both comments -demo YES -card "Order internet for the new flat" -comments YES
-both calendar -demo YES -tab calendar
-both calendar-layers -demo YES -tab calendar -layers YES
-both updates -demo YES -tab updates
-both lists -demo YES -tab lists
-both list -demo YES -list "Moving to the new flat"
-both list-new -demo YES -tab lists -newlist YES
-both routines -demo YES -routines YES -tab routines
-both routines-today -demo YES -routines YES
-both routine-new -demo YES -tab routines -newroutine YES
-both routine -demo YES -routines YES -routine Stretch
-both routine-amount -demo YES -routines YES -routine Read
 xcrun simctl ui "$sim" content_size accessibility-large
-shot today-large-text -demo YES
 xcrun simctl ui "$sim" content_size large
-shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
-shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
-shot routine-german -demo YES -routines YES -routine Stretch -AppleLanguages "(de)" -AppleLocale de_DE
 xcrun simctl terminate "$sim" com.ensydo.ios || true
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`.
-tests="tour testTour
-restart testLocalProfileSurvivesARestart
-reminder testReminder
-routines testRoutines
-routine-new testNewRoutine
-list-new testNewList
-dragging testDragging
-selecting testSelecting
-history testHistory
-areas testAreas
-reminders testRemindersPage
-length testLengthAndOwnReminder
-import testGoogleTakeout
-appearance testAppearance
-feedback testFeedback
-licenses testLicenses
-notification testNotification
-help testTourFromHelp
-guide testGuide
-arranging testArrangingLists
-board testBoard
-calendars testCalendarAndUpdates
-calendar-dragging testCalendarDragging
-calendar-layers testCalendarLayers
-comments testComments
-sharing-to-it testSharingToIt
-favourites testFavourites
-holding testHoldingATask
-holding-add testHoldingAdd
-template testListFromATemplate
-notes testNotes
-upcoming-calendar testUpcomingAsCalendar"
+tests="after-the-update testAfterTheUpdate
+sharing-to-it testSharingToIt"
 
 recorder=
 stop_recording() {
@@ -167,6 +94,30 @@ record_each() {
   done
   stop_recording
 }
+# The app as it was before the App Group, with something kept in it; then the new one over it.
+(
+  git -C ../.. fetch -q --depth 1 origin cloud/K5EMCfye-cal-drag
+  git -C ../.. worktree add -q --detach /tmp/before FETCH_HEAD
+  git -C /tmp/before log --oneline -1 | tee "$out/before.txt"
+  mkdir -p /tmp/before/apps/ios/EnsydoKit/Sources/EnsydoCore
+  cp -R EnsydoKit/Frameworks /tmp/before/apps/ios/EnsydoKit/
+  cp EnsydoKit/Sources/EnsydoCore/ensydo_core_uniffi.swift /tmp/before/apps/ios/EnsydoKit/Sources/EnsydoCore/
+  cd /tmp/before/apps/ios
+  scripts/build.sh | tail -3
+  xcrun simctl uninstall "$sim" com.ensydo.ios || true
+  xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo -derivedDataPath build/dd \
+    -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
+    -only-testing:EnsydoUITests/TourTests/testLocalProfileSurvivesARestart 2>&1 | tee "$out/before.log" | grep "Test Case"
+)
+for app in /tmp/before/apps/ios/build/dd "$PWD/build/dd"; do
+  a=$app/Build/Products/Debug-iphonesimulator/Ensydo.app
+  echo "== $a"
+  /usr/libexec/PlistBuddy -c "Print :keychainGroup" "$a/Info.plist" || true
+  codesign -d --entitlements - "$a" 2>&1 || true
+  otool -X -s __TEXT __entitlements "$a/Ensydo" | xxd -r | head -c 0 || true
+  strings - "$a/Ensydo" | grep -A25 "application-identifier" | head -40 || true
+  ls "$a/PlugIns" || true
+done >"$out/entitlements.txt" 2>&1
 only=()
 while read -r _ test; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
 # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
