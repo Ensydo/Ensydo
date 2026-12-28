@@ -655,6 +655,12 @@ export class TaskActions {
     // Unchecked again only once the list shows it done (or a repeating one moved on): at once,
     // its completed copy (repeating) with the read-back.
     const now = new Date();
+    let shown: ReturnType<typeof setTimeout> | undefined;
+    // Undone meanwhile: open again now, else a tick right after the Undo did nothing (wfgdxuBA).
+    const undone = () => {
+      clearTimeout(shown);
+      checking.delete(task.id);
+    };
     const copy = await this.#edit(() => completeItem(engine(), task.id, now), {
       shows: [{ id: task.id, fields: (f) => completeChanges(f, now).changes }],
     })
@@ -663,10 +669,13 @@ export class TaskActions {
         clearTimeout(buzz);
         throw e;
       })
-      .finally(() => setTimeout(() => checking.delete(task.id), 400));
+      .finally(() => (shown = setTimeout(() => checking.delete(task.id), 400)));
     if (!copy || !task.start || !before) {
       // Open again, it slides back from Completed.
-      const reopen = () => this.change(task.id, { completedAt: null });
+      const reopen = () => {
+        undone();
+        return this.change(task.id, { completedAt: null });
+      };
       if (undo) undoable(m.toast_done(), reopen);
       return reopen;
     }
@@ -674,7 +683,10 @@ export class TaskActions {
     // From storage: `view` hasn't caught up with the edit yet.
     const rec = await engine().storage.get(task.id);
     const next = rec?.payload?.type === 'item' ? (rec.payload.fields.start ?? null) : null;
-    const back = () => this.#edit(() => undoComplete(engine(), task.id, before, copy));
+    const back = () => {
+      undone();
+      return this.#edit(() => undoComplete(engine(), task.id, before, copy));
+    };
     if (undo) {
       const label = next ? dueLabel(next, this.#ws.nav.today) : m.toast_soon();
       undoable(m.toast_done_next({ next: label }), back, {
