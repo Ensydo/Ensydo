@@ -1406,7 +1406,7 @@ async function unshare(o: Opened, listQuery: string, email: string, out: (x: str
     person.agentOf === o.session.userId;
   if (list.role && list.role !== 'owner' && !theirs)
     throw new CliError('Only the owner can remove people');
-  const wasMember = await removeFromList(sharer(o), view.coreLists, list, person.id);
+  const wasMember = await removeFromList(sharer(o), view.everyCoreList, list, person.id);
   out(
     wasMember
       ? `Removed ${email} from "${oneLine(list.name)}".`
@@ -1452,7 +1452,7 @@ async function roleOf(
     throw new CliError(`${email} isn't a member of "${oneLine(list.name)}"`);
   if (person.agentOf) throw new CliError("An agent's role can't be changed");
   if (watch && !view.routineLists.has(list.id)) throw new CliError(onlyRoutines);
-  await setRole(sharer(o), view.coreLists, list, person.id, watch ? 'viewer' : 'editor');
+  await setRole(sharer(o), view.everyCoreList, list, person.id, watch ? 'viewer' : 'editor');
   out(
     watch
       ? `${email} watches "${oneLine(list.name)}" now (can't change it).`
@@ -1474,7 +1474,7 @@ async function owner(o: Opened, listQuery: string, email: string, out: (x: strin
     throw new CliError(`${email} isn't a member of "${oneLine(list.name)}"`);
   if (person.agentOf)
     throw new CliError(`An agent can't own ${list.kind === 'area' ? 'an area' : 'a list'}`);
-  const along = await makeOwner(sharer(o), view.coreLists, list, person.id).catch(
+  const along = await makeOwner(sharer(o), view.everyCoreList, list, person.id).catch(
     (err: unknown) => {
       if (err instanceof ApiError && err.status === 413)
         throw new CliError(

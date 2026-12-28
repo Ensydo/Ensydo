@@ -17,7 +17,7 @@ mod common;
 use std::cell::RefCell;
 use std::sync::LazyLock;
 
-use common::{Account, Clock, OsRandom, Phone, Server, open_store, random32, task};
+use common::{Account, Clock, Fault, OsRandom, Phone, Server, open_store, random32, task};
 use ensydo_core::features::account::Outcome as AccountOutcome;
 use ensydo_core::features::account::Sensitive;
 use ensydo_core::features::sharing::{Event as SharingEvent, KeyState, Member, Outcome, Role};
@@ -2354,4 +2354,273 @@ fn a_rename_of_a_task_moved_out_of_reach_is_a_draft() {
     both.sort();
     assert_eq!(tasks(&alice), both);
     assert!(bob.warnings.is_empty(), "{:?}", bob.warnings);
+}
+
+/// Writes fields of a record and sends them.
+fn put(server: &Server, phone: &mut Phone, space: &str, id: &str, fields: Value) {
+    let now = phone.now();
+    let write = ensydo_core::features::sync::Event::Write {
+        now,
+        record: ensydo_kernel::sync::engine::RecordRef {
+            space_id: space.to_owned(),
+            id: id.to_owned(),
+            key_id: String::new(),
+        },
+        fields: obj(fields),
+    };
+    assert_eq!(phone.sync_call(server, write), None);
+    assert_eq!(phone.sync(server), None);
+}
+
+/// The server's word on someone's role in a list ("" when they aren't in it).
+fn role_on_server(server: &Server, user: &str, space: &str) -> String {
+    let who = format!("where user_id = '{user}' and space_id = '{space}'");
+    if server.count(&format!("select count(*) from space_members {who}")) == 0 {
+        return String::new();
+    }
+    server.text(&format!("select role::text from space_members {who}"))
+}
+
+/// Alice's shared area with a list in it, Bob in both; then the list gets `put_away`
+/// (`archivedAt` or `deletedAt`; none: it stays as it is).
+fn area_with_a_list(server: &Server, put_away: Option<&str>) -> (Phone, Phone, String, String) {
+    let clock = Clock::new();
+    let mut alice = sign_up(server, &clock, "alice");
+    let (area, list) = make_area_with_placed_list(server, &mut alice, "alice");
+    open(server, &mut alice);
+    assert_eq!(alice.sync(server), None);
+    let mut bob = sign_up(server, &clock, "bob");
+    open(server, &mut bob);
+    let out = invite(server, &mut alice, &area, "bob", None);
+    assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+    let inv = invitation(server, &mut bob);
+    let out = accept(server, &mut bob, &inv.share_id);
+    assert!(matches!(out, Outcome::Joined { .. }), "{out:?}");
+    settle(server, &mut [&mut alice, &mut bob]);
+    assert_eq!(role_on_server(server, &bob.user_id, &list), "editor");
+    if let Some(field) = put_away {
+        let at = json!({ field: "2026-01-01T00:00:00.000Z" });
+        put(server, &mut alice, &list, &list, at);
+        settle(server, &mut [&mut alice, &mut bob]);
+    }
+    (alice, bob, area, list)
+}
+
+/// Everyone syncs, takes what was sent to them and does the housekeeping, a few times over.
+fn settle(server: &Server, phones: &mut [&mut Phone]) {
+    for _ in 0..3 {
+        for phone in phones.iter_mut() {
+            assert_eq!(phone.sync(server), None);
+            let now = phone.now();
+            phone.sharing(server, &SharingEvent::ReceiveShares { now, ask: None });
+            let now = phone.now();
+            phone.sharing(server, &SharingEvent::Refresh { now });
+        }
+    }
+}
+
+const PUT_AWAY: [Option<&str>; 3] = [None, Some("archivedAt"), Some("deletedAt")];
+
+#[test]
+fn removing_someone_from_an_area_covers_every_list_in_it() {
+    for put_away in PUT_AWAY {
+        let Some(server) = Server::start_discoverable() else {
+            return;
+        };
+        let (mut alice, mut bob, area, list) = area_with_a_list(&server, put_away);
+        let before = key_version(&alice, &list);
+        let event = SharingEvent::Remove {
+            now: alice.now(),
+            list: area.clone(),
+            user: bob.user_id.clone(),
+        };
+        let out = alice.sharing(&server, &event);
+        assert_eq!(out, Outcome::Removed { was_member: true });
+        settle(&server, &mut [&mut alice]);
+        assert_eq!(role_on_server(&server, &bob.user_id, &area), "");
+        assert_eq!(
+            role_on_server(&server, &bob.user_id, &list),
+            "",
+            "{put_away:?}"
+        );
+        assert!(key_version(&alice, &list) > before, "{put_away:?}");
+        let title = json!({ "title": "Bread", "order": "a1" });
+        put(&server, &mut alice, &list, &task(9), title);
+        let _ = bob.sync(&server);
+        assert_eq!(bob.title(&task(9)), None, "{put_away:?}");
+    }
+}
+
+#[test]
+fn leaving_an_area_leaves_every_list_in_it() {
+    for put_away in PUT_AWAY {
+        let Some(server) = Server::start_discoverable() else {
+            return;
+        };
+        let (_alice, mut bob, area, list) = area_with_a_list(&server, put_away);
+        let event = SharingEvent::Leave {
+            now: bob.now(),
+            list: area.clone(),
+        };
+        assert_eq!(bob.sharing(&server, &event), Outcome::Left);
+        assert_eq!(role_on_server(&server, &bob.user_id, &area), "");
+        assert_eq!(
+            role_on_server(&server, &bob.user_id, &list),
+            "",
+            "{put_away:?}"
+        );
+    }
+}
+
+#[test]
+fn a_new_role_in_an_area_goes_for_every_list_in_it() {
+    for put_away in PUT_AWAY {
+        let Some(server) = Server::start_discoverable() else {
+            return;
+        };
+        let (mut alice, bob, area, list) = area_with_a_list(&server, put_away);
+        let event = SharingEvent::SetRole {
+            now: alice.now(),
+            list: area.clone(),
+            user: bob.user_id.clone(),
+            role: Role::Viewer,
+        };
+        assert_eq!(alice.sharing(&server, &event), Outcome::RoleSet);
+        assert_eq!(role_on_server(&server, &bob.user_id, &area), "viewer");
+        assert_eq!(
+            role_on_server(&server, &bob.user_id, &list),
+            "viewer",
+            "{put_away:?}"
+        );
+    }
+}
+
+#[test]
+fn handing_an_area_on_takes_every_list_in_it_along() {
+    for put_away in PUT_AWAY {
+        let Some(server) = Server::start_discoverable() else {
+            return;
+        };
+        let (mut alice, bob, area, list) = area_with_a_list(&server, put_away);
+        let event = SharingEvent::MakeOwner {
+            now: alice.now(),
+            list: area.clone(),
+            user: bob.user_id.clone(),
+        };
+        let out = alice.sharing(&server, &event);
+        assert_eq!(out, Outcome::OwnerMade { along: 1 }, "{put_away:?}");
+        assert_eq!(role_on_server(&server, &bob.user_id, &area), "owner");
+        assert_eq!(role_on_server(&server, &bob.user_id, &list), "owner");
+    }
+}
+
+/// Alice takes Bob out of the area; `cut_off`: her app doesn't get to the list in it.
+fn take_out(server: &Server, alice: &mut Phone, bob: &str, area: &str, cut_off: Option<&str>) {
+    if let Some(list) = cut_off {
+        let path = format!("/spaces/{list}/members/{bob}");
+        alice.faults.push((path, Fault::Unsent));
+    }
+    let event = SharingEvent::Remove {
+        now: alice.now(),
+        list: area.to_owned(),
+        user: bob.to_owned(),
+    };
+    let out = alice.sharing(server, &event);
+    assert!(alice.faults.is_empty(), "the fault didn't hit");
+    match cut_off {
+        None => assert_eq!(out, Outcome::Removed { was_member: true }),
+        Some(_) => assert!(format!("{out:?}").contains("still_in_lists"), "{out:?}"),
+    }
+}
+
+#[test]
+fn a_list_put_away_follows_its_area_once_the_app_opens() {
+    for put_away in ["archivedAt", "deletedAt"] {
+        let Some(server) = Server::start_discoverable() else {
+            return;
+        };
+        let (mut alice, bob, area, list) = area_with_a_list(&server, Some(put_away));
+        take_out(&server, &mut alice, &bob.user_id, &area, Some(&list));
+        assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+        let before = key_version(&alice, &list);
+        settle(&server, &mut [&mut alice]);
+        assert_eq!(role_on_server(&server, &bob.user_id, &list), "");
+        assert!(key_version(&alice, &list) > before);
+        // Once: nothing more to do, and no newer key each time.
+        let after = key_version(&alice, &list);
+        settle(&server, &mut [&mut alice]);
+        assert_eq!(key_version(&alice, &list), after);
+    }
+}
+
+#[test]
+fn someone_invited_to_a_list_on_its_own_stays_when_it_is_put_away() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, area, list) = area_with_a_list(&server, None);
+    take_out(&server, &mut alice, &bob.user_id, &area, None);
+    settle(&server, &mut [&mut alice, &mut bob]);
+    let out = invite(&server, &mut alice, &list, "bob", None);
+    assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+    let inv = invitation(&server, &mut bob);
+    let out = accept(&server, &mut bob, &inv.share_id);
+    assert!(matches!(out, Outcome::Joined { .. }), "{out:?}");
+    settle(&server, &mut [&mut alice, &mut bob]);
+    let at = json!({ "archivedAt": "2026-01-01T00:00:00.000Z" });
+    put(&server, &mut alice, &list, &list, at);
+    settle(&server, &mut [&mut alice, &mut bob]);
+    assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+}
+
+#[test]
+fn someone_in_a_list_stays_when_they_decline_its_area() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let clock = Clock::new();
+    let mut alice = sign_up(&server, &clock, "alice");
+    let (area, list) = make_area_with_placed_list(&server, &mut alice, "alice");
+    open(&server, &mut alice);
+    assert_eq!(alice.sync(&server), None);
+    let mut bob = sign_up(&server, &clock, "bob");
+    open(&server, &mut bob);
+    // Bob is in the list on his own, and is invited to its area after that.
+    let out = invite(&server, &mut alice, &list, "bob", None);
+    assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+    let inv = invitation(&server, &mut bob);
+    let out = accept(&server, &mut bob, &inv.share_id);
+    assert!(matches!(out, Outcome::Joined { .. }), "{out:?}");
+    settle(&server, &mut [&mut alice, &mut bob]);
+    let out = invite(&server, &mut alice, &area, "bob", None);
+    assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+    let inv = invitation(&server, &mut bob);
+    let event = SharingEvent::Decline {
+        now: bob.now(),
+        share_id: inv.share_id,
+    };
+    bob.sharing(&server, &event);
+    settle(&server, &mut [&mut alice, &mut bob]);
+    let at = json!({ "archivedAt": "2026-01-01T00:00:00.000Z" });
+    put(&server, &mut alice, &list, &list, at);
+    settle(&server, &mut [&mut alice, &mut bob]);
+    assert_eq!(role_on_server(&server, &bob.user_id, &area), "");
+    assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+}
+
+#[test]
+fn someone_in_a_list_stays_when_it_comes_into_an_area_they_left_before() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, area, list) = area_with_a_list(&server, None);
+    // Bob stays in the list when it leaves the area; it comes back after he left the area.
+    put(&server, &mut alice, &list, &list, json!({ "parent": null }));
+    settle(&server, &mut [&mut alice, &mut bob]);
+    take_out(&server, &mut alice, &bob.user_id, &area, None);
+    assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+    let into = json!({ "parent": area, "archivedAt": "2026-01-01T00:00:00.000Z" });
+    put(&server, &mut alice, &list, &list, into);
+    settle(&server, &mut [&mut alice, &mut bob]);
+    assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
 }

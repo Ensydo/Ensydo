@@ -34,7 +34,7 @@ use crate::members::{
     keys_said, list_owner, named_with_key, note_list_owner, noted_in, set_list_owner, unasked,
     vouch, vouch_for_self, vouch_invited, vouched,
 };
-use crate::merge::{Obj, set_fields};
+use crate::merge::{Obj, set_fields, time_of};
 use crate::order::order_between;
 use crate::quickadd::text::trim;
 use crate::repo::items::{CopyIds, NoMoved, move_tree};
@@ -145,6 +145,8 @@ pub struct NestingState {
     cleared: RefCell<BTreeMap<String, String>>,
     /// `settled`: each list's newest key version when nothing was left under older ones.
     settled: RefCell<BTreeMap<String, u64>>,
+    /// The people [`follow_area`] asked the server about, by list: once per start.
+    followed: RefCell<BTreeSet<(String, String)>>,
 }
 
 /// `Sharer` with its `SharingApi`: the engine, this user's ID, and the server calls.
@@ -1218,6 +1220,120 @@ pub async fn make_owner<S: Sharer>(
     Ok(along)
 }
 
+/// Keeps the people of this user's archived and trashed lists in step with their areas'. A list or
+/// person that fails is tried again after the next sync.
+async fn follow_areas<S: Sharer>(s: &S) -> Result<()> {
+    for space in s.engine().spaces().await? {
+        if space.kind == SpaceKind::List && space.role == SpaceRole::Owner && space.members > 1 {
+            // An error: next time.
+            let _ = follow_area(s, &space.id).await;
+        }
+    }
+    Ok(())
+}
+
+/// [`follow_areas`] for one list. Only what this user's own area says counts, and only of people
+/// who went from it after the list came into it and who weren't invited to the list since.
+async fn follow_area<S: Sharer>(s: &S, id: &str) -> Result<()> {
+    let engine = s.engine();
+    let list = engine.storage.get(id).await.map_err(EngineError::from)?;
+    let Some(list) = list.and_then(|r| r.payload) else {
+        return Ok(());
+    };
+    let f = fields_of(&list);
+    let Some(area) = str_field(f, "parent").filter(|p| !p.is_empty()) else {
+        return Ok(());
+    };
+    let put_away = ["archivedAt", "deletedAt"]
+        .into_iter()
+        .filter(|k| f.contains_key(*k))
+        .map(|k| (truthy(f, k), time_of(&list, k)))
+        .collect::<Vec<_>>();
+    if put_away.is_empty() {
+        return Ok(());
+    }
+    let nested = time_of(&list, "parent");
+    let here = member_words(s, id).await?;
+    let gone: Vec<String> = member_words(s, area)
+        .await?
+        .into_iter()
+        .filter(|(user, word)| {
+            let later = |t: &String| cmp_utf16(t, &word.at).is_gt();
+            // (An invitation they declined, or that was withdrawn, took them out of nothing.)
+            word.removed
+                && word.joined
+                && !later(&nested)
+                // Put away then, or it may have been: it is now, or was brought back since.
+                && put_away.iter().any(|(is, t)| *is || later(t))
+                && here.get(user).is_none_or(|w| !w.removed && !later(&w.at))
+        })
+        .map(|(user, _)| user)
+        .filter(|user| {
+            let seen = s.state().followed.borrow();
+            user != s.me() && !seen.contains(&(id.to_owned(), user.clone()))
+        })
+        .collect();
+    if gone.is_empty() || !owns_keys(s, area).await? || !owns_keys(s, id).await? {
+        return Ok(());
+    }
+    let people = s.members(area).await?;
+    // Shared with a group, the area or the list: people leave one without leaving the lists they
+    // were invited to on their own, and are in the list as long as they're in its group.
+    let by_group = !people.groups.is_empty() || !s.members(id).await?.groups.is_empty();
+    for user in gone {
+        // (Or back in the area.)
+        let stays = by_group || people.everyone().any(|p| p.user.id == user);
+        if !stays {
+            remove_from(s, id, &user, &mut BTreeSet::new()).await?;
+        }
+        let mut seen = s.state().followed.borrow_mut();
+        seen.insert((id.to_owned(), user));
+    }
+    Ok(())
+}
+
+/// What a list's member record says of someone ([`member_words`]).
+struct MemberWord {
+    /// They were taken out.
+    removed: bool,
+    /// When that was said (for someone never taken out: when the record was made).
+    at: String,
+    /// They were in it, not only invited: their own app wrote which key they hold
+    /// ([`confirm_keys`]).
+    joined: bool,
+}
+
+/// What a list's member records say of each person.
+async fn member_words<S: Sharer>(s: &S, id: &str) -> Result<BTreeMap<String, MemberWord>> {
+    let records = s.engine().storage.by_space(id).await;
+    let mut said = BTreeMap::<String, MemberWord>::new();
+    for p in records
+        .map_err(EngineError::from)?
+        .into_iter()
+        .filter_map(|r| r.payload)
+        .filter(|p| type_of(p) == "member")
+    {
+        let f = fields_of(&p);
+        let at = Some(time_of(&p, "removed"))
+            .filter(|t| !t.is_empty())
+            .unwrap_or_else(|| str_field(&p, "t").unwrap_or_default().to_owned());
+        let user = str_field(f, "user").unwrap_or_default().to_owned();
+        let word = MemberWord {
+            removed: truthy(f, "removed"),
+            at,
+            joined: truthy(f, "keyVersion"),
+        };
+        // Two records of one person (their IDs changed once): the later word.
+        match said.get(&user) {
+            Some(known) if !cmp_utf16(&word.at, &known.at).is_gt() => {}
+            _ => {
+                said.insert(user, word);
+            }
+        }
+    }
+    Ok(said)
+}
+
 /// `rekeyLists`: new key versions for lists this user owns that someone who held the key went
 /// from (`SpaceInfo.rekey`), and for those with two keys of the newest version (3ogqgHkQ): only a
 /// newer one is the same for everyone. A list that fails is tried again after the next sync.
@@ -1226,6 +1342,7 @@ pub async fn make_owner<S: Sharer>(
 /// # Errors
 /// The engine's.
 pub async fn rekey_lists<S: Sharer>(s: &S) -> Result<u32> {
+    follow_areas(s).await?;
     let _held = s.state().rotations.lock().await;
     let mut done = 0;
     for space in s.engine().spaces().await? {
@@ -2183,10 +2300,19 @@ fn nested_lists<'a>(view: &ViewData, ids: impl IntoIterator<Item = &'a String>) 
 /// The lists of the view as the sharing flows read them: the web passes `view.lists` (the
 /// active lists, Inbox first, then by order, which its `NestedList`s are cast from), so this walks
 /// that ordered list of IDs and looks each up in `all_lists`. Archived and trashed lists aren't
-/// in it: a flow doesn't share them along.
+/// in it: a flow doesn't share them along ([`every_nested_list_of`] has them).
 #[must_use]
 pub fn nested_lists_of(view: &ViewData) -> Vec<NestedList> {
     nested_lists(view, &view.lists)
+}
+
+/// Every list of the view, the archived and trashed ones too: what the flows about people walk
+/// ([`set_role`], [`remove_from_list`], [`make_owner`], [`leave_list`]). A list put away keeps its
+/// members and its key.
+#[must_use]
+pub fn every_nested_list_of(view: &ViewData) -> Vec<NestedList> {
+    let ids = view.lists.iter().chain(&view.archived_lists);
+    nested_lists(view, ids.chain(&view.trashed_lists))
 }
 
 /// What an area is made with: `createArea`'s `values`.
@@ -2959,6 +3085,12 @@ mod tests {
             whole.all_lists.keys().collect::<Vec<_>>()
         );
         assert_eq!(nested_lists_of(&narrow), nested_lists_of(&whole));
+        assert_eq!(every_nested_list_of(&narrow), every_nested_list_of(&whole));
+        let ids = |lists: Vec<NestedList>| lists.into_iter().map(|l| l.id).collect::<Vec<_>>();
+        let active = ["inbox", "area", "child", "placed"];
+        assert_eq!(ids(nested_lists_of(&whole)), active);
+        let every = [&active[..], &["old", "gone"]].concat();
+        assert_eq!(ids(every_nested_list_of(&whole)), every);
         let parent = |v: &ViewData| {
             nested_lists_of(v)
                 .into_iter()
