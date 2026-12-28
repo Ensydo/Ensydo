@@ -317,6 +317,70 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["check Dentist"], "the list")
   }
 
+  // @feature:calendar.drag-move
+  @MainActor func testCalendarDragging() {
+    let app = launch("-demo", "YES", "-tab", "upcoming")
+    see(app.buttons["upcoming days"], "the views")
+    app.buttons["upcoming days"].tap()
+    let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'all day '"))
+    see(days.element(boundBy: 2), "three days")
+    let task = app.buttons["Update the client on the timeline"].firstMatch
+    see(task, "the task at two")
+    // The page opens around now, whenever the test runs.
+    let hours = app.scrollViews["hours"]
+    for _ in 0..<6 where task.frame.minY < hours.frame.minY + 100 { hours.swipeDown(velocity: .slow) }
+    for _ in 0..<6 where task.frame.maxY > hours.frame.maxY - 160 { hours.swipeUp(velocity: .slow) }
+    look(1)
+
+    func drag(_ dy: CGFloat, by x: CGFloat, _ y: CGFloat) {
+      let start = task.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy))
+      start.press(
+        forDuration: 1.2, thenDragTo: start.withOffset(CGVector(dx: x, dy: y)),
+        withVelocity: .slow, thenHoldForDuration: 0.5)
+      look(2)
+    }
+    let first = task.frame
+    let time = task.value as? String
+    // An hour later, on the next day.
+    drag(0.3, by: first.width, 48)
+    XCTAssertEqual(task.frame.minY, first.minY + 48, accuracy: 2, "it isn't an hour later")
+    XCTAssertGreaterThan(task.frame.minX, first.maxX - 4, "it isn't on the next day")
+    XCTAssertNotEqual(task.value as? String, time)
+
+    // By its bottom edge: it ends later and starts when it did.
+    let before = task.frame
+    drag(0.94, by: 0, 72)
+    XCTAssertEqual(task.frame.minY, before.minY, accuracy: 2, "it starts at another time")
+    XCTAssertGreaterThan(task.frame.height, before.height + 30, "it isn't longer")
+
+    // Up to the days' own line: it has no time any more.
+    let day = days.element(boundBy: 1)
+    drag(0.3, by: 0, day.frame.midY - task.frame.minY - 0.3 * task.frame.height)
+    XCTAssertLessThan(task.frame.maxY, hours.frame.minY + 4, "it still has a time")
+    // Held and let go where it is, it doesn't open.
+    drag(0.5, by: 0, 0)
+    XCTAssert(day.isHittable, "a hold opened it")
+
+    // In the month, today's first task to the day beside it.
+    app.buttons["upcoming month"].tap()
+    let cells = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'day '"))
+    let today = cells.matching(NSPredicate(format: "selected == YES")).firstMatch
+    see(today, "the month")
+    look(1)
+    let from = today.frame
+    let right = from.maxX + 10 < app.frame.maxX
+    let was = today.value as? String
+    let chip = today.coordinate(withNormalizedOffset: .zero).withOffset(
+      CGVector(dx: from.width / 2, dy: 30))
+    chip.press(
+      forDuration: 1.2,
+      thenDragTo: chip.withOffset(CGVector(dx: right ? from.width : -from.width, dy: 0)),
+      withVelocity: .slow, thenHoldForDuration: 0.5)
+    look(2)
+    XCTAssertNotEqual(today.value as? String, was, "it's still today")
+    see(app.buttons["upcoming month"], "the month still open")
+  }
+
   // @feature:tasks.drag-reorder
   // @feature:sections.manage
   @MainActor func testDragging() {
