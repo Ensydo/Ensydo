@@ -45,6 +45,7 @@ import { m } from './i18n';
 import { native } from './native/bridge';
 import { DEFAULT_SERVER, isBundled, reloadPage, serverUrl, setServerUrl } from './native/platform';
 import { keptEdits } from './kept-edits';
+import { forgetKept } from './share';
 import { storePending } from './unsaved';
 import { withReauth } from './reauth.svelte';
 import { saveToken } from './native/vault';
@@ -151,6 +152,7 @@ class App {
     () => this.engine,
     () => this.changed(),
     () => this.records(),
+    () => this.local,
   );
   private readonly triggers = new SyncTriggers(
     async () => {
@@ -787,6 +789,7 @@ class App {
       if (!keep) {
         await this.db.delete();
         keptEdits.forget(this.db.name);
+        forgetKept();
         // Search by meaning's index of it (lib/meaning/db.ts)
         await Dexie.delete(`${this.db.name}-meaning`).catch(() => {});
         // Ask's key and what it sent (lib/ai/store.ts)
