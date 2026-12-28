@@ -34,44 +34,65 @@ class UpcomingScaleRealCoreTest {
         space = "l${n % LISTS}",
     )
 
-    /** The fastest of the rounds of a task retitled, read and parsed (ms). */
-    private fun time(tasks: Int): Double {
-        val key = """{"screen":"upcoming"}"""
-        val records = LinkedHashMap<String, JSONObject>()
-        for (l in 0 until LISTS) records["l$l"] = RealCore.record("l$l", JSONObject().put("name", "List $l").put("order", "a%02d".format(l)), type = "list", space = "l$l")
-        for (n in 0 until tasks) records["t$n"] = task(n)
-        RealCore(records).use { core ->
+    /** Upcoming shown over [tasks] tasks, and the fastest of the changes made to it (ms). */
+    private inner class Shown(tasks: Int) : AutoCloseable {
+        private val key = """{"screen":"upcoming"}"""
+        private val records = LinkedHashMap<String, JSONObject>()
+        private val core: RealCore
+        private var model: UpcomingModel
+        private var round = 0
+
+        var best = Double.MAX_VALUE
+            private set
+
+        init {
+            for (l in 0 until LISTS) records["l$l"] = RealCore.record("l$l", JSONObject().put("name", "List $l").put("order", "a%02d".format(l)), type = "list", space = "l$l")
+            for (n in 0 until tasks) records["t$n"] = task(n)
+            core = RealCore(records)
             core.start()
             core.run(RealCore.screens("window").put("key", JSONObject(key)).put("from", 0).put("to", 60))
             core.run(RealCore.screens("show").put("key", JSONObject(key)))
-            var model = UpcomingModel.parse(JSONObject(core.screen(key)))
+            model = UpcomingModel.parse(JSONObject(core.screen(key)))
             assertTrue(model.windowed)
             assertEquals(tasks / 4, model.parts.sumOf { it.rows.size })
-            var best = Double.MAX_VALUE
-            for (round in 1..ROUNDS) {
-                // Tomorrow's first task, the one on top.
-                records["t0"] = task(0, "Changed $round", rev = 1L + round)
-                val t0 = System.nanoTime()
-                core.run(RealCore.screens("changed").put("ids", JSONArray().put("t0")))
-                val next = UpcomingModel.parse(JSONObject(core.screen(key)))
-                val same = next == model
-                val ms = (System.nanoTime() - t0) / 1e6
-                assertTrue("the change reached the model", !same)
-                assertEquals("Changed $round", next.parts.first().rows[0].task.title)
-                model = next
-                best = minOf(best, ms)
-            }
-            return best
         }
+
+        /** Tomorrow's first task, the one on top, is retitled, read and parsed. */
+        fun change() {
+            round++
+            records["t0"] = task(0, "Changed $round", rev = 1L + round)
+            val t0 = core.worked()
+            core.run(RealCore.screens("changed").put("ids", JSONArray().put("t0")))
+            val next = UpcomingModel.parse(JSONObject(core.screen(key)))
+            val same = next == model
+            val ms = (core.worked() - t0) / 1e6
+            assertTrue("the change reached the model", !same)
+            assertEquals("Changed $round", next.parts.first().rows[0].task.title)
+            model = next
+            best = minOf(best, ms)
+        }
+
+        override fun close() = core.close()
     }
+
+    /** The fastest change at 2,000 tasks and at 20,000 (ms); they take turns, as in ListScaleRealCoreTest. */
+    private fun times(): Pair<Double, Double> =
+        Shown(2_000).use { small ->
+            Shown(20_000).use { large ->
+                repeat(ROUNDS) {
+                    small.change()
+                    large.change()
+                }
+                small.best to large.best
+            }
+        }
 
     // @feature:views.upcoming
     @Test
     fun aChangeToUpcomingCostsTheSameAt2kAnd20kTasks() {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
-        time(500) // warms the JIT
-        val small = time(2_000)
-        val large = time(20_000)
+        Shown(500).use { warm -> repeat(ROUNDS) { warm.change() } } // warms the JIT
+        val (small, large) = times()
         println("Upcoming change, read by windows: %.2f ms at 2k, %.2f ms at 20k".format(small, large))
         assertTrue("%.2f ms at 2,000 tasks, %.2f ms at 20,000".format(small, large), large <= 2 * small + 2.0)
     }
