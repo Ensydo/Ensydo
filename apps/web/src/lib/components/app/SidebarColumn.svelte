@@ -34,7 +34,7 @@
   import type { Attachment } from 'svelte/attachments';
   import { VIEW_COLOURS } from '#lib/lists.js';
   import { touchOnly } from '#lib/pointer.js';
-  import { showsAreas, sidebarAreas } from '#lib/areas.svelte.js';
+  import { groupKeys, showsAreas, sidebarAreas } from '#lib/areas.svelte.js';
   import { areaListDrag } from '#lib/area-drag.svelte.js';
   import { DEFAULT_AREA, SHARED_WITH_YOU, type AreaGroup } from '@ensydo/kernel';
   import AreaSortable from './AreaSortable.svelte';
@@ -257,6 +257,8 @@
    */
   const groups = $derived(sidebarAreas(view.lists));
   const headings = $derived(showsAreas(groups));
+  const keysOf = groupKeys();
+  const keys = $derived(keysOf(groups, headings));
   const areaDnd = areaListDrag({
     groups: () => groups,
     lists: () => view.lists,
@@ -592,9 +594,8 @@
 
 <!-- The areas and their lists; `dnd`: they can be dragged (the desktop) -->
 {#snippet areaLists(dnd: boolean)}
-  <!-- Keyed by area once headings show: before, the one group keeps its rows when
-       "Personal" is made on the first sync (its key changes; no rows redrawn). -->
-  {#each groups as g (headings ? g.key : 'only')}
+  <!-- (groupKeys: no rows redrawn when "Personal" is made, nor when headings come) -->
+  {#each groups as g, i (keys[i])}
     {#if headings}
       {#if dnd}
         <AreaDrop id={g.key}>

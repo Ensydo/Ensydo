@@ -43,6 +43,19 @@ export const watchesList = (id: string) => app.spaces.find((s) => s.id === id)?.
 export { showsAreas };
 
 /**
+ * The sidebar's keys for its groups, so rows stay the same elements when headings come: the one
+ * group shown alone keeps its key both when its area is made (the first sync's "Personal") and
+ * when a second area shows. New rows there would take a list's open menu with them.
+ */
+export function groupKeys() {
+  let alone: string | undefined;
+  return (groups: readonly { key: string }[], headings: boolean): string[] => {
+    if (!headings) alone = groups[0]?.key;
+    return groups.map((g) => (g.key === alone ? 'alone' : g.key));
+  };
+}
+
+/**
  * The areas a new list can go in (New list's Area): this user's own, in the sidebar's order, the
  * first one where a list without an area shows (core's areaGroups).
  */
