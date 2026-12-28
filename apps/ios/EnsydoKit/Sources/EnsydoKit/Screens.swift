@@ -230,6 +230,8 @@ public final class ScreenHub {
   /// change itself is with the core already.
   public func hold(for time: Duration) { held = max(held, .now + time) }
 
+  func written() async { await driver?.written() }
+
   func settled() async {
     while held > .now, !Task.isCancelled { try? await Task.sleep(until: held, clock: .continuous) }
   }
@@ -276,6 +278,10 @@ public final class ScreenModel<Model: Decodable & Sendable> {
   @ObservationIgnored private let hub: ScreenHub
   /// Told of each new model.
   @ObservationIgnored var onModel: ((Model) -> Void)?
+  /// Reads the screen again; nil while nothing shows it.
+  @ObservationIgnored private var again: (() -> Void)?
+  /// Told after the next read.
+  @ObservationIgnored private var asked: [CheckedContinuation<Void, Never>] = []
   /// Told that it's gone.
   @ObservationIgnored var onMissing: (() -> Void)?
 
@@ -288,9 +294,18 @@ public final class ScreenModel<Model: Decodable & Sendable> {
     // The newest signal is enough: a read takes the screen as it is then.
     let (signals, signal) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     let id = hub.watch(key) { signal.yield() }
-    defer { hub.unwatch(key, id) }
+    again = { signal.yield() }
+    defer {
+      hub.unwatch(key, id)
+      again = nil
+      tell(asked)
+      asked = []
+    }
     for await _ in signals {
       if shown.model != nil { await hub.settled() }
+      let told = asked
+      asked = []
+      defer { tell(told) }
       guard let read = hub.reader(key) else { continue }
       let next = await Self.decode(read)
       if Task.isCancelled { return }
@@ -298,6 +313,20 @@ public final class ScreenModel<Model: Decodable & Sendable> {
         shown = next
         if let model = next.model { onModel?(model) } else { onMissing?() }
       }
+    }
+  }
+
+  private func tell(_ told: [CheckedContinuation<Void, Never>]) { for one in told { one.resume() } }
+
+  /// Returns once `shown` has what was sent to the core before, or shows that it changed nothing:
+  /// what was shown ahead of it can go then. Never a guess at how long that takes: a slow phone's
+  /// store took longer than any, and what was dropped sprang back.
+  public func written() async {
+    await hub.written()
+    guard let again else { return }
+    await withCheckedContinuation {
+      asked.append($0)
+      again()
     }
   }
 
