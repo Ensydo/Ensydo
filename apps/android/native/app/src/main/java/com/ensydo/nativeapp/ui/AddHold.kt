@@ -24,7 +24,7 @@ fun AskSoonSheet(visible: Boolean, onDismiss: () -> Unit) {
 }
 
 @Composable
-internal fun AskSoonBody() {
+private fun AskSoonBody() {
     SheetHead(stringResource(R.string.add_kind_ask))
     Txt(
         stringResource(R.string.add_hold_ask_soon),

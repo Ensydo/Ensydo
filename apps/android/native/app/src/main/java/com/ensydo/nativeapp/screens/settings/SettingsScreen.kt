@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens.settings
 
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +15,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,9 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ensydo.nativeapp.ui.rowHeight
 import com.ensydo.nativeapp.ui.rowTap
-import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.BareGroup
-import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.atLarge
@@ -85,6 +81,11 @@ import com.ensydo.nativeapp.ui.lucide.Monitor
 import com.ensydo.nativeapp.ui.lucide.Moon
 import com.ensydo.nativeapp.ui.lucide.Sun
 import com.ensydo.nativeapp.ui.pageTokens
+import com.ensydo.nativeapp.ui.PickGroup
+import com.ensydo.nativeapp.ui.PickRow
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.swipeLabel
 import com.ensydo.nativeapp.ui.systemAnimates
 import com.ensydo.nativeapp.ui.tap
@@ -488,36 +489,19 @@ internal fun <T> SelectRow(
         Txt(label(on), Type.meta, c.mutedForeground, Modifier.testTag("$tag-value"), maxLines = Int.MAX_VALUE)
     }
     // (A long list, the overdue digest's, scrolls inside the sheet.)
-    EnsydoSheet(visible = open, onDismiss = { open = false }) {
-        SheetForm(title = title) {
-            Column(Modifier.testTag("$tag-dialog").padding(bottom = 12.dp)) {
-                SheetTitle(title)
-                if (desc != null) Txt(desc, Type.meta, c.mutedForeground, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp), align = TextAlign.Center, maxLines = Int.MAX_VALUE)
-                Column(Modifier.selectableGroup()) {
-                    for (o in options) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .selectable(o == on, role = Role.RadioButton) {
-                                    open = false
-                                    if (o != on) onPick(o)
-                                }
-                                .testTag("$tag-${key(o)}")
-                                .padding(horizontal = 20.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            RadioButton(
-                                selected = o == on,
-                                onClick = null,
-                                colors = RadioButtonDefaults.colors(selectedColor = c.primary, unselectedColor = c.mutedForeground),
-                            )
-                            Txt(label(o), Type.row, c.foreground, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
-                        }
+    EnsydoSheet(visible = open, onDismiss = { open = false }, look = SheetLook.Tiles) {
+        SheetHead(title)
+        SheetGroups(Modifier.testTag("$tag-dialog")) {
+            if (desc != null) Txt(desc, Type.meta, c.mutedForeground, Modifier.padding(horizontal = 8.dp), maxLines = Int.MAX_VALUE)
+            PickGroup(
+                options.map { o ->
+                    PickRow("$tag-${key(o)}", label(o), checked = o == on, choice = true) {
+                        open = false
+                        if (o != on) onPick(o)
                     }
-                }
-            }
+                },
+                Modifier.selectableGroup(),
+            )
         }
     }
 }

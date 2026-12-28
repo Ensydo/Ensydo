@@ -1,6 +1,12 @@
 package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
@@ -79,6 +85,19 @@ class SettingsGeneralComposeTest : NotesComposeTest() {
         pick("settings-time-format", "12")
         pick("settings-time-format", "auto")
         assertEquals(listOf<Pair<String, Any>>("dateFormat" to "ymd", "weekStart" to "mon", "timeFormat" to "12", "timeFormat" to "auto"), sent)
+    }
+
+    /** TalkBack hears a choice as one of several, chosen or not, and the sheet by its title (HSqwpl8L). */
+    // @feature:settings.formats
+    @Test
+    fun theChoicesAreRadioButtons() {
+        show(SettingsModel(timeFormat = "24"))
+        scrollTo("settings-time-format")
+        rule.onNodeWithTag("settings-time-format").performClick()
+        val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        rule.onNodeWithTag("settings-time-format-24").assert(radio).assertIsSelected()
+        rule.onNodeWithTag("settings-time-format-12").assert(radio).assertIsNotSelected()
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Time format")).assertExists()
     }
 
     // @feature:settings.formats

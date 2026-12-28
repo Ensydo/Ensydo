@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -21,11 +22,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -75,6 +79,8 @@ class PickRow(
     val checked: Boolean = false,
     /** For a row that switches something on and off, what TalkBack says it is; null: one of several, said as selected when [checked]. */
     val state: ToggleableState? = null,
+    /** One of several of which one is always chosen: TalkBack says it's a radio button, and which it isn't, too. */
+    val choice: Boolean = false,
     /** Something new waits there: a dot after it. */
     val dot: Boolean = false,
     /** It opens a page: an arrow after it. */
@@ -116,7 +122,8 @@ fun PickRowView(r: PickRow, shape: Shape) {
     ItemRow(
         shape,
         Modifier.testTag(r.tag).semantics {
-            if (r.state != null) toggleableState = r.state else if (r.checked) selected = true
+            if (r.state != null) toggleableState = r.state else if (r.checked || r.choice) selected = r.checked
+            if (r.choice) role = Role.RadioButton
             if (!r.enabled) disabled()
         },
         r.enabled,
@@ -155,9 +162,9 @@ internal fun ItemRow(shape: Shape, modifier: Modifier = Modifier, enabled: Boole
 
 /** What a sheet holds under its head: its groups, which scroll where they don't fit; what stands under them (the main button) stays. */
 @Composable
-internal fun ColumnScope.SheetGroups(modifier: Modifier = Modifier, bottom: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
+internal fun ColumnScope.SheetGroups(modifier: Modifier = Modifier, bottom: Dp = 16.dp, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = bottom).then(modifier),
+        Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll).padding(start = 12.dp, end = 12.dp, bottom = bottom).then(modifier),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
     )
@@ -171,6 +178,16 @@ internal fun SheetGroup(modifier: Modifier = Modifier, inside: PaddingValues = P
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
+}
+
+/** Settings' own rows (a switch, an action, a choice) joined into one group, as [PickGroup]'s are; null: left out. */
+@Composable
+internal fun SheetRows(vararg rows: (@Composable ColumnScope.() -> Unit)?, modifier: Modifier = Modifier) {
+    val shown = listOfNotNull(*rows)
+    val c = LocalColors.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PICK_GAP)) {
+        shown.forEachIndexed { i, row -> Column(Modifier.fillMaxWidth().clip(joinedShape(i, shown.size)).background(c.item), content = row) }
+    }
 }
 
 /** A page: its head ([title], with the arrow where there's a menu above) and [content], which scrolls where it doesn't fit. */

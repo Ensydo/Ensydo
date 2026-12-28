@@ -1,17 +1,15 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -109,9 +107,8 @@ fun AskedReportSheet(
     onClose: () -> Unit,
     onNever: (() -> Unit)?,
 ) {
-    EnsydoSheet(visible = visible, onDismiss = onClose) {
-        if (ask != null) AskedReportBody(ask, server, onSend, onClose, onNever)
-    }
+    // (Answered, there's no report any more: it keeps what it showed on its way down.)
+    HeldSheet(ask.takeIf { visible }, onClose) { AskedReportBody(it, server, onSend, onClose, onNever) }
 }
 
 @Composable
@@ -133,29 +130,20 @@ internal fun ColumnScope.AskedReportBody(ask: ReportAsk, server: String, onSend:
         return
     }
     var details by rememberSaveable { mutableStateOf(open) }
-    SheetTitle(stringResource(R.string.report_title))
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 8.dp).testTag("asked-report")) {
-        Txt(
-            stringResource(R.string.report_text, server),
-            Type.row,
-            c.mutedForeground,
-            Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            maxLines = Int.MAX_VALUE,
-        )
-        // What's in it: a quiet panel that opens in place.
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control)),
-        ) {
+    SheetHead(stringResource(R.string.report_title))
+    SheetGroups(Modifier.testTag("asked-report"), bottom = 4.dp) {
+        Txt(stringResource(R.string.report_text, server), Type.body, c.mutedForeground, Modifier.padding(horizontal = 8.dp), maxLines = Int.MAX_VALUE)
+        // What's in it: opened in place.
+        SheetRows({
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).tap { details = !details }.padding(horizontal = 14.dp).testTag("asked-report-see"),
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).tap { details = !details }.padding(horizontal = 16.dp).testTag("asked-report-see"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Txt(stringResource(R.string.report_whats_in), Type.rowMedium, c.foreground, Modifier.weight(1f))
+                Txt(stringResource(R.string.report_whats_in), Type.rowTitle, c.foreground, Modifier.weight(1f))
                 Ico(LucidePaths.ChevronDown, c.mutedForeground, 18.dp, modifier = Modifier.rotate(if (details) 180f else 0f))
             }
             if (details) {
-                Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).testTag("asked-report-rows"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp).testTag("asked-report-rows"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for ((field, text) in reportRows(ask.report)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Txt(fieldLabel(field), Type.meta, c.mutedForeground, Modifier.weight(0.3f))
@@ -165,14 +153,15 @@ internal fun ColumnScope.AskedReportBody(ask: ReportAsk, server: String, onSend:
                     if (onNever != null) Txt(stringResource(R.string.report_always_switch), Type.meta, c.mutedForeground, Modifier.padding(top = 4.dp), maxLines = 4)
                 }
             }
-        }
+        })
         if (ask.state == ReportState.Failed) {
-            Txt(stringResource(R.string.server_failed), Type.meta, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("asked-report-problem"), maxLines = 4)
+            Txt(stringResource(R.string.server_failed), Type.meta, c.destructive, Modifier.padding(horizontal = 8.dp).testTag("asked-report-problem"), maxLines = 4)
         }
-        PrimaryButton(stringResource(R.string.report_send), "asked-report-send", enabled = ask.state != ReportState.Sending, onClick = onSend)
-        SecondaryButton(stringResource(R.string.report_not_now), "asked-report-not-now", onClick = onClose)
-        if (onNever != null) TextAction(stringResource(R.string.report_never), "asked-report-never", Modifier.align(Alignment.CenterHorizontally), onClick = onNever)
     }
+    PrimaryButton(stringResource(R.string.report_send), "asked-report-send", enabled = ask.state != ReportState.Sending, onClick = onSend)
+    SecondaryButton(stringResource(R.string.report_not_now), "asked-report-not-now", onClick = onClose)
+    if (onNever != null) TextAction(stringResource(R.string.report_never), "asked-report-never", Modifier.align(Alignment.CenterHorizontally), onClick = onNever)
+    Spacer(Modifier.height(8.dp))
 }
 
 @Composable
