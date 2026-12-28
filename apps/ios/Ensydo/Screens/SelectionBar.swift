@@ -43,11 +43,18 @@ private struct SelectionBar: View {
       Button { picking.end() } label: { icon(.close, Tone.foreground) }
         .accessibilityLabel("Stop selecting")
         .accessibilityIdentifier("selection end")
-      Text(verbatim: "\(ids.count)").type(Typography.bodyMedium).monospacedDigit()
-        .foregroundStyle(Tone.foreground)
-        .contentTransition(.numericText())
-        .accessibilityLabel("\(ids.count) selected")
-        .accessibilityIdentifier("selection count")
+      ViewThatFits(in: .horizontal) {
+        Text("\(ids.count) selected")
+        Text(verbatim: "\(ids.count)")
+      }
+      .type(Typography.bodyMedium).monospacedDigit()
+      .lineLimit(1)
+      .foregroundStyle(Tone.foreground)
+      .contentTransition(.numericText())
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel("\(ids.count) selected")
+      .accessibilityAddTraits(.isStaticText)
+      .accessibilityIdentifier("selection count")
       Spacer(minLength: 0)
       Group {
         Button { dating = true } label: { icon(.calendar) }
@@ -63,9 +70,6 @@ private struct SelectionBar: View {
         Button { tagging = true } label: { icon(.tag) }
           .accessibilityLabel("Tags")
           .accessibilityIdentifier("selection tags")
-        Button { finish { session.trash($0) } } label: { icon(.trash, Tone.destructive) }
-          .accessibilityLabel("Delete")
-          .accessibilityIdentifier("selection delete")
         Menu { more(model) } label: { icon(.more) }
           .accessibilityLabel("More")
           .accessibilityIdentifier("selection more")
@@ -74,8 +78,9 @@ private struct SelectionBar: View {
     }
     .buttonStyle(.plain)
     .padding(.horizontal, 8)
-    .padding(.vertical, 4)
-    .background(.bar, ignoresSafeAreaEdges: .bottom)
+    .floating()
+    .padding(.horizontal, 12)
+    .padding(.bottom, 4)
     .sheet(isPresented: $dating) {
       if let model = picking.model {
         WhenSheet(Dates(model)) { session.when(ids, $0) }.says()
@@ -117,6 +122,10 @@ private struct SelectionBar: View {
     }
     if model?.toTask == true {
       Button { session.convert(ids, toNote: false) } label: { label("Turn into a task", .task) }
+    }
+    Section {
+      Button(role: .destructive) { finish { session.trash($0) } } label: { label("Delete", .trash) }
+        .accessibilityIdentifier("selection delete")
     }
   }
 
