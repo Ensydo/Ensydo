@@ -63,10 +63,8 @@ export function reloadOnUpdate() {
       return;
     }
     outdated = true;
-    if (refused) {
-      reloadOnce();
-      return;
-    }
+    // (Reloaded within the minute, by app.html's script perhaps: offered instead.)
+    if (refused && reloadOnce()) return;
     feedback.update = { label: m.update_reload(), short: m.update_reload_short(), run: reload };
     waitAway();
   });
@@ -103,11 +101,18 @@ export function reloadOnUpdate() {
   // at most once a minute so a broken deploy can't loop. Not for a script that was only being loaded
   // ahead (one lost request in the background reloaded the page under the user): its error tells,
   // once it has reached the part, so the event isn't prevented (that would swallow the error).
+  // While the app is still starting, app.html's own script listens too and tries again sooner:
+  // nothing is on screen yet.
   window.addEventListener('vite:preloadError', (event) => {
     setTimeout(() => {
       if (loadedAhead(event.payload) || reloadedRecently()) return;
       void reloadPage();
     });
+  });
+  // app.html's script: this page came without its styles, and the server has them again.
+  window.addEventListener('ensydo:reload', (event) => {
+    event.preventDefault();
+    void reloadPage();
   });
 }
 
@@ -120,16 +125,20 @@ export function serverRefused() {
   refusedHere?.();
 }
 
-function reloadOnce() {
-  if (!reloadedRecently()) void reload();
+/** Whether it reloads: not twice within a minute */
+function reloadOnce(): boolean {
+  if (reloadedRecently()) return false;
+  void reload();
+  return true;
 }
 
 const RELOAD_KEY = 'ensydo:reloaded';
 function reloadedRecently(): boolean {
   try {
     const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
+    if (Date.now() - last < 60_000) return true;
     sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-    return Date.now() - last < 60_000;
+    return false;
   } catch {
     return true;
   }
