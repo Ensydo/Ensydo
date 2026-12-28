@@ -131,6 +131,21 @@ struct FirstStepsTests {
   }
 
   // @feature:onboarding.tour
+  @Test func theTourOpensItsOwnListWhileOthersAreMade() async throws {
+    let s = await session()
+    await s.startLocal()
+    for i in 0..<5 {
+      async let tour = s.takeTour(personal: "Personal")
+      async let list = s.createList("Work \(i)")
+      let (first, work) = await (tour, list)
+      let lists = try #require(s.browse.shown.model).areas.flatMap(\.lists)
+      #expect(lists.first { $0.id == work }?.name == "Work \(i)")
+      #expect(first != nil && first != work)
+      #expect(lists.first { $0.id == first }?.name.hasPrefix("Work") == false)
+    }
+  }
+
+  // @feature:onboarding.tour
   @Test func theTourComesAndGoes() async throws {
     let s = await session()
     await s.startLocal()
