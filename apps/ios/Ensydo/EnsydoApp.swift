@@ -29,6 +29,8 @@ struct EnsydoApp: App {
         .onReceive(
           NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
         ) { _ in session.tick() }
+        .task { Crashes.begin(session) }
+        .onChange(of: session.crash) { if session.crash == nil { Crashes.told() } }
         .task {
           // Back online: what waited goes out at once.
           for await path in NWPathMonitor() where path.status == .satisfied { session.online() }
@@ -128,6 +130,10 @@ enum Launch {
   static let settingsSearch = UserDefaults.standard.string(forKey: "settingssearch")
   /// `-usageoffer YES`: the question about usage statistics.
   static let usageOffer = UserDefaults.standard.bool(forKey: "usageoffer")
+  /// `-crash YES`: as after a crash, with one made up and its report offered;
+  /// `-crash sheet`: with that open.
+  static let crash = UserDefaults.standard.string(forKey: "crash") != nil
+  static let crashSheet = UserDefaults.standard.string(forKey: "crash") == "sheet"
   /// `-server http://…`: what the sign-in's server field begins with.
   static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).

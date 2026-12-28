@@ -286,6 +286,19 @@ private struct Tabs: View {
     }
     .says(above: 72, besidePlus: true, ways: ways)
     .environment(stack)
+    // @feature:feedback.crash-report
+    .task(id: tellsCrash) {
+      guard tellsCrash, let prefs = session.settings.shown.model?.prefs else { return }
+      // Not into the start itself.
+      try? await Task.sleep(for: .seconds(1))
+      if Task.isCancelled { return }
+      await session.tellCrash(
+        ask: prefs.askReports, always: prefs.alwaysReports, sample: Launch.crash)
+      if Launch.crashSheet, let said = session.undoable, let report = session.crashReport {
+        session.forget(said)
+        session.crashAsk = report
+      }
+    }
     // The demo's lists appear one by one while it fills.
     .onChange(of: session.browse.shown.model, initial: true) { _, browse in
       guard !placed, let name = Launch.list,
@@ -308,6 +321,11 @@ private struct Tabs: View {
       ways.tab = .browse
       ways.pages[.browse] = [place]
     }
+  }
+
+  /// There's a crash to say, and nothing else is being said.
+  private var tellsCrash: Bool {
+    session.crash != nil && session.undoable == nil && session.settings.shown.model != nil
   }
 
   private var covered: Bool {
@@ -370,6 +388,7 @@ private struct Says: ViewModifier {
   @State private var id = UUID()
   /// What a tap on a routine asks, while its sheet is open: that sheet is then the one in front.
   @State private var asked: RoutineAsk?
+  @State private var crash: CrashReport?
   @State private var keySheet: KeySheet?
 
   private enum KeySheet: String, Identifiable {
@@ -403,6 +422,12 @@ private struct Says: ViewModifier {
     .sheet(item: $asked) {
       RoutineAskSheet(ask: $0, hub: session.hub).says().tint(Tone.primaryText)
     }
+    .onChange(of: session.crashAsk?.id) {
+      guard here, let ask = session.crashAsk else { return }
+      crash = ask
+      session.crashAsk = nil
+    }
+    .sheet(item: $crash) { CrashSheet(report: $0).says().tint(Tone.primaryText) }
     .alert(
       "That didn’t work",
       isPresented: .init(
@@ -464,6 +489,7 @@ private struct UndoToast: View {
   @Environment(Session.self) private var session
   @Environment(Ways.self) private var ways: Ways?
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+  @State private var drag = CGSize.zero
 
   var body: some View {
     ZStack {
@@ -496,6 +522,15 @@ private struct UndoToast: View {
             .foregroundStyle(Tone.stateLink)
             .accessibilityIdentifier("show draft")
           }
+          if done.kind == "crashed", let report = session.crashReport {
+            Button("Send report") {
+              session.forget(done)
+              session.crashAsk = report
+            }
+            .fontWeight(.semibold)
+            .foregroundStyle(Tone.stateLink)
+            .accessibilityIdentifier("offer crash report")
+          }
           if done.canUndo {
             Button("Undo") { session.undo(done) }
               .fontWeight(.semibold)
@@ -507,12 +542,28 @@ private struct UndoToast: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .background(Tone.state, in: .capsule)
+        .offset(drag)
+        // @feature:updates.card-swipe-away
+        .gesture(
+          DragGesture(minimumDistance: 12)
+            .onChanged { drag = .init(width: $0.translation.width, height: max(0, $0.translation.height)) }
+            .onEnded { end in
+              if abs(end.translation.width) > 80 || end.translation.height > 24 {
+                session.forget(done)
+              } else {
+                withAnimation(.snappy) { drag = .zero }
+              }
+            }
+        )
+        .onAppear { drag = .zero }
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .id(done)
         .task(id: done) {
           let undo = String(localized: "Undo")
           AccessibilityNotification.Announcement(done.canUndo ? "\(words). \(undo)" : words).post()
-          try? await Task.sleep(for: .seconds(voiceOver ? 20 : 6))
+          // A picture of a made-up crash takes its time.
+          let shown = voiceOver ? 20 : done.kind == "crashed" ? (Launch.crash ? 60 : 10) : 6
+          try? await Task.sleep(for: .seconds(shown))
           if !Task.isCancelled { session.forget(done) }
         }
       }

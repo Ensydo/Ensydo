@@ -78,6 +78,8 @@ both local-tasks -demo YES -localtasks YES
 both first-task -fresh YES -local YES -tab inbox
 both guide -fresh YES -local YES -guide YES -tab inbox
 both usage-offer -demo YES -usageoffer YES -tab inbox
+both crash-offer -demo YES -crash YES -tab inbox
+both crash-report -demo YES -crash sheet -tab inbox
 both get-started -demo YES -steps YES -tab inbox
 both settings -demo YES -tab lists -settings all
 both settings-search -demo YES -tab lists -settings all -settingssearch time
@@ -143,7 +145,8 @@ holding-add testHoldingAdd
 template testListFromATemplate
 notes testNotes
 upcoming-calendar testUpcomingAsCalendar
-tip testTipFromHelp"
+tip testTipFromHelp
+crash testCrashReport"
 
 recorder=
 stop_recording() {

@@ -3303,6 +3303,16 @@
         }
       }
     },
+    "Always send crash reports": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Absturzberichte immer senden"
+          }
+        }
+      }
+    },
     "Amber": {
       "localizations": {
         "de": {
@@ -3659,6 +3669,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Admin bitten, %@ einzuladen"
+          }
+        }
+      }
+    },
+    "Ask to send a report": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen, ob ein Bericht gesendet wird"
           }
         }
       }
@@ -4809,6 +4829,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Code aus der E-Mail"
+          }
+        }
+      }
+    },
+    "Code lines": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codezeilen"
           }
         }
       }
@@ -6089,6 +6119,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erledigt? Hak das Kästchen ab. Die nächste erscheint an ihrem Tag."
+          }
+        }
+      }
+    },
+    "Don’t ask again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr fragen"
           }
         }
       }
@@ -11121,6 +11161,16 @@
         }
       }
     },
+    "Only this error goes to %@, so it can be fixed: no tasks, nothing you wrote, not tied to you.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur dieser Fehler geht an %@, damit er behoben werden kann: keine Aufgaben, nichts, was du geschrieben hast, nicht mit dir verknüpft."
+          }
+        }
+      }
+    },
     "Only you can read": {
       "localizations": {
         "de": {
@@ -11187,6 +11237,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Details öffnen"
+          }
+        }
+      }
+    },
+    "Open for": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geöffnet seit"
           }
         }
       }
@@ -12211,6 +12271,16 @@
         }
       }
     },
+    "Report sent. Thank you!": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bericht gesendet. Danke!"
+          }
+        }
+      }
+    },
     "Requested · waiting for the admin": {
       "localizations": {
         "de": {
@@ -12651,6 +12721,16 @@
         }
       }
     },
+    "Screen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bildschirm"
+          }
+        }
+      }
+    },
     "Screenshot": {
       "localizations": {
         "de": {
@@ -12861,6 +12941,16 @@
         }
       }
     },
+    "Send a report?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einen Bericht senden?"
+          }
+        }
+      }
+    },
     "Send code": {
       "localizations": {
         "de": {
@@ -12917,6 +13007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link senden"
+          }
+        }
+      }
+    },
+    "Send report": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bericht senden"
           }
         }
       }
@@ -13507,6 +13607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Etwas kaputt, fehlt oder ist seltsam? Sag es uns hier: Ein Mensch liest jede Nachricht und antwortet in der App."
+          }
+        }
+      }
+    },
+    "Something went wrong. Nothing was lost.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etwas ist schiefgelaufen. Es ging nichts verloren."
           }
         }
       }
@@ -15611,6 +15721,16 @@
         }
       }
     },
+    "To send them without asking: Settings › Privacy & security › Always send crash reports.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um sie ohne Nachfrage zu senden: Einstellungen › Datenschutz & Sicherheit › Absturzberichte immer senden."
+          }
+        }
+      }
+    },
     "To the right: %@. To the left: %@. Settings › Appearance sets what they do.": {
       "localizations": {
         "de": {
@@ -16271,6 +16391,16 @@
         }
       }
     },
+    "Version": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        }
+      }
+    },
     "Video call": {
       "localizations": {
         "de": {
@@ -16551,6 +16681,16 @@
         }
       }
     },
+    "What’s in it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was drin ist"
+          }
+        }
+      }
+    },
     "What’s up next?": {
       "localizations": {
         "de": {
@@ -16587,6 +16727,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wann Erinnerungen fällig sind, nie zu welcher Aufgabe"
+          }
+        }
+      }
+    },
+    "When something goes wrong, ask whether to send a report of that one error. Never with task details.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn etwas schiefgeht, fragen, ob ein Bericht über genau diesen Fehler gesendet werden soll. Nie mit Inhalten deiner Aufgaben."
+          }
+        }
+      }
+    },
+    "When something goes wrong, send the report of that one error without asking. Never with task details, not tied to you.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geht etwas schief, den Bericht über diesen einen Fehler ohne Nachfrage senden. Nie mit Aufgabeninhalten, nicht mit dir verbunden."
+          }
+        }
+      }
+    },
+    "Where": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wo"
           }
         }
       }
