@@ -4465,9 +4465,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         // @feature:history.trash
                         if (note.call == "batch") purges.ended(note.ids)
                         // An Undo that failed stays offered: the core kept it, a second tap tries again.
-                        undoing?.takeIf { it.answeredBy(note.call, note.undid) }?.let {
-                            _undo.value = it
+                        val undone = undoing?.takeIf { it.answeredBy(note.call, note.undid) }
+                        if (undone != null) {
+                            _undo.value = undone
                             undoing = null
+                        } else if (editDidNotFit(note.call, note.error)) {
+                            _undo.value = UndoToast(undo = 0, kind = "notSavedFull", count = 0, call = note.call, note = true)
                         }
                         if (note.call == "sync") {
                             syncDone(false)
