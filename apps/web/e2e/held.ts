@@ -10,6 +10,8 @@ export interface HeldTask {
   section: string | null;
   /** The title of the task it's a subtask of */
   parent: string | null;
+  /** A note, not a task to tick */
+  note: boolean;
   done: boolean;
   notes: string;
   priority: number;
@@ -27,6 +29,8 @@ export interface Held {
   lists: string[];
   /** `list / section`, sorted */
   sections: string[];
+  /** The areas' names, sorted */
+  areas: string[];
 }
 
 type Fields = Record<string, unknown>;
@@ -50,7 +54,8 @@ export function heldIn(records: Pick<LocalRecord, 'id' | 'spaceId' | 'payload'>[
     );
   const live = (r: { fields: Fields }) => !r.fields.deletedAt;
   // (An area is a list record too.)
-  const lists = of('list').filter((r) => live(r) && r.fields.kind !== 'area');
+  const all = of('list').filter(live);
+  const lists = all.filter((r) => r.fields.kind !== 'area');
   const sections = of('section').filter(live);
   const items = of('item');
   const comments = of('comment').filter(live);
@@ -66,6 +71,7 @@ export function heldIn(records: Pick<LocalRecord, 'id' | 'spaceId' | 'payload'>[
       list: name(space),
       section: section ? (section.fields.name as string) : null,
       parent: parent ? (parent.fields.title as string) : null,
+      note: f.kind === 'note',
       done: !!f.completedAt,
       notes: ((f.body as string | undefined) ?? '').trim(),
       priority: (f.priority as number | undefined) ?? 0,
@@ -87,6 +93,10 @@ export function heldIn(records: Pick<LocalRecord, 'id' | 'spaceId' | 'payload'>[
       .sort(),
     lists: lists.map((l) => l.fields.name as string).sort(),
     sections: sections.map((s) => `${name(s.space)} / ${s.fields.name as string}`).sort(),
+    areas: all
+      .filter((r) => r.fields.kind === 'area')
+      .map((r) => r.fields.name as string)
+      .sort(),
   };
 }
 
