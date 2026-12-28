@@ -347,6 +347,10 @@ class AddSubtaskTest {
             """{"feature":"add","event":"subtask","now":5,"parent":"t1","text":"Pack"}""",
             subtaskEvent("t1", "Pack", 5).toString(),
         )
+        assertEquals(
+            """{"feature":"add","event":"subtask","now":5,"parent":"t1","text":"Pack","asWritten":true}""",
+            subtaskEvent("t1", "Pack", 5, asWritten = true).toString(),
+        )
     }
 
     @Test

@@ -1124,6 +1124,7 @@ fn subtask(w: &mut World, parent: &str, text: &str, now: i64) {
         now,
         parent: parent.into(),
         text: text.into(),
+        as_written: false,
     }));
 }
 
@@ -1225,8 +1226,34 @@ fn the_subtask_event_as_json() {
             now: 1,
             parent: "t".into(),
             text: "Pack".into(),
+            as_written: false,
         })
     );
+}
+
+/// A suggested step kept: its words are the title as they were shown, dates, tags and priority
+/// among them too (d2t8UDG3).
+#[test]
+fn a_subtask_as_written_keeps_every_word() {
+    let (mut w, parent, now) = with_parent();
+    let mut add = |text: &str| {
+        let e = json!({
+            "feature": "add", "event": "subtask", "now": now, "parent": parent, "text": text,
+            "asWritten": true,
+        });
+        w.event(serde_json::from_value(e).unwrap());
+        w.settle();
+        let ids = subtask_ids(&std::mem::take(&mut w.notes));
+        ids.first().map(|id| fields_of(&w, id))
+    };
+    let step = "Call Anna tomorrow at 9:00 #trip !2 every week";
+    let f = add(&format!(" {step} ")).unwrap();
+    assert_eq!(f["title"], step);
+    assert_eq!(f["parent"], json!(parent));
+    for none in ["start", "deadline", "repeat", "tags", "priority"] {
+        assert!(f[none].is_null(), "{none}: {f}");
+    }
+    assert!(add("  ").is_none(), "nothing written, nothing added");
 }
 
 fn subtask_fixture() -> Value {
@@ -1255,7 +1282,7 @@ fn every_subtask_case_makes_what_the_web_makes() {
     let f = subtask_fixture();
     let now = f["now"].as_i64().unwrap();
     let cases = f["cases"].as_array().unwrap();
-    assert!(cases.len() >= 6);
+    assert!(cases.len() >= 7);
     for c in cases {
         let name = c["name"].as_str().unwrap();
         let parent = c["parent"].as_str().unwrap();
@@ -1266,7 +1293,12 @@ fn every_subtask_case_makes_what_the_web_makes() {
             .iter()
             .zip(c["made"].as_array().unwrap())
         {
-            subtask(&mut w, parent, text.as_str().unwrap(), now);
+            w.event(Event::Add(AddEvent::Subtask {
+                now,
+                parent: parent.into(),
+                text: text.as_str().unwrap().into(),
+                as_written: c["asWritten"] == true,
+            }));
             w.settle();
             let ids = subtask_ids(&std::mem::take(&mut w.notes));
             if made.is_null() {

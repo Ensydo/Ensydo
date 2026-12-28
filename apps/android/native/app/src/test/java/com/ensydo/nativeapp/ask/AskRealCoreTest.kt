@@ -210,7 +210,7 @@ class AskRealCoreTest {
         assertEquals("this", (Ask.drafts[task] as StepDraft.Asks).consent.home)
         Ask.agree(task)
         until("the steps") { Ask.drafts[task] is StepDraft.Steps }
-        assertEquals(listOf("Find the passport", "Book the train"), (Ask.drafts[task] as StepDraft.Steps).steps)
+        assertEquals(listOf("Find the passport", "Book the train today #trip"), (Ask.drafts[task] as StepDraft.Steps).steps)
         assertEquals(2, asked.size)
         assertTrue(asked[1].contains("Bearer fake-token"))
         assertTrue(asked[1].contains("Trip to Rome"))
@@ -222,10 +222,22 @@ class AskRealCoreTest {
         assertTrue(Ask.opened!!.second!!.contains("Trip to Rome"))
         assertFalse(Ask.opened!!.second!!.contains("fake-token"))
 
-        // The yes is kept: no question again. Removing the model takes it and the key along.
-        Ask.drop(task)
-        Ask.suggest(task)
-        until("steps again") { Ask.drafts[task] is StepDraft.Steps }
+        // A step kept is a subtask word for word, its "today" and "#trip" too: the next request
+        // names it so (the yes is kept: no question again).
+        Ask.keep(task, 1).forEach { vm.keepStep(task, it) }
+        until("the subtask") {
+            assertFalse("asked again", Ask.drafts[task] is StepDraft.Asks)
+            val answered = Ask.drafts[task] is StepDraft.Steps
+            val there = answered && asked.last().contains("Book the train today #trip")
+            if (answered && !there) {
+                Ask.drop(task)
+                Ask.suggest(task)
+            }
+            there
+        }
+        val requests = asked.size
+
+        // Removing the model takes the yes and the key along.
         Ask.remove()
         until("removed") { Ask.setup?.choice == null }
         Ask.pick(AskProvider.Ollama)
@@ -237,11 +249,11 @@ class AskRealCoreTest {
         Ask.drop(task)
         Ask.suggest(task)
         until("asked again") { Ask.drafts[task] is StepDraft.Asks }
-        assertEquals(3, asked.size)
+        assertEquals(requests, asked.size)
     }
 
     private companion object {
-        const val STEPS = """{"steps":["Find the passport","Book the train"]}"""
+        const val STEPS = """{"steps":["Find the passport","Book the train today #trip"]}"""
         val CHANGE = """{"answer":"","tasks":[],"make":[],"change":[{"task":"t1","title":"Pack the bag","start":"${LocalDate.now()}","deadline":null,"priority":"high","addTags":[],"removeTags":[],"list":null,"done":null}]}"""
         val PLAN = """{"answer":"Two tasks.","tasks":[],"make":[{"title":"Buy tickets","list":null,"date":null,"note":null},{"title":"Pack","list":null,"date":"${LocalDate.now()}","note":"Warm things"}]}"""
     }
