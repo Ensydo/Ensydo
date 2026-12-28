@@ -115,6 +115,12 @@ describe('restoring a list the user left', () => {
     const comment = await createComment(a, task, { body: 'A note', author: a.personalSpace });
     await a.sync();
     const oldKey = await a.spaceKey(shared, 1);
+    const idKeyOf = async (id: string) => {
+      const p = (await a.storage.get(id))?.payload;
+      return p?.type === 'list' ? p.fields.idKey : undefined;
+    };
+    const oldIdKey = await idKeyOf(shared);
+    expect(oldIdKey).toBeTruthy();
     const backup = await backupOf(a);
 
     // Handed over and left: the server no longer lists it, the device drops it.
@@ -138,6 +144,9 @@ describe('restoring a list the user left', () => {
     const newKey = await a.spaceKey(copy, 1);
     expect(newKey).toBeTruthy();
     expect(newKey).not.toEqual(oldKey);
+    // So is what the IDs of its habits' check-ins are worked out with: the others have the old one.
+    expect(await idKeyOf(copy)).toBeTruthy();
+    expect(await idKeyOf(copy)).not.toBe(oldIdKey);
     expect(await listOwner(a, copy)).toMatchObject({ user: a.personalSpace });
     // Nothing goes into the old list.
     expect(await a.storage.bySpace(shared)).toEqual([]);
@@ -158,6 +167,22 @@ describe('restoring a list the user left', () => {
     expect(again.restored).toBe(0);
     expect(await listsNamed(a, 'Shared')).toEqual([copy]);
     expect(await syncs(a)).toEqual([]);
+  });
+
+  it('a list the user may only view by now is left as it is', async () => {
+    const { server, a } = await setup();
+    const list = await createList(a, { name: 'Theirs', order: 'a0' });
+    const task = await createItem(a, list, { title: 'x', order: 'a0' });
+    await a.sync();
+    const backup = await backupOf(a);
+    server.roles.set(list, 'viewer');
+    await a.sync();
+    // Gone here, but still the others': the backup can't write it into their list.
+    await a.storage.remove([task]);
+    const res = await a.restoreBackup(backup.records, backup.manifest);
+    expect(res).toMatchObject({ restored: 0, spaces: {} });
+    expect(await listsNamed(a, 'Theirs')).toEqual([list]);
+    expect(await a.storage.get(task)).toBeUndefined();
   });
 
   it('a list shared with the user that they were removed from comes back as theirs', async () => {
@@ -184,6 +209,65 @@ describe('restoring a list the user left', () => {
     expect(owner?.type === 'owner' && owner.fields.user).toBe(a.personalSpace);
     expect(await syncs(a)).toEqual([]);
     expect(server.records.get(`${copy}/${task}`)).toBeDefined();
+  });
+
+  it('comes back readable when its key was changed before, as when somebody was removed', async () => {
+    const { server, a, masterKey } = await setup();
+    const shared = await createList(a, { name: 'Shared', order: 'a0' });
+    await createItem(a, shared, { title: 'before', order: 'a0' });
+    const first = (await a.storage.get(await keyRecordId(a, shared, 1)))!;
+    const key = Buffer.from(await generateKey()).toString('base64');
+    await a.write(
+      { spaceId: a.personalSpace, id: await keyRecordId(a, shared, 2), keyId: 'master' },
+      () => ({ ...first.payload!, version: 2, key }) as typeof first.payload & object,
+    );
+    const task = await createItem(a, shared, { title: 'after', order: 'a1' });
+    await a.sync();
+    expect(await a.storage.get(task)).toMatchObject({ keyId: `${shared}:2` });
+    const backup = await backupOf(a);
+    server.roles.set(shared, 'gone');
+    await a.sync();
+
+    const { spaces, skipped } = await a.restoreBackup(backup.records, backup.manifest);
+    expect(skipped).toBe(0);
+    expect(await syncs(a)).toEqual([]);
+    // On another device, which has only what the server got.
+    const b = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId: FAKE_USER_ID,
+      masterKey,
+    });
+    await b.sync();
+    const there = (await b.storage.bySpace(spaces[shared]!)).flatMap((r) =>
+      r.payload?.type === 'item' ? [r.payload.fields.title] : [],
+    );
+    expect(there.sort()).toEqual(['after', 'before']);
+  });
+
+  // Everybody in a list works out the IDs of its habits' check-ins with the same key.
+  it("somebody else's list keeps the key for its IDs on a new device", async () => {
+    const { server, a, masterKey } = await setup();
+    const list = await createList(a, { name: 'Theirs', order: 'a0' });
+    const idKey = Buffer.from(await generateKey()).toString('base64');
+    const { keyId } = (await a.storage.get(list))!;
+    await a.write({ spaceId: list, id: list, keyId }, (p) =>
+      p?.type === 'list' ? { ...p, fields: { ...p.fields, idKey } } : p!,
+    );
+    await a.sync();
+    server.roles.set(list, 'editor');
+    await a.sync();
+    const backup = await backupOf(a);
+    const b = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId: FAKE_USER_ID,
+      masterKey,
+    });
+    await b.sync();
+    await b.restoreBackup(backup.records, backup.manifest);
+    const p = (await b.storage.get(list))?.payload;
+    expect(p?.type === 'list' && p.fields.idKey).toBe(idKey);
   });
 
   it('the view type picked for it comes along to the copy (6zRmgfRH)', async () => {
