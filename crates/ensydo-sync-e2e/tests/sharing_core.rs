@@ -3028,3 +3028,146 @@ fn the_clean_up_leaves_what_was_restored_under_a_key_that_comes_later() {
         assert_eq!(phone.title(&task(1)), Some(json!("Milk")));
     }
 }
+
+/// A sharing action whose app is closed once it changed `step` things
+/// ([`Phone::kill_after_writes`]); the app then starts again. Whether it was cut off.
+fn cut_after(
+    server: &Server,
+    phone: &mut Phone,
+    name: &str,
+    step: usize,
+    event: SharingEvent,
+) -> bool {
+    let (_, master) = server.log_in(&Account::of(&email(name), &PW, &phone.user_id));
+    phone.kill_after_writes = Some(step);
+    phone.run(server, ensydo_core::Event::Sharing(event));
+    let cut = phone.killed;
+    phone.reopen(master);
+    assert_eq!(phone.open(server), None);
+    cut
+}
+
+/// The app is closed after each step of an action on a shared area with a list in it. Afterwards
+/// whoever is still in reads what the owner writes, whoever is out doesn't, and nothing that was
+/// there is lost; doing the action again finishes it.
+#[test]
+fn a_sharing_action_cut_off_anywhere_can_be_done_again() {
+    type Action = fn(&Phone, &Phone, &str) -> (bool, SharingEvent);
+    // Alice (true) or Bob does it.
+    let actions: [(&str, Action, &str); 4] = [
+        (
+            "remove",
+            |alice, bob, area| {
+                let (list, user) = (area.to_owned(), bob.user_id.clone());
+                let now = alice.now();
+                (true, SharingEvent::Remove { now, list, user })
+            },
+            "",
+        ),
+        (
+            "leave",
+            |_, bob, area| {
+                let (now, list) = (bob.now(), area.to_owned());
+                (false, SharingEvent::Leave { now, list })
+            },
+            "",
+        ),
+        (
+            "role",
+            |alice, bob, area| {
+                let (list, user) = (area.to_owned(), bob.user_id.clone());
+                let (now, role) = (alice.now(), Role::Viewer);
+                let event = SharingEvent::SetRole {
+                    now,
+                    list,
+                    user,
+                    role,
+                };
+                (true, event)
+            },
+            "viewer",
+        ),
+        (
+            "hand over",
+            |alice, bob, area| {
+                let (list, user) = (area.to_owned(), bob.user_id.clone());
+                let now = alice.now();
+                (true, SharingEvent::MakeOwner { now, list, user })
+            },
+            "owner",
+        ),
+    ];
+    for (what, action, then) in actions {
+        // Until it isn't cut off any more.
+        for step in 0.. {
+            let Some(server) = Server::start_discoverable() else {
+                return;
+            };
+            let at = format!("{what}, closed after {step}");
+            let (mut alice, mut bob, area, list) = area_with_a_list(&server, None);
+            let had = json!({ "title": "Had", "order": "a0" });
+            put(&server, &mut alice, &list, &task(5), had);
+            settle(&server, &mut [&mut alice, &mut bob]);
+            let before = key_version(&alice, &list);
+
+            let (hers, event) = action(&alice, &bob, &area);
+            let cut = if hers {
+                cut_after(&server, &mut alice, "alice", step, event)
+            } else {
+                cut_after(&server, &mut bob, "bob", step, event)
+            };
+            // Writing goes on before anything is put right.
+            let title = json!({ "title": "After", "order": "a1" });
+            put(&server, &mut alice, &list, &task(9), title);
+            settle(&server, &mut [&mut alice, &mut bob]);
+            let roles = |server: &Server| {
+                let role = |space| role_on_server(server, &bob.user_id, space);
+                (role(&area), role(&list))
+            };
+            let now = roles(&server);
+            for role in [&now.0, &now.1] {
+                assert!(role == "editor" || role == then, "{at}: {now:?}");
+            }
+            // Whoever owns the area looks at its people: once it says out, or viewer, so does
+            // the list inside. (A list that isn't handed over yet is still shown as Alice's.)
+            if what != "hand over" && now.0 == then {
+                assert_eq!(now.1, then, "{at}: only the area says so");
+            }
+            if !cut {
+                assert_eq!(now, (then.to_owned(), then.to_owned()), "{at}");
+            }
+            let read = |phone: &Phone| (phone.title(&task(5)), phone.title(&task(9)));
+            let both = (Some(json!("Had")), Some(json!("After")));
+            assert_eq!(read(&alice), both, "{at}");
+            if now.1.is_empty() {
+                assert!(key_version(&alice, &list) > before, "{at}: the old key");
+                assert_eq!(read(&bob), (None, None), "{at}");
+            } else {
+                assert_eq!(read(&bob), both, "{at}");
+            }
+            // Again, to the end.
+            if now != (then.to_owned(), then.to_owned()) {
+                // The area handed over, the list inside not: the list is what's left to do.
+                let handed = what == "hand over" && now.0 == then;
+                let rest = if handed { &list } else { &area };
+                let (hers, event) = action(&alice, &bob, rest);
+                let out = if hers {
+                    alice.sharing(&server, &event)
+                } else {
+                    bob.sharing(&server, &event)
+                };
+                settle(&server, &mut [&mut alice, &mut bob]);
+                let role = |space| role_on_server(&server, &bob.user_id, space);
+                let ended = (role(&area), role(&list));
+                assert_eq!(ended, (then.to_owned(), then.to_owned()), "{at}: {out:?}");
+            }
+            assert_eq!(read(&alice), both, "{at}");
+            assert!(alice.warnings.is_empty(), "{at}: {:?}", alice.warnings);
+            assert!(bob.warnings.is_empty(), "{at}: {:?}", bob.warnings);
+            if !cut {
+                assert!(step > 1, "{at}: never cut off halfway");
+                break;
+            }
+        }
+    }
+}
