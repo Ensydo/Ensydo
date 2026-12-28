@@ -56,7 +56,7 @@ export const FEATURES: Feature[] = [
   { id: 'account.reauth', title: 'Asked again for the password or a passkey before sensitive changes', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Elsewhere a log-in and a log-out do it; on iOS the start screen offers it when a login ended.
   { id: 'account.remove-ended', title: 'Take the data of an account whose login ended off this device without logging in again', web: 'gap:K5EMCfye', android: 'gap:K5EMCfye', ios: 'done' },
-  { id: 'account.reset-recovery-key', title: 'After a reset, unlock the data with the recovery key or a passkey', web: 'done', android: 'done' },
+  { id: 'account.reset-recovery-key', title: 'After a reset, unlock the data with the recovery key or a passkey', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.safety-code', title: 'See my safety code so people I share with can verify it is me', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.sign-up', title: 'Create an account with email and password, confirmed by a 6-digit code emailed to you', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.sign-up-invite-only', title: 'Sign up on an invite-only server through an invitation link', web: 'done', android: 'done' },
@@ -68,7 +68,7 @@ export const FEATURES: Feature[] = [
   { id: 'account.unlock-other-device', title: 'Unlock a new device by scanning a QR code or opening a link on an unlocked device', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Android has no lock screen (a locked device is signed out): "Log in with a passkey" unlocks with its PRF output.
   { id: 'account.unlock-passkey', title: 'Unlock the data with a passkey that supports unlocking', web: 'done', android: 'done' },
-  { id: 'account.unlock-password', title: 'Unlock the data on a new device with the password', web: 'done', android: 'done' },
+  { id: 'account.unlock-password', title: 'Unlock the data on a new device with the password', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.unlock-recovery-key', title: 'Unlock the data with the recovery key', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'admin.feedback', title: 'Admin reads, replies to, closes and turns feedback into tasks', web: 'done', android: 'n/a:admin server screen' },
   { id: 'admin.invitations', title: 'Admin invites people, sees, resends and withdraws invitations', web: 'done', android: 'n/a:admin server screen' },
