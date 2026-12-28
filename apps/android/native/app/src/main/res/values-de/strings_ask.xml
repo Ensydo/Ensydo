@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ask's model and Suggest steps (RDDu4kBq): the web's messages of the same name (apps/web/messages/de.json), but where they say "computer" for this phone. -->
+<resources>
+    <string name="ask_setup_title">Wähle zuerst ein Modell</string>
+    <string name="ask_setup_text">„Fragen“ antwortet mit einem Modell deiner Wahl: Ollama oder LM Studio auf deinem Computer oder eine Cloud-API mit deinem eigenen Schlüssel. Ensydo betreibt nie eins.</string>
+    <string name="ask_setup_open">In Einstellungen › Assistenz einrichten</string>
+    <string name="ask_error_unreachable">%1$s ist nicht erreichbar. Läuft es, und erlaubt es diese App?</string>
+    <string name="ask_error_key">%1$s hat den Schlüssel nicht angenommen. Prüfe ihn in Einstellungen › Assistenz.</string>
+    <string name="ask_error_model">%1$s kennt das Modell „%2$s“ nicht. Wähle ein anderes in Einstellungen › Assistenz.</string>
+    <string name="ask_error_rate">%1$s ist ausgelastet, oder das Limit des Schlüssels ist erreicht. Versuch es gleich noch mal.</string>
+    <string name="ask_error_answer">Die Antwort ließ sich nicht lesen: %1$s</string>
+    <string name="ask_error_server">%1$s hat mit einem Fehler geantwortet: %2$s</string>
+    <string name="ask_retry">Noch mal versuchen</string>
+    <string name="ai_consent_cloud_title">Deine Aufgaben an %1$s senden?</string>
+    <string name="ai_consent_cloud">Für die Antwort sendet „Fragen“ deine Frage und deine Aufgaben (Titel, Termine und Listen; Beschreibungen und Checklisten derer, um die es geht) an %1$s unter %2$s. Dort sind sie nicht mehr von Ensydo verschlüsselt, und was %1$s davon behält, regeln die Bedingungen von %1$s.</string>
+    <string name="ai_consent_home_network">„Fragen“ sendet deine Frage und deine Aufgaben an %1$s unter %2$s, einen Computer in deinem Netzwerk. Nichts geht an die Server von Ensydo.</string>
+    <string name="ai_consent_home_this">„Fragen“ sendet deine Frage und deine Aufgaben an %1$s auf diesem Gerät. Nichts geht an die Server von Ensydo.</string>
+    <string name="ai_consent_shared">Aufgaben geteilter Listen gehen mit: %1$s.</string>
+    <string name="ai_consent_home_title">Deine Aufgaben an %1$s senden?</string>
+    <string name="ai_consent_log">Dieses Gerät behält jede Anfrage 30 Tage, unter Einstellungen › Assistenz › Was gesendet wurde.</string>
+    <string name="ai_consent_send">Senden</string>
+    <string name="ai_consent_cancel">Abbrechen</string>
+    <string name="steps_suggest">Schritte vorschlagen</string>
+    <string name="steps_thinking">Schritte werden vorgeschlagen…</string>
+    <string name="steps_stop">Stoppen</string>
+    <string name="steps_heading">Vorgeschlagene Schritte</string>
+    <string name="steps_keep">Diesen Schritt hinzufügen</string>
+    <string name="steps_drop">Diesen Schritt weglassen</string>
+    <plurals name="steps_add_all">
+        <item quantity="one">%d Schritt hinzufügen</item>
+        <item quantity="other">%d Schritte hinzufügen</item>
+    </plurals>
+    <string name="steps_discard">Verwerfen</string>
+    <string name="steps_none">Es kamen keine Schritte. Versuch es noch einmal, oder füge sie selbst hinzu.</string>
+    <string name="ai_model">Modell für „Fragen“</string>
+    <string name="ai_model_desc">„Fragen“ antwortet mit einem Modell deiner Wahl. Ensydo betreibt nie eins: Deine Aufgaben gehen nur dorthin, wohin du sie schickst. Auf jedem Gerät einzeln einzurichten.</string>
+    <string name="ai_provider">Wo es läuft</string>
+    <string name="ai_provider_none">Nicht eingerichtet</string>
+    <string name="ai_provider_other">Andere (OpenAI-kompatibel)</string>
+    <string name="ai_key">API-Schlüssel</string>
+    <string name="ai_key_desc">Versiegelt auf diesem Gerät gespeichert und nur an %1$s gesendet.</string>
+    <string name="ai_token">Token</string>
+    <string name="ai_token_desc">Nur wenn dein Server eins verlangt.</string>
+    <string name="ai_key_get">Schlüssel holen</string>
+    <string name="ai_address">Adresse</string>
+    <string name="ai_address_desc">Wo seine API antwortet, z. B. http://mein-computer.local:11434/v1.</string>
+    <string name="ai_model_name">Modell</string>
+    <string name="ai_models_load">Liste laden</string>
+    <string name="ai_models_none">Keine Modelle gelistet: Gib eins ein.</string>
+    <string name="ai_address_lan">Unverschlüsseltes http nur zu einem Computer in deinem Netzwerk.</string>
+    <string name="ai_save">Speichern</string>
+    <string name="ai_saved">Gespeichert. „Fragen“ nutzt %1$s auf diesem Gerät.</string>
+    <string name="ai_remove">Auf diesem Gerät nicht mehr nutzen</string>
+    <string name="ai_sent">Was gesendet wurde</string>
+    <string name="ai_sent_desc">Jede Anfrage der letzten 30 Tage, versiegelt nur auf diesem Gerät gespeichert.</string>
+    <string name="ai_sent_none">Noch nichts gesendet.</string>
+    <string name="ai_sent_clear">Leeren</string>
+    <string name="ai_sent_show">Zeigen, was gesendet wurde</string>
+    <!-- The app's own: the web can't save these at all. -->
+    <string name="ai_need_address">Diese Adresse geht nicht: https, oder http zu einem Computer in deinem Netzwerk.</string>
+    <string name="ai_need_model">Gib zuerst ein Modell ein.</string>
+    <string name="ai_need_key">Gib zuerst den API-Schlüssel ein.</string>
+    <string name="ai_sent_more">Ältere zeigen</string>
+    <string name="ai_sent_unread">Diese Liste konnte nicht gelesen werden. „Schritte vorschlagen“ sendet nichts, bis das wieder geht oder du sie leerst.</string>
+    <string name="ai_sent_gone">Diese Anfrage ist nicht mehr da oder konnte nicht gelesen werden.</string>
+</resources>

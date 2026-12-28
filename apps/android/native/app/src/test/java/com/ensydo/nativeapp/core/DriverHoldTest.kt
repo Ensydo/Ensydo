@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.core
 
+import com.ensydo.nativeapp.ask.AskNote
+import com.ensydo.nativeapp.ask.AskSetup
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
@@ -95,14 +97,19 @@ class DriverHoldTest {
         d.send { ReminderActions.addEvent("During the move", NOW) }
         d.send { AppViewModel.event("sync", "write").put("now", NOW).put("record", JSONObject().put("spaceId", user).put("id", "x")).put("fields", JSONObject()) }
         d.send { AppViewModel.event("account", "backupState").put("now", NOW) }
+        // Ask's own note: what waits for its steps, or for its settings to be saved, goes on.
+        d.send { AppViewModel.event("ask", "steps").put("now", NOW).put("call", 7).put("task", "t") }
+        d.send { AppViewModel.event("ask", "remove").put("now", NOW) }
         val ends = mutableListOf<Any>()
-        while (ends.size < 4) {
-            ends += next { n -> n.takeIf { it is SyncNote.Added || it is SyncNote.Failed || it is AccountNote } }
+        while (ends.size < 6) {
+            ends += next { n -> n.takeIf { it is SyncNote.Added || it is SyncNote.Failed || it is AccountNote || it is SyncNote.Ask } }
         }
         assertEquals("the add sent before the hold ran: $ends", 1, ends.count { it is SyncNote.Added })
         assertTrue(ends.toString(), SyncNote.Failed("add", "moving") in ends)
         assertTrue(ends.toString(), SyncNote.Failed("write", "moving") in ends)
         assertTrue(ends.toString(), AccountNote.Failed("moving") in ends)
+        assertTrue(ends.toString(), SyncNote.Ask(AskNote.Ended(7, null)) in ends)
+        assertTrue(ends.toString(), SyncNote.Ask(AskNote.Setup(AskSetup(null, false), null, failed = true)) in ends)
 
         // Let go: writes go in again.
         d.hold(null)

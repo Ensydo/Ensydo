@@ -1,0 +1,127 @@
+# Ask on its developer switch: Suggest steps with no model, the model's settings, the question
+# before the first request, the drafts, a failure, and "What was sent". The model is model.py.
+model on
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-ask
+tap dev-ask
+wait 500
+tap nav-slot-0
+wait 1200
+tap "row:Call the dentist"
+wait 1200
+tap detail-more
+wait 900
+shot card-menu
+tap menu-more
+wait 900
+reach menu-steps
+tap menu-steps
+wait 1200
+shot setup
+tap ask-setup-open
+wait 1500
+shot ai
+reach ai-provider
+tap ai-provider
+wait 900
+shot ai-providers
+tap ai-provider-ollama
+wait 900
+reach ai-address
+fill ai-address http://10.0.2.2:8099/v1
+back
+wait 700
+reach ai-load
+tap ai-load
+wait 1500
+shot ai-loaded
+reach ai-save
+tap ai-save
+wait 1000
+shot ai-saved
+tap nav-slot-0
+wait 1200
+tap "row:Call the dentist"
+wait 1200
+tap detail-more
+wait 900
+tap menu-more
+wait 900
+reach menu-steps
+tap menu-steps
+wait 1500
+shot consent
+model slow
+reach ask-consent-send
+tap ask-consent-send
+wait 1500
+shot busy
+tap steps-stop
+wait 800
+model on
+tap detail-more
+wait 900
+tap menu-more
+wait 900
+reach menu-steps
+tap menu-steps
+wait 2000
+reach steps-add-all
+shot drafts
+tap step-keep
+wait 1200
+shot kept
+tap steps-add-all
+wait 1500
+shot added
+model fail
+tap detail-more
+wait 900
+tap menu-more
+wait 900
+reach menu-steps
+tap menu-steps
+wait 2000
+shot failed
+back
+wait 900
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+# (It opens where it was left, at its end; reach only scrolls down.)
+swipe 50%,30% 50%,80%
+wait 700
+swipe 50%,30% 50%,80%
+wait 700
+reach settings-section-ai
+tap settings-section-ai
+wait 1200
+reach ai-sent-clear
+shot sent
+tap ai-sent-entry
+wait 1500
+shot sent-request

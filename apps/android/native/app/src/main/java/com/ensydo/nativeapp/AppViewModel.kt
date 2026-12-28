@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp
 
 import com.ensydo.app.TodayWidget
+import com.ensydo.nativeapp.ask.Ask
 import com.ensydo.nativeapp.movein.MoveTrace
 import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.nativeapp.widget.GlanceWatch
@@ -2225,6 +2226,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private fun openEngine(d: Driver, userId: String, at: Long) {
         d.send { event("sync", "open").put("now", at).put("userId", userId) }
         Tips.attach(d::send)
+        Ask.attach(d::send)
         Guide.attach(d::send)
         // Feedback written offline goes, and the team's replies are asked for.
         // @feature:feedback.offline-queue
@@ -4323,6 +4325,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // A move's step that waited for this core goes with it (a failed unlock closes it too).
         if (queuedFlows.remove(Flow.LocalMove) != null) localMove.dropped(queued = true)
         Tips.detach()
+        Ask.detach()
         Guide.detach()
         MeaningHub.detach()
         // Before a reminder's button can open its own core (live gone): it waits for this store to close.
@@ -4519,6 +4522,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         holdFiles(note.view.deletes)
                     }
                     // @feature:onboarding.tips
+                    // (A closed account's last word says nothing about the open one.)
+                    is SyncNote.Ask -> if (note.from === driver) Ask.note(note.note)
+
                     is SyncNote.Tips -> Tips.answer(note.due, note.allowed, note.explain)
                     // @feature:feedback.send
                     is SyncNote.Feedback -> {

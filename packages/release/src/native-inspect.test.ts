@@ -56,6 +56,8 @@ describe('the inspection steps', () => {
     'other login',
     'guest login',
     'offline',
+    'model',
+    'model off',
     'account old',
     'seed heavy 60',
     'guest asleep',
