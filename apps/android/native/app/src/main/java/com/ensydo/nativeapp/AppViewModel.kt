@@ -3602,8 +3602,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** A backup made (`writeBackup`) and zipped into [uri], or into the backup folder (null). */
     private fun writeBackup(uri: String?) {
         val session = state.session ?: return
-        // (During a log-out the core would never hear of it, and it would never end.)
-        if (state.backup.running || state.phase != Phase.Ready || state.loggingOut || driver == null) return
+        // (During a log-out the core would never hear of it, and it would never end; one that waits
+        // for another flow's end goes before it.)
+        if (state.backup.running || state.phase != Phase.Ready || state.loggingOut || logoutWaiting || driver == null) return
         // Not into the folder while a profile leaves its store ([LocalMove.Host.moving]): an empty
         // backup of the store just cleared would take the place of a full one.
         if (uri == null && state.localMoveBusy) return
