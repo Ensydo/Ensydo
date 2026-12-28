@@ -1009,11 +1009,19 @@ with_db!(
 with_db!(the_profile_space_and_settings, async |url: String| {
     let w = world(&url);
     let (ann, token) = w.person("ann@example.com").await;
-    let (_, bob) = w.person("bob@example.com").await;
+    let (bob_id, bob) = w.person("bob@example.com").await;
+    let db = w.pool.get().await.unwrap();
 
     let a = w.call("POST", "/api/profile/space", None, &token).await;
     assert_eq!(a.status, StatusCode::OK, "{}", a.body);
     let space = a.json()["id"].as_str().unwrap().to_owned();
+    // Bob may read Ann's profile (they share a list), which doesn't make it his.
+    db.execute(
+        "insert into space_members (space_id, user_id, role) values ($1, $2, 'viewer')",
+        &[&Uuid::parse_str(&space).unwrap(), &bob_id],
+    )
+    .await
+    .unwrap();
     let again = w.call("POST", "/api/profile/space", None, &token).await;
     assert_eq!(again.json()["id"], space.as_str());
     let other = w
@@ -1036,13 +1044,30 @@ with_db!(the_profile_space_and_settings, async |url: String| {
         me["reminderEmails"],
         json!({ "available": true, "on": true })
     );
-    let db = w.pool.get().await.unwrap();
+    let bobs = w.call("GET", "/api/me", None, &bob).await.json();
+    assert_eq!(bobs["reminderEmails"]["on"], false, "hers alone");
     let locale: String = db
         .query_one("select locale from users where id = $1", &[&ann])
         .await
         .unwrap()
         .get("locale");
     assert_eq!(locale, "de");
+    // Another device opens the app in English: mails to her, and nobody else, are English now.
+    db.execute("update users set locale = 'de' where id = $1", &[&bob_id])
+        .await
+        .unwrap();
+    w.call("GET", "/api/me?locale=en", None, &token).await;
+    let locales: Vec<String> = db
+        .query(
+            "select locale from users where id in ($1, $2) order by id = $2",
+            &[&ann, &bob_id],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(locales, ["en", "de"]);
     let bad = json!({ "on": true, "locale": "fr" });
     assert_eq!(
         w.call("PUT", "/api/me/reminder-emails", Some(bad), &token)
@@ -1117,6 +1142,52 @@ with_db!(the_profile_space_and_settings, async |url: String| {
             .status,
         StatusCode::BAD_REQUEST
     );
+});
+
+with_db!(only_ones_own_lists_fill_the_storage, async |url: String| {
+    let w = world_with(
+        &url,
+        &[("ENSYDO_FILES_DIR", "/tmp/ensydo-account-test-files")],
+    );
+    let (ann, token) = w.person("ann@example.com").await;
+    let (bob, _) = w.person("bob@example.com").await;
+    let (hers, his) = (Uuid::from_u128(1), Uuid::from_u128(2));
+    list(&w, hers, &[(ann, "owner"), (bob, "editor")]).await;
+    list(&w, his, &[(bob, "owner"), (ann, "editor")]).await;
+    let db = w.pool.get().await.unwrap();
+    db.execute(
+        "insert into files (space_id, id, item_id, size)
+         values ($1, $1, $1, 5), ($2, $2, $2, 700)",
+        &[&hers, &his],
+    )
+    .await
+    .unwrap();
+    let me = w.call("GET", "/api/me", None, &token).await.json();
+    assert_eq!(me["files"]["usedBytes"], 5);
+});
+
+with_db!(the_feedback_dot_counts_what_waits, async |url: String| {
+    let w = world_with(&url, &[("ENSYDO_FEEDBACK", "true")]);
+    let (ann, token) = w.person("ann@example.com").await;
+    let db = w.pool.get().await.unwrap();
+    db.execute("update users set role = 'admin' where id = $1", &[&ann])
+        .await
+        .unwrap();
+    // Two nobody answered, one answered (and open again), one closed.
+    db.batch_execute(
+        "insert into feedback_threads (id, key_hash, locale, mode, status)
+         select ('00000000-0000-4000-8000-00000000000' || n)::uuid, sha256(n::text::bytea), 'en',
+                'local', case n when 4 then 'closed' else 'open' end
+         from generate_series(1, 4) n;
+         insert into feedback_messages (thread_id, team, body)
+         select id, false, 'hello' from feedback_threads;
+         insert into feedback_messages (thread_id, team, body)
+         values ('00000000-0000-4000-8000-000000000003', true, 'hi')",
+    )
+    .await
+    .unwrap();
+    let me = w.call("GET", "/api/me", None, &token).await.json();
+    assert_eq!(me["feedback"], json!({ "new": 2 }));
 });
 
 with_db!(push_subscriptions_and_reminders, async |url: String| {
@@ -1440,8 +1511,12 @@ with_db!(deleting_the_account, async |url: String| {
     )
     .await
     .unwrap();
+    // Whoever shares a list with her sees at once that she's gone.
+    let carols_app = w.state.feed.subscribe(&carol.to_string(), None);
     let done = delete(body, &token).await;
     assert_eq!(done.status, StatusCode::OK, "{}", done.body);
+    let heard = tokio::time::timeout(std::time::Duration::from_secs(5), carols_app.events.next());
+    assert_eq!(heard.await.unwrap(), ensydo_server::feed::FeedEvent::Sync);
     assert_eq!(
         done.json(),
         json!({ "handedOver": { shared.to_string(): carol.to_string() },
