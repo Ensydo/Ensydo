@@ -168,6 +168,21 @@ describe('a list’s keys, sealed to a user', () => {
     expect(await bob.currentKeyId(list)).toBe(`${list}:3`);
   });
 
+  it('all go with a list deleted for good, so that nothing here opens it any more', async () => {
+    const { engine, storage } = await device();
+    const list = await createList(engine, { name: 'Groceries', order: 'a0' });
+    expect(await rotateSpaceKey(engine, list)).toBe(2);
+    await storeProfileKey(engine, { spaceId: list, key: await toBase64(await generateKey()) });
+    const kept = async () =>
+      (await storage.all()).filter((r) => r.payload?.type === 'key' && r.payload.spaceId === list);
+    expect(await kept()).toHaveLength(3);
+    await engine.sync();
+    await engine.deleteSpace(list);
+    await engine.sync();
+    expect(await kept()).toEqual([]);
+    for (const version of [1, 2]) expect(await engine.spaceKey(list, version)).toBeUndefined();
+  });
+
   it('a profile’s key is kept apart from the list keys, the first one stays', async () => {
     const { engine } = await device();
     const key = await toBase64(await generateKey());
