@@ -6,7 +6,8 @@
 //! `backup_device <dir>`: the unzipped backup in `<dir>/in` (`m.json`, `r.msgpack`, its files as
 //! `<space>.<id>.<item>`) and `<dir>/start.json` (`{recoveryKey, storageKey, userId, now, seed}`)
 //! in; `<dir>/records.json` (every record it holds, opened), `<dir>/restored.json` (what the
-//! restore said) and its own backup in `<dir>/out`, named the same way, out.
+//! restore said) and its own backup in `<dir>/out`, named the same way, out. With a second backup
+//! in `<dir>/in2` (`laterKey` in `start.json`) that one is restored after the first.
 
 #![expect(
     clippy::disallowed_methods,
@@ -145,9 +146,6 @@ fn main() -> Res<()> {
     fs::create_dir_all(&files)?;
     let (from, out) = (dir.join("in"), dir.join("out"));
     fs::create_dir_all(&out)?;
-    for name in ["m.json", "r.msgpack"] {
-        fs::copy(from.join(name), files.join(name))?;
-    }
     let db = dir.join("db.sqlite");
     let store = SqliteStore::open(
         db.to_str().ok_or("the path isn't UTF-8")?,
@@ -167,17 +165,39 @@ fn main() -> Res<()> {
         file: None,
     };
 
-    let backup = |event: &str| {
+    let backup = |event: &str, key: &str| {
         json!({"event": event, "userId": user, "manifest": "m.json", "records": "r.msgpack",
-            "recoveryKey": start["recoveryKey"]})
+            "recoveryKey": start[key]})
     };
-    device.ask(backup("openBackup"))?;
-    device.send(json!({"feature": "sync", "event": "open", "userId": user}))?;
-    let restored = device.ask(backup("restoreBackup"))?;
-    let Outcome::Restored { spaces, items, .. } = &restored else {
-        return Err(format!("not restored: {restored:?}").into());
-    };
-    restore_files(&mut device, &from, &json!(spaces), &json!(items))?;
+    let mut restored = None;
+    for (from, key) in [(from, "recoveryKey"), (dir.join("in2"), "laterKey")] {
+        if !from.exists() {
+            continue;
+        }
+        for name in ["m.json", "r.msgpack"] {
+            fs::copy(from.join(name), device.files.join(name))?;
+        }
+        if restored.is_none() {
+            device.ask(backup("openBackup", key))?;
+            device.send(json!({"feature": "sync", "event": "open", "userId": user}))?;
+        }
+        let done = device.ask(backup("restoreBackup", key))?;
+        let Outcome::Restored { spaces, items, .. } = &done else {
+            return Err(format!("not restored: {done:?}").into());
+        };
+        restore_files(&mut device, &from, &json!(spaces), &json!(items))?;
+        // What the first restore said stays where the later one says nothing of it: a list of the
+        // first that isn't in the later one keeps its copy.
+        let mut said = serde_json::to_value(&done)?;
+        if let Some(before) = &restored {
+            for ids in ["spaces", "items"] {
+                let mut all = object(before, ids);
+                all.extend(object(&said, ids));
+                said[ids] = Value::Object(all);
+            }
+        }
+        restored = Some(said);
+    }
     fs::write(dir.join("restored.json"), serde_json::to_vec(&restored)?)?;
     let Answer::Records { records } = device.store.answer(ensydo_core::StorageOp::All) else {
         return Err("the store can't be read".into());
@@ -216,4 +236,9 @@ fn restore_files(device: &mut Device, from: &Path, spaces: &Value, items: &Value
         }
     }
     Ok(())
+}
+
+/// One of an answer's maps of IDs.
+fn object(said: &Value, name: &str) -> serde_json::Map<String, Value> {
+    said[name].as_object().cloned().unwrap_or_default()
 }
