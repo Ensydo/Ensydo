@@ -412,6 +412,10 @@ public final class Session {
       guard let self else { return }
       send("guide", $0, $1.merging(["now": now]) { $1 })
     })
+  @ObservationIgnored public private(set) lazy var tips = Tips { [weak self] in
+    guard let self else { return }
+    send("tips", $0, $1.merging(["now": now]) { $1 })
+  }
   @ObservationIgnored public private(set) lazy var importer = Importer(
     now: { [weak self] in self?.now ?? 0 },
     read: { [weak self] reader, input in
@@ -1061,7 +1065,7 @@ public final class Session {
   /// The store being emptied for good, while the core does it.
   static let leaving = "leaving"
   private static let sessionGone: Set = ["unauthenticated", "http_401"]
-  private static let quiet: Set = ["sync", "import", "feedback", "feedbackThreads", "guide", "usage"]
+  private static let quiet: Set = ["sync", "import", "feedback", "feedbackThreads", "guide", "tips", "usage"]
   private static let codeAgain: Set = ["wrong_code", "unreachable"]
 
   /// Where the login-device token of an email's last sign-in is kept: each server gives its own,
@@ -1189,6 +1193,7 @@ public final class Session {
     if case .done(_, nil) = await run(["feature": "sync", "event": "sync", "now": now], call: "sync") {
       first.synced()
       guide.synced()
+      tips.again()
       backUpIfDue()
       return true
     }
@@ -1384,6 +1389,7 @@ public final class Session {
       steps(of: profile), local: profile.server == nil,
       began: profile.server == nil && !profile.begun ? now.int : nil)
     guide.begin(ready: first.ready)
+    tips.begin()
     backups.begin(backups(of: profile), owner: profile.userId)
     if profile.server != nil {
       // The account's Inbox comes with a sync; made only once one went through, so there aren't two.
@@ -1508,6 +1514,7 @@ public final class Session {
     wakeForCalendars()
     first.end()
     guide.end()
+    tips.end()
     backups.end()
     http = nil
     browsing?.cancel()
@@ -2179,6 +2186,8 @@ public final class Session {
         }
       } else if name == "guide" {
         guide.answer(call)
+      } else if name == "tips" {
+        tips.answer(call)
       } else if name == "usage" {
         if call["ask"]?.bool == true { usageOffered = true }
       } else if name == "feedbackThreads" {
