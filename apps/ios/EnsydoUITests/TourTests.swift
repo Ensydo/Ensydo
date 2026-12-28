@@ -724,8 +724,20 @@ nonisolated final class TourTests: XCTestCase {
     let names = (0..<grips.count).map { grips.element(boundBy: $0).label }
     let last = grips.element(boundBy: names.count - 1)
     let before = grips.element(boundBy: names.count - 2)
+    // From place to place: a slow simulator now and then has a grip that's there nowhere for a moment.
+    func middle(_ grip: XCUIElement) -> XCUICoordinate {
+      var frame = grip.frame
+      for _ in 0..<20 where frame.isEmpty {
+        look(0.5)
+        frame = grip.frame
+      }
+      XCTAssertFalse(frame.isEmpty, "a grip has no place")
+      return app.coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+    }
     // Held at the end: a slow simulator gets the drag late, and let go by then it's put back.
-    last.press(forDuration: 1, thenDragTo: before, withVelocity: .slow, thenHoldForDuration: 1.5)
+    middle(last).press(
+      forDuration: 1, thenDragTo: middle(before), withVelocity: .slow, thenHoldForDuration: 1.5)
     look(1)
     let now = (0..<grips.count).map { grips.element(boundBy: $0).label }
     XCTAssertNotEqual(now, names, "the last list moved up")
