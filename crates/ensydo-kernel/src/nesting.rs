@@ -354,7 +354,9 @@ async fn owner_for<S: Sharer>(s: &S, id: &str) -> Result<Option<(Named, Option<N
     let Some(user) = key_known(s, id, &owner.user).await? else {
         return Ok(None);
     };
-    let next = match owner.next.filter(|n| !n.is_empty()) {
+    // This user's own handover says itself whom it goes to ([`Invitation::next`]): what's noted
+    // may be left from one that didn't go through.
+    let next = match owner.next.filter(|n| !n.is_empty() && owner.user != s.me()) {
         Some(next) => key_known(s, id, &next).await?,
         None => None,
     };
@@ -907,6 +909,13 @@ async fn remove_from<S: Sharer>(
         // Before anything that may fail or be cut off: from here on they're out.
         note_out(engine, id, &them.user.id, &them.user.public_key).await?;
         vouch(engine, id, &them.user.id, &them.user.public_key, true).await?;
+        // Nor is the list being handed to them anymore ([`hand_over`] may have left that noted).
+        if let Some(noted) = list_owner(engine, id).await?
+            && noted.user == s.me()
+            && noted.next.as_deref() == Some(user_id)
+        {
+            set_list_owner(engine, id, s.me(), None, None).await?;
+        }
         // Again, above an invitation that another device of this user noted.
         engine.sync().await?;
         note_out(engine, id, &them.user.id, &them.user.public_key).await?;
@@ -1194,6 +1203,9 @@ async fn hand_over<S: Sharer>(
     let mut settled = false;
     for _ in 0..HANDOVER_ROUNDS {
         let told = announce_owner(s, id, list, user_id, fresh).await?;
+        // For all this user's devices, before the server is asked: should its answer get lost,
+        // [`finish_handover`] goes by it.
+        set_list_owner(s.engine(), id, s.me(), Some(user_id), None).await?;
         s.engine().sync().await?;
         // A mark still there says that a device may not be done sending.
         if !marked_key(s, id).await? {
@@ -1209,7 +1221,14 @@ async fn hand_over<S: Sharer>(
                     }
                     // One came after the last look: again, with a newer one.
                     Err(e) if s.newer_key(&e) => {}
-                    Err(e) => return Err(e),
+                    Err(e) => {
+                        // Without an answer it may have gone through, and so it may when this user
+                        // isn't the owner anymore: sent twice on the way, the second one's answer.
+                        if s.no_room(&e) {
+                            set_list_owner(s.engine(), id, s.me(), None, None).await?;
+                        }
+                        return Err(e);
+                    }
                 }
             }
             new_list_key(s, id).await?;
@@ -1217,6 +1236,7 @@ async fn hand_over<S: Sharer>(
         fresh = true;
     }
     if !settled {
+        set_list_owner(s.engine(), id, s.me(), None, None).await?;
         // The key made last names nobody: the members know this user as the owner again, and so
         // do the people invited, once their invitation went out again.
         if let Some(list) = list {
@@ -1226,10 +1246,46 @@ async fn hand_over<S: Sharer>(
         }
         return Err(fail("The list's key kept changing: it was not handed over").into());
     }
-    let version = held_key_version(s.engine(), id).await?;
-    note_list_owner(s.engine(), id, user_id, None, None, None, version).await?;
+    handed_over(s, id, user_id).await
+}
+
+/// What this user's devices note once a list of theirs is `heir`'s.
+async fn handed_over<S: Sharer>(s: &S, id: &str, heir: &str) -> Result<()> {
     view_link_handed_over(s.engine(), id).await?;
+    let version = held_key_version(s.engine(), id).await?;
+    note_list_owner(s.engine(), id, heir, None, None, None, version).await?;
     Ok(())
+}
+
+/// A handover of this user's whose answer never came, but which the server made: noted now, or
+/// the new owner's keys would never be taken. Only for the one this user was handing it to, still
+/// in the list with the key it names. Whether it was one.
+async fn finish_handover<S: Sharer>(
+    s: &S,
+    space: &SpaceInfo,
+    owner: &crate::members::ListOwner,
+) -> Result<bool> {
+    let Some(heir) = owner.next.as_deref().filter(|n| !n.is_empty()) else {
+        return Ok(false);
+    };
+    if space.role == SpaceRole::Owner || space.owner.as_deref() != Some(heir) {
+        return Ok(false);
+    }
+    let res = s.members(&space.id).await?;
+    let named = res
+        .members
+        .iter()
+        .find(|p| p.user.id == heir && p.role == Some(SpaceRole::Owner));
+    let Some(named) = named else {
+        return Ok(false);
+    };
+    if !vouched(s.engine(), &space.id, &named.user).await? {
+        return Ok(false);
+    }
+    handed_over(s, &space.id, heir).await?;
+    // The keys they sent since.
+    take_waiting(s, &space.id).await?;
+    Ok(true)
 }
 
 /// `makeOwner`: hands a list this user owns to another member, and the lists shared inside it
@@ -2144,7 +2200,7 @@ async fn follow_heir<S: Sharer>(
 ) -> Result<bool> {
     let engine = s.engine();
     if owner.user == s.me() {
-        return Ok(false);
+        return finish_handover(s, space, owner).await;
     }
     let named = if space.role == SpaceRole::Owner {
         Some(s.me())
