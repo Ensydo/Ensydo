@@ -32,6 +32,8 @@ export type NewTask = {
   completedAt?: string;
   /** A note (N), as "note: …" in the title makes one */
   kind?: 'note';
+  /** Saved on the device as it was written (kept-draft.svelte.ts), from this time on */
+  drafted?: number;
   /** Pinned when (written in a list's Pinned, 7z2xztas) */
   pinnedAt?: string;
 };
