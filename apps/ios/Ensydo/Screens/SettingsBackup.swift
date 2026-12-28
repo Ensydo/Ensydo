@@ -187,7 +187,13 @@ struct BackupPage: View {
 
   private func moved(_ well: Bool) {
     switch leaving {
-    case .backup(let made): if well { saved = made } else { failed = true }
+    case .backup(let made):
+      if well {
+        saved = made
+        session.first.backedUp()
+      } else {
+        failed = true
+      }
     case .export: exportFailed = !well
     case nil: break
     }
