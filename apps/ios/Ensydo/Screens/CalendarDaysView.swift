@@ -154,7 +154,7 @@ struct CalendarDaysView: View {
       Glyph(.calendarRange, 30).foregroundStyle(Tone.red)
     }
     .addButton(from: .calendar(date: day, minute: nil)) { _ in }
-    .task(id: from) { await page.run(.calendarDays(from: from, count: count)) }
+    .task(id: from) { [from] in await page.run(.calendarDays(from: from, count: count)) }
     .task(id: page.shown?.nextDayAt) {
       guard let at = page.shown?.nextDayAt else { return }
       let left = Double(at) / 1000 + 1 - Date.now.timeIntervalSince1970
