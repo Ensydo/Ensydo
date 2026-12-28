@@ -45,7 +45,8 @@ extension Session {
     var templates: [(list: String, name: String)] = []
     for (name, icon, color, tasks) in lists {
       guard let list = await createList(name, icon: "lucide:\(icon)", color: color) else { continue }
-      if name != "Home" { templates.append((list, name == "Groceries" ? "Weekly shop" : "Moving house")) }
+      if name == "Groceries" { templates.append((list, "Weekly shop")) }
+      if name.hasPrefix("Moving") { templates.append((list, "Moving house")) }
       for text in tasks {
         let id = await add(text, from: .list(list))
         if let id, text.hasPrefix("Send the") || text == "Lemons" { done.append(id) }
