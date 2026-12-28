@@ -20,7 +20,7 @@ use super::{
 use crate::encoding::{from_base64, to_base64};
 use crate::keys::{self, Identity, record_ids};
 use crate::legacy_labels::derive_old_id_key;
-use crate::merge::{Obj, merge_payloads, payloads_equal, set_fields};
+use crate::merge::{Obj, merge_restored, payloads_equal, set_fields};
 use crate::rekey::{
     CanonicalId, ListKey, ListKeyMap, RekeyContext, canonical_id, is_old_derived_id, may_need_rekey,
 };
@@ -152,7 +152,7 @@ pub(super) fn restore_one(
     if type_of(payload) == Some("key") {
         return Ok(None);
     }
-    let merged = merge_payloads(here, payload, cur.synced.as_ref())?;
+    let merged = merge_restored(here, payload, cur.synced.as_ref())?;
     if payloads_equal(&merged, here) {
         return Ok(None);
     }
