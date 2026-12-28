@@ -6083,6 +6083,54 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     for (const e of [a, b]) expect(await e.rescued()).toEqual([]);
   });
 
+  it('what is added to a task moved to two lists at once stays in its own list where one of them is (AfgZ1ESQ)', async () => {
+    const { engines, from, to } = await devices(3);
+    const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+    const other = await createList(a, { name: 'Other', order: 'a2' });
+    const made: string[] = [];
+    for (let i = 0; i < 24; i++)
+      made.push(await createItem(a, from, { title: 'x', body: '', order: `a${i}` }));
+    for (const e of engines) await e.sync();
+    // At the same time: A moves it to another list, B away and back. Of the first pair where
+    // the copy elsewhere has the smaller ID, which is the one everything else goes to.
+    let pair: { x: string; away: string; back: string } | undefined;
+    for (const x of made) {
+      const away = await moveTree(a, x, to);
+      const back = await moveTree(b, await moveTree(b, x, other), from);
+      if (away < back) {
+        pair = { x, away, back };
+        break;
+      }
+    }
+    const { x, away, back } = pair!;
+    // C, offline, writes to it where it was.
+    await createComment(c, x, { body: 'from C', author: userId });
+    await createItem(c, from, { title: 'kid', order: 'a0', parent: x });
+    await updateItem(c, x, { body: 'written by C' });
+    for (let i = 0; i < 3; i++) for (const e of engines) await e.sync();
+    for (const e of engines) {
+      const all = await e.storage.all();
+      const under = (id: string) =>
+        all.flatMap((r) => {
+          const p = r.payload;
+          if (p?.type === 'comment' && p.fields.item === id) return [[p.fields.body, r.spaceId]];
+          if (p?.type === 'item' && p.fields.parent === id) return [[p.fields.title, r.spaceId]];
+          return [];
+        });
+      const body = (id: string) => {
+        const p = all.find((r) => r.id === id)?.payload;
+        return p?.type === 'item' && p.fields.body;
+      };
+      expect(under(back).sort()).toEqual([
+        ['from C', from],
+        ['kid', from],
+      ]);
+      expect(under(away)).toEqual([]);
+      expect([body(back), body(away)]).toEqual(['written by C', undefined]);
+      expect(await e.rescued()).toEqual([]);
+    }
+  });
+
   it('keeps apart two comments written in the same millisecond', async () => {
     const { engines, from, to } = await devices();
     const [a, b] = engines as [SyncEngine, SyncEngine];

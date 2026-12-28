@@ -1,0 +1,4 @@
+# What was added to a moved task stays in its own list if it can
+
+- **Where a moved task has several live copies, a comment, subtask, check-in or kept change of the old one goes to the copy in the list it was written in.** Only when none is there does it go to the copy with the smallest ID (of those this user can write). Two copies in different lists come from two devices moving the task at once, or from a move that was cut off halfway. **Why:** the smallest ID alone could take a comment to the copy in another list. Others see it there, and when that list is deleted for good the comment goes with it, while the task still lives in the list the comment was written in. The sync simulation found it (AfgZ1ESQ).
+- **Every device still decides the same:** whoever has the record is in its list, and so has that list's copies too.
