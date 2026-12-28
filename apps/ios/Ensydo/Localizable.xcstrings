@@ -7705,6 +7705,16 @@
         }
       }
     },
+    "It couldn’t be taken out of every shared list, so it still has access. Check your connection and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er konnte nicht aus allen geteilten Listen entfernt werden und hat deshalb weiterhin Zugriff. Prüfe deine Verbindung und versuche es noch einmal."
+          }
+        }
+      }
+    },
     "It has a date, so it shows in Today on that day.": {
       "localizations": {
         "de": {
