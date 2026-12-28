@@ -180,7 +180,7 @@ export const FEATURES: Feature[] = [
   { id: 'habits.in-list', title: 'A list\'s routines show above its tasks', web: 'done', android: 'done' },
   { id: 'habits.kinds', title: 'Routine kinds: Do, Avoid, Chore', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.move', title: 'Move a routine into another list or Only me', web: 'done', android: 'done' },
-  { id: 'habits.page', title: 'Routines page with week, month, year, table and compact views', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'habits.page', title: 'Routines page with week, month, year, table and compact views', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.past-days', title: 'Change a past day\'s check-in', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.reminders', title: 'Routine reminders at chosen times on due days', web: 'done', android: 'done', ios: 'done' },
   { id: 'habits.share', title: 'Share a routine with people or put it in a list, with Together or Each of us', web: 'done', android: 'done' },

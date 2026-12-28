@@ -66,7 +66,7 @@ extension Session {
       ("Smoking", [.kind(.avoid), .icon(.lucide("cigarette-off")), .color("indigo")], [5]),
       ("Water the plants inside", [.kind(.chore), .icon(.lucide("sprout")), .color("teal")], [6]),
     ]
-    let screen = ScreenModel<RoutinesPage>(.routines, hub)
+    let screen = ScreenModel<RoutinesPage>(.routines(), hub)
     let reading = Task { await screen.run() }
     defer { reading.cancel() }
     for (name, changes, _) in all {

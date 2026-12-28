@@ -174,6 +174,20 @@ nonisolated final class TourTests: XCTestCase {
     let smoking = app.descendants(matching: .any)["open Smoking"].firstMatch
     see(smoking, "the Routines page")
     look(1.5)
+    for view in ["compact", "year", "month", "week"] {
+      app.buttons["routines \(view)"].tap()
+      XCTAssert(app.buttons["routines \(view)"].wait(for: \.isSelected, toEqual: true, timeout: 10), view)
+      see(app.descendants(matching: .any)["open Stretch"].firstMatch, "the routines as \(view)")
+      look(1)
+    }
+    // Checked off on Today, so its ring is full here, and a tap on it takes that back.
+    let ring = app.buttons["check Stretch"]
+    see(ring, "the ring in the week")
+    XCTAssert(ring.isSelected, "the check-in isn't on the page")
+    ring.tap()
+    XCTAssert(ring.wait(for: \.isSelected, toEqual: false, timeout: 10), "still checked off")
+    app.buttons["routines table"].tap()
+    look(1)
     smoking.tap()
     see(app.descendants(matching: .any)["routine details"].firstMatch, "its details")
     look(1.5)
