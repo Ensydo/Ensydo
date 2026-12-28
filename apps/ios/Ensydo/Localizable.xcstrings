@@ -6449,6 +6449,16 @@
         }
       }
     },
+    "Help & tips": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hilfe & Tipps"
+          }
+        }
+      }
+    },
     "Hide": {
       "localizations": {
         "de": {
