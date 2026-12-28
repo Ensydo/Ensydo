@@ -166,5 +166,10 @@ pnpm vitest run rust-notes` in `apps/web`, then `pnpm format`.
   does them) for every grouping and sorting; `tests/screens_board.rs` must give the same. After
   changing either: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-board` in `apps/web`, then
   `pnpm format`.
+- `ensydo-core/fixtures/importers.fixture.json`: `apps/web/src/lib/rust-import-fixtures.test.ts`
+  reads generated TickTick, Google Tasks, iCalendar and pasted-text files with the web's parsers
+  (and checks no task in them vanishes); `tests/import_parsers.rs` must read the same, but for the
+  differences it lists with why. After changing a parser: `UPDATE_RUST_FIXTURES=1 pnpm vitest run
+rust-import` in `apps/web`, then `pnpm format`.
 - Prettier leaves the types' fixtures alone (`.prettierignore`) and git doesn't touch their line ends
   (`.gitattributes`).
