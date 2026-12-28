@@ -14,12 +14,14 @@
     reason = "tests: the helpers outside #[test] fns may panic too"
 )]
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
 use deadpool_postgres::Pool;
 use ensydo_server::accounts::{DeleteError, DeleteOptions, Restart, delete_account};
+use ensydo_server::admin::{create_invitation, dismiss_join_request, withdraw_invitation};
 use ensydo_server::auth::{create_password_user, create_session, hash_token, new_token};
 use ensydo_server::config::{Env, load_config};
 use ensydo_server::http::AppState;
@@ -1627,6 +1629,149 @@ with_db!(starting_over_keeps_the_login, async |url: String| {
 });
 
 with_db!(
+    who_gets_a_list_is_a_person_in_it_and_gets_no_other,
+    async |url: String| {
+        let w = world(&url);
+        let db = w.pool.get().await.unwrap();
+        let (ann, _) = w.person("ann@example.com").await;
+        let (bob, _) = w.person("bob@example.com").await;
+        let (carol, _) = w.person("carol@example.com").await;
+        let (dora, _) = w.person("dora@example.com").await;
+        let agent = async |of: Uuid| -> Uuid {
+            db.query_one(
+                "insert into users (owner_id) values ($1) returning id",
+                &[&of],
+            )
+            .await
+            .unwrap()
+            .get(0)
+        };
+        let (anns, bobs) = (agent(ann).await, agent(bob).await);
+        let [shared, by_agent, doras, last] = [1, 2, 3, 4].map(Uuid::from_u128);
+        // Bob's agent has been in it the longest, but an agent never owns a list.
+        list(
+            &w,
+            shared,
+            &[(ann, "owner"), (bobs, "editor"), (bob, "viewer")],
+        )
+        .await;
+        list(&w, by_agent, &[(anns, "owner"), (carol, "editor")]).await;
+        list(&w, doras, &[(dora, "owner"), (bob, "viewer")]).await;
+        // Nobody who could own it is left in this one.
+        list(&w, last, &[(ann, "owner"), (bobs, "editor")]).await;
+        db.execute(
+            "update space_members set created_at = now() - interval '1 year' where user_id = $1",
+            &[&bobs],
+        )
+        .await
+        .unwrap();
+        db.execute("update users set role = 'admin' where id = $1", &[&bob])
+            .await
+            .unwrap();
+
+        // An agent isn't an account to delete: it goes with its person, or in their settings.
+        let agent = delete_account(&w.state, bobs, &[], &DeleteOptions::default()).await;
+        assert_eq!(agent.unwrap().unwrap_err(), DeleteError::NotFound);
+        // Another admin who is blocked can't look after the server: ann is the last one.
+        let delete = || async {
+            delete_account(&w.state, ann, &[], &DeleteOptions::default())
+                .await
+                .unwrap()
+        };
+        let block = "update users set blocked_at = case when $2 then now() end where id = $1";
+        db.execute(block, &[&bob, &true]).await.unwrap();
+        assert_eq!(delete().await.unwrap_err(), DeleteError::LastAdmin);
+        db.execute(block, &[&bob, &false]).await.unwrap();
+
+        let mut done = delete().await.unwrap();
+        assert_eq!(done.handed_over, [(shared, bob), (by_agent, carol)].into());
+        // Those who were in a list with ann or her agent hear of it, and nobody else.
+        let mut heard = vec![bob, bobs, carol];
+        heard.sort();
+        done.notify.sort();
+        assert_eq!(done.notify, heard);
+        let roles: Vec<(Uuid, Uuid, String)> = db
+            .query(
+                "select space_id, user_id, role from space_members
+                 where space_id = any($1) order by space_id, role desc",
+                &[&vec![shared, by_agent, doras, last]],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| (r.get(0), r.get(1), r.get(2)))
+            .collect();
+        assert_eq!(
+            roles,
+            [
+                (shared, bob, "owner".to_owned()),
+                (shared, bobs, "editor".to_owned()),
+                (by_agent, carol, "owner".to_owned()),
+                (doras, bob, "viewer".to_owned()),
+                (doras, dora, "owner".to_owned()),
+            ]
+        );
+    }
+);
+
+with_db!(
+    starting_over_leaves_other_accounts_and_their_free_sync,
+    async |url: String| {
+        let w = world(&url);
+        let db = w.pool.get().await.unwrap();
+        let (ann, _) = w.person("ann@example.com").await;
+        let (bob, _) = w.person("bob@example.com").await;
+        let account = async |of: Uuid| -> Uuid {
+            db.query_one(
+                "insert into billing_accounts (kind, person_id) values ('person', $1) returning id",
+                &[&of],
+            )
+            .await
+            .unwrap()
+            .get(0)
+        };
+        let (bobs, anns) = (account(bob).await, account(ann).await);
+        // Bob, an admin too, gave both of them free sync, and Ann herself too.
+        for (account, by) in [(bobs, bob), (anns, bob), (anns, ann)] {
+            db.execute(
+                "insert into grants (account_id, given_by) values ($1, $2)",
+                &[&account, &by],
+            )
+            .await
+            .unwrap();
+        }
+        let options = DeleteOptions {
+            choose_all: false,
+            restart: Some(Restart {
+                hash: "new-hash".into(),
+                old_hash: Some("not-a-hash".into()),
+                kdf: None,
+            }),
+        };
+        let done = delete_account(&w.state, ann, &[], &options)
+            .await
+            .unwrap()
+            .unwrap();
+        let new = done.restarted_as.unwrap();
+        let accounts: BTreeSet<(Uuid, Uuid, Uuid)> = db
+            .query(
+                "select a.id, a.person_id, g.given_by
+                 from billing_accounts a join grants g on g.account_id = a.id",
+                &[],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| (r.get(0), r.get(1), r.get(2)))
+            .collect();
+        assert_eq!(
+            accounts,
+            [(bobs, bob, bob), (anns, new, bob), (anns, new, new)].into()
+        );
+    }
+);
+
+with_db!(
     signing_an_agent_out_everywhere_ends_its_open_code,
     async |url: String| {
         let w = world(&url);
@@ -1929,5 +2074,84 @@ with_db!(
         let (status, body) = put(&bobs, slot("BBBB", None), "RRRR", 0).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(stored(&bobs).await, slot("BBBB", None));
+    }
+);
+
+with_db!(
+    an_admin_s_invitations_and_requests_are_each_about_one_address,
+    async |url: String| {
+        let w = world(&url);
+        let key = &w.state.data_key;
+        let mut db = w.pool.get().await.unwrap();
+        let (ann, _) = w.person("ann@example.com").await;
+        let invited = async || -> BTreeSet<Uuid> {
+            let db = w.pool.get().await.unwrap();
+            let rows = db.query("select id from invitations", &[]).await.unwrap();
+            rows.iter().map(|r| r.get(0)).collect()
+        };
+
+        let mut ids = Vec::new();
+        for email in ["old@x.test", "bob@x.test", "joined@x.test", "carol@x.test"] {
+            let invitation = create_invitation(&mut db, key, email, Some(ann), None, false);
+            ids.push(invitation.await.unwrap().id);
+        }
+        let (old, bob, joined, carol) = (ids[0], ids[1], ids[2], ids[3]);
+        db.execute(
+            "update invitations set expires_at = now() - interval '1 year' where id = $1",
+            &[&old],
+        )
+        .await
+        .unwrap();
+        db.execute(
+            "update invitations set used_at = now() where id = $1",
+            &[&joined],
+        )
+        .await
+        .unwrap();
+
+        // Another link for one address: the other people's links still work, and who joined with
+        // which stays in the list; only what ran out long ago is cleared away.
+        let mut again = Vec::new();
+        for email in ["bob@x.test", "joined@x.test"] {
+            let invitation = create_invitation(&mut db, key, email, Some(ann), None, false);
+            again.push(invitation.await.unwrap().id);
+        }
+        assert_eq!(invited().await, [joined, carol, again[0], again[1]].into());
+        assert!(!invited().await.contains(&bob));
+
+        // Withdrawing takes back one open link, and nothing once someone joined with it.
+        assert!(!withdraw_invitation(&db, joined).await.unwrap());
+        assert!(withdraw_invitation(&db, again[0]).await.unwrap());
+        assert!(!withdraw_invitation(&db, again[0]).await.unwrap());
+        assert_eq!(invited().await, [joined, carol, again[1]].into());
+
+        // Turning down one address leaves the requests for others, and lists shared with it by a
+        // mail that already went out.
+        let lists = [1, 2, 3].map(Uuid::from_u128);
+        for (id, email, via) in [
+            (lists[0], "dora@x.test", "admin"),
+            (lists[1], "dora@x.test", "email"),
+            (lists[2], "emil@x.test", "admin"),
+        ] {
+            list(&w, id, &[(ann, "owner")]).await;
+            db.execute(
+                "insert into pending_shares (space_id, from_user, via, email_hmac, expires_at)
+                 values ($1, $2, $3, $4, now() + interval '7 days')",
+                &[&id, &ann, &via, &key.email_lookup(email).unwrap()],
+            )
+            .await
+            .unwrap();
+        }
+        assert!(dismiss_join_request(&db, key, "dora@x.test").await.unwrap());
+        assert!(!dismiss_join_request(&db, key, "dora@x.test").await.unwrap());
+        let left = db
+            .query(
+                "select space_id from pending_shares where from_user = $1",
+                &[&ann],
+            )
+            .await
+            .unwrap();
+        let left: BTreeSet<Uuid> = left.iter().map(|r| r.get(0)).collect();
+        assert_eq!(left, [lists[1], lists[2]].into());
     }
 );
