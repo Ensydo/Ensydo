@@ -5463,6 +5463,16 @@
         }
       }
     },
+    "Follow": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folgen"
+          }
+        }
+      }
+    },
     "For %@": {
       "localizations": {
         "de": {
@@ -11701,6 +11711,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rückgängig"
+          }
+        }
+      }
+    },
+    "Unfollow": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr folgen"
           }
         }
       }
