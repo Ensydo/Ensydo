@@ -1364,7 +1364,8 @@
     {/if}
     <!-- On a page it goes back to Wann (edits saved at once), on Wann it closes -->
     <Button
-      class={cn('ms-auto w-24 rounded-control [&_svg]:size-4.5', dense && 'w-16 [&_svg]:size-4')}
+      size={dense ? 'confirm' : 'confirm-lg'}
+      class={cn('ms-auto w-24', dense && 'w-16')}
       aria-label={m.action_done()}
       data-testid={p === 'main' ? 'when-done' : 'page-done'}
       onclick={() => (p === 'main' ? (open = false) : pageDone(p))}
@@ -1418,12 +1419,12 @@
     <Popover.Content
       class={cn(
         'relative w-[24rem] gap-0 p-0',
-        'bg-transparent shadow-none ring-0',
         // Its shadow layer sits outside its box: no clip here, the surface scrolls itself. And
         // no fade here: a parent at an opacity below 1 hides the page from the surface's blur,
         // so the surface and its shadow fade themselves (rYurWYAp).
         'max-h-none overflow-visible',
       )}
+      clear
       fade={false}
       align="start"
       customAnchor={at}
@@ -1478,7 +1479,8 @@
                   align="start"
                   sideOffset={4}
                   collisionPadding={popoverMargin()}
-                  class="relative w-[22rem] max-h-none gap-0 overflow-visible bg-transparent p-0 shadow-none ring-0"
+                  clear
+                  class="relative w-[22rem] max-h-none gap-0 overflow-visible p-0"
                   data-testid="due-editor"
                   data-due-panel
                   data-panel={panel}
@@ -1516,7 +1518,8 @@
                           onclick={cancelPage}>{m.action_cancel()}</button
                         >
                         <Button
-                          class="ms-auto w-16 rounded-control [&_svg]:size-4"
+                          size="confirm"
+                          class="ms-auto w-16"
                           aria-label={m.action_done()}
                           data-testid="page-done"
                           onclick={() => pageDone(beside)}><Check class="stroke-bold" /></Button
