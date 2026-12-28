@@ -148,6 +148,7 @@ length testLengthAndOwnReminder
 import testGoogleTakeout
 backup-folder testBackupFolderAndRestore
 appearance testAppearance
+access testAccessibleSettings
 feedback testFeedback
 licenses testLicenses
 notification testSettingsNotification

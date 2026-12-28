@@ -99,6 +99,8 @@ struct FormField: View {
           .textContentType(content)
           .keyboardType(keyboard)
           .focused(focus, equals: id)
+          // With an empty prompt the field has no name of its own.
+          .accessibilityLabel(Text(name))
           .accessibilityIdentifier(id)
           .modifier(SecretWhenLeft(on: kind == .key || kind == .secret || secret))
         if secret {
@@ -209,6 +211,33 @@ struct FormButton: View {
     } else {
       WideButton(name, action: action)
     }
+  }
+}
+
+/// One thing a report or feedback sends, after its name.
+struct SentFact: View {
+  let name: LocalizedStringKey
+  let value: String
+  @Environment(\.dynamicTypeSize) private var size
+
+  init(_ name: LocalizedStringKey, _ value: String) {
+    self.name = name
+    self.value = value
+  }
+
+  var body: some View {
+    // In large text the name goes above: beside the value it would break in the middle of a word.
+    let large = size.isAccessibilitySize
+    let layout =
+      large
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+    layout {
+      Text(name).frame(width: large ? nil : 96, alignment: .leading)
+      Text(verbatim: value).foregroundStyle(Tone.foreground)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .accessibilityElement(children: .combine)
   }
 }
 

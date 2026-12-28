@@ -741,7 +741,9 @@ struct SettingsPicker<Value: Hashable, Choices: View>: View {
     layout {
       SettingsWithHint(name, hint).frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityHidden(true)
-      Picker(name, selection: $selection) { choices }.labelsHidden().fixedSize()
+      // There a long choice wraps rather than widening the row.
+      Picker(name, selection: $selection) { choices }.labelsHidden()
+        .fixedSize(horizontal: !size.isAccessibilitySize, vertical: true)
     }
   }
 }
