@@ -3,18 +3,18 @@
 # the app in to a small account, runs both and leaves what they saw in <out>.
 #   apps/android/native/monkey/run.sh <apk> <out dir>
 # Env: smoke.sh's (SMOKE_CLI, SMOKE_HOST_SERVER, SMOKE_APP_SERVER), and
-#   MONKEY   "killed [<case> ...]" (killed.py), "user [<seed> [<minutes>]]" (user.py), or empty for both,
+#   MONKEY   "killed [<case> ...]" (killed.py), "together [<case> ...]" (together.py, only when asked for), "user [<seed> [<minutes>]]" (user.py), or empty for both,
 #            the user with a new seed (printed) for 20 minutes
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 APK=$1
 OUT=$2
 mkdir -p "$OUT"
-[[ ${MONKEY:-} =~ ^((killed)(\ [a-z_ -]+)?|user(\ [0-9]{1,10}(\ [0-9]{1,3})?)?)?$ ]] || { echo "not what it can do: $MONKEY" >&2; exit 2; }
+[[ ${MONKEY:-} =~ ^((killed|together)(\ [a-z_ -]+)?|user(\ [0-9]{1,10}(\ [0-9]{1,3})?)?)?$ ]] || { echo "not what it can do: $MONKEY" >&2; exit 2; }
 read -ra asked <<< "${MONKEY:-all}"
 part=${asked[0]}
 cases=() seed=$((RANDOM * 32768 + RANDOM)) minutes=20
-if [ "$part" = killed ]; then cases=("${asked[@]:1}"); else seed=${asked[1]:-$seed} minutes=${asked[2]:-$minutes}; fi
+if [ "$part" = killed ] || [ "$part" = together ]; then cases=("${asked[@]:1}"); else seed=${asked[1]:-$seed} minutes=${asked[2]:-$minutes}; fi
 # With swiftshader_indirect the emulator itself crashed (its old SwiftShader read past a texture) when the
 # search opened on a phone on its side, three times out of three (8nq2R9Xq); dev/android-smoke.sh uses this too.
 export SMOKE_GPU=swangle_indirect
@@ -80,6 +80,10 @@ sleep 3
 
 export MONKEY_APP=$PKG MONKEY_OUT=$OUT MONKEY_APP_SERVER=$app_server MONKEY_HOST_SERVER=$host_server
 failed=0
+if [ "$part" = together ]; then
+  python3 -B "$HERE/together.py" "${cases[@]}" 2>&1 | tee "$OUT/together.log" || failed=1
+  exit "$failed"
+fi
 if [ "$part" != user ]; then
   python3 -B "$HERE/killed.py" "${cases[@]}" 2>&1 | tee "$OUT/killed.log" || failed=1
 fi
