@@ -1,5 +1,6 @@
 import { oneLine } from './one-line';
 import { plainTitle } from './links';
+import { getSealedItem, localSealed, setSealedItem } from './sealed-local';
 
 /** Shared content from the Android share sheet (Web Share Target), turned into a task. */
 export interface Shared {
@@ -9,7 +10,9 @@ export interface Shared {
 }
 
 /** What's kept until it's saved */
-interface StashedShare extends Shared {
+export interface StashedShare extends Shared {
+  /** The task's ID, from before it's saved: again after the app closed half-way, it's one task */
+  id?: string;
   /** It came through a link to the app (/share), which any page can open: said, with Undo */
   fromLink?: boolean;
 }
@@ -28,8 +31,12 @@ export function stashShare(params: URLSearchParams, fromLink = false) {
     ...(fromLink ? { fromLink } : {}),
   };
   if (shared.title || shared.text || shared.url) {
-    sessionStorage.setItem(SHARE_KEY, JSON.stringify(shared));
+    restash(shared);
   }
+}
+
+export function restash(shared: StashedShare) {
+  sessionStorage.setItem(SHARE_KEY, JSON.stringify(shared));
 }
 
 export function peekShare(): StashedShare | null {
@@ -44,6 +51,37 @@ export function peekShare(): StashedShare | null {
 export function clearShare() {
   sessionStorage.removeItem(SHARE_KEY);
 }
+
+const KEPT_KEY = 'ensydo:shares';
+
+/** Shared content the user of this device keeps until their Inbox is here (sealed) */
+export function keptShares(): StashedShare[] {
+  try {
+    return JSON.parse(getSealedItem(KEPT_KEY) ?? '[]') as StashedShare[];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Changes what's kept to what `next` makes of it, one tab at a time (a Web Lock), so none is
+ * saved twice or lost to another tab's. False when it couldn't (nothing to seal with, full).
+ */
+export function changeKept(
+  next: (kept: StashedShare[]) => StashedShare[] | Promise<StashedShare[]>,
+): Promise<boolean> {
+  const run = async () => {
+    // (Until the key is loaded those kept can't be read either.)
+    if (!localSealed()) return false;
+    const shares = await next(keptShares());
+    setSealedItem(KEPT_KEY, shares.length ? JSON.stringify(shares) : null);
+    return keptShares().length === shares.length;
+  };
+  return navigator.locks ? navigator.locks.request('ensydo:shares', run) : run();
+}
+
+/** Logged out: nothing is kept. */
+export const forgetKept = () => setSealedItem(KEPT_KEY, null);
 
 /** A link's site, for a title when there is nothing else ("example.com") */
 function host(link: string) {

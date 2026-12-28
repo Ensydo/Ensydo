@@ -1,10 +1,12 @@
 import {
   coldCutoff,
+  inboxIdOf,
   type List,
   type LocalRecord,
   project as projectView,
   type SpaceInfo,
   type StorageAdapter,
+  type SyncEngine,
   type View,
 } from '@ensydo/kernel';
 import { m } from './i18n';
@@ -50,6 +52,29 @@ export {
   whenOf,
   withTag,
 } from '@ensydo/kernel';
+
+/**
+ * The Inbox among the lists' records, for something new to go into. `wait`: the account's may
+ * still be on its way, so none may be made here (it would be a second one) and what's for it is
+ * kept until a sync has brought everything and settled which list it is. Not without an account
+ * (`local`).
+ */
+export async function inboxFor(
+  engine: SyncEngine,
+  local: boolean,
+  lists: Iterable<LocalRecord>,
+): Promise<{ id: string | null; wait: boolean }> {
+  const spaces = await engine.spaces();
+  const id = inboxIdOf(lists, spaces);
+  if (local) return { id, wait: false };
+  const all = await engine.pulledAll();
+  // What the syncs noted ('?': the first isn't through); undefined: none did yet.
+  const noted = spaces.find((s) => s.kind === 'personal')?.inbox;
+  // By the marks in the lists alone, only once they are all here.
+  if (id && (all || !spaces.length || noted !== undefined)) return { id, wait: false };
+  const settled = !spaces.length || (noted !== undefined && noted !== '?');
+  return { id: null, wait: !all || !settled };
+}
 
 /** The Inbox's name, in the app's language */
 export const inboxName = () => m.list_inbox();

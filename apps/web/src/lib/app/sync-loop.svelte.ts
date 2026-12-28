@@ -323,7 +323,7 @@ export class SyncLoop {
     const engine = this.app.engine;
     if (!native.available || !engine || this.app.demo) return;
     try {
-      const n = await applyQueue(engine);
+      const n = await applyQueue(engine, this.app.local);
       if (n) this.app.changed();
     } catch (err) {
       reportError('native queue', err);
@@ -427,11 +427,11 @@ export class SyncLoop {
     this.localMode.startBackups();
     // What was shared into the app (the Web Share Target) opens as a task
     // now, from this device's data: after the first sync it showed a second or more after the app,
-    // the server's round trips in between (WDYeGRm7). Only into an Inbox this device has: one still
-    // on the server (a first sync not done) waits for the sync, or a new one would be a second.
-    const shared = this.app.firstSync
-      ? null
-      : this.launch.saveShared(true).catch((err: unknown) => reportError('shared', err));
+    // the server's round trips in between (WDYeGRm7). Only into an Inbox this device has; without
+    // one it's kept for after the sync.
+    const saveShared = (early?: boolean) =>
+      this.launch.saveShared(early).catch((err: unknown) => reportError('shared', err));
+    const shared = saveShared(true);
     if (masterKey) await this.account.unlocked(masterKey, bind);
     this.startSync = true;
     await this.syncNow();
@@ -440,7 +440,7 @@ export class SyncLoop {
     dispatchEvent(new Event('ensydo:start-done'));
     await shared;
     // Shared files kept back offline, or the first sync's share
-    await this.launch.saveShared();
+    await saveShared();
     await this.launch.runPending();
     await this.applyNativeQueue();
   }
@@ -454,7 +454,7 @@ export class SyncLoop {
    */
   private async firstInbox() {
     try {
-      await this.launch.inboxId();
+      await this.launch.inboxId(true);
       await this.app.readLocal();
       // Nothing more on its way here: the Inbox instead of the first sync's status.
       this.app.firstSync = false;
@@ -503,6 +503,8 @@ export class SyncLoop {
   /** What afterSync does, in this order (a failed job is reported, the others still run) */
   private readonly housekeeping: AfterSyncJob<Housekeeping>[] = [
     { name: 'inbox', run: () => this.launch.inboxId() },
+    // What was shared before the first sync was through
+    { name: 'shared', run: () => this.launch.saveShared() },
     {
       name: 'purge',
       when: () => Date.now() - this.lastPurge() > PURGE_INTERVAL_MS,
