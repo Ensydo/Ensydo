@@ -62,6 +62,53 @@ fn an_old_version_brought_back_undoes_nothing() {
     assert_eq!(merged(&now, &old, &now), json!(["x"]));
 }
 
+/// The phone hid a calendar and showed it again, after the web hid another: the phone changed
+/// nothing, so the web's holds, also on a third device that has the phone's version (AfgZ1ESQ).
+#[test]
+fn a_change_taken_back_undoes_nothing_of_the_others() {
+    let base = settings(&json!(["a"]), "1");
+    let (web, phone) = (
+        settings(&json!(["a", "b"]), "2"),
+        settings(&json!(["a"]), "3"),
+    );
+    assert_eq!(merged(&web, &phone, &base), json!(["a", "b"]));
+    let synced = merge_base(&base).unwrap();
+    let both = merge_payloads(&web, &phone, Some(&synced)).unwrap();
+    assert_eq!(merged(&phone, &both, &phone), json!(["a", "b"]));
+    assert_eq!(merged(&web, &both, &web), json!(["a", "b"]));
+}
+
+/// The same for a description, whose time isn't the record's: something else in the task was
+/// changed after it, in the base too.
+#[test]
+fn a_text_typed_and_taken_out_again_undoes_nothing_of_the_others() {
+    let item = |body: &str, at: &str, t: &str| {
+        let v = json!({
+            "type": "item", "schema": 4, "t": t, "ts": { "body": at },
+            "fields": { "title": "Shopping", "body": body },
+        });
+        v.as_object().unwrap().clone()
+    };
+    let body = |p: &Obj| p["fields"]["body"].clone();
+    let base = item("milk", "1", "3");
+    let (web, phone) = (item("milk\neggs", "2", "3"), item("milk", "4", "4"));
+    let synced = merge_base(&base).unwrap();
+    for (x, y) in [(&web, &phone), (&phone, &web)] {
+        let both = merge_payloads(x, y, Some(&synced)).unwrap();
+        assert_eq!(body(&both), json!("milk\neggs"));
+        // Both devices then have the other's version as their base, or the merged one.
+        for here in [&web, &phone] {
+            let known = merge_base(here).unwrap();
+            let next = merge_payloads(here, &both, Some(&known)).unwrap();
+            assert_eq!(body(&next), json!("milk\neggs"));
+        }
+        // An old version the server brings back still undoes nothing.
+        let known = merge_base(&both).unwrap();
+        let next = merge_payloads(&both, &base, Some(&known)).unwrap();
+        assert_eq!(body(&next), json!("milk\neggs"));
+    }
+}
+
 #[test]
 fn without_a_base_the_last_write_wins() {
     let (a, b) = (settings(&json!(["x"]), "2"), settings(&json!(["y"]), "3"));
