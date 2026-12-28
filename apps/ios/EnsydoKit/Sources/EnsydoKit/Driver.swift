@@ -47,11 +47,14 @@ public final class Driver: @unchecked Sendable {
 
   private let queue = DispatchQueue(label: "ensydo.core", qos: .userInitiated)
   /// The store's requests, in the order asked.
-  private let storing = DispatchQueue(label: "ensydo.store", qos: .userInitiated)
+  let storing = DispatchQueue(label: "ensydo.store", qos: .userInitiated)
   /// One computation at a time: each takes the account's Argon2 memory (256 MiB by default).
   private let computing = DispatchQueue(label: "ensydo.compute", qos: .userInitiated)
   /// On `queue` only: no new events, server answers or computations; what's being written goes on.
   private var closing = false
+  /// On `queue` only: what the store was asked and hasn't answered, and who waits for all of it.
+  private var stores = 0
+  private var whenWritten: [@Sendable () -> Void] = []
 
   init(
     core: Core, store: SqliteStore, transport: any Transport,
@@ -96,6 +99,16 @@ public final class Driver: @unchecked Sendable {
     case .file: try? core.importFile(input: input.text)
     case .pasted: try? core.importPasted(input: input.text)
     case .todoist: try? core.importTodoist(input: input.text)
+    }
+  }
+
+  /// Returns once every event sent before is through the store: written, and the screens read again.
+  /// Not what one waits for from a server.
+  func written() async {
+    await withCheckedContinuation { done in
+      queue.async { [self] in
+        if stores == 0 { done.resume() } else { whenWritten.append { done.resume() } }
+      }
     }
   }
 
@@ -199,12 +212,19 @@ public final class Driver: @unchecked Sendable {
 
   /// The store reads the request as the core wrote it and keeps the answer in Rust.
   private func carryOut(_ id: UInt32, _ effect: String, _ bytes: Data) {
+    stores += 1
     storing.async { [self] in
       let answer = try? store.carryOut(json: effect, bytes: bytes)
       queue.async { [self] in
         step(id: id) {
           if let answer { try $0.resolveStored(id: id, answer: answer) } else { try $0.fail(id, "store") }
         }
+        // What the core asked next is counted by now.
+        stores -= 1
+        guard stores == 0 else { return }
+        let waiting = whenWritten
+        whenWritten = []
+        for done in waiting { done() }
       }
     }
   }

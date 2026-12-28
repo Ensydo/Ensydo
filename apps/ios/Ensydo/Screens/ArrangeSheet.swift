@@ -9,6 +9,8 @@ struct ArrangeSheet: View {
   @Environment(\.dismiss) private var dismiss
   /// As dropped, until Browse shows it.
   @State private var arrange = Arrange([])
+  /// Drops the core hasn't written yet.
+  @State private var writing = 0
   @State private var asked: Asked?
   @State private var asking = false
 
@@ -44,7 +46,7 @@ struct ArrangeSheet: View {
     }
     .presentationDetents([.large])
     .presentationDragIndicator(.visible)
-    .onChange(of: areas, initial: true) { arrange = Arrange(areas) }
+    .onChange(of: areas, initial: true) { if writing == 0 { arrange = Arrange(areas) } }
     .alert(
       asked?.ask.kind == "unshare"
         ? "Stop sharing “\(asked?.name ?? "")”?" : "Share “\(asked?.name ?? "")”?",
@@ -94,11 +96,13 @@ struct ArrangeSheet: View {
     settle()
   }
 
-  /// A drop the core didn't take shows the lists as they are after a moment.
+  /// The lists as they are, once the core has the drop: one it didn't take goes back.
   private func settle() {
+    writing += 1
     Task {
-      try? await Task.sleep(for: .seconds(1.5))
-      if !asking { arrange = Arrange(areas) }
+      await session.browse.written()
+      writing -= 1
+      if writing == 0, !asking { arrange = Arrange(areas) }
     }
   }
 

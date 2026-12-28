@@ -237,9 +237,9 @@ struct TaskCardView: View {
       turning = to
       session.checklist(id, .mode(to))
       if to, !session.guide.running { session.tips.explain(.checklist, on: id) }
+      await model.written()
       // Refused: the notes are saved again as before.
-      try? await Task.sleep(for: .seconds(3))
-      if turning == to { turning = nil }
+      if turning == to, model.shown.model?.checklistMode != to { turning = nil }
     }
   }
 

@@ -55,12 +55,17 @@ public enum PageKey: Hashable, Sendable {
 public final class Turning<Model: Decodable & Sendable> {
   public private(set) var shown: Model?
   @ObservationIgnored private let hub: ScreenHub
+  @ObservationIgnored private weak var screen: ScreenModel<Model>?
 
   public init(_ hub: ScreenHub) { self.hub = hub }
+
+  /// As a screen's `written`.
+  public func written() async { await screen?.written() }
 
   /// Until it's cancelled: in a `.task(id:)` of the key.
   public func run(_ key: PageKey) async {
     let screen = ScreenModel<Model>(.page(key), hub)
+    self.screen = screen
     screen.onModel = { [weak self] in self?.shown = $0 }
     await screen.run()
   }
