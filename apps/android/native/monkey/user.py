@@ -165,6 +165,24 @@ class User:
         if self.card() != title:
             raise Broken(f"tapped {title!r}: the card has {self.card()!r}")
 
+    def work(self):
+        """What a person mostly does: a task out of the Inbox, or the one that's open, and a few things in it."""
+        if self.card() is None:
+            self.go_home()
+            self.phone.tap("nav-slot-0")
+            if not self.phone.wait(self.rows, 5):
+                raise Missed("a task in the Inbox")
+            self.open_task()
+        self.opened()
+        for name in self.random.sample(["rename", "write_notes", "comment", "comment", "subtask", "checklist", "tick_line"], self.random.choice([2, 3, 4])):
+            told = len(self.did)
+            try:
+                getattr(self, name)()
+            except Missed as why:
+                print(f"         ({name}: no {why})", flush=True) if len(self.did) == told else self.told(f"({name}: no {why})")
+            self.phone.look()
+            self.phone.sound()
+
     def opened(self):
         title = self.card()
         if title is None or title not in self.tasks:
@@ -545,7 +563,7 @@ class User:
     # --- the run
 
     ACTIONS = [
-        ("add", 10), ("open_task", 12), ("rename", 6), ("write_notes", 6), ("comment", 5), ("subtask", 4), ("checklist", 5), ("tick_line", 4),
+        ("add", 10), ("open_task", 12), ("work", 10), ("rename", 6), ("write_notes", 6), ("comment", 5), ("subtask", 4), ("checklist", 5), ("tick_line", 4),
         ("tick", 9), ("delete", 2), ("drag", 5), ("search", 3), ("go", 12), ("scroll", 6), ("back", 9), ("anything", 9), ("abandon", 1),
         ("turn", 2), ("theme", 1), ("font", 1), ("network", 2), ("away", 3), ("killed", 3),
     ]
@@ -579,7 +597,10 @@ class User:
             time.sleep(2)
             now = tasks_there()
             there, still = now, still + 1 if now == there else 0
-        # The draft a new task's card starts with.
+        # The draft a new task's card starts with. (On Routines + makes a routine.)
+        p.tap("nav-slot-0")
+        p.wait(lambda s: s.text("list-title") == "Inbox")
+        p.settle()
         p.tap("new-task")
         p.need("new-task-input")
         self.draft = p.wait(lambda s: s.text("new-task-input"), 3) or ""
