@@ -84,6 +84,8 @@ enum Launch {
   static let share = UserDefaults.standard.bool(forKey: "share")
   /// `-invitations YES`: the invitations to shared lists open on the Inbox.
   static let invitations = UserDefaults.standard.bool(forKey: "invitations")
+  /// `-card <title> -assign YES`: whom it can be given to.
+  static let assign = UserDefaults.standard.bool(forKey: "assign")
   /// `-card <title> -comments YES`: scrolled to its comments.
   static let comments = UserDefaults.standard.bool(forKey: "comments")
 
