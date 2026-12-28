@@ -20,6 +20,11 @@ struct PeopleTests {
       "acceptRequest": ["requestId"], "declineRequest": ["requestId"],
     ]
 
+    /// Every end of a group's names it, but its first (crates/ensydo-core/src/features/groups.rs).
+    static func told(_ feature: String, _ event: String) -> [String] {
+      feature == "groups" ? ["group"] : told[event] ?? []
+    }
+
     init() {
       sharing = Sharing { [unowned self] feature, fields in
         guard open else { return false }
@@ -31,7 +36,7 @@ struct PeopleTests {
         // The core's `Call`: the event's name, and what it says of which one it was.
         let event = fields["event"]?.string ?? ""
         var call: [String: JSON] = ["call": .string(event)]
-        for key in Self.told[event] ?? [] { call[key] = fields[key] }
+        for key in Self.told(feature, event) { call[key] = fields[key] }
         Task { self.sharing.ended(feature, .object(call), end) }
         return true
       }
@@ -222,6 +227,51 @@ struct PeopleTests {
     await a.decline(one)
     #expect(a.failed == nil)
     #expect(a.under == nil)
+  }
+
+  // @feature:groups.manage
+  @Test func aGroupsInvitationSaysTheGroupAndNoRole() async {
+    let s = Stand()
+    let i = Inviting(.group("G1"), s.sharing, language: "de")
+    s.ends = [
+      ["outcome": "keyChanged", "userId": "u", "fingerprint": "1234 5678"],
+      ["outcome": "invited", "userId": "u"],
+      ["outcome": "noAccount", "email": "x@example.com", "discovery": true, "invites": "email"],
+      ["outcome": "invitedByEmail", "via": "email"],
+      ["outcome": "failed", "code": "group_full"],
+    ]
+    await i.invite("mara@example.com", viewer: false)
+    #expect(i.question == .keyChanged(email: "mara@example.com", fingerprint: "1234 5678"))
+    #expect(s.sent[0]["feature"] == "groups")
+    #expect(s.sent[0]["group"] == "G1")
+    #expect(s.sent[0]["email"] == "mara@example.com")
+    #expect(s.sent[0]["role"] == nil)
+    #expect(s.sent[0]["trustedFingerprint"] == nil)
+    #expect(await i.answer(true))
+    #expect(s.sent[1]["trustedFingerprint"] == "1234 5678")
+    await i.invite("x@example.com", viewer: false)
+    #expect(await i.answer(true))
+    #expect(s.sent.last?["event"] == "inviteByEmail")
+    #expect(s.sent.last?["email"] == "x@example.com")
+    #expect(s.sent.last?["locale"] == "de")
+    await i.invite("y@example.com", viewer: false)
+    #expect(i.problem == .full)
+  }
+
+  @Test func whyAGroupDidNotChange() async {
+    let s = Stand()
+    s.ends = [
+      ["outcome": "failed", "code": "http", "status": 413],
+      ["outcome": "left", "kept": []],
+      ["outcome": "owned", "lists": [["id": "L1", "name": "Trip"]]],
+      ["outcome": "failed", "code": "network"],
+    ]
+    #expect(await s.sharing.leaveGroup("G1", handing: ["L1"]) == .noRoom)
+    #expect(s.sent[0]["handOver"] == ["L1"])
+    #expect(await s.sharing.leaveGroup("G1", handing: []) == nil)
+    #expect(await s.sharing.owned(inGroup: "G1") == [.init(id: "L1", name: "Trip")])
+    #expect(await s.sharing.createGroup("Family") == .offline)
+    #expect(s.sent.last?["group"] == nil)
   }
 
   @Test func anEndIsOnlyForWhoAsked() async {

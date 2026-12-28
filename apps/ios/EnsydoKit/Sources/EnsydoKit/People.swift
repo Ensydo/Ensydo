@@ -258,7 +258,7 @@ public struct Invitations: Hashable, Sendable, Decodable {
   private static func days(_ n: Int?) -> JSON { n.map { .int(Int64($0)) } ?? .null }
 }
 
-/// Inviting people to a list: what its sheet shows while an address is on its way and after.
+/// Inviting people to a list or a group: what its sheet shows while an address is on its way and after.
 @MainActor @Observable public final class Inviting {
   /// What has to be answered before it goes out.
   public enum Question: Hashable, Sendable {
@@ -270,7 +270,9 @@ public struct Invitations: Hashable, Sendable, Decodable {
   /// How the server invites someone without an account.
   public enum Mode: String, Sendable { case email, admin, noMail, unknown }
   public enum Way: Sendable { case account, email, admin }
-  public enum Problem: Sendable { case alreadyMember, tooMany, unconfirmed, offline }
+  /// `full`, `noRoom`: a group has no place left, or its owner's account none for a list.
+  public enum Problem: Sendable { case alreadyMember, tooMany, unconfirmed, full, noRoom, offline }
+  public enum Place: Hashable, Sendable { case list(String), group(String) }
   public struct Sent: Hashable, Sendable, Identifiable {
     public let email: String
     public let way: Way
@@ -282,7 +284,7 @@ public struct Invitations: Hashable, Sendable, Decodable {
     public let name: String
   }
 
-  public let list: String
+  public let place: Place
   /// The address on its way, or asked about.
   public private(set) var under: String?
   public private(set) var question: Question?
@@ -298,8 +300,12 @@ public struct Invitations: Hashable, Sendable, Decodable {
   @ObservationIgnored private let language: String
   private var viewer = false
 
-  public init(_ list: String, _ sharing: Sharing, language: String) {
-    self.list = list
+  public convenience init(_ list: String, _ sharing: Sharing, language: String) {
+    self.init(.list(list), sharing, language: language)
+  }
+
+  public init(_ place: Place, _ sharing: Sharing, language: String) {
+    self.place = place
     self.sharing = sharing
     self.language = language
   }
@@ -319,12 +325,21 @@ public struct Invitations: Hashable, Sendable, Decodable {
 
   /// Those known who fit what's typed and aren't in the list yet.
   public func suggestions(_ typed: String, in members: Members?) -> [Contact] {
+    suggestions(
+      typed, besides: Set((members?.people ?? []).map(\.id)),
+      (members?.people ?? []).compactMap(\.email) + (members?.pending ?? []).map(\.email))
+  }
+
+  public func suggestions(_ typed: String, in group: Groups.Group) -> [Contact] {
+    suggestions(
+      typed, besides: Set(group.people.map(\.id)),
+      group.people.compactMap(\.email) + group.pending.map(\.email))
+  }
+
+  private func suggestions(_ typed: String, besides ids: Set<String>, _ emails: [String]) -> [Contact] {
     let text = typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     guard !discovery, !busy, !text.isEmpty else { return [] }
-    let ids = Set((members?.people ?? []).map(\.id))
-    let gone = Set(
-      ((members?.people ?? []).compactMap(\.email) + (members?.pending ?? []).map(\.email)
-        + sent.map(\.email)).map { $0.lowercased() })
+    let gone = Set((emails + sent.map(\.email)).map { $0.lowercased() })
     let fit = contacts.filter {
       let email = $0.email.lowercased()
       return email != text && (email.contains(text) || $0.name.lowercased().contains(text))
@@ -355,9 +370,7 @@ public struct Invitations: Hashable, Sendable, Decodable {
     case .keyChanged(let email, let fingerprint): return await go(email, trusted: fingerprint)
     case .noAccount(let email, _, _):
       return after(
-        await sharing.ask(
-          "inviteByEmail", ["list": .string(list), "email": .string(email)],
-          ["locale": .string(language)]), email)
+        await ask("inviteByEmail", email, ["locale": .string(language)]), email)
     }
   }
 
@@ -365,10 +378,21 @@ public struct Invitations: Hashable, Sendable, Decodable {
   public func confirmed() { if problem == .unconfirmed { problem = nil } }
 
   private func go(_ email: String, trusted: String?) async -> Bool {
-    var rest: [String: JSON] = ["role": viewer ? "viewer" : "editor"]
+    var rest: [String: JSON] = [:]
+    if case .list = place { rest["role"] = viewer ? "viewer" : "editor" }
     if let trusted { rest["trustedFingerprint"] = .string(trusted) }
-    return after(
-      await sharing.ask("invite", ["list": .string(list), "email": .string(email)], rest), email)
+    return after(await ask("invite", email, rest), email)
+  }
+
+  private func ask(_ event: String, _ email: String, _ rest: [String: JSON]) async -> JSON {
+    switch place {
+    case .list(let id):
+      return await sharing.ask(event, ["list": .string(id), "email": .string(email)], rest)
+    case .group(let id):
+      // The end of a group's says which group, not which address.
+      return await sharing.ask(
+        event, ["group": .string(id)], rest.merging(["email": .string(email)]) { $1 }, of: "groups")
+    }
   }
 
   private func after(_ end: JSON, _ email: String) -> Bool {
@@ -409,12 +433,18 @@ public struct Invitations: Hashable, Sendable, Decodable {
     return true
   }
 
-  private static func problem(_ end: JSON) -> Problem {
+  static func problem(_ end: JSON) -> Problem {
     switch end["code"]?.string {
     case "already_member": .alreadyMember
     case "email_unconfirmed": .unconfirmed
     case "too_many_attempts": .tooMany
-    default: end["status"]?.int == 429 ? .tooMany : .offline
+    case "group_full": .full
+    default:
+      switch end["status"]?.int {
+      case 429: .tooMany
+      case 413: .noRoom
+      default: .offline
+      }
     }
   }
 }
