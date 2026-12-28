@@ -22,6 +22,11 @@ def paragraphs(text):
     return [p for p in text.split("\n\n") if p.strip()]
 
 
+def says(row):
+    """What a row of the notes says (the editor keeps an invisible letter before it)."""
+    return row.text.replace("\u200b", "") if row else None
+
+
 class Together(Cases):
     def __init__(self, phone):
         super().__init__(phone)
@@ -38,7 +43,7 @@ class Together(Cases):
         self.go_home()
         self.phone.tap("nav-slot-0")
         self.tap_row(self.title)
-        self.there("the notes made on the other device", lambda s: s.shows(paragraphs(body)[0]))
+        self.there("the notes made on the other device", lambda s: self.row_of(s, body.split("\n")[0].removeprefix("- [ ] ")))
 
     def edit(self, body, seen=True):
         """The other device changes the notes. The new title in the same change says on the screen that it's here."""
@@ -58,15 +63,18 @@ class Together(Cases):
 
     # --- typing
 
+    def row_of(self, s, words):
+        return next((n for n in s.every("notes-row-") if says(n) == words), None)
+
     def focus(self, words):
         """The caret at the end of the paragraph that says [words]."""
         p = self.phone
         for _ in range(3):
-            row = next((n for n in p.settle().every("notes-row-") if words in n.words()), None)
+            row = self.row_of(p.settle(), words)
             if row is None:
                 raise Broken(f"the notes don't show {words!r}")
             p.tap(row)
-            if p.wait(lambda s: s.keyboard and typing_into(s.focused, "notes-row-0") and s.focused.text == words, 5):
+            if p.wait(lambda s: s.keyboard and typing_into(s.focused, "notes-row-0") and says(s.focused) == words, 5):
                 p.settle()
                 return p.key(MOVE_END)
         raise Missed(f"the caret in {words!r}")
@@ -80,9 +88,9 @@ class Together(Cases):
 
     def in_row(self, words):
         """What's typed is all in the paragraph with the caret, which didn't move."""
-        if not self.phone.wait(lambda s: s.focused and s.focused.text == words, 5):
+        if not self.phone.wait(lambda s: says(s.focused) == words, 5):
             now = self.phone.last.focused
-            raise Broken(f"typing went on in {now and now.text!r}, not in {words!r}")
+            raise Broken(f"typing went on in {says(now)!r}, not in {words!r}")
 
     def leave_field(self):
         self.phone.hide_keyboard()
@@ -105,7 +113,7 @@ class Together(Cases):
             raise Broken(f"the other device had it right, then {body!r}, not the paragraphs {list(wanted)}")
         self.tap_row(self.title)
         if len(wanted) < 6:
-            for words in wanted:
+            for words in (line.split("] ")[-1] for p in wanted for line in p.split("\n")):
                 self.there(f"{words!r}, on the phone,", lambda s, w=words: s.shows(w), 10)
 
     # --- the cases
@@ -181,13 +189,22 @@ class Together(Cases):
         self.type(" big")
         shell("input keycombination 113 54", check=True)
         time.sleep(PAUSE)
-        now = self.phone.look().focused
-        if not now or not "milk two big".startswith(now.text) or now.text == "milk two big":
-            raise Broken(f"undo left {now and now.text!r}")
-        self.ends_as(now.text, "flour", "eggs")
+        now = says(self.phone.look().focused)
+        if not now or not "milk two big".startswith(now) or now == "milk two big":
+            raise Broken(f"undo left {now!r}")
+        self.ends_as(now, "flour", "eggs")
 
-    def typed_and_taken_back(self):
-        """Nothing typed in the end: the other device's line still shows once the field is left, without opening the task again."""
+    def shown_after_leaving(self, *wanted):
+        """The other device's line shows once the field is left, without opening the task again."""
+        self.phone.hide_keyboard()
+        self.phone.tap("card-title")
+        shown = self.phone.wait(lambda s: s.shows("eggs"), 10)
+        self.ends_as(*wanted)
+        if not shown:
+            raise Broken("nothing is lost, but the other device's line only shows once the task is opened again")
+
+    def letter_taken_back(self):
+        """A letter typed and deleted after the other device's line came."""
         self.begin("milk\n\nflour")
         self.focus("milk")
         self.type("x")
@@ -195,12 +212,18 @@ class Together(Cases):
         self.type("y")
         self.phone.key(BACKSPACE)
         time.sleep(PAUSE)
-        self.phone.hide_keyboard()
-        self.phone.tap("card-title")
-        shown = self.phone.wait(lambda s: s.shows("eggs"), 10)
-        self.ends_as("milkx", "flour", "eggs")
-        if not shown:
-            raise Broken("nothing is lost, but the other device's line only shows once the task is opened again")
+        self.shown_after_leaving("milkx", "flour", "eggs")
+
+    def word_taken_back(self):
+        """A word typed, the other device's line comes, the word is deleted again."""
+        self.begin("milk\n\nflour")
+        self.focus("milk")
+        self.type("two")
+        self.edit("milktwo\n\nflour\n\neggs")
+        for _ in "two":
+            self.phone.key(BACKSPACE)
+        self.in_row("milk")
+        self.shown_after_leaving("milk", "flour", "eggs")
 
     def checkboxes(self):
         """Boxes written in the notes themselves."""
@@ -255,7 +278,7 @@ class Together(Cases):
         self.ends_as(*theirs)
 
 
-CASES = ("another_line", "new_line_above", "same_line", "both_at_the_end", "line_deleted", "undo_after", "typed_and_taken_back", "checkboxes", "checklist_on", "long_text")
+CASES = ("another_line", "new_line_above", "same_line", "both_at_the_end", "line_deleted", "undo_after", "letter_taken_back", "word_taken_back", "checkboxes", "checklist_on", "long_text")
 
 
 def main():
