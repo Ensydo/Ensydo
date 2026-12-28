@@ -240,6 +240,8 @@ private struct FileTile: View {
           }
         }
         .clipShape(.rect(cornerRadius: Corner.item, style: .continuous))
+        // A white page on the white card.
+        .shadow(color: .black.opacity(page ? 0.12 : 0), radius: 3, y: 1)
       if page {
         Text(file.name).type(Typography.xs).foregroundStyle(Tone.foreground)
           .lineLimit(1).truncationMode(.middle).padding(.top, 4)
