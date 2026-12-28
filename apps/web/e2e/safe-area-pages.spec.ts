@@ -55,6 +55,7 @@ function drawnUnder(page: Page, edge: 'top' | 'bottom'): Promise<string[]> {
   return page.evaluate(
     ({ status, bar, bottom }) => {
       const finds: string[] = [];
+      let looked = 0;
       const controls = 'button,input,textarea,select,a[href],[role=button],[role=tab],svg';
       for (const e of document.body.querySelectorAll<HTMLElement>('*')) {
         if (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') continue;
@@ -73,12 +74,13 @@ function drawnUnder(page: Page, edge: 'top' | 'bottom'): Promise<string[]> {
             end = Math.min(end, r.bottom);
           }
         if (end - top < 1 || end <= 0 || top >= innerHeight) continue;
+        looked++;
         if (bottom ? end > innerHeight - bar + 0.5 : top < status - 0.5)
           finds.push(
             `${e.tagName.toLowerCase()} '${(e.textContent ?? '').trim().slice(0, 30)}' ${Math.round(top)}–${Math.round(end)}`,
           );
       }
-      return finds;
+      return looked ? finds : ['nothing drawn to look at'];
     },
     { status: STATUS, bar: BAR, bottom: edge === 'bottom' },
   );

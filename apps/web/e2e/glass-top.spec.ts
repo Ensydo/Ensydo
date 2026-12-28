@@ -43,7 +43,7 @@ const underGlass = (page: Page) =>
     for (let i = 0; i < 3; i++) await frame();
     const pane = document.querySelector<HTMLElement>('[data-list-pane]');
     const scroller = pane?.querySelector<HTMLElement>('[data-glass-scroller]');
-    if (!pane || !scroller) return { missing: true, glass: 0, under: [] as string[] };
+    if (!pane || !scroller) return ['no view to look at'];
     scroller.scrollTop = 0;
     for (let i = 0; i < 3; i++) await frame();
     // (The glass layer as it's drawn: under the islands, BOuZt1bm, there's none at a view's top,
@@ -74,18 +74,21 @@ const underGlass = (page: Page) =>
       );
     };
     const under: string[] = [];
+    let looked = 0;
     for (const el of scroller.querySelectorAll('*')) {
       if (el.closest('[data-glass-chrome], [data-page-top], svg *')) continue;
       if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) continue;
       if (r.right <= box.left || r.left >= box.right || r.bottom <= box.top) continue;
-      if (r.top >= glass - 0.5 || !paints(el)) continue;
+      if (!paints(el)) continue;
+      looked++;
+      if (r.top >= glass - 0.5) continue;
       under.push(
         `${el.tagName.toLowerCase()}${el.getAttribute('data-testid') ? `[${el.getAttribute('data-testid')}]` : ''} "${(el.textContent ?? '').trim().slice(0, 30)}" top ${Math.round(r.top)} < glass ${Math.round(glass)}`,
       );
     }
-    return { missing: false, glass, under };
+    return looked ? under : ['nothing drawn to look at'];
   });
 
 for (const phone of [false, true])
@@ -133,8 +136,8 @@ for (const phone of [false, true])
         await expect(a.locator('[data-glass-scroller]')).toHaveCount(1);
         // (Its content in: what comes in after the first frame is what the glass must not cover.)
         await a.waitForTimeout(500);
-        const r = await underGlass(a);
-        if (r.under.length) found[path] = r.under;
+        const under = await underGlass(a);
+        if (under.length) found[path] = under;
       }
       expect(found).toEqual({});
       await ctx.close();

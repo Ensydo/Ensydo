@@ -8,7 +8,8 @@ import { setUp, test } from './helpers';
 /** Words for the tasks, some not ASCII (folding those is the dear part) */
 const VOCAB = ['meeting', 'Straße', 'Müll', 'release', 'deploy', 'café', 'Größe', 'notes'];
 
-type Probe = { keys: number[]; loaf: number[]; down: number; rows: number };
+/** `keys`: when each key pressed began and how long until its next paint */
+type Probe = { keys: [began: number, took: number][]; loaf: number[]; down: number; rows: number };
 const probe = (page: Page) =>
   page.evaluate(() => (window as unknown as { __probe: Probe }).__probe);
 
@@ -27,7 +28,8 @@ async function press(page: Page, key: string) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r))));
   const p = await probe(page);
   return {
-    paint: Math.max(16, ...p.keys),
+    // This key's own: the entry of one pressed before it (clearing the field) can come after it.
+    paint: Math.max(16, ...p.keys.flatMap(([began, took]) => (began === p.down ? [took] : []))),
     rows: p.rows < 0 ? -1 : Math.round(p.rows - p.down),
     frame: Math.round(Math.max(0, ...p.loaf)),
   };
@@ -43,7 +45,8 @@ test(
       const p: Probe = { keys: [], loaf: [], down: 0, rows: -1 };
       (window as unknown as { __probe: Probe }).__probe = p;
       new PerformanceObserver((list) => {
-        for (const e of list.getEntries()) if (e.name === 'keydown') p.keys.push(e.duration);
+        for (const e of list.getEntries())
+          if (e.name === 'keydown') p.keys.push([e.startTime, e.duration]);
       }).observe({ type: 'event', durationThreshold: 16 } as PerformanceObserverInit);
       new PerformanceObserver((list) => {
         for (const e of list.getEntries()) p.loaf.push(e.duration);

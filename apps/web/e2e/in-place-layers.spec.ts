@@ -197,6 +197,8 @@ test(
       // The card: about its own layer (a screen and its shadow), nothing of what it holds. All under
       // the sheet: that, the page's own (its scrollers, the closed drawer) and the backdrop (before:
       // ~13 screens under ⋯, the card's 9).
+      // (Its own layer was there to measure.)
+      expect(r.card, report(name, r)).toBeGreaterThan(0);
       expect(r.card / screen, report(name, r)).toBeLessThanOrEqual(1.5);
       expect(r.under / screen, report(name, r)).toBeLessThanOrEqual(6);
       // Closed again: Escape until no sheet is left.
