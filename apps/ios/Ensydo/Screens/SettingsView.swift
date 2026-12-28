@@ -739,6 +739,6 @@ extension View {
       .background(Tone.ground.ignoresSafeArea())
       // A list's background ends at the bars all the same; the page's own reaches behind them.
       .containerBackground(Tone.ground, for: .navigation)
-      .type(Typography.row)
+      .rowType(Typography.row)
   }
 }

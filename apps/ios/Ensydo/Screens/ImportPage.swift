@@ -77,7 +77,10 @@ private struct FileImport: View {
       }
       .task {
         importer.show(source)
-        if let file = Launch.importFile { open([URL(filePath: file)]) }
+        if let file = Launch.importFile {
+          await Launch.full()
+          open([URL(filePath: file)])
+        }
       }
       ForEach(problems, id: \.self) { SettingsNote($0, bad: true) }
       ImportEnd(importer: importer, source: source)
