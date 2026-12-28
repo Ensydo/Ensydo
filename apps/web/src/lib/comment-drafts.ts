@@ -1,3 +1,4 @@
+import { keptEdits } from './kept-edits';
 import { saving } from './saving';
 import { sealed } from './sealed-store';
 import type { EnsydoDb } from './storage';
@@ -31,12 +32,15 @@ export function keepCommentDraft(db: EnsydoDb | null, taskId: string, text: stri
 /** Writes go in the order they're made; null keeps nothing. */
 function store(db: EnsydoDb | null, k: string, draft: unknown): Promise<void> {
   if (!db) return Promise.resolve();
-  // A full disk or a private window: it's kept until the page goes.
-  return saving<unknown>(
+  const at = Date.now();
+  const write: Promise<unknown> =
     draft === null
       ? sealed(db).drafts.delete(k)
-      : sealed(db).drafts.put({ key: k, draft, files: [], at: Date.now() }),
-  ).then(
+      : sealed(db).drafts.put({ key: k, draft, files: [], at });
+  // The last words typed right before the page goes (wfgdxuBA)
+  keptEdits.noteDraft(db.name, { key: k, draft, at }, write);
+  // A full disk or a private window: it's kept until the page goes.
+  return saving(write).then(
     () => undefined,
     () => undefined,
   );
