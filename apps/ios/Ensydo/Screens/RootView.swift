@@ -499,7 +499,9 @@ private struct UndoToast: View {
     ZStack {
       if let done = session.undoable, let words = Words.undone(done) {
         HStack(spacing: 16) {
-          Text(words).foregroundStyle(Tone.stateForeground).lineLimit(done.draft == nil ? 2 : 3)
+          Text(words).foregroundStyle(Tone.stateForeground)
+            // A crash's words are ours and end with what matters: nothing was lost.
+            .lineLimit(done.kind == "crashed" ? nil : done.draft == nil ? 2 : 3)
           if done.kind == "doneByYou", case .day(let id, let date, _) = done.routine {
             Button("Change") {
               session.forget(done)
