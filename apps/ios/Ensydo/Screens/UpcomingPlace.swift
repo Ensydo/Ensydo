@@ -20,11 +20,7 @@ struct UpcomingPlace: View {
   @AppStorage("upcomingPart", store: Launch.looks) private var part = Launch.upcoming ?? .list
 
   private var tabs: AnyView {
-    AnyView(
-      ViewTabs(
-        choices: Part.allCases.map { ($0, $0.name, "upcoming \($0.rawValue)") }, chosen: $part
-      )
-      .padding(.top, 6))
+    AnyView(ViewTabs(choices: Part.allCases.map { ($0, $0.name) }, chosen: $part))
   }
 
   // @feature:views.upcoming

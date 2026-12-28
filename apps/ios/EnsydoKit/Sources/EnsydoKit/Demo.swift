@@ -3,8 +3,9 @@ import Foundation
 extension Session {
   /// Fills a new profile with one believable person's week, the website's demo in small
   /// (apps/web/e2e-marketing), as the user would type it: every line goes through quick add. For
-  /// screenshots, the video and trying the app out.
-  public func fillDemo() async {
+  /// screenshots, the video and trying the app out. `long`: the move has more to it than a screen
+  /// shows at once.
+  public func fillDemo(long: Bool = false) async {
     // Two finished ones, for the page's end.
     var done: [String] = []
     for text in [
@@ -27,6 +28,12 @@ extension Session {
           "Ask Tom to help carry tomorrow #family", "Label the boxes by room",
           "Change my address at the bank #paperwork", "Put up the shelves", "Plan a housewarming",
         ]
+          + (long
+            ? [
+              "Measure the kitchen", "Cancel the old electricity contract", "Pack the books",
+              "Borrow a hand truck", "Clean the old flat", "Hand over the keys",
+              "Buy a shower curtain", "Hang the pictures", "Find a new doctor",
+            ] : [])
       ),
       (
         "Work", "briefcase", "indigo",

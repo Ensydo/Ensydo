@@ -91,10 +91,8 @@ struct GatheredView: View {
       name, about: about,
       heading: model.shown.model?.groups.first.map { GroupHeading.shows($0.key) } ?? false,
       tools: model.shown.model.map { page in
-        HStack(spacing: 0) {
-          ViewButton(page: model)
-          PageMenu(finding: $finding, selects: page.groups.contains { !$0.rows.isEmpty })
-        }
+        PageMenu(
+          page: model, finding: $finding, selects: page.groups.contains { !$0.rows.isEmpty })
       },
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)

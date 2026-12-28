@@ -13,7 +13,7 @@ struct UpcomingView: View {
   @State private var bare = false
   /// The days whose headings are at the page's top or past it.
   @State private var passed: Set<String> = []
-  /// Where the page begins, under the week.
+  /// Where a day's heading is once the list went to it.
   @State private var line: CGFloat = 0
   @State private var goal: Goal?
   @Environment(Session.self) private var session
@@ -91,24 +91,35 @@ struct UpcomingView: View {
     }
     .page()
     .animation(.snappy, value: model.shown.model)
+    .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top + 16 } action: { line = $1 }
     .header(
-      String(localized: "Upcoming"), root: true, heading: model.shown.model.map { up in
+      Words.month(of: day), about: String(day.prefix(4)), root: true,
+      heading: model.shown.model.map { up in
         !up.pinned.isEmpty || !up.parts.isEmpty || !up.events.days.isEmpty
           || up.groups.contains { !$0.rows.isEmpty }
       } ?? false,
       tools: HStack(spacing: 0) {
-        ViewButton(page: model)
-        PageMenu(finding: $finding, selects: model.shown.model.map { !headings($0).isEmpty } ?? false)
+        if let up = model.shown.model {
+          TodayButton(there: selected(up) == up.today) {
+            bare = false
+            picked = nil
+            goal = Goal(place: Jump.top)
+          }
+        }
+        PageMenu(
+          page: model, finding: $finding,
+          selects: model.shown.model.map { !headings($0).isEmpty } ?? false)
       },
       staying: AnyView(
         VStack(spacing: 0) {
           tabs
           if let up = model.shown.model {
             WeekStrip(hub: hub, today: up.today, selected: selected(up)) { pick($0, up) }
+              // Seven to a line: larger ones don't fit.
+              .dynamicTypeSize(...DynamicTypeSize.accessibility1)
               .padding(.top, 4)
           }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { line = $0 }
       ),
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
@@ -167,6 +178,8 @@ struct UpcomingView: View {
   // MARK: - The week's days
 
   /// The day tapped, else the one the list is at.
+  private var day: String { model.shown.model.map { selected($0) } ?? Words.iso(.now) }
+
   private func selected(_ up: Upcoming) -> String {
     picked ?? up.groups.last { passed.contains($0.date ?? "") }?.date ?? up.today
   }
