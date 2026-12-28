@@ -102,3 +102,15 @@ export function heldIn(records: Pick<LocalRecord, 'id' | 'spaceId' | 'payload'>[
 
 /** What the core holds on `page`'s device */
 export const held = async (page: Page) => heldIn(await localRecords(page));
+
+/** Where the core puts the open tasks among their list's, by title: only those with a place of their own */
+export const placesOn = async (page: Page) =>
+  new Map(
+    (await localRecords(page)).flatMap((r) => {
+      if (r.payload?.type !== 'item') return [];
+      const f = (r.payload as unknown as { fields: Fields }).fields;
+      if (f.deletedAt || f.completedAt || f.parent || f.pinnedAt) return [];
+      const among = `${r.spaceId} ${(f.section as string | null | undefined) ?? ''}`;
+      return [[f.title as string, { among, order: f.order as string }] as const];
+    }),
+  );
