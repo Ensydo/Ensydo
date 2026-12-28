@@ -50,7 +50,7 @@ struct TemplatesPage: View {
       ListIconView(
         icon: template.icon, color: template.color.map { Tints.color($0) } ?? Tone.mutedForeground
       )
-      .frame(width: 22)
+      .frame(minWidth: 22)
       VStack(alignment: .leading, spacing: 0) {
         Text(verbatim: title).foregroundStyle(Tone.foreground).lineLimit(2)
         Text("\(template.tasks) tasks").type(Typography.meta).foregroundStyle(Tone.mutedForeground)
