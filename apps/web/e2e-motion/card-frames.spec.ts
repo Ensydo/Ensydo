@@ -211,7 +211,7 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
           found.push(
             `${name}: the ${root === CARD ? 'card' : root === MENU ? 'bar' : 'sheet'}'s layer of ${l} went as its motion ended`,
           );
-        if (gone.length)
+        if (gone.length || action === 'new')
           console.log(
             `${id}, ${name}: its layers\n  ${await layersStory(cdp, rec.layers, rec.layerTimes, within)}`,
           );
