@@ -73,6 +73,7 @@ struct CalendarView: View {
   @ViewBuilder private var tools: some View {
     if let shown = page.shown {
       HStack(spacing: 0) {
+        LayersButton(hub: hub)
         TodayButton(there: shown.month == shown.thisMonth) {
           turn = shown.month < shown.thisMonth ? 1 : -1
           month = nil
