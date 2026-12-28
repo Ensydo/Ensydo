@@ -82,14 +82,14 @@ struct TaskRowView: View {
             .padding(.vertical, -7).padding(.leading, -16)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(done ? "Reopen \(task.title)" : "Complete \(task.title)")
+        .accessibilityLabel(done ? "Reopen \(task.name)" : "Complete \(task.name)")
         .accessibilityValue(task.priority > 0 ? "\(Words.priority(task.priority)) priority" : "")
         .accessibilityIdentifier("check \(task.title)")
       }
 
       VStack(alignment: .leading, spacing: 0) {
         TitleAndDetails(gap: 8, spare: 40) {
-          Text(task.title.isEmpty ? String(localized: "Untitled") : task.title)
+          Text(task.title.isEmpty ? String(localized: "Untitled") : task.name)
             .type(Typography.rowTitle)
             .italic(task.title.isEmpty)
             .foregroundStyle(done || task.title.isEmpty ? Tone.mutedForeground : Tone.foreground)
@@ -113,7 +113,7 @@ struct TaskRowView: View {
       .accessibilityIdentifier("open \(task.title)")
 
       if let fold {
-        FoldArrow(title: task.title, progress: task.progress, folded: fold, action: onFold)
+        FoldArrow(title: task.name, progress: task.progress, folded: fold, action: onFold)
           .frame(width: place, height: place)
           .padding(.trailing, -8)
           .accessibilityHidden(selecting)
