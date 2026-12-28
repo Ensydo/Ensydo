@@ -5014,7 +5014,7 @@
       "out": {
         "t": "0lzk2a8w0001-000-dev2",
         "fields": {
-          "body": "\none\nfour\n",
+          "body": "",
           "start": null,
           "checklist": {
             "6": {
@@ -5925,7 +5925,7 @@
         "t": "0lzk2a9z0000-002-dev3",
         "fields": {
           "title": "\"q\"\\",
-          "body": "six\nthree\nthree\nsix\n",
+          "body": "three\nthree\nsix\n",
           "start": "2024-02-03",
           "checklist": {
             "2": {
@@ -6652,7 +6652,7 @@
         "schema": 2,
         "t": "0lzk2a8x0000-000-dev2",
         "fields": {
-          "description": "four\nsix\nsix1\nsix2",
+          "description": "six1\nsix2",
           "name": "é"
         }
       }
@@ -7029,7 +7029,7 @@
         "t": "0lzk2a8x0000-000-dev2",
         "fields": {
           "title": " ",
-          "body": "six\n\nsix\nfive\nsix\nfive\nfive4",
+          "body": "six\n\nsix\nfive\nfive4",
           "start": null,
           "checklist": {},
           "repeat": {
@@ -7500,7 +7500,7 @@
         "schema": 2,
         "t": "0lzk2a8x0000-000-dev1",
         "fields": {
-          "body": "one\n\none\n\nthree\n2\n\nthree",
+          "body": "one\n\none\n\nthree\n\n2\n\nthree",
           "start": "2024-01-01",
           "checklist": {
             "2": {
@@ -8069,7 +8069,7 @@
       "out": {
         "t": "0lzk2a8w0001-000-dev2",
         "fields": {
-          "description": "four\nthree\none8\nfive\nthree\none5\nfour"
+          "description": "four\nthree\none8\none5\nfour\nthree"
         },
         "type": "list",
         "extra": 9007199254740992
@@ -8973,7 +8973,7 @@
         "schema": 1,
         "t": "0lzk2a9z0000-002-dev3",
         "fields": {
-          "body": "six6\n\ntwo\n",
+          "body": "six6\n\n",
           "checklist": {
             "e2": {
               "t": "0lzk2a8w0001-000-dev2",
@@ -25072,7 +25072,7 @@
       "merged": {
         "t": "0lzk2a8w0001-000-dev2",
         "fields": {
-          "body": "\none\nfour\n",
+          "body": "",
           "start": null,
           "checklist": {
             "6": {
@@ -25190,7 +25190,7 @@
       "out": {
         "t": "0lzk2a8w0001-000-dev2",
         "fields": {
-          "body": "\none\nfour\n",
+          "body": "",
           "start": null,
           "checklist": {
             "6": {
@@ -25605,7 +25605,7 @@
         "t": "0lzk2a9z0000-002-dev3",
         "fields": {
           "title": "\"q\"\\",
-          "body": "six\nthree\nthree\nsix\n",
+          "body": "three\nthree\nsix\n",
           "start": "2024-02-03",
           "checklist": {
             "2": {
@@ -25768,7 +25768,7 @@
         "t": "0lzk2a9z0000-002-dev3",
         "fields": {
           "title": "\"q\"\\",
-          "body": "six\nthree\nthree\nsix\n",
+          "body": "three\nthree\nsix\n",
           "start": "2024-02-03",
           "checklist": {
             "2": {
@@ -26237,7 +26237,7 @@
         "t": "0lzk2a8x0000-000-dev2",
         "fields": {
           "title": " ",
-          "body": "six\n\nsix\nfive\nsix\nfive\nfive4",
+          "body": "six\n\nsix\nfive\nfive4",
           "start": null,
           "checklist": {},
           "repeat": {
@@ -26292,7 +26292,7 @@
         "t": "0lzk2a8x0000-000-dev2",
         "fields": {
           "title": " ",
-          "body": "six\n\nsix\nfive\nsix\nfive\nfive4",
+          "body": "six\n\nsix\nfive\nfive4",
           "start": null,
           "checklist": {},
           "repeat": {
@@ -26526,7 +26526,7 @@
         "schema": 2,
         "t": "0lzk2a8x0000-000-dev1",
         "fields": {
-          "body": "one\n\none\n\nthree\n2\n\nthree",
+          "body": "one\n\none\n\nthree\n\n2\n\nthree",
           "start": "2024-01-01",
           "checklist": {
             "2": {
@@ -26619,7 +26619,7 @@
         "schema": 2,
         "t": "0lzk2a8x0000-000-dev1",
         "fields": {
-          "body": "one\n\none\n\nthree\n2\n\nthree",
+          "body": "one\n\none\n\nthree\n\n2\n\nthree",
           "start": "2024-01-01",
           "checklist": {
             "2": {
@@ -27356,7 +27356,7 @@
         "schema": 1,
         "t": "0lzk2a9z0000-002-dev3",
         "fields": {
-          "body": "six6\n\ntwo\n",
+          "body": "six6\n\n",
           "checklist": {
             "e2": {
               "t": "0lzk2a8w0001-000-dev2",
@@ -27447,7 +27447,7 @@
         "schema": 1,
         "t": "0lzk2a9z0000-002-dev3",
         "fields": {
-          "body": "six6\n\ntwo\n",
+          "body": "six6\n\n",
           "checklist": {
             "e2": {
               "t": "0lzk2a8w0001-000-dev2",
@@ -27526,7 +27526,7 @@
       "older": "two3",
       "base": "one",
       "newer": "",
-      "out": "two3\n"
+      "out": "two3"
     },
     {
       "older": "\nfive\nthree\none",
@@ -27538,7 +27538,7 @@
       "older": "five\n7\nthree",
       "base": "five\nfive\nthree",
       "newer": "five\nfive\ntwo7",
-      "out": "five\n7\nthree\nfive\ntwo7"
+      "out": "five\n7\ntwo7"
     },
     {
       "older": "four\nthree2\none",
@@ -27562,7 +27562,7 @@
       "older": "one\nsix\none\nfour8",
       "base": "one\nsix\none\nthree",
       "newer": "one\nsix\nthree\none\nfour\nthree",
-      "out": "one\nsix\nthree\none\nfour8\nfour\nthree"
+      "out": "one\nsix\nthree\none\nfour\nfour8"
     },
     {
       "older": "\nfour\n0",
@@ -27598,13 +27598,13 @@
       "older": "\ntwo\nfour\nfive\nsix",
       "base": "\ntwo\nfour\nfive",
       "newer": "\ntwo\nfour\nfive7",
-      "out": "\ntwo\nfour\nfive\nsix\nfive7"
+      "out": "\ntwo\nfour\nfive7\nsix"
     },
     {
       "older": "five\ntwo\nsix\none\ntwo6\none\nfour",
       "base": "five\ntwo\nfour\none\nfour",
       "newer": "five\ntwo\nfour\nsix8\nfour",
-      "out": "five\ntwo\nsix\none\ntwo6\none\nfour\nsix8\nfour"
+      "out": "five\ntwo\nsix\nsix8\ntwo6\none\nfour"
     },
     {
       "older": "two\n\nfour\nsix\n0",
@@ -27622,7 +27622,7 @@
       "older": "two\n\n",
       "base": "two\n",
       "newer": "",
-      "out": "\n"
+      "out": ""
     },
     {
       "older": "one\ntwo\n\none",
@@ -27634,7 +27634,7 @@
       "older": "six0\nthree",
       "base": "three\n\nthree",
       "newer": "three\n\nthree\ntwo3",
-      "out": "six0\nthree\n\nthree\ntwo3"
+      "out": "six0\nthree\ntwo3"
     },
     {
       "older": "three\nthree\nfive",
@@ -27658,7 +27658,7 @@
       "older": "two",
       "base": "two\nsix",
       "newer": "two5",
-      "out": "two\ntwo5"
+      "out": "two5"
     },
     {
       "older": "six5\nsix\nthree",
@@ -27676,7 +27676,7 @@
       "older": "two",
       "base": "\ntwo",
       "newer": "six\n",
-      "out": "two\nsix\n"
+      "out": "six"
     },
     {
       "older": "four\nthree\ntwo\nfive",
@@ -27706,25 +27706,25 @@
       "older": "one1",
       "base": "one",
       "newer": "one\nthree\none0",
-      "out": "one1\none\nthree\none0"
+      "out": "one1\nthree\none0"
     },
     {
       "older": "\none",
       "base": "one",
       "newer": "two",
-      "out": "\none\ntwo"
+      "out": "\ntwo"
     },
     {
       "older": "six7\n",
       "base": "",
       "newer": "one\n\n",
-      "out": "six7\none\n\n"
+      "out": "six7\n\none\n\n"
     },
     {
       "older": "four\nthree\nsix5\ntwo\ntwo",
       "base": "four\nthree\nfive\ntwo\ntwo",
       "newer": "four\nthree\nfive\nfive\ntwo\ntwo",
-      "out": "four\nthree\nsix5\nfive\nfive\ntwo\ntwo"
+      "out": "four\nthree\nsix5\nfive\ntwo\ntwo"
     },
     {
       "older": "\nfour\nsix",
@@ -27736,13 +27736,13 @@
       "older": "one\none1",
       "base": "one\nthree",
       "newer": "one\nthree\none",
-      "out": "one\none1\nthree\none"
+      "out": "one\none1\none"
     },
     {
       "older": "one\nfour4",
       "base": "two\none\nsix",
       "newer": "two\none3\nsix\ntwo\nfour",
-      "out": "one\nfour4\ntwo\none3\nsix\ntwo\nfour"
+      "out": "one3\nfour4\ntwo\nfour"
     },
     {
       "older": "one\none\ntwo\nsix",
@@ -27754,7 +27754,7 @@
       "older": "one\nthree0\none",
       "base": "one\none\nsix\none",
       "newer": "one\none\nsix",
-      "out": "one\nthree0\none\nsix"
+      "out": "one\nthree0\none"
     },
     {
       "older": "four\n\nfive\n\n",
@@ -27808,25 +27808,25 @@
       "older": "four7\nfive0\n\n",
       "base": "six\none\n\n\n",
       "newer": "six\none\nthree2\nfour3\n",
-      "out": "four7\nfive0\nsix\none\nthree2\nfour3\n\n"
+      "out": "four7\nfive0\nthree2\nfour3\n"
     },
     {
       "older": "\nthree\nsix1\n\none",
       "base": "\nthree\nthree\n",
       "newer": "\nthree\nthree",
-      "out": "\nthree\nsix1\n\none\nthree"
+      "out": "\nthree\nsix1\none"
     },
     {
       "older": "one\ntwo4",
       "base": "three\ntwo",
       "newer": "three5\ntwo",
-      "out": "one\ntwo4\nthree5\ntwo"
+      "out": "one\ntwo4\nthree5"
     },
     {
       "older": "five\none\ntwo\nfive\ntwo3\none\nfour",
       "base": "five\ntwo\nfive\nsix\none",
       "newer": "five\ntwo\nsix\nthree4",
-      "out": "five\none\ntwo\nfive\ntwo3\none\nfour\nsix\nthree4"
+      "out": "five\none\ntwo\ntwo3\nthree4\nfour"
     },
     {
       "older": "six\nthree\nsix\n",
@@ -27844,7 +27844,7 @@
       "older": "four\none\nsix\nsix",
       "base": "four\nfour\none\nsix\nsix",
       "newer": "four\nthree\nfour\none\nsix",
-      "out": "four\nthree\nfour\none\nsix"
+      "out": "four\nthree\none\nsix"
     },
     {
       "older": "\nfive\nfour5\nfive",
@@ -27856,13 +27856,13 @@
       "older": "four\nfour",
       "base": "one\nfour\nfour",
       "newer": "one\nfive3",
-      "out": "four\nfour\none\nfive3"
+      "out": "five3"
     },
     {
       "older": "6",
       "base": "six",
       "newer": "",
-      "out": "6\n"
+      "out": "6"
     },
     {
       "older": "four\ntwo3\n\nfour",
@@ -27874,7 +27874,7 @@
       "older": "three0",
       "base": "five",
       "newer": "five\nthree\nsix",
-      "out": "three0\nfive\nthree\nsix"
+      "out": "three0\nthree\nsix"
     },
     {
       "older": "five\ntwo\nfour\nfour",
@@ -27886,7 +27886,7 @@
       "older": "five\nthree\nfour\n1\nthree",
       "base": "five\nthree\none",
       "newer": "five\none\nthree\ntwo8",
-      "out": "five\nthree\nfour\n1\nthree\none\nthree\ntwo8"
+      "out": "five\nfour\n1\nthree\nthree\ntwo8"
     },
     {
       "older": "four\nthree\none\nfive",
@@ -27904,7 +27904,7 @@
       "older": "two3\nthree\nsix\ntwo",
       "base": "six\nsix\ntwo\none",
       "newer": "six\nfour\nsix\ntwo\nfour\none",
-      "out": "two3\nthree\nsix\nfour\nsix\ntwo\nfour\none"
+      "out": "two3\nthree\nsix\nfour\ntwo\nfour"
     },
     {
       "older": "four\nsix\ntwo\nthree",
@@ -27916,13 +27916,13 @@
       "older": "four\nthree3\n\none\nthree",
       "base": "four\nthree\n\none\nthree",
       "newer": "four\nthree\nthree\n\none\ntwo\nthree",
-      "out": "four\nthree3\nthree\nthree\n\none\ntwo\nthree"
+      "out": "four\nthree3\nthree\n\none\ntwo\nthree"
     },
     {
       "older": "one\nthree\none\nfour\nfive\nsix",
       "base": "three\nfour\nfive\nsix",
       "newer": "three6\nfour\nfive\nsix",
-      "out": "one\nthree\none\nthree6\nfour\nfive\nsix"
+      "out": "one\nthree6\none\nfour\nfive\nsix"
     },
     {
       "older": "one",
@@ -27940,7 +27940,7 @@
       "older": "\nfive",
       "base": "four",
       "newer": "",
-      "out": "\nfive\n"
+      "out": "\nfive"
     },
     {
       "older": "six\ntwo\none\nfour",
@@ -27964,13 +27964,13 @@
       "older": "\nfive\nfive\nfour\n5",
       "base": "\nfive\nfive\nthree",
       "newer": "\nfive\nsix1\nthree\nthree",
-      "out": "\nfive\nfive\nfour\n5\nsix1\nthree\nthree"
+      "out": "\nfive\nsix1\nfour\n5\nthree"
     },
     {
       "older": "three\nfive\none\n\nfive",
       "base": "five\none\nfive",
       "newer": "five\ntwo\none\n0\none",
-      "out": "three\nfive\ntwo\none\n\nfive\n0\none"
+      "out": "three\nfive\ntwo\none\n\n0\none"
     },
     {
       "older": "three\nfour\nsix\nthree",
@@ -28012,7 +28012,7 @@
       "older": "two\nfour\n8",
       "base": "two\nfour\nthree",
       "newer": "one\nfour\nthree\n",
-      "out": "one\nfour\n8\nthree\n"
+      "out": "one\nfour\n8\n"
     },
     {
       "older": "three4\nsix\nfour\nsix\none",
@@ -28084,7 +28084,7 @@
       "older": "six\nthree\nfive2\nthree",
       "base": "six\nfour\nthree",
       "newer": "\ntwo5\nthree",
-      "out": "six\n\ntwo5\nthree\nfive2\nthree"
+      "out": "\ntwo5\nthree\nfive2\nthree"
     },
     {
       "older": "four\nsix",
@@ -28102,19 +28102,19 @@
       "older": "two\nfive7\nthree3",
       "base": "two\n\nsix\ntwo",
       "newer": "three\ntwo\n\none\nsix\nsix4",
-      "out": "three\ntwo\nfive7\nthree3\n\none\nsix\nsix4"
+      "out": "three\ntwo\nfive7\nthree3\none\nsix4"
     },
     {
       "older": "one\n\ntwo\ntwo\nfive1\nsix",
       "base": "one\n\ntwo\n\nsix",
       "newer": "three7\nsix2\ntwo\n\ntwo1",
-      "out": "three7\nsix2\ntwo\ntwo\nfive1\nsix\n\ntwo1"
+      "out": "three7\nsix2\ntwo\ntwo\nfive1\ntwo1"
     },
     {
       "older": "four8\nfour",
       "base": "six\n\nfour",
       "newer": "five\nsix\nthree7\nfour\nsix",
-      "out": "four8\nfive\nsix\nthree7\nfour\nsix"
+      "out": "five\nfour8\nthree7\nfour\nsix"
     },
     {
       "older": "six\nfour\nthree\ntwo\n",
@@ -28144,7 +28144,7 @@
       "older": "two\ntwo\nfour4\nfive",
       "base": "two\ntwo\none\nfive",
       "newer": "two",
-      "out": "two\ntwo\nfour4\nfive"
+      "out": "two\nfour4"
     },
     {
       "older": "",
@@ -28162,7 +28162,7 @@
       "older": "six\none\ntwo\ntwo",
       "base": "six\nfour\none\ntwo\ntwo",
       "newer": "five3\nfour\none\ntwo\ntwo",
-      "out": "six\nfive3\nfour\none\ntwo\ntwo"
+      "out": "five3\none\ntwo\ntwo"
     },
     {
       "older": "two\n\nsix\ntwo",
@@ -28186,7 +28186,7 @@
       "older": "four1\nfour\nfour\nsix",
       "base": "five\n\nfour\nsix",
       "newer": "two\nfive\none1\nsix",
-      "out": "four1\nfour\nfour\ntwo\nfive\none1\nsix"
+      "out": "two\nfour1\none1\nfour\nsix"
     },
     {
       "older": "two\nsix\nthree\nthree\nthree",
@@ -28198,7 +28198,7 @@
       "older": "\nsix\none4",
       "base": "\nsix",
       "newer": "\n5",
-      "out": "\nsix\none4\n5"
+      "out": "\n5\none4"
     },
     {
       "older": "two\nfive\nfive8",
@@ -28210,13 +28210,13 @@
       "older": "\n\none\nsix\nthree3\nfive",
       "base": "\n\none\nsix\nfive",
       "newer": "\n\none\nsix",
-      "out": "\n\none\nsix\nthree3\nfive"
+      "out": "\n\none\nsix\nthree3"
     },
     {
       "older": "two",
       "base": "five",
       "newer": "five\nsix2",
-      "out": "two\nfive\nsix2"
+      "out": "two\nsix2"
     },
     {
       "older": "five\nthree\nfive\nfour\n4\n\n",
@@ -28228,7 +28228,7 @@
       "older": "\nfive\ntwo",
       "base": "\nfive\n\ntwo",
       "newer": "\nfive\n\n\ntwo",
-      "out": "\nfive\n\n\ntwo"
+      "out": "\nfive\n\ntwo"
     },
     {
       "older": "0",
@@ -28264,13 +28264,13 @@
       "older": "one\none\nthree\none5\nthree\ntwo",
       "base": "three\none\nthree\ntwo",
       "newer": "three\nsix6\nfour\ntwo",
-      "out": "one\none\nthree\none5\nthree\nthree\nsix6\nfour\ntwo"
+      "out": "one\nsix6\nfour\none5\nthree\ntwo"
     },
     {
       "older": "one6",
       "base": "six\ntwo",
       "newer": "six\nfour5",
-      "out": "one6\nsix\nfour5"
+      "out": "one6\nfour5"
     },
     {
       "older": "five\nfive",
@@ -28300,13 +28300,13 @@
       "older": "six\nsix\n\ntwo3\nsix2",
       "base": "six\nsix\n\nsix\nsix",
       "newer": "six\n\nsix\nsix\ntwo",
-      "out": "six\n\ntwo3\nsix2\nsix\nsix\ntwo"
+      "out": "six\n\ntwo3\nsix2\ntwo"
     },
     {
       "older": "one\nfive6\none",
       "base": "one\n\nfour\none",
       "newer": "one\n\none\nfour\nfour\none\none",
-      "out": "one\nfive6\n\none\nfour\nfour\none\none"
+      "out": "one\nfive6\none\nfour\none\none"
     },
     {
       "older": "two\nsix\nsix\nfive2",
@@ -28330,7 +28330,7 @@
       "older": "five\n\ntwo",
       "base": "\ntwo",
       "newer": "",
-      "out": "five\n"
+      "out": "five"
     },
     {
       "older": "six\nfour\n",
@@ -28342,7 +28342,7 @@
       "older": "one1\nthree",
       "base": "three",
       "newer": "two2",
-      "out": "one1\nthree\ntwo2"
+      "out": "one1\ntwo2"
     },
     {
       "older": "six0",
@@ -28354,13 +28354,13 @@
       "older": "five1\ntwo\nsix",
       "base": "two",
       "newer": "six1",
-      "out": "five1\ntwo\nsix\nsix1"
+      "out": "five1\nsix1\nsix"
     },
     {
       "older": "",
       "base": "\nfive\none",
       "newer": "\nfive\ntwo7",
-      "out": "\nfive\ntwo7"
+      "out": "two7"
     },
     {
       "older": "two\nfour\nthree\nfour",
@@ -28372,7 +28372,7 @@
       "older": "five\ntwo\none\nfour\nfive0",
       "base": "five\ntwo\none\nfour",
       "newer": "five\ntwo\none",
-      "out": "five\ntwo\none\nfour\nfive0"
+      "out": "five\ntwo\none\nfive0"
     },
     {
       "older": "four2\nthree\n\nthree",
@@ -28384,7 +28384,7 @@
       "older": "four\none3",
       "base": "four\nsix",
       "newer": "six6\nsix",
-      "out": "four\none3\nsix6\nsix"
+      "out": "six6\none3"
     }
   ],
   "canonical": [
