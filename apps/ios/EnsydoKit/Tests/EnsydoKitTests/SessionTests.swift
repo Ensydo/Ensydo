@@ -1081,6 +1081,30 @@ struct SessionTests {
     let mail = try at("Mail")
     #expect(same.move(from: mail, to: mail) == nil)
     #expect(same.move(from: mail, to: mail + 1) == nil)
+    // A step at a time, as VoiceOver moves it: past what it can't change places with.
+    let up = try #require(same.step(mail, up: true))
+    #expect(up < mail && same.move(from: mail, to: up) != nil)
+    let bottom = same.lines.count - 1
+    #expect(same.step(bottom, up: false) == nil)
+  }
+
+  // @feature:lists.reorder
+  @Test func aDraggedLineGoesPastTheOnesItHalfCovers() {
+    let heights = [48.0, 44, 44, 44]
+    func place(_ from: Int, by: Double) -> Int {
+      Arrange.place(
+        of: from, middle: heights[..<from].reduce(0, +) + heights[from] / 2 + by, heights: heights)
+    }
+    #expect(place(2, by: 0) == 2)
+    #expect(place(2, by: -21) == 2)
+    #expect(place(2, by: -23) == 1)
+    #expect(place(2, by: 21) == 2)
+    #expect(place(2, by: 23) == 4)
+    // Let go right on the next one, up or down.
+    #expect(place(2, by: -44) == 1)
+    #expect(place(2, by: 44) == 4)
+    #expect(place(2, by: 900) == 4)
+    #expect(place(3, by: -900) == 0)
   }
 
   // @feature:tasks.unnest
