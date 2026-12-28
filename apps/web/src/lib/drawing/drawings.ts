@@ -196,6 +196,8 @@ async function deliver(
   let tried = 0;
   try {
     for (;;) {
+      // (Logged out, or into another account, meanwhile: it stays kept with its own.)
+      if (app.engine !== engine) return;
       const stored = await readPending(key);
       const kept = stored?.p ?? direct?.p;
       const json = stored ? await stored.json.text() : direct?.json;
