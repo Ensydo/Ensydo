@@ -32,6 +32,7 @@ pub(crate) use pull::parse_iso_ms;
 mod push;
 mod receive;
 mod restored;
+mod revived;
 mod trash;
 mod write;
 
@@ -39,7 +40,7 @@ use std::cell::{Cell, RefCell, RefMut};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use ensydo_types::protocol::{IDENTITY_EPOCH, MAX_PAYLOAD_BYTES, Purge, SpaceInfo};
+use ensydo_types::protocol::{IDENTITY_EPOCH, MAX_PAYLOAD_BYTES, Purge, PurgedRecord, SpaceInfo};
 use indexmap::IndexSet;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -236,6 +237,10 @@ pub struct FileCheck {
     /// names it, for [`FILE_WAIT_MS`] at most.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<i64>,
+    /// The server has it, but as that of the record's old ID, and had trouble giving it to
+    /// `item`: asked again with every sync, and not looked for till then (`revived.rs`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub give: bool,
 }
 
 /// `PullStats` (`SyncEngine.pulled`).
@@ -319,6 +324,13 @@ pub(crate) struct State {
     /// The copies of each move cut off before this start that is finished after the next pull
     /// ([`crate::repo::items::finish_cut_moves`]).
     pub cut_moves: Vec<Vec<String>>,
+    /// Records a restore brought that the server says it deleted for good, by ID: still here
+    /// until [`SyncEngine::revive`] looks at them, and not pushed.
+    pub to_revive: BTreeMap<String, PurgedRecord>,
+    /// What those came back as since the app started, by their old IDs.
+    pub revived: BTreeMap<String, String>,
+    /// How often giving a file to one of those failed and ended a sync.
+    pub file_trouble: u8,
     pub purged_here: BTreeSet<String>,
     /// Lists the pull under way is to be followed by one from the start for (`stay_unmoved`):
     /// the cursors its pages bring don't count for them.
@@ -432,6 +444,9 @@ pub mod meta {
     pub const MOVED_INTO: &str = "movedInto";
     /// Which records a restore with [`super::RestoreOptions::keep`] brought (`Brought`).
     pub const BROUGHT: &str = "brought";
+    /// The records a restore wrote that weren't here, by ID, until the server has them: one it
+    /// says it deleted for good comes back under a new ID (`revived.rs`).
+    pub const REVIVING: &str = "reviving";
     /// `META_CLOCK`
     pub const CLOCK: &str = "clock";
     /// `META_SCHEMA`

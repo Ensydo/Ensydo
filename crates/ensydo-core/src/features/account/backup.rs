@@ -235,8 +235,9 @@ pub(super) async fn open_backup(
 /// (`restoreInto`; after [`super::Event::OpenBackup`] the new profile's first data). Only a
 /// backup of these keys: one whose recovery key opens another master key is `other_keys`.
 /// `sync`: an account's, synced at once; a record new here that the server had deleted for good
-/// comes back `purged` and the engine keeps it in Drafts: counted there, not as restored
-/// (fYlVvK8D). A sync that fails (offline) leaves them for the next one, counted as restored.
+/// comes back under a new ID (zrVb0iBW). One that can't (a list the user may only view by now)
+/// is kept in Drafts: counted there, not as restored (fYlVvK8D). A sync that fails (offline)
+/// leaves them for the next one, counted as restored.
 pub(super) async fn restore_backup(
     ctx: &Ctx,
     manifest: &str,
@@ -268,8 +269,12 @@ pub(super) async fn restore_backup(
         .collect();
     // The backup's records not here yet: those the sync may find deleted for good.
     let absent = if sync {
-        let ids: Vec<String> = list.iter().map(|r| r.id.clone()).collect();
-        missing(&engine, ids).await.map_err(failed)?
+        missing(
+            &engine,
+            list.iter().map(|r| (r.id.clone(), r.space_id.clone())),
+        )
+        .await
+        .map_err(failed)?
     } else {
         Vec::new()
     };
@@ -279,13 +284,19 @@ pub(super) async fn restore_backup(
         .map_err(|e| Failure::from_engine(&e))?;
     let (gone, in_drafts) = if sync {
         // The restore went through: a read that fails here only loses the count.
-        purged_ones(ctx, &engine, absent).await.unwrap_or_else(|e| {
-            ctx.api
-                .warnings
-                .borrow_mut()
-                .push(format!("restore count: {}", Failure::from_engine(&e).code));
-            (0, 0)
-        })
+        let absent = absent.into_iter().map(|(id, space)| {
+            let to = res.spaces.get(&space).cloned();
+            (id, to.unwrap_or(space))
+        });
+        purged_ones(ctx, &engine, absent.collect())
+            .await
+            .unwrap_or_else(|e| {
+                ctx.api
+                    .warnings
+                    .borrow_mut()
+                    .push(format!("restore count: {}", Failure::from_engine(&e).code));
+                (0, 0)
+            })
     } else {
         (0, 0)
     };
@@ -299,31 +310,34 @@ pub(super) async fn restore_backup(
     })
 }
 
-/// Of `ids`, those not stored here.
+/// Of `records` (their IDs and lists), those not stored here.
 async fn missing(
     engine: &Engine,
-    ids: Vec<String>,
-) -> Result<Vec<String>, ensydo_kernel::sync::engine::EngineError> {
+    records: impl Iterator<Item = (String, String)>,
+) -> Result<Vec<(String, String)>, ensydo_kernel::sync::engine::EngineError> {
+    let records: Vec<_> = records.collect();
+    let ids: Vec<String> = records.iter().map(|(id, _)| id.clone()).collect();
     let here = engine.storage.get_many(&ids).await?;
-    Ok(ids
+    Ok(records
         .into_iter()
         .zip(here)
         .filter_map(|(id, r)| r.is_none().then_some(id))
         .collect())
 }
 
-/// Syncs, and of the records the restore just made (`absent` before it, here now) returns how
-/// many the server's `purged` took away again, and how many of those the engine kept in Drafts.
+/// Syncs, and of the records the restore just made (`absent` before it, here now; with their lists
+/// here) returns how many the server's `purged` took away again, not back under a new ID, and how
+/// many of those the engine kept in Drafts.
 async fn purged_ones(
     ctx: &Ctx,
     engine: &Engine,
-    absent: Vec<String>,
+    absent: Vec<(String, String)>,
 ) -> Result<(usize, usize), ensydo_kernel::sync::engine::EngineError> {
-    let still: BTreeSet<String> = missing(engine, absent.clone()).await?.into_iter().collect();
-    let made: Vec<String> = absent
+    let still: BTreeSet<_> = missing(engine, absent.iter().cloned())
+        .await?
         .into_iter()
-        .filter(|id| !still.contains(id))
         .collect();
+    let made: Vec<_> = absent.into_iter().filter(|r| !still.contains(r)).collect();
     if made.is_empty() {
         return Ok((0, 0));
     }
@@ -335,7 +349,12 @@ async fn purged_ones(
             .push(format!("sync: {}", Failure::from_engine(&e).code));
         return Ok((0, 0));
     }
-    let gone: BTreeSet<String> = missing(engine, made).await?.into_iter().collect();
+    let mut gone = BTreeSet::new();
+    for (id, space) in missing(engine, made.into_iter()).await? {
+        if engine.restored_as(&id, &space).await?.is_none() {
+            gone.insert(id);
+        }
+    }
     if gone.is_empty() {
         return Ok((0, 0));
     }

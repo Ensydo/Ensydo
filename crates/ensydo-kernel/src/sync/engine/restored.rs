@@ -22,25 +22,33 @@ use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 use crate::sync::trash_mark::{deleted_at_set_here, in_trash};
 
-fn type_of(p: &Obj) -> &str {
+pub(super) fn type_of(p: &Obj) -> &str {
     p.get("type").and_then(Value::as_str).unwrap_or("")
 }
 
-fn field<'p>(p: &'p Obj, name: &str) -> Option<&'p Value> {
+pub(super) fn field<'p>(p: &'p Obj, name: &str) -> Option<&'p Value> {
     p.get("fields")?.get(name)
 }
 
-/// A record with every ID that `ids` names replaced (`swap`).
-fn renamed(p: &Obj, ids: &IndexMap<String, String>) -> Obj {
-    match swap(&Value::Object(p.clone()), ids) {
-        Value::Object(p) => p,
-        _ => p.clone(),
+/// The field that says which tasks one was before: true whatever becomes of those, so it's never
+/// renamed. (Else a task that comes back together with one it was before would name itself.)
+const FORMER_IDS: &str = "formerIds";
+
+/// A record with every ID that `ids` names replaced (`swap`), but for [`FORMER_IDS`].
+pub(super) fn renamed(p: &Obj, ids: &IndexMap<String, String>) -> Obj {
+    let Value::Object(mut now) = swap(&Value::Object(p.clone()), ids) else {
+        return p.clone();
+    };
+    if let (Some(was), Some(Value::Object(fields))) = (field(p, FORMER_IDS), now.get_mut("fields"))
+    {
+        fields.insert(FORMER_IDS.into(), was.clone());
     }
+    now
 }
 
 /// Notes on a task's copy which task it was, as a move does (`formerIds`): links to it go on
 /// working, and changes kept of it elsewhere reach the copy (`rejoin_moved`).
-fn note_former(p: &mut Obj, id: &str) {
+pub(super) fn note_former(p: &mut Obj, id: &str) {
     if type_of(p) != "item" {
         return;
     }
@@ -48,17 +56,105 @@ fn note_former(p: &mut Obj, id: &str) {
     let Some(Value::Object(fields)) = noted.get_mut("fields") else {
         return;
     };
-    let mut former = match fields.get("formerIds") {
+    let mut former = match fields.get(FORMER_IDS) {
         Some(Value::Array(former)) => former.clone(),
         _ => Vec::new(),
     };
+    if former.iter().any(|f| f == id) {
+        return;
+    }
     former.push(id.into());
     let former = former.split_off(former.len().saturating_sub(MAX_FORMER_IDS));
-    fields.insert("formerIds".into(), former.into());
+    fields.insert(FORMER_IDS.into(), former.into());
     // One as large as a record may be goes without.
     if stringify(&Value::Object(noted.clone())).len() <= MAX_PAYLOAD_BYTES {
         *p = noted;
     }
+}
+
+/// The ID a personal record goes on under once what it's about has the ID `ids` gives it: some
+/// are made from that of the list, task or habit they're about. `None` for any other.
+pub(super) fn id_about(
+    p: &Obj,
+    ids: &IndexMap<String, String>,
+    id_key: &[u8],
+) -> Result<Option<String>> {
+    let k = id_key;
+    let about = |name: &str| {
+        field(p, name)
+            .and_then(Value::as_str)
+            .and_then(|x| ids.get(x))
+    };
+    let to = match type_of(p) {
+        "placement" => about("list").map(|x| record_ids::placement(k, x)),
+        "notify" => about("list").map(|x| record_ids::notify(k, x)),
+        "listLayout" => about("list").map(|x| record_ids::list_layout(k, x)),
+        "follow" => about("item").map(|x| record_ids::follow(k, x)),
+        "read" => about("item").map(|x| record_ids::read(k, x)),
+        "reminderSeen" => about("item").map(|x| record_ids::reminder_seen(k, x)),
+        "habitPrefs" => about("habit").map(|x| record_ids::habit_prefs(k, x)),
+        _ => None,
+    };
+    Ok(to.transpose()?)
+}
+
+/// The record `r` under the ID `id`, naming what `refs` names, merged into what's there (`cur`):
+/// as it was here, by its own times, since the other device's may be there already, and the newer
+/// one counts. `None` where that changes nothing.
+pub(super) fn under_new_id(
+    cur: Option<LocalRecord>,
+    r: &LocalRecord,
+    id: &str,
+    refs: &IndexMap<String, String>,
+) -> Result<Option<LocalRecord>> {
+    let Some(p) = r.payload.as_ref().map(|p| renamed(p, refs)) else {
+        return Ok(None);
+    };
+    let there = cur.unwrap_or_else(|| LocalRecord {
+        id: id.to_owned(),
+        payload: Some(p.clone()),
+        seq: 0,
+        rev: 0,
+        synced: None,
+        pending: None,
+        ..r.clone()
+    });
+    let Some(was) = there.payload.as_ref() else {
+        return Ok(None);
+    };
+    let merged = merge_payloads(was, &p, None)?;
+    let new = there.rev == 0 || !payloads_equal(&merged, was);
+    Ok(new.then(|| LocalRecord {
+        payload: Some(merged),
+        dirty: true,
+        rev: there.rev + 1,
+        ..there
+    }))
+}
+
+/// `p` with every value that `refs` names replaced, each just after the value it had and before
+/// any edit made of it since: what the user changed on another device, unsynced, wins. The time
+/// is `now` where there's none just after.
+pub(super) fn renamed_in_place(p: &Obj, refs: &IndexMap<String, String>, now: &str) -> Result<Obj> {
+    let changes: Vec<(String, Option<Value>)> = p
+        .get("fields")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(k, _)| *k != FORMER_IDS)
+        .map(|(k, v)| (k, v, swap(v, refs)))
+        .filter(|(_, v, now)| now != *v)
+        .map(|(k, _, now)| (k.clone(), Some(now)))
+        .collect();
+    let mut after = |t: &str| {
+        let next = format!("{t}0");
+        if parse_hlc(&next).is_ok() {
+            next
+        } else {
+            now.to_owned()
+        }
+    };
+    Ok(set_fields(p, &changes, &mut after)?)
 }
 
 /// Whether a list's own record was taken out of the trash here and the server doesn't know yet.
@@ -228,24 +324,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if !(own || other && writable.can(&r.space_id)) || renamed(p, &refs) == *p {
                 continue;
             }
-            // Some IDs are made from that of what the record is about.
-            let k = id_key.as_slice();
-            let about = |name: &str| {
-                field(p, name)
-                    .and_then(Value::as_str)
-                    .and_then(|x| ids.get(x))
-            };
-            let to = match kind {
-                "placement" => about("list").map(|x| record_ids::placement(k, x)),
-                "notify" => about("list").map(|x| record_ids::notify(k, x)),
-                "listLayout" => about("list").map(|x| record_ids::list_layout(k, x)),
-                "follow" => about("item").map(|x| record_ids::follow(k, x)),
-                "read" => about("item").map(|x| record_ids::read(k, x)),
-                "reminderSeen" => about("item").map(|x| record_ids::reminder_seen(k, x)),
-                "habitPrefs" => about("habit").map(|x| record_ids::habit_prefs(k, x)),
-                _ => None,
-            };
-            names.insert(to.transpose()?.unwrap_or_else(|| r.id.clone()), r);
+            let to = id_about(p, &ids, id_key.as_slice())?;
+            names.insert(to.unwrap_or_else(|| r.id.clone()), r);
         }
 
         // One another device put there that can't be read yet: what was changed here stays with
@@ -322,68 +402,24 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         ..there.clone()
                     }));
                 };
-                let made = r.id != id;
-                if made {
-                    // As it was here, by its own times: the other device's may be there already,
-                    // and the newer one counts.
-                    let Some(p) = r.payload.as_ref().map(|p| renamed(p, &refs)) else {
-                        return Ok(None);
-                    };
-                    let there = cur.unwrap_or_else(|| LocalRecord {
-                        id: id.to_owned(),
-                        payload: Some(p.clone()),
-                        seq: 0,
-                        rev: 0,
-                        synced: None,
-                        pending: None,
-                        ..(*r).clone()
-                    });
-                    let Some(was) = there.payload.as_ref() else {
-                        return Ok(None);
-                    };
-                    let merged = merge_payloads(was, &p, None).map_err(|e| {
-                        failed = Some(e.into());
-                        Abort
-                    })?;
-                    let new = there.rev == 0 || !payloads_equal(&merged, was);
-                    return Ok(new.then(|| LocalRecord {
-                        payload: Some(merged),
-                        dirty: true,
-                        rev: there.rev + 1,
-                        ..there
-                    }));
-                }
-                let Some(c) = cur else { return Ok(None) };
-                let Some(p) = &c.payload else { return Ok(None) };
-                let changes: Vec<(String, Option<Value>)> = p
-                    .get("fields")
-                    .and_then(Value::as_object)
-                    .into_iter()
-                    .flatten()
-                    .map(|(k, v)| (k, v, swap(v, &refs)))
-                    .filter(|(_, v, now)| now != *v)
-                    .map(|(k, _, now)| (k.clone(), Some(now)))
-                    .collect();
-                // Just after the value it had, before any edit made of it since: what the user
-                // changed on another device, unsynced, wins.
-                let mut after = |t: &str| {
-                    let next = format!("{t}0");
-                    if parse_hlc(&next).is_ok() {
-                        next
-                    } else {
-                        now.clone()
-                    }
+                let done = if r.id != id {
+                    under_new_id(cur, r, id, &refs)
+                } else {
+                    let Some(c) = cur else { return Ok(None) };
+                    let Some(p) = &c.payload else { return Ok(None) };
+                    renamed_in_place(p, &refs, &now).map(|payload| {
+                        Some(LocalRecord {
+                            payload: Some(payload),
+                            dirty: true,
+                            rev: c.rev + 1,
+                            ..c
+                        })
+                    })
                 };
-                let payload = set_fields(p, &changes, &mut after).map_err(|e| {
-                    failed = Some(e.into());
+                done.map_err(|e| {
+                    failed = Some(e);
                     Abort
-                })?;
-                Ok(Some(LocalRecord {
-                    payload: Some(payload),
-                    dirty: true,
-                    rev: c.rev + 1,
-                    ..c
-                }))
+                })
             })
             .await;
         if let Some(e) = failed {
@@ -391,5 +427,27 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         done?;
         self.save_clock().await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_rename_leaves_alone_which_tasks_one_was() {
+        let ids: IndexMap<String, String> = [("old".to_owned(), "new".to_owned())].into();
+        let p = json!({
+            "type": "item",
+            "fields": { "parent": "old", "formerIds": ["older", "old"] },
+            "hlc": {},
+        });
+        let p = p.as_object().expect("an object").clone();
+        let to = json!({ "parent": "new", "formerIds": ["older", "old"] });
+        assert_eq!(renamed(&p, &ids).get("fields"), Some(&to));
+        let in_place = renamed_in_place(&p, &ids, "0000000000001:0:a").expect("renamed");
+        assert_eq!(in_place.get("fields"), Some(&to));
     }
 }

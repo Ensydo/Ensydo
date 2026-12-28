@@ -151,6 +151,21 @@ impl Store {
     /// # Errors
     /// The disk or the bucket fails.
     pub async fn copy(&self, from: (Uuid, Uuid), to: (Uuid, Uuid)) -> Result<bool, ApiError> {
+        // Onto itself (S3 refuses that): there's nothing to copy, only to say whether it's there.
+        if from == to {
+            return match self {
+                // (Only a file that isn't there, not one the server fails to look at: the
+                // caller forgets it.)
+                Self::Disk(dir) => {
+                    match tokio::fs::metadata(disk_path(dir, from.0, from.1)).await {
+                        Ok(_) => Ok(true),
+                        Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
+                        Err(err) => Err(io(&err)),
+                    }
+                }
+                Self::S3(_) => Ok(self.get(from.0, from.1).await?.is_some()),
+            };
+        }
         match self {
             Self::Disk(dir) => disk_copy(dir, from, to).await,
             Self::S3(s3) => s3.copy(&key_of(from.0, from.1), &key_of(to.0, to.1)).await,

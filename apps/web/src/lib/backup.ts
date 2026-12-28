@@ -565,8 +565,11 @@ export async function restoreFrom(
         // (Joining an account: a task whose ID was taken there has a new one.)
         item: items[backedUp.item] ?? backedUp.item,
       };
-      // Only for what was restored (not a list left out, say).
-      if ((await engine.storage.get(f.item))?.spaceId !== f.space) return;
+      // Only for what was restored (not a list left out, say). A task the server had deleted for
+      // good came back under a new ID.
+      const item = await engine.restoredAs(f.item, f.space);
+      if (!item) return;
+      f.item = item;
       await cache(db, f.id, f.data);
       try {
         // Offline, or the connection went after its retries (transport.ts): the rest isn't tried.
