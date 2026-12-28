@@ -461,6 +461,19 @@ struct SessionTests {
     #expect(s.phase == .open)
   }
 
+  // @feature:sync.limits
+  // @feature:sync.update-required
+  @Test func aLimitStandsUntilASyncGetsThrough() {
+    #expect(SyncLimit.next(nil, status: "error", code: "storage_full") == .storage)
+    #expect(SyncLimit.next(nil, status: "error", code: "too_many_lists") == .lists)
+    #expect(SyncLimit.next(nil, status: "error", code: "update") == .update)
+    #expect(SyncLimit.next(nil, status: "error", code: "http_500") == nil)
+    #expect(SyncLimit.next(.writes, status: "syncing", code: nil) == .writes)
+    #expect(SyncLimit.next(.writes, status: "offline", code: nil) == .writes)
+    #expect(SyncLimit.next(.writes, status: "error", code: "http_500") == .writes)
+    #expect(SyncLimit.next(.writes, status: "idle", code: nil) == nil)
+  }
+
   /// Over the internet, anyone on the way could read a login.
   @Test func plainHttpOnlyReachesTheOwnNetwork() throws {
     for own in [

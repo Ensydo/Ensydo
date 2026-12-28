@@ -184,7 +184,9 @@ struct AccountView: View {
   private var sync: some View {
     HStack(spacing: 12) {
       Glyph(.synced, 18).foregroundStyle(Tone.mutedForeground).frame(width: 22)
-      Text(status).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+      Text(status).type(Typography.meta)
+        .foregroundStyle(session.syncTrouble ? Tone.destructive : Tone.mutedForeground)
+        .fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 0)
       Button { Task { await session.sync() } } label: {
         Glyph(.repeats, 18).foregroundStyle(Tone.mutedForeground).frame(width: 44, height: 32)
@@ -199,11 +201,14 @@ struct AccountView: View {
     if session.sessionEnded {
       return String(localized: "Your login ended. Log in again to sync.")
     }
+    // The retries' own words would say less.
+    if let limit = session.syncLimit, session.syncStatus != "syncing" { return Words.limit(limit) }
     return switch session.syncStatus {
     case "syncing": String(localized: "Syncing…")
     case "offline": String(localized: "Offline")
     case "error": String(localized: "Didn’t work, trying again")
-    default: String(localized: "Everything is on the server.")
+    default:
+      String(localized: "Everything is on the server.")
     }
   }
 
@@ -233,7 +238,6 @@ struct AccountView: View {
       : String(localized: "The lists from this phone will be added when you’re online.")
   }
 
-  // @feature:sync.session-ended
   private func logInAgain() {
     leaving = true
     Task {
@@ -258,6 +262,11 @@ struct AccountView: View {
       leaving = false
     }
   }
+}
+
+extension Session {
+  /// It doesn't go away by itself: the way to the account shows a dot for it.
+  var syncTrouble: Bool { server != nil && (sessionEnded || syncLimit != nil) }
 }
 
 extension View {
