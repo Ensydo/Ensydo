@@ -32,7 +32,8 @@ what cost: [e2ee-features.md](e2ee-features.md).
 - **An ICS feed of your tasks** for other calendar apps. The calendar service fetches the URL, so
   the feed could carry times only, not titles.
 - **Task dependencies** (blocked by, links between tasks).
-- **A native iOS app.** iOS has the PWA, without a share target.
+- **A native iOS app:** a first version runs in the simulator; its way to a release is
+  [ios-roadmap.md](ios-roadmap.md). Until then iOS has the PWA, without a share target.
 
 ## Not planned
 
