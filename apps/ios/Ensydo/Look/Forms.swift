@@ -1,0 +1,260 @@
+import SwiftUI
+
+// What the sheets with fields to fill in are made of: log-in, passwords, codes, the recovery key.
+
+/// A sheet with its title at the left and Cancel at the right, as tall as what it holds. Its fields
+/// lie on cards, lighter than the sheet.
+struct SheetForm<Content: View>: View {
+  let title: LocalizedStringKey
+  /// Nil: there's nothing to cancel.
+  let close: (() -> Void)?
+  @ViewBuilder let content: Content
+
+  init(
+    _ title: LocalizedStringKey, close: (() -> Void)?, @ViewBuilder content: () -> Content
+  ) {
+    self.title = title
+    self.close = close
+    self.content = content()
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      HStack(spacing: 12) {
+        Text(title).type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
+          .accessibilityAddTraits(.isHeader)
+        Spacer(minLength: 0)
+        if let close { TextAction("Cancel", action: close) }
+      }
+      .frame(minHeight: ControlSize.control)
+      content
+    }
+    .padding(.horizontal, 16)
+    .padding(.top, 12)
+    .padding(.bottom, 20)
+    .fitted(on: Tone.ground)
+    .scrollDismissesKeyboard(.interactively)
+  }
+}
+
+/// A line of quiet words in a form.
+struct FormText: View {
+  let words: Text
+  init(_ words: LocalizedStringKey) { self.words = Text(words) }
+
+  var body: some View {
+    words.type(Typography.body).foregroundStyle(Tone.mutedForeground)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+struct FormCard<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) { content }
+      .padding(16)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.card, style: .continuous))
+  }
+}
+
+/// One thing to type, its name above it.
+struct FormField: View {
+  enum Kind { case email, password, newPassword, code, server, key, plain }
+
+  let name: LocalizedStringKey
+  let kind: Kind
+  let id: String
+  @Binding var text: String
+  /// A secret one's letters can be seen.
+  @State private var seen = false
+  /// The field being typed into, by its `id`.
+  private let focus: FocusState<String?>.Binding
+
+  init(
+    _ name: LocalizedStringKey, _ text: Binding<String>, _ kind: Kind = .plain, id: String,
+    focus: FocusState<String?>.Binding
+  ) {
+    self.focus = focus
+    self.name = name
+    _text = text
+    self.kind = kind
+    self.id = id
+  }
+
+  private var secret: Bool { kind == .password || kind == .newPassword }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(name).type(Typography.label).foregroundStyle(Tone.mutedForeground)
+        .accessibilityHidden(true)
+      HStack(spacing: 8) {
+        field
+          .type(Typography.input)
+          .foregroundStyle(Tone.foreground)
+          .textInputAutocapitalization(kind == .key ? .characters : .never)
+          .autocorrectionDisabled()
+          .textContentType(content)
+          .keyboardType(keyboard)
+          .focused(focus, equals: id)
+          .accessibilityIdentifier(id)
+        if secret {
+          Button { seen.toggle() } label: {
+            Glyph(seen ? .hidden : .seen, 18).foregroundStyle(Tone.mutedForeground)
+              .frame(width: 32, height: 32).contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(seen ? Text("Hide password") : Text("Show password"))
+        }
+      }
+      .padding(.leading, 12)
+      .padding(.trailing, secret ? 6 : 12)
+      .frame(minHeight: ControlSize.control)
+      .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+      .contentShape(.rect)
+      .onTapGesture { focus.wrappedValue = id }
+    }
+  }
+
+  @ViewBuilder private var field: some View {
+    if secret, !seen {
+      SecureField(name, text: $text, prompt: Text(verbatim: ""))
+    } else {
+      TextField(name, text: $text, prompt: Text(verbatim: ""), axis: kind == .key ? .vertical : .horizontal)
+        .fontDesign(kind == .key ? .monospaced : nil)
+    }
+  }
+
+  private var content: UITextContentType? {
+    switch kind {
+    case .email: .username
+    case .password: .password
+    case .newPassword: .newPassword
+    case .code: .oneTimeCode
+    case .server: .URL
+    case .key, .plain: nil
+    }
+  }
+
+  private var keyboard: UIKeyboardType {
+    switch kind {
+    case .email: .emailAddress
+    case .code: .numbersAndPunctuation
+    case .server: .URL
+    case .key: .asciiCapable
+    case .password, .newPassword, .plain: .default
+    }
+  }
+}
+
+/// What went wrong, said aloud as it comes.
+struct FormError: View {
+  let words: String?
+
+  var body: some View {
+    if let words {
+      Text(verbatim: words).type(Typography.xs).foregroundStyle(Tone.destructive)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("problem")
+        .onAppear { AccessibilityNotification.Announcement(words).post() }
+        .onChange(of: words) { AccessibilityNotification.Announcement(words).post() }
+    }
+  }
+}
+
+/// Words that do something, as high as a finger needs.
+struct TextAction: View {
+  let name: LocalizedStringKey
+  let action: () -> Void
+
+  init(_ name: LocalizedStringKey, action: @escaping () -> Void) {
+    self.name = name
+    self.action = action
+  }
+
+  var body: some View {
+    Button(action: action) {
+      Text(name).type(Typography.bodyMedium).foregroundStyle(Tone.primaryText)
+        .frame(minHeight: ControlSize.control).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// The main button of a form, turning while it works.
+struct FormButton: View {
+  let name: LocalizedStringKey
+  let busy: Bool
+  let action: () -> Void
+
+  init(_ name: LocalizedStringKey, busy: Bool = false, action: @escaping () -> Void) {
+    self.name = name
+    self.busy = busy
+    self.action = action
+  }
+
+  var body: some View {
+    if busy {
+      ProgressView().tint(Tone.primaryForeground)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .background(
+          Tone.primary.opacity(0.5), in: .rect(cornerRadius: Corner.control, style: .continuous))
+    } else {
+      WideButton(name, action: action)
+    }
+  }
+}
+
+/// A key or codes to write down, in even letters.
+struct KeyBox: View {
+  /// Each on its line.
+  let lines: [String]
+
+  var body: some View {
+    VStack(spacing: 4) {
+      ForEach(lines, id: \.self) { Text(verbatim: $0) }
+    }
+    .font(.system(.callout, design: .monospaced).weight(.medium))
+    .foregroundStyle(Tone.foreground)
+    .textSelection(.enabled)
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 14)
+    .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+    .privacySensitive()
+  }
+
+  /// A recovery key's groups, four to a line.
+  static func lines(of key: String) -> [String] {
+    let groups = key.split(separator: "-").map(String.init)
+    return stride(from: 0, to: groups.count, by: 4).map {
+      groups[$0..<min($0 + 4, groups.count)].joined(separator: "-")
+    }
+  }
+}
+
+enum Pasteboard {
+  /// Copies a secret: it stays on this device, and is forgotten after two minutes.
+  @MainActor static func secret(_ text: String) {
+    UIPasteboard.general.setItems(
+      [["public.utf8-plain-text": text]],
+      options: [.localOnly: true, .expirationDate: Date(timeIntervalSinceNow: 120)])
+  }
+}
+
+/// Hands words on to Files, a password manager or the printer: iOS has them all behind one button.
+struct ShareWide: View {
+  let name: LocalizedStringKey
+  let text: String
+  let title: LocalizedStringKey
+
+  var body: some View {
+    ShareLink(item: text, preview: SharePreview(Text(title))) {
+      Text(name).type(Typography.rowMedium).foregroundStyle(Tone.foreground)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+  }
+}
