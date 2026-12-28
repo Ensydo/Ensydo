@@ -99,6 +99,7 @@
     onpointerleave={() => hold(false)}
     data-feedback
     data-testid="undo-dock"
+    data-entry={e.id}
   >
     <div
       class={cn(

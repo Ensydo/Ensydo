@@ -153,6 +153,7 @@
       onpointercancel={() => feedback.hold('touch', false)}
       data-feedback
       data-testid="undo-dock"
+      data-entry={entry.id}
     >
       <div
         class={cn(
@@ -206,6 +207,7 @@
       out:motionOut|global={pop}
       data-feedback
       data-testid="undo-dock"
+      data-entry={entry.id}
     >
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the pointer or focus on it only
            holds its time; Escape in it lets it go now) -->
