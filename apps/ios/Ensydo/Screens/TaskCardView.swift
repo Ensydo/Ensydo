@@ -44,8 +44,8 @@ struct TaskCardView: View {
   @Environment(OpenCard.self) private var open
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scene
-  @State private var title = ""
-  @State private var notes = ""
+  @State private var title = Typed()
+  @State private var notes = Typed()
   @State private var newLine = ""
   @State private var subtask = ""
   /// A first subtask is being added.
@@ -119,11 +119,10 @@ struct TaskCardView: View {
       guard let new else { return }
       if turning == new.checklistMode {
         turning = nil
-        notes = new.body
+        notes = Typed(new.body)
       }
-      // What's being typed stays.
-      if focus != .title { title = new.row.title }
-      if focus != .notes { notes = new.body }
+      title.follow(new.row.title, typing: focus == .title)
+      notes.follow(new.body, typing: focus == .notes)
       if old == nil, let page = Launch.when.flatMap(WhenPage.init) { dating = page }
       if old == nil, Launch.tags { tagging = true }
     }
@@ -133,8 +132,8 @@ struct TaskCardView: View {
     .onChange(of: focus) { was, _ in
       save(was)
       // A task keeps its title.
-      if was == .title, title.allSatisfy(\.isWhitespace), let card = model.shown.model {
-        title = card.row.title
+      if was == .title, title.text.allSatisfy(\.isWhitespace), let card = model.shown.model {
+        title = Typed(card.row.title)
       }
     }
     .onDisappear {
@@ -144,7 +143,7 @@ struct TaskCardView: View {
     }
     // The app may be ended any time after it left the screen, or while someone's typing.
     .onChange(of: scene) { if scene != .active { save(focus) } }
-    .task(id: title + notes) {
+    .task(id: title.text + notes.text) {
       try? await Task.sleep(for: .seconds(1))
       if !Task.isCancelled { save(focus) }
     }
@@ -186,17 +185,25 @@ struct TaskCardView: View {
     if !gone, !text.isEmpty { session.addSubtask(of: id, text) }
   }
 
-  private func turn(_ card: TaskCard) {
+  /// What's still being typed, written first: `then` leaves nothing here to write it to.
+  private func settled(_ then: @escaping () async -> Void) {
     save(focus)
     addLine()
-    let to = !card.checklistMode
-    turning = to
+    addSubtask()
     focus = nil
     // A line being edited saves itself as it's left, which has to come first.
     UIApplication.shared.sendAction(
       #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     Task {
       try? await Task.sleep(for: .milliseconds(100))
+      await then()
+    }
+  }
+
+  private func turn(_ card: TaskCard) {
+    let to = !card.checklistMode
+    settled {
+      turning = to
       session.checklist(id, .mode(to))
       // Refused: the notes are saved again as before.
       try? await Task.sleep(for: .seconds(3))
@@ -207,8 +214,8 @@ struct TaskCardView: View {
   private func save(_ field: Field?) {
     guard let card = model.shown.model else { return }
     switch field {
-    case .title: session.retitle(card.row, title)
-    case .notes: if turning == nil, notes != card.body { session.note(card.row, notes) }
+    case .title: if let new = title.take() { session.retitle(card.row, new) }
+    case .notes: if turning == nil, let new = notes.take() { session.note(card.row, new) }
     case .newLine, .subtask, nil: break
     }
   }
@@ -229,16 +236,16 @@ struct TaskCardView: View {
           .accessibilityLabel(card.row.done ? "Reopen" : "Complete")
           .accessibilityIdentifier("card check")
         }
-        TextField("Title", text: $title, prompt: .quiet("Title"), axis: .vertical)
+        TextField("Title", text: $title.text, prompt: .quiet("Title"), axis: .vertical)
           .type(Typography.cardTitle)
           .foregroundStyle(card.row.done ? Tone.mutedForeground : Tone.foreground)
           .strikethrough(card.row.cancelled)
           .focused($focus, equals: .title)
           .submitLabel(.done)
-          .onChange(of: title) {
+          .onChange(of: title.text) {
             // A title is one line: Return ends it.
-            guard title.contains(where: \.isNewline) else { return }
-            title = title.split(whereSeparator: \.isNewline).joined(separator: " ")
+            guard title.text.contains(where: \.isNewline) else { return }
+            title.text = title.text.split(whereSeparator: \.isNewline).joined(separator: " ")
             focus = nil
           }
           .accessibilityIdentifier("title")
@@ -312,9 +319,9 @@ struct TaskCardView: View {
   // MARK: Notes and checklist
 
   @ViewBuilder private func notes(_ card: TaskCard) -> some View {
-    if focus != .notes, !notes.isEmpty {
+    if focus != .notes, !notes.text.isEmpty {
       // Read as text; a tap edits its Markdown. Links stay links.
-      Text(Words.marked(notes))
+      Text(Words.marked(notes.text))
         .type(Typography.body)
         .foregroundStyle(Tone.foreground)
         .tint(Tone.link)
@@ -331,7 +338,7 @@ struct TaskCardView: View {
 
   /// Always there, so a tap on the text can focus it.
   private var editor: some View {
-    TextField("Add a note", text: $notes, prompt: .quiet("Add a note"), axis: .vertical)
+    TextField("Add a note", text: $notes.text, prompt: .quiet("Add a note"), axis: .vertical)
       .type(Typography.body)
       .focused($focus, equals: .notes)
       .accessibilityIdentifier("notes")
@@ -494,7 +501,8 @@ struct TaskCardView: View {
       Section("Move to") {
         ForEach(browse.places) { place in
           if place.id != card.row.listId {
-            Button(place.name) { session.move([card.id], to: place.id) }
+            // It goes on there as another task, and this card closes.
+            Button(place.name) { settled { session.move([card.id], to: place.id) } }
           }
         }
       }
@@ -575,14 +583,14 @@ struct TaskCardView: View {
 private struct CheckLine: View {
   let line: TaskCard.CheckItem
   let edit: (ChecklistEdit) -> Void
-  @State private var text: String
+  @State private var typed: Typed
   @Environment(\.scenePhase) private var scene
   @FocusState private var typing: Bool
 
   init(line: TaskCard.CheckItem, edit: @escaping (ChecklistEdit) -> Void) {
     self.line = line
     self.edit = edit
-    _text = State(initialValue: line.text)
+    _typed = State(initialValue: Typed(line.text))
   }
 
   var body: some View {
@@ -596,30 +604,28 @@ private struct CheckLine: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel(line.done ? "Reopen \(line.text)" : "Complete \(line.text)")
-      TextField("Item", text: $text)
+      TextField("Item", text: $typed.text)
         .type(Typography.body)
         .focused($typing)
         .foregroundStyle(line.done ? Tone.mutedForeground : Tone.foreground)
         .submitLabel(.done)
     }
-    .onChange(of: line.text) { if !typing { text = line.text } }
+    .onChange(of: line.text) { typed.follow(line.text, typing: typing) }
     .onChange(of: typing) { if !typing { save() } }
     .onDisappear { if typing { save() } }
     // Emptied it may be about to get other words: it goes only once it's left.
     .onChange(of: scene) { if scene != .active, typing, !blank { save() } }
-    .task(id: text) {
+    .task(id: typed.text) {
       try? await Task.sleep(for: .seconds(1))
       if !Task.isCancelled, typing, !blank { save() }
     }
   }
 
-  private var blank: Bool { text.allSatisfy(\.isWhitespace) }
+  private var blank: Bool { typed.text.allSatisfy(\.isWhitespace) }
 
   /// An emptied line goes.
   private func save() {
-    if text == line.text { return }
-    edit(
-      blank
-        ? .delete(line: line.id) : .edit(line: line.id, text: text))
+    guard let text = typed.take() else { return }
+    edit(blank ? .delete(line: line.id) : .edit(line: line.id, text: text))
   }
 }
