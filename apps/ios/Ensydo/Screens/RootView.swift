@@ -58,7 +58,9 @@ enum MainTab: Hashable {
 /// A page opened on a tab's own.
 enum Place: Hashable {
   case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
-  case search, reminders, completed, archive, trash
+  case anytime, someday, search, reminders, completed, archive, trash
+  /// The places with their stars, or what else that favourite can open.
+  case favourites, favourite(Choice)
 }
 
 /// Which tab is open, and the pages on each.
@@ -105,8 +107,12 @@ private struct PlacePage: View {
     switch place {
     case .list(let list): ListPage(place: list, hub: hub)
     case .assigned: GatheredView(.assigned, hub: hub)
+    case .anytime: GatheredView(.anytime, hub: hub)
+    case .someday: GatheredView(.someday, hub: hub)
     case .tag(let tag): GatheredView(.tag(tag), hub: hub)
     case .filter(let filter): GatheredView(.filter(filter.id), filter: filter, hub: hub)
+    case .favourites: FavouritesView(hub: hub)
+    case .favourite(let one): FavouritesView(changing: one, hub: hub)
     case .search: SearchView(hub: hub)
     case .reminders: RemindersView(hub: hub)
     case .completed: CompletedView(hub: hub)
@@ -142,6 +148,7 @@ private struct Tabs: View {
   @State private var placed = false
   @State private var card = OpenCard()
   @State private var routine = OpenRoutine()
+  @State private var favourites = Favourites(kept: Launch.looks)
   @State private var stack = Stack()
 
   var body: some View {
@@ -184,6 +191,7 @@ private struct Tabs: View {
     .environment(ways)
     .environment(card)
     .environment(routine)
+    .environment(favourites)
     .sheet(item: $card.task) {
       TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72)
         .tint(Tone.primaryText)
@@ -206,6 +214,7 @@ private struct Tabs: View {
       let places: [String: Place] = [
         "search": .search, "completed": .completed, "archive": .archive, "trash": .trash,
         "assigned": .assigned, "reminders": .reminders,
+        "anytime": .anytime, "someday": .someday, "favourites": .favourites,
       ]
       guard let place = Launch.tag.map(Place.tag) ?? Launch.tab.flatMap({ places[$0] })
       else { return }
