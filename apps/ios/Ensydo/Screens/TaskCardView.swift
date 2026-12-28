@@ -24,6 +24,8 @@ final class OpenCard {
   var held: Held?
   /// The day whose sheet is open, `YYYY-MM-DD`.
   var day: ID?
+  /// The event whose sheet is open, by its key.
+  var event: ID?
   /// The task tapped in the day's sheet: its card opens once that's gone, as only one can be there.
   @ObservationIgnored var chosen: String?
   func dayClosed() {

@@ -133,6 +133,11 @@ enum Launch {
   /// `-card <title> -comments YES`: scrolled to its comments.
   static let comments = UserDefaults.standard.bool(forKey: "comments")
 
+  /// `-event <title>`: that one of today's, open.
+  static let event = UserDefaults.standard.string(forKey: "event")
+  /// `-settings calendars -calendar <link>`: a calendar by link, if there's none yet.
+  static let calendar = UserDefaults.standard.string(forKey: "calendar")
+
   /// `-filter YES`: Today with its tag filter open.
   static let filter = UserDefaults.standard.bool(forKey: "filter")
 
