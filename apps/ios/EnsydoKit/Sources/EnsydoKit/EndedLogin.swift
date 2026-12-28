@@ -6,6 +6,8 @@ import Foundation
 /// until the same account logs in again.
 extension Session {
   private static let endedKey = "ended"
+  /// Names the open store whose login the server ended, until the app has locked.
+  static let over = "over"
 
   /// Whose data waits here for its next log-in: the account that was open last.
   public struct Waiting: Hashable, Sendable {
@@ -29,6 +31,44 @@ extension Session {
       return false
     }
     return await letGo(profile)
+  }
+
+  /// Locks the app once the server ended its login: at once on screen, else as soon as it's shown
+  /// again. Not in the middle of something, nor over a recovery key that's shown this once.
+  func lockSoon() {
+    guard sessionEnded, onScreen, locker == nil else { return }
+    locker = Task { [weak self] in
+      while let self, !Task.isCancelled, self.sessionEnded, self.onScreen {
+        var pause = 1
+        if self.phase == .open, !self.lettingGo, !self.askedSomething, self.newRecoveryKey == nil,
+          self.localTasks == nil
+        {
+          if await self.lock() { return }
+          pause = 30
+        }
+        try? await Task.sleep(for: .seconds(pause))
+      }
+      if !Task.isCancelled { self?.locker = nil }
+    }
+  }
+
+  private func lock() async -> Bool {
+    locking = true
+    defer { locking = false }
+    // What's typed in an open page is written as it goes: with this core, still open.
+    try? await Task.sleep(for: .milliseconds(700))
+    return await logInAgain()
+  }
+
+  /// Takes what waits for its log-in off this device (`loginEnded`), unsynced changes too.
+  // @feature:account.remove-ended
+  public func removeEnded() async {
+    guard phase == .welcome, !signingIn, let last = ended.last else { return }
+    // The files first: an entry without its store is over (`readEnded`).
+    remove(last)
+    forgetEnded(last.store)
+    await reminders?.clear()
+    left = .loggedOut
   }
 
   /// Lets go of a profile the server ended. The entry first: an app stopped anywhere from here on
@@ -60,6 +100,7 @@ extension Session {
     close()
     try? keys.delete(Self.profile)
     try? keys.delete(Self.leaving)
+    try? keys.delete(Self.over)
     kept = nil
     left = nil
     phase = .welcome
