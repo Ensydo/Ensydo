@@ -285,6 +285,24 @@ private struct FeedbackText: View {
   }
 }
 
+/// The system's picker makes its label off the main actor, where `type` can't be called: a view of
+/// its own can be made there.
+private struct PickerLabel: View {
+  let reading: Bool
+
+  nonisolated init(reading: Bool) { self.reading = reading }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      if reading { ProgressView() } else { Glyph(.picture, 18) }
+      Text("Add screenshot").type(Typography.bodyMedium)
+    }
+    .foregroundStyle(Tone.primaryText)
+    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+    .contentShape(.rect)
+  }
+}
+
 /// Writing to the team: the text, a screenshot, what goes along, where it goes and how they answer.
 // @feature:feedback.send
 private struct FeedbackForm: View {
@@ -492,14 +510,8 @@ private struct FeedbackForm: View {
         BlackOut(image: image) { feedback.picture = $0 }
       }
     } else {
-      PhotosPicker(selection: $picked, matching: .images) {
-        HStack(spacing: 8) {
-          if reading { ProgressView() } else { Glyph(.picture, 18) }
-          Text("Add screenshot").type(Typography.bodyMedium)
-        }
-        .foregroundStyle(Tone.primaryText)
-        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-        .contentShape(.rect)
+      PhotosPicker(selection: $picked, matching: .images) { [reading] in
+        PickerLabel(reading: reading)
       }
       .buttonStyle(.plain)
       .disabled(reading || feedback.sending)
