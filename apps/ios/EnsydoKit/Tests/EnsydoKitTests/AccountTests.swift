@@ -132,6 +132,89 @@ struct AccountTests {
     return try #require(model.shown.model)
   }
 
+  // @feature:account.change-email
+  @Test func anAccountMovesToAnotherAddress() async throws {
+    let server = try #require(server)
+    let device = Device()
+    let one = await device.session()
+    #expect(await one.signUp(server: server, email: email, password: password) == .signedIn)
+    let two = await Device().session()
+    #expect(await two.signIn(server: server, email: email, password: password) == .signedIn)
+
+    let next = "new-\(email)"
+    #expect(
+      await one.changeEmail(to: next, password: "not this one")
+        == .failure(AccountError("invalid_credentials")))
+    #expect(
+      await one.changeEmail(to: email, password: password) == .failure(AccountError("same_email")))
+    #expect(one.email == email)
+    // The test server can't mail, so it asks for no code.
+    #expect(await one.changeEmail(to: " \(next.uppercased()) ", password: password) == .success(.moved(next)))
+    #expect(one.email == next)
+    // The other device hears it from the server, and stays logged in.
+    #expect(two.email == email)
+    #expect(await two.emailConfirmed() != nil)
+    #expect(two.email == next)
+    #expect(await two.sync())
+
+    // Kept over a start, and what the account is logged in to with.
+    one.close()
+    let again = await device.session()
+    #expect(again.email == next)
+    #expect(await again.changePassword(from: password, to: "another good one") == nil)
+    let three = await Device().session()
+    #expect(
+      await three.signIn(server: server, email: email, password: "another good one")
+        == .failed("invalid_credentials"))
+    #expect(await three.signIn(server: server, email: next, password: "another good one") == .signedIn)
+  }
+
+  // @feature:backup.recovery-key-check
+  @Test func theRecoveryKeyIsAskedForAgain() async throws {
+    let server = try #require(server)
+    let device = Device()
+    func start(after days: Double) async -> Session {
+      let s = Session(
+        keys: device.keys, folder: device.folder, clock: { Date() + days * 86_400 })
+      await s.start()
+      return s
+    }
+    var s = await start(after: 0)
+    #expect(await s.signUp(server: server, email: email, password: password) == .signedIn)
+    let key = try #require(s.newRecoveryKey)
+    // Another account's: a real key, but not this one's.
+    let stranger = await Device().session()
+    #expect(
+      await stranger.signUp(server: server, email: "other-\(email)", password: password) == .signedIn)
+    let other = try #require(stranger.newRecoveryKey)
+    s.keptRecoveryKey()
+    #expect(await s.sync())
+    await s.askRecoveryCheck()
+    #expect(!s.recoveryCheckDue)
+    s.close()
+
+    // Two weeks later it asks by itself, once it has synced.
+    s = await start(after: 15)
+    try await wait("the question") { s.recoveryCheckDue }
+    await s.checkRecoveryKeyLater()
+    #expect(!s.recoveryCheckDue)
+    await s.askRecoveryCheck()
+    #expect(!s.recoveryCheckDue)
+    #expect(await s.sync())
+    s.close()
+
+    s = await start(after: 23)
+    try await wait("the question a week on") { s.recoveryCheckDue }
+    #expect(await s.checkRecoveryKey("AAAA-BBBB") == .success(false))
+    #expect(await s.checkRecoveryKey(other) == .success(false))
+    #expect(s.recoveryCheckDue)
+    #expect(await s.checkRecoveryKey(" \(key.lowercased()) ") == .success(true))
+    #expect(!s.recoveryCheckDue)
+    await s.askRecoveryCheck()
+    #expect(!s.recoveryCheckDue)
+    s.close()
+  }
+
   // @feature:account.sign-up
   // @feature:account.change-password
   // @feature:account.logout-others
