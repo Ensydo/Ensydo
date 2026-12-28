@@ -517,6 +517,8 @@ public final class Session {
   @ObservationIgnored private var waking: Task<Void, Never>?
   @ObservationIgnored private var hasInbox = false
   @ObservationIgnored private var makingInbox: Task<Void, Never>?
+  /// The last one that makes a list: the next waits for it (`make`).
+  @ObservationIgnored private var making: Task<Note, Never>?
   /// Counts the cores opened: which one a note is from.
   @ObservationIgnored private(set) var opened = 0
   /// Who waits for a call's end, in the order asked: the core ends calls of a kind in that order.
@@ -1457,8 +1459,8 @@ public final class Session {
     if let makingInbox { return await makingInbox.value }
     let mine = opened
     let making = Task {
-      if case .done(_, nil) = await run(
-        ["feature": "lists", "event": "ensureInbox", "now": now], call: "lists",
+      if case .done(_, nil) = await make(
+        ["feature": "lists", "event": "ensureInbox", "now": now],
         fits: { $0["made"]?.string == nil || $0["madeInbox"]?.bool == true }), opened == mine
       { hasInbox = true }
     }
@@ -1909,12 +1911,12 @@ public final class Session {
     _ name: String, icon: String? = nil, color: String? = nil, board: Bool = false,
     template: String? = nil, into area: String? = nil
   ) async -> String? {
-    let end = await run(
+    let end = await make(
       [
         "feature": "lists", "event": "create", "now": now, "name": .string(name), "icon": JSON(icon),
         "color": JSON(color), "board": .bool(board), "template": JSON(template),
         "into": JSON(area),
-      ], call: "lists", fits: Self.madeList)
+      ])
     guard case .done(let call, nil) = end, let made = call["made"]?.string else { return nil }
     await shown { $0.areas.contains { $0.lists.contains { $0.id == made } } }
     return made
@@ -1926,11 +1928,11 @@ public final class Session {
   public func createArea(
     _ name: String, icon: String? = nil, color: String? = nil, personal: String
   ) async -> String? {
-    let end = await run(
+    let end = await make(
       [
         "feature": "lists", "event": "createArea", "now": now, "name": .string(name),
         "icon": JSON(icon), "color": JSON(color), "personalName": .string(personal),
-      ], call: "lists", fits: Self.madeList)
+      ])
     guard case .done(let call, nil) = end, let made = call["made"]?.string else { return nil }
     await shown { $0.areas.contains { $0.id == made } }
     return made
@@ -1943,11 +1945,11 @@ public final class Session {
   /// The tour's area with its sample lists; the list to begin with. `personal`: as `createArea`'s.
   // @feature:onboarding.tour
   public func takeTour(personal: String) async -> String? {
-    let end = await run(
+    let end = await make(
       [
         "feature": "lists", "event": "takeTour", "now": now, "locale": .string(locality().language),
         "personalName": .string(personal),
-      ], call: "lists", fits: Self.madeList)
+      ])
     guard case .done(let call, nil) = end, let made = call["made"]?.string else { return nil }
     await shown { $0.areas.contains { $0.lists.contains { $0.id == made } } }
     return made
@@ -1955,8 +1957,22 @@ public final class Session {
   /// The tour's lists go to the trash, with an Undo; `id`: its first one.
   public func endTour(_ id: String) { send("lists", "endTour", ["id": .string(id)]) }
 
-  private static func madeList(_ end: JSON) -> Bool {
-    end["made"]?.string != nil && end["madeInbox"]?.bool != true
+  /// What makes a list or an area, one after the other: the answer says what was made, not who asked,
+  /// and a small list is through before the tour's many tasks.
+  private func make(
+    _ event: JSON,
+    fits: @escaping (JSON) -> Bool = {
+      $0["made"]?.string != nil && $0["madeInbox"]?.bool != true
+    }
+  ) async -> Note {
+    let (before, mine) = (making, opened)
+    let turn = Task {
+      _ = await before?.value
+      guard opened == mine else { return Self.closed }
+      return await run(event, call: "lists", fits: fits)
+    }
+    making = turn
+    return await turn.value
   }
 
   /// Sets these of the synced settings; the others stay.
@@ -2039,11 +2055,11 @@ public final class Session {
 
   /// A copy with its sections and open tasks, right after it; its id.
   public func duplicateList(_ id: String, name: String) async -> String? {
-    let end = await run(
+    let end = await make(
       [
         "feature": "lists", "event": "duplicate", "now": now, "id": .string(id),
         "name": .string(name),
-      ], call: "lists", fits: Self.madeList)
+      ])
     guard case .done(let call, nil) = end else { return nil }
     return call["made"]?.string
   }
