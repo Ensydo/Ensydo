@@ -64,6 +64,7 @@ serve $((port + 5)) billing ENSYDO_PASSWORD_SIGNUP=open ENSYDO_BILLING=sandbox \
   ENSYDO_TRIAL_DAYS=14 ENSYDO_TRIAL_KEEP_DAYS=7 ENSYDO_TRIAL_FILES_MB=250 ENSYDO_TRIAL_DAILY_CAP=0 \
   ENSYDO_MIGRATE_ON_START=false
 # Invite-only sign-up and no user discovery, as app.ensydo.com (e2e/share-invite.spec.ts).
-serve $((port + 6)) invite ENSYDO_PASSWORD_SIGNUP=invite ENSYDO_MIGRATE_ON_START=false
+serve $((port + 6)) invite ENSYDO_PASSWORD_SIGNUP=invite ENSYDO_EMAILS_VERIFIED=false \
+  ENSYDO_MIGRATE_ON_START=false
 echo "e2e servers on http://127.0.0.1:$port (+5 billing, +6 invite-only), Mailpit on $((8025 + 10 * n)); logs in $tmp"
 wait
