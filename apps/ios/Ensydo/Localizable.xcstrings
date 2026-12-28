@@ -121,12 +121,32 @@
         }
       }
     },
+    "%@ has no tasks, only events.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ enthält keine Aufgaben, nur Termine."
+          }
+        }
+      }
+    },
     "%@ invites you to watch “%@”": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ lädt dich ein, bei „%@“ zuzuschauen"
+          }
+        }
+      }
+    },
+    "%@ isn’t an iCalendar file (.ics).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist keine iCalendar-Datei (.ics)."
           }
         }
       }
@@ -921,6 +941,46 @@
         }
       }
     },
+    "%lld new lists": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld neue Liste"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld neue Listen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new list"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new lists"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld notes turned into tasks": {
       "localizations": {
         "de": {
@@ -1200,6 +1260,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld routines to do"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld sections": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Abschnitt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Abschnitte"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld section"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sections"
                 }
               }
             }
@@ -2037,6 +2137,16 @@
         }
       }
     },
+    "API token": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Token"
+          }
+        }
+      }
+    },
     "About": {
       "localizations": {
         "de": {
@@ -2093,6 +2203,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hinzufügen"
+          }
+        }
+      }
+    },
+    "Add %lld tasks": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgabe hinzufügen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgaben hinzufügen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Add %lld tasks"
+                }
+              }
+            }
           }
         }
       }
@@ -2227,12 +2377,32 @@
         }
       }
     },
+    "Add to": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinzufügen zu"
+          }
+        }
+      }
+    },
     "Add to favourites": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zu Favoriten hinzufügen"
+          }
+        }
+      }
+    },
+    "Add to mine": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu meiner"
           }
         }
       }
@@ -2279,6 +2449,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add"
+          }
+        }
+      }
+    },
+    "Added %@ to %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ zu %2$@ hinzugefügt."
           }
         }
       }
@@ -3413,6 +3593,26 @@
         }
       }
     },
+    "Bring your tasks along": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring deine Aufgaben mit"
+          }
+        }
+      }
+    },
+    "Bring your tasks over from another app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hol deine Aufgaben aus einer anderen App."
+          }
+        }
+      }
+    },
     "Browse": {
       "localizations": {
         "de": {
@@ -3459,6 +3659,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kalender"
+          }
+        }
+      }
+    },
+    "Calendar tasks (.ics)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalenderaufgaben (.ics)"
           }
         }
       }
@@ -3719,6 +3929,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fotos oder Videos auswählen"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswählen…"
           }
         }
       }
@@ -4099,6 +4319,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Sicherung hat nicht geklappt."
+          }
+        }
+      }
+    },
+    "Couldn’t reach Todoist. Check your connection and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoist war nicht erreichbar. Prüf deine Verbindung und versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "Couldn’t read from Todoist: HTTP %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoist konnte nicht gelesen werden: HTTP %@."
           }
         }
       }
@@ -5783,6 +6023,16 @@
         }
       }
     },
+    "Found %@ with %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ mit %2$@ gefunden."
+          }
+        }
+      }
+    },
     "Free software under the GNU AGPL 3.0.": {
       "localizations": {
         "de": {
@@ -5799,6 +6049,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kostenlos, alle Funktionen, privat auf diesem Gerät"
+          }
+        }
+      }
+    },
+    "From Nextcloud Tasks, Tasks.org, Thunderbird or another CalDAV app: export a task list as an .ics file and choose it here. Several files become several lists.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus Nextcloud Tasks, Tasks.org, Thunderbird oder einer anderen CalDAV-App: eine Aufgabenliste als .ics-Datei exportieren und hier wählen. Mehrere Dateien werden mehrere Listen."
+          }
+        }
+      }
+    },
+    "From another app, lists and all.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus einer anderen App, samt Listen."
           }
         }
       }
@@ -5885,6 +6155,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zu heute"
+          }
+        }
+      }
+    },
+    "Google Tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Tasks"
           }
         }
       }
@@ -6159,6 +6439,62 @@
         }
       }
     },
+    "Import": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        }
+      }
+    },
+    "Import (button)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import"
+          }
+        }
+      }
+    },
+    "Imported": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importiert"
+          }
+        }
+      }
+    },
+    "Imported: %@, %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importiert: %1$@, %2$@."
+          }
+        }
+      }
+    },
+    "Importing…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird importiert…"
+          }
+        }
+      }
+    },
     "In %@": {
       "localizations": {
         "de": {
@@ -6175,6 +6511,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "In %lld Tagen"
+          }
+        }
+      }
+    },
+    "In TickTick’s web app, Settings → Account → Generate backup, then choose that CSV file here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In TickTicks Web-App unter Einstellungen → Konto → Backup erstellen, dann diese CSV-Datei hier wählen."
+          }
+        }
+      }
+    },
+    "In Todoist, open Settings → Integrations → Developer, copy your API token and paste it here. This phone reads your projects, tasks and comments straight from Todoist; the token is used for this one read and not saved anywhere.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Todoist unter Einstellungen → Integrationen → Entwickler dein API-Token kopieren und hier einfügen. Dein iPhone liest deine Projekte, Aufgaben und Kommentare direkt von Todoist; das Token wird nur für dieses eine Lesen verwendet und nirgends gespeichert."
           }
         }
       }
@@ -6455,6 +6811,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur diesen"
+          }
+        }
+      }
+    },
+    "Keep": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behalten"
+          }
+        }
+      }
+    },
+    "Keep both": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide behalten"
           }
         }
       }
@@ -8055,6 +8431,16 @@
         }
       }
     },
+    "No tasks in this text yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diesem Text sind noch keine Aufgaben."
+          }
+        }
+      }
+    },
     "No tasks match this filter.": {
       "localizations": {
         "de": {
@@ -8455,6 +8841,16 @@
         }
       }
     },
+    "Omit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weglassen"
+          }
+        }
+      }
+    },
     "On": {
       "localizations": {
         "de": {
@@ -8521,6 +8917,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nach Plan"
+          }
+        }
+      }
+    },
+    "On takeout.google.com, deselect all, select Tasks and export. Then choose the zip file you get here, as it is.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf takeout.google.com alle abwählen, Tasks auswählen und exportieren. Dann die ZIP-Datei, die du bekommst, hier wählen, so wie sie ist."
           }
         }
       }
@@ -8925,6 +9331,26 @@
         }
       }
     },
+    "Paste a list from Notes, Notion, Obsidian, an email…: one task per line. Indent for subtasks, - [ ] and - [x] for open and done, # headings for sections. Dates, #tags and !priority work as in quick add.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge eine Liste aus Notizen, Notion, Obsidian, einer E-Mail… ein: eine Aufgabe pro Zeile. Einrücken für Unteraufgaben, - [ ] und - [x] für offen und erledigt, # Überschriften für Abschnitte. Daten, #Tags und !Priorität gehen wie beim schnellen Hinzufügen."
+          }
+        }
+      }
+    },
+    "Paste here": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier einfügen"
+          }
+        }
+      }
+    },
     "Paste or type it. It’s checked on this iPhone and isn’t sent anywhere.": {
       "localizations": {
         "de": {
@@ -9265,12 +9691,32 @@
         }
       }
     },
+    "Read from Todoist": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von Todoist lesen"
+          }
+        }
+      }
+    },
     "Read, stretch, take vitamins: small things you tick every day.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Lesen, dehnen, Vitamine nehmen: Kleines, das du jeden Tag abhakst."
+          }
+        }
+      }
+    },
+    "Reading…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gelesen…"
           }
         }
       }
@@ -11305,6 +11751,16 @@
         }
       }
     },
+    "Text or Markdown": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text oder Markdown"
+          }
+        }
+      }
+    },
     "Text size and animations follow your iPhone’s settings.": {
       "localizations": {
         "de": {
@@ -11411,6 +11867,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das hat nicht geklappt. Versuch es gleich noch einmal."
+          }
+        }
+      }
+    },
+    "That doesn’t look like a Google Tasks export (the zip from takeout.google.com with Tasks selected).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das sieht nicht nach einem Google-Tasks-Export aus (die ZIP-Datei von takeout.google.com mit ausgewähltem Tasks)."
+          }
+        }
+      }
+    },
+    "That doesn’t look like a TickTick backup (a CSV file from Settings → Account → Generate backup).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das sieht nicht nach einem TickTick-Backup aus (eine CSV-Datei aus Einstellungen → Konto → Backup erstellen)."
           }
         }
       }
@@ -11621,6 +12097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das iPhone stellt deine Erinnerungen selbst, ohne Push-Dienst. Der Server erfährt, wann eine fällig ist, nie zu welcher Aufgabe."
+          }
+        }
+      }
+    },
+    "The import stopped: %@. What was imported so far stays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Import hat abgebrochen: %@. Was schon importiert ist, bleibt."
           }
         }
       }
@@ -12145,6 +12631,26 @@
         }
       }
     },
+    "TickTick": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TickTick"
+          }
+        }
+      }
+    },
+    "TickTick’s backup doesn’t say which lists are archived or which tasks are pinned. Choose below what happens to each list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TickTicks Backup enthält nicht, welche Listen archiviert und welche Aufgaben angeheftet sind. Wähle unten, was mit jeder Liste passiert."
+          }
+        }
+      }
+    },
     "Ticked off for %@.": {
       "localizations": {
         "de": {
@@ -12271,6 +12777,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heute"
+          }
+        }
+      }
+    },
+    "Todoist": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoist"
+          }
+        }
+      }
+    },
+    "Todoist didn’t accept this token. Copy it again from Settings → Integrations → Developer.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todoist hat dieses Token nicht angenommen. Kopiere es noch einmal aus Einstellungen → Integrationen → Entwickler."
           }
         }
       }
@@ -13261,6 +13787,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du"
+          }
+        }
+      }
+    },
+    "You already have lists with these names. Add the tasks to yours, or keep both?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen mit diesen Namen gibt es schon. Die Aufgaben zu deinen hinzufügen oder beide behalten?"
           }
         }
       }

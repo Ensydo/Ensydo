@@ -11,7 +11,7 @@ struct GetStarted: View {
   @Environment(Ways.self) private var ways
   @Environment(OpenCard.self) private var card
   @Environment(\.openURL) private var openURL
-  @State private var backups = false
+  @State private var settings: OpenSettings?
   @State private var touring = false
 
   private var first: FirstSteps { session.first }
@@ -29,7 +29,7 @@ struct GetStarted: View {
       .padding(.horizontal, 16)
       .padding(.bottom, 8)
       .pageRow()
-      .sheet(isPresented: $backups) { AccountView(page: .data).says() }
+      .sheet(item: $settings) { AccountView(page: $0.page).says() }
     }
   }
 
@@ -151,7 +151,8 @@ struct GetStarted: View {
         }
       }
     case "date": if let id = first.screen?.dateTask { card.task = .init(id: id) }
-    case "backup": backups = true
+    case "backup": settings = .init(page: .data)
+    case "import": settings = .init(page: .importing)
     default: break
     }
   }
@@ -166,6 +167,12 @@ struct GetStarted: View {
       else { return }
       ways.open(.list(list))
     }
+  }
+
+  /// Settings, right on the page a step is about.
+  private struct OpenSettings: Identifiable {
+    let page: SettingsPage
+    var id: SettingsPage { page }
   }
 
   /// What a step says and offers.
@@ -192,6 +199,10 @@ struct GetStarted: View {
         title = "Keep your tasks safe"
         about = "They’re only on this phone. Save an encrypted copy somewhere else, too."
         go = "Make a backup"
+      case "import":
+        title = "Bring your tasks along"
+        about = "From another app, lists and all."
+        go = "Import (button)"
       default: title = "Add your first task"
       }
     }

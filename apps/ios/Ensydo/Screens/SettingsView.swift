@@ -4,9 +4,11 @@ import SwiftUI
 /// A page of Settings, by the web's names for them (`/settings/<id>`). The core lists more: those
 /// this app has no page for yet are left out.
 enum SettingsPage: String, Hashable, CaseIterable {
-  case all, profile, appearance, notifications, general, calendars, tags, templates, data, privacy, help, about
+  case all, profile, appearance, notifications, general, calendars, tags, templates, importing = "import", data, privacy, help, about
   /// Under About.
   case licenses
+  /// Under Import, one for each `ImportSource`.
+  case ticktick, google, todoist, ics, pasted
 
   var name: String {
     switch self {
@@ -18,11 +20,17 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .calendars: String(localized: "Calendars")
     case .tags: String(localized: "Tags")
     case .templates: String(localized: "Templates")
+    case .importing: String(localized: "Import")
     case .data: String(localized: "Backup & export")
     case .privacy: String(localized: "Privacy & security")
     case .help: String(localized: "Help")
     case .about: String(localized: "About")
     case .licenses: String(localized: "Open-source licenses")
+    case .ticktick: "TickTick"
+    case .google: "Google Tasks"
+    case .todoist: "Todoist"
+    case .ics: String(localized: "Calendar tasks (.ics)")
+    case .pasted: String(localized: "Text or Markdown")
     }
   }
 
@@ -39,6 +47,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
       String(
         localized:
           "A template keeps a list’s sections and open tasks. Dates shift to the day you use it.")
+    case .importing: String(localized: "Bring your tasks over from another app.")
     case .data: String(localized: "Back up your tasks or export them.")
     case .privacy:
       String(
@@ -47,6 +56,31 @@ enum SettingsPage: String, Hashable, CaseIterable {
       )
     case .licenses:
       String(localized: "Every open-source package in Ensydo, with its license.")
+    case .ticktick:
+      String(
+        localized:
+          "In TickTick’s web app, Settings → Account → Generate backup, then choose that CSV file here."
+      )
+    case .google:
+      String(
+        localized:
+          "On takeout.google.com, deselect all, select Tasks and export. Then choose the zip file you get here, as it is."
+      )
+    case .todoist:
+      String(
+        localized:
+          "In Todoist, open Settings → Integrations → Developer, copy your API token and paste it here. This phone reads your projects, tasks and comments straight from Todoist; the token is used for this one read and not saved anywhere."
+      )
+    case .ics:
+      String(
+        localized:
+          "From Nextcloud Tasks, Tasks.org, Thunderbird or another CalDAV app: export a task list as an .ics file and choose it here. Several files become several lists."
+      )
+    case .pasted:
+      String(
+        localized:
+          "Paste a list from Notes, Notion, Obsidian, an email…: one task per line. Indent for subtasks, - [ ] and - [x] for open and done, # headings for sections. Dates, #tags and !priority work as in quick add."
+      )
     case .all, .help, .about: ""
     }
   }
@@ -66,6 +100,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .help: .help
     case .about: .about
     case .licenses: .licenses
+    case .importing, .ticktick, .google, .todoist, .ics, .pasted: .imports
     }
   }
 }
@@ -314,6 +349,8 @@ private struct SettingsPageView: View {
           ways.open(.list($0))
           leave()
         }
+      } else if let source = ImportSource.allCases.first(where: { $0.page == page }) {
+        ImportSourcePage(source: source)
       } else {
         List { rows }.settingsList()
       }
@@ -323,7 +360,8 @@ private struct SettingsPageView: View {
 
   @ViewBuilder private var rows: some View {
     switch page {
-    case .all, .privacy, .data, .templates: EmptyView()
+    case .all, .privacy, .data, .templates, .ticktick, .google, .todoist, .ics, .pasted: EmptyView()
+    case .importing: ImportPage()
     case .appearance: AppearancePage()
     case .help: HelpPage()
     case .about: AboutPage()
@@ -599,15 +637,22 @@ struct SettingsPicker<Value: Hashable, Choices: View>: View {
 
 /// Rows lighter than what they lie on, without lines between them; a name above, a hint below.
 struct SettingsGroup<Rows: View>: View {
-  let name: LocalizedStringKey?
+  let name: Text?
   let hint: LocalizedStringKey?
   @ViewBuilder let rows: Rows
 
   init(
     _ name: LocalizedStringKey? = nil, hint: LocalizedStringKey? = nil, @ViewBuilder rows: () -> Rows
   ) {
-    self.name = name
+    self.name = name.map { Text($0) }
     self.hint = hint
+    self.rows = rows()
+  }
+
+  /// Under a name of the user's own.
+  init(verbatim name: String, @ViewBuilder rows: () -> Rows) {
+    self.name = Text(verbatim: name)
+    self.hint = nil
     self.rows = rows()
   }
 
@@ -616,7 +661,7 @@ struct SettingsGroup<Rows: View>: View {
       rows.listRowSeparator(.hidden).listRowBackground(Tone.cardsCard)
     } header: {
       if let name {
-        Text(name).type(Typography.meta).fontWeight(.medium).textCase(nil)
+        name.type(Typography.meta).fontWeight(.medium).textCase(nil)
           .foregroundStyle(Tone.mutedForeground)
       }
     } footer: {

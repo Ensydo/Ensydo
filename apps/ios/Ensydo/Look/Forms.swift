@@ -61,7 +61,8 @@ struct FormCard<Content: View>: View {
 
 /// One thing to type, its name above it.
 struct FormField: View {
-  enum Kind { case email, password, newPassword, code, server, key, plain }
+  /// `secret`: dots, though no password to save.
+  enum Kind { case email, password, newPassword, secret, code, server, key, plain }
 
   let name: LocalizedStringKey
   let kind: Kind
@@ -99,7 +100,7 @@ struct FormField: View {
           .keyboardType(keyboard)
           .focused(focus, equals: id)
           .accessibilityIdentifier(id)
-          .modifier(SecretWhenLeft(on: kind == .key || secret))
+          .modifier(SecretWhenLeft(on: kind == .key || kind == .secret || secret))
         if secret {
           Button { seen.toggle() } label: {
             Glyph(seen ? .hidden : .seen, 18).foregroundStyle(Tone.mutedForeground)
@@ -119,7 +120,7 @@ struct FormField: View {
   }
 
   @ViewBuilder private var field: some View {
-    if secret, !seen {
+    if kind == .secret || (secret && !seen) {
       SecureField(name, text: $text, prompt: Text(verbatim: ""))
     } else {
       TextField(name, text: $text, prompt: Text(verbatim: ""), axis: kind == .key ? .vertical : .horizontal)
@@ -134,7 +135,7 @@ struct FormField: View {
     case .newPassword: Launch.typedPassword ? .oneTimeCode : .newPassword
     case .code: .oneTimeCode
     case .server: .URL
-    case .key, .plain: nil
+    case .key, .secret, .plain: nil
     }
   }
 
@@ -143,7 +144,7 @@ struct FormField: View {
     case .email: .emailAddress
     case .code: .numbersAndPunctuation
     case .server: .URL
-    case .key: .asciiCapable
+    case .key, .secret: .asciiCapable
     case .password, .newPassword, .plain: .default
     }
   }
