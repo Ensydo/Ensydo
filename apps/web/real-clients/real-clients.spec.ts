@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { run } from './run';
 
-/** SEED=5 or SEED=5-9; without: new ones every time (they're in the test's name) */
-const [first, last] = (process.env.SEED ?? '').split('-').map(Number);
-const from = first || Math.floor(Math.random() * 1e6);
+/** SEED=5 or SEED=5-9; without, the config makes one up (it's in the test's name) */
+const [from = 1, last] = (process.env.SEED ?? '1').split('-').map(Number);
 const seeds = last ? last - from + 1 : Number(process.env.SEEDS ?? 1);
 const has = (process.env.HAS ?? 'phone,cli,web').split(',') as ('phone' | 'cli' | 'web')[];
 
