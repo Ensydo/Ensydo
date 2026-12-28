@@ -1,125 +1,101 @@
 import EnsydoKit
 import SwiftUI
 
-/// Pages of the When sheet.
+/// Pages of the When sheet, each under the one it opens from.
 enum WhenPage: String, Identifiable, Hashable {
-  case main, time, deadline, deadlineTime, repeats, reminders, deadlineReminders
+  case main, time, otherTime, duration, repeats, customRepeat, reminders, otherReminder
+  case deadline, deadlineTime, deadlineOtherTime, deadlineReminders, deadlineOtherReminder
   var id: Self { self }
 }
 
-/// The dates of a task, or of those selected: a date typed in words, the quick days, a month, then the time, the deadline,
-/// the repeat and the reminders on pages of their own. Every tap is saved at once and the sheet
-/// shows what the core says back.
+/// The dates of a task, or of those selected: a date typed in words, the quick days, a month, then
+/// the time, length, deadline, repeat and reminders on pages of their own. Every tap
+/// is saved at once and the sheet shows what the core says back; a pick with nothing left to pick
+/// goes one page back (Android's WhenPages.kt).
 struct WhenSheet: View {
   let dates: Dates
+  let first: WhenPage
   /// Where the taps go.
   let edit: (WhenEdit) -> Void
   @Environment(\.dismiss) private var dismiss
-  @State private var path: [WhenPage]
+  @State private var path: [WhenPage] = []
 
   init(_ dates: Dates, first: WhenPage = .main, edit: @escaping (WhenEdit) -> Void) {
     self.dates = dates
+    self.first = first
     self.edit = edit
-    _path = State(initialValue: first == .main ? [] : [first])
   }
 
   var body: some View {
-    NavigationStack(path: $path) {
-      page { MainPage(dates: dates, edit: edit, close: { dismiss() }) { path.append($0) } }
-        .toolbarVisibility(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-          bar(dates.many || dates.chip != nil ? "Clear" : nil, id: "when-clear") { edit(.clear) }
-        }
-        .navigationDestination(for: WhenPage.self) { at in
-          page { content(at) }
-            .navigationTitle(title(at))
-            .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-              bar(at == .deadline && deadline != nil ? "Remove deadline" : nil, id: "remove-deadline") {
-                edit(.deadline(nil))
-                if !path.isEmpty { path.removeLast() }
-              }
-            }
-        }
-    }
-    .presentationDetents([.height(620), .large])
-    .presentationDragIndicator(.visible)
-    .presentationBackground(Tone.card)
+    PickPages(first: first, path: $path, title: title) { content($0) }
   }
 
   private var deadline: DateFact? { dates.chip?.deadline }
 
-  private func page(@ViewBuilder _ content: () -> some View) -> some View {
-    ScrollView {
-      content()
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    .scrollBounceBehavior(.basedOnSize)
-    .scrollDismissesKeyboard(.immediately)
-    .background(Tone.card)
+  /// One page back from this one, or the sheet's end; nothing when it's on its way out already.
+  private func done(_ page: WhenPage) {
+    if path.isEmpty { dismiss() } else if path.last == page { path.removeLast() }
+  }
+
+  private func show(_ page: WhenPage) {
+    if !path.contains(page), page != first { path.append(page) }
   }
 
   private func title(_ page: WhenPage) -> LocalizedStringKey {
     switch page {
     case .main: "When"
-    case .time: "Start time"
+    case .time, .otherTime: "Start time"
+    case .duration: "Duration"
     case .deadline: "Deadline"
-    case .deadlineTime: "Deadline time"
+    case .deadlineTime, .deadlineOtherTime: "Deadline time"
     case .repeats: "Repeat"
+    case .customRepeat: "Custom"
     case .reminders, .deadlineReminders: "Reminders"
+    case .otherReminder, .deadlineOtherReminder: "Reminder"
     }
   }
 
   @ViewBuilder private func content(_ page: WhenPage) -> some View {
     switch page {
-    case .main: EmptyView()
+    case .main: MainPage(dates: dates, edit: edit, close: { dismiss() }, show: show)
     case .time:
-      TimePage(
-        time: dates.picker.start?.time, length: dates.picker.length, deadline: false, edit: edit)
+      TimePage(time: dates.picker.start?.time, deadline: false, edit: edit, done: { done(page) }) {
+        show(.otherTime)
+      }
+    case .otherTime: TimeWheels(time: dates.picker.start?.time, deadline: false, edit: edit)
+    case .duration: LengthPage(length: dates.picker.length, edit: edit) { done(page) }
+    case .repeats:
+      RepeatsPage(dates: dates, edit: { edit(.repeat($0)) }, done: { done(page) }) {
+        show(.customRepeat)
+      }
+    case .customRepeat: RepeatPage(dates: dates) { edit(.repeat($0)) }
+    case .deadline: DeadlinePage(dates: dates, edit: edit, done: { done(page) }, show: show)
     case .deadlineTime:
-      TimePage(time: deadline?.time, deadline: true, edit: edit)
-    case .deadline: DeadlinePage(dates: dates, edit: edit) { path.append($0) }
-    case .repeats: RepeatPage(dates: dates) { edit(.repeat($0)) }
+      TimePage(time: deadline?.time, deadline: true, edit: edit, done: { done(page) }) {
+        show(.deadlineOtherTime)
+      }
+    case .deadlineOtherTime: TimeWheels(time: deadline?.time, deadline: true, edit: edit)
     case .reminders:
       if let choices = dates.reminderChoices {
-        ReminderPage(set: dates.reminders, choices: choices, deadline: false, edit: edit)
+        ReminderPage(set: dates.reminders, choices: choices, deadline: false, edit: edit) {
+          show(.otherReminder)
+        }
       }
     case .deadlineReminders:
       if let choices = dates.deadlineReminderChoices {
-        ReminderPage(set: dates.deadlineReminders, choices: choices, deadline: true, edit: edit)
-      }
-    }
-  }
-
-  /// What takes the dates away, and the check that ends the page.
-  private func bar(_ clear: LocalizedStringKey?, id: String, _ action: @escaping () -> Void)
-    -> some View
-  {
-    HStack {
-      if let clear {
-        Button(action: action) {
-          Text(clear).type(Typography.bodyMedium).foregroundStyle(Tone.destructive)
-            .padding(.horizontal, 14).frame(minHeight: 44).contentShape(.rect)
+        ReminderPage(set: dates.deadlineReminders, choices: choices, deadline: true, edit: edit) {
+          show(.deadlineOtherReminder)
         }
-        .accessibilityIdentifier(id)
       }
-      Spacer(minLength: 8)
-      Button {
-        if path.isEmpty { dismiss() } else { path.removeLast() }
-      } label: {
-        Glyph(.check, 18).foregroundStyle(Tone.primaryForeground)
-          .frame(width: 96, height: 44)
-          .background(Tone.primary, in: .rect(cornerRadius: Corner.control, style: .continuous))
+    case .otherReminder:
+      if let due = dates.reminderChoices?.due {
+        OtherPart(due: due, set: dates.reminders, deadline: false, edit: edit) { done(page) }
       }
-      .accessibilityLabel("Done")
-      .accessibilityIdentifier(path.isEmpty ? "when-done" : "page-done")
+    case .deadlineOtherReminder:
+      if let due = dates.deadlineReminderChoices?.due {
+        OtherPart(due: due, set: dates.deadlineReminders, deadline: true, edit: edit) { done(page) }
+      }
     }
-    .buttonStyle(.plain)
-    .padding(.horizontal, 16)
-    .padding(.vertical, 8)
-    .background(Tone.card)
   }
 }
 
@@ -136,33 +112,68 @@ private struct MainPage: View {
   @State private var read: (text: String, reading: WhenReading?)?
 
   private var start: TaskCard.Picker.Due? { dates.picker.start }
+  private var none: String { String(localized: "None") }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      TextField(
-        "fri 3pm, every mon, someday…", text: $typed, prompt: .quiet("fri 3pm, every mon, someday…"))
-        .type(Typography.input)
-        .submitLabel(.done)
-        .autocorrectionDisabled()
-        .onSubmit(apply)
-        .padding(.horizontal, 14)
-        .frame(minHeight: 44)
-        .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-        .accessibilityLabel("Type a date")
-        .accessibilityIdentifier("when-type")
-      if typed.trimmingCharacters(in: .whitespaces).isEmpty { quick } else { reading }
-      MonthGrid(
-        selected: start?.date, marked: dates.chip?.deadline?.date, week: dates.picker.week
-      ) { edit(.start($0)) }
-      tiles
-    }
-    .padding(.top, 24)
+    TextField(
+      "fri 3pm, every mon, someday…", text: $typed, prompt: .quiet("fri 3pm, every mon, someday…")
+    )
+    .type(Typography.input)
+    .submitLabel(.done)
+    .autocorrectionDisabled()
+    .onSubmit(apply)
+    .padding(.horizontal, 14)
+    .frame(minHeight: 44)
+    .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
+    .accessibilityLabel("Type a date")
+    .accessibilityIdentifier("when-type")
     .task(id: typed) {
       let text = typed
       let reading = await session.reading(text)
       if !Task.isCancelled { read = (text, reading) }
     }
+    if typed.trimmingCharacters(in: .whitespaces).isEmpty { quick } else { reading }
+    // Without a start none is marked: today is only what a time would go with.
+    MonthGrid(
+      selected: dates.many || dates.chip?.start != nil ? start?.date : nil,
+      marked: dates.chip?.deadline?.date, week: dates.picker.week
+    ) { edit(.start($0)) }
+    PickGroup {
+      PickRow(
+        "Start time", .clock, value: dates.chip?.start?.time.map(Words.time) ?? none, opens: true,
+        id: "tile time"
+      ) { show(.time) }
+      .disabled(start == nil)
+      // @feature:tasks.duration
+      PickRow(
+        "Duration", .timer, value: dates.picker.length.picked.map(Words.length) ?? none,
+        opens: true, id: "tile duration"
+      ) { show(.duration) }
+      .disabled(dates.picker.length.from == nil)
+      PickRow(
+        "Deadline", .deadline, value: dates.chip.flatMap(Words.deadline) ?? none, opens: true,
+        id: "tile deadline"
+      ) { show(.deadline) }
+      PickRow(
+        "Repeat", .repeats, value: dates.picker.repeat.map(Words.repeats) ?? none, opens: true,
+        id: "tile repeat"
+      ) { show(.repeats) }
+      .disabled(start == nil)
+      PickRow(
+        "Reminders", .bell, value: Words.remindersSet(dates.reminders), opens: true,
+        id: "tile reminder"
+      ) { show(.reminders) }
+      .disabled(start == nil || dates.reminderChoices == nil)
+    }
+    PickGroup {
+      PickRow(
+        "No date", .noDate, checked: !dates.many && dates.chip?.start == nil && !someday,
+        id: "no date"
+      ) { edit(.noStart) }
+    }
   }
+
+  private var someday: Bool { dates.chip?.someday == true }
 
   private func apply() {
     guard let read, read.text == typed, read.reading != nil else { return }
@@ -171,14 +182,12 @@ private struct MainPage: View {
   }
 
   private var quick: some View {
-    HStack(spacing: 8) {
+    QuickRow {
       ForEach(dates.picker.quick) { day in
-        QuickTile(
-          label: Words.quickTile(day.kind), on: day.on && day.kind == "evening", deadline: false
-        ) {
+        QuickTile(label: Words.quickTile(day.kind), on: day.on, deadline: false) {
           edit(.quick(day.date, evening: day.kind == "evening"))
         } mark: {
-          Glyph(Words.icon(day.kind), 18)
+          Glyph(Words.icon(day.kind), 20)
         }
         .accessibilityIdentifier("pick \(day.kind)")
       }
@@ -198,7 +207,7 @@ private struct MainPage: View {
           .foregroundStyle(Tone.primaryText)
           .padding(.horizontal, 14)
           .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-          .background(Tone.accent, in: .rect(cornerRadius: Corner.control, style: .continuous))
+          .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("when-typed")
@@ -210,36 +219,6 @@ private struct MainPage: View {
       Color.clear.frame(height: 56)
     }
   }
-
-  private var time: String? { dates.chip?.start?.time.map(Words.time) }
-  private var length: String? { dates.picker.length.picked.map(Words.length) }
-
-  private var tiles: some View {
-    TilePairs {
-      PageTile(
-        id: "time", icon: .clock, label: time == nil && length != nil ? "Duration" : "Start time",
-        value: time == nil && length == nil
-          ? nil : [time, length].compactMap { $0 }.joined(separator: " · "),
-        clear: { edit(.clearTime) }
-      ) { show(.time) }
-      .disabled(start == nil)
-      PageTile(
-        id: "deadline", icon: .deadline, label: "Deadline", value: dates.chip.flatMap(Words.deadline),
-        red: true, clear: { edit(.deadline(nil)) }
-      ) { show(.deadline) }
-    } below: {
-      PageTile(
-        id: "repeat", icon: .repeats, label: "Repeat", value: dates.picker.repeat.map(Words.repeats),
-        clear: { edit(.repeat(.unit(nil))) }
-      ) { show(.repeats) }
-      .disabled(start == nil)
-      PageTile(
-        id: "reminder", icon: .bell, label: "Reminder", value: Words.reminders(dates.reminders),
-        clear: { edit(.clearReminders(ofDeadline: false)) }
-      ) { show(.reminders) }
-      .disabled(start == nil)
-    }
-  }
 }
 
 // MARK: The other pages
@@ -247,174 +226,238 @@ private struct MainPage: View {
 private struct DeadlinePage: View {
   let dates: Dates
   let edit: (WhenEdit) -> Void
+  let done: () -> Void
   let show: (WhenPage) -> Void
+
+  private func pick(_ date: String?) {
+    edit(.deadline(date))
+    done()
+  }
 
   var body: some View {
     let deadline = dates.chip?.deadline
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 8) {
-        ForEach(dates.picker.deadlineQuick) { day in
-          QuickTile(label: Words.quickTile(day.kind), on: day.on, deadline: true) {
-            edit(.deadline(day.date))
-          } mark: {
-            Text(day.note == "weekday" ? Words.shortWeekday(day.date) : Words.shortDate(day.date))
-              .type(Typography.xs)
-          }
-          .accessibilityIdentifier("deadline \(day.kind)")
+    QuickRow {
+      ForEach(dates.picker.deadlineQuick) { day in
+        QuickTile(label: Words.quickTile(day.kind), on: day.on, deadline: true) {
+          pick(day.date)
+        } mark: {
+          Text(day.note == "weekday" ? Words.shortWeekday(day.date) : Words.shortDate(day.date))
+            .type(Typography.xs)
         }
+        .accessibilityIdentifier("deadline \(day.kind)")
       }
-      MonthGrid(
-        selected: deadline?.date, marked: dates.chip?.start?.date, deadline: true,
-        week: dates.picker.week
-      ) { edit(.deadline($0)) }
-      TilePairs {
-        PageTile(
-          id: "deadline time", icon: .clock, label: "Time", value: deadline?.time.map(Words.time), red: true,
-          clear: { edit(.time(nil, ofDeadline: true)) }
-        ) { show(.deadlineTime) }
-        PageTile(
-          id: "deadline reminder", icon: .bell, label: "Reminder", value: Words.reminders(dates.deadlineReminders), red: true,
-          clear: { edit(.clearReminders(ofDeadline: true)) }
-        ) { show(.deadlineReminders) }
-      } below: {
-        EmptyView()
-      }
-      .disabled(deadline == nil)
     }
-    .padding(.top, 8)
+    MonthGrid(
+      selected: deadline?.date, marked: dates.chip?.start?.date, deadline: true,
+      week: dates.picker.week
+    ) { pick($0) }
+    PickGroup {
+      PickRow(
+        "Time", .clock, value: deadline?.time.map(Words.time) ?? String(localized: "None"),
+        opens: true, id: "tile deadline time"
+      ) { show(.deadlineTime) }
+      PickRow(
+        "Reminders", .bell, value: Words.remindersSet(dates.deadlineReminders), opens: true,
+        id: "tile deadline reminder"
+      ) { show(.deadlineReminders) }
+      .disabled(dates.deadlineReminderChoices == nil)
+    }
+    .disabled(deadline == nil)
+    PickGroup {
+      PickRow(
+        "No deadline", .noDate, checked: deadline == nil && !dates.many, id: "remove-deadline"
+      ) { pick(nil) }
+    }
   }
 }
 
-/// All day, or at a time.
+/// The time set last on this device, where the wheels start.
+private enum LastTime {
+  static func key(_ deadline: Bool) -> String { deadline ? "lastTime:deadline" : "lastTime:start" }
+  static func get(_ deadline: Bool) -> String {
+    UserDefaults.standard.string(forKey: key(deadline)) ?? "09:00"
+  }
+  static func set(_ time: String, _ deadline: Bool) {
+    UserDefaults.standard.set(time, forKey: key(deadline))
+  }
+}
+
+/// The suggested times, then any other on the wheels.
 private struct TimePage: View {
   let time: String?
-  let length: TaskCard.Length?
   let deadline: Bool
   let edit: (WhenEdit) -> Void
-  /// Where the wheels start: the time set last.
-  @AppStorage private var last: String
+  let done: () -> Void
+  let other: () -> Void
 
-  private static let suggested = ["09:00", "12:00", "15:00", "18:00"]
-
-  init(
-    time: String?, length: TaskCard.Length? = nil, deadline: Bool,
-    edit: @escaping (WhenEdit) -> Void
-  ) {
-    self.time = time
-    self.length = length
-    self.deadline = deadline
-    self.edit = edit
-    _last = AppStorage(wrappedValue: "09:00", deadline ? "lastTime:deadline" : "lastTime:start")
-  }
+  private static let suggested = ["09:00", "12:00", "15:00", "18:00", "20:00"]
 
   private func set(_ time: String?) {
-    if let time { last = time }
+    if let time { LastTime.set(time, deadline) }
     edit(.time(time, ofDeadline: deadline))
   }
 
   var body: some View {
-    VStack(spacing: 16) {
-      Picker("Time", selection: Binding { time != nil } set: { set($0 ? last : nil) }) {
-        Text("All day").tag(false)
-        Text("Time").tag(true)
-      }
-      .pickerStyle(.segmented)
-      if let time {
-        HStack(spacing: 8) {
-          ForEach(Self.suggested, id: \.self) { at in
-            Choice(text: Words.time(at), on: at == time, wide: true) { set(at) }
-          }
+    // One set that isn't suggested is Custom's.
+    let own = time.flatMap { Self.suggested.contains($0) ? nil : $0 }
+    PickGroup {
+      ForEach(Self.suggested, id: \.self) { at in
+        PickRow(verbatim: Words.time(at), checked: at == time, id: "time \(at)") {
+          set(at)
+          done()
         }
-        DatePicker(
-          "Time",
-          selection: Binding {
-            Words.clock(time) ?? .now
-          } set: {
-            set(Words.clock($0))
-          }, displayedComponents: .hourAndMinute
-        )
-        .datePickerStyle(.wheel)
-        .labelsHidden()
       }
-      if let length, let from = length.from { LengthPart(length: length, from: from, edit: edit) }
+      PickRow(
+        "Custom", value: own.map(Words.time), checked: own != nil, opens: true, id: "time custom"
+      ) {
+        // The wheels stand on a time, so there is one from here on.
+        if time == nil { set(LastTime.get(deadline)) }
+        other()
+      }
     }
-    .padding(.top, 8)
+    PickGroup {
+      PickRow(deadline ? "No time" : "No start time", checked: time == nil, id: "all day") {
+        if time != nil { set(nil) }
+        done()
+      }
+    }
   }
 }
 
-/// How long it takes: none, the usual lengths, one typed in words, and what it comes to.
-private struct LengthPart: View {
-  let length: TaskCard.Length
-  let from: DateFact
+private struct TimeWheels: View {
+  let time: String?
+  let deadline: Bool
   let edit: (WhenEdit) -> Void
+
+  var body: some View {
+    DatePicker(
+      "Time",
+      selection: Binding {
+        Words.clock(time ?? LastTime.get(deadline)) ?? .now
+      } set: {
+        let at = Words.clock($0)
+        LastTime.set(at, deadline)
+        edit(.time(at, ofDeadline: deadline))
+      }, displayedComponents: .hourAndMinute
+    )
+    .datePickerStyle(.wheel)
+    .labelsHidden()
+    .frame(maxWidth: .infinity)
+  }
+}
+
+/// How long it takes: the usual lengths, one typed in words, or none. The one set says what it
+/// comes to.
+private struct LengthPage: View {
+  let length: TaskCard.Length
+  let edit: (WhenEdit) -> Void
+  let done: () -> Void
   @State private var typing = false
   @State private var text = ""
   @FocusState private var focused: Bool
 
-  private var span: String {
+  private var span: String? {
+    guard let from = length.from else { return nil }
     if let time = from.time {
-      return [time, length.ends].compactMap { $0 }.map(Words.time).joined(separator: " – ")
+      return length.ends.map { Words.time(time) + " – " + Words.time($0) }
     }
-    return [from, length.lastDay].compactMap { $0 }.map(Words.longDate).joined(separator: " – ")
+    return length.lastDay.map { Words.longDate(from) + " – " + Words.longDate($0) }
   }
 
-  /// Once only: the field's end and the page's can both come.
-  private func send() {
-    guard typing else { return }
-    typing = false
-    if !text.trimmingCharacters(in: .whitespaces).isEmpty { edit(.lengthTyped(text)) }
-    text = ""
+  /// Once only: the field's end and the page's can both come. True when a length was sent.
+  @discardableResult private func send() -> Bool {
+    guard typing else { return false }
+    let words = text.trimmingCharacters(in: .whitespaces)
+    (typing, text) = (false, "")
+    if !words.isEmpty { edit(.lengthTyped(words)) }
+    return !words.isEmpty
   }
 
   private func pick(_ minutes: Int?) {
     // A length tapped takes the place of one half typed.
     (typing, text) = (false, "")
     edit(.length(minutes))
+    done()
   }
 
   var body: some View {
-    let columns = Array(
-      repeating: GridItem(.flexible(), spacing: 8), count: from.time == nil ? 3 : 4)
-    VStack(alignment: .leading, spacing: 8) {
-      Text("Duration").type(Typography.meta).foregroundStyle(Tone.mutedForeground)
-        .accessibilityAddTraits(.isHeader)
-      LazyVGrid(columns: columns, spacing: 8) {
-        Choice(text: String(localized: "None"), on: length.picked == nil, wide: true) { pick(nil) }
-          .accessibilityIdentifier("duration none")
-        ForEach(length.choices, id: \.minutes) { choice in
-          Choice(text: Words.length(choice.word), on: choice.on, wide: true) {
-            pick(choice.minutes)
-          }
-          .accessibilityIdentifier("duration \(choice.minutes)")
-        }
-        if typing {
-          TextField("Custom", text: $text, prompt: .quiet("Custom"))
-            .type(Typography.body)
-            .multilineTextAlignment(.center)
-            .autocorrectionDisabled()
-            .submitLabel(.done)
-            .focused($focused)
-            .onAppear { focused = true }
-            .onSubmit(send)
-            .onChange(of: focused) { if !focused { send() } }
-            .onDisappear(perform: send)
-            .padding(.horizontal, 6)
-            .frame(minHeight: 40)
-            .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-            .accessibilityIdentifier("duration typed")
-        } else {
-          Choice(
-            text: length.other
-              ? length.picked.map(Words.length) ?? "" : String(localized: "Custom"),
-            on: length.other, wide: true
-          ) { typing = true }
-          .accessibilityIdentifier("duration custom")
+    PickGroup {
+      ForEach(length.choices, id: \.minutes) { choice in
+        PickRow(
+          verbatim: Words.length(choice.word), note: choice.on ? span : nil, checked: choice.on,
+          id: "duration \(choice.minutes)"
+        ) { pick(choice.minutes) }
+      }
+      if typing {
+        TextField("Custom", text: $text, prompt: .quiet("Custom"))
+          .type(Typography.row)
+          .autocorrectionDisabled()
+          .submitLabel(.done)
+          .focused($focused)
+          .onAppear { focused = true }
+          .onSubmit { if send() { done() } }
+          .onChange(of: focused) { if !focused { send() } }
+          .onDisappear { send() }
+          .padding(.horizontal, 16)
+          .frame(minHeight: 52)
+          .pickSurface()
+          .accessibilityIdentifier("duration typed")
+      } else {
+        PickRow(
+          "Custom", note: length.other ? span : nil,
+          value: length.other ? length.picked.map(Words.length) : nil, checked: length.other,
+          id: "duration custom"
+        ) { typing = true }
+      }
+    }
+    PickGroup {
+      PickRow("No duration", checked: length.picked == nil, id: "duration none") {
+        if length.picked == nil { done() } else { pick(nil) }
+      }
+    }
+  }
+}
+
+/// The plain repeats, then a rule of one's own.
+private struct RepeatsPage: View {
+  let dates: Dates
+  let edit: (RepeatEdit) -> Void
+  let done: () -> Void
+  let custom: () -> Void
+
+  private static let plain: [(unit: RepeatFacts.Unit, workdays: Bool, name: LocalizedStringKey)] = [
+    (.day, false, "Daily"), (.day, true, "Every weekday"), (.week, false, "Weekly"),
+    (.month, false, "Monthly"), (.year, false, "Yearly"),
+  ]
+
+  private func on(_ unit: RepeatFacts.Unit, _ workdays: Bool) -> Bool {
+    dates.picker.repeat.map { $0.plain && $0.unit == unit && $0.workdays == workdays } ?? false
+  }
+
+  var body: some View {
+    let r = dates.picker.repeat
+    PickGroup {
+      ForEach(Self.plain.indices, id: \.self) { at in
+        let one = Self.plain[at]
+        PickRow(
+          one.name,
+          checked: on(one.unit, one.workdays),
+          id: "repeat \(one.workdays ? "weekday" : one.unit.rawValue)"
+        ) {
+          edit(.plain(one.unit, workdays: one.workdays))
+          done()
         }
       }
-      Text(span).type(Typography.section).foregroundStyle(Tone.foreground)
-        .accessibilityIdentifier("duration span")
+      PickRow(
+        "Custom", note: r.flatMap { $0.plain ? nil : Words.repeats($0) },
+        checked: r.map { !$0.plain } ?? false, opens: true, id: "repeat custom", tap: custom)
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    PickGroup {
+      PickRow("Doesn’t repeat", checked: r == nil, id: "repeat none") {
+        if r != nil { edit(.unit(nil)) }
+        done()
+      }
+    }
   }
 }
 
@@ -442,8 +485,8 @@ private struct RepeatPage: View {
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, 14).padding(.vertical, 12)
-      .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+      .padding(.horizontal, 16).padding(.vertical, 12)
+      .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.card, style: .continuous))
       Picker(
         "Repeat",
         selection: Binding {
@@ -533,8 +576,8 @@ private struct RepeatPage: View {
     }
     .tint(Tone.primary)
     .foregroundStyle(Tone.foreground)
-    .padding(.horizontal, 14)
-    .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+    .padding(.horizontal, 16)
+    .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.card, style: .continuous))
     if r.end == .date {
       MonthGrid(selected: r.until, week: dates.picker.week) { edit(.until($0)) }
     }
@@ -549,82 +592,53 @@ private struct RepeatPage: View {
   }
 }
 
+/// The usual reminders and those set, on and off; then one of one's own. It stays open.
 private struct ReminderPage: View {
   let set: [TaskCard.Reminder]
   let choices: TaskCard.ReminderChoices
   let deadline: Bool
   let edit: (WhenEdit) -> Void
+  let other: () -> Void
+
+  private struct Line: Identifiable {
+    let id: Int
+    let word: ReminderWord
+    let on: Bool
+  }
+  private var lines: [Line] {
+    let usual = zip(choices.chips, zip(choices.words, choices.on)).map {
+      Line(id: $0, word: $1.0, on: $1.1)
+    }
+    let rest = set.filter { !choices.chips.contains(Int($0.minutes)) }
+    return usual + rest.map { Line(id: Int($0.minutes), word: $0.word, on: true) }
+  }
+
+  /// When a set one fires.
+  private func fires(_ minutes: Int) -> String? {
+    set.first { Int($0.minutes) == minutes }?.fires.map {
+      [Words.longDate($0), $0.time.map(Words.time)].compactMap { $0 }.joined(separator: ", ")
+    }
+  }
 
   var body: some View {
-    let ink = deadline ? Tone.destructive : Tone.mutedForeground
-    VStack(alignment: .leading, spacing: 12) {
-      if let due = choices.due {
-        let at = due.time.map { Words.longDate(due) + ", " + Words.time($0) }
-          ?? String(localized: "\(Words.longDate(due)) (all day)")
-        Text(deadline ? "Deadline \(at)" : "For \(at)")
-          .type(Typography.body).foregroundStyle(Tone.mutedForeground)
+    PickGroup {
+      ForEach(lines) { line in
+        PickRow(
+          verbatim: Words.reminder(line.word), note: line.on ? fires(line.id) : nil,
+          checked: line.on, id: "reminder \(line.id)"
+        ) { edit(.reminder(minutes: Double(line.id), on: !line.on, ofDeadline: deadline)) }
+        .disabled(choices.full && !line.on)
       }
-      VStack(spacing: 2) {
-        if set.isEmpty {
-          Text("No reminders yet.").type(Typography.body).foregroundStyle(Tone.mutedForeground)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12).background(Tone.fillQuiet)
-        }
-        ForEach(set, id: \.minutes) { reminder in
-          HStack(spacing: 12) {
-            Glyph(.bell, 16).foregroundStyle(ink)
-            VStack(alignment: .leading, spacing: 0) {
-              if let fires = reminder.fires {
-                Text([Words.longDate(fires), fires.time.map(Words.time)].compactMap { $0 }
-                  .joined(separator: ", "))
-                  .type(Typography.row)
-                  .foregroundStyle(deadline ? Tone.destructive : Tone.foreground)
-              }
-              Text(Words.reminder(reminder.word)).type(Typography.meta)
-                .foregroundStyle(Tone.mutedForeground)
-            }
-            Spacer(minLength: 0)
-            Button {
-              edit(.reminder(minutes: reminder.minutes, on: false, ofDeadline: deadline))
-            } label: {
-              Glyph(.close, 16).foregroundStyle(Tone.mutedForeground)
-                .frame(width: 44, height: 44).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove reminder")
-          }
-          .padding(.leading, 12)
-          .frame(minHeight: 52)
-          .background(Tone.fillQuiet)
-        }
+      if choices.due != nil {
+        PickRow("Add custom…", opens: true, id: "reminder custom", tap: other)
+          .disabled(choices.full)
       }
-      .clipShape(.rect(cornerRadius: Corner.surface, style: .continuous))
-      if !choices.chips.isEmpty {
-        Group {
-          if choices.tonight {
-            Text("Add")
-          } else if choices.due?.time != nil {
-            Text("How long before")
-          } else {
-            Text("How many days before, at \(Words.time("09:00"))")
-          }
-        }
-        .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
-        Flow(spacing: 6) {
-          ForEach(Array(zip(choices.chips, zip(choices.words, choices.on))), id: \.0) { chip in
-            let (minutes, (word, on)) = chip
-            Choice(text: Words.reminderChip(word), on: on) {
-              edit(.reminder(minutes: Double(minutes), on: !on, ofDeadline: deadline))
-            }
-            .disabled(choices.full && !on)
-            .accessibilityIdentifier("reminder \(minutes)")
-          }
-        }
-      }
-      if let due = choices.due { OtherPart(due: due, set: set, deadline: deadline, edit: edit) }
     }
-    .padding(.top, 8)
-    .animation(.snappy, value: set)
+    PickGroup {
+      PickRow("No reminders", checked: set.isEmpty, id: "no reminders") {
+        if !set.isEmpty { edit(.clearReminders(ofDeadline: deadline)) }
+      }
+    }
   }
 }
 
@@ -635,8 +649,8 @@ private struct OtherPart: View {
   let set: [TaskCard.Reminder]
   let deadline: Bool
   let edit: (WhenEdit) -> Void
+  let done: () -> Void
   @Environment(Session.self) private var session
-  @State private var open = false
   @State private var wheel = ReminderWheel()
   /// The answer with what it's for: Add waits for the one for where the wheels stand.
   @State private var answer: (asked: Ask, other: OtherReminder)?
@@ -649,23 +663,13 @@ private struct OtherPart: View {
   private var ask: Ask { Ask(due: due, wheel: wheel, set: set.map(\.minutes)) }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Button {
-        withAnimation(.snappy) { open.toggle() }
-      } label: {
-        HStack(spacing: 6) {
-          Glyph(.add, 16)
-          Text("Add custom…").type(Typography.bodyMedium)
-        }
-        .foregroundStyle(Tone.primaryText)
-        .frame(minHeight: 44)
-        .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("reminder custom")
-      if open, let now = answer?.other {
+    VStack(spacing: 10) {
+      if let now = answer?.other {
         if now.timed { before(now) } else { onDay(now) }
         adding(now)
+      } else {
+        // As tall as the wheels, for the moment until the core has said what's on them.
+        Color.clear.frame(height: 212)
       }
     }
     .task(id: ask) {
@@ -721,29 +725,17 @@ private struct OtherPart: View {
   }
 
   private func adding(_ now: OtherReminder) -> some View {
-    HStack(spacing: 12) {
-      if let fires = now.fires {
-        Text([Words.longDate(fires), fires.time.map(Words.time)].compactMap { $0 }
-          .joined(separator: ", "))
-          .type(Typography.section)
-          .foregroundStyle(deadline ? Tone.destructive : Tone.foreground)
-          .accessibilityIdentifier("reminder fires")
-      }
-      Spacer(minLength: 0)
-      Button {
+    PickGroup {
+      PickRow(
+        "Add", .add,
+        note: now.fires.map {
+          [Words.longDate($0), $0.time.map(Words.time)].compactMap { $0 }.joined(separator: ", ")
+        }, id: "reminder add"
+      ) {
         edit(.reminder(minutes: Double(now.minutes), on: true, ofDeadline: deadline))
-        withAnimation(.snappy) { open = false }
-      } label: {
-        Text("Add").type(Typography.bodyMedium)
-          .foregroundStyle(deadline ? Tone.onDestructive : Tone.stateForeground)
-          .padding(.horizontal, 28).frame(minHeight: 44)
-          .background(
-            deadline ? Tone.destructive : Tone.state,
-            in: .rect(cornerRadius: Corner.control, style: .continuous))
+        done()
       }
-      .buttonStyle(.plain)
       .disabled(!now.canAdd || answer?.asked != ask)
-      .accessibilityIdentifier("reminder add")
     }
   }
 }
@@ -764,11 +756,22 @@ private struct Choice: View {
         .padding(.horizontal, wide ? 2 : 14)
         .frame(maxWidth: wide ? .infinity : nil, minHeight: 40)
         .background(
-          on ? Tone.state : Tone.fillQuiet,
+          on ? Tone.state : Tone.cardsCard,
           in: .rect(cornerRadius: Corner.control, style: .continuous))
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(on ? .isSelected : [])
+  }
+}
+
+/// The quick days, joined.
+private struct QuickRow<Tiles: View>: View {
+  @ViewBuilder let tiles: Tiles
+
+  var body: some View {
+    HStack(spacing: 2) { tiles }
+      .fixedSize(horizontal: false, vertical: true)
+      .clipShape(.rect(cornerRadius: Corner.card, style: .continuous))
   }
 }
 
@@ -781,85 +784,22 @@ private struct QuickTile<Mark: View>: View {
   @ViewBuilder let mark: Mark
 
   var body: some View {
-    let ink = deadline ? Tone.onDestructive : Tone.stateForeground
+    let red = on && deadline
     Button(action: tap) {
-      VStack(spacing: 4) {
+      VStack(spacing: 2) {
         // A deadline's hint stands under its day.
-        if !deadline { mark.foregroundStyle(on ? ink : Tone.mutedForeground) }
+        if !deadline { mark.foregroundStyle(on ? Tone.primaryText : Tone.mutedForeground) }
         Text(label).type(Typography.meta).lineLimit(1).minimumScaleFactor(0.7)
-          .foregroundStyle(on ? ink : Tone.foreground)
-        if deadline { mark.foregroundStyle(on ? ink.opacity(0.8) : Tone.mutedForeground) }
+          .foregroundStyle(red ? Tone.onDestructive : Tone.foreground)
+        if deadline {
+          mark.foregroundStyle(red ? Tone.onDestructive.opacity(0.8) : Tone.mutedForeground)
+        }
       }
       .padding(.horizontal, 4)
-      .frame(maxWidth: .infinity, minHeight: 56)
-      .background(
-        on ? (deadline ? Tone.destructive : Tone.state) : Tone.fillQuiet,
-        in: .rect(cornerRadius: Corner.control, style: .continuous))
+      .frame(maxWidth: .infinity, minHeight: 56, maxHeight: .infinity)
+      .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(PickPress(fill: red ? Tone.destructive : on ? Tone.accent : Tone.cardsCard))
     .accessibilityAddTraits(on ? .isSelected : [])
-  }
-}
-
-/// What a page holds: its name, or what's set there with a cross that takes it away.
-private struct PageTile: View {
-  let id: String
-  let icon: Icon
-  let label: LocalizedStringKey
-  let value: String?
-  var red = false
-  let clear: () -> Void
-  let open: () -> Void
-  @Environment(\.isEnabled) private var enabled
-
-  var body: some View {
-    HStack(spacing: 0) {
-      Button(action: open) {
-        HStack(spacing: 10) {
-          Glyph(icon, 18)
-            .foregroundStyle(value != nil && red ? Tone.destructive : Tone.mutedForeground)
-          Group {
-            if let value { Text(value) } else { Text(label) }
-          }
-          .type(Typography.body).lineLimit(2).multilineTextAlignment(.leading)
-          .foregroundStyle(value != nil && red ? Tone.destructive : Tone.foreground)
-          Spacer(minLength: 0)
-        }
-        .padding(.leading, 14)
-        .frame(maxHeight: .infinity)
-        .contentShape(.rect)
-      }
-      .accessibilityLabel(label)
-      .accessibilityValue(value ?? "")
-      .accessibilityIdentifier("tile \(id)")
-      if value != nil {
-        Button(action: clear) {
-          Glyph(.close, 14).foregroundStyle(Tone.mutedForeground)
-            .frame(width: 40).frame(maxHeight: .infinity).contentShape(.rect)
-        }
-        .accessibilityLabel("Remove")
-        .accessibilityIdentifier("clear \(id)")
-      }
-    }
-    .buttonStyle(.plain)
-    .frame(maxWidth: .infinity, minHeight: 48)
-    .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-    .opacity(enabled ? 1 : 0.4)
-  }
-}
-
-/// Tiles two by two, each pair as tall as its taller one; one under the other in large text.
-private struct TilePairs<Above: View, Below: View>: View {
-  @ViewBuilder let above: Above
-  @ViewBuilder let below: Below
-  @Environment(\.dynamicTypeSize) private var size
-
-  var body: some View {
-    let pair = size.isAccessibilitySize
-      ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-    VStack(spacing: 8) {
-      pair { above }.fixedSize(horizontal: false, vertical: true)
-      pair { below }.fixedSize(horizontal: false, vertical: true)
-    }
   }
 }

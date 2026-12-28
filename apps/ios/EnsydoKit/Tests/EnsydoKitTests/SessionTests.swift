@@ -1588,6 +1588,11 @@ struct SessionTests {
     }
     #expect(ticked.checklistDone.map(\.text) == ["Buy flowers"])
     s.checklist(id, .delete(line: card.checklist[1].id))
+    s.when(id, .noStart)
+    _ = try await screen(s, .task(id), as: TaskCard.self) {
+      $0.when.chip?.start == nil && $0.when.chip?.deadline != nil
+    }
+    s.when(id, .quick("2026-11-11", evening: false))
     s.when(id, .clearTime)
     s.when(id, .clear)
     let cleared = try await screen(s, .task(id), as: TaskCard.self) {
@@ -1669,6 +1674,7 @@ struct SessionTests {
       $0.picker.repeat?.interval == 2 && $0.picker.repeat?.end == .count
     }
     #expect(weekly.picker.repeat?.left == 5)
+    #expect(weekly.picker.repeat?.plain == false)
 
     let offered = weekly.reminderChoices
     let quarter = try #require(offered.chips.firstIndex(of: -15))
@@ -1692,6 +1698,12 @@ struct SessionTests {
     #expect(own.fires?.time == "16:00")
     (wheel.amount, wheel.unit) = (60, 60)
     #expect(await s.reminder(wheel, before: due, set: [])?.amount == 48)
+
+    // A plain rule keeps nothing of that one.
+    s.when(id, .repeat(.plain(.day, workdays: true)))
+    _ = try await screen(s, .task(id), as: TaskCard.self) {
+      $0.picker.repeat?.plain == true && $0.picker.repeat?.workdays == true
+    }
 
     // How long it takes: one offered, one in words, none.
     #expect(weekly.picker.length.choices.map(\.minutes).contains(60))
