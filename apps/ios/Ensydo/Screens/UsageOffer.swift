@@ -17,6 +17,7 @@ struct NoticeCard: View {
       Glyph(icon, 20).foregroundStyle(Tone.mutedForeground).padding(.top, 2)
       VStack(alignment: .leading, spacing: 4) {
         Text(verbatim: name).type(Typography.rowMedium).foregroundStyle(Tone.foreground)
+          .fixedSize(horizontal: false, vertical: true)
         if !words.isEmpty {
           Text(verbatim: words).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
             .fixedSize(horizontal: false, vertical: true)

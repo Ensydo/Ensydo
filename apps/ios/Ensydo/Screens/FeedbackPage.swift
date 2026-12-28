@@ -459,11 +459,11 @@ private struct FeedbackForm: View {
   private var sent: some View {
     VStack(alignment: .leading, spacing: 4) {
       if feedback.withDevice {
-        fact("App version", device.version)
-        fact("Platform", device.platform)
-        if let model = device.device { fact("Device", model) }
-        fact("Language", device.language)
-        fact(
+        SentFact("App version", device.version)
+        SentFact("Platform", device.platform)
+        if let model = device.device { SentFact("Device", model) }
+        SentFact("Language", device.language)
+        SentFact(
           "Mode",
           session.server.map { String(localized: "Synced (\($0.host() ?? $0.absoluteString))") }
             ?? String(localized: "Local (no account)"))
@@ -486,15 +486,6 @@ private struct FeedbackForm: View {
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-  }
-
-  private func fact(_ name: LocalizedStringKey, _ value: String) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Text(name).frame(width: 96, alignment: .leading)
-      Text(verbatim: value).foregroundStyle(Tone.foreground)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    .accessibilityElement(children: .combine)
   }
 
   // MARK: The screenshot
