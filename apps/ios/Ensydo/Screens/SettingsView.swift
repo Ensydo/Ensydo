@@ -4,7 +4,7 @@ import SwiftUI
 /// A page of Settings, by the web's names for them (`/settings/<id>`). The core lists more: those
 /// this app has no page for yet are left out.
 enum SettingsPage: String, Hashable, CaseIterable {
-  case all, profile, appearance, notifications, general, calendars, tags, templates, importing = "import", data, privacy, groups, help, about
+  case all, profile, appearance, notifications, general, calendars, tags, templates, importing = "import", data, privacy, groups, agents, help, about
   case feedback = "yourfeedback"
   /// Under About.
   case licenses
@@ -25,6 +25,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .data: String(localized: "Backup & export")
     case .privacy: String(localized: "Privacy & security")
     case .groups: String(localized: "Groups")
+    case .agents: String(localized: "API keys & agents")
     case .help: String(localized: "Help")
     case .feedback: String(localized: "Feedback")
     case .about: String(localized: "About")
@@ -61,6 +62,11 @@ enum SettingsPage: String, Hashable, CaseIterable {
       String(
         localized:
           "Family and friends: share areas and lists with everyone in a group at once.")
+    case .agents:
+      String(
+        localized:
+          "Agents (like an AI assistant) work in the lists you add them to, under their own name, without an account of their own. You can assign them tasks. API keys let your own scripts log in as you."
+      )
     case .feedback: String(localized: "What you sent us, and what the team answered.")
     case .licenses:
       String(localized: "Every open-source package in Ensydo, with its license.")
@@ -106,6 +112,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .data: .archive
     case .privacy: .shield
     case .groups: .people
+    case .agents: .robot
     case .help: .help
     case .feedback: .feedback
     case .about: .about
@@ -392,6 +399,8 @@ private struct SettingsPageView: View {
         FeedbackPage(feedback: session.feedback)
       } else if page == .groups {
         GroupsPage(hub: session.hub, leave: leave)
+      } else if page == .agents {
+        AccessPage(session: session, leave: leave)
       } else if page == .templates {
         TemplatesPage(hub: session.hub) {
           ways.open(.list($0))
@@ -410,8 +419,8 @@ private struct SettingsPageView: View {
 
   @ViewBuilder private var rows: some View {
     switch page {
-    case .all, .privacy, .data, .calendars, .licenses, .feedback, .templates, .groups, .ticktick,
-      .google, .todoist, .ics, .pasted:
+    case .all, .privacy, .data, .calendars, .licenses, .feedback, .templates, .groups, .agents,
+      .ticktick, .google, .todoist, .ics, .pasted:
       EmptyView()
     case .importing: ImportPage()
     case .appearance: AppearancePage()
@@ -551,11 +560,11 @@ private struct AllSettings: View {
     .accessibilityIdentifier("settings \(page.rawValue)")
   }
 
-  /// The ones this app has, as the core orders them. A profile and groups come with an account.
+  /// The ones this app has, as the core orders them. A profile, groups and agents need an account.
   private var pages: [Settings.Page] {
     (settings?.sections ?? []).filter {
       SettingsPage(rawValue: $0.id) != nil
-        && (session.server != nil || !["profile", "groups"].contains($0.id))
+        && (session.server != nil || !["profile", "groups", "agents"].contains($0.id))
     }
   }
 
