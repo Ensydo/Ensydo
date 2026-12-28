@@ -18,6 +18,7 @@
     <string name="ask_command">Ask about your tasks</string>
     <!-- The app's own: said with a suggested task, none of which is ticked at first. -->
     <string name="ask_list_shared">shared list</string>
+    <string name="ask_now_shared">A list was shared in the meantime. Nothing was added yet: please check what’s ticked.</string>
     <string name="ask_make_none">Pick tasks to add</string>
     <string name="ask_setup_title">Choose a model first</string>
     <string name="ask_setup_text">Ask answers with a model you choose: Ollama or LM Studio on your computer, or a cloud API with your own key. Ensydo never runs one.</string>
