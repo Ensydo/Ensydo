@@ -269,7 +269,7 @@ object DevSwitches {
         TRY_BACK,
         options = listOf("A", "B", "C", "D", "E", "F", BackSlide.PICK, BackShift.PICK),
         group = BACK,
-        usualPick = BackSlide.PICK,
+        usualPick = BackShift.PICK,
     )
     val BackPageSide = DevSwitch(
         "back-pages-side",
