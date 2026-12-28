@@ -1,4 +1,6 @@
 import {
+  changeChecklist,
+  completeItem,
   createItem,
   createList,
   generateKey,
@@ -6,6 +8,7 @@ import {
   MemoryStorage,
   SyncEngine,
   updateItem,
+  type ChecklistChange,
 } from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KeptEdits } from './kept-edits';
@@ -48,7 +51,7 @@ beforeEach(async () => {
     masterKey: await generateKey(),
   });
   const list = await createList(engine, { name: 'Home', order: 'a' });
-  id = await createItem(engine, list, { title: 'Groceries', body: 'Milk', order: 'a' });
+  id = await createItem(engine, list, { title: 'Groceries', body: 'Milk', order: 'a0' });
 });
 afterEach(() => {
   for (const k of Object.keys(storage)) delete storage[k];
@@ -191,5 +194,179 @@ describe('text edits the page went away with', () => {
     next.forget(DB);
     expect(Object.keys(storage)).toEqual([]);
     expect((await stored())!.title).toBe('Groceries');
+  });
+});
+
+describe('acts the page went away with', () => {
+  const fields = async () => {
+    const p = (await engine.storage.get(id))?.payload;
+    if (p?.type !== 'item') throw new Error('no task');
+    return p.fields;
+  };
+  const at = '2026-12-28T10:00:00.000Z';
+  const tick = (date?: string) => ({
+    id,
+    op: 'done' as const,
+    start: date ? { date, time: null } : null,
+    at,
+  });
+  const LINE = '00000000-0000-4000-8000-0000000000aa';
+  const add: ChecklistChange = { op: 'add', text: 'Milk', line: LINE };
+  beforeEach(() => updateItem(engine, id, { checklistMode: true }));
+  /** What `page` kept, written by the next start; then once more, as if that was cut off */
+  const twice = async (page: KeptEdits) => {
+    page.keep();
+    const kept = { ...storage };
+    expect(Object.values(kept).join()).not.toContain('Milk');
+    await new KeptEdits().restore(DB, engine);
+    expect(Object.keys(storage)).toEqual([]);
+    const once = JSON.stringify(await engine.storage.all());
+    Object.assign(storage, kept);
+    await new KeptEdits().restore(DB, engine);
+    expect(JSON.stringify(await engine.storage.all())).toBe(once);
+  };
+
+  it('are done at the next start, once', async () => {
+    const page = new KeptEdits();
+    page.noteAct(DB, tick(), never);
+    page.noteLine(DB, id, add, [], never);
+    page.noteLine(DB, id, { op: 'edit', line: LINE, text: 'Oat milk' }, [], never);
+    page.noteLine(DB, id, { op: 'tick', line: LINE, done: true }, [], never);
+    page.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect((await fields()).completedAt).toBe(at);
+    const lines = Object.values((await fields()).checklist ?? {}).map((l) => l.fields);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ text: 'Oat milk', done: expect.anything() });
+    expect(Object.keys(storage)).toEqual([]);
+  });
+
+  it('leave a repeating task that moved on already, or was stored after all, as it is', async () => {
+    await updateItem(engine, id, {
+      start: { date: '2026-12-28', time: null },
+      repeat: { freq: 'daily', interval: 1 },
+    });
+    const page = new KeptEdits();
+    page.noteAct(DB, tick('2026-12-28'), never);
+    await twice(page);
+    expect((await fields()).start?.date).toBe('2026-12-29');
+
+    const other = new KeptEdits();
+    other.noteAct(DB, tick('2026-12-29'), never);
+    await completeItem(engine, id, new Date('2026-12-29T10:00:00Z'));
+    const before = JSON.stringify(await engine.storage.all());
+    other.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect(JSON.stringify(await engine.storage.all())).toBe(before);
+  });
+
+  it('add a line once, and leave one edited or deleted since alone', async () => {
+    const page = new KeptEdits();
+    page.noteLine(DB, id, add, [], never);
+    await twice(page);
+
+    const lines = [{ id: LINE, text: 'Milk' }];
+    const edit = new KeptEdits();
+    edit.noteLine(DB, id, { op: 'edit', line: LINE, text: 'Mine' }, lines, never);
+    await changeChecklist(engine, id, { op: 'edit', line: LINE, text: 'Newer' });
+    edit.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect((await fields()).checklist![LINE]!.fields.text).toBe('Newer');
+
+    const late = new KeptEdits();
+    late.noteLine(DB, id, add, [], never);
+    late.noteLine(DB, id, { op: 'tick', line: LINE, done: true }, [], never);
+    await changeChecklist(engine, id, { op: 'delete', line: LINE });
+    late.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect((await fields()).checklist![LINE]!.fields.deletedAt).toBeTruthy();
+    expect((await fields()).checklist![LINE]!.fields.done).toBeFalsy();
+  });
+
+  it('add a new task once, at the end of its list, with what was done to it next', async () => {
+    const list = (await engine.storage.get(id))!.spaceId;
+    const NEW = '00000000-0000-4000-8000-0000000000bb';
+    const page = new KeptEdits();
+    const values = { title: 'Milk run', body: '', tags: ['shop'] };
+    page.noteAct(DB, { id: NEW, op: 'new', list, values }, never);
+    page.note(DB, { id: NEW, title: 'Milk run', body: '' }, { title: 'Milk walk' }, never);
+    page.noteFields(DB, NEW, {}, { priority: 2 }, never);
+    await twice(page);
+    const p = (await engine.storage.get(NEW))?.payload;
+    if (p?.type !== 'item') throw new Error('not added');
+    expect(p.fields).toMatchObject({ title: 'Milk walk', priority: 2, tags: ['shop'] });
+    expect(p.fields.order > (await fields()).order).toBe(true);
+  });
+
+  it('set fields once, and leave one changed since alone', async () => {
+    const page = new KeptEdits();
+    const was = { ...(await fields()) };
+    page.noteFields(DB, id, was, { priority: 1, tags: ['a'] }, never);
+    page.noteFields(DB, id, was, { priority: 3 }, never);
+    await twice(page);
+    expect(await fields()).toMatchObject({ priority: 3, tags: ['a'] });
+
+    // The first of two stored, the second not; and one that another device changed.
+    const next = new KeptEdits();
+    const then = { ...(await fields()) };
+    next.noteFields(DB, id, then, { priority: 1, tags: ['b'] }, never);
+    next.noteFields(DB, id, then, { priority: 2 }, never);
+    await updateItem(engine, id, { priority: 1, tags: ['c'] });
+    next.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect(await fields()).toMatchObject({ priority: 2, tags: ['c'] });
+  });
+
+  it('trash a task, and bring one back', async () => {
+    const page = new KeptEdits();
+    page.noteAct(DB, { id, op: 'trash' }, never);
+    await twice(page);
+    const { deletedAt } = await fields();
+    expect(deletedAt).toBeTruthy();
+    const back = new KeptEdits();
+    back.noteFields(DB, id, { deletedAt }, { deletedAt: null }, never);
+    await twice(back);
+    expect((await fields()).deletedAt).toBeFalsy();
+  });
+
+  it('that fail stay for the next start, alone', async () => {
+    const page = new KeptEdits();
+    page.noteAct(DB, { id: LINE, op: 'new', list: id, values: { title: 'x' } }, never);
+    page.noteFields(DB, id, {}, { priority: 1 }, never);
+    page.keep();
+    const get = vi.spyOn(engine.storage, 'get').mockRejectedValueOnce(new Error('disk'));
+    await expect(new KeptEdits().restore(DB, engine)).rejects.toThrow('disk');
+    get.mockRestore();
+    expect((await fields()).priority).toBe(1);
+    expect(Object.keys(storage)).toHaveLength(1);
+    await updateItem(engine, id, { priority: 0 });
+    await new KeptEdits().restore(DB, engine);
+    expect((await fields()).priority).toBeFalsy();
+    expect(Object.keys(storage)).toEqual([]);
+  });
+
+  it('are gone once written or failed, with the database, and not for a task in the trash', async () => {
+    const page = new KeptEdits();
+    let done!: () => void;
+    page.noteAct(DB, tick(), new Promise<void>((r) => (done = r)));
+    page.keep();
+    expect(Object.keys(storage)).toHaveLength(1);
+    done();
+    await vi.waitFor(() => expect(Object.keys(storage)).toEqual([]));
+    page.noteAct(DB, tick(), Promise.reject(new Error('full')));
+    await new Promise((r) => setTimeout(r));
+    page.keep();
+    expect(Object.keys(storage)).toEqual([]);
+
+    page.noteAct(DB, tick(), never);
+    page.keep();
+    const kept = { ...storage };
+    page.forget(DB);
+    expect(Object.keys(storage)).toEqual([]);
+
+    Object.assign(storage, kept);
+    await updateItem(engine, id, { deletedAt: at });
+    await new KeptEdits().restore(DB, engine);
+    expect((await fields()).completedAt).toBeFalsy();
   });
 });
