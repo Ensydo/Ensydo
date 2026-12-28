@@ -853,6 +853,7 @@ public final class Session {
   public internal(set) var trialStart = TrialStart.idle
   /// The day the server's copy goes, before which this device has every file (`holdFiles`).
   @ObservationIgnored var filesHeld: String?
+  @ObservationIgnored var holding = false
   @ObservationIgnored var holdAgain = Date.distantPast
   @ObservationIgnored var filesGoAgain = false
 
@@ -1629,7 +1630,7 @@ public final class Session {
     recoveryAsked = false
     usageOffered = false
     (plan, trialStart) = (nil, .idle)
-    (filesHeld, holdAgain) = (nil, .distantPast)
+    (filesHeld, holding, holdAgain) = (nil, false, .distantPast)
     (crashReport, crashAsk) = (nil, nil)
     sessionEnded = false
     locker?.cancel()
