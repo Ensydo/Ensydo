@@ -143,6 +143,8 @@ export class RandomUser {
     readonly mayWrite: (space: string) => boolean = () => true,
     /** Without one it never syncs, and has no files (nowhere to keep them here) */
     readonly server = true,
+    /** The lists this user may delete for good: the apps offer it to a list's owner only */
+    readonly owns: (space: string) => boolean = mayWrite,
   ) {}
 
   token = (kind: string) => `${kind}-${this.name}${++this.tokens}`;
@@ -285,7 +287,9 @@ export class RandomUser {
         1,
         'purge list',
         async () => {
-          const gone = rand.pick(of('list', false).filter((r) => fieldsOf(r).deletedAt));
+          const gone = rand.pick(
+            of('list', false).filter((r) => fieldsOf(r).deletedAt && this.owns(r.spaceId)),
+          );
           if (gone) await purgeList(engine, gone.id);
         },
       ],

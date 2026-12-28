@@ -19,12 +19,13 @@ name: Nightly
 # runs only seeds 1 to 4. A red run names its seed: replay it with
 # `ENSYDO_E2E_SEED=<seed> ENSYDO_E2E_STEPS=500 cargo test -p ensydo-sync-e2e --test convergence`
 # (TEST_DATABASE_URL set), see the test's header.
+# backups: random accounts through a backup and its restore (apps/web's
+# backup-roundtrip.property.test.ts, zrVb0iBW), also into the native apps' core, which CI's run
+# leaves out, and backups in the middle of several devices' changes (backup-devices). A red run
+# names the account's seed: replay it with `ACCOUNT=<seed>`, see the test's header.
 # native-user: the native Android app on the emulator (apps/android/native/monkey, its README): two
 # random users with a fresh seed each, and the app ended at any moment. A red run names its seed:
 # replay it with native-inspect.yml, what `monkey`, monkey `user <seed>`.
-# backups: random accounts through a backup and its restore (apps/web's
-# backup-roundtrip.property.test.ts, zrVb0iBW), also into the native apps' core, which CI's run
-# leaves out. A red run names the account's seed: replay it with `ACCOUNT=<seed>`, see the test's header.
 permissions:
   contents: read
 
@@ -119,7 +120,7 @@ jobs:
         timeout-minutes: 20
         if: ${{ !cancelled() }}
         # (The backups' accounts take a second each: they have their own job.)
-        run: pnpm --filter @ensydo/web exec vitest run --project node property --exclude '**/backup-roundtrip*' --testTimeout=1200000
+        run: pnpm --filter @ensydo/web exec vitest run --project node property --exclude '**/backup-*' --testTimeout=1200000
 
   # On the runner itself: the phone's program is built here, for its glibc.
   backups:
@@ -164,7 +165,7 @@ jobs:
           FUZZ_RUNS: '2500'
         run: |
           export BACKUP_DEVICE="$PWD/crates/target/debug/examples/backup_device"
-          pnpm --filter @ensydo/web exec vitest run --project node backup-roundtrip --testTimeout=2400000
+          pnpm --filter @ensydo/web exec vitest run --project node backup-roundtrip backup-devices --testTimeout=2400000
 
   sync-sim:
     needs: kernel
