@@ -1071,6 +1071,25 @@
     return { anims: p.animations, remove: () => s.remove(el) };
   }
 
+  /**
+   * A new task's card on a phone, over its place in the list: what it holds keeps the layers it
+   * gets while it comes (as unfold's parts do), and so does its ✓: Chrome gave the ✓ one of its
+   * own mid-grow (overlap) and took it back before the end, a blank frame on a phone
+   * (card-frames.spec's path-long-new, card-layers.ts).
+   */
+  function keepParts(el: HTMLElement) {
+    keepLayers(
+      el,
+      [
+        ...el.querySelectorAll<HTMLElement>('[data-task-detail] > *'),
+        el.querySelector<HTMLElement>('[data-testid=detail-save]'),
+        // (The mic in its place, an empty draft where speech works: the same slot)
+        el.querySelector<HTMLElement>('[data-testid=voice-speak]'),
+      ],
+      true,
+    );
+  }
+
   /** A new task's card opening where it floats: see openAt */
   function unfold(el: HTMLElement) {
     const R = el.getBoundingClientRect();
@@ -1936,25 +1955,15 @@
     }
     // Out of the + tapped, where it rests (on the keyboard too; reduced motion returned above).
     if (grows && tapped) {
-      // What it holds keeps the layers it gets while it grows (as unfold's parts do), and so does
-      // its ✓: Chrome gave the ✓ one of its own mid-grow (overlap) and took it back before the
-      // end, a blank frame on a phone (card-frames.spec's path-long-new, card-layers.ts).
-      keepLayers(
-        el,
-        [
-          ...el.querySelectorAll<HTMLElement>('[data-task-detail] > *'),
-          el.querySelector<HTMLElement>('[data-testid=detail-save]'),
-          // (The mic in its place, an empty draft where speech works: the same slot)
-          el.querySelector<HTMLElement>('[data-testid=voice-speak]'),
-        ],
-        true,
-      );
+      keepParts(el);
       plusCard = grows.plusCard(tapped, { cardR: RADIUS, surface: surfaceOf, ms });
       return plusCard.open(el);
     }
     // Floating: it unfolds where it floats, on the keyboard too (PlaceCard's did).
     if (floats) return unfold(el);
+    // (Its tap stale: a phone too busy to open it sooner, new-late.spec.)
     if (onKeyboard) {
+      keepParts(el);
       moveCard(el, { opacity: 0 }, {}, ms(MOTION.fade), CURVES.out);
       return;
     }
