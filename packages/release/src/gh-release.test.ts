@@ -333,6 +333,33 @@ describe('version', () => {
     expect(await r.version(ctx, b)).toBe('0.1.1');
     expect(polls).toBe(2);
   });
+
+  // 5Pc6Ajlu: a trial release gave up after 30 min on a main whose cache warm-up took longer.
+  it('waits 90 min for a slow CI, then refuses; its job allows that', async () => {
+    const { f, rp, ctx, released } = setup();
+    rp.commit('feat: one');
+    released('v0.1.0');
+    const b = rp.commit('fix: two');
+    const running = [run({ head_sha: b, status: 'in_progress', conclusion: null })];
+    let waited = 0;
+    f.state.runs = running;
+    ctx.sleep = async (ms) => {
+      waited += ms;
+      if (waited >= 85 * 60_000) f.state.runs = [run({ head_sha: b })];
+    };
+    expect(await r.version(ctx, b)).toBe('0.1.1');
+    waited = 0;
+    f.state.runs = running;
+    ctx.sleep = async (ms) => void (waited += ms);
+    await expect(r.version(ctx, b)).rejects.toThrow(/CI still running after 90 min/);
+    expect(waited).toBe(r.CI_WAIT_MIN * 60_000);
+    const yml = readFileSync(
+      join(import.meta.dirname, '../../../.github/workflows/release.yml'),
+      'utf8',
+    );
+    const limit = /^ {2}version:\n(?: {4}.*\n)*? {4}timeout-minutes: (\d+)$/m.exec(yml)?.[1];
+    expect(Number(limit)).toBeGreaterThan(r.CI_WAIT_MIN + 5);
+  });
 });
 
 describe('no version is skipped after a failed run', () => {
