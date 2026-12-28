@@ -1452,7 +1452,7 @@
   "profile_picture_error": "Dieses Bild ließ sich nicht verwenden. Versuch es mit JPEG oder PNG.",
   "profile_name": "Name",
   "profile_letters": "Buchstaben",
-  "profile_letters_desc": "Leer: aus deinem Namen.",
+  "profile_letters_desc": "Leer lassen für deine Initialen.",
   "profile_color": "Farbe",
   "profile_color_default": "Standard",
   "profile_desc": "Wer Listen mit dir teilt, sieht dein Bild, deinen Namen, deine Buchstaben und deine Farbe. Sie sind Ende-zu-Ende-verschlüsselt: Der Server sieht sie nicht.",

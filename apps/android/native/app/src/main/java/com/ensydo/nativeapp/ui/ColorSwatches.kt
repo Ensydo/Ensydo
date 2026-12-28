@@ -41,6 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import com.ensydo.nativeapp.core.rust
+import com.ensydo.nativeapp.ui.lucide.Sparkles
 import uniffi.ensydo_core_uniffi.colorPicker
 
 /*
@@ -121,20 +122,40 @@ object CoreColorPicker : ColorPicker {
 
 private const val HUE_STEP = 5
 
-/** No colour, the palette, Custom (its hue and strength below it when it's picked), eight to a row across the width; "Colour" above it unless what's around says so ([label] off). */
+/** The first swatch where none doesn't mean no colour: what none means there ([label]), its colour, and an [icon] on it while another is picked. */
+@Immutable
+data class NoneSwatch(val label: String, val fill: Color, val ink: Color, val icon: List<String>? = null)
+
+/** A tag's first swatch: its automatic colour ([auto], ColorSwatches.svelte's `auto`). */
+@Composable
+internal fun automaticSwatch(auto: String): NoneSwatch {
+    val tone = LocalColors.current.tintTone(auto)
+    return NoneSwatch(stringResource(R.string.colour_auto), tone.fill, tone.on, LucidePaths.Sparkles)
+}
+
+/**
+ * The one colour picker: No colour (or what [none] says instead), the palette, Custom (its hue and
+ * strength below it when it's picked; [customHue] off: only the palette), eight to a row across the
+ * width; "Colour" above it unless what's around says so ([label] off).
+ */
 // @feature:habits.create @feature:lists.create @feature:lists.edit
 @Composable
-fun ColorSwatches(panel: ColorPanel, label: Boolean = true, onPick: (ColorPick) -> Unit) {
+fun ColorSwatches(panel: ColorPanel, label: Boolean = true, none: NoneSwatch? = null, customHue: Boolean = true, onPick: (ColorPick) -> Unit) {
     val c = LocalColors.current
     val custom = panel.custom
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("color-swatches")) {
-        if (label) Txt(stringResource(R.string.colour), Type.row, c.foreground)
-        val noColour = stringResource(R.string.no_colour)
+        if (label) Txt(stringResource(R.string.colour), Type.meta, c.mutedForeground)
+        val noColour = none?.label ?: stringResource(R.string.no_colour)
+        val noLook = if (none != null) Modifier.background(none.fill, CircleShape) else Modifier.border(1.dp, c.border, CircleShape)
         val customLabel = stringResource(R.string.colour_custom)
         val cells: List<@Composable () -> Unit> = buildList {
             add {
-                Swatch(noColour, panel.none, "color-none", Modifier.border(1.dp, c.border, CircleShape), { onPick(ColorPick.Swatch(null)) }) {
-                    if (panel.none) Ico(LucidePaths.Check, c.foreground, 16.dp) else Ico(LucidePaths.Ban, c.mutedForeground, 16.dp)
+                Swatch(noColour, panel.none, "color-none", noLook, { onPick(ColorPick.Swatch(null)) }) {
+                    when {
+                        panel.none -> Ico(LucidePaths.Check, none?.ink ?: c.foreground, 16.dp)
+                        none == null -> Ico(LucidePaths.Ban, c.mutedForeground, 16.dp)
+                        none.icon != null -> Ico(none.icon, none.ink, 16.dp)
+                    }
                 }
             }
             panel.swatches.forEach { s ->
@@ -145,7 +166,7 @@ fun ColorSwatches(panel: ColorPanel, label: Boolean = true, onPick: (ColorPick) 
                     }
                 }
             }
-            add {
+            if (customHue) add {
                 val conic = Brush.sweepGradient(rainbow(c, soft = false))
                 Swatch(customLabel, custom != null, "color-custom", Modifier.background(conic, CircleShape), { if (custom == null) onPick(ColorPick.Custom) }) {
                     val shown = custom?.let { c.tintTone(customColor(it.hue, it.soft)) }

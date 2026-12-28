@@ -134,7 +134,7 @@ class SettingsModelTest {
     fun readsTheTags() {
         assertEquals(
             listOf(TagSetting("home", 2, "green", true)),
-            parseTagSettings(JSONObject("""{"tags":[{"tag":"home","open":2.0,"color":"green","picked":true}]}""")),
+            parseTagSettings(JSONObject("""{"tags":[{"tag":"home","open":2.0,"color":"green","picked":true,"auto":"green"}]}""")),
         )
         assertEquals(emptyList<TagSetting>(), parseTagSettings(JSONObject("{}")))
     }

@@ -130,7 +130,7 @@ internal fun SheetField(
             decorationBox = { field ->
                 // (The label is part of the field, so TalkBack says it with what's typed.)
                 Column {
-                    if (label != null) Txt(label, Type.label, c.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
+                    if (label != null) Txt(label, Type.meta, c.mutedForeground, Modifier.padding(bottom = 6.dp))
                     Row(
                         Modifier
                             .fillMaxWidth()

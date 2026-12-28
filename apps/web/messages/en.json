@@ -1452,7 +1452,7 @@
   "profile_picture_error": "That picture couldn't be used. Try a JPEG or PNG.",
   "profile_name": "Name",
   "profile_letters": "Letters",
-  "profile_letters_desc": "Empty: from your name.",
+  "profile_letters_desc": "Leave it empty to use your initials.",
   "profile_color": "Colour",
   "profile_color_default": "Default",
   "profile_desc": "People you share lists with see your picture, name, letters and colour. They're end-to-end encrypted: the server can't see them.",
