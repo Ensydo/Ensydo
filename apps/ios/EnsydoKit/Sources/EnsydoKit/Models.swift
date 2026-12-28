@@ -948,6 +948,8 @@ public struct Settings: Hashable, Sendable, Decodable {
     public let swipeLeft: String
     /// When a day can be planned, Sunday first; nil: not on that day.
     public let planHours: [PlanDay?]
+    /// Now and then a tip shows.
+    public let tips: Bool
   }
   /// `08:00` to `21:00`; `24:00` is the day's end.
   public struct PlanDay: Hashable, Sendable, Decodable {

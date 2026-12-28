@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import EnsydoKit
@@ -144,5 +145,80 @@ struct GuideTests {
     #expect(!s.guide.running)
     s.guide.restart()
     try await wait(s) { s.guide.beat == .add }
+  }
+}
+
+extension SessionTests {
+  // @feature:onboarding.tips
+  // @feature:settings.tips-reset
+  @Test func aTipComesAfterTheSlowWayAndGoesWithTheFastOne() async throws {
+    let now = Mutex(Self.now)
+    let s = session(clock: { now.withLock { $0 } })
+    await s.start()
+    await s.startLocal()
+    func slow() async {
+      for _ in 0..<3 { s.tips.slow(.swipe) }
+      try? await Task.sleep(for: .milliseconds(200))
+    }
+    await slow()
+    // Not on the first start.
+    #expect(s.tips.next == nil)
+
+    let second = session(clock: { now.withLock { $0 } })
+    s.close()
+    await second.start()
+    await until { second.tips.next == .swipe }
+    #expect(second.tips.next == .swipe)
+    // Put away: not again in this start, nor another one today.
+    second.tips.shown(.swipe)
+    second.tips.hidden(.swipe)
+    second.tips.again()
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(second.tips.next == nil)
+
+    second.close()
+    let third = session(clock: { now.withLock { $0 } })
+    await third.start()
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(third.tips.next == nil)
+    now.withLock { $0 += 24 * 3600 }
+    third.tips.again()
+    await until { third.tips.next == .swipe }
+    #expect(third.tips.next == .swipe)
+
+    // Switched off there's none; the fast way ends it for good.
+    third.set(["tips": false])
+    _ = try await screen(third, .settings, as: Settings.self) { !$0.prefs.tips }
+    third.tips.again()
+    await until { third.tips.next == nil }
+    #expect(third.tips.next == nil)
+    third.set(["tips": true])
+    _ = try await screen(third, .settings, as: Settings.self) { $0.prefs.tips }
+    third.tips.learned(.swipe)
+    third.tips.again()
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(third.tips.next == nil)
+
+    // Show all tips again starts over.
+    third.tips.reset()
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(third.tips.next == nil)
+    for _ in 0..<3 { third.tips.slow(.swipe) }
+    await until { third.tips.next == .swipe }
+    #expect(third.tips.next == .swipe)
+    #expect(third.problem == nil)
+  }
+
+  // @feature:onboarding.tips
+  @Test func theFirstSubtaskIsExplainedOnce() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Fix the bike", from: .today))
+    s.tips.explain(.subtask, on: id)
+    await until { s.tips.explaining == .subtask }
+    #expect(s.tips.explaining == .subtask)
+    s.tips.explained(true)
+    s.tips.explain(.subtask, on: id)
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(s.tips.explaining == nil)
   }
 }
