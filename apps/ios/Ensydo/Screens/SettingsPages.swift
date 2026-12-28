@@ -403,19 +403,14 @@ struct HelpPage: View {
       .accessibilityIdentifier("first steps")
       SettingsLink("Guide", "ensydo.com/guide", .guide, to: "https://ensydo.com/guide/")
     }
-    SettingsGroup("Tips") {
-      SettingsWithHint(
-        "Type it into the title",
-        "Dates, repeats, tags, priority and list are read from the title: “Call Anna tomorrow 5pm #phone !high ~Work”, “Yoga every monday”."
-      )
-      SettingsWithHint(
-        "Swipe a task", "To the right ticks it off. To the left selects or deletes it.")
-      SettingsWithHint(
-        "Pick several",
-        "Swipe a task to the left, tap Select, then tap more. The bar at the bottom changes them all at once."
-      )
-      SettingsWithHint(
-        "Drag a task", "Hold it until it lifts, then drag it to where it belongs.")
+    HelpTipCards { tip in
+      ways.tip = tip
+      // Those two have no tasks of their own.
+      if ways.tab == .browse || ways.tab == .routines {
+        ways.pages[.inbox] = []
+        ways.tab = .inbox
+      }
+      leave()
     }
   }
 }
