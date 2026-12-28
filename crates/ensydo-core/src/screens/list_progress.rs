@@ -27,9 +27,8 @@ pub struct AllDone {
     pub done: bool,
 }
 
-/// Whether the list task `id` is in has no open task: the moment a store's review card may come
-/// (`isAllDone` of the web's review-prompt.ts). A repeating task that moved on is open again. False
-/// for a task the view doesn't have.
+/// Whether the list task `id` is in has no open task: the moment a store's review card may come.
+/// A repeating task that moved on is open again. False for a task the view doesn't have.
 #[must_use]
 pub fn all_done(view: &ViewData, id: &str) -> AllDone {
     let list = view

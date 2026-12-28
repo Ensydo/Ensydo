@@ -13,11 +13,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The reminder scheduler both apps share (9XB7nBy1): one exact alarm for the next reminder,
+ * The reminder scheduler (9XB7nBy1): one exact alarm for the next reminder,
  * armed again whenever one fires, the reminders change, the phone restarts or the clock or time
- * zone changes. Which reminders there are and when is the app's to say (the Capacitor app's
- * snapshot, the native app's core); this works out what's due now and when to wake next, and
- * keeps its bookkeeping in the app's preferences:
+ * zone changes. Which reminders there are and when is the app's core's to say;
+ * this works out what's due now and when to wake next, and keeps its bookkeeping in the app's preferences:
  *
  * - `since` / `sinceLocal`: when it last looked, as an instant and on the wall clock. Everything
  *   due since then shows, up to [LOOK_BACK_MS] back (after a restart, the missed ones at the

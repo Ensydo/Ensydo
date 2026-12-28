@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What release.yml's `android-sign` job may sign: it runs before the keys are there. The jobs that
-# built the files run Gradle and pnpm install, so whatever else they left (another APK, the phone's
+# built the files run Gradle, so whatever else they left (another APK, the phone's
 # name in the watch's files) must not get our signature.
 #
 #   check-unsigned.sh <stem> <phone dir> <watch dir> <out dir>

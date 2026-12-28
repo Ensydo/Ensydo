@@ -21,10 +21,9 @@ import androidx.credentials.exceptions.publickeycredential.CreatePublicKeyCreden
 import java.util.concurrent.Executor
 
 /**
- * Passkeys for the server's domain through Android's Credential Manager, for both apps: the
- * Capacitor app's PasskeyPlugin (WebViews have no WebAuthn) and the native app's core effect.
- * Takes and gives WebAuthn's JSON forms as strings, as the browser's; the PRF extension passes
- * through both ways. The server's /.well-known/assetlinks.json must name the app, which lets it
+ * Passkeys for the server's domain through Android's Credential Manager, for the native
+ * app's core effect. Takes and gives WebAuthn's JSON forms as strings, as the browser's; the PRF
+ * extension passes through both ways. The server's /.well-known/assetlinks.json must name the app, which lets it
  * use the domain's passkeys.
  *
  * The answer is a [Result]: the credential's JSON, or a failure code: `cancelled` (the user

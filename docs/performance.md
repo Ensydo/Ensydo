@@ -267,10 +267,6 @@ cd apps/web && E2E_BASE_URL=http://127.0.0.1:8920 pnpm exec playwright test -c d
 # START_SELECTORS=1 its selector stats; START_MANY=<n> the extra records
 ```
 
-- **`app.prepare()`** runs as soon as the app's code does: in the desktop app the vault's
-  token, then /api/me and the session key (`api.askEarly`, the app's
-  version of app.html's early requests on the web) and the local data read, while the native setup
-  runs. `boot` takes the answers if they went with the same token.
 - **The early record read is the critical path** of unlocked → loaded; `ready` waits for it
   (`Boot.earlyRead`), so the shell never draws a frame without the Inbox and the lists.
 - **Tried and dropped: fewer, bigger chunks.** rolldown's `codeSplitting` groups broke module order

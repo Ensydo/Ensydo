@@ -359,10 +359,8 @@ export function lastBackup(): LastBackup | null {
 let current: Promise<BackupResult> | null = null;
 
 /**
- * Writes a backup into the picked folder, then deletes old ones: on Android those this
- * installation wrote for the same account but this one and the one before (BackupFiles.kt), on the
- * desktop by its daily and weekly rule. One at a time: while one runs (the daily one, say), this
- * waits for it instead.
+ * Writes a backup into the picked folder, then deletes old ones by its daily and weekly
+ * rule. One at a time: while one runs (the daily one, say), this waits for it instead.
  */
 export function backupToFolder(src: BackupSource): Promise<BackupResult> {
   current ??= writeToFolder(src).finally(() => {

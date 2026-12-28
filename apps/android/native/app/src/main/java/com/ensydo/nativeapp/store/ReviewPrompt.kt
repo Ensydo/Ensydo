@@ -34,7 +34,7 @@ internal data class ReviewFacts(
 )
 
 /**
- * The store review prompt (Play build only, BSEQ5pHl; the web's lib/review-prompt.ts): at the
+ * The store review prompt (Play build only, BSEQ5pHl): at the
  * all-done moment, once the tick has played, the app asks Google Play for its review card
  * (Review.kt) when every rule holds. Never our own "Do you like Ensydo?" question first: Google
  * forbids review gating. Play decides whether its card shows and never says whether it did.

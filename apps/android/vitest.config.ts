@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-// The build scripts' tests; test/ holds device tests run by hand (README.md).
+// The build scripts' tests.
 export default defineConfig({
   // licenses.ts reads packages with apps/web/dev/licenses.ts, whose tsconfig is only there after
   // `svelte-kit sync`: these tests need none.
