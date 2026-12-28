@@ -69,7 +69,6 @@ import com.ensydo.nativeapp.ui.lucide.ShieldCheck
 import com.ensydo.nativeapp.ui.SheetGroup
 import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.SheetRows
 import com.ensydo.nativeapp.ui.tabLeaves
 import kotlinx.coroutines.delay
@@ -143,7 +142,7 @@ internal fun FeedbackSheet(
 ) {
     val forms = rememberSaveableStateHolder()
     // Closed unsent it's a fresh one next time, so its screenshot goes now.
-    EnsydoSheet(visible = door.open, onDismiss = { door.open = false; if (state == FeedbackSend.Idle) onReset() }, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = door.open, onDismiss = { door.open = false; if (state == FeedbackSend.Idle) onReset() }) {
         forms.SaveableStateProvider(door.round) {
             FeedbackForm(state, accountEmail, local, home, words, onSend, onClose = { door.open = false })
         }

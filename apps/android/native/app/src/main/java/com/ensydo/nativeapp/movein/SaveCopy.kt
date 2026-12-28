@@ -31,7 +31,6 @@ import com.ensydo.nativeapp.ui.account.NewRecoveryKeyBody
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
 import com.ensydo.nativeapp.ui.rememberHeld
-import com.ensydo.nativeapp.ui.SheetLook
 
 /** "Save a copy" under way ([OldSave]), or how it ended. */
 sealed interface Copying {
@@ -91,7 +90,7 @@ internal fun CopyRuns(copying: Copying.Busy, progress: () -> Float, on: MoveInAc
         Spacer(Modifier.height(24.dp))
         TextButton(on.onCopyCancel, Modifier.testTag("move-in-copy-cancel")) { Text(stringResource(R.string.action_cancel), color = c.mutedForeground) }
     }
-    EnsydoSheet(visible = copying is Copying.Key, onDismiss = on.onCopyCancel, dismissible = false, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = copying is Copying.Key, onDismiss = on.onCopyCancel, dismissible = false) {
         val shown = rememberHeld(copying is Copying.Key, copying)
         if (shown is Copying.Key) {
             NewRecoveryKeyBody(

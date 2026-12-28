@@ -28,7 +28,6 @@ import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.rememberHeld
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.SheetText
 import com.ensydo.nativeapp.ui.TextAction
 
@@ -47,7 +46,7 @@ fun ShareRequestSheet(vm: ShareRequestsViewModel, active: Boolean) {
     LaunchedEffect(active) { vm.active(active) }
     val state by vm.state.collectAsState()
     val asking = state.asking
-    EnsydoSheet(visible = asking != null, onDismiss = { asking?.let(vm::later) }, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = asking != null, onDismiss = { asking?.let(vm::later) }) {
         val s = rememberHeld(asking != null, state)
         val row = s.asking ?: return@EnsydoSheet
         ShareRequestContent(row, s.answering != null, s.failed, onAccept = { vm.accept(row) }, onDecline = { vm.decline(row) }, refused = s.keyChanged)

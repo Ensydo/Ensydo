@@ -53,7 +53,6 @@ import com.ensydo.nativeapp.ui.FieldHint
 import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.rememberHeld
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.SheetText
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 
@@ -258,18 +257,18 @@ fun AccountSettingsSection(
         }
     }
 
-    EnsydoSheet(visible = confirming, onDismiss = { confirming = false }, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = confirming, onDismiss = { confirming = false }) {
         // (Once it's done the form stays as it was while the sheet rides down.)
         SheetForm { ConfirmEmailBody(rememberHeld(confirming && !state.emailConfirmed, state), email, onSendCode, onConfirmEmail, onCancel = { confirming = false }) }
     }
-    EnsydoSheet(visible = moving, onDismiss = { moving = false }, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = moving, onDismiss = { moving = false }) {
         SheetForm { ChangeEmailBody(rememberHeld(moving && state.emailChange.done == null, state.emailChange), onChangeEmail, onOtherEmail, onCancel = { moving = false }) }
     }
-    EnsydoSheet(visible = changing, onDismiss = { changing = false }, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = changing, onDismiss = { changing = false }) {
         SheetForm { ChangePasswordBody(state, onChangePassword, onCancel = { changing = false }) }
     }
     if (deleteSheet != null) {
-        EnsydoSheet(visible = deleting, onDismiss = { if (!state.deleteBusy) deleting = false }, look = SheetLook.Tiles) {
+        EnsydoSheet(visible = deleting, onDismiss = { if (!state.deleteBusy) deleting = false }) {
             deleteSheet { deleting = false }
         }
     }

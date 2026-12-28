@@ -128,7 +128,6 @@ import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.SheetGroup
 import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 import java.time.DayOfWeek
 import java.time.YearMonth
 import java.util.Locale
@@ -618,7 +617,7 @@ private fun CalendarPages(
         }
     }
     // Go to a date: the stock M3 date grid in the app's sheet; a month's page or a run from that day.
-    EnsydoSheet(visible = picking, onDismiss = { picking = false }, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = picking, onDismiss = { picking = false }) {
         SheetHead(stringResource(R.string.calendar_jump))
         SheetGroups {
             SheetGroup(inside = PaddingValues(vertical = 8.dp)) {

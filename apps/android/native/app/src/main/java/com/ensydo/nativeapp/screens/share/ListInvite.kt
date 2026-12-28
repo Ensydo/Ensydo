@@ -64,7 +64,6 @@ import com.ensydo.nativeapp.ui.rememberHeld
 import com.ensydo.nativeapp.ui.SheetGroup
 import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.SheetText
 import com.ensydo.nativeapp.ui.tap
 import kotlinx.coroutines.CoroutineStart
@@ -480,7 +479,7 @@ fun ListShareHost(
     onPeople: (PeopleDone) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
-    EnsydoSheet(visible = listId != null, onDismiss = onDismiss, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = listId != null, onDismiss = onDismiss) {
         val (id, title) = rememberHeld(listId != null, listId to name)
         if (id != null) {
             ListShareSheet(title, screens, id, server, area, confirm, onPeople = {

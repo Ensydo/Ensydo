@@ -47,7 +47,6 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.rememberHeld
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.SheetText
 
 /**
@@ -122,7 +121,6 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
     val secret = rememberHeld(open, state.key != null)
     EnsydoSheet(
         visible = open,
-        look = SheetLook.Tiles,
         dismissible = !secret,
         onDismiss = {
             if (!state.busy) {

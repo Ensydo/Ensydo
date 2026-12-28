@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -73,7 +74,6 @@ import com.ensydo.nativeapp.screens.groups.GroupsActions
 import com.ensydo.nativeapp.screens.groups.GroupsModel
 import com.ensydo.nativeapp.screens.groups.GroupsUi
 import com.ensydo.nativeapp.screens.share.ListInviteContent
-import com.ensydo.nativeapp.screens.share.ListInvitePadding
 import com.ensydo.nativeapp.screens.share.ListInviteState
 import com.ensydo.nativeapp.screens.share.Sent
 import com.ensydo.nativeapp.screens.share.SentVia
@@ -404,7 +404,7 @@ class LargeTextTest : NotesComposeTest() {
     @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
     fun `the names of a list's people are whole beside their badges and roles`() {
         val people = SharePeopleState(people = SharePeople.parse(SharePeopleFixtures.owner()))
-        show { Column(ListInvitePadding.verticalScroll(rememberScrollState())) { SharePeopleContent(people, onDetails = {}, onAsk = {}, onRemove = {}, onWithdraw = {}) } }
+        show { Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState())) { SharePeopleContent(people, onDetails = {}, onAsk = {}, onRemove = {}, onWithdraw = {}) } }
         for (name in listOf("Alice", "Bob Builder", "Helper", "dave")) assertWholeText(name)
         for (tag in listOf("share-agent-badge", "share-member-role", "share-withdraw", "share-pending")) rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().also { assertTrue(tag, it.isNotEmpty()) }.forEach(::assertWhole)
     }

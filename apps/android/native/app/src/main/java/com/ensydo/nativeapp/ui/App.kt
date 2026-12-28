@@ -1173,7 +1173,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // New list (from Browse) and Edit list (the list's ⋮).
         val listSheet = ui.sheet == SheetKind.NewList || (ui.sheet == SheetKind.EditList && ui.listShown != null)
         val editing = rememberHeld(listSheet, ui.listShown.takeIf { ui.sheet == SheetKind.EditList })
-        EnsydoSheet(visible = listSheet, onDismiss = { ui.sheet = null }, look = SheetLook.Tiles) {
+        EnsydoSheet(visible = listSheet, onDismiss = { ui.sheet = null }) {
             val place = editing?.let { state.browse?.place(it.id) }
             ListEditBody(
                 name = editing?.name,
@@ -1200,7 +1200,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:areas.manage
         val areaSheet = ui.sheet == SheetKind.NewArea || (ui.sheet == SheetKind.EditArea && ui.areaEditing != null)
         val areaEditing = rememberHeld(areaSheet, ui.areaEditing.takeIf { ui.sheet == SheetKind.EditArea })
-        EnsydoSheet(visible = areaSheet, onDismiss = { ui.sheet = null }, look = SheetLook.Tiles) {
+        EnsydoSheet(visible = areaSheet, onDismiss = { ui.sheet = null }) {
             val personal = stringResource(R.string.area_default)
             ListEditBody(
                 name = areaEditing?.let { it.name.orEmpty() },
@@ -1512,7 +1512,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         EnsydoSheet(
             visible = ui.sheet == SheetKind.SignIn,
-            look = SheetLook.Tiles,
             // (Until it has ridden down: closing it drops the key it still shows.)
             secure = rememberHeld(ui.sheet == SheetKind.SignIn, state.recoverKey != null || state.linkShown != null),
             onDismiss = {
@@ -1570,7 +1569,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
         // @feature:account.sign-up
         // Only the key typed in again closes it: a back press or a swipe would lose the one copy of the key.
-        EnsydoSheet(visible = state.recoveryKey != null, onDismiss = {}, dismissible = false, look = SheetLook.Tiles) {
+        EnsydoSheet(visible = state.recoveryKey != null, onDismiss = {}, dismissible = false) {
             rememberHeld(state.recoveryKey != null, state.recoveryKey)?.let { RecoveryKeyBody(it, state.session?.email.orEmpty(), onDone = vm::recoveryKeyDone) }
         }
         // Start syncing packs the profile and clears its store: over everything, taking every tap.

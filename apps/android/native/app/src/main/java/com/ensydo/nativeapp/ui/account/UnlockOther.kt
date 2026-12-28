@@ -37,7 +37,6 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.FieldGroup
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.SheetText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -120,7 +119,7 @@ internal fun UnlockOtherGroup(camera: Boolean, take: suspend (String) -> LinkTak
         },
         modifier = modifier,
     )
-    EnsydoSheet(visible = pasting, onDismiss = { pasting = false }, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = pasting, onDismiss = { pasting = false }) {
         SheetForm {
             PasteLinkBody(take, onClose = { pasting = false })
         }

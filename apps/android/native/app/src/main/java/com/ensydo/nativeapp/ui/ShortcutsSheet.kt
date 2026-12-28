@@ -31,7 +31,7 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 // @feature:keys.shortcuts-dialog
 @Composable
 fun ShortcutsSheet(visible: Boolean, onDismiss: () -> Unit, groups: List<KeyGroup> = KeyMap.overview) {
-    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = SheetLook.Tiles, half = true) {
+    EnsydoSheet(visible = visible, onDismiss = onDismiss, half = true) {
         val c = LocalColors.current
         SheetHead(stringResource(R.string.shortcuts_title))
         SheetGroups(Modifier.testTag("shortcuts")) {

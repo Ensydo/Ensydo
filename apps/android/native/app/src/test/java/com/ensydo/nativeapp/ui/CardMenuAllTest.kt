@@ -404,7 +404,7 @@ open class CardMenuAllDTest {
             Looked(look) {
                 val c = LocalColors.current
                 Box(Modifier.fillMaxSize().background(c.background))
-                EnsydoSheet(visible = true, onDismiss = {}, look = sheetLook(), half = true) {
+                EnsydoSheet(visible = true, onDismiss = {}, half = true) {
                     CardMenuPages(
                         SheetLook.Tiles,
                         listOf(

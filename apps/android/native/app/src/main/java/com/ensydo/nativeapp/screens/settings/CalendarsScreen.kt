@@ -84,7 +84,6 @@ import com.ensydo.nativeapp.ui.PickRow
 import com.ensydo.nativeapp.ui.SheetGroup
 import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.SheetRows
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.timeAgo
@@ -124,7 +123,7 @@ fun CalendarsScreen(
             vm.forgetCheck()
         }
     }
-    EnsydoSheet(visible = adding, look = SheetLook.Tiles, onDismiss = {
+    EnsydoSheet(visible = adding, onDismiss = {
         adding = false
         vm.forgetCheck()
     }) {

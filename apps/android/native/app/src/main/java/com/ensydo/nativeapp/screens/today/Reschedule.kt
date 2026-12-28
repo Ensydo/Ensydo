@@ -29,7 +29,6 @@ import com.ensydo.nativeapp.ui.PickRow
 import com.ensydo.nativeapp.ui.rememberHeld
 import com.ensydo.nativeapp.ui.rowIcon
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 
 /** Overdue's heading's button (`RescheduleButton.svelte`'s trigger): opens [RescheduleSheet]. */
 // @feature:tasks.reschedule
@@ -51,7 +50,7 @@ internal fun RescheduleButton(onClick: () -> Unit) {
 @Composable
 internal fun RescheduleSheet(visible: Boolean, count: Int, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val held = rememberHeld(visible, count)
-    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
         val pick = { to: String ->
             onDismiss()
             onPick(to)

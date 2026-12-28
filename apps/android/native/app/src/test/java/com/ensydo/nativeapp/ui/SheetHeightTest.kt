@@ -41,10 +41,10 @@ class SheetHeightTest : NotesComposeTest() {
     /** Where the content ends and how much of it shows, or null: nowhere. */
     private fun rest() = rule.onAllNodesWithTag("inside").fetchSemanticsNodes().singleOrNull()?.boundsInRoot?.let { it.bottom.toInt() to it.height.toInt() }
 
-    private fun opened(look: SheetLook?, to: Dp): List<String> {
+    private fun opened(to: Dp): List<String> {
         rule.setContent {
             EnsydoTheme {
-                EnsydoSheet(open, { dismissed++; open = false }, look = look) { Box(Modifier.fillMaxWidth().height(tall).testTag("inside")) }
+                EnsydoSheet(open, { dismissed++; open = false }) { Box(Modifier.fillMaxWidth().height(tall).testTag("inside")) }
             }
         }
         rule.mainClock.autoAdvance = false
@@ -64,13 +64,10 @@ class SheetHeightTest : NotesComposeTest() {
 
     // @feature:account.sign-up-invite-only
     @Test
-    fun itEndsOpenWhenItGetsLower() = assertEquals(emptyList<String>(), opened(null, 250.dp))
+    fun itEndsOpenWhenItGetsLower() = assertEquals(emptyList<String>(), opened(250.dp))
 
     @Test
-    fun itEndsOpenWhenItGetsHigher() = assertEquals(emptyList<String>(), opened(null, 700.dp))
-
-    @Test
-    fun theOneThatRidesDownEndsOpenToo() = assertEquals(emptyList<String>(), opened(SheetLook.entries.first(), 250.dp))
+    fun itEndsOpenWhenItGetsHigher() = assertEquals(emptyList<String>(), opened(700.dp))
 
     @Test
     fun closedByHandItStaysGone() {
