@@ -741,9 +741,9 @@ struct SettingsPicker<Value: Hashable, Choices: View>: View {
     layout {
       SettingsWithHint(name, hint).frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityHidden(true)
-      // There a long choice wraps rather than widening the row.
-      Picker(name, selection: $selection) { choices }.labelsHidden()
-        .fixedSize(horizontal: !size.isAccessibilitySize, vertical: true)
+      // iOS's own never wraps: beyond this size a long choice would be cut or widen the row.
+      Picker(name, selection: $selection) { choices }.labelsHidden().fixedSize()
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
   }
 }
