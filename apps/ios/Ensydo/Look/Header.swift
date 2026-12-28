@@ -6,21 +6,24 @@ import SwiftUI
 
 extension Tone {
   /// Behind a page's name.
-  static let ground = Color(light: 0xFFEEEEEE, dark: 0xFF19191B)
+  static let sunk = Color(light: 0xFFEEEEEE, dark: 0xFF19191B)
 }
 
 extension View {
   /// `root`: a tab's own page, whose name stays, with its buttons beside it. A page opened on
   /// another has them in iOS' bar, and its name goes there once it's scrolled away.
   /// `heading`: the page begins with one, which brings room of its own.
+  /// `staying`: under the name, and there while the page scrolls; `below` goes away with it.
   func header(
     _ title: String, about: String? = nil, root: Bool = false, heading: Bool = false,
-    tools: (some View)?, below: AnyView? = nil, @ViewBuilder mark: () -> some View
+    tools: (some View)?, staying: AnyView? = nil, below: AnyView? = nil,
+    @ViewBuilder mark: () -> some View
   ) -> some View {
     modifier(
       Header(
         title: title, about: about, root: root, heading: heading,
-        tools: tools.map { AnyView($0.foregroundStyle(Tone.foreground)) }, below: below,
+        tools: tools.map { AnyView($0.foregroundStyle(Tone.foreground)) }, kept: staying,
+        below: below,
         mark: AnyView(mark())))
   }
 
@@ -40,6 +43,8 @@ private struct Header: ViewModifier {
   let root: Bool
   let heading: Bool
   let tools: AnyView?
+  /// Under the name, and there while the page scrolls.
+  let kept: AnyView?
   let below: AnyView?
   let mark: AnyView
   @Environment(Ways.self) private var ways
@@ -58,13 +63,18 @@ private struct Header: ViewModifier {
       }
       .safeAreaInset(edge: .top, spacing: 0) {
         VStack(spacing: 0) {
-          staying.zIndex(1)
+          VStack(spacing: 0) {
+            staying
+            if let kept { kept }
+          }
+          .background(Tone.sunk, ignoresSafeAreaEdges: .top)
+          .zIndex(1)
           going
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { extra = $0 }
             .offset(y: -slid)
         }
         .background {
-          Ground().fill(Tone.ground)
+          Ground().fill(Tone.sunk)
             .padding(.bottom, -Corner.island)
             .offset(y: -slid)
             .ignoresSafeArea(edges: .top)
@@ -117,7 +127,6 @@ private struct Header: ViewModifier {
       }
     }
     .frame(maxWidth: .infinity)
-    .background(Tone.ground, ignoresSafeAreaEdges: .top)
   }
 
   private var going: some View {
