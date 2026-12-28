@@ -184,6 +184,7 @@ private struct ThreadSheet: View {
     .presentationDetents([.large])
     .presentationDragIndicator(.visible)
     .presentationBackground(Tone.ground)
+    .unsaved(!answer.allSatisfy(\.isWhitespace))
     .task(id: before) {
       guard before != nil else { return }
       try? await Task.sleep(for: .seconds(3))
@@ -327,6 +328,7 @@ private struct FeedbackForm: View {
         form
       }
     }
+    .unsaved(!feedback.text.isEmpty || feedback.picture != nil)
   }
 
   private func thanks(kept: Bool) -> some View {

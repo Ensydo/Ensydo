@@ -88,6 +88,7 @@ private struct EditTag: View {
           Button("Save", action: save).disabled(nameless)
         }
       }
+      .unsaved(name != tag.tag)
       .confirmationDialog(
         "Take “\(tag.tag)” off every task?", isPresented: $removing, titleVisibility: .visible
       ) {
