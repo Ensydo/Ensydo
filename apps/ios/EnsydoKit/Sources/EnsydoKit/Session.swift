@@ -1054,6 +1054,7 @@ public final class Session {
       local: all.appendingPathComponent("local"),
       net: transport as? any FileNet ?? NoServer(),
       sent: { transfer, share in Task { @MainActor in files.sent(transfer, share) } })
+    files.onEnded = { [weak transfers] in transfers?.letGo($0) }
     self.transfers = transfers
     return transfers
   }
@@ -1066,7 +1067,7 @@ public final class Session {
     opened += 1
     let mine = opened
     let transfers = makeTransfers(profile, transport)
-    let left = files.folder
+    let (left, taken) = (files.folder, files.taken)
     let onNote: @Sendable (Note) -> Void = { note in
       // What a closed core still says is dropped.
       Task { @MainActor [weak self] in if self?.opened == mine { self?.noted(note) } }
@@ -1074,6 +1075,8 @@ public final class Session {
     return try await Task.detached(priority: .userInitiated) {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       Files.sweep(left)
+      try Files.plain(left)
+      try Files.plain(taken)
       let store = try SqliteStore.open(path: file, key: profile.storageKey, seed: Self.random32())
       return Driver(
         core: try Core.withSeed(seed: Self.random32()), store: store, transport: transport,
