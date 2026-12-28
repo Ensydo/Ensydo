@@ -10,6 +10,7 @@ import com.ensydo.nativeapp.KeptDraft
 import com.ensydo.nativeapp.KeptDrafts
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.testing.composeRule
+import com.ensydo.nativeapp.testing.setContentStillCaret
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +55,7 @@ class KeptDraftScreenshotTest {
 
     private fun capture(name: String) {
         val store = KeptDrafts(null, scope).apply { keep(KeptDraft("Pick up the parcel")) }
-        compose.setContent {
+        compose.setContentStillCaret {
             EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     TaskCardOverlay(
