@@ -70,6 +70,17 @@ export function moveFilesLeft(userId: string) {
   if (move) localStorage.setItem(MOVE_KEY, JSON.stringify({ ...move, filesInto: userId }));
 }
 
+/**
+ * `userId`'s account is logged out of here before the server has all the records moved into it:
+ * no longer only attachments left. The next login there goes on with the Add from the backup.
+ */
+export function moveRecordsLeft(userId: string) {
+  const move = pendingMove();
+  if (move?.filesInto !== userId) return;
+  delete move.filesInto;
+  localStorage.setItem(MOVE_KEY, JSON.stringify({ ...move, adding: userId }));
+}
+
 /** The data is being added to `userId`'s account (`adding`), a new one (`addingNew`) or not. */
 export function moveAdding(userId: string, addingNew = false) {
   const move = pendingMove();
