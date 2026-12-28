@@ -15,8 +15,11 @@ struct EnsydoApp: App {
           await session.start()
           if Launch.demo, session.phase == .welcome {
             await session.startLocal()
+            if !Launch.steps { session.first.hide(quietly: true) }
             await session.fillDemo()
             if Launch.routines { await session.fillDemoRoutines() }
+          } else if Launch.local, session.phase == .welcome {
+            await session.startLocal()
           }
         }
         .onChange(of: scene, initial: true) { if scene != .inactive { session.visible(scene == .active) } }
@@ -37,8 +40,12 @@ struct EnsydoApp: App {
 enum Launch {
   /// `-demo YES`: a throwaway profile with the demo's tasks, apart from the user's.
   static let demo = UserDefaults.standard.bool(forKey: "demo")
+  /// `-demo YES -steps YES`: with Get started, which the demo otherwise goes without.
+  static let steps = UserDefaults.standard.bool(forKey: "steps")
   /// `-fresh YES`: a throwaway profile, still to be started.
   static let fresh = UserDefaults.standard.bool(forKey: "fresh")
+  /// `-fresh YES -local YES`: started without an account, no task yet.
+  static let local = fresh && UserDefaults.standard.bool(forKey: "local")
   /// `-signin YES`: the welcome page with the sign-in open; `signup`, `mailed`, `code`, `forgot`,
   /// `sent` and `unlock` open that step of it.
   static let signIn = UserDefaults.standard.string(forKey: "signin")
