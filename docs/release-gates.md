@@ -33,9 +33,10 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   (`KERNEL_TESTS_SEE`), and with them the native screens' scale check (`screens-scale`); **the Rust workspace's** rustfmt, clippy and tests
   (`rust-lint`, `rust-test`; the server's are `test-rust-server`'s) when `crates/` or the
   migrations changed (`RUST_SEES`), so the merge queue checks them on the group's commit; **the native Android app's** unit tests, APK and emulator smoke
-  (`native-app.yml`, called by ci.yml's `native`: `core` builds the Rust core for Android first, so
-  a broken Rust → NDK build fails in minutes; then `unit` and `apk` side by side, and `smoke` and
-  `smoke-attachments`, each on an emulator of its own, once the APK is there) when what they build from changed (`NATIVE_SEES`, derived from the build graphs
+  (`native-app.yml`, called by ci.yml's `native`: `core` makes the Rust core's Kotlin bindings and
+  its library for the tests' machine first; then `unit` (three test processes) and `apk` side by
+  side, `apk` building the Rust core for Android beside R8; and `smoke`, `smoke-attachments` and
+  `smoke-words`, each on an emulator of its own, once the APK is there) when what they build from changed (`NATIVE_SEES`, derived from the build graphs
   in `native-sees.ts`: the crates the core, the server and the CLI's kernel build from in `cargo
 metadata`, kept current by `rust-lint`'s `native-sees --check`; the Gradle build; the CLI's
   packages). What each check can't see is listed in `UNSEEN` (`unseen.ts`); a path not on
