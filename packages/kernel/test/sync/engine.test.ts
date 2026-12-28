@@ -6131,6 +6131,38 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     }
   });
 
+  it('an edit of a comment on a task moved to two lists at once stays in its own list (AfgZ1ESQ)', async () => {
+    const { engines, from, to } = await devices(3);
+    const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+    const other = await createList(a, { name: 'Other', order: 'a2' });
+    const made: { x: string; comment: string }[] = [];
+    for (let i = 0; i < 24; i++) {
+      const x = await createItem(a, from, { title: 'x', order: `a${i}` });
+      made.push({ x, comment: await createComment(a, x, { body: 'before', author: userId }) });
+    }
+    for (const e of engines) await e.sync();
+    // As above: the first pair where the copy elsewhere has the smaller ID.
+    let pair: { comment: string; away: string; back: string } | undefined;
+    for (const { x, comment } of made) {
+      const away = await moveTree(a, x, to);
+      const back = await moveTree(b, await moveTree(b, x, other), from);
+      if (away < back) {
+        pair = { comment, away, back };
+        break;
+      }
+    }
+    const { comment, away, back } = pair!;
+    // C, offline, edits the comment where it was.
+    await editComment(c, comment, 'edited by C');
+    for (let i = 0; i < 3; i++) for (const e of engines) await e.sync();
+    for (const e of engines) {
+      const on = (await contents(e)).filter((r) => r[0] === 'comment');
+      expect(on.filter((r) => r[3] === back)).toEqual([['comment', from, 'edited by C', back]]);
+      expect(on.filter((r) => r[3] === away)).toEqual([['comment', to, 'before', away]]);
+      expect(await e.rescued()).toEqual([]);
+    }
+  });
+
   it('keeps apart two comments written in the same millisecond', async () => {
     const { engines, from, to } = await devices();
     const [a, b] = engines as [SyncEngine, SyncEngine];
