@@ -2176,6 +2176,41 @@ describe('SyncEngine', () => {
         expect(await b.storage.get(task)).toBeUndefined();
       });
 
+      it.each(['another list', 'the first sync'])(
+        'a list the user was removed from is dropped after its first page was cut off: %s (AfgZ1ESQ)',
+        async (when) => {
+          const server = new FakeServer();
+          const masterKey = await generateKey();
+          class Killed extends MemoryStorage {
+            kill = false;
+            override setMeta(key: string, value: string) {
+              if (this.kill && key === 'spaces') return Promise.reject(new Error('killed'));
+              return super.setMeta(key, value);
+            }
+          }
+          const storage = new Killed();
+          const device = (storage: MemoryStorage) =>
+            SyncEngine.create({ storage, transport: server.transport(), userId, masterKey });
+          const a = await device(new MemoryStorage());
+          await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+          await a.sync();
+          if (when === 'another list') await (await device(storage)).sync();
+          const shared = await createList(a, { name: 'Shared', order: 'a1' });
+          const task = await createItem(a, shared, { title: 'x', order: 'a0' });
+          await a.sync();
+          // The app's end: the page's records are stored, but not yet that there is such a list.
+          storage.kill = true;
+          await expect((await device(storage)).sync()).rejects.toThrow('killed');
+          expect(await storage.get(task)).toBeDefined();
+          storage.kill = false;
+          server.roles.set(shared, 'gone');
+          const b = await device(storage);
+          await b.sync();
+          expect(await storage.bySpace(shared)).toEqual([]);
+          expect(await b.rescued()).toEqual([]);
+        },
+      );
+
       it('drops a list pushed from here and deleted elsewhere before this device pulled again (0pTdpHbX)', async () => {
         const { server, a, b } = await twoDevices();
         await a.sync();
