@@ -73,6 +73,7 @@ struct TaskRowView: View {
       } else {
         Button(action: toggle) {
           TaskBox(done: done, priority: task.priority)
+            .guideMark(.check, task: task.id)
             .scaleEffect(ticked && !still ? 1.12 : 1)
             .frame(width: place, height: place, alignment: .leading)
             // A finger's worth around the box, without moving the title.
@@ -103,6 +104,7 @@ struct TaskRowView: View {
       }
       .padding(.vertical, 4)
       .frame(maxWidth: .infinity, alignment: .leading)
+      .guideMark(.row, task: task.id)
       .contentShape(.rect)
       .onTapGesture { card.open(task) }
       .accessibilityElement(children: .combine)
