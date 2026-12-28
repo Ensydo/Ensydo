@@ -1527,6 +1527,24 @@ with_db!(refused_sign_ins_say_why, async |url: String| {
     assert_eq!(a.body, r#"{"error":"wrong_code"}"#);
 });
 
+with_db!(
+    one_address_doesnt_use_up_everyones_passkey_sign_ins,
+    async |url: String| {
+        let w = world(&url, &[]);
+        let from = async |address: &str| {
+            let line = [("x-forwarded-for", address.to_owned())];
+            let a = w.call("POST", "/api/auth/passkey/options", Some(json!({})), &line);
+            a.await.status
+        };
+        let mut last = StatusCode::OK;
+        for _ in 0..31 {
+            last = from("203.0.113.9").await;
+        }
+        assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(from("203.0.113.10").await, StatusCode::OK);
+    }
+);
+
 with_db!(the_proxys_own_forwarded_line_counts, async |url: String| {
     let w = world(&url, &[]);
     // The client's line first, then the one the proxy added.
