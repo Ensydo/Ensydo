@@ -494,7 +494,7 @@ public final class Session {
   @ObservationIgnored private var told: (locality: Locality, me: String)?
   @ObservationIgnored let clock: @Sendable () -> Date
   @ObservationIgnored private let calendars: any CalendarNet
-  @ObservationIgnored private var driver: Driver?
+  @ObservationIgnored private(set) var driver: Driver?
   var kept: Profile?
   /// The profile from this device that waits to go into an account (`LocalMove.swift`).
   var aside: Aside?
