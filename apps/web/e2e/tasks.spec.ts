@@ -22,6 +22,7 @@ import {
   pickTag,
   tagsFilter,
   viewMore,
+  reload,
 } from './helpers';
 
 // @feature:tags.add @feature:tags.view @feature:tasks.priority @feature:tasks.quick-add-parsing
@@ -1830,4 +1831,66 @@ test("a change the device can't store says so", async ({ page }) => {
   await expect(notice).toBeVisible();
   // With what to do about it: the device is full.
   await expect(notice).toContainText('This device is out of space. Free some up, then try again.');
+});
+
+test('a full disk closes the database: a tick says so, and it goes on once there is room (zrVb0iBW)', async ({
+  page,
+}) => {
+  // As Chrome does it: the open database closes, and opening it fails until there's room.
+  await page.addInitScript(() => {
+    const open = IDBFactory.prototype.open;
+    const opened = new Set<IDBDatabase>();
+    let full = false;
+    IDBFactory.prototype.open = function (...args) {
+      const req = open.apply(this, args);
+      req.addEventListener('success', (event) => {
+        if (!full) return void opened.add(req.result);
+        event.stopImmediatePropagation();
+        req.result.close();
+        const error = new DOMException(
+          'Internal error opening backing store for indexedDB.open.',
+          'UnknownError',
+        );
+        Object.defineProperty(req, 'error', { value: error });
+        req.dispatchEvent(new Event('error', { cancelable: true }));
+      });
+      return req;
+    };
+    Object.assign(window, {
+      fillDisk(is: boolean) {
+        full = is;
+        if (!is) return;
+        for (const db of opened) {
+          db.close();
+          db.dispatchEvent(new Event('close'));
+        }
+        opened.clear();
+      },
+    });
+  });
+  const fill = (is: boolean) =>
+    page.evaluate((v) => (window as unknown as { fillDisk(v: boolean): void }).fillDisk(v), is);
+  await setUp(page, `e2e-disk-full-${Date.now()}`, async (s) => {
+    await s.tasks(s.inbox, ['Water the plants']);
+  });
+  const row = tasks(page).filter({ hasText: 'Water the plants' });
+  await expect(row).toBeVisible();
+  await fill(true);
+  await row.getByRole('checkbox').click();
+  const card = page.getByTestId('crash-toast');
+  await expect(card).toContainText("Your last change wasn't saved");
+  await expect(card).toContainText('This device is out of space. Free some up, then try again.');
+  await expect(row).toBeVisible();
+  // Room again: no reload needed, and nothing is doubled.
+  await fill(false);
+  await expect(async () => {
+    await row.getByRole('checkbox').click();
+    await expect(row).toBeHidden({ timeout: 2000 });
+  }).toPass();
+  await addTask(page, 'Buy soil');
+  await page.keyboard.press('Escape');
+  await settled(page);
+  await reload(page);
+  await expect(tasks(page).filter({ hasText: 'Buy soil' })).toHaveCount(1);
+  await expect(row).toBeHidden();
 });
