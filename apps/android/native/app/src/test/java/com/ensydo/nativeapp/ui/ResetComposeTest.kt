@@ -16,10 +16,12 @@ import com.ensydo.nativeapp.ResetStep
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.ui.account.LinkShown
 
 /** A forgotten password: the sign-in's link, the forgot form, and the reset link's steps. */
 class ResetComposeTest : NotesComposeTest() {
@@ -32,6 +34,15 @@ class ResetComposeTest : NotesComposeTest() {
         onStep = { taps += "step:$it" },
         onRetry = { taps += "retry" },
     )
+
+    // @feature:account.reset-recovery-key
+    @Test
+    fun onlyTheStepsWithAKeyStayOutOfScreenshots() {
+        val secure = ResetStep.entries.filter { signedOut.copy(reset = reset.copy(step = it)).showsSignInKey }
+        assertEquals(listOf(ResetStep.Key), secure)
+        assertTrue(signedOut.copy(linkShown = LinkShown()).showsSignInKey)
+        assertFalse(signedOut.showsSignInKey)
+    }
 
     // @feature:account.forgot-password
     @Test

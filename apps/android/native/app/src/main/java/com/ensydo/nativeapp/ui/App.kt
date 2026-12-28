@@ -1510,7 +1510,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         EnsydoSheet(
             visible = ui.sheet == SheetKind.SignIn,
             // (Until it has ridden down: closing it drops the key it still shows.)
-            secure = rememberHeld(ui.sheet == SheetKind.SignIn, state.recoverKey != null || state.linkShown != null),
+            secure = rememberHeld(ui.sheet == SheetKind.SignIn, state.showsSignInKey),
             onDismiss = {
                 // Closed without signing in: nothing for the password manager to save.
                 autofill?.cancel()
