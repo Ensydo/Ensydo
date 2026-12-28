@@ -151,9 +151,11 @@ struct RoutineCheck: View {
   let done: Bool
   let fraction: Double
   let ink: RoutineInk
-  @ScaledMetric(relativeTo: .body) private var side = 21.0
+  var side: CGFloat = 21
+  @ScaledMetric(relativeTo: .body) private var scale = 1.0
 
   var body: some View {
+    let side = side * scale
     let avoid = kind == .avoid
     let color = avoid && fraction > 0 ? Tone.slip : ink.mark
     ZStack {
@@ -269,6 +271,24 @@ extension Words {
       let scheduled = String(localized: "On schedule")
       return often.onSchedule == true ? "\(every) · \(scheduled)" : every
     default: return ""
+    }
+  }
+
+  /// "today", "yesterday", "3 days ago"
+  static func daysAgo(_ days: Int) -> String {
+    let words = RelativeDateTimeFormatter()
+    words.dateTimeStyle = .named
+    words.locale = Formats.shared.locale
+    return words.localizedString(from: DateComponents(day: -days))
+  }
+
+  static func look(_ look: RoutinesPage.Look) -> String {
+    switch look {
+    case .week: String(localized: "Week")
+    case .month: String(localized: "Month")
+    case .year: String(localized: "Year")
+    case .table: String(localized: "Table")
+    case .compact: String(localized: "Compact")
     }
   }
 
