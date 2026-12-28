@@ -7,6 +7,8 @@ public enum PageKey: Hashable, Sendable {
   case members(String)
   case shareLink(String)
   case invitations
+  /// The user's groups, for Settings.
+  case groups
   /// What's new since it was `opened` (ms); the most changes, nil for the core's.
   case updates(opened: Int64, limit: Int? = nil)
   /// Everything that happened, or what happened to one task; the most changes.
@@ -25,6 +27,7 @@ public enum PageKey: Hashable, Sendable {
     case .members(let list): ["screen": "members", "list": .string(list)]
     case .shareLink(let list): ["screen": "shareLink", "list": .string(list)]
     case .invitations: ["screen": "invitations"]
+    case .groups: ["screen": "groups"]
     case .updates(let opened, let limit):
       limit.map { ["screen": "updates", "opened": .int(opened), "limit": .int(Int64($0))] }
         ?? ["screen": "updates", "opened": .int(opened)]

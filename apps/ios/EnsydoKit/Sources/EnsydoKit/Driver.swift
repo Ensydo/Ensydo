@@ -181,7 +181,7 @@ public final class Driver: @unchecked Sendable {
     case ("account", "done"):
       onNote(
         .account(call: op["call"]?["call"]?.string ?? "", result: op["result"] ?? .null))
-    case ("files", "done"), ("sharing", "done"), ("viewLinks", "done"):
+    case ("files", "done"), ("sharing", "done"), ("viewLinks", "done"), ("groups", "done"):
       onNote(.ended(feature: kind, call: op["call"] ?? .null, result: op["result"] ?? .null))
     case ("calendar", "wakeAt"): onNote(.calendarDue(at: op["at"]?.int))
     case (_, "warn"): onNote(.warning(op["message"]?.string ?? ""))
