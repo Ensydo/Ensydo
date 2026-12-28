@@ -1725,12 +1725,14 @@ public final class Session {
   /// it's made from, with its sections and tasks, and its name when this one is empty.
   @discardableResult
   public func createList(
-    _ name: String, icon: String? = nil, color: String? = nil, template: String? = nil
+    _ name: String, icon: String? = nil, color: String? = nil, board: Bool = false,
+    template: String? = nil, into area: String? = nil
   ) async -> String? {
     let end = await run(
       [
         "feature": "lists", "event": "create", "now": now, "name": .string(name), "icon": JSON(icon),
-        "color": JSON(color), "template": JSON(template),
+        "color": JSON(color), "board": .bool(board), "template": JSON(template),
+        "into": JSON(area),
       ], call: "lists", fits: Self.madeList)
     guard case .done(let call, nil) = end, let made = call["made"]?.string else { return nil }
     await shown { $0.areas.contains { $0.lists.contains { $0.id == made } } }
@@ -1802,6 +1804,7 @@ public final class Session {
       case .color(let color): data["color"] = JSON(color)
       case .icon(let icon): data["icon"] = JSON(icon?.stored)
       case .description(let text): data["description"] = .string(text)
+      case .marked(let on): data["marked"] = .bool(on)
       }
     }
     send("lists", "edit", data)

@@ -91,6 +91,11 @@ public enum ScreenKey: Hashable, Sendable {
   public static let today = Self.view("today", .init())
   public static let upcoming = Self.view("upcoming", .init())
 
+  private static func list(_ screen: String, _ id: String, _ look: ListLook) -> JSON {
+    let key: [String: JSON] = ["screen": .string(screen), "id": .string(id)]
+    return .object(look.listed.map { key.merging(["look": $0]) { $1 } } ?? key)
+  }
+
   public var json: JSON {
     switch self {
     case .view(let name, let look):
@@ -125,9 +130,9 @@ public enum ScreenKey: Hashable, Sendable {
     case .start(let device): .object(device.merging(["screen": "start"]) { $1 })
     case .task(let id): ["screen": "task", "id": .string(id)]
     case .list(let id, let look):
-      ["screen": "list", "id": .string(id), "look": look.listed]
+      Self.list("list", id, look)
     case .board(let id, let look):
-      ["screen": "board", "id": .string(id), "look": look.listed]
+      Self.list("board", id, look)
     case .archive: ["screen": "archive"]
     case .trash: ["screen": "trash"]
     case .completed(let wontdo, let folded, let limit):
