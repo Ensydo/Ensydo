@@ -559,7 +559,7 @@
         {#if !adding}
           <Chip
             look="person"
-            class="ps-2"
+            class="max-w-none ps-2"
             data-testid="habit-share-someone-new"
             onclick={startAdding}
           >

@@ -543,6 +543,14 @@
         <RowIconButton look="menu" {touch} on aria-label="RowIconButton menu on {touch}"
           ><Settings /></RowIconButton
         >
+        <RowIconButton look="menu" {touch} ink aria-label="RowIconButton menu ink {touch}"
+          ><Settings /></RowIconButton
+        >
+        <span class="group/show flex"
+          ><RowIconButton look="show" {touch} faint aria-label="RowIconButton show faint {touch}"
+            ><Settings /></RowIconButton
+          ></span
+        >
         <RowIconButton look="show" {touch} aria-label="RowIconButton show {touch}"
           ><Settings /></RowIconButton
         >

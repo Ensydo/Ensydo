@@ -32,7 +32,7 @@
     show: 'focus-ring shrink-0 rounded-md hover:bg-sidebar-hover',
     close: 'rounded-full transition-colors hover:bg-accent',
   };
-  // (An icon with a size of its own keeps it)
+  // (In `show` and `close` an icon with a size of its own keeps it)
   const SIZES = {
     menu: ['size-7 [&_svg]:size-4', 'size-10 [&_svg]:size-5'],
     show: [
