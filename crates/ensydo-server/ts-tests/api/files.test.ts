@@ -42,6 +42,8 @@ describe('attachments', () => {
     expect(new Uint8Array(await got.arrayBuffer())).toEqual(bytes);
     // Its own cache rule, not the API's no-store: an encrypted file never changes.
     expect(got.headers.get('cache-control')).toBe('private, max-age=31536000, immutable');
+    // Never opened as a page of ours, whatever is in it.
+    expect(got.headers.get('content-type')).toBe('application/octet-stream');
     // Not Bob's list: he can neither read nor add.
     expect((await bob.request(`/api/spaces/${list}/files/${file}`)).status).toBe(404);
     expect((await put(bob, list, randomUUID(), item, bytes)).status).toBe(403);
