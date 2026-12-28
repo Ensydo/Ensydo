@@ -6173,6 +6173,16 @@
         }
       }
     },
+    "Files you picked haven’t been sent yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine ausgewählten Dateien sind noch nicht gesendet"
+          }
+        }
+      }
+    },
     "Filter reminders": {
       "localizations": {
         "de": {
@@ -7807,6 +7817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wieder anmelden"
+          }
+        }
+      }
+    },
+    "Log in and drop them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmelden und verwerfen"
           }
         }
       }
@@ -15019,6 +15039,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du bist dran"
+          }
+        }
+      }
+    },
+    "You’ll have to pick them again. Everything else you changed stays on this phone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du musst sie dann neu auswählen. Alles andere, was du geändert hast, bleibt auf diesem iPhone."
           }
         }
       }
