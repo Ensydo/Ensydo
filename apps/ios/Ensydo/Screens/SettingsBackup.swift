@@ -386,7 +386,7 @@ struct RestoreSheet: View {
         if let picked {
           FormCard {
             if let created = picked.created {
-              Text("Backup from \(created.formatted(date: .abbreviated, time: .shortened))")
+              Text("Backup from \(Formats.shared.moment(created))")
                 .type(Typography.row).foregroundStyle(Tone.foreground)
             }
             FormField("Recovery key", $key, .key, id: "recovery key", focus: $focus)
