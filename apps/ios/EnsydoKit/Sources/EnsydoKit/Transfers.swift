@@ -9,8 +9,10 @@ import Foundation
 /// Every name is a bare one: `<transfer>.sealed` and `<transfer>.plain` are the core's
 /// temporaries, `<name>.picked` a copy of what the user picked, all in `temporary`; `<name>.taken`
 /// a photo or scan made here, in `taken`, its only copy until it's attached; `<id>.kept` the sealed
-/// copies in `kept`, a cache; `<id>.local` a local profile's sealed attachments in
-/// `local`, their only copy.
+/// copies in `kept`; `<id>.local` a local profile's sealed attachments in `local`, their only copy.
+///
+/// Never clear `kept` to save space: once a trial has lapsed and the server deleted its copy, a file
+/// there can be the only one (`Session.holdFiles`).
 final class Transfers: @unchecked Sendable {
   private let temporary: URL
   private let taken: URL
@@ -65,7 +67,7 @@ final class Transfers: @unchecked Sendable {
       try? FileManager.default.removeItem(at: file)
       return Self.answer("done")
     case "keep":
-      // A cache: when it can't be kept, nothing is, and that's fine.
+      // The server has it too: when it can't be kept, a later round tries again.
       if let to = url((op["id"]?.string ?? "") + ".kept"), (try? move(file, to: to)) != nil {
         return Self.answer("done")
       }
