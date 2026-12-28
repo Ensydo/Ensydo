@@ -354,6 +354,11 @@ enum Words {
     case "startHidden": String(localized: "Get started hidden. It’s in your account now.")
     case "startLater": String(localized: "Okay. I’ll ask again after a few more tasks.")
     case "startDone": String(localized: "All set up.")
+    case "guideDone": String(localized: "That’s the basics. Get started has the rest.")
+    case "guideDoneAway":
+      String(localized: "That’s the basics. Get started, in your Inbox, has the rest.")
+    case "guideSkipped":
+      String(localized: "First steps skipped. Settings › Help starts them again.")
     default: nil
     }
   }

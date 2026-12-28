@@ -69,6 +69,7 @@ both recovery-key -demo YES -recoverykey YES
 both start-syncing -demo YES -startsync YES
 both local-tasks -demo YES -localtasks YES
 both first-task -fresh YES -local YES -tab inbox
+both guide -fresh YES -local YES -guide YES -tab inbox
 both get-started -demo YES -steps YES -tab inbox
 both settings -demo YES -tab lists -settings all
 for page in account profile appearance notifications general calendars tags templates import todoist help about licenses; do
@@ -120,7 +121,8 @@ appearance testAppearance
 feedback testFeedback
 licenses testLicenses
 notification testNotification
-help testTourFromHelp"
+help testTourFromHelp
+guide testGuide"
 
 recorder=
 stop_recording() {

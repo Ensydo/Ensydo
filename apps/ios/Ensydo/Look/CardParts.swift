@@ -118,6 +118,7 @@ struct FactChips: View {
       Button { plan(chip.start == nil && chip.deadline != nil ? .deadline : .main) } label: {
         WhenLabel(chip: chip, tone: card.when.tone)
       }
+      .guideMark(.when, task: card.id)
       .accessibilityIdentifier("when")
     }
     if card.row.pinned {
