@@ -25,9 +25,13 @@ struct GetStarted: View {
           folded(screen)
         }
       }
-      .background(Tone.secondary, in: .rect(cornerRadius: Corner.card, style: .continuous))
+      .background {
+        RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(Tone.cardsCard)
+          .shadow(color: .black.opacity(0.1), radius: 12, y: 3)
+      }
       .padding(.horizontal, 16)
-      .padding(.bottom, 8)
+      // Room for the shadow, which the row would cut off.
+      .padding(.top, 4).padding(.bottom, 16)
       .pageRow()
       .sheet(item: $settings) { AccountView(page: $0.page).says() }
     }
@@ -121,18 +125,26 @@ struct GetStarted: View {
   /// `main`: on the card. In the list the backup only waits; putting it off is the card's.
   @ViewBuilder private func buttons(_ step: String, _ words: StepWords, main: Bool) -> some View {
     if let name = words.go {
-      HStack(spacing: 4) {
-        WideButton(name, quiet: !main) { go(step) }
-          .disabled(touring)
-          .accessibilityIdentifier("start \(step)")
-        if step != "backup" {
-          TextAction("Skip") { withAnimation(.snappy) { first.skip(step) } }
-            .accessibilityIdentifier("start skip").padding(.horizontal, 16)
-        } else if main {
-          TextAction("Later") { withAnimation(.snappy) { first.later() } }
-            .accessibilityIdentifier("start later").padding(.horizontal, 16)
-        }
+      // Under each other where large text leaves no room.
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 8) { both(step, name, main) }
+        VStack(alignment: .leading, spacing: 8) { both(step, name, main) }
       }
+    }
+  }
+
+  @ViewBuilder private func both(_ step: String, _ name: LocalizedStringKey, _ main: Bool)
+    -> some View
+  {
+    WideButton(name, quiet: !main, narrow: true) { go(step) }
+      .disabled(touring)
+      .accessibilityIdentifier("start \(step)")
+    if step != "backup" {
+      TextAction("Skip", quiet: true) { withAnimation(.snappy) { first.skip(step) } }
+        .accessibilityIdentifier("start skip").padding(.horizontal, 16)
+    } else if main {
+      TextAction("Later", quiet: true) { withAnimation(.snappy) { first.later() } }
+        .accessibilityIdentifier("start later").padding(.horizontal, 16)
     }
   }
 

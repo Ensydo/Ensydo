@@ -34,14 +34,17 @@ struct WideButton: View {
   let name: LocalizedStringKey
   var quiet = false
   var destructive = false
+  /// Only as wide as its words, on a card.
+  var narrow = false
   let action: () -> Void
 
   init(
     _ name: LocalizedStringKey, quiet: Bool = false, destructive: Bool = false,
-    action: @escaping () -> Void
+    narrow: Bool = false, action: @escaping () -> Void
   ) {
     self.name = name
     self.quiet = quiet
+    self.narrow = narrow
     self.destructive = destructive
     self.action = action
   }
@@ -51,7 +54,8 @@ struct WideButton: View {
       Text(name).type(Typography.rowMedium)
         .foregroundStyle(
           quiet ? Tone.foreground : destructive ? Tone.onDestructive : Tone.primaryForeground)
-        .frame(maxWidth: .infinity, minHeight: 48)
+        .padding(.horizontal, narrow ? 20 : 0)
+        .frame(maxWidth: narrow ? nil : .infinity, minHeight: 48)
         .background(
           quiet ? Tone.fillQuiet : destructive ? Tone.destructive : Tone.primary,
           in: .rect(cornerRadius: Corner.control, style: .continuous))
