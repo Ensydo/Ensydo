@@ -527,6 +527,16 @@ struct TaskCardView: View {
       }
     }
     Button("Duplicate", systemImage: "plus.square.on.square") { session.duplicate([card.id]) }
+    if card.row.isNote {
+      Button("Turn into a task", systemImage: "checkmark.square") {
+        session.convert([card.id], toNote: false)
+      }
+    } else if !card.row.done {
+      Button("Turn into a note", systemImage: "note") { session.convert([card.id], toNote: true) }
+      if card.parentTitle != nil {
+        Button("Make it a normal task", systemImage: "decrease.indent") { session.unnest([card.id]) }
+      }
+    }
     if let link = session.link(to: card.code) {
       Button("Copy link", systemImage: "link") { UIPasteboard.general.url = link }
     }

@@ -1387,6 +1387,46 @@
         }
       }
     },
+    "%lld tasks no longer subtasks": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgabe ist keine Unteraufgabe mehr"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgaben sind keine Unteraufgaben mehr"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task no longer a subtask"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks no longer subtasks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld tasks rescheduled": {
       "localizations": {
         "de": {
@@ -2363,6 +2403,16 @@
         }
       }
     },
+    "Always one person": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer dieselbe Person"
+          }
+        }
+      }
+    },
     "Amber": {
       "localizations": {
         "de": {
@@ -2429,6 +2479,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Andere Adresse"
+          }
+        }
+      }
+    },
+    "Anyone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer gerade kann"
           }
         }
       }
@@ -4653,6 +4713,16 @@
         }
       }
     },
+    "Each of us": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder für sich"
+          }
+        }
+      }
+    },
     "Each tap adds": {
       "localizations": {
         "de": {
@@ -5229,6 +5299,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle in %1$@ sehen dann „%2$@“ und ihre Aufgaben."
+          }
+        }
+      }
+    },
+    "Everyone their own track, side by side. Run 3× a week with friends.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder hat seine eigene Spur, nebeneinander. Mit Freunden 3× die Woche laufen."
           }
         }
       }
@@ -6735,6 +6815,16 @@
         }
       }
     },
+    "Make it a normal task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur normalen Aufgabe machen"
+          }
+        }
+      }
+    },
     "Make owner": {
       "localizations": {
         "de": {
@@ -7201,6 +7291,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nächster Monat"
+          }
+        }
+      }
+    },
+    "Next turn: whoever did it longest ago.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Nächstes ist dran, wer es am längsten nicht gemacht hat."
           }
         }
       }
@@ -7951,6 +8051,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Benachrichtigung mit allem, was überfällig ist"
+          }
+        }
+      }
+    },
+    "One track: anyone’s check-in counts. Walk the dog, water the plants.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Spur: jeder Check-in zählt, egal von wem. Hund ausführen, Blumen gießen."
           }
         }
       }
@@ -9475,6 +9585,16 @@
         }
       }
     },
+    "Shared with": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geteilt mit"
+          }
+        }
+      }
+    },
     "Shared with me": {
       "localizations": {
         "de": {
@@ -10275,6 +10395,16 @@
         }
       }
     },
+    "Taking turns": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abwechselnd"
+          }
+        }
+      }
+    },
     "Tap + to add a task or note.": {
       "localizations": {
         "de": {
@@ -10651,6 +10781,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Listen von diesem iPhone werden hinzugefügt, sobald du online bist."
+          }
+        }
+      }
+    },
+    "The list’s members see it and its history.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Mitglieder der Liste sehen sie und ihren Verlauf."
           }
         }
       }
@@ -11241,6 +11381,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heute"
+          }
+        }
+      }
+    },
+    "Together": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemeinsam"
           }
         }
       }
@@ -11925,12 +12075,32 @@
         }
       }
     },
+    "Who": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer"
+          }
+        }
+      }
+    },
     "Who asks or their key changed since this was shown: check it again before you accept.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wer fragt oder dessen Schlüssel hat sich geändert, seit das angezeigt wurde: prüfe es noch einmal, bevor du annimmst."
+          }
+        }
+      }
+    },
+    "Who counts?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer zählt?"
           }
         }
       }
