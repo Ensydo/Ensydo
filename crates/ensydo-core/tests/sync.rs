@@ -1707,6 +1707,19 @@ fn overlapping_saves_of_a_description_are_there_once() {
             &["a\nb\nmilk\nn1\nz", "a\nb\nn1\nz"],
             "T\na\nb\nn1",
         ),
+        // Put back what the save before it took out, and the other way round, a line above meanwhile
+        (
+            "a\nb\nmilk\nz",
+            "T\na\nb\nmilk\nz",
+            &["a\nb\nz", "a\nb\nmilk\nz"],
+            "T\na\nb\nmilk\nz",
+        ),
+        (
+            "a\nb\nmilk\nz",
+            "T\na\nb\nmilk\nz",
+            &["a\nb\nm1\nz", "a\nb\nz"],
+            "T\na\nb\nz",
+        ),
     ];
     for (order, (first, theirs, saves, end)) in
         (0..256_usize).flat_map(|order| cases.iter().map(move |c| (order, c)))

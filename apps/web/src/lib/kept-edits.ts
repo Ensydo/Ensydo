@@ -44,6 +44,19 @@ function titleOf(now: string, edits: TextEdit[]): string {
   return at < 0 ? now : edits.at(-1)!.to;
 }
 
+/** How many lines two texts don't share, in their order */
+function apart(a: string, b: string): number {
+  const [x, y] = [a.split('\n'), b.split('\n')];
+  let row = new Array<number>(y.length + 1).fill(0);
+  for (const line of x) {
+    const next = [0];
+    for (const [i, other] of y.entries())
+      next.push(line === other ? row[i]! + 1 : Math.max(row[i + 1]!, next[i]!));
+    row = next;
+  }
+  return x.length + y.length - 2 * row.at(-1)!;
+}
+
 /** What `edits` of a description make of the one the task has `now`, some of them stored maybe */
 function descriptionOf(now: string, edits: TextEdit[]): string {
   const at = edits.findLastIndex((e) => e.to === now || e.made === now);
@@ -58,22 +71,29 @@ function descriptionOf(now: string, edits: TextEdit[]): string {
     if (i && last?.to.at(-1) === e.from) last.to.push(e.to);
     else typed.push({ from: e.from, to: [e.to] });
   }
-  // One of those is there, with those before it: what it added is, and what it took out isn't.
+  if (!typed.length) return now;
+  // The newest that's stored: making its change again changes nothing, and what's there now is
+  // nearer to it than to the others. One typed after another also needs what that one did: what
+  // was added since the first is there, and what was taken out isn't.
+  const first = typed[0]!.from;
   const lines = (text: string) => new Set(text.split('\n'));
-  const there = lines(now);
-  const last = typed.findLastIndex(({ from, to }) => {
-    const [had, has] = [lines(typed[0]!.from), lines(to.at(-1)!)];
-    return (
-      mergeTyped(now, from, to.at(-1)!) === now &&
-      [...has].every((l) => had.has(l) || there.has(l)) &&
-      [...had].every((l) => has.has(l) || !there.has(l))
-    );
-  });
-  return typed.slice(last + 1).reduce((text, { from, to }) => {
-    // The newest that's stored already: making its change again changes nothing.
-    const stored = to.findLast((t) => mergeTyped(now, from, t) === now);
-    return mergeTyped(text, stored ?? from, to.at(-1)!);
-  }, now);
+  const [had, there] = [lines(first), lines(now)];
+  let stored = { at: 0, text: first, away: apart(first, now) };
+  for (const [at, { from, to }] of typed.entries())
+    for (const text of to) {
+      const away = apart(text, now);
+      // As near as the first text says nothing: then all of it is made again.
+      if (away > stored.away || (away === stored.away && stored.text === first)) continue;
+      if (mergeTyped(now, from, text) !== now) continue;
+      const has = lines(text);
+      const did =
+        [...has].every((l) => had.has(l) || there.has(l)) &&
+        [...had].every((l) => has.has(l) || !there.has(l));
+      if (!at || did) stored = { at, text, away };
+    }
+  return typed
+    .slice(stored.at)
+    .reduce((text, { from, to }, i) => mergeTyped(text, i ? from : stored.text, to.at(-1)!), now);
 }
 
 export class KeptEdits {

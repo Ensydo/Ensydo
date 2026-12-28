@@ -145,12 +145,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let made_of = |n: u64| made.iter().find(|(m, _)| *m == n).map(|(_, text)| text);
         // Which of them is stored, though it hasn't said so yet: what it made is there. Somebody
         // else's change may be in it already: then the one whose change made again changes nothing.
+        // Never this one: asked again, it wasn't put.
         let is = |n: u64| made_of(n).is_some_and(|text| text == stored);
         let has = |text: &str| merge_typed(stored, &line.was, text).0 == stored;
-        let mut newest = typed.iter().rev();
-        let landed = newest.find(|(n, _)| is(*n)).or_else(|| {
+        let others = || typed.iter().rev().filter(|(n, _)| *n != save.number);
+        let landed = others().find(|(n, _)| is(*n)).or_else(|| {
             let before = line.stored.is_some_and(is);
-            let mut newest = typed.iter().rev().filter(|_| !before);
+            let mut newest = others().filter(|_| !before);
             newest.find(|(n, text)| made_of(*n).is_some() && has(text))
         });
         let was = match landed {

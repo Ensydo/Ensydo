@@ -194,6 +194,33 @@ describe('text edits the page went away with', () => {
     expect((await stored())!.body).toBe('Milk 3\nEggs\nTea');
   });
 
+  it.each([
+    ['deleted a line', ['milk\neggs', 'milk 1\neggs', 'eggs'], 'eggs\ntea'],
+    ['took a word back', ['milk\neggs', 'milk 1\neggs', 'milk\neggs'], 'milk\neggs\ntea'],
+  ])('are written when only the one before the last was stored: %s', async (_, typed, is) => {
+    await updateItem(engine, id, { body: `${typed[1]}\ntea` });
+    const page = new KeptEdits();
+    page.note(DB, task('', typed[0]), { body: typed[1] }, never);
+    page.note(DB, task('', typed[1]), { body: typed[2] }, never);
+    page.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect((await stored())!.body).toBe(is);
+  });
+
+  it('are written when they put lines back where they were, the field left in between', async () => {
+    await updateItem(engine, id, { body: 'a\nb\nc\nT' });
+    const page = new KeptEdits();
+    page.note(DB, task('', 'a\nb\nc'), { body: 'b\na\nc' }, never, {
+      was: 'a\nb\nc',
+      made: 'b\na\nc\nT',
+    });
+    page.note(DB, task('', 'b\na\nc\nT'), { body: 'a\nb\nc\nT' }, never);
+    page.note(DB, task('', 'a\nb\nc\nT'), { body: 'b\na\nc\nT' }, never);
+    page.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect((await stored())!.body).toBe('b\na\nc\nT');
+  });
+
   it('are merged once when the start that writes them is cut off', async () => {
     const page = new KeptEdits();
     page.note(DB, task(), { body: 'Milk\nEggs' }, never);
