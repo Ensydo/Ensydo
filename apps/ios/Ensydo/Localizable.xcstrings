@@ -2027,6 +2027,16 @@
         }
       }
     },
+    "A template keeps a list’s sections and open tasks. Dates shift to the day you use it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Vorlage enthält die Abschnitte und offenen Aufgaben einer Liste. Datumsangaben verschieben sich auf den Tag, an dem du sie nutzt."
+          }
+        }
+      }
+    },
     "About": {
       "localizations": {
         "de": {
@@ -7345,6 +7355,16 @@
         }
       }
     },
+    "More for %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehr zu %"
+          }
+        }
+      }
+    },
     "Move": {
       "localizations": {
         "de": {
@@ -7561,6 +7581,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Liste"
+          }
+        }
+      }
+    },
+    "New list from %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Liste aus %@"
           }
         }
       }
@@ -7951,6 +7981,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Aufgaben oder Notizen"
+          }
+        }
+      }
+    },
+    "No templates yet. Save a list as a template from its ⋯ menu.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Vorlagen. Speichere eine Liste über ihr ⋯-Menü als Vorlage."
           }
         }
       }
@@ -9311,6 +9351,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abschnitt umbenennen"
+          }
+        }
+      }
+    },
+    "Rename template": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorlage umbenennen"
           }
         }
       }
@@ -11081,6 +11131,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorlage %@ gelöscht"
+          }
+        }
+      }
+    },
+    "Templates": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorlagen"
           }
         }
       }
