@@ -19,7 +19,7 @@ import {
   openSettings,
   openHidden,
   signedInOnly,
-  PASSWORD,
+  unlock,
 } from './helpers';
 
 // @feature:settings.language
@@ -135,8 +135,7 @@ test('settings: sections, the brand accent for everyone, density and text size p
   const ctxB = await browser.newContext();
   const b = await ctxB.newPage();
   await signedInOnly(b, user);
-  await b.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await b.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await unlock(b);
   await expect(b.locator('html')).toHaveAttribute('data-accent', 'ensydo');
   await expect(b.locator('html')).toHaveAttribute('data-light-bg', 'ivory');
   await expect(b.locator('html')).toHaveAttribute('data-dark-bg', 'ash');
@@ -971,8 +970,7 @@ test('task details: the bottom row shows the actions chosen in Settings, the res
   const ctxP = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 800 } });
   const p = await ctxP.newPage();
   await signedInOnly(p, user);
-  await p.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await p.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await unlock(p);
   await tasks(p).filter({ hasText: 'Water plants' }).getByTestId('task-title').tap();
   const pd = p.getByTestId('task-detail');
   await expect(pd.getByTestId('quick-priority')).toBeVisible();

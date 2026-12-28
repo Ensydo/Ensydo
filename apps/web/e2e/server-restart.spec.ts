@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { test, setUp, signedInOnly, tasks, syncNow, saved, addTask, PASSWORD } from './helpers';
+import { test, setUp, signedInOnly, tasks, syncNow, saved, addTask, unlock } from './helpers';
 
 // The data is all there after the server restarts (rNnIhgCz; for the maintainers' dogfooding,
 // 0bbpfLH6, it stands in for days of use across deploys). In two runs, with the restart between
@@ -63,8 +63,7 @@ test('what was written before a restart of the server is there after it: after (
   ] as const) {
     const page = await (await browser.newContext()).newPage();
     await signedInOnly(page, user);
-    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-    await page.getByRole('button', { name: 'Unlock', exact: true }).click();
+    await unlock(page);
     for (const [list, titles] of Object.entries(lists)) {
       await page.getByTestId('list').filter({ hasText: list }).click();
       await expect(tasks(page)).toHaveCount(titles.length);

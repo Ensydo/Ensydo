@@ -8,7 +8,7 @@ import {
   wrapWithRecoveryKey,
   type KeyBlob,
 } from '@ensydo/kernel';
-import { login, PASSPHRASE, PASSWORD, signedInOnly, syncStatus, test } from './helpers';
+import { login, PASSPHRASE, PASSWORD, signedInOnly, syncStatus, test, unlock } from './helpers';
 
 /**
  * The app has no separate passphrase any more (6QRGoe1R): the login password unlocks. A key blob
@@ -70,8 +70,7 @@ test('a key blob under a separate passphrase: the password asks for the recovery
   // The next device unlocks with the password alone.
   const c = await (await browser.newContext()).newPage();
   await signedInOnly(c, name);
-  await c.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await c.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await unlock(c);
   await expect(syncStatus(c)).toHaveAttribute('data-state', 'synced', { timeout: 20_000 });
   expect((await stored(req)).rev).toBe(after.rev);
 });

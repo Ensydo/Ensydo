@@ -1387,6 +1387,30 @@ export async function signedInOnly(page: Page, user: string) {
   await page.goto('/');
 }
 
+/**
+ * The app has opened after an unlock on the screen: the lock screen is gone and the first sync is
+ * through. Up to 15 s, as `setUp` waits, and only for this: deriving the password's keys (Argon2id
+ * at 256 MiB) and then the first sync took more than an expect's 5 s on a busy runner, each time in
+ * another spec (xDzlhfj8). What the test checks after it keeps the 5 s. An unlock that's refused or
+ * never finishes fails here.
+ */
+export async function appOpened(page: Page) {
+  await expect(page.getByRole('main').first()).toBeVisible({ timeout: 15_000 });
+  // A big account's records come in random order, so its Inbox can be among the last of the first
+  // sync: as long as that may take, not the 5 s of a change on the screen.
+  await expect(appShown(page)).toHaveText(/Inbox/, { timeout: 15_000 });
+  // Its first sync through: until then its status stands in for the view (FirstSync; it was a line
+  // above the view, and what a test measured then moved up when it went: fwY8yUyK).
+  await expect(page.getByTestId('first-sync')).toHaveCount(0, { timeout: 15_000 });
+}
+
+/** The unlock screen's password (`signedInOnly`), typed and accepted: the app is open. */
+export async function unlock(page: Page, password = PASSWORD) {
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await appOpened(page);
+}
+
 /** The accounts this worker made, by email: `apiAccount` logs in to them instead. */
 const made = new Set<string>();
 
@@ -1575,13 +1599,7 @@ async function signedIn(
   await bindHere(page, me.id, masterKey);
   const path = await seeding(req, base, me.id, masterKey, seed ?? (async () => {}), name);
   await page.goto('/');
-  await expect(page.getByRole('main').first()).toBeVisible({ timeout: 15_000 });
-  // A big account's records come in random order, so its Inbox can be among the last of the first
-  // sync: as long as that may take, not the 5 s of a change on the screen.
-  await expect(appShown(page)).toHaveText(/Inbox/, { timeout: 15_000 });
-  // Its first sync through: until then its status stands in for the view (FirstSync; it was a line
-  // above the view, and what a test measured then moved up when it went: fwY8yUyK).
-  await expect(page.getByTestId('first-sync')).toHaveCount(0, { timeout: 15_000 });
+  await appOpened(page);
   // Through the app's router once it has synced: a new device that opens a link first resolves it
   // before its first sync, and the seeded list isn't there yet.
   if (path !== '/') {
