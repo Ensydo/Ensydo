@@ -423,13 +423,13 @@ export const FEATURES: Feature[] = [
   { id: 'views.browse-pull', title: 'Pull Browse up to make it tall, down to close it', web: 'done', android: 'done' },
   { id: 'views.command-palette', title: 'Command palette to jump to views or act on the open task', web: 'done', android: 'done' },
   { id: 'views.completed-toggle', title: 'Show completed tasks in place, at the end, or hide them, per list or view', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'views.jump-menu', title: 'Jump menu: scroll to top, bottom, a section or a board column', web: 'done', android: 'done' },
+  { id: 'views.jump-menu', title: 'Jump menu: scroll to top, bottom, a section or a board column', web: 'done', android: 'done', ios: 'partial:EWmyD8lm' },
   { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'done', ios: 'partial:EWmyD8lm' }, // iOS: since the app started
   { id: 'views.kind-filter', title: 'Filter a view by type: tasks, notes, routines', web: 'done', android: 'done' },
   { id: 'views.layout-switch', title: 'Switch a list between list, board and notebook layouts (keys L and B)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'views.layout-sync', title: 'A list\'s view type (list, board or notebook) follows you to your other devices; each member of a shared list keeps their own', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'views.options', title: 'View options: sort, order, group, widths, title lines, description, completed, overdue placement, reset or use for new lists', web: 'done', android: 'done', ios: 'partial:K5EMCfye' }, // Android: widths, alignment and a board's details placement are the web's desktop ones; a task opens as the card that grows from its row (Android's own), so there's no phone "Tasks open" choice
-  { id: 'views.page-filter', title: 'Filter the tasks shown by typing (F)', web: 'done', android: 'done' },
+  { id: 'views.page-filter', title: 'Filter the tasks shown by typing (F)', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.phone-arrange', title: 'Arrange lists and areas on a phone and create new ones', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.phone-bar', title: 'Phone bottom bar: four places, slide to choose, Browse sheet, Search', web: 'done', android: 'done' },
   { id: 'views.phone-bar-edge-scroll', title: 'Hold the sliding finger at a card\'s edge to scroll it', web: 'done', android: 'done' },
