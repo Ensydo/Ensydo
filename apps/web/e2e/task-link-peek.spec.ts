@@ -225,3 +225,30 @@ test("the link menu's address is a real link: middle click opens a tab, a click 
   expect(popups).toBe(0);
   await ctx.close();
 });
+
+// xDzlhfj8: a link written where the mouse rests became a chip under it, and its task's card came
+// up over the description being written.
+// @feature:tasks.task-peek
+test('desktop: a link written under a still mouse shows no card until the mouse moves on it', async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-link-peek-still-${Date.now()}`);
+  const venue = await taskWithLink(a, 'Book the venue');
+  await addTask(a, 'Ask about it');
+  await tasks(a).filter({ hasText: 'Ask about it' }).getByTestId('task-title').click();
+  const description = openDetail(a).getByLabel('Description');
+  await description.click({ position: { x: 12, y: 10 } });
+  await a.keyboard.type(`${venue} and more `);
+  const chip = description.locator('.task-link');
+  await expect(chip).toHaveAttribute('data-title', 'Book the venue');
+  await expect.poll(() => chip.evaluate((el) => el.matches(':hover'))).toBe(true);
+  const peek = a.getByTestId('task-peek');
+  await a.waitForTimeout(STAYS_MS);
+  await expect(peek).toHaveCount(0);
+  // Nor the link's own menu, which took the Escape meant for the card.
+  await expect(a.locator('[data-link-menu]')).toHaveCount(0);
+
+  const box = (await chip.boundingBox())!;
+  await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(peek.getByLabel('Title', { exact: true })).toHaveValue('Book the venue');
+});

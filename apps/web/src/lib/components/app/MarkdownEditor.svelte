@@ -7,6 +7,7 @@
   import { Placeholder } from '@tiptap/extensions';
   import { cn } from '#lib/utils.js';
   import { LINK_REST_MS, safeHref } from '#lib/links.js';
+  import { restOn } from '#lib/mouse-rest.js';
   import { openLink } from '#lib/open.js';
   import { touchOnly } from '#lib/pointer.js';
   import { m } from '#lib/i18n.js';
@@ -185,8 +186,9 @@
     /** Shown for the mouse resting on it */
     hover: boolean;
   } | null>(null);
-  let resting: ReturnType<typeof setTimeout> | undefined;
-  $effect(() => () => clearTimeout(resting));
+  /** Calls off the mouse's rest on a link */
+  let resting: (() => void) | undefined;
+  $effect(() => () => resting?.());
   /** A link in text that's only shown (no place in an editor: it can't be changed) */
   function shownLink(a: Element, href: string, hover: boolean) {
     const text = a.textContent?.trim() ?? '';
@@ -372,7 +374,7 @@
             event.preventDefault();
             // (The second click of a double click: opened by the first)
             if (event.detail > 1) return true;
-            clearTimeout(resting);
+            resting?.();
             linkAt = null;
             void openLink(href);
             return true;
@@ -381,9 +383,9 @@
           pointerover: (view, event) => {
             const a = (event.target as Element | null)?.closest?.('a[href]');
             if (!a || event.pointerType !== 'mouse' || event.buttons || readonly) return false;
-            clearTimeout(resting);
-            resting = setTimeout(() => {
-              if (!a.isConnected || !a.matches(':hover') || view.isDestroyed) return;
+            resting?.();
+            resting = restOn(event, a, LINK_REST_MS, () => {
+              if (view.isDestroyed) return;
               const href = safeHref(a.getAttribute('href') ?? '');
               const at = view.state.doc.resolve(view.posAtDOM(a, 0));
               const range = getMarkRange(at, view.state.schema.marks.link!);
@@ -395,11 +397,11 @@
                 rect: a.getBoundingClientRect(),
                 hover: true,
               };
-            }, LINK_REST_MS);
+            });
             return false;
           },
           pointerout: (_view, event) => {
-            if ((event.target as Element | null)?.closest?.('a[href]')) clearTimeout(resting);
+            if ((event.target as Element | null)?.closest?.('a[href]')) resting?.();
             return false;
           },
         },
@@ -478,7 +480,7 @@
       if (e.detail > 1) return;
       const href = safeHref(a.getAttribute('href') ?? '');
       if (!href) return;
-      clearTimeout(resting);
+      resting?.();
       if (touchOnly()) linkAt = shownLink(a, href, false);
       else {
         linkAt = null;
@@ -489,15 +491,15 @@
       const a = (e.target as Element | null)?.closest('a[href]');
       // (Not while text is being selected with it)
       if (!a || e.pointerType !== 'mouse' || e.buttons) return;
-      clearTimeout(resting);
-      resting = setTimeout(() => {
+      resting?.();
+      resting = restOn(e, a, LINK_REST_MS, () => {
         const href = safeHref(a.getAttribute('href') ?? '');
-        if (!href || !a.isConnected || !a.matches(':hover') || linkAt) return;
+        if (!href || linkAt) return;
         linkAt = shownLink(a, href, true);
-      }, LINK_REST_MS);
+      });
     }}
     onpointerout={(e) => {
-      if ((e.target as Element | null)?.closest('a[href]')) clearTimeout(resting);
+      if ((e.target as Element | null)?.closest('a[href]')) resting?.();
     }}
   >
     <div class="tiptap" aria-label={label} {@attach diagrams}>

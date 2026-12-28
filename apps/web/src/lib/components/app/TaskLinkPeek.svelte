@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import type { Task } from '#lib/tasks.js';
   import { PEEK_REST_MS } from '#lib/links.js';
+  import { restOn } from '#lib/mouse-rest.js';
   import { touchOnly } from '#lib/pointer.js';
   import { linkedTask, openInApp } from '#lib/task-links.svelte.js';
   import { notePeekPress, type TaskPeek } from '#lib/task-peek.js';
@@ -98,7 +99,8 @@
   });
 
   $effect(() => {
-    let resting: ReturnType<typeof setTimeout> | undefined;
+    /** Calls off the rest on a link */
+    let resting: (() => void) | undefined;
     let away: ReturnType<typeof setTimeout> | undefined;
     /** The link last pressed: no peek from it until the mouse comes to it again */
     let pressed: Element | null = null;
@@ -114,18 +116,18 @@
       // (Moving within it, from one of its parts to another, isn't coming to it again.)
       if (link.contains(e.relatedTarget as Node | null)) return;
       pressed = null;
-      clearTimeout(resting);
-      resting = setTimeout(() => {
-        if (!link.isConnected || !link.matches(':hover') || pressed === link || held) return;
+      resting?.();
+      resting = restOn(e, link, PEEK_REST_MS, () => {
+        if (pressed === link || held) return;
         const task = peekable(link);
         if (task) show(link, task);
-      }, PEEK_REST_MS);
+      });
     };
     const out = (e: PointerEvent) => {
-      if (linkAt(e.target) && !linkAt(e.relatedTarget)) clearTimeout(resting);
+      if (linkAt(e.target) && !linkAt(e.relatedTarget)) resting?.();
     };
     const down = (e: PointerEvent) => {
-      clearTimeout(resting);
+      resting?.();
       pressed = linkAt(e.target);
       const p = shown();
       if (!p) return;
@@ -190,7 +192,7 @@
     document.addEventListener('pointermove', move, { capture: true, passive: true });
     window.addEventListener('keydown', key, true);
     return () => {
-      clearTimeout(resting);
+      resting?.();
       clearTimeout(away);
       document.removeEventListener('pointerover', over, true);
       document.removeEventListener('pointerout', out, true);
