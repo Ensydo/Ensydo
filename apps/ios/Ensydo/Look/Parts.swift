@@ -8,6 +8,7 @@ extension Tone {
   static let star = Color(light: 0xFFE08A01, dark: 0xFFFFB02F)
   static let anytime = Color(light: 0xFF009689, dark: 0xFF00BBA7)
   static let someday = Color(light: 0xFF79716B, dark: 0xFFA6A09B)
+  static let notes = Color(light: 0xFF0084D1, dark: 0xFF00A6F4)
   static let orange = Tints.color("orange")
   static let red = Tints.color("red")
 
