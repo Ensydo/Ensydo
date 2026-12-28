@@ -5,6 +5,7 @@ import {
   clipKeyframes,
   clipOf,
   insetOf,
+  leftAbove,
   ownerOf,
   play,
   release,
@@ -424,6 +425,25 @@ describe('insetOf', () => {
     expect(insetOf('inset(6px 3px)')).toEqual({ top: 6, left: 3 });
     expect(insetOf('none')).toEqual({ top: 0, left: 0 });
     expect(insetOf('circle(50%)')).toEqual({ top: 0, left: 0 });
+  });
+});
+
+describe('leftAbove (the end check)', () => {
+  it('adds up what the motions of the ancestors still have to go', async () => {
+    const body = fakeElement();
+    const box = Object.assign(fakeElement(), { parentElement: body });
+    const el = Object.assign(fakeElement(), { parentElement: box }) as unknown as Target;
+    expect(leftAbove(el)).toEqual({ x: 0, y: 0 });
+    play(body, { ...move, from: { ...REST, tx: 8 } });
+    play(box, move);
+    expect(leftAbove(el)).toEqual({ x: -8, y: -40 });
+    box.made[0]!.time = 240;
+    expect(leftAbove(el).y).toBeCloseTo(0);
+    // Not its own, and nothing once theirs ended.
+    play(el, move);
+    body.made[0]!.finish();
+    box.made[0]!.finish();
+    await vi.waitFor(() => expect(leftAbove(el)).toEqual({ x: 0, y: 0 }));
   });
 });
 
