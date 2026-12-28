@@ -300,4 +300,69 @@ class AskComposeTest : NotesComposeTest() {
         assertEquals(1, count("ask-made"))
         rule.onAllNodesWithTag("ask-make")[0].assertIsOn().assertIsNotEnabled()
     }
+
+    // @feature:ask.changes
+    @Test
+    fun changesShowBeforeAndAfterWithWhoSeesThemAndAreUndone() {
+        sheet()
+        picked()
+        ask("Sort out the move")
+        val long = "A title that goes on. ".repeat(20).trim()
+        val fields = """{"before":{"field":"title","value":"Van"},"after":{"field":"title","value":"$long"},"on":true,"why":null,"along":0},
+            {"before":{"field":"priority","value":0},"after":{"field":"priority","value":3},"on":true,"why":null,"along":0},
+            {"before":{"field":"start","value":null},"after":{"field":"start","value":{"date":"2031-01-04","time":null}},"on":true,"why":"series","along":0},
+            {"before":{"field":"list","value":{"id":"l0","name":"Home","shared":false}},"after":{"field":"list","value":{"id":"l1","name":"Trip","shared":true}},"on":false,"why":"sharing","along":0}"""
+        val task = """{"id":"t1","title":"Van","list":{"id":"l0","name":"Home","shared":true},"people":["Kim","Ali"],"fields":[$fields],"left":[{"field":"done","why":"repeats"}]}"""
+        answered("""{"outcome":"answer","text":"","tasks":[],"make":[],"change":[$task],"more":3}""")
+        rule.onNodeWithTag("ask-change-shared", useUnmergedTree = true).assertTextEquals("Shared with Kim, Ali")
+        val words = rule.onAllNodesWithTag("ask-change-words", useUnmergedTree = true)
+        words[0].assertTextEquals("Title: Van → $long")
+        words[1].assertTextEquals("Priority: No priority → High")
+        words[3].assertTextEquals("List: Home → Trip · shared list")
+        val lines = mutableListOf<TextLayoutResult>()
+        words[0].fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(lines)
+        assertFalse("the new title is cut", lines.single().hasVisualOverflow)
+        rule.onNodeWithTag("ask-change-left", useUnmergedTree = true).assertTextEquals("Done: Repeats: check it off yourself")
+        rule.onNodeWithText("3 more", substring = true).assertExists()
+        val rows = rule.onAllNodesWithTag("ask-change-field")
+        rows[0].assertIsOn()
+        rows[3].assertIsOff()
+        rows[0].performScrollTo().performClick()
+        rows[0].assertIsOff()
+        rule.onNodeWithTag("ask-changes-apply").performScrollTo()
+        tap("ask-changes-apply")
+        assertEquals(2, sent.last().getJSONArray("tasks").getJSONObject(0).getJSONArray("fields").length())
+        answered("""{"outcome":"changed","ids":["t1"],"left":0}""")
+        assertEquals(1, count("ask-changes-applied"))
+        assertEquals(0, count("ask-changes-apply"))
+        rows[1].assertIsOn().assertIsNotEnabled()
+
+        val back = """{"id":"t1","title":"Van","list":null,"people":[],"fields":[{"before":{"field":"priority","value":3},"after":{"field":"priority","value":0},"on":true,"why":null,"along":0}],"left":[]}"""
+        answered("""{"outcome":"last","at":1700000000000,"tasks":[$back]}""")
+        rule.onNodeWithTag("ask-undo-last").performScrollTo()
+        tap("ask-undo-last")
+        assertEquals(1, count("ask-undo"))
+        answered("""{"outcome":"last","at":1700000000000,"tasks":[$back]}""")
+        rule.onNodeWithText("Priority: High → No priority", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("ask-undo-apply").performScrollTo()
+        tap("ask-undo-apply")
+        assertEquals("undoChange", sent.last().getString("event"))
+        answered("""{"outcome":"undone","ids":["t1"],"left":0}""")
+        assertEquals(1, count("ask-undone"))
+        assertEquals(0, count("ask-undo"))
+    }
+
+    // @feature:ask.changes
+    @Test
+    fun withNothingLeftToUndoItSaysSo() {
+        sheet()
+        picked()
+        rule.runOnIdle { Ask.talk.loadLast() }
+        answered("""{"outcome":"last","at":1700000000000,"tasks":[{"id":"t1","title":"Van","list":null,"people":[],"fields":[],"left":[]}]}""")
+        tap("ask-undo-last")
+        assertEquals(1, count("ask-undo-nothing"))
+        assertEquals(0, count("ask-undo-apply"))
+        tap("ask-undo-cancel")
+        assertEquals(0, count("ask-undo"))
+    }
 }

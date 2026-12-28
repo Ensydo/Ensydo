@@ -4533,7 +4533,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     // @feature:onboarding.tips
                     // (A closed account's last word says nothing about the open one.)
                     is SyncNote.Ask -> if (note.from === driver) {
-                        if ((note.note as? AskNote.Ended)?.outcome is AskOutcome.Made) MeaningHub.changed()
+                        when ((note.note as? AskNote.Ended)?.outcome) {
+                            is AskOutcome.Made, is AskOutcome.Changed, is AskOutcome.Undone -> MeaningHub.changed()
+                            else -> Unit
+                        }
                         Ask.note(note.note)
                     }
 
