@@ -134,6 +134,19 @@ describe('Google Tasks import', () => {
     expect(list!.tasks.find((t) => t.key === 'n')!.body).toBe('about Sunday');
   });
 
+  it('keeps a long first line that names a task whole in its notes', () => {
+    const line = `${'word '.repeat(40)}the end`;
+    const task = (notes: string) =>
+      parseGoogleTasks(
+        JSON.stringify({ kind: 'tasks#taskLists', items: [{ title: 'L', items: [{ notes }] }] }),
+      )[0]!.tasks[0]!;
+    expect(task(`${line}\nmore`)).toMatchObject({
+      title: 'word '.repeat(40),
+      body: `${line}\nmore`,
+    });
+    expect(task('Buy milk\nmore')).toMatchObject({ title: 'Buy milk', body: 'more' });
+  });
+
   it('refuses what is not a Tasks export', () => {
     expect(() => parseGoogleTasks('a,b\n1,2')).toThrow(NotGoogleTasksError);
     expect(() => parseGoogleTasks('{"kind":"calendar#events","items":[]}')).toThrow(
