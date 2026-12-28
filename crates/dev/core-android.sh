@@ -55,6 +55,13 @@ if [ -n "${ORT_PREFER_DYNAMIC_LINK:-}" ]; then
   exit 1
 fi
 unset ORT_LIB_LOCATION ORT_LIB_PATH
+
+# The host's debug build, for the bindings (below), beside the release build: they use separate
+# build folders, and the release build is mostly one long step on one CPU.
+host_log=$(mktemp)
+cargo build --locked -p ensydo-core-uniffi > "$host_log" 2>&1 &
+host=$!
+trap 'kill "$host" 2>/dev/null || true; rm -f "$host_log"' EXIT
 rust_target() {
   case "$1" in
     arm64-v8a) echo aarch64-linux-android ;;
@@ -113,7 +120,8 @@ fi
 # The bindings come from the host's debug build: the release libraries needn't keep the
 # metadata uniffi-bindgen reads. They're the same Kotlin for every target.
 dir=$(cargo metadata --format-version 1 --no-deps | sed -E 's/.*"target_directory":"([^"]*)".*/\1/')
-cargo build --locked -p ensydo-core-uniffi
+wait "$host" || { cat "$host_log" >&2; echo "the host's build failed" >&2; exit 1; }
+cat "$host_log"
 uniffi-bindgen generate --no-format --library "$dir/debug/libensydo_core_uniffi.so" --language kotlin \
   --out-dir "$out/kotlin"
 find "$out" -type f | sort
