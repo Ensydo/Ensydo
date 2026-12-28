@@ -422,8 +422,8 @@ class LargeTextTest : NotesComposeTest() {
     @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
     fun `a group's people and invitations are whole beside their buttons`() {
         val model = GroupsModel.parse(JSONObject(javaClass.getResource("/groups-settings.json")!!.readText()))
-        val none = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(GroupsActions::class.java)) { _, _, _ -> null } as GroupsActions
-        show { GroupContent(ScreenState.Ready(model), model.groups[0].id, GroupsUi(), none, null) {} }
+        val none = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(GroupsActions::class.java)) { self, call, given -> if (call.name == "equals") self === given[0] else null } as GroupsActions
+        show { GroupContent(ScreenState.Ready(model), model.groups[0].id, GroupsUi(), none, Chrome(), null) {} }
         for (tag in listOf("group-person", "group-pending")) {
             for (i in rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().indices.also { assertTrue(tag, !it.isEmpty()) }) {
                 rule.onAllNodesWithTag(tag, useUnmergedTree = true)[i].performScrollTo()

@@ -42,7 +42,6 @@ import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.BareGroup
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.EnsydoSheet
-import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.atLarge
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +73,6 @@ import com.ensydo.nativeapp.ui.LanguageStore
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.rememberDeveloperList
 import com.ensydo.nativeapp.ui.isPlace
 import com.ensydo.nativeapp.ui.placeLabel
@@ -298,13 +296,13 @@ fun SettingsContent(
 ) {
     // @feature:settings.sections-nav
     ScrollToSetting(list, setting)
-    SettingsFrame { Page(sectionHead(page), ui, list, Modifier.testTag(Route.SettingsPage(page).tag), more = false) {
+    SearchedPage(sectionHead(page), ui, list, Route.SettingsPage(page).tag, LocalSettingsSearch.current, page) {
         backToSettings(onBack)
         sectionDesc(page)
         val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfile, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports, feedback, ui.takeTour, ui.restartGuide, linkTitles, onLinkTitles, lost, plan)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
-    } }
+    }
 }
 
 /** Settings › Appearance. */

@@ -1,7 +1,21 @@
 package com.ensydo.nativeapp.screens.settings
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import com.ensydo.nativeapp.ui.DevState
+import com.ensydo.nativeapp.ui.DevSwitches
+import com.ensydo.nativeapp.ui.LocalDev
+import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.Motion
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import android.content.Context
@@ -17,7 +31,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTextExactly
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -61,6 +77,7 @@ internal fun sectionsSample(): SettingsModel {
             SearchEntry("appearance", "settings_text_size", "font bigger zoom"),
             SearchEntry("appearance", "settings_notes_view", "sidebar"),
             SearchEntry("appearance", "settings_detail_actions", "buttons task"),
+            SearchEntry("appearance", "settings_swipe_left", "gesture"),
             SearchEntry("data", "settings_backup", "restore copy"),
             SearchEntry("data", "settings_export", "download json"),
             SearchEntry("notifications", "default_reminder", "alarm alert"),
@@ -142,6 +159,29 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         }
     }
 
+    /** A section's page as the app shows it: with Settings' search. */
+    private fun sectionWithSearch(id: String, core: ScreenSource) {
+        val find = SettingsSearch(core, sectionsSample(), false) { page, setting ->
+            opened += page
+            scrolledTo += setting
+        }
+        rule.setContent {
+            EnsydoTheme { CompositionLocalProvider(LocalSettingsSearch provides find) { SettingsContent(Appearance(), SettingsModel(), remember { Chrome() }, {}, page = id) } }
+        }
+    }
+
+    /** Opens the header's search and types [query]. */
+    private fun search(query: String) {
+        rule.onNodeWithTag("page-search").performClick()
+        rule.onNodeWithTag("settings-search").performTextInput(query)
+    }
+
+    /** What a tap changed is composed, and [ms] pass, with the clock stopped. */
+    private fun later(ms: Long) {
+        rule.runOnUiThread { Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeBy(ms)
+    }
+
     private fun scrollTo(tag: String) {
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
     }
@@ -210,7 +250,7 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
     fun searchSendsTheAppsWordsAndOpensTheSectionOfWhatTheCoreFound() {
         val core = SearchCore { q -> if (q == "night") listOf(SettingsHit("appearance", "Theme", setting = true)) else emptyList() }
         home(core = core)
-        rule.onNodeWithTag("settings-search").performTextInput("night")
+        search("night")
         await { count("settings-hit-0") == 1 }
         // The core matches; the app sends what it searches in its words.
         val key = core.keys.last()
@@ -235,7 +275,7 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
     fun searchFindsTheNotesViewDetailButtonsBackupAndExport() {
         val core = SearchCore()
         home(core = core)
-        rule.onNodeWithTag("settings-search").performTextInput("notes")
+        search("notes")
         await { core.keys.isNotEmpty() }
         val labels = core.keys.last().getJSONObject("labels")
         assertEquals("Notes view", labels.getString("settings_notes_view"))
@@ -250,7 +290,7 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         var answering = false
         val core = SearchCore { if (answering) emptyList() else null }
         home(core = core)
-        rule.onNodeWithTag("settings-search").performTextInput("qwxz")
+        search("qwxz")
         await { core.keys.isNotEmpty() }
         rule.waitForIdle()
         assertEquals(0, count("settings-search-none"))
@@ -260,24 +300,192 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         assertEquals(0, count("settings-section-appearance"))
     }
 
-    /** Emptied by the X or by deleting, it can be typed in at once: it keeps the focus and the keyboard. */
+    /** The header's button turns into the field, with the keyboard; emptied by deleting, it stays and can be typed in at once. */
     // @feature:settings.sections-nav
     @Test
-    fun theSearchKeepsTheFocusWhenItIsEmptied() {
+    fun theHeadersSearchButtonTurnsIntoTheField() {
         home()
+        assertEquals(0, count("settings-search"))
+        rule.onNodeWithTag("page-search").assertContentDescriptionEquals("Search settings").performClick()
         val field = rule.onNodeWithTag("settings-search")
-        field.performClick()
+        field.assertIsFocused()
+        // It's in the button's and the title's place: neither can be reached under it.
+        assertEquals(0, count("page-search"))
+        assertEquals(0, count("list-title"))
+        // The page stays until something is typed.
+        rule.onNodeWithTag("settings-group-top").assertExists()
         field.performTextInput("qwxz")
         await { count("settings-search-none") == 1 }
-        field.assertIsFocused()
         field.performTextClearance()
         await { count("settings-group-top") == 1 }
         field.assertIsFocused()
-        field.performTextInput("qwxz")
+    }
+
+    /** It grows from where the button is, to the line's start, and shrinks back; the page below doesn't move. */
+    // @feature:settings.sections-nav
+    @Test
+    fun theFieldGrowsOutOfTheButton() {
+        home()
+        val button = rule.onNodeWithTag("page-search").getUnclippedBoundsInRoot()
+        val group = rule.onNodeWithTag("settings-group-top").getUnclippedBoundsInRoot()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("page-search").performClick()
+        later(100)
+        assertEquals(1, count("settings-search"))
+        later(1000)
+        val close = rule.onNodeWithTag("settings-search-close").getUnclippedBoundsInRoot()
+        assertEquals(button, close)
+        assertEquals(group, rule.onNodeWithTag("settings-group-top").getUnclippedBoundsInRoot())
+        rule.onNodeWithTag("settings-search-close").performClick()
+        later(100)
+        assertEquals("still shrinking", 0, count("page-search"))
+        later(1000)
+        assertEquals(1, count("page-search"))
+        assertEquals(0, count("settings-search"))
+    }
+
+    /** With Animations off there's no growing: the field is there, and gone, at once. */
+    // @feature:settings.sections-nav
+    @Test
+    fun withAnimationsOffTheFieldIsThereAtOnce() {
+        rule.setContent {
+            EnsydoTheme { CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) { SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }) { _, _ -> } } }
+        }
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("page-search").performClick()
+        later(64)
+        rule.onNodeWithTag("settings-search-close").performClick()
+        later(64)
+        assertEquals(0, count("settings-search"))
+        assertEquals(1, count("page-search"))
+    }
+
+    /** Back closes the search first and clears it; only then is it the page's. */
+    // @feature:settings.sections-nav
+    @Test
+    fun backClosesTheSearchFirst() {
+        var left = 0
+        lateinit var dispatcher: OnBackPressedDispatcher
+        rule.setContent {
+            dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            BackHandler { left++ }
+            EnsydoTheme { SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }) { _, _ -> } }
+        }
+        search("qwxz")
         await { count("settings-search-none") == 1 }
-        rule.onNodeWithTag("settings-search-clear").performClick()
-        await { count("settings-group-top") == 1 }
-        field.assertIsFocused()
+        rule.runOnIdle { dispatcher.onBackPressed() }
+        await { count("page-search") == 1 }
+        rule.onNodeWithTag("settings-group-top").assertExists()
+        assertEquals(0, left)
+        rule.runOnIdle { dispatcher.onBackPressed() }
+        assertEquals(1, left)
+        rule.onNodeWithTag("page-search").performClick()
+        rule.onNodeWithTag("settings-search").assert(hasTextExactly("Search settings", ""))
+    }
+
+    /** Also where the page has a way back of its own, as Import's sources. */
+    // @feature:settings.sections-nav
+    @Test
+    fun backClosesTheSearchBeforeAWayBackOfThePagesOwn() {
+        var left = 0
+        lateinit var dispatcher: OnBackPressedDispatcher
+        rule.setContent {
+            dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            EnsydoTheme {
+                SearchedPage(sectionHead("import"), remember { Chrome() }, rememberLazyListState(), "page", SettingsSearch(SearchCore(), sectionsSample(), false) { _, _ -> }) {
+                    item { BackHandler { left++ } }
+                }
+            }
+        }
+        rule.onNodeWithTag("page-search").performClick()
+        rule.runOnIdle { dispatcher.onBackPressed() }
+        await { count("page-search") == 1 }
+        assertEquals(0, left)
+        rule.runOnIdle { dispatcher.onBackPressed() }
+        assertEquals(1, left)
+    }
+
+    /** TalkBack reads what's typed, not only what the field is for. */
+    // @feature:settings.sections-nav
+    @Test
+    fun whatIsTypedIsReadOut() {
+        home()
+        search("qwxz")
+        val said = rule.onNodeWithTag("settings-search").fetchSemanticsNode().config
+        assertEquals("qwxz", said[SemanticsProperties.EditableText].text)
+        assertEquals(false, SemanticsProperties.ContentDescription in said)
+        assertEquals(listOf("Search settings"), said[SemanticsProperties.Text].map { it.text })
+    }
+
+    /** The page that's open, found by its own name: back at its top. */
+    // @feature:settings.sections-nav
+    @Test
+    fun theOpenPageFoundByItsNameIsShownFromItsTop() {
+        sectionWithSearch("appearance", SearchCore { listOf(SettingsHit("appearance", "Appearance", setting = false)) })
+        scrollTo("settings-swipe-left")
+        search("app")
+        await { count("settings-hit-0") == 1 }
+        rule.onNodeWithTag("settings-hit-0").performClick()
+        await { count("page-search") == 1 && runCatching { rule.onNodeWithTag("settings-back").assertIsDisplayed() }.isSuccess }
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    /** On a page inside Settings the same button searches Settings, too; closed, the page is where it was. */
+    // @feature:settings.sections-nav
+    @Test
+    fun aPageInsideSettingsSearchesSettingsAndComesBackAsItWas() {
+        sectionWithSearch("appearance", SearchCore { listOf(SettingsHit("notifications", "Default reminder", setting = true)) })
+        scrollTo("settings-swipe-left")
+        val at = rule.onNodeWithTag("settings-swipe-left").getUnclippedBoundsInRoot()
+        search("alarm")
+        await { count("settings-hit-0") == 1 }
+        assertEquals(0, count("settings-swipe-left"))
+        rule.onNodeWithTag("settings-search-close").performClick()
+        await { count("settings-swipe-left") == 1 }
+        assertEquals(at, rule.onNodeWithTag("settings-swipe-left").getUnclippedBoundsInRoot())
+        search("alarm")
+        await { count("settings-hit-0") == 1 }
+        rule.onNodeWithTag("settings-hit-0").performClick()
+        assertEquals(listOf("notifications"), opened)
+        assertEquals(listOf<String?>("reminders"), scrolledTo)
+    }
+
+    /** What's found on the page that's open isn't opened once more: the search closes and the page scrolls to it, each time. */
+    // @feature:settings.sections-nav
+    @Test
+    fun aSettingFoundOnItsOwnPageIsScrolledTo() {
+        sectionWithSearch("appearance", SearchCore { q -> listOf(if (q == "swipe") SettingsHit("appearance", "Swipe left", setting = true) else SettingsHit("appearance", "Theme", setting = true)) })
+        fun find(query: String, tag: String) {
+            search(query)
+            await { count("settings-hit-0") == 1 }
+            rule.onNodeWithTag("settings-hit-0").performClick()
+            await { count("page-search") == 1 && runCatching { rule.onNodeWithTag(tag).assertIsDisplayed() }.isSuccess }
+        }
+        find("swipe", "settings-swipe-left")
+        find("dark", "settings-theme")
+        find("swipe", "settings-swipe-left")
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    /** The header's other looks (Settings › Developer) have the field, too. */
+    // @feature:settings.sections-nav
+    @Test
+    fun everyHeaderLookHasTheField() {
+        var look by mutableStateOf<String?>(null)
+        rule.setContent {
+            CompositionLocalProvider(LocalDev provides DevState(on = setOf("list-header=${look ?: "F"}"))) {
+                EnsydoTheme { key(look) { SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }) { _, _ -> } } }
+            }
+        }
+        for (l in DevSwitches.ListHeader.options) {
+            look = l
+            await { count("page-search") > 0 }
+            rule.onAllNodesWithTag("page-search")[0].performClick()
+            rule.onNodeWithTag("settings-search").assertIsFocused().performTextInput("qwxz")
+            await { count("settings-search-none") == 1 }
+            rule.onNodeWithTag("settings-search-close").performClick()
+            await { count("settings-search") == 0 }
+        }
     }
 
     // @feature:settings.sections-nav
@@ -450,16 +658,5 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         val e = events.single()
         assertEquals("tips", e.getString("feature"))
         assertEquals("reset", e.getString("event"))
-    }
-
-    // @feature:settings.sections-nav
-    @Test
-    fun clearingTheSearchBringsTheSectionsBack() {
-        home()
-        rule.onNodeWithTag("settings-search").performTextInput("night")
-        rule.onNodeWithTag("settings-group-app").assertDoesNotExist()
-        rule.onNodeWithTag("settings-search-clear").performClick()
-        rule.onNodeWithTag("settings-group-app").assertExists()
-        rule.onNodeWithTag("settings-search-clear").assertDoesNotExist()
     }
 }

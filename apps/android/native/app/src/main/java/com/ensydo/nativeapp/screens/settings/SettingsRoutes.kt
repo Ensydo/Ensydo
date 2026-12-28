@@ -74,19 +74,11 @@ fun RouteScope.settingsRoutes() {
                 recoveryUnsaved = vm.recoveryUnsaved.of(state.session),
                 me = (settings as? ScreenState.Ready)?.model?.let { ownFace(it.profile, state.session?.email.orEmpty()) },
             ) { id, setting ->
-                // Calendars and Groups are pages of their own (CalendarsScreen, GroupsScreen), the
-                // others the core's sections, scrolled to a found [setting].
-                vm.nav.go(
-                    when (id) {
-                        "calendars" -> Route.Calendars
-                        "groups" -> Route.Groups
-                        else -> Route.SettingsPage(id, setting)
-                    },
-                )
+                vm.nav.go(sectionRoute(id, setting))
             }
         }
     } }
-    on<Route.SettingsPage> { route -> NoInvitations {
+    on<Route.SettingsPage> { route -> NoInvitations { InSettings(this@settingsRoutes) {
         // One visit to a Settings page: the Account section (Privacy & security) asks the core
         // once (accountSettingsShown).
         // Two-step's sheet closes with it: its secret and backup codes don't outlive the page.
@@ -107,7 +99,7 @@ fun RouteScope.settingsRoutes() {
         val app = context.applicationContext as Application
         // A local profile has no account: no Sign-in, devices or password, no API keys or agents.
         val signedIn = state.session?.takeUnless { it.local }
-        CompositionLocalProvider(LocalNoAccount provides state.localProfile) { SettingsScreen(
+        SettingsScreen(
             route.id,
             AppearanceStore.of(context),
             synced,
@@ -245,12 +237,12 @@ fun RouteScope.settingsRoutes() {
                     )
                 }
             },
-        ) }
-    } }
+        )
+    } } }
     // @feature:settings.licenses
     on<Route.Licenses> { LicensesScreen(onBack = { vm.nav.back() }) }
     // @feature:calendars.manage
-    on<Route.Calendars> {
+    on<Route.Calendars> { InSettings(this@settingsRoutes) {
         CalendarsScreen(
             viewModel { CalendarsViewModel(vm.screens) },
             ui,
@@ -259,20 +251,39 @@ fun RouteScope.settingsRoutes() {
             // @feature:calendar.plan-hours
             onPlanHours = { synced.set("planHours", PlanHours.toJson(it)) },
         )
-    }
+    } }
     // @feature:groups.manage
-    on<Route.Groups> {
-        GroupsScreen(viewModel { GroupsViewModel(vm.screens) }, onBack = { vm.nav.back() }, onOpen = { vm.nav.go(Route.Group(it)) })
-    }
+    on<Route.Groups> { InSettings(this@settingsRoutes) {
+        GroupsScreen(viewModel { GroupsViewModel(vm.screens) }, ui, onBack = { vm.nav.back() }, onOpen = { vm.nav.go(Route.Group(it)) })
+    } }
     // @feature:groups.manage
-    on<Route.Group> { route ->
+    on<Route.Group> { route -> InSettings(this@settingsRoutes) {
         GroupScreen(
             viewModel(key = "group-${route.id}") { GroupsViewModel(vm.screens) },
             route.id,
+            ui,
             server = state.session?.server,
             onBack = { vm.nav.back() },
         )
-    }
+    } }
+}
+
+/** A section's page: Calendars and Groups have their own (CalendarsScreen, GroupsScreen), the others are the core's sections, scrolled to a found [setting]. */
+private fun sectionRoute(id: String, setting: String?): Route = when (id) {
+    "calendars" -> Route.Calendars
+    "groups" -> Route.Groups
+    else -> Route.SettingsPage(id, setting)
+}
+
+/** A page inside Settings has Settings' search in its header, too. What's found there takes this page's place, so back goes to Settings from it as from every page. */
+@Composable
+internal fun InSettings(at: RouteScope, content: @Composable () -> Unit) {
+    val settings by at.synced.state.collectAsState()
+    val model = (settings as? ScreenState.Ready)?.model
+    val plan = at.state.plan?.page != null
+    // (One until what it searches changes: a new one draws the whole page again.)
+    val search = remember(at.vm, model, plan) { SettingsSearch(at.vm.screens, model, plan) { id, setting -> at.vm.nav.swap(sectionRoute(id, setting)) } }
+    CompositionLocalProvider(LocalSettingsSearch provides search, LocalNoAccount provides at.state.localProfile, content = content)
 }
 
 /** Settings' pages draw no invitations' banner: the web shows it over the lists, not in Settings. */
