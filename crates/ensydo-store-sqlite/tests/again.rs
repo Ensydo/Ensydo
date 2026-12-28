@@ -427,28 +427,23 @@ fn a_text_that_cant_be_joined_is_kept_apart() {
     assert_eq!(kept[0]["at"], json!(1_800_000_000_000_u64));
 }
 
-/// A clock that was far ahead makes the text nobody touched look newer than the changed one, and
-/// the merge then takes that (`only_changed`).
+/// A clock that was far ahead makes the text nobody touched look newer than the changed one: the
+/// changed one stays (`only_changed`).
+#[test]
+fn a_text_nobody_touched_doesnt_win_by_a_wrong_clock() {
+    let dir = Dir::new("clock");
+    let (body, done, kept) = beside_a_wrong_clock(&dir, None);
+    assert_eq!(done, NOTHING);
+    assert_eq!(body, "x\nmine");
+    assert_eq!(kept, Vec::<Value>::new());
+}
+
+/// When what the server has is itself from that clock, the changed text looks like an old version
+/// sent again, and the merge leaves it out.
 #[test]
 fn a_text_lost_to_a_wrong_clock_is_kept_apart() {
-    let dir = Dir::new("clock");
-    let base = json!({ "type": "item", "fields": { "body": "x" } });
-    let was = |seq, dirty, minute, body: &str| {
-        let r = item(
-            "a",
-            seq,
-            dirty,
-            minute,
-            json!({ "title": "t", "body": body }),
-        );
-        with(r, "synced", base.clone())
-    };
-    first(&dir, &[was(4, false, 0, "x")], &[]);
-    edit(&dir, "a", |r| {
-        set(r, "body", "x\nmine".into(), 5);
-        r.dirty = true;
-    });
-    let (store, done) = second(&dir, &[was(5, false, 9_000, "x")], &[]).unwrap();
+    let dir = Dir::new("clock-base");
+    let (body, done, kept) = beside_a_wrong_clock(&dir, Some(9_000));
     assert_eq!(
         done,
         Done {
@@ -456,8 +451,35 @@ fn a_text_lost_to_a_wrong_clock_is_kept_apart() {
             apart: 1
         }
     );
-    let kept = list(&store, "rescued");
+    assert_eq!(body, "x");
     assert_eq!(kept[0]["payload"]["fields"]["body"], "x\nmine");
+}
+
+/// "x", changed to "x\nmine" by the native app, while the old one has it unchanged from a clock
+/// far ahead; `base`: when what the server has was written.
+fn beside_a_wrong_clock(dir: &Dir, base: Option<u64>) -> (Value, Done, Vec<Value>) {
+    let mut synced = json!({ "type": "item", "fields": { "body": "x" } });
+    if let Some(minute) = base {
+        synced["t"] = at(minute).into();
+    }
+    let was = |seq, minute| {
+        let r = item(
+            "a",
+            seq,
+            false,
+            minute,
+            json!({ "title": "t", "body": "x" }),
+        );
+        with(r, "synced", synced.clone())
+    };
+    first(dir, &[was(4, 0)], &[]);
+    edit(dir, "a", |r| {
+        set(r, "body", "x\nmine".into(), 5);
+        r.dirty = true;
+    });
+    let (store, done) = second(dir, &[was(5, 9_000)], &[]).unwrap();
+    let kept = list(&store, "rescued");
+    (fields(&store, "a")["body"].clone(), done, kept)
 }
 
 /// A list's description isn't something the app keeps apart: both texts stay in it.
