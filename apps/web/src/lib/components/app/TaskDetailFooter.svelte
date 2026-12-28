@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Chip } from '#lib/components/ui/chip/index.js';
+  import { Chip, ChipClear } from '#lib/components/ui/chip/index.js';
   import { readThenWrite } from '#lib/frame-batch.js';
   import { tip } from '#lib/tip.js';
   import { m } from '#lib/i18n.js';
@@ -101,11 +101,7 @@
    * with a mouse; their height follows the pointer (kit.css "Control sizes"), their width is the
    * band's (`data-quick-actions` below: 40 px phones, 36 desktop, fIfRS3I6).
    */
-  const QUICK = $derived(
-    p.touch
-      ? 'size-control [&_svg:not([class*=size-])]:size-[22px]'
-      : 'size-control [&_svg:not([class*=size-])]:size-[18px]',
-  );
+  const quickSize = $derived(p.touch ? 'quick-touch' : 'quick');
   /**
    * The band (fIfRS3I6): the bottom row on a shade of its own, out to the edges of what it's in
    * (the card, the side panel, the sheet), measured while that rests, so it rides with the bottom
@@ -269,9 +265,7 @@
   {:else}
     <span class="relative inline-flex max-w-full min-w-0 shrink-0">
       {@render inner()}
-      <button
-        type="button"
-        class="text-muted-foreground hover:bg-background hover:text-foreground focus-ring absolute top-1/2 right-0.5 -translate-y-1/2 rounded-full p-0.5"
+      <ChipClear
         aria-label={label}
         data-testid={testid}
         onclick={() => {
@@ -280,7 +274,7 @@
         }}
       >
         <X class="size-3" />
-      </button>
+      </ChipClear>
     </span>
   {/if}
 {/snippet}
@@ -324,8 +318,9 @@
         deadlineReminders={p.task.deadlineReminders}
         {iconOnly}
         {focus}
+        triggerSize={iconOnly ? quickSize : undefined}
         triggerClass={iconOnly
-          ? cn('text-muted-foreground', QUICK)
+          ? 'text-muted-foreground'
           : cn(
               chip(p.touch),
               'ml-0',
@@ -364,9 +359,9 @@
 {#snippet checklistToggle()}
   {#if !d.note}
     <Button
-      variant="ghost"
-      size="icon-sm"
-      class={[QUICK, p.task.checklistMode ? 'text-foreground' : 'text-muted-foreground']}
+      variant="muted"
+      size={quickSize}
+      ink={p.task.checklistMode}
       aria-label={m.checklist()}
       aria-pressed={p.task.checklistMode}
       {...tip(p.task.checklistMode ? m.checklist_off() : m.checklist_on())}
@@ -394,9 +389,9 @@
 )}
   <Button
     {...props}
-    variant="ghost"
-    size="icon-sm"
-    class={[QUICK, pressed ? 'text-foreground' : 'text-muted-foreground']}
+    variant="muted"
+    size={quickSize}
+    ink={pressed}
     aria-label={label}
     aria-pressed={pressed}
     {...tip(label)}
@@ -678,12 +673,7 @@
          with the cursor in the reply field (TaskComments.reveal). -->
     <Button
       variant="ghost"
-      class={cn(
-        chip(p.touch),
-        'shrink-0 tabular-nums',
-        d.hadUnread &&
-          'bg-primary/12 text-primary-text hover:bg-primary/18 hover:text-primary-text',
-      )}
+      class={cn(chip(p.touch, d.hadUnread), 'shrink-0 tabular-nums')}
       aria-label={m.comments_show({ count: p.task.comments.length })}
       {...tip(m.comments_show({ count: p.task.comments.length }))}
       data-testid="comments-jump"
@@ -898,8 +888,7 @@
         {#if p.touch}
           <Button
             variant="muted"
-            size="icon"
-            class={QUICK}
+            size="quick-more"
             aria-label={m.more()}
             {...tip(m.more())}
             data-testid="detail-more"
@@ -911,7 +900,7 @@
             <Ellipsis />
           </Button>
         {:else}
-          <TaskDetailMore {p} {d} {edit} {checklist} class={QUICK} />
+          <TaskDetailMore {p} {d} {edit} {checklist} />
         {/if}
         {#if p.touch && p.draft && voice.info && ((!edit.title.trim() && !edit.body.trim() && !p.draftFilled) || voiceOn)}
           <!-- A new task with nothing written yet: a mic in the ✓'s or ↑'s place speaks the title (it
@@ -929,7 +918,7 @@
           <!-- Phones, in place: a round ✓ (iDcuiHdM; its sizes: `data-round` below). -->
           <Button
             size="icon-round"
-            class="shadow-sm"
+            raised
             data-round
             aria-label={m.save()}
             data-testid="detail-save"
@@ -941,8 +930,7 @@
           <!-- The new task's sheet: adds it, as Enter does; with nothing written there's nothing to add
              (without a title but with a description, it's an "Unnamed task": qTu0DKlU). -->
           <Button
-            size="icon-lg"
-            class="disabled:bg-muted disabled:text-muted-foreground rounded-full shadow-sm disabled:opacity-100 disabled:shadow-none"
+            size="send"
             data-round
             aria-label={m.add_draft()}
             {...tip(m.add_draft())}
@@ -955,16 +943,7 @@
         {:else if d.saveButton}
           <!-- Primary buttons, hover included (a ghost button with the accent on top went near black
              under the pointer in dark mode: the ghost's own dark hover won) -->
-          <Button
-            size="sm"
-            class={cn(
-              // An action: the accent, as the primary buttons
-              'rounded-md',
-              p.touch ? 'px-4 text-row' : 'px-3 text-meta',
-            )}
-            data-testid="detail-save"
-            onclick={save}
-          >
+          <Button size={p.touch ? 'save-touch' : 'save'} data-testid="detail-save" onclick={save}>
             {m.save()}
           </Button>
         {/if}
