@@ -14,6 +14,7 @@ import {
   goBack,
   inPlace,
   leavingEntry,
+  onLayer,
 } from '#lib/back.svelte.js';
 import { localDate } from '#lib/dates.js';
 import { historyNudge } from '#lib/motion.svelte.js';
@@ -565,7 +566,7 @@ export class Navigation {
       const settingsOpen =
         target !== pathFor(this.urlView, selectedId, this.#view.inbox?.id, this.#links);
       // Settings on a phone: their own entry first (Back closes them), then its URL.
-      if (settingsOpen && backCloses() && !page.state.layers?.length) return;
+      if (settingsOpen && backCloses() && !onLayer()) return;
       // While the closed task's entry is being left, this follows the URL: once it's gone, a task
       // opened meanwhile gets its own entry (else Back would leave the view).
       // A write in place still on its way (a task just opened, its URL not landed yet): the URL
@@ -616,7 +617,7 @@ export class Navigation {
         // A new view from inside a sheet or dialog that closes with it (a search result, a list
         // in the drawer): it leaves its entry first, else the new view's entry would go on top
         // of it and Back come back to it, the view before showing under its URL.
-        if (!sameView && page.state.layers?.length && this.#waitedFor !== layersLeft) {
+        if (!sameView && onLayer() && this.#waitedFor !== layersLeft) {
           this.#waitedFor = layersLeft;
           this.#owe(selectedId);
           void afterClose(() => this.#layersLeft++);
