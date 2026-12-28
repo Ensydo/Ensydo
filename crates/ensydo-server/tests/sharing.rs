@@ -3255,6 +3255,8 @@ with_db!(
             let path = format!("/api/groups/{group}/pending/{id}");
             w.call(by, "DELETE", &path, None).await.status
         };
+        // Bob owns a group of his own.
+        w.group(&bob, &[]).await;
         assert_eq!(drop(&bob, home, one).await, not_found);
         assert_eq!(drop(&ann, home, two).await, not_found);
         let open = async |group: Uuid| -> usize {
