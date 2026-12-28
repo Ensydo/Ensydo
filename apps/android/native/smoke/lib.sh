@@ -261,7 +261,15 @@ see() {
   cp "$OUT/ui.xml" "$OUT/ui-missing.xml"
   return 1
 }
-type_text() { adb shell input text "$(printf '%s' "$1" | sed 's/ /%s/g')"; }
+# A few letters at a time: all keys of one `input text` have the time it began, and Android drops a key
+# that's ten seconds old, which on a slow emulator is the end of a long text.
+type_text() {
+  local text=$1
+  while [ -n "$text" ]; do
+    adb shell input text "$(printf '%s' "${text:0:6}" | sed 's/ /%s/g')"
+    text=${text:6}
+  done
+}
 # Fills a text field (by testTag): taps it, waits until it has the focus (else the keys land in the
 # field before it), empties it and types, then reads it back and types again when keys were lost.
 # A secret field shows a dot for each character, so only its length is compared.
