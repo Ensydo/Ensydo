@@ -28,7 +28,7 @@ use crate::sync::transport::Transport;
 
 use super::SyncEngine;
 use super::keyring::restore_one;
-use super::revived::may_revive;
+use super::revived::{former_ids, may_revive};
 
 /// `BackupRecord` (`backup.ts`): a record in a backup, as the server stores it, without its seq.
 /// Field names are TS's own (`space_id`, `key_id`).
@@ -232,6 +232,30 @@ fn personal_area_ids(master_key: &[u8], personal_space: &str) -> Result<Vec<Stri
     Ok(ids)
 }
 
+/// What was moved to another list here, with the purge of the old record still to go out.
+#[derive(Default)]
+struct MovedAway {
+    /// All of it, by its old ID
+    moves: IndexSet<String>,
+    /// What the tasks here were before they were moved: each says so itself. (A move of several
+    /// has one list of copies, which doesn't say which is whose.)
+    tasks: IndexSet<String>,
+    /// Those with a copy here: a habit has one, and its logs go with it.
+    others: IndexSet<String>,
+}
+
+impl MovedAway {
+    /// Whether the record `id` of a backup is here, in another list. (A comment goes with its task.)
+    fn has(&self, id: &str, p: &Obj) -> bool {
+        self.moves.contains(id)
+            && match type_of(p) {
+                "item" => self.tasks.contains(id),
+                "comment" => field_str(p, "item").is_some_and(|t| self.tasks.contains(t)),
+                _ => self.others.contains(id),
+            }
+    }
+}
+
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `backupRecords`: every record here encrypted as the server would store it, for a backup
     /// (backup.ts): all of them, whatever a view has read. A server version that can't be read
@@ -382,6 +406,44 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(ids)
     }
 
+    /// Which of the records that moves here copied and purged (`moves`: each with the copies made
+    /// of it) went on under another ID that's still here.
+    async fn moved_away(&self, moves: IndexMap<String, Vec<String>>) -> Result<MovedAway> {
+        if moves.is_empty() {
+            return Ok(MovedAway::default());
+        }
+        let all = self.storage.all().await?;
+        let here: IndexSet<&str> = all.iter().map(|r| r.id.as_str()).collect();
+        // Moved more than once: the last copy counts.
+        let on = |copies: &[String]| {
+            let mut seen: IndexSet<&str> = copies.iter().map(String::as_str).collect();
+            let mut next = 0;
+            while let Some(&id) = seen.get_index(next) {
+                if here.contains(id) {
+                    return true;
+                }
+                seen.extend(moves.get(id).into_iter().flatten().map(String::as_str));
+                next += 1;
+            }
+            false
+        };
+        Ok(MovedAway {
+            tasks: all
+                .iter()
+                .filter_map(|r| r.payload.as_ref())
+                .filter(|p| type_of(p) == "item")
+                .flat_map(former_ids)
+                .map(str::to_owned)
+                .collect(),
+            others: moves
+                .iter()
+                .filter(|(_, copies)| on(copies))
+                .map(|(id, _)| id.clone())
+                .collect(),
+            moves: moves.keys().cloned().collect(),
+        })
+    }
+
     /// `restoreBackup`: restores a backup's records (backup.ts) into this device's data, merged
     /// like a sync merges the server's versions: nothing here is overwritten, newer values win
     /// field by field, and whatever changed or is new goes out with the next sync. Needs the
@@ -398,9 +460,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// Whether the user is still in a list is the last pull's word: before any (local mode) the
     /// lists keep their IDs, but those deleted for good here (`deleted_here`).
     ///
-    /// Left out: lists the user is still in but may only view, profile spaces, records queued for
-    /// purging here, and records that can't be read (counted in `skipped`). `spaces` maps the
-    /// backup's list IDs to the ones they got here (attachments go to those).
+    /// Left out: lists the user is still in but may only view, profile spaces, what was moved to
+    /// another list here and is still there (`moved_away`), and records that can't be read (counted
+    /// in `skipped`). `spaces` maps the backup's list IDs to the ones they got here (attachments
+    /// go to those).
     ///
     /// `opts.master_key`: the master key the backup was made with, when it isn't this engine's (a
     /// local profile's data added to an account that has keys of its own, VF8OYsDA).
@@ -601,16 +664,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .collect();
         let copied_to: IndexSet<String> = renamed.values().cloned().collect();
         // Purges still to go out here. What the user deleted for good comes back, as it does once
-        // the purge went out (`revived.rs`); what they moved to another list doesn't.
+        // the purge went out (`revived.rs`); what they moved to another list doesn't, as long as
+        // it's there.
         let mut purging: IndexSet<String> = IndexSet::new();
-        let mut moved_away: IndexSet<String> = IndexSet::new();
+        let mut moves_out: IndexMap<String, Vec<String>> = IndexMap::new();
         for p in self.queue::<super::QueuedPurge>(meta::PURGES).await? {
-            if p.copies.is_some() {
-                moved_away.insert(p.purge.id);
-            } else {
-                purging.insert(p.purge.id);
+            if let Some(copies) = p.copies {
+                moves_out.insert(p.purge.id.clone(), copies);
             }
+            purging.insert(p.purge.id);
         }
+        let moved_away = self.moved_away(moves_out).await?;
         // The backup's list keys, from its key records: what its other records are opened with.
         let mut keys: IndexMap<String, Zeroizing<Vec<u8>>> = IndexMap::new();
         let mut restored = 0usize;
@@ -713,7 +777,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     Some((r.id.clone(), payload))
                 };
                 let Some((next_id, mut next_payload)) = next.filter(|(id, p)| {
-                    !(moved_away.contains(id) || purging.contains(id) && !may_revive(p))
+                    !purging.contains(id) || may_revive(p) && !moved_away.has(id, p)
                 }) else {
                     skipped += 1;
                     continue;
@@ -807,7 +871,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             done?;
             let back = changed.iter().filter(|id| purging.contains(*id));
-            self.take_back_purges(&back.cloned().collect_set()).await?;
+            let back = back.cloned().collect_set();
+            self.take_back_moves(&back).await?;
+            self.take_back_purges(&back).await?;
             restored += changed.len();
             unchanged += ready.len() - changed.len() - taken.len();
             skipped += taken.len();
