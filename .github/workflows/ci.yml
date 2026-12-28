@@ -782,11 +782,17 @@ jobs:
         run: node packages/release/src/cli.ts native-sees --check
 
   # Every crate's tests but the server's, which `test-rust-server` runs on every run.
+  # In two jobs, half the time each (16 to 18 minutes in one): `core`, every crate but the server
+  # (test-rust-server's) and the sync e2e, and `sync`, the sync e2e and the core as the web builds it.
   rust-test:
     needs: plan
     if: needs.plan.outputs.rust == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [core, sync]
     # The sync e2e (ensydo-sync-e2e) starts the server against a database of its own.
     services:
       postgres:
@@ -815,15 +821,22 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
-          shared-key: test
+          shared-key: test-${{ matrix.part }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Tests
-        run: cargo test --locked --workspace --exclude ensydo-server
+        if: matrix.part == 'core'
+        run: cargo test --locked --workspace --exclude ensydo-server --exclude ensydo-sync-e2e
 
       # The workspace's build has the core's `screens` on (the native binding's); the web's hasn't.
+      # First, so what only breaks the web's build shows in a minute or two.
       - name: The core's tests as the web builds it
+        if: matrix.part == 'sync'
         run: cargo test --locked -p ensydo-core -p ensydo-core-wasm
+
+      - name: The sync e2e
+        if: matrix.part == 'sync'
+        run: cargo test --locked -p ensydo-sync-e2e
 
   # The web app's unit tests, in 2 shards (3 minutes in one job).
   test-web:
