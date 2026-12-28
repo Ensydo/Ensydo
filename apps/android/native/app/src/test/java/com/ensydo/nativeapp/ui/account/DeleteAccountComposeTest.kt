@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui.account
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.movein.OnlyInOldCopy
 import com.ensydo.nativeapp.movein.onlyInOldCopy
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -67,6 +69,21 @@ class DeleteAccountComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("delete-account-word").performTextInput("e ")
         rule.onNodeWithTag("delete-account-confirm").performScrollTo().performClick()
         assertEquals(listOf("opened", "delete:secret-pw:l1>u3, l2>null"), taps)
+    }
+
+    /** What only the old app has isn't read yet: the delete can't be answered before. */
+    // @feature:app.move-in
+    @Test
+    fun untilTheOldAppsDataIsReadTheDeleteWaits() {
+        val old = mutableStateOf(OnlyInOldCopy(null, known = false))
+        rule.setContent {
+            EnsydoTheme { Column { DeleteAccountBody(sampleDelete, AccountSettingsState(), true, { _, _ -> }, { _, _ -> }, {}, onlyInOldCopy = old.value) } }
+        }
+        rule.onNodeWithTag("delete-account-password").performTextInput("secret-pw")
+        rule.onNodeWithTag("delete-account-word").performTextInput("DELETE")
+        rule.onNodeWithTag("delete-account-confirm").assertIsNotEnabled()
+        old.value = OnlyInOldCopy(null)
+        rule.onNodeWithTag("delete-account-confirm").assertIsEnabled()
     }
 
     /** What the update couldn't move is only in the old app's data, which goes too. */
