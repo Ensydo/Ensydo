@@ -742,9 +742,9 @@
           <!-- Who the list's routines are shared with, and Share for its people (FuAHxeXh) -->
           {@const label = m.share_title({ name: g.list.name || m.untitled() })}
           <Button
-            variant="ghost"
+            variant="muted"
             size="sm"
-            class="text-muted-foreground gap-1.5 px-1.5"
+            class="gap-1.5 px-1.5"
             aria-label={label}
             {...tip(label)}
             data-testid="habits-list-share"
@@ -922,9 +922,9 @@
       </div>
       {#if byCategory}
         <Button
-          variant="ghost"
+          variant="muted"
           size="sm"
-          class="text-muted-foreground mt-2 self-start"
+          class="mt-2 self-start"
           data-testid="add-habit-category"
           onclick={() => void addCategory()}
         >

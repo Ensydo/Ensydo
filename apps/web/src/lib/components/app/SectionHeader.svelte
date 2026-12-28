@@ -424,9 +424,8 @@
   {@render action?.()}
   {#if onopenlist}
     <Button
-      variant="ghost"
+      variant="muted"
       size="icon-xs"
-      class="text-muted-foreground"
       aria-label={m.open_list({ name: label })}
       data-testid="group-open-list"
       onclick={onopenlist}

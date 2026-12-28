@@ -138,8 +138,8 @@
     >
     <Button
       variant="ghost"
-      size="icon-bar"
-      class="shrink-0 [&_svg:not([class*='size-'])]:size-5"
+      size="icon-bar-lg"
+      class="shrink-0"
       aria-label={m.calendar_layers()}
       data-testid="calendar-layers-button"
       onclick={() => (cal.layersSheet = true)}><Layers /></Button
@@ -147,8 +147,8 @@
     <!-- View, as a list's: the ranges and what shows (ViewSheet) -->
     <Button
       variant="ghost"
-      size="icon-bar"
-      class="shrink-0 [&_svg:not([class*='size-'])]:size-5"
+      size="icon-bar-lg"
+      class="shrink-0"
       aria-label={m.view_options()}
       aria-haspopup="dialog"
       aria-expanded={viewSheet.open}

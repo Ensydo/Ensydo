@@ -32,9 +32,9 @@
   />
   <Button
     type="button"
-    variant="ghost"
+    variant="muted"
     size="icon"
-    class="text-muted-foreground absolute inset-y-0 end-0 h-full"
+    class="absolute inset-y-0 end-0 h-full"
     aria-label={shown ? m.password_hide() : m.password_show()}
     aria-pressed={shown}
     disabled={rest.disabled}

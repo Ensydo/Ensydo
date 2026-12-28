@@ -85,8 +85,8 @@
       {#each AMOUNT_UNITS as u (u)}
         <Button
           variant={value.unit === u ? 'default' : 'outline'}
-          size="lg"
-          class={cn('text-meta w-full px-2', large && 'text-base')}
+          size={large ? 'choice-lg' : 'choice'}
+          class="w-full"
           role="radio"
           aria-checked={value.unit === u}
           onclick={() => setUnit(u)}

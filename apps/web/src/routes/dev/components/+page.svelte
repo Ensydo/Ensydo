@@ -55,10 +55,22 @@
     'quiet',
     'muted',
     'destructive',
+    'destructive-ghost',
+    'destructive-outline',
+    'destructive-solid',
     'link',
   ] as const;
   const sizes = ['xs', 'sm', 'default', 'lg'] as const;
-  const iconSizes = ['icon-xs', 'icon-sm', 'icon', 'icon-lg', 'icon-bar'] as const;
+  const moreSizes = ['touch', 'sheet', 'sheet-lg', 'choice', 'choice-lg', 'chip'] as const;
+  const iconSizes = [
+    'icon-xs',
+    'icon-sm',
+    'icon',
+    'icon-lg',
+    'icon-round',
+    'icon-bar',
+    'icon-bar-lg',
+  ] as const;
   let segment = $state('week');
   let on = $state(true);
   let ticked = $state(true);
@@ -84,6 +96,11 @@
       </div>
     {/each}
     <div class="flex flex-wrap items-center gap-2">
+      {#each moreSizes as size (size)}
+        <Button variant="outline" {size}>{size}</Button>
+      {/each}
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
       <Button><Plus />With icon</Button>
       <Button variant="outline" disabled>Disabled</Button>
     </div>
@@ -94,7 +111,7 @@
 
   {@render heading(
     'Icon buttons',
-    'icon-xs · icon-sm · icon · icon-lg · icon-bar (headers, toolbars)',
+    'icon-xs · icon-sm · icon · icon-lg · icon-round · icon-bar (headers, toolbars) · icon-bar-lg',
   )}
   <div class="flex flex-wrap items-center gap-2">
     {#each iconSizes as size (size)}
@@ -121,6 +138,18 @@
       <InputGroup.Input placeholder="InputGroup with an addon" />
       <InputGroup.Addon align="inline-end"><Kbd>⌘K</Kbd></InputGroup.Addon>
     </InputGroup.Root>
+    <InputGroup.Root size="lg">
+      <InputGroup.Input placeholder="lg, with its action" />
+      <InputGroup.Addon align="inline-end">
+        <InputGroup.Button size="action" variant="default">Add</InputGroup.Button>
+      </InputGroup.Addon>
+    </InputGroup.Root>
+    <InputGroup.Root size="sheet">
+      <InputGroup.Input placeholder="sheet, on a phone" />
+      <InputGroup.Addon align="inline-end">
+        <InputGroup.Button size="action-sheet" variant="default">Add</InputGroup.Button>
+      </InputGroup.Addon>
+    </InputGroup.Root>
     <Textarea placeholder="Textarea" />
     <SearchWell.Root>
       <SearchWell.Field
@@ -137,6 +166,12 @@
       </Select.Root>
       <Select.Root type="single" bind:value={fruit}>
         <Select.Trigger size="sm">{fruit}</Select.Trigger>
+        <Select.Content>
+          {#each ['apple', 'pear', 'plum'] as f (f)}<Select.Item value={f}>{f}</Select.Item>{/each}
+        </Select.Content>
+      </Select.Root>
+      <Select.Root type="single" bind:value={fruit}>
+        <Select.Trigger variant="filled">{fruit}</Select.Trigger>
         <Select.Content>
           {#each ['apple', 'pear', 'plum'] as f (f)}<Select.Item value={f}>{f}</Select.Item>{/each}
         </Select.Content>
@@ -223,6 +258,8 @@
         <Avatar.Root {size}><Avatar.Fallback>CS</Avatar.Fallback></Avatar.Root>
       {/each}
       <Kbd>⌘</Kbd><Kbd>K</Kbd>
+      <Kbd variant="quiet">Q</Kbd>
+      <span class="bg-primary rounded-control p-1"><Kbd variant="on-primary">↵</Kbd></span>
     </div>
     <Progress value={60} />
     <Skeleton class="h-4 w-40" />

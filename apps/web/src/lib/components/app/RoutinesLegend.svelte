@@ -115,8 +115,7 @@
 {#if phone}
   <Button
     variant="ghost"
-    size="icon-bar"
-    class="[&_svg:not([class*='size-'])]:size-5"
+    size="icon-bar-lg"
     aria-label={label}
     data-testid="routines-legend-open"
     onclick={() => (open = true)}

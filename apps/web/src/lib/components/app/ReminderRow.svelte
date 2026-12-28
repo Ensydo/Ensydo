@@ -172,9 +172,9 @@
 {#snippet more()}
   {#if phone}
     <Button
-      variant="ghost"
+      variant="muted"
       size="icon-sm"
-      class="text-muted-foreground shrink-0"
+      class="shrink-0"
       aria-label={m.reminders_actions()}
       aria-haspopup="menu"
       aria-expanded={menuOpen}
@@ -190,9 +190,9 @@
         {#snippet child({ props })}
           <Button
             {...props}
-            variant="ghost"
+            variant="muted"
             size="icon-sm"
-            class="text-muted-foreground shrink-0"
+            class="shrink-0"
             aria-label={m.reminders_actions()}
             data-testid="reminder-more"><Ellipsis /></Button
           >

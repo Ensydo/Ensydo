@@ -112,7 +112,7 @@
       />
       <Input
         type="search"
-        class={cn('h-control-lg ps-8', phone && 'text-base')}
+        class="h-control-lg ps-8"
         placeholder={m.emoji_search()}
         aria-label={m.emoji_search()}
         bind:value={query}

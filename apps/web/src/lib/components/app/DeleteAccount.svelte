@@ -101,9 +101,9 @@
   {#if !editing}
     <SettingsRow label={m.delete_account()} desc={m.delete_account_desc()}>
       <Button
-        variant="outline"
+        variant="destructive-outline"
         size="sm"
-        class="text-destructive shrink-0"
+        class="shrink-0"
         onclick={open}
         aria-label={m.delete_account_start()}
         data-testid="delete-account-start">{m.local_delete_go()}</Button
