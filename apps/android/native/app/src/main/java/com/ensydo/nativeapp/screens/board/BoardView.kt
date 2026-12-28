@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.board
 import com.ensydo.nativeapp.ui.LIFT_SCALE
 import com.ensydo.nativeapp.ui.LocalListDrop
 import com.ensydo.nativeapp.ui.dragCopy
+import com.ensydo.nativeapp.ui.onlyDrawn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
@@ -70,6 +71,7 @@ import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.DONE
+import com.ensydo.nativeapp.screens.list.DROP_ANSWER_MS
 import com.ensydo.nativeapp.screens.list.SectionDropdown
 import com.ensydo.nativeapp.screens.list.litOver
 import com.ensydo.nativeapp.screens.list.SectionMenuButton
@@ -86,6 +88,7 @@ import com.ensydo.nativeapp.ui.FingerScrolls
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalRowSelection
+import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.RowShows
 import com.ensydo.nativeapp.ui.TextButton
@@ -98,6 +101,7 @@ import com.ensydo.nativeapp.ui.rememberHaptics
 import kotlinx.coroutines.flow.first
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 /** A column's room: what the core's columns hold, and the Completed column after them. */
 private sealed interface Shown {
@@ -189,6 +193,18 @@ fun BoardColumns(
         drag.columns = board.columns
         drag.sort = board.options.sort
         drag.pad = pad
+    }
+    // In the same frame as its new place, so a dropped card isn't drawn twice.
+    remember(board) {
+        drag.settle()
+        board
+    }
+    val written by rememberUpdatedState(LocalWritten.current)
+    LaunchedEffect(drag.dropped) {
+        if (drag.dropped == null) return@LaunchedEffect
+        written()
+        delay(DROP_ANSWER_MS)
+        drag.settle()
     }
     RevealCard(ui, board, state, drag)
     val fling = rememberColumnFling(state)
@@ -288,25 +304,28 @@ fun BoardColumns(
                     )
                 }
             }
-            // The lifted card, following the finger.
+        }
+        // The lifted card, following the finger; dropped, it stays on its column until the core's board has it.
+        (lifted ?: drag.dropped?.takeUnless { drag.outOfSight })?.let { shownCard ->
             Box(
                 Modifier
                     .graphicsLayer {
-                        val at = drag.finger - drag.grip - origin
-                        translationX = at.x
-                        translationY = at.y
+                        val at = drag.copyAt()?.minus(origin)
+                        alpha = if (at == null) 0f else 1f
+                        translationX = at?.x ?: 0f
+                        translationY = at?.y ?: 0f
                         scaleX = LIFT_SCALE
                         scaleY = LIFT_SCALE
                         shadowElevation = 8.dp.toPx()
                         shape = RoundedCornerShape(CARD_RADIUS)
                         clip = true
                     }
-                    .dragCopy(LocalListDrop.current, true, inset = 0.dp, corner = CARD_RADIUS, at = { drag.finger - drag.grip }, grip = { drag.grip.y })
+                    .dragCopy(LocalListDrop.current, lifted != null, inset = 0.dp, corner = CARD_RADIUS, at = { drag.finger - drag.grip }, grip = { drag.grip.y })
                     .width(if (cards) width - CARDS_PAD * 2 else width)
                     .background(LocalColors.current.background)
-                    .testTag("lifted-${lifted.id}"),
+                    .onlyDrawn("lifted-${shownCard.id}"),
             ) {
-                BoardCardView(lifted, cards, board.options.lines, board.options.view, ui, {}, { _, _ -> })
+                BoardCardView(shownCard, cards, board.options.lines, board.options.view, ui, {}, { _, _ -> })
             }
         }
     }
@@ -439,8 +458,8 @@ private fun TasksColumn(
                 verticalArrangement = Arrangement.spacedBy(if (cards) CARD_GAP else 0.dp),
             ) {
                 items(column.cards, key = { it.id }, contentType = { "card" }) { card ->
-                    // The lifted card's place stays, faint, until it's dropped.
-                    Box(Modifier.graphicsLayer { alpha = if (drag.card?.id == card.id) 0.35f else 1f }) {
+                    // The lifted card's place stays, faint, until the core's board has it elsewhere.
+                    Box(Modifier.graphicsLayer { alpha = if ((drag.card ?: drag.dropped)?.id == card.id) 0.35f else 1f }) {
                         BoardCardView(card, cards, lines, view, ui, onOpenTask, onCheck)
                     }
                 }

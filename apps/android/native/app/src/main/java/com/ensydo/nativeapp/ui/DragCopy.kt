@@ -22,7 +22,11 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -106,6 +110,19 @@ fun DragCopyLayer(drop: ListDrop, modifier: Modifier = Modifier) {
         },
     )
 }
+
+/**
+ * A dragged thing's copy, which stays where it was let go until the store has it: only drawn. A
+ * touch on it does nothing (neither its own controls, which would play and save nothing, nor what
+ * it lies over), and TalkBack and the tests see [tag] alone: the thing itself is in its place.
+ */
+fun Modifier.onlyDrawn(tag: String): Modifier = this
+    .pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+        }
+    }
+    .clearAndSetSemantics { testTag = tag }
 
 /** Between the copy and the finger. */
 private val ABOVE_FINGER = 12.dp

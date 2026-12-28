@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -619,6 +620,7 @@ class Driver(
         }
         // An answer that arrives after this finds the core gone and is dropped.
         closed = true
+        tellWaiting()
         try {
             storing.shutdown()
             store.close()
@@ -656,6 +658,7 @@ class Driver(
     private fun die() {
         if (dead || closed) return
         dead = true
+        tellWaiting()
         val died = CoreDied()
         Log.e(TAG, "the core died: ${died.stackTrace.firstOrNull()}")
         listener.onDied(died)
@@ -670,6 +673,30 @@ class Driver(
 
     /** Storage requests asked and not yet resolved. */
     private val open = AtomicInteger()
+
+    /** Who waits in [written], on the core's thread only. */
+    private val waiting = mutableListOf<CompletableDeferred<Unit>>()
+
+    /**
+     * Returns once the store has answered all that the events sent before this asked of it, what
+     * its answers asked in turn included, however long it takes: by then the core has said which
+     * models changed ([DriverListener.onScreens]). At once when the core is closed or dead.
+     */
+    suspend fun written() {
+        val done = CompletableDeferred<Unit>()
+        try {
+            thread.execute { if (closed || dead || open.get() == 0) done.complete(Unit) else waiting += done }
+        } catch (_: RejectedExecutionException) {
+            return // Closed: nothing is written any more.
+        }
+        done.await()
+    }
+
+    /** Lets go who waits in [written]; on the core's thread. */
+    private fun tellWaiting() {
+        waiting.forEach { it.complete(Unit) }
+        waiting.clear()
+    }
 
     /** Set by [close]: events sent after it are dropped. */
     @Volatile
@@ -868,7 +895,7 @@ class Driver(
                             }
                         } finally {
                             // After the step: the requests its answer asked are counted already.
-                            open.decrementAndGet()
+                            if (open.decrementAndGet() == 0) tellWaiting()
                         }
                     }
                 } catch (_: RejectedExecutionException) {

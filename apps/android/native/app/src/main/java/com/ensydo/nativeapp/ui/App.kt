@@ -194,6 +194,7 @@ fun EnsydoApp(vm: AppViewModel) {
         // Starting: the empty chrome, until the keys say whether there is an account.
         if (state.phase != Phase.Starting) CompositionLocalProvider(
             LocalMoveKey provides vm.moveKey,
+            LocalWritten provides remember(vm) { vm.screens::written },
             LocalCardKey provides vm.cardKey,
             LocalPageFocus provides rememberPageFocus(),
             LocalAddSubtask provides vm::addSubtask,

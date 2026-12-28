@@ -104,6 +104,7 @@ import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.tap
@@ -237,6 +238,7 @@ internal fun DaysGrid(
     val scroll = rememberScrollState(with(density) { (hour * (opensAt / 60f) - 10.dp).roundToPx().coerceAtLeast(0) })
     val geo = remember { DaysGeo() }
     val lift = remember { Lift() }
+    LiftSettles(lift, model)
     val hourPx = with(density) { hour.toPx() }
     // Where a drag would land, for its ghost; a new task being dragged out.
     var aim by remember { mutableStateOf<Aim?>(null) }
@@ -309,8 +311,8 @@ internal fun DaysGrid(
                 lift,
                 geo,
                 // (Only while something is held: a drag cancelled leaves its last aim behind.)
-                target = plusAllDay ?: aim?.takeIf { it.minute == null && (lift.item != null || geo.held != null) }?.day,
-                ghost = lift.item?.title ?: geo.held ?: newTask,
+                target = plusAllDay ?: aim?.takeIf { it.minute == null && (lift.held != null || geo.held != null) }?.day,
+                ghost = lift.held?.title ?: geo.held ?: newTask,
                 onTap = { add(CalendarSpot(it, null)) },
                 onAim = { aim = aimAt(it, 0f)?.drawn() },
                 onDrop = { item, finger ->
@@ -318,7 +320,16 @@ internal fun DaysGrid(
                     val to = aimAt(finger, 0f)
                     // Let go on the all-day row of the day it's on: nothing to move.
                     val home = to != null && to.minute == null && days[to.day].untimed.any { it.key == item.key }
-                    if (to != null && !home && item.taskId != null) move(item.taskId, days[to.day].date, to.minute)
+                    val moves = to != null && !home && item.taskId != null
+                    if (moves) move(item.taskId, days[to.day].date, to.minute)
+                    // Its copy lies on the hours until the core has it there, and scrolls with them.
+                    if (moves && to.minute != null) {
+                        val at = scroll.value
+                        val view = geo.view
+                        val y = lift.at?.let { view?.localPositionOf(it, finger)?.y }
+                        lift.along = { (at - scroll.value).toFloat().takeIf { by -> view == null || y == null || y + by in 0f..view.size.height.toFloat() } }
+                    }
+                    moves
                 },
                 onMove = onMove,
             )
@@ -462,10 +473,10 @@ internal fun DaysGrid(
                                 }
                             }
                             // An all-day chip over the hours: where its top would go.
-                            val over = aim?.takeIf { lift.item != null }?.minute
+                            val over = aim?.takeIf { lift.held != null }?.minute
                             if (over != null && aim != null) {
                                 Ghost(
-                                    lift.item?.title.orEmpty(),
+                                    lift.held?.title.orEmpty(),
                                     clock(over),
                                     Modifier.offset(x = col * aim!!.day, y = hour * (over / 60f)).width(col).height(CHIP),
                                 )
@@ -640,7 +651,7 @@ private fun AllDay(
     ghost: String?,
     onTap: (String) -> Unit,
     onAim: (Offset) -> Unit,
-    onDrop: (MonthItem, Offset) -> Unit,
+    onDrop: (MonthItem, Offset) -> Boolean,
     onMove: (String, String, Int?) -> Unit,
 ) {
     val c = LocalColors.current
@@ -775,7 +786,7 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift, move
     val hourAt = rememberUpdatedState(hour)
     val chip = CHIP
     val height = if (b.point) chip else maxOf(chip, hour * (minutes / 60f))
-    // Kept after a drop until the core's next model moves the block, or a moment when it doesn't.
+    // Kept after a drop until the core's next model moves the block, or a moment after it's written when it doesn't.
     var travel by remember { mutableStateOf(Offset.Zero) }
     var stretch by remember { mutableFloatStateOf(0f) }
     var lifted by remember { mutableStateOf(false) }
@@ -792,8 +803,10 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift, move
         }
         b
     }
+    val written by rememberUpdatedState(LocalWritten.current)
     LaunchedEffect(drops) {
         if (drops == 0) return@LaunchedEffect
+        written()
         delay(DROP_SETTLES_MS)
         if (!lifted) {
             travel = Offset.Zero
@@ -901,8 +914,8 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift, move
 /** How far up from a task's block's bottom edge a hold resizes it (at most a third of it). */
 private val EDGE_GRIP = 10.dp
 
-/** How long a dropped block stays where it was let go when no new model moves it. */
-private const val DROP_SETTLES_MS = 700L
+/** Once a drop is written, how long the block or chip stays where it was let go when no new model moves it. */
+internal const val DROP_SETTLES_MS = 700L
 
 @Composable
 private fun Item(item: MonthItem, modifier: Modifier) {

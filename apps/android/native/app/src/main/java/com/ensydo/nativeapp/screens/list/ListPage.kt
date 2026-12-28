@@ -115,6 +115,7 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
@@ -500,11 +501,13 @@ fun ListContent(
         lifted = null
         landing = null
     }
+    val written by rememberUpdatedState(LocalWritten.current)
     LaunchedEffect(gap.settled.value, landing) {
         if (gap.settled.value) {
             clearLift()
         } else if (landing != null) {
-            delay(DROP_ANSWER_MS) // No new order came (refused): glide back.
+            written()
+            delay(DROP_ANSWER_MS) // Written, and no new order came (refused): glide back.
             clearLift()
         }
     }

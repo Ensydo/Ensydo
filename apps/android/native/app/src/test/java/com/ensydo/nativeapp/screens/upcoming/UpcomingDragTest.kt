@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.upcoming
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,8 +16,10 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.PhoneTouch
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.testing.HeldStore
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalWritten
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,16 +42,17 @@ class UpcomingDragTest : NotesComposeTest() {
     )
 
     private var shown by mutableStateOf(model(day("2026-12-17", 1, "a", "b"), day("2026-12-18", 2, "c"), day("2026-12-19", 3, "d")))
+    private val store = HeldStore()
     private val drops = mutableListOf<Pair<String, String>>()
 
     private fun show() {
         rule.setContent {
             PhoneTouch {
                 EnsydoTheme {
-                    UpcomingContent(
+                    CompositionLocalProvider(LocalWritten provides store::written) { UpcomingContent(
                         ScreenState.Ready(shown), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> },
                         onDropDay = { id, day -> drops += id to day.toString() },
-                    )
+                    ) }
                 }
             }
         }
@@ -129,5 +133,26 @@ class UpcomingDragTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(heading.value, top("section-day:2026-12-18").value, 1f)
         assertEquals(own.value, top("task-a").value, 1f)
+    }
+
+    /** A store that takes 3 seconds to write the drop: the task stays under its new day, and is there after (8nq2R9Xq). */
+    // @feature:tasks.drag-reorder
+    @Test
+    fun aDroppedTaskStaysUntilASlowStoreHasIt() {
+        store.hold()
+        show()
+        drag("task-a", (top("section-day:2026-12-18") - top("task-a")).value + 50f)
+        rule.onNodeWithTag("task-a").performTouchInput { up() }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        assertTrue("jumped back to its old day", top("task-a") > top("section-day:2026-12-18"))
+        val held = top("task-a")
+        store.answer()
+        shown = model(day("2026-12-17", 1, "b"), day("2026-12-18", 2, "a", "c"), day("2026-12-19", 3, "d"))
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        assertEquals(held.value, top("task-a").value, 1f)
     }
 }

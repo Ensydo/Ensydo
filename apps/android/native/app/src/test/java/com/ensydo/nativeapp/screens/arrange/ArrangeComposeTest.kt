@@ -1,5 +1,9 @@
 package com.ensydo.nativeapp.screens.arrange
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotFocused
@@ -14,8 +18,11 @@ import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.Movable
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.testing.HeldStore
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalWritten
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Arrange's sheet: a list dragged by its grip sends the core's moveToArea; Done closes. */
@@ -107,5 +114,53 @@ class ArrangeComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         grip.assertIsNotFocused()
         assertEquals(listOf<ArrangeMove>(ArrangeMove.List("garden", "home", 1)), moves)
+    }
+
+    /** A store that takes 3 seconds to write the drop: the list stays where it was dropped, and is there after (8nq2R9Xq). */
+    // @feature:views.phone-arrange @feature:lists.reorder
+    @Test
+    fun aDroppedListStaysUntilASlowStoreHasIt() {
+        val store = HeldStore().apply { hold() }
+        var shown by mutableStateOf(browse)
+        val moves = mutableListOf<ArrangeMove>()
+        rule.setContent { EnsydoTheme { CompositionLocalProvider(LocalWritten provides store::written) { ArrangeBody(shown, { moves += it }) {} } } }
+        fun top(id: String) = rule.onNodeWithTag("arrange-grip-$id").fetchSemanticsNode().boundsInRoot.top
+        fun first(id: String, other: String, at: String) = assertTrue("$at: $id ${top(id)}, $other ${top(other)}", top(id) < top(other))
+        rule.onNodeWithTag("arrange-grip-chores").performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(0f, -height * 0.25f)) }
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(1, moves.size)
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        first("chores", "garden", "held back 3 s")
+        store.answer()
+        shown = browse.copy(areas = browse.areas.map { if (it.id == "home") it.copy(lists = it.lists.reversed()) else it })
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        first("chores", "garden", "written")
+    }
+
+    /** Written, and the lists are as they were (refused): the dropped one goes back. */
+    // @feature:views.phone-arrange
+    @Test
+    fun aListTheCoreDidNotMoveGoesBackOnceTheStoreAnswered() {
+        val store = HeldStore().apply { hold() }
+        rule.setContent { EnsydoTheme { CompositionLocalProvider(LocalWritten provides store::written) { ArrangeBody(browse, {}) {} } } }
+        rule.onNodeWithTag("arrange-grip-chores").performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(0f, -height * 0.25f)) }
+            up()
+        }
+        rule.waitForIdle()
+        store.answer()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        fun top(id: String) = rule.onNodeWithTag("arrange-grip-$id").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("garden") < top("chores"))
     }
 }

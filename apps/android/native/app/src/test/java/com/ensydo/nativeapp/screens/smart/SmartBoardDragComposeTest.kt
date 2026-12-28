@@ -80,6 +80,9 @@ class SmartBoardDragComposeTest : NotesComposeTest() {
             up()
         }
         rule.waitForIdle()
+        // (No new board comes here: a moment after the store answered, the copy goes.)
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
         rule.onNodeWithTag("lifted-$id").assertDoesNotExist()
     }
 

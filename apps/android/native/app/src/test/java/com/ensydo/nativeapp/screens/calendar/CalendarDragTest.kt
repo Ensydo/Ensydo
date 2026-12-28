@@ -1,7 +1,11 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
@@ -15,13 +19,16 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.testing.HeldStore
 import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalWritten
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.onAllNodesWithText
@@ -56,6 +63,8 @@ class CalendarDragTest {
     val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
 
     private val days = CalendarDaysModel.parse(JSONObject(javaClass.getResource("/calendar-days.json")!!.readText()))
+    private var shown by mutableStateOf(days)
+    private val store = HeldStore()
     private val moves = mutableListOf<Triple<String, String, Int?>>()
     private val resizes = mutableListOf<Pair<String, Int>>()
     private val dayMoves = mutableListOf<Pair<String, String>>()
@@ -66,21 +75,23 @@ class CalendarDragTest {
 
     private fun show() = compose.setContent {
         EnsydoTheme {
-            CalendarContent(
-                rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
-                monthOf = { ScreenState.Loading },
-                range = CalendarRange.ThreeDays,
-                now = { java.time.LocalTime.of(8, 0) },
-                // Only the middle page (today's run): the pages either side would draw the same blocks.
-                daysOf = { from -> if (from == null || from == days.from) ScreenState.Ready(days) else ScreenState.Loading },
-                onMove = { id, date, minute -> moves += Triple(id, date, minute) },
-                onResize = { id, end -> resizes += id to end },
-                onMoveDay = { id, date -> dayMoves += id to date },
-                onAdd = { adds += it },
-                onOpen = { opens += it },
-                eventOf = { key -> if (key == lunch.key) ScreenState.Ready(lunch) else ScreenState.Missing },
-                onMakeTask = { key, untitled -> made += key to untitled },
-            )
+            CompositionLocalProvider(LocalWritten provides store::written) {
+                CalendarContent(
+                    rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
+                    monthOf = { ScreenState.Loading },
+                    range = CalendarRange.ThreeDays,
+                    now = { java.time.LocalTime.of(8, 0) },
+                    // Only the middle page (today's run): the pages either side would draw the same blocks.
+                    daysOf = { from -> if (from == null || from == days.from) ScreenState.Ready(shown) else ScreenState.Loading },
+                    onMove = { id, date, minute -> moves += Triple(id, date, minute) },
+                    onResize = { id, end -> resizes += id to end },
+                    onMoveDay = { id, date -> dayMoves += id to date },
+                    onAdd = { adds += it },
+                    onOpen = { opens += it },
+                    eventOf = { key -> if (key == lunch.key) ScreenState.Ready(lunch) else ScreenState.Missing },
+                    onMakeTask = { key, untitled -> made += key to untitled },
+                )
+            }
         }
     }
 
@@ -442,12 +453,14 @@ class CalendarDragTest {
 
     private fun showMonth(model: () -> CalendarModel, moved: MutableList<Pair<String, String>>) = compose.setContent {
         EnsydoTheme {
-            CalendarContent(
-                rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
-                monthOf = { m -> if (m == null) ScreenState.Ready(model()) else ScreenState.Loading },
-                range = CalendarRange.Month,
-                onMoveDay = { id, date -> moved += id to date },
-            )
+            CompositionLocalProvider(LocalWritten provides store::written) {
+                CalendarContent(
+                    rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
+                    monthOf = { m -> if (m == null) ScreenState.Ready(model()) else ScreenState.Loading },
+                    range = CalendarRange.Month,
+                    onMoveDay = { id, date -> moved += id to date },
+                )
+            }
         }
     }
 
@@ -507,12 +520,14 @@ class CalendarDragTest {
         val moved = mutableListOf<Pair<String, String>>()
         compose.setContent {
             EnsydoTheme {
-                CalendarContent(
-                    rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
-                    monthOf = { m -> if (m == null) ScreenState.Ready(month) else ScreenState.Loading },
-                    range = CalendarRange.Month,
-                    onMoveDay = { id, date -> moved += id to date },
-                )
+                CompositionLocalProvider(LocalWritten provides store::written) {
+                    CalendarContent(
+                        rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
+                        monthOf = { m -> if (m == null) ScreenState.Ready(month) else ScreenState.Loading },
+                        range = CalendarRange.Month,
+                        onMoveDay = { id, date -> moved += id to date },
+                    )
+                }
             }
         }
         val chip = compose.onAllNodes(hasTestTag("calendar-month-item") and hasAnyDescendant(hasText("Buy gifts")), useUnmergedTree = true).onFirst()
@@ -522,6 +537,99 @@ class CalendarDragTest {
         drag(chip, Offset(b.width / 2, b.height / 2), Offset(week.width / 7, 0f))
         compose.waitForIdle()
         assertEquals(listOf("gifts" to "2026-12-20"), moved)
+        // (No new model comes here: a moment after the store answered, the copy goes.)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
         compose.onAllNodesWithTag("calendar-lifted").assertCountEquals(0)
+    }
+
+    /** Three seconds of the store held back, then its answer. */
+    private fun threeSeconds() {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.waitForIdle()
+    }
+
+    private fun lifted() = compose.onAllNodesWithTag("calendar-lifted").fetchSemanticsNodes().size
+
+    /** A store that takes 3 seconds to write the move: the block stays at its new hour, and is there after (8nq2R9Xq). */
+    // @feature:calendar.drag-move
+    @Test
+    fun aDroppedBlockStaysUntilASlowStoreHasIt() {
+        store.hold()
+        show()
+        // Its title, as drawn: the block's own node is its place without the finger's way.
+        fun box() = compose.onAllNodes(hasText("Release") and hasAnyAncestor(hasTestTag("calendar-block")), useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val was = box()
+        release().performTouchInput {
+            down(Offset(width / 2f, height / 4f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(4) { moveBy(Offset(0f, hour / 4)) }
+            up()
+        }
+        threeSeconds()
+        assertEquals(1, moves.size)
+        assertEquals("jumped back", was.top + hour, box().top, 3f)
+        store.answer()
+        shown = days.copy(
+            days = days.days.map { d -> d.copy(blocks = d.blocks.map { if (it.item.title == "Release") it.copy(start = it.start + 60, end = it.end + 60) else it }) },
+        )
+        threeSeconds()
+        assertEquals(was.top + hour, box().top, 3f)
+    }
+
+    /** An all-day chip too: its copy stays where it was let go until the core's days have it there. */
+    // @feature:calendar.drag-move
+    @Test
+    fun aDroppedAllDayChipStaysUntilASlowStoreHasIt() {
+        store.hold()
+        show()
+        val chip = compose.onAllNodes(hasTestTag("calendar-month-item") and hasAnyDescendant(hasText("Plan the sprint")), useUnmergedTree = true).onFirst()
+        val from = chip.fetchSemanticsNode().boundsInRoot
+        val nine = release().fetchSemanticsNode().boundsInRoot
+        drag(chip, Offset(4f, from.height / 2), Offset(nine.left - from.left, nine.top + hour / 4 - from.center.y))
+        threeSeconds()
+        assertEquals("sprint", moves.single().first)
+        assertEquals("the copy waits for the store", 1, lifted())
+        // Let go on the hours, it scrolls with them.
+        fun copy() = compose.onNodeWithTag("calendar-lifted").fetchSemanticsNode().positionInRoot.y
+        fun block() = release().fetchSemanticsNode().positionInRoot.y
+        val (copyWas, blockWas) = copy() to block()
+        compose.onAllNodes(hasScrollAction() and hasAnyDescendant(hasTestTag("calendar-hours"))).onLast().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 50f) }
+        compose.waitForIdle()
+        assertTrue("the hours scrolled", block() < blockWas - 30)
+        assertEquals(blockWas - block(), copyWas - copy(), 1.5f)
+        // Its hour scrolled out of sight, nothing of it is left over the hours to take a touch.
+        fun scroll(by: Float) {
+            compose.onAllNodes(hasScrollAction() and hasAnyDescendant(hasTestTag("calendar-hours"))).onLast().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }
+            compose.waitForIdle()
+        }
+        val was = block()
+        scroll(5_000f)
+        assertEquals(0, lifted())
+        scroll(block() - was)
+        assertEquals(1, lifted())
+        store.answer()
+        shown = days.copy(days = days.days.map { d -> d.copy(untimed = d.untimed.filter { it.title != "Plan the sprint" }) })
+        compose.waitForIdle()
+        assertEquals(0, lifted())
+    }
+
+    // @feature:calendar.drag-move
+    @Test
+    fun aMonthsDroppedChipStaysUntilASlowStoreHasIt() {
+        store.hold()
+        var model by mutableStateOf(month)
+        val moved = mutableListOf<Pair<String, String>>()
+        showMonth({ model }, moved)
+        val b = monthChip("Buy gifts").fetchSemanticsNode().boundsInRoot
+        drag(monthChip("Buy gifts"), Offset(b.width / 2, b.height / 2), Offset(weeks().first().width / 7, 0f))
+        threeSeconds()
+        assertEquals(listOf("gifts" to "2026-12-20"), moved)
+        assertEquals("the copy waits for the store", 1, lifted())
+        store.answer()
+        model = month.copy(weeks = month.weeks.map { w -> w.copy(days = w.days.map { d -> d.copy(items = d.items.filter { it.title != "Buy gifts" }) }) })
+        compose.waitForIdle()
+        assertEquals(0, lifted())
     }
 }

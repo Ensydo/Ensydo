@@ -61,6 +61,7 @@ import com.ensydo.nativeapp.ui.arrangeMove
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -74,7 +75,7 @@ import com.ensydo.nativeapp.ui.PICK_GAP
 import com.ensydo.nativeapp.ui.SheetHead
 import kotlinx.coroutines.delay
 
-/** How long a dropped order waits for the core's model to show it. */
+/** Once the drop is written, how long its order waits for the core's model to show it. */
 private const val SETTLE_MS = 1500L
 
 /**
@@ -94,9 +95,11 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
     var finger by remember { mutableFloatStateOf(0f) }
     var grab by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(groups) { drag.settle(groups) }
-    // A drop the core didn't take (or took otherwise) shows the lists as they are after a moment.
+    // A drop the core didn't take (or took otherwise) shows the lists as they are, a moment after it's written.
+    val written by rememberUpdatedState(LocalWritten.current)
     LaunchedEffect(drag.lists, drag.areas, drag.dragging) {
         if (drag.dragging != null || (drag.lists == null && drag.areas == null)) return@LaunchedEffect
+        written()
         delay(SETTLE_MS)
         drag.settle(groups, force = true)
     }

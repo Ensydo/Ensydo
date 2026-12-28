@@ -10,12 +10,18 @@ import java.io.File
 import java.nio.file.Files
 import java.security.SecureRandom
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -53,10 +59,8 @@ class DriverHoldTest {
         error("no such note")
     }
 
-    // @feature:sync.start
-    @Test
-    fun aWriteSentWhileHeldIsRefusedAndEndsAsAFailure() {
-        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+    /** A driver on a new local profile whose store takes writes. */
+    private fun opened(): Driver {
         val listener = object : DriverListener {
             override fun onSync(note: SyncNote) {
                 notes.put(note)
@@ -88,6 +92,14 @@ class DriverHoldTest {
             Thread.sleep(100)
         }
         assertTrue("an add goes in before the hold: $first", first is SyncNote.Added)
+        return d
+    }
+
+    // @feature:sync.start
+    @Test
+    fun aWriteSentWhileHeldIsRefusedAndEndsAsAFailure() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val d = opened()
 
         // Sent before the hold: it runs.
         d.send { ReminderActions.addEvent("Before the move", NOW) }
@@ -95,7 +107,7 @@ class DriverHoldTest {
         // After it: refused, and ended as a failure at once (the call before it may end later:
         // the core's work waits for its storage).
         d.send { ReminderActions.addEvent("During the move", NOW) }
-        d.send { AppViewModel.event("sync", "write").put("now", NOW).put("record", JSONObject().put("spaceId", user).put("id", "x")).put("fields", JSONObject()) }
+        d.send { AppViewModel.event("sync", "write").put("now", NOW).put("record", JSONObject().put("spaceId", UUID.randomUUID().toString()).put("id", "x")).put("fields", JSONObject()) }
         d.send { AppViewModel.event("account", "backupState").put("now", NOW) }
         // Ask's own note: what waits for its steps, or for its settings to be saved, goes on.
         d.send { AppViewModel.event("ask", "steps").put("now", NOW).put("call", 7).put("task", "t") }
@@ -115,6 +127,30 @@ class DriverHoldTest {
         d.hold(null)
         d.send { ReminderActions.addEvent("After the move", NOW) }
         assertTrue(next { n -> n.takeIf { it is SyncNote.Added || it is SyncNote.Failed && it.call == "add" } } is SyncNote.Added)
+    }
+
+    /** What a drop waits for before it may go back ([Driver.written]): the store's answer, not a time (8nq2R9Xq). */
+    @Test
+    fun writtenWaitsForASlowStoreAndTheChangeIsThere() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val d = opened()
+        runBlocking { withTimeout(30_000) { d.written() } }
+        notes.clear()
+        val gate = CountDownLatch(1)
+        d.onStore { gate.await() }
+        d.send { ReminderActions.addEvent("While the store is slow", NOW) }
+        val written = CompletableFuture.runAsync { runBlocking { d.written() } }
+        try {
+            assertThrows(TimeoutException::class.java) { written.get(3, TimeUnit.SECONDS) }
+            assertTrue("$notes", notes.none { it is SyncNote.Added })
+        } finally {
+            gate.countDown()
+        }
+        written.get(30, TimeUnit.SECONDS)
+        assertTrue("$notes", notes.any { it is SyncNote.Added })
+        // Closed, there's nothing to wait for.
+        d.close()
+        runBlocking { withTimeout(30_000) { d.written() } }
     }
 
     private companion object {
