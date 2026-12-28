@@ -75,10 +75,12 @@ describe('content from someone else', () => {
         (t: string) => descriptionParts(t, null),
         (t: string) => descriptionHtml(t),
       ]) {
-        const from = performance.now();
+        // What this thread worked, not the clock: a busy machine makes a quick read wait, too.
+        const from = process.threadCpuUsage();
         read(text);
+        const { user, system } = process.threadCpuUsage(from);
         // With room for a slow machine.
-        expect(performance.now() - from, `${read.name} ${text.slice(0, 4)}`).toBeLessThan(1500);
+        expect((user + system) / 1000, `${read.name} ${text.slice(0, 4)}`).toBeLessThan(1500);
       }
     // The limit is each read's; together they may take longer than a test's usual 5 s.
   }, 60_000);

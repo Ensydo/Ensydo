@@ -139,30 +139,61 @@ pub fn texts(parts: &[&str], count: usize) -> Vec<String> {
         .collect()
 }
 
-/// That `read` is done with `text` in two seconds: one that looks through the whole rest at every
-/// mark isn't. A busy machine can hold up one try, so it has three; a slow `read` is late each time.
+/// How long the thread `task` (its path below `/proc`) has worked, where the system tells (Linux).
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own clock, not the core's input"
+)]
+fn worked(task: &std::path::Path) -> Option<std::time::Duration> {
+    let stat = std::fs::read_to_string(std::path::Path::new("/proc").join(task).join("schedstat"));
+    let nanos = stat.ok()?.split(' ').next()?.parse().ok()?;
+    Some(std::time::Duration::from_nanos(nanos))
+}
+
+/// That `read` is done with `text` in two seconds of work: one that looks through the whole rest
+/// at every mark isn't. What its thread worked, not the clock, since a busy machine makes a quick
+/// one wait, too; only where the system doesn't tell (not Linux) it's the time waited for it.
 #[cfg(test)]
 pub fn assert_quick(text: String, read: fn(&str)) {
     use std::sync::mpsc::{RecvTimeoutError, channel};
+    use std::time::Duration;
+    const LIMIT: Duration = Duration::from_secs(2);
+    const LOOK: Duration = Duration::from_millis(50);
     let start: String = text.chars().take(20).collect();
-    let text: std::sync::Arc<str> = text.into();
-    let quick = (0..3).any(|_| {
-        let (sender, receiver) = channel();
-        let text = text.clone();
-        std::thread::spawn(move || {
-            read(&text);
-            let _ = sender.send(());
-        });
-        // The clock is an input elsewhere: a timeout on the answer measures here.
-        let done = receiver.recv_timeout(std::time::Duration::from_secs(2));
-        assert_ne!(
-            done,
-            Err(RecvTimeoutError::Disconnected),
-            "reading {start:?} failed"
-        );
-        done.is_ok()
+    let (sender, receiver) = channel();
+    let (task_sender, task) = channel();
+    std::thread::spawn(move || {
+        let task = std::fs::read_link("/proc/thread-self").unwrap_or_default();
+        let _ = task_sender.send(task.clone());
+        let before = worked(&task).unwrap_or_default();
+        read(&text);
+        let _ = sender.send(worked(&task).map(|after| after.saturating_sub(before)));
     });
-    assert!(quick, "too slow for {start:?}");
+    let task = task.recv().unwrap_or_default();
+    // Whether the system tells: asked of this thread, as the reader's may have ended already.
+    let tells = std::fs::read_link("/proc/thread-self")
+        .ok()
+        .and_then(|own| worked(&own))
+        .is_some_and(|own| !own.is_zero());
+    // The clock is an input elsewhere: the looks that found no answer yet measure here.
+    let mut waited = Duration::ZERO;
+    let took = loop {
+        match receiver.recv_timeout(LOOK) {
+            Ok(took) => break took.filter(|_| tells).unwrap_or(waited),
+            Err(RecvTimeoutError::Disconnected) => panic!("reading {start:?} failed"),
+            // One that would go on for minutes isn't waited for.
+            Err(RecvTimeoutError::Timeout) => {
+                waited += LOOK;
+                // (None of a system that tells: it just ended, its answer is there.)
+                let took = if tells { worked(&task) } else { Some(waited) };
+                if let Some(took) = took.filter(|took| *took > LIMIT) {
+                    break took;
+                }
+            }
+        }
+    };
+    assert!(took <= LIMIT, "too slow for {start:?}: {took:?}");
 }
 
 #[cfg(all(test, feature = "screens"))]
