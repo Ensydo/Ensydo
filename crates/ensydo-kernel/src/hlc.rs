@@ -297,6 +297,37 @@ mod tests {
         assert!(hlc.receive("nope", 1000).is_err());
     }
 
+    /// Several edits within one millisecond differ only by the counter. Got wrong, the edit made
+    /// next gets a time that was given out before, or one older than what just came in, and loses.
+    #[test]
+    fn many_edits_in_one_millisecond_stay_in_order() {
+        let from = |wall, counter| {
+            format_hlc(&HlcParts {
+                wall,
+                counter,
+                device: "bb".into(),
+            })
+        };
+        let mut hlc = Hlc::new("aa").unwrap();
+        let mut next_after = |remote: &str| {
+            let given = hlc.now(1000);
+            hlc.receive(remote, 1000).unwrap();
+            let next = hlc.now(1000);
+            assert!(next > given, "{next} isn't after {given}, given out before");
+            assert!(next.as_str() > remote, "{next} loses to {remote}");
+            let next = parse_hlc(&next).unwrap();
+            (next.wall, next.counter)
+        };
+        // Ahead of what was given out here, in the same millisecond.
+        assert_eq!(next_after(&from(1000, 7)), (1000, 8));
+        // Behind it: the clock doesn't go back.
+        assert_eq!(next_after(&from(1000, 3)), (1000, 10));
+        // From a device whose clock is ahead, its fifth edit there.
+        assert_eq!(next_after(&from(5000, 4)), (5000, 5));
+        // More edits than here, but earlier.
+        assert_eq!(next_after(&from(3000, 90)), (5000, 7));
+    }
+
     #[test]
     fn carries_the_counter_into_the_wall_time() {
         let mut hlc = Hlc::new("aa").unwrap();
