@@ -179,7 +179,8 @@ export class SyncPoll {
   #step = (n: number) => this.#spread(BACKOFF_MS[n] ?? BACKOFF_MS[2]);
 
   #retryIn() {
-    if (this.now() - this.#onlineAt < ONLINE_MS) return this.#spread(ONLINE_RETRY_MS);
+    const age = this.now() - this.#onlineAt;
+    if (age >= 0 && age < ONLINE_MS) return this.#spread(ONLINE_RETRY_MS);
     return this.#step(this.#failures - 1);
   }
 
@@ -193,6 +194,8 @@ export class SyncPoll {
     this.#timer = undefined;
     this.delay = null;
     if (this.#stopped || this.#running) return;
+    // (The clock was set back: no retry is further off than the longest pause.)
+    this.#retryAt = Math.min(this.#retryAt, this.now() + BACKOFF_MS[2] * 1.5);
     let delay: number;
     let poll: boolean;
     if (this.#catchUpAt !== null) [delay, poll] = [Math.max(0, this.#catchUpAt - this.now()), true];

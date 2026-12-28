@@ -462,7 +462,10 @@ export class TaskActions {
     // Its ID chosen now, so one kept as the page goes away is told from one stored (kept-edits.ts).
     const chosen = newIdNow() ?? undefined;
     const written = withDefaultReminder(null, { ...values, someday, ...noteValues }, reminder);
+    let elsewhere = () => false;
     const write = this.#edit(async () => {
+      // Another tab added it, this one was left meanwhile: what was done to it there stays.
+      if (chosen && elsewhere()) return chosen;
       // From the view: the list's open tasks are always in it. Read from storage, the whole
       // list was opened (its comments and history too; a busy 12k-record space was a 0.5 s frame
       // before the card could close, c4PmPug6). Only a list the view doesn't have yet is read.
@@ -499,7 +502,7 @@ export class TaskActions {
       return id;
     });
     if (chosen && app.db)
-      keptEdits.noteAct(
+      elsewhere = keptEdits.noteAct(
         app.db.name,
         {
           id: chosen,
@@ -508,6 +511,7 @@ export class TaskActions {
           values: { ...written },
           checklist,
           ...(drafted === undefined ? {} : { drafted: [drafted, Date.now()] }),
+          ...(files?.length ? { files: true } : {}),
         },
         // (Until what it was saved as while written is gone too: that would open as a new task.)
         drafted !== undefined ? write.then(() => keptDrafts.written()) : write,
@@ -627,7 +631,7 @@ export class TaskActions {
     void saving(write.catch(() => undefined));
     const at = new Date().toISOString();
     const act = { id: task.id, op: 'done' as const, start: task.start, at };
-    elsewhere = this.#ws.data.keepAct(act, 'completedAt', write);
+    elsewhere = this.#ws.data.keepAct(act, write);
     return write;
   };
 
@@ -879,8 +883,9 @@ export class TaskActions {
     // Closed once it's gone, not before: closed first, its row came back under the card for the
     // moment until the trash landed, everything below jumped down by a row and up again, and the
     // card shrank into that row before it went (1z9VTC32).
-    const write = this.#edit(() => trashTree(engine(), task.id));
-    this.#ws.data.keepAct({ id: task.id, op: 'trash' }, 'deletedAt', write);
+    let elsewhere = () => false;
+    const write = this.#edit(async () => (elsewhere() ? undefined : trashTree(engine(), task.id)));
+    elsewhere = this.#ws.data.keepAct({ id: task.id, op: 'trash' }, write);
     await write;
     if (all.some((t) => t.id === this.#ws.sel.selectedId)) this.#ws.sel.selectedId = null;
     undoable(
@@ -1257,8 +1262,9 @@ export class TaskActions {
     );
     // Shown at once, under an ID chosen now.
     const id = newIdNow() ?? undefined;
+    let elsewhere = () => false;
     const asked = this.#edit(
-      () => createItem(engine(), parent.listId, values, id),
+      async () => (id && elsewhere() ? id : createItem(engine(), parent.listId, values, id)),
       id
         ? {
             shows: [
@@ -1273,7 +1279,11 @@ export class TaskActions {
         : {},
     );
     if (id && app.db)
-      keptEdits.noteAct(app.db.name, { id, op: 'new', list: parent.listId, values }, asked);
+      elsewhere = keptEdits.noteAct(
+        app.db.name,
+        { id, op: 'new', list: parent.listId, values },
+        asked,
+      );
     this.unfold(parent.id);
     await asked;
   };
