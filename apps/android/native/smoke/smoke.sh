@@ -35,8 +35,8 @@ new_account
 if [ "$part" != core ]; then
   # shellcheck source=attachments.sh
   . "$SMOKE/attachments.sh"
-  # The test files for step 5b, made while the emulator boots (the words' are in words/).
-  [ "$part" = words ] || media_start
+  # The test files for step 5b, before the emulator boots (the words' are in words/).
+  [ "$part" = words ] || media_files
 fi
 
 boot_emulator
