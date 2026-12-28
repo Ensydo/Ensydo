@@ -13,6 +13,8 @@ public enum Gathering: Hashable, Sendable {
   case filter(String)
   /// With the tag, or one inside it.
   case tag(String)
+  /// Every note.
+  case notes
 
   var json: JSON {
     switch self {
@@ -21,6 +23,7 @@ public enum Gathering: Hashable, Sendable {
     case .someday: ["kind": "someday"]
     case .filter(let id): ["kind": "filter", "id": .string(id)]
     case .tag(let tag): ["kind": "tag", "tag": .string(tag)]
+    case .notes: ["kind": "notes"]
     }
   }
 
@@ -32,6 +35,7 @@ public enum Gathering: Hashable, Sendable {
     case .someday: "someday"
     case .filter(let id): "filter:\(id)"
     case .tag(let tag): "tag:\(tag)"
+    case .notes: "notes"
     }
   }
 }
@@ -91,6 +95,9 @@ public enum ScreenKey: Hashable, Sendable {
     case .view(let name, let look):
       look.json.map { ["screen": .string(name), "look": $0] }
         ?? ["screen": .string(name)]
+    // A screen of its own to the core.
+    case .gathered(.notes, let look):
+      look.json.map { ["screen": "notes", "look": $0] } ?? ["screen": "notes"]
     case .gathered(let what, let look):
       look.json.map { ["screen": "view", "view": what.json, "look": $0] }
         ?? ["screen": "view", "view": what.json]
@@ -102,7 +109,7 @@ public enum ScreenKey: Hashable, Sendable {
     case .favourites(let values):
       // What iOS has a page for, besides lists and views. Without favourites the core writes none.
       .object(
-        ["screen": "bar", "slots": .array([]), "opens": .array(["filter", "assigned"])]
+        ["screen": "bar", "slots": .array([]), "opens": .array(["filter", "assigned", "notes"])]
           .merging(values.isEmpty ? [:] : ["favourites": .array(values.map(JSON.string))]) { $1 })
     case .alarms: ["screen": "alarms"]
     case .reminders(let kinds):
