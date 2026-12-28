@@ -60,6 +60,8 @@ struct Device {
     stuck: bool,
     /// The server takes a push and says its records were deleted for good, while set.
     purges: bool,
+    /// Answers carry no time, as the native apps' don't: the core's clock is the last event's.
+    untimed: bool,
     /// What the server says of its lists besides that they're the user's alone.
     shared: Value,
     open: Vec<Request>,
@@ -94,6 +96,7 @@ impl Device {
             drops: None,
             stuck: false,
             purges: false,
+            untimed: false,
             shared: Value::Null,
             open: Vec::new(),
             held: Vec::new(),
@@ -151,10 +154,15 @@ impl Device {
     fn run_open(&mut self) {
         while let Some(r) = (!self.open.is_empty()).then(|| self.open.remove(0)) {
             let answer = self.carry_out(&r.effect);
-            let step = self.core.step(Input::AnswerAt {
-                id: r.id.unwrap(),
-                now: T0,
-                answer,
+            let id = r.id.unwrap();
+            let step = self.core.step(if self.untimed {
+                Input::Answer { id, answer }
+            } else {
+                Input::AnswerAt {
+                    id,
+                    now: T0,
+                    answer,
+                }
             });
             let Ok(requests) = step.output else {
                 panic!("refused: {:?}", step.output)
@@ -763,6 +771,32 @@ fn an_add_that_left_records_out_keeps_the_bundle() {
     let (synced, skipped, _) = added(d.account(json!({"event": "addLocal", "bundle": spoiled})));
     assert!(!synced);
     assert!(skipped > 0);
+}
+
+/// A Done tapped long ago (a reminder's, kept until the app opened) comes in with its own time
+/// while the profile's records are read back: they're not from the future, none is left out.
+// @feature:sync.start
+#[test]
+fn an_old_tap_during_the_restore_leaves_no_record_out() {
+    let (_, bundle, _) = packed();
+    let mut d = Device::empty(3, None);
+    d.account(json!({"event": "restoreLocal", "bundle": bundle.expose()}));
+    d.user = LOCAL.into();
+    d.open_engine();
+    d.untimed = true;
+    d.outcomes.clear();
+    d.start(
+        serde_json::from_value(json!({
+            "feature": "account", "event": "addLocal", "bundle": bundle.expose(), "now": T0,
+        }))
+        .unwrap(),
+    );
+    let done = json!({"feature": "reminder", "event": "done", "now": 1, "id": "gone", "occ": ""});
+    d.step(serde_json::from_value(done).unwrap());
+    d.finish();
+    let (synced, skipped, _) = added(d.outcomes.remove(0).1);
+    assert_eq!((synced, skipped), (true, 0));
+    assert_eq!(d.titles(), ["Call mum", "Water the plants"]);
 }
 
 /// A server that takes the push and then says the records were deleted for good: they aren't in
