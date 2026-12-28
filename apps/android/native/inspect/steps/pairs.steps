@@ -16,6 +16,17 @@ wait 800
 tap Upcoming
 wait 1000
 shot upcoming
+tap upcoming-part-3day
+wait 1200
+shot upcoming-days
+tap upcoming-part-week
+wait 1200
+shot upcoming-week
+tap upcoming-part-month
+wait 1200
+shot upcoming-month
+tap upcoming-part-list
+wait 800
 tap nav-browse
 wait 800
 swipe 50%,70% 50%,15%
