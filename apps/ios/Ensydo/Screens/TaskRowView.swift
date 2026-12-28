@@ -104,7 +104,7 @@ struct TaskRowView: View {
       }
       .padding(.vertical, 4)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .guideMark(.row, task: task.id)
+      .guideMark(.row, task: task.id, used: selecting)
       .contentShape(.rect)
       .onTapGesture { card.open(task) }
       .accessibilityElement(children: .combine)

@@ -48,7 +48,7 @@ private struct GuideMarked: ViewModifier {
   func body(content: Content) -> some View {
     content.background {
       if on { Spot(mark: mark).padding(beside) }
-      if let ways, ways.tip?.mark == mark { Spot(mark: nil).padding(beside) }
+      if let ways, ways.tip?.mark == mark, !used { Spot(mark: nil).padding(beside) }
     }
   }
 
