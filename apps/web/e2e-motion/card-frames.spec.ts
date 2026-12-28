@@ -50,7 +50,7 @@ import {
 import { ALL_SCENARIOS, VIEWPORTS, type MotionAction } from '../src/lib/motion-lab/scenarios';
 import type { Gesture } from '../src/lib/motion-lab/stage';
 import { spikes, underWay } from '../src/lib/motion-lab/frame-spikes';
-import { layersGone } from './card-layers';
+import { layersGone, layersStory, type LayerTree } from './card-layers';
 import { perform, touchOnlyPhone } from './perform';
 import { closePhone, launchPhone, within } from './phone-browser';
 import { openStage, PHONE } from './stage';
@@ -212,11 +212,18 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
             `${name}: the new task's card ${floats ? 'floats over the page' : 'is in place'}`,
           );
       }
-      if (after)
-        for (const l of await layersGone(cdp, rec.layers, MENUS.includes(id) ? BAR : root))
+      if (after) {
+        const within = MENUS.includes(id) ? BAR : root;
+        const gone = await layersGone(cdp, rec.layers, within);
+        for (const l of gone)
           found.push(
             `${name}: the ${root === CARD ? 'card' : root === MENU ? 'bar' : 'sheet'}'s layer of ${l} went as its motion ended`,
           );
+        if (gone.length)
+          console.log(
+            `${id}, ${name}: its layers\n  ${await layersStory(cdp, rec.layers, rec.layerTimes, within)}`,
+          );
+      }
       await settle(page, action);
     }
     await decoderContext.close();
@@ -327,13 +334,18 @@ interface Frame {
 /** Does the gesture and records the frames the compositor sends and the layer trees, until it's quiet */
 async function record(page: Page, cdp: CDPSession, gesture: Gesture) {
   const frames: Frame[] = [];
-  const layers: { backendNodeId?: number; layerId: string }[][] = [];
+  const layers: LayerTree[] = [];
+  /** When each came, ms from the start of the recording, and then its end */
+  const layerTimes: number[] = [];
+  const t0 = performance.now();
   const onFrame = (f: { data: string; sessionId: number; metadata: { timestamp?: number } }) => {
     frames.push({ t: (f.metadata.timestamp ?? 0) * 1000, data: f.data });
     void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
   };
-  const onLayers = (e: { layers?: { backendNodeId?: number; layerId: string }[] }) =>
+  const onLayers = (e: { layers?: LayerTree }) => {
     layers.push(e.layers ?? []);
+    layerTimes.push(Math.round(performance.now() - t0));
+  };
   cdp.on('Page.screencastFrame', onFrame);
   cdp.on('LayerTree.layerTreeDidChange', onLayers);
   await cdp.send('Page.startScreencast', {
@@ -372,7 +384,8 @@ async function record(page: Page, cdp: CDPSession, gesture: Gesture) {
   await cdp.send('Page.stopScreencast');
   cdp.off('Page.screencastFrame', onFrame);
   cdp.off('LayerTree.layerTreeDidChange', onLayers);
-  return { frames, layers, drawer, missed };
+  layerTimes.push(Math.round(performance.now() - t0));
+  return { frames, layers, layerTimes, drawer, missed };
 }
 
 /**
