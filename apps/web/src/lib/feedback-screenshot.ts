@@ -1,9 +1,10 @@
 import { FEEDBACK_SCREENSHOT_BYTES } from '@ensydo/kernel/protocol';
 import type { Screenshot } from './send-feedback.svelte';
 
-/** The longest side a screenshot is sent at when it's too big as it is */
+/** The longest side a picture that's too big as it is gets sent at */
 const MAX_SIDE = 2000;
-const TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+/** What every browser can draw at once (iOS stops at 4096 × 4096) */
+const MAX_PIXELS = 16_000_000;
 
 function base64(bytes: Uint8Array): string {
   let text = '';
@@ -13,27 +14,36 @@ function base64(bytes: Uint8Array): string {
 }
 
 /**
- * A picked (or taken) picture as Send feedback sends it: as it is when it's a PNG, JPEG or WebP under 2 MB,
- * else drawn smaller as a JPEG until it fits. Throws if the browser can't read it.
+ * A picture as Send feedback sends it. Always drawn anew, never the file's own bytes: a photo's
+ * carry where and when it was taken and with what (EXIF), which nobody means to send. In its own
+ * size, as a PNG where that fits; one that's too big as a JPEG, smaller until it fits. Throws if the
+ * browser can't read it.
  */
 export async function feedbackScreenshot(
   file: Blob,
 ): Promise<Screenshot & { url: string; blob: Blob }> {
-  let blob: Blob = file;
-  if (!TYPES.has(file.type) || file.size > FEEDBACK_SCREENSHOT_BYTES) {
-    const image = await createImageBitmap(file);
-    let scale = Math.min(1, MAX_SIDE / Math.max(image.width, image.height));
+  const image = await createImageBitmap(file);
+  const small = file.size <= FEEDBACK_SCREENSHOT_BYTES;
+  const draw = (scale: number, options: ImageEncodeOptions) => {
+    const canvas = new OffscreenCanvas(
+      Math.max(1, Math.round(image.width * scale)),
+      Math.max(1, Math.round(image.height * scale)),
+    );
+    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.convertToBlob(options);
+  };
+  const fits = Math.min(1, Math.sqrt(MAX_PIXELS / (image.width * image.height)));
+  let blob: Blob | undefined;
+  // A photo (JPEG) as a PNG would be many times its size.
+  if (small && file.type !== 'image/jpeg') blob = await draw(fits, { type: 'image/png' });
+  if (!blob || blob.size > FEEDBACK_SCREENSHOT_BYTES) {
+    let scale = small ? fits : Math.min(1, MAX_SIDE / Math.max(image.width, image.height));
     for (let quality = 0.85; ; quality -= 0.15, scale *= 0.8) {
-      const canvas = new OffscreenCanvas(
-        Math.max(1, Math.round(image.width * scale)),
-        Math.max(1, Math.round(image.height * scale)),
-      );
-      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
-      blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: Math.max(0.4, quality) });
-      if (blob.size <= FEEDBACK_SCREENSHOT_BYTES || canvas.width < 200) break;
+      blob = await draw(scale, { type: 'image/jpeg', quality: Math.max(0.4, quality) });
+      if (blob.size <= FEEDBACK_SCREENSHOT_BYTES || image.width * scale < 200) break;
     }
-    image.close();
   }
+  image.close();
   if (blob.size > FEEDBACK_SCREENSHOT_BYTES) throw new Error('screenshot too big');
   return {
     type: blob.type as Screenshot['type'],
