@@ -226,6 +226,9 @@ test('a release arriving while two devices write and sync: each change is there 
     page.evaluate(
       () => JSON.parse(sessionStorage.getItem('e2e:typed') ?? '[]') as [string?, string?],
     );
+  // By its directory's name (dev/releases-e2e.sh); one without a version is held to it too.
+  const [, major, minor] = /(\d+)\.(\d+)\.\d+$/.exec(process.env.RELEASE_OLD!) ?? [];
+  const oldLoses = major === '0' && Number(minor) <= 728;
   const oldVersion = /version: "([^"]+)"/.exec(fileOf('old', 'index.html'))![1];
   const add = async (page: Page, title: string): Promise<void> => {
     const start = await started(page).catch(() => 0); // 0: it's loading again right now
@@ -245,9 +248,9 @@ test('a release arriving while two devices write and sync: each change is there 
     await page.keyboard.press('t');
     const field = page.getByTestId('new-task-card').getByLabel('Title');
     const kept = expect(field).toHaveValue(title, { timeout: 5000 });
-    // The old release may lose what's typed or sent right as it reloads itself (its own code, up to
-    // 0.728: nothing here can mend it any more). This one keeps it.
-    if (by !== oldVersion) await kept;
+    // Releases up to 0.728 may lose what's typed or sent right as they reload themselves (their own
+    // code: nothing here can mend it any more). Every later one keeps it.
+    if (by !== oldVersion || !oldLoses) await kept;
     else
       await kept.catch(async () => {
         lost.push(title);
