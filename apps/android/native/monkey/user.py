@@ -15,11 +15,12 @@ import sys
 import time
 import traceback
 
-from phone import BACK, ENTER, MOVE_END, PKG, Broken, Missed, Phone, shell, tasks_there
+from phone import BACK, ENTER, MOVE_END, OUT, PKG, Broken, Missed, Phone, shell, tasks_there
 
-# What a person taps only to leave the test: signing out, deleting everything, other apps, locks.
+# What a person taps only to leave the test: signing out, deleting everything, other apps, locks. And what makes
+# tasks by itself (start-go and settings-add-showcase: the tour's example list).
 NEVER = re.compile(r"logout|log-out|delete-account|account-delete|signin|sign-out|passkey|two-step|app-lock|unlock|server|local-delete|export|backup|open-with|"
-                   r"recovery|device-link|agent|feedback|import|offer|usage|plan-|language|leave|share|invite|group|reset|dev-|attach|viewer|privacy|about|email|password")
+                   r"recovery|device-link|agent|feedback|import|offer|usage|plan-|language|leave|share|invite|group|reset|dev-|attach|viewer|privacy|about|email|password|start-go|showcase")
 
 
 class Task:
@@ -27,6 +28,30 @@ class Task:
         self.title, self.parent = title, parent
         self.done = False
         self.notes, self.comments, self.lines = [], [], {}
+
+
+def typing_into(focused, tag):
+    """Whether the focus is in the field [tag]: the step before may have left it in another one."""
+    tags = []
+    while focused:
+        tags.append(focused.tag)
+        focused = focused.parent
+    # (The notes and a comment are the same editor, of which a row has the focus.)
+    if tag.startswith("note"):
+        return bool(tags) and tags[0].startswith("notes-") and "comment-field" not in tags
+    return tag in tags
+
+
+def field_there(s, *tags):
+    """The first of the fields [tags] that shows: of the notes' own, never a comment's, which has the same rows."""
+    for tag in tags:
+        for n in s.every(tag):
+            up = n.parent
+            while up and up.tag != "comment-field":
+                up = up.parent
+            if n.tag == tag and not up:
+                return n
+    return None
 
 
 class User:
@@ -76,6 +101,26 @@ class User:
         s = s or self.phone.last
         return s.text("card-title")
 
+    def hides_title(self, s):
+        return s.has("card-surface") and not s.has("card-title", "new-task-input")
+
+    def show_title(self):
+        """Scrolls an open card's title back into view: the card is known by it."""
+        p = self.phone
+        for _ in range(8):
+            if not self.hides_title(p.look()) or p.wait(lambda s: not self.hides_title(s), 1):
+                break
+            if p.last.keyboard:
+                p.hide_keyboard()  # (on its side the phone has no room for the title over it)
+                continue
+            grip, band = p.last.find("card-grip"), p.last.find("card-band")
+            if not grip or not band:
+                break
+            # (Slow and short: a fling at the top would close the card.)
+            high = band.top - grip.bottom
+            p.drag((p.wide / 2, grip.bottom + high * 0.35), (p.wide / 2, grip.bottom + high * 0.75), ms=600)
+        return p.look()
+
     def new_card(self, s=None):
         return (s or self.phone.last).has("new-task-input")
 
@@ -86,9 +131,12 @@ class User:
             return {}
         bar = s.find("new-task") or s.find("nav-browse")
         bottom = bar.top if bar else self.phone.high
+        # (The page's header, whose buttons end 32 above its own end: on its side it's a bigger part of the screen.)
+        head = max((b.bottom + 32 for b in (s.find("more"), s.find("page-search")) if b), default=0)
+        top = max(self.phone.high * 0.12, head)
         found = {}
         for row in s.every("task-"):
-            if row.window != s.window or row.middle[1] > bottom - 10 or row.top < self.phone.high * 0.12:
+            if row.window != s.window or row.middle[1] > bottom - 10 or row.top < top:
                 continue
             title = next((t for t in self.tasks if t in row.words()), None)
             if title and s.find("check-" + row.tag[5:]):
@@ -158,11 +206,35 @@ class User:
             raise Missed("a row")
         title = self.random.choice(sorted(rows))
         self.told("open", title)
-        self.phone.tap(rows[title], 0.5, 0.35)
+        # (Its title's first line: the count of its subtasks beside or below it folds them instead.)
+        self.phone.tap(next(n for n in rows[title].all() if title in (n.text, n.desc)), 0.5, 0.2)
         if not self.phone.wait(lambda s: s.find("card-title")):
-            raise Broken(f"tapped {title!r}: its card never opened")
+            # (+ shows once, after the third task added, that it can be dragged: the rows part for it, and a touch
+            # closes them again under the finger.)
+            now = self.rows(self.phone.settle()).get(title)
+            if now and now.top != rows[title].top:
+                raise Missed(f"card, {title!r} moved from {rows[title].top} to {now.top} under the finger")
+            raise Broken(f"tapped {title!r} at {rows[title].top}: its card never opened")
         if self.card() != title:
             raise Broken(f"tapped {title!r}: the card has {self.card()!r}")
+
+    def work(self):
+        """What a person mostly does: a task out of the Inbox, or the one that's open, and a few things in it."""
+        if self.card() is None:
+            self.go_home()
+            self.phone.tap("nav-slot-0")
+            if not self.phone.wait(self.rows, 5):
+                raise Missed("a task in the Inbox")
+            self.open_task()
+        self.opened()
+        for name in self.random.sample(["rename", "write_notes", "comment", "comment", "subtask", "checklist", "tick_line"], self.random.choice([2, 3, 4])):
+            told = len(self.did)
+            try:
+                getattr(self, name)()
+            except Missed as why:
+                print(f"         ({name}: no {why})", flush=True) if len(self.did) == told else self.told(f"({name}: no {why})")
+            self.phone.look()
+            self.phone.sound()
 
     def opened(self):
         title = self.card()
@@ -173,11 +245,34 @@ class User:
     def into(self, field, words):
         """Types into a field of the card that's open and says what it has then."""
         p = self.phone
-        p.tap(field)
-        if not p.wait(lambda s: s.focused and s.keyboard, 6):
-            raise Missed("the field didn't take the focus")
+        for _ in range(2):
+            # (The card may still grow from the last line typed: a tap where the field was would miss it.)
+            p.settle()
+            field = field_there(p.last, field.tag) or field
+            # (A long title: its first line, which is all that shows of it once the card is scrolled. 45: a title of
+            # one line is drawn from 33 below its top, as Compose says it's 126 high for a finger.)
+            p.tap(field, 0.5, min(0.5, 45 / (field.bottom - field.top)) if field.tag == "card-title" else 0.5)
+            if p.wait(lambda s: s.keyboard and typing_into(s.focused, field.tag), 6):
+                break
+        else:
+            there = field_there(p.settle(), field.tag)
+            # Where it's tapped, the card's bottom row or the chips above that may be over it, or all but a strip is
+            # under the stuck title (Compose adds up to 37 for a finger below it, so under 74 the middle is past the strip; whole, a line has 99.
+            # A whole comment field is only 53 high, nothing added).
+            over = [n for n in map(p.last.find, ("card-band", "detail-chips")) if n]
+            under = there and any(n.top <= there.middle[1] < n.bottom for n in over)
+            # Scrolled off the top, the title still counts as a finger's height that reaches over the grip: what's above
+            # the grip's end isn't on the card.
+            grip = p.last.find("card-grip")
+            top = there and max(there.top, grip.bottom if grip else 0)
+            strip = there and field.tag != "comment-field" and there.bottom - top < 80
+            if there and not under and not strip:
+                raise Broken(f"{field.tag} is there, but tapping it twice doesn't start typing in it")
+            raise Missed(f"{field.tag}, " + ("mostly hidden" if there else "it went away"))
         p.key(MOVE_END)
-        had = p.look().focused.text
+        if not p.wait(lambda s: typing_into(s.focused, field.tag)):
+            raise Missed(f"{field.tag}, it lost the focus")
+        had = p.last.focused.text
         p.type(words)
         now = p.wait(lambda s: s.focused and words.strip() in s.focused.text and s.focused, 5)
         if not now:
@@ -200,12 +295,22 @@ class User:
     def write_notes(self):
         task = self.opened()
         s = self.phone.last
-        field = s.find("notes-row-0") or s.find("note-placeholder") or s.find("notes-editor") or s.find("notes-view")
+        field = field_there(s, "notes-row-0", "note-placeholder", "notes-editor")
         if field is None:
             raise Missed("the notes")
         word = self.word()
-        self.into(field, word)
+        # (The space: long notes wrap between words, so a word typed at a line's end never splits another.)
+        had, now = self.into(field, f" {word}" if task.notes else word)
         self.told("write in the notes of", task.title, word)
+        # The space after a word that was there lets the keyboard correct that word, as a person gets it too: into one it
+        # has seen here before (never the one just typed), and only that one.
+        old, new = re.findall(r"Qu\w+x", had), re.findall(r"Qu\w+x", now)
+        at = new.index(word) - 1 if new.count(word) == 1 else -1
+        if at >= 0 and len(new) == len(old) + 1 and new[:at] == old[:at] and new[at + 2:] == old[at + 1:]:
+            was, made = old[at], new[at]
+            if made != was and was in task.notes and made in " ".join(self.did):
+                self.told("(the keyboard made", was, "into", made + ")")
+                task.notes[task.notes.index(was)] = made
         task.notes.append(word)
         self.before = None
 
@@ -218,13 +323,25 @@ class User:
         task.comments.append(word)
         self.before = None
 
+    def menu(self, item):
+        """Taps [item] in the open card's menu, further down in it when the phone is on its side."""
+        p = self.phone
+        p.tap(p.need("detail-more", 1))
+        p.need("more-menu")
+        for _ in range(4):
+            found = p.settle().find(item)
+            if found and found.bottom < p.high - 60:
+                return p.tap(found)
+            p.drag((p.wide / 2, p.high * 0.8), (p.wide / 2, p.high * 0.4), ms=400)
+        p.key(BACK)
+        raise Missed(item)
+
     def subtask(self):
         task = self.opened()
         p = self.phone
         p.hide_keyboard()
         if not p.look().has("subtask-add"):
-            p.tap(p.need("detail-more", 1))
-            p.tap("menu-subtask")
+            self.menu("menu-subtask")
             # (The field takes the focus by itself.)
             p.need("subtask-add")
             p.keyboard_up()
@@ -241,6 +358,8 @@ class User:
         p = self.phone
         field = p.last.find("checklist-add")
         if field is None:
+            if task.lines:
+                raise Missed("the checklist's field in view")  # (the button would turn the checklist off)
             p.edit("card-title", 1)
             p.tap("checklist-toggle")
             field = p.need("checklist-add")
@@ -254,7 +373,15 @@ class User:
     def tick_line(self):
         task = self.opened()
         self.phone.hide_keyboard()
-        lines = [n for n in self.phone.look().every("checklist-check-") if n.window == self.phone.last.window]
+        # (The card slides down as the keyboard goes: a tap meanwhile would hit the task's own checkbox.)
+        s = self.phone.settle()
+        # Only a box that shows: a line scrolled away under the title at the card's top, or under its bottom row, is still
+        # in the tree, cut to what's left of its 126.
+        top = max((n.bottom for n in map(s.find, ("card-grip", "card-title")) if n), default=0)
+        boxes = s.every("checklist-check-")
+        # (On its side a low card has its chips above the checklist, not in the bottom row.)
+        end = min((n.top for n in map(s.find, ("detail-chips", "card-band")) if n and any(n.top > box.top for box in boxes)), default=self.phone.high)
+        lines = [n for n in boxes if n.window == s.window and n.bottom - n.top > 100 and top <= n.middle[1] < end]
         for check in self.random.sample(lines, len(lines)):
             text = self.phone.last.text("checklist-text-" + check.tag[len("checklist-check-"):])
             if text in task.lines:
@@ -262,6 +389,13 @@ class User:
                 self.phone.tap(check)
                 task.lines[text] = not task.lines[text]
                 self.before = None
+
+                def ticked(s):
+                    """It has the other state, or went to (or from) the closed Done lines."""
+                    box = s.find(check.tag)
+                    return box is None or ("x" in box) != ("x" in check)
+                if not self.phone.wait(ticked, 5):
+                    raise Broken(f"tapping the box of the line {text!r} didn't tick it")
                 return
         raise Missed("a checklist line")
 
@@ -285,8 +419,7 @@ class User:
         task = self.opened()
         p = self.phone
         p.hide_keyboard()
-        p.tap(p.need("detail-more", 1))
-        p.tap("menu-delete")
+        self.menu("menu-delete")
         self.told("delete", task.title)
         before = copy.deepcopy(self.tasks)
         gone = [task.title]
@@ -372,9 +505,9 @@ class User:
         self.maybe_left()
 
     def maybe_left(self):
-        # Back on the first page leaves the app: it comes back as a person does it.
+        # Back on the first page leaves the app: it comes back as a person does it. (It's in front a moment longer.)
         p = self.phone
-        if p.look().front != PKG and not p.wait(lambda s: s.front == PKG, 1.5):
+        if p.wait(lambda s: s.front != PKG, 1) and not p.wait(lambda s: s.front == PKG, 1.5):
             self.told("(that left the app: open it again)")
             p.open()
 
@@ -436,17 +569,33 @@ class User:
 
     def kept(self, do, what):
         """[do], after which the page, the open task and the typed text are still there."""
-        was = self.phone.look()
-        page, card, typed = was.text("list-title"), self.card(was), was.focused.text if was.focused else None
+        before = self.phone.look()
+        was = self.show_title()
+
+        def card_of(s):
+            return s.text("more-menu") or self.card(s)  # (its open menu, over it, has the title too)
+        page, card, typed = was.text("list-title"), card_of(was), was.focused.text if was.focused else None
         do()
 
+        def routes(s):
+            return [n.tag for n in s.every("route-")]
+
+        def there(s):
+            """The page's title, or its tag while an open search lies over the title (the phone on its side)."""
+            title = s.text("list-title")
+            return page is None or title == page or s.has("card-surface", "browse-sheet") or (
+                title is None and s.has("search-input") and routes(s) == routes(was))
+
         def same(s):
-            return (page is None or s.text("list-title") == page or s.has("card-surface", "browse-sheet")) and self.card(s) == card and (
+            return there(s) and (card_of(s) == card or self.hides_title(s)) and (
+                not was.has("search-input") or s.has("search-input")) and (
                 not typed or any(typed == n.text for n in s.nodes))
-        if not self.phone.wait(same, 25):
+        if not self.phone.wait(same, 25) or card_of(self.show_title()) != card:
             now = self.phone.last
-            raise Broken(f"after {what}: the page was {page!r}, the card {card!r}, typed {typed!r}; "
-                         f"now the page is {now.text('list-title')!r}, the card {self.card(now)!r}")
+            with open(f"{OUT}/before.txt", "w", encoding="utf-8") as f:
+                f.write(before.tree())
+            raise Broken(f"after {what}: the page was {page!r}, the card {card!r}, typed {typed!r}" + (", search open" if was.has("search-input") else "") + "; "
+                         f"now the page is {now.text('list-title')!r}, the card {card_of(now)!r}")
 
     # --- the checks
 
@@ -475,8 +624,12 @@ class User:
                 return False
             if s.has("page-loading"):
                 return False
-            # (An open menu hides the page from the tree, and may have one entry.)
-            return bool(s.every("menu-")) or len([n for n in s.nodes if "v" in n and (n.text or n.desc)]) >= 3
+            said = [n for n in s.nodes if "v" in n and (n.text or n.desc)]
+            # (An open menu hides the page from the tree, and may have one entry, or two buttons: a window of its own,
+            # smaller than the screen. The one to jump in a list has no tags there.)
+            page = next((n for n in s.nodes if n.window == s.window), None)
+            menu = page is not None and page.right - page.left < p.wide * 0.9 and page.bottom - page.top < p.high * 0.9
+            return bool(s.every("menu-")) or len(said) >= (1 if menu else 3)
         if not p.wait(right, 20, idle=100):
             s = p.last
             raise Broken("the screen is empty, still loading or not the app's after 20 s" + (f" (in front: {s.front})" if s.front != PKG else ""))
@@ -544,7 +697,7 @@ class User:
     # --- the run
 
     ACTIONS = [
-        ("add", 10), ("open_task", 12), ("rename", 6), ("write_notes", 6), ("comment", 5), ("subtask", 4), ("checklist", 5), ("tick_line", 4),
+        ("add", 10), ("open_task", 12), ("work", 10), ("rename", 6), ("write_notes", 6), ("comment", 5), ("subtask", 4), ("checklist", 5), ("tick_line", 4),
         ("tick", 9), ("delete", 2), ("drag", 5), ("search", 3), ("go", 12), ("scroll", 6), ("back", 9), ("anything", 9), ("abandon", 1),
         ("turn", 2), ("theme", 1), ("font", 1), ("network", 2), ("away", 3), ("killed", 3),
     ]
@@ -578,7 +731,10 @@ class User:
             time.sleep(2)
             now = tasks_there()
             there, still = now, still + 1 if now == there else 0
-        # The draft a new task's card starts with.
+        # The draft a new task's card starts with. (On Routines + makes a routine.)
+        p.tap("nav-slot-0")
+        p.wait(lambda s: s.text("list-title") == "Inbox")
+        p.settle()
         p.tap("new-task")
         p.need("new-task-input")
         self.draft = p.wait(lambda s: s.text("new-task-input"), 3) or ""
