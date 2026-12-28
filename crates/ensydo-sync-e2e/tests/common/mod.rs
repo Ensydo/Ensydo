@@ -273,14 +273,15 @@ impl MailCatcher {
     }
 
     /// The plain-text part of a message, its quoted-printable undone.
-    fn text(mail: &str) -> String {
+    pub fn text(mail: &str) -> String {
         let part = mail.split("Content-Type: text/plain").nth(1).unwrap();
         let (head, body) = part.split_once("\n\n").unwrap();
-        let body = body.split("\n--").next().unwrap();
+        let until_boundary = |body: &str| body.split("\n--").next().unwrap().to_owned();
         if !head.contains("quoted-printable") {
-            return body.to_owned();
+            return until_boundary(body);
         }
-        let body = body.replace("=\n", "");
+        // Its wrapped lines joined first: a link's token may go on with `--` on the next one.
+        let body = until_boundary(&body.replace("=\n", ""));
         let mut parts = body.split('=');
         let mut out = parts.next().unwrap().as_bytes().to_vec();
         for part in parts {

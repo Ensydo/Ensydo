@@ -285,6 +285,18 @@ fn a_mailed_code_moves_the_account() {
     p.still_in_at_the_new(&server);
 }
 
+/// The mail server of these tests reads a link wrapped right before a `--` of its random token
+/// whole, not as the end of the text.
+#[test]
+fn a_mail_wrapped_before_dashes_is_read_whole() {
+    let mail = "Content-Type: text/plain; charset=utf-8\n\
+        Content-Transfer-Encoding: quoted-printable\n\n\
+        Set it: http://app.test/#token=3Dw3M=\n--DSU\n\nThe end.\n--k3N1\n\
+        Content-Type: text/html\n";
+    let text = common::MailCatcher::text(mail);
+    assert_eq!(text, "Set it: http://app.test/#token=w3M--DSU\n\nThe end.");
+}
+
 /// An account whose password hash and login slot still have todo's labels (the app's former name).
 // @feature:account.change-email
 #[test]
