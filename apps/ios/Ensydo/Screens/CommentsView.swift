@@ -84,6 +84,7 @@ private struct CommentRow: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("comment \(comment.body)")
+    .unsaved(edited.map { $0 != comment.body } ?? false)
   }
 
   // @feature:comments.reply-edit-delete
