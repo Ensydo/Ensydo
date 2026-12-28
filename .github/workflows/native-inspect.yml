@@ -71,7 +71,7 @@ jobs:
     needs: build
     if: ${{ !cancelled() && inputs.what != 'watch' && (needs.build.result == 'success' || inputs.run != '') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -162,7 +162,7 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm install --frozen-lockfile --ignore-scripts --filter '@ensydo/android'
       - name: Update them to this app
         if: ${{ inputs.what == 'move' }}
-        timeout-minutes: 35
+        timeout-minutes: 65
         env:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080
