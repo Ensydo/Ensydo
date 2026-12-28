@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { setUp, tasks, test } from './helpers';
+import { ownAddress, setUp, tasks, test } from './helpers';
 
 // Send feedback's screenshot of the view under it, with parts blacked out, and the desktop
 // dialog that scrolled sideways (the device info switch's touch area reached past its edge).
@@ -195,6 +196,50 @@ test('a picture picked with Add screenshot is attached', async ({ page }) => {
   await (await again).setFiles('static/icons/icon-192.png');
   await expect(sheet.getByTestId('feedback-screenshot')).toBeVisible();
 });
+
+// @feature:feedback.send
+for (const closed of [false, true])
+  test(`Send tapped while the picked picture is still being read takes it along${closed ? ', the form closed meanwhile' : ''}`, async ({
+    page,
+  }) => {
+    // The server takes only so many an hour from one address.
+    await page.setExtraHTTPHeaders(ownAddress().extraHTTPHeaders);
+    // Reading a picture that has to be converted first waits here until the test lets it go on.
+    await page.addInitScript(() => {
+      const read = window.createImageBitmap.bind(window);
+      window.createImageBitmap = (async (source: Blob) => {
+        await new Promise<void>((go) => ((window as { readOn?: () => void }).readOn = go));
+        return read(source);
+      }) as typeof window.createImageBitmap;
+    });
+    const sent: { screenshot?: { type: string } }[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/feedback')
+        sent.push(r.postDataJSON() as (typeof sent)[number]);
+    });
+    const sheet = await openFeedback(page);
+    await sheet.getByTestId('feedback-text').fill('With a big photo');
+    const chooser = page.waitForEvent('filechooser');
+    await sheet.getByTestId('feedback-add-screenshot').click();
+    await (
+      await chooser
+    ).setFiles({
+      name: 'photo.bmp',
+      mimeType: 'image/bmp',
+      buffer: readFileSync('static/icons/icon-192.png'),
+    });
+    await page.waitForFunction(() => 'readOn' in window);
+    await sheet.getByTestId('feedback-submit').click();
+    await expect(sheet.getByTestId('feedback-submit')).toBeDisabled();
+    expect(sent).toEqual([]);
+    if (closed) {
+      await page.keyboard.press('Escape');
+      await expect(sheet).toHaveCount(0);
+    }
+    await page.evaluate(() => (window as { readOn?: () => void }).readOn!());
+    if (!closed) await expect(sheet.getByTestId('feedback-sent')).toBeVisible();
+    await expect.poll(() => sent.map((s) => s.screenshot?.type)).toEqual(['image/jpeg']);
+  });
 
 // @feature:feedback.screenshot-redact
 test('phone: a screenshot from the sheet, blacked out without moving the sheet', async ({
