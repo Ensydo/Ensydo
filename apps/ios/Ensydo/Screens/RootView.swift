@@ -154,7 +154,7 @@ private struct Tabs: View {
         label("Routines", .routines)
       }
       Tab(value: MainTab.browse) {
-        TabStack(tab: .browse, hub: hub) { BrowseView() }
+        TabStack(tab: .browse, hub: hub) { BrowseView(hub: hub) }
       } label: {
         label("Browse", .menu)
       }
