@@ -118,6 +118,7 @@ struct FirstStepsTests {
     let s = await session(center)
     await s.startLocal()
     await s.add("Renew the passport", from: .other)
+    try await steps(s) { $0.card == "showcase" }
     s.first.skip("showcase")
     try await steps(s) { $0.card == "reminders" }
     #expect(await s.first.allowNotifications())
