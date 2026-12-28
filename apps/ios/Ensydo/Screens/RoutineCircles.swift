@@ -218,17 +218,17 @@ private struct NewCircle: View {
 struct NoneDue: View {
   /// Nothing above it on the page.
   let first: Bool
-  @State private var all: ScreenModel<RoutinesPage>
+  @State private var all: ScreenModel<Tiles>
   @AppStorage("routine-hint-closed", store: Launch.looks) private var closed = false
   @Environment(Ways.self) private var ways
 
   init(hub: ScreenHub, first: Bool) {
     self.first = first
-    _all = State(initialValue: ScreenModel(.routines, hub))
+    _all = State(initialValue: ScreenModel(.tiles, hub))
   }
 
   var body: some View {
-    let any = all.shown.model.map { $0.groups.contains { !$0.routines.isEmpty } }
+    let any = all.shown.model.map { $0.routines > 0 }
     Group {
       if let any, any || !closed {
         VStack(alignment: .leading, spacing: 0) {

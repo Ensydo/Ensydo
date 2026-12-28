@@ -13,9 +13,14 @@ struct AccountView: View {
   @AppStorage(Theme.key) private var theme = Theme.system
   @State private var unsynced: Int?
   @State private var leaving = false
-  @State private var path = Launch.settings.flatMap(SettingsPage.init(rawValue:)).map { [$0] } ?? []
-  @State private var detent =
-    Launch.settings.flatMap(SettingsPage.init(rawValue:)) == nil ? PresentationDetent.medium : .large
+  @State private var path: [SettingsPage]
+  @State private var detent: PresentationDetent
+
+  /// `page`: opened right on it.
+  init(page: SettingsPage?) {
+    _path = State(initialValue: page.map { [$0] } ?? [])
+    _detent = State(initialValue: page == nil ? .medium : .large)
+  }
 
   var body: some View {
     NavigationStack(path: $path) {
