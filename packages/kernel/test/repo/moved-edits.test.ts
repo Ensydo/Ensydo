@@ -129,7 +129,8 @@ describe('an edit of a task another device has just moved', () => {
 });
 
 describe('a task whose device never heard that it had arrived', () => {
-  // `sent`: the description it went up with; then what each side made of it (undefined: nothing).
+  // `lost`: the description a push before had that never got there; `sent`: the one it went up
+  // with; then what each side made of it (undefined: nothing).
   it.each([
     { sent: undefined, there: 'bread', here: 'milk', both: 'bread\nmilk' },
     { sent: 'eggs', there: 'eggs\nbread', here: 'milk\neggs', both: 'milk\neggs\nbread' },
@@ -138,15 +139,26 @@ describe('a task whose device never heard that it had arrived', () => {
     { sent: 'milk\neggs', there: 'milk', here: undefined, both: 'milk' },
     { sent: 'milk\neggs', there: '', here: undefined, both: '' },
     { sent: 'milk\neggs', there: 'oat milk\neggs', here: undefined, both: 'oat milk\neggs' },
-  ])(
-    'sent $sent, moved with $there, here $here: $both on both',
-    async ({ sent, there, here, both }) => {
+    { lost: 'mil', sent: 'milk', there: undefined, here: 'milky', both: 'milky' },
+    { lost: 'mil', sent: 'milk', there: 'oat milk', here: undefined, both: 'oat milk' },
+    { lost: 'mil', sent: 'milk\neggs', there: 'milk', here: undefined, both: 'milk' },
+    {
+      lost: 'milk\neggs',
+      sent: 'milk',
+      there: 'milk\neggs',
+      here: undefined,
+      both: 'milk\neggs',
+    },
+  ] as { lost?: string; sent?: string; there?: string; here?: string; both: string }[])(
+    'lost $lost, sent $sent, moved with $there, here $here: $both on both',
+    async ({ lost, sent, there, here, both }) => {
       const server = new FakeServer();
       const transport = server.transport();
-      let cut = false;
+      let [cut, offline] = [false, false];
       const { a, b } = await two(server, undefined, {
         ...transport,
         push: async (request) => {
+          if (offline) throw new Error('offline');
           const answer = await transport.push(request);
           if (cut) throw new Error('cut off');
           return answer;
@@ -155,7 +167,13 @@ describe('a task whose device never heard that it had arrived', () => {
       const from = await createList(a, { name: 'From', order: 'a0' });
       const to = await createList(a, { name: 'To', order: 'a1' });
       await a.sync();
-      const x = await createItem(a, from, { title: 'x', order: 'a0', body: sent });
+      const x = await createItem(a, from, { title: 'x', order: 'a0', body: lost ?? sent });
+      if (lost !== undefined) {
+        offline = true;
+        await a.sync().catch(() => {});
+        offline = false;
+        await updateItem(a, x, { body: sent });
+      }
       // It gets there, its answer doesn't.
       cut = true;
       await a.sync().catch(() => {});

@@ -250,7 +250,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 break;
             }
             let old: Vec<LocalRecord> = displaced.values().cloned().collect();
-            self.keep_changed(&old, &BTreeSet::new()).await?;
+            self.keep_changed(&old, &BTreeSet::new(), false).await?;
             ids = displaced.keys().cloned().collect();
             kept.extend(std::mem::take(&mut displaced));
         }
