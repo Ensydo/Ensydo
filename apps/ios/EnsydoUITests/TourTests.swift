@@ -279,7 +279,7 @@ nonisolated final class TourTests: XCTestCase {
     app.navigationBars.buttons.firstMatch.tap()
     see(app.buttons["updates"], "the bell")
     app.buttons["updates"].tap()
-    see(app.any("updates part"), "Updates")
+    see(app.buttons["updates reminders"], "Updates")
     look(1.5)
   }
 
