@@ -5,6 +5,7 @@ import Dexie from 'dexie';
 import { feedback } from '#lib/feedback.svelte.js';
 import { m } from '#lib/i18n.js';
 import {
+  changeChecklist,
   isCold,
   parentOf,
   pauseForPage,
@@ -25,6 +26,7 @@ import {
   type SyncEngine,
   type Task,
   type View,
+  type ChecklistChange,
 } from '@ensydo/kernel';
 import { app } from '#lib/app.svelte.js';
 import { applyAppearance } from '#lib/appearance.js';
@@ -1186,11 +1188,35 @@ export class LocalData {
       shows: this.shownAlong([{ id, changes }]),
     });
     if (task && app.db) keptEdits.note(app.db.name, task, changes, write);
+    this.#keepFields([{ id, changes }], write);
+    return write;
+  };
+  /** Keeps fields but text until `write` stored them (kept-edits.ts) */
+  #keepFields(
+    updates: readonly { id: string; changes: Partial<ItemValues> }[],
+    write: Promise<unknown>,
+  ) {
+    for (const { id, changes } of updates) {
+      const stored = this.#recordsOf.get(id)?.payload;
+      if (stored?.type === 'item' && app.db)
+        keptEdits.noteFields(app.db.name, id, stored.fields, changes, write);
+    }
+  }
+  /** One change to a task's checklist (core's changeChecklist) */
+  changeChecklist = (id: string, change: ChecklistChange) => {
+    const lines = this.view.tasks.get(id)?.checklist ?? [];
+    const write = this.edit(() => changeChecklist(this.engine(), id, change));
+    if (app.db) keptEdits.noteLine(app.db.name, id, change, lines, write);
     return write;
   };
   /** Several tasks' fields in one write (core's updateItems) */
-  updateItems = (updates: { id: string; changes: Partial<ItemValues> }[]) =>
-    this.edit(() => updateItems(this.engine(), updates), { shows: this.shownAlong(updates) });
+  updateItems = (updates: { id: string; changes: Partial<ItemValues> }[]) => {
+    const write = this.edit(() => updateItems(this.engine(), updates), {
+      shows: this.shownAlong(updates),
+    });
+    this.#keepFields(updates, write);
+    return write;
+  };
   /**
    * What a write of these changes stores: with the subtasks a task put into another section
    * takes along (core's subtasksAlong, as the write does), so they move in the same frame.
