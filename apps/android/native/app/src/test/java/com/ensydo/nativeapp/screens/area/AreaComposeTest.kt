@@ -97,7 +97,7 @@ class AreaComposeTest : NotesComposeTest() {
                     CompositionLocalProvider(LocalListDrop provides ui.listDrop, LocalRowSelection provides RowSelection(hold = {})) {
                         AreaScreen(
                             list, board, ui, rememberLazyListState(), onOpenList = { opened += it }, onOpenTask = {}, onCheck = { _, _ -> },
-                            onMissing = { left = true }, onDescribe = { described += it }, notesCore = FakeNotesCore(),
+                            onMissing = { left = true }, onDescribe = { md, _ -> described += md }, notesCore = FakeNotesCore(),
                             onDrop = { t, slot -> drops += t to slot },
                         )
                     }

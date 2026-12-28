@@ -4,7 +4,7 @@
 use indexmap::IndexSet;
 use serde_json::{Value, json};
 
-use super::write::{fresh, key_id_for, update_fields};
+use super::write::{fresh, key_id_for, update_fields, update_fields_typed};
 use super::{Result, fields_of, iso_string, str_field, strict_ne, truthy, type_of};
 use crate::encoding::to_base64;
 use crate::ids::new_id;
@@ -169,6 +169,19 @@ pub async fn update_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     changes: Obj,
 ) -> Result<()> {
     update_fields(engine, "list", id, changes).await
+}
+
+/// [`update_list`] for a description typed over `was`: what came into it since stays.
+///
+/// # Errors
+/// As [`update_list`].
+pub async fn update_list_typed<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    changes: Obj,
+    was: &str,
+) -> Result<()> {
+    update_fields_typed(engine, "list", id, "description", changes, was).await
 }
 
 /// `deleteList`: moves a list with its items to the trash. `now` in ms.
