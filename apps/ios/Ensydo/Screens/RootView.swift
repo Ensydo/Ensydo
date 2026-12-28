@@ -66,7 +66,8 @@ enum MainTab: Hashable {
 /// A page opened on a tab's own.
 enum Place: Hashable {
   case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
-  case anytime, someday, notes, search, calendar, updates, reminders, completed, archive, trash
+  case anytime, someday, notes, search, calendar, updates, reminders, activity, completed
+  case archive, trash
   /// The places with their stars, or what else that favourite can open.
   case favourites, favourite(Choice)
 }
@@ -126,6 +127,7 @@ private struct PlacePage: View {
     case .calendar: CalendarView(hub: hub)
     case .updates: UpdatesPage(hub: hub, part: .forYou)
     case .reminders: UpdatesPage(hub: hub, part: .reminders)
+    case .activity: ActivityView(hub: hub)
     case .completed: CompletedView(hub: hub)
     case .archive: BinView(.archive, hub: hub) { ways.open(.list($0)) }
     case .trash: BinView(.trash, hub: hub) { _ in }
@@ -233,7 +235,7 @@ private struct Tabs: View {
     }
     .onAppear {
       let places: [String: Place] = [
-        "search": .search, "completed": .completed, "archive": .archive, "trash": .trash,
+        "search": .search, "activity": .activity, "completed": .completed, "archive": .archive, "trash": .trash,
         "assigned": .assigned, "reminders": .reminders, "calendar": .calendar, "updates": .updates,
         "anytime": .anytime, "someday": .someday, "notes": .notes,
         "favourites": .favourites,
