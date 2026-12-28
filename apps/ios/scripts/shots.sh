@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 # Runs the built app in the booted simulator and records it (K5EMCfye): screenshots of each screen
-# in light and dark, and an MP4 of the UI tests (EnsydoUITests), into <out>. Needs build.sh first.
+# in light and dark, and an MP4 of each UI test (EnsydoUITests), into <out>. Needs build.sh first.
 #
-#   apps/ios/scripts/shots.sh <out>
+#   apps/ios/scripts/shots.sh <out> [pictures|tests]
 set -euo pipefail
-out=${1:?usage: shots.sh <out>}
+out=${1:?usage: shots.sh <out> [pictures|tests]}
+part=${2:-all}
+case $part in
+all | pictures | tests) ;;
+*)
+  echo "no part \"$part\": pictures or tests" >&2
+  exit 1
+  ;;
+esac
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 cd "$(dirname "$0")/.."
@@ -63,61 +71,63 @@ both() {
   xcrun simctl ui "$sim" appearance light
 }
 xcrun simctl ui "$sim" appearance light
-both welcome -fresh YES
-both login-ended -fresh YES -ended YES
-both signin -fresh YES -signin YES
-both signup -fresh YES -signin signup
-both signin-mailed -fresh YES -signin mailed
-both signin-code -fresh YES -signin code
-both signin-forgot -fresh YES -signin forgot
-both signin-unlock -fresh YES -signin unlock
-both signin-invitation -fresh YES -signin invitation
-both recovery-key -demo YES -recoverykey YES
-both start-syncing -demo YES -startsync YES
-both local-tasks -demo YES -localtasks YES
-both first-task -fresh YES -local YES -tab inbox
-both guide -fresh YES -local YES -guide YES -tab inbox
-both usage-offer -demo YES -usageoffer YES -tab inbox
-for plan in trial offer paused; do
-  both "plan-$plan" -demo YES -plan "$plan" -tab lists -settings plan
-  both "plan-$plan-notice" -demo YES -plan "$plan" -tab inbox
-done
-both crash-offer -demo YES -crash YES -tab inbox
-both crash-report -demo YES -crash sheet -tab inbox
-both get-started -demo YES -steps YES -tab inbox
-both settings -demo YES -tab lists -settings all
-both settings-search -demo YES -tab lists -settings all -settingssearch time
-for page in account profile appearance notifications general calendars tags templates import todoist help about licenses; do
-  both "settings-$page" -demo YES -tab lists -settings "$page"
-done
-both settings-google -demo YES -tab lists -settings google -importfile "$PWD/EnsydoUITests/takeout.zip"
-both settings-pasted -demo YES -tab lists -settings pasted -importtext $'# Packing\n\n## Clothes\n- Rain jacket !high\n- Hiking boots tomorrow\n  - Fresh laces\n\n## Papers\n- [x] Passport\n- Train tickets friday 9am #travel'
-both settings-data -demo YES -tab lists -settings data
-both settings-privacy -demo YES -tab lists -settings privacy
-both settings-feedback -demo YES -tab lists -settings yourfeedback
-both feedback -demo YES -tab lists -settings yourfeedback -feedback YES
-both today -demo YES
-both upcoming -demo YES -tab upcoming
-both card -demo YES -card "Order internet for the new flat"
-both comments -demo YES -card "Order internet for the new flat" -comments YES
-both calendar -demo YES -tab calendar
-both calendar-layers -demo YES -tab calendar -layers YES
-both updates -demo YES -tab updates
-both lists -demo YES -tab lists
-both list -demo YES -list "Moving to the new flat"
-both list-new -demo YES -tab lists -newlist YES
-both routines -demo YES -routines YES -tab routines
-both routines-today -demo YES -routines YES
-both routine-new -demo YES -tab routines -newroutine YES
-both routine -demo YES -routines YES -routine Stretch
-both routine-amount -demo YES -routines YES -routine Read
-xcrun simctl ui "$sim" content_size accessibility-large
-shot today-large-text -demo YES
-xcrun simctl ui "$sim" content_size large
-shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
-shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
-shot routine-german -demo YES -routines YES -routine Stretch -AppleLanguages "(de)" -AppleLocale de_DE
-xcrun simctl terminate "$sim" com.ensydo.ios || true
+if [ "$part" != tests ]; then
+  both welcome -fresh YES
+  both login-ended -fresh YES -ended YES
+  both signin -fresh YES -signin YES
+  both signup -fresh YES -signin signup
+  both signin-mailed -fresh YES -signin mailed
+  both signin-code -fresh YES -signin code
+  both signin-forgot -fresh YES -signin forgot
+  both signin-unlock -fresh YES -signin unlock
+  both signin-invitation -fresh YES -signin invitation
+  both recovery-key -demo YES -recoverykey YES
+  both start-syncing -demo YES -startsync YES
+  both local-tasks -demo YES -localtasks YES
+  both first-task -fresh YES -local YES -tab inbox
+  both guide -fresh YES -local YES -guide YES -tab inbox
+  both usage-offer -demo YES -usageoffer YES -tab inbox
+  for plan in trial offer paused; do
+    both "plan-$plan" -demo YES -plan "$plan" -tab lists -settings plan
+    both "plan-$plan-notice" -demo YES -plan "$plan" -tab inbox
+  done
+  both crash-offer -demo YES -crash YES -tab inbox
+  both crash-report -demo YES -crash sheet -tab inbox
+  both get-started -demo YES -steps YES -tab inbox
+  both settings -demo YES -tab lists -settings all
+  both settings-search -demo YES -tab lists -settings all -settingssearch time
+  for page in account profile appearance notifications general calendars tags templates import todoist help about licenses; do
+    both "settings-$page" -demo YES -tab lists -settings "$page"
+  done
+  both settings-google -demo YES -tab lists -settings google -importfile "$PWD/EnsydoUITests/takeout.zip"
+  both settings-pasted -demo YES -tab lists -settings pasted -importtext $'# Packing\n\n## Clothes\n- Rain jacket !high\n- Hiking boots tomorrow\n  - Fresh laces\n\n## Papers\n- [x] Passport\n- Train tickets friday 9am #travel'
+  both settings-data -demo YES -tab lists -settings data
+  both settings-privacy -demo YES -tab lists -settings privacy
+  both settings-feedback -demo YES -tab lists -settings yourfeedback
+  both feedback -demo YES -tab lists -settings yourfeedback -feedback YES
+  both today -demo YES
+  both upcoming -demo YES -tab upcoming
+  both card -demo YES -card "Order internet for the new flat"
+  both comments -demo YES -card "Order internet for the new flat" -comments YES
+  both calendar -demo YES -tab calendar
+  both calendar-layers -demo YES -tab calendar -layers YES
+  both updates -demo YES -tab updates
+  both lists -demo YES -tab lists
+  both list -demo YES -list "Moving to the new flat"
+  both list-new -demo YES -tab lists -newlist YES
+  both routines -demo YES -routines YES -tab routines
+  both routines-today -demo YES -routines YES
+  both routine-new -demo YES -tab routines -newroutine YES
+  both routine -demo YES -routines YES -routine Stretch
+  both routine-amount -demo YES -routines YES -routine Read
+  xcrun simctl ui "$sim" content_size accessibility-large
+  shot today-large-text -demo YES
+  xcrun simctl ui "$sim" content_size large
+  shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
+  shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
+  shot routine-german -demo YES -routines YES -routine Stretch -AppleLanguages "(de)" -AppleLocale de_DE
+  xcrun simctl terminate "$sim" com.ensydo.ios || true
+fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`.
 tests="tour testTour
@@ -186,22 +196,24 @@ record_each() {
   done
   stop_recording
 }
-only=()
-while read -r _ test; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
-# All in one xcodebuild: starting it takes about 20 s, as long as many a test.
-if ! xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
-  -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-  "${only[@]}" -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
-  status=1
-  grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
-fi
-# A test that never ran would pass unseen.
-while read -r _ test; do
-  if ! grep -q "TourTests $test\]' passed" "$out/tests.log"; then
-    echo "$test didn't pass" >&2
+if [ "$part" != pictures ]; then
+  only=()
+  while read -r _ test; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
+  # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
+  if ! xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
+    -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
+    "${only[@]}" -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
     status=1
+    grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
   fi
-done <<<"$tests"
+  # A test that never ran would pass unseen.
+  while read -r _ test; do
+    if ! grep -q "TourTests $test\]' passed" "$out/tests.log"; then
+      echo "$test didn't pass" >&2
+      status=1
+    fi
+  done <<<"$tests"
+fi
 # Why it crashed, if it did.
 find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
 ls -l "$out"
