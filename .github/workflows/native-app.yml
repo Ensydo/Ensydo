@@ -182,6 +182,18 @@ jobs:
           if [ "$SAVES" = true ]; then tasks+=(:app:assemblePlayRelease); fi
           ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PrustLib="$RUNNER_TEMP/rust-core/host" "${tasks[@]}"
 
+      # Main's warm run stays green when the tests fail (above); this says so.
+      - name: Say that the tests failed
+        if: inputs.warm && steps.build.outcome == 'failure'
+        timeout-minutes: 2
+        working-directory: apps/android/native
+        run: |
+          failed=$(grep -rh -B1 --include='TEST-*.xml' '<failure' */build/test-results 2>/dev/null | sed -nE 's/.*<testcase name="([^"]*)" classname="([^"]*)".*/\2 > \1/p' | sort -u || true)
+          count=$(printf '%s' "$failed" | grep -c '' || true)
+          first=$(printf '%s\n' "$failed" | head -n 1)
+          echo "::warning title=Native unit tests failed, the run stays green::${count} failed tests${first:+, first: $first}. The caches weren't saved; none means the build broke, or its time ran out."
+          { echo "### Native unit tests failed (this run stays green)"; echo; printf '%s\n' "$failed" | head -n 50 | sed -nE 's/(.+)/- `\1`/p'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Save the Gradle cache
         timeout-minutes: 5
         if: github.ref == 'refs/heads/main' && steps.build.outcome == 'success' && steps.gradle-cache.outputs.cache-hit != 'true'
