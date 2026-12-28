@@ -56,3 +56,5 @@ apps/site/src/generated/
 apps/site/src/changelog-archive.json
 # Written by the core's test (crates/ensydo-core/tests/screens_smart_board.rs, UPDATE_FIXTURES=1)
 apps/android/native/app/src/test/resources/smart-board-today.json
+# Written by apps/ios/scripts/licenses.ts
+apps/ios/Ensydo/licenses.json
