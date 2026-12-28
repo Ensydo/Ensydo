@@ -82,17 +82,17 @@ async function playOnce(browser: Browser, scenario: Scenario) {
   });
   const out: (Omit<FrameCost, 'frames'> & { action: string; frameCount: number })[] = [];
   const seen = new Set<string>();
-  let skipped = 0;
+  const skipped: string[] = [];
   await stage.cpu(CPU);
   for (const [i, action] of scenario.sequence.entries()) {
     if (!(await stage.gesture(action))) {
-      skipped++;
+      skipped.push(`${i + 1} ${action}`);
       continue;
     }
     const c = await frameCost(stage, async () => {
       // (Which step, in the error: the sequence repeats its actions.)
       await stage.act(action).catch((e: Error) => {
-        e.message = `${scenario.id}, step ${i + 1} (${action}) after ${scenario.sequence.slice(0, i).join(', ') || 'nothing'}: ${e.message}`;
+        e.message = `${scenario.id}, step ${i + 1} (${action}) after ${scenario.sequence.slice(0, i).join(', ') || 'nothing'}${skipped.length ? ` (left out, nothing to do them on: ${skipped.join(', ')})` : ''}: ${e.message}`;
         throw e;
       });
       // (Something endless on the screen: the stretch ends after 30 s)
@@ -114,7 +114,9 @@ async function playOnce(browser: Browser, scenario: Scenario) {
   }
   await context.close();
   // (A scenario whose gestures all stopped working would check nothing)
-  expect(skipped, `${scenario.id}: actions with nothing to do them on`).toBeLessThan(
+  if (skipped.length)
+    console.log(`${scenario.id}: left out, nothing to do them on: ${skipped.join(', ')}`);
+  expect(skipped.length, `${scenario.id}: actions with nothing to do them on`).toBeLessThan(
     scenario.sequence.length,
   );
   return { out, seen };

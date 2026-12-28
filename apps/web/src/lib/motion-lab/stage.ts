@@ -679,8 +679,9 @@ export async function bootStage(app: {
     if (!main) return null;
     const ok = (x: number, y: number) => {
       const el = document.elementFromPoint(x, y);
-      // (Phones: the scrim over the list while a task's card is open is outside it.)
-      if (el?.closest('[data-testid=float-scrim]')) return true;
+      // (Phones: the scrim over the list while a task's card is open is outside it, and so is a new
+      // task's floating over the page: its place not in sight yet as + was tapped, xDzlhfj8.)
+      if (el?.closest('[data-testid=float-scrim], [data-testid=new-task-scrim]')) return true;
       // (Not on the card: on desktops' boards it's in the board, in `main`.)
       return (
         !!el &&
