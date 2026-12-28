@@ -13,3 +13,5 @@ crates/ensydo-server/tests/fetch.rs : 192.168.7.25
 apps/android/native/app/src/test/java/com/ensydo/nativeapp/LinkTitlesTest.kt : 192.168.7.25
 # The iOS app sends no password over plain http, except in the own network; its test proves it.
 apps/ios/EnsydoKit/Tests/EnsydoKitTests/SessionTests.swift : 192.168.7.25
+# Its link titles refuse them too (LinkTitles.swift), and the test proves it.
+apps/ios/EnsydoKit/Tests/EnsydoKitTests/LinkTitlesTests.swift : 192.168.7.25
