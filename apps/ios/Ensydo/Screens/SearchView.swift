@@ -1,21 +1,17 @@
 import EnsydoKit
 import SwiftUI
 
-/// Search, a tab of its own as iOS has it: what was opened last, then what's found while typing.
+/// Search: what was opened last, then what's found while typing. Cancel goes back.
 /// The core finds and orders; a filter picked is a token in the field.
 struct SearchView: View {
   @Environment(OpenCard.self) private var card
   @State private var finder: Finder
   @State private var words = Launch.search ?? ""
   @State private var filters: [SearchResults.Filter] = []
-  @State private var path: [Place] = []
   @State private var typing = false
+  @Environment(Ways.self) private var ways
 
-  init(hub: ScreenHub) {
-    self.hub = hub
-    _finder = State(initialValue: Finder(hub))
-  }
-  private let hub: ScreenHub
+  init(hub: ScreenHub) { _finder = State(initialValue: Finder(hub)) }
 
   private var query: String { SearchResults.query(filters, words) }
   private var blank: Bool { query.allSatisfy(\.isWhitespace) }
@@ -27,24 +23,22 @@ struct SearchView: View {
   }
 
   var body: some View {
-    NavigationStack(path: $path) {
-      List {
-        if !blank { kinds }
-        if let found = finder.found { results(found) }
-      }
-      .page()
-      .scrollDismissesKeyboard(.immediately)
-      .navigationTitle("Search")
-      .navigationBarTitleDisplayMode(.inline)
-      .navigationDestination(for: Place.self) {
-        PlacePage(place: $0, hub: hub, path: $path)
-          // As everywhere, not as in the search field.
-          .autocorrectionDisabled(false).textInputAutocapitalization(.sentences)
-      }
+    List {
+      if !blank { kinds }
+      if let found = finder.found { results(found) }
     }
-    .searchable(text: $words, tokens: $filters, isPresented: $typing, prompt: Text("Search")) {
+    .page()
+    .scrollDismissesKeyboard(.immediately)
+    .navigationTitle("Search")
+    .navigationBarTitleDisplayMode(.inline)
+    .searchable(
+      text: $words, tokens: $filters, isPresented: $typing,
+      placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search")
+    ) {
       Text(Self.name($0))
     }
+    .onAppear { if blank { typing = true } }
+    .onChange(of: typing) { if !typing, blank { ways.leave(.search) } }
     .autocorrectionDisabled()
     .textInputAutocapitalization(.never)
     .task(id: Asked(query: query, opened: blank ? card.opened : [])) {
@@ -134,7 +128,7 @@ struct SearchView: View {
           }
           .lineLimit(1)
         } action: {
-          path.append(.list(.init(list)))
+          ways.open(.list(.init(list)))
         }
       }
     }
@@ -146,7 +140,7 @@ struct SearchView: View {
       heading("Tags")
       Flow(spacing: 8) {
         ForEach(found.tags, id: \.self) { tag in
-          chip { path.append(.tag(tag)) } label: {
+          chip { ways.open(.tag(tag)) } label: {
             Text(tag).foregroundStyle(Tone.foreground)
           }
           .accessibilityIdentifier("tag \(tag)")
