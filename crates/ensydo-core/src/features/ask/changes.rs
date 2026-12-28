@@ -614,7 +614,8 @@ struct AppliedTask {
 }
 
 /// What undoing `applied` would do (`undoPreview`): before is now, after as it was. A field that
-/// changed since isn't ticked, one that is as it was already is left out.
+/// changed since isn't ticked, nor is a move back into a list that was shared since (its people
+/// would see the task); one that is as it was already is left out.
 fn undo_preview(applied: Applied, nows: &[Option<Now>], lists: &Lists) -> Vec<TaskChange> {
     let tasks = applied.tasks.into_iter().zip(nows).map(|(a, now)| {
         let Some(now) = now.as_ref().filter(|n| lists.open(&n.list)) else {
@@ -622,19 +623,26 @@ fn undo_preview(applied: Applied, nows: &[Option<Now>], lists: &Lists) -> Vec<Ta
         };
         let fields = a.fields.into_iter().filter_map(|(was, after)| {
             let before = Held::of(after.field(), now, lists);
+            let mut sharing = false;
             let after_undo = match was {
-                Held::List(l) if !lists.named(&l.id).name.expose().is_empty() => {
-                    Held::List(lists.named(&l.id))
+                Held::List(l) => {
+                    let is = lists.named(&l.id);
+                    sharing = is.shared && !l.shared;
+                    Held::List(if is.name.expose().is_empty() { l } else { is })
                 }
                 was => was,
             };
             if before.same(&after_undo) {
                 return None;
             }
-            let changed = !before.same(&after);
+            let why = if sharing {
+                Some(Why::Sharing)
+            } else {
+                (!before.same(&after)).then_some(Why::Changed)
+            };
             Some(FieldChange {
-                on: !changed,
-                why: changed.then_some(Why::Changed),
+                on: why.is_none(),
+                why,
                 along: 0,
                 before,
                 after: after_undo,
