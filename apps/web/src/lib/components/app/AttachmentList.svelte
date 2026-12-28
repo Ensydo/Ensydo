@@ -367,7 +367,7 @@
       <span class="block p-[8%]">
         <span class="mb-[8%] block h-1.5 w-3/5 rounded-sm bg-zinc-700"></span>
         {#each LINES as w, i (i)}
-          <span class="mb-[5%] block h-[3px] rounded-sm bg-zinc-300" style:width="{w}%"></span>
+          <span class="mb-[5%] block h-bar-thin rounded-sm bg-zinc-300" style:width="{w}%"></span>
         {/each}
       </span>
     {/if}

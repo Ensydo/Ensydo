@@ -251,7 +251,7 @@
       <li class="flex items-start gap-3" data-testid="start-step" data-step={id} data-state={state}>
         <span
           class={cn(
-            'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px]',
+            'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-mark',
             checked && 'border-success bg-success text-white',
             !checked && 'border-muted-foreground/50',
           )}

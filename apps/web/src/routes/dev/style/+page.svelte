@@ -26,6 +26,7 @@
 
   const texts = [
     ['text-tiny', '10', 'badges, kbd hints'],
+    ['text-initials', '8', 'the letters in a row’s smallest avatar'],
     ['text-micro', '11', 'counts, labels in grids'],
     ['text-xs', '12', 'section labels, segmented controls'],
     ['text-meta', '13', 'menu rows (mouse), details beside a title'],
@@ -72,12 +73,24 @@
     ['rounded-sm', 'sm · small marks (not checkboxes)'],
     ['rounded-md', 'md · buttons, menu items'],
     ['rounded-pill', 'pill · chips, badges'],
-    ['rounded-check', 'check · every checkbox'],
+    ['rounded-check', 'check · checkboxes and check-like squares'],
+    ['rounded-tick', 'tick · a task’s checkbox, 32 % of its size'],
     ['rounded-control', 'control · fields, popovers, segmented'],
     ['rounded-surface', 'surface · dialogs, cards, menus'],
     ['rounded-sheet', 'sheet · sheets, toasts, Undo'],
     ['rounded-full', 'full · circles'],
     ['rounded-inherit', 'inherit · the box it covers'],
+  ] as const;
+
+  const measures = [
+    ['max-h-menu, max-h-menu-full', '60vh, the screen less a rem · menus that scroll'],
+    ['max-h-popover', '70vh · panels'],
+    ['max-h-dialog, -dialog-tall, -dialog-full', '85, 90, 92dvh · dialogs and sheets'],
+    ['border-mark, ring-mark', '1.5 px · a line that marks something'],
+    ['size-tick', '19 px · a row’s checkbox on phones'],
+    ['h-bar-thin', '3 px · thin bars'],
+    ['leading-event, leading-event-phone, h-event-phone', '18, 15, 15 px · a calendar’s bars'],
+    ['stroke-bold', '2.5 · the icon in a filled button'],
   ] as const;
   /** Paddings measured at run time (shown with --nav-room and the insets of this window) */
   const edges = [
@@ -181,6 +194,13 @@
         <div class={cn('bg-fill-quiet ring-outline h-12 ring-1', cls)}></div>
         <span class="text-micro text-muted-foreground">{what}</span>
       </div>
+    {/each}
+  </div>
+
+  {@render heading('Measures')}
+  <div class="flex flex-col gap-1">
+    {#each measures as [cls, what] (cls)}
+      <p class="text-sm"><code class="text-xs">{cls}</code> · {what}</p>
     {/each}
   </div>
 

@@ -1370,7 +1370,7 @@
       aria-label={m.action_done()}
       data-testid={p === 'main' ? 'when-done' : 'page-done'}
       onclick={() => (p === 'main' ? (open = false) : pageDone(p))}
-      ><Check class="stroke-[2.5]" /></Button
+      ><Check class="stroke-bold" /></Button
     >
   </div>
 {/snippet}
@@ -1521,7 +1521,7 @@
                           class="ms-auto w-16 rounded-control [&_svg]:size-4"
                           aria-label={m.action_done()}
                           data-testid="page-done"
-                          onclick={() => pageDone(beside)}><Check class="stroke-[2.5]" /></Button
+                          onclick={() => pageDone(beside)}><Check class="stroke-bold" /></Button
                         >
                       </div>
                     </div>

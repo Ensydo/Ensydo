@@ -63,8 +63,8 @@
   {#if titled}
     <h3
       class={cn(
-        'text-muted-foreground mt-[round(0.75rem,1px)] font-medium',
-        phone ? 'px-2.5 py-1 text-sm' : 'px-[round(0.5rem,1px)] py-1 text-xs',
+        'text-muted-foreground mt-3 font-medium',
+        phone ? 'px-2.5 py-1 text-sm' : 'px-2 py-1 text-xs',
       )}
       data-testid={testid}
     >
@@ -86,10 +86,10 @@
   <!-- Quick filters: only what matters today, and each kind -->
   <label
     class={cn(
-      'flex min-w-0 cursor-pointer items-center gap-[round(0.5rem,1px)] rounded-md',
+      'flex min-w-0 cursor-pointer items-center gap-2 rounded-md',
       phone
         ? 'text-row min-h-11 px-2.5 [&>svg]:size-5'
-        : 'hover:bg-sidebar-hover/60 min-h-8 px-[round(0.5rem,1px)] text-sm [&>svg]:size-4',
+        : 'hover:bg-sidebar-hover/60 min-h-8 px-2 text-sm [&>svg]:size-4',
     )}
     data-testid="habits-today-only"
   >
@@ -121,7 +121,7 @@
       </ShowRow>
     {/each}
   {/if}
-  {#if !titled}<div class="h-[round(0.75rem,1px)] shrink-0" aria-hidden="true"></div>{/if}
+  {#if !titled}<div class="h-3 shrink-0" aria-hidden="true"></div>{/if}
   {@render title(m.routines_group_categories(), 'habits-categories-title')}
   {#each catRows as key (key)}
     <ShowRow
@@ -174,7 +174,7 @@
     {#if headings}
       <ShowRow
         {phone}
-        class="mt-[round(0.75rem,1px)]"
+        class="mt-3"
         heading
         shown={anyShown}
         label={name}

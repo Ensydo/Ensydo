@@ -160,7 +160,7 @@
                     ? 'bg-current/40'
                     : s === 'none' || s === 'off' || s === 'skipped'
                       ? 'ring-border ring-1 ring-inset'
-                      : 'ring-[1.5px] ring-current ring-inset',
+                      : 'ring-mark ring-current ring-inset',
               )}
             >
               {#if s === 'done'}<Check class="text-background size-3" strokeWidth={3.5} />{/if}
@@ -198,7 +198,7 @@
       class={cn(
         'text-subtle-foreground flex min-w-0 items-center gap-1.5 rounded-item border border-dashed',
         size === 'sm'
-          ? `px-1.5 text-xs leading-[1.125rem] ${ROOMY} group-data-roomy/allday:leading-[1.375rem]`
+          ? `px-1.5 text-xs leading-event ${ROOMY} group-data-roomy/allday:leading-[1.375rem]`
           : 'min-h-11 px-3 text-row',
       )}
       title={m.calendar_repeats()}
@@ -252,7 +252,7 @@
 
 {#snippet dropGhost(title: string, label?: string)}
   <div
-    class="border-state bg-selection pointer-events-none flex min-w-0 items-center gap-1.5 rounded-item border border-dashed px-1.5 text-xs leading-[1.125rem] font-medium"
+    class="border-state bg-selection pointer-events-none flex min-w-0 items-center gap-1.5 rounded-item border border-dashed px-1.5 text-xs leading-event font-medium"
     data-testid="calendar-drop-preview"
   >
     {#if label}<span class="text-muted-foreground shrink-0 tabular-nums">{label}</span>{/if}
@@ -263,7 +263,7 @@
 <!-- Where the new task's card points: a day's (the time's is in the time grid) -->
 {#snippet newGhost()}
   <div
-    class="border-state bg-selection pointer-events-none flex min-w-0 items-center rounded-item border-2 px-1.5 text-xs leading-[1.125rem] font-medium"
+    class="border-state bg-selection pointer-events-none flex min-w-0 items-center rounded-item border-2 px-1.5 text-xs leading-event font-medium"
     {@attach place.anchorNewCard}
     data-testid="calendar-draft"
   >

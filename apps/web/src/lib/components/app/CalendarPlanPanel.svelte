@@ -191,7 +191,7 @@
             >{/if}
         </Popover.Trigger>
         <Popover.Content
-          class="flex max-h-[70vh] w-64 flex-col gap-3 overflow-y-auto p-2"
+          class="flex max-h-popover w-64 flex-col gap-3 overflow-y-auto p-2"
           align="end"
         >
           {@render planFilterMenu()}
@@ -328,7 +328,7 @@
       >
         <span
           class={cn(
-            'tint-mark flex size-3.5 shrink-0 items-center justify-center rounded-check border-[1.5px] border-current',
+            'tint-mark flex size-3.5 shrink-0 items-center justify-center rounded-check border-mark border-current',
             colorText(l.color) || colorText('gray'),
             on && 'bg-current',
           )}
