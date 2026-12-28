@@ -10,6 +10,7 @@ import {
   createComment,
   createItem,
   createList,
+  duplicateItem,
   generateKey,
   MemoryStorage,
   moveTree,
@@ -256,5 +257,28 @@ describe("whose task it is, when a list's task claims to have been this one", ()
       attachments: Record<string, { fields: { key: string } }>;
     };
     expect(await readAttachment(a, to, id, attachments[id]!.fields.key)).toEqual(data);
+  });
+
+  it('goes on from there when it is moved again, or is there already', async () => {
+    const { a, x, to, items } = await moved();
+    const [{ id }] = (await items()) as [{ id: string }];
+    const said: string[][] = [];
+    const tell = (from: string, at: string) => void said.push([from, at]);
+    expect(await moveTree(a, x, to, null, tell)).toBe(id);
+    expect(await items()).toMatchObject([{ id, spaceId: to }]);
+    const other = await createList(a, { name: 'Other', order: 'a2' });
+    const there = await moveTree(a, x, other, null, tell);
+    expect(await items()).toMatchObject([{ id: there, spaceId: other, title: 'x' }]);
+    expect(said).toEqual([
+      [x, id],
+      [x, there],
+    ]);
+  });
+
+  it('is duplicated where it is now', async () => {
+    const { a, x, to, items } = await moved();
+    const copy = await duplicateItem(a, x, { next: null });
+    expect((await items()).map((i) => i.spaceId)).toEqual([to, to]);
+    expect((await items()).map((i) => i.id)).toContain(copy.id);
   });
 });

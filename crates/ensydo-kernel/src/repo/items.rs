@@ -1232,7 +1232,14 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     members: Option<&[String]>,
     ids: &mut impl CopyIds,
 ) -> Result<String> {
-    let kids = tree_of(engine, id).await?.kids;
+    // A user's move, asked for just as another device's of the task came, goes on from where that
+    // put it. (Not one a sync makes, whose IDs follow from the record's.)
+    let here = if noted(ids) {
+        id_here(engine, id).await?
+    } else {
+        id.to_owned()
+    };
+    let kids = tree_of(engine, &here).await?.kids;
     let mut copies = Copies {
         noted: noted(ids),
         ..Copies::default()
@@ -1240,7 +1247,7 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     // Each task's ID before and after, the task's own first.
     let mut pairs: Vec<(String, String)> = Vec::new();
     // `move`, depth first as TS recurses: a task, then each of its subtasks with theirs.
-    let mut stack: Vec<(String, Option<String>)> = vec![(id.to_owned(), parent.map(str::to_owned))];
+    let mut stack: Vec<(String, Option<String>)> = vec![(here.clone(), parent.map(str::to_owned))];
     while let Some((from, under)) = stack.pop() {
         let copy = ids
             .copy_id(&from, under.as_deref().unwrap_or(list_id))
@@ -1254,6 +1261,8 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
         for k in kids.get(&from).into_iter().flatten().rev() {
             stack.push((k.clone(), Some(copy.clone())));
         }
+        // The task itself by the ID it was asked for.
+        let from = if from == here { id.to_owned() } else { from };
         pairs.push((from, copy));
     }
     // Copying files may have taken a while: a sync may have dropped the list meanwhile.
@@ -1407,6 +1416,10 @@ pub async fn duplicate_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     next_top: Option<Option<String>>,
 ) -> Result<(String, bool)> {
+    let here = id_here(engine, id).await?;
+    // In the list another device has just moved it to: its next one there isn't the caller's.
+    let next_top = next_top.filter(|_| here == id);
+    let id = here.as_str();
     let Tree { tasks, kids, task } = tree_of(engine, id).await?;
     let record = engine.storage.get(id).await?;
     let (Some(record), Some(task)) = (
