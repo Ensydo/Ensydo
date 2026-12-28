@@ -15,10 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -26,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -36,7 +32,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -187,47 +182,26 @@ fun LocalMovingScreen() {
 }
 
 /** "Delete the tasks made here?", with the word to type (the web's delete dialog, as Delete account's). */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun LocalTasksDeleteDialog(onDelete: () -> Unit, onCancel: () -> Unit) {
-    val c = LocalColors.current
     val word = stringResource(R.string.delete_account_word)
     var typed by rememberSaveable { mutableStateOf("") }
-    val typedIt = wordTyped(typed, word)
-    AlertDialog(
-        onDismissRequest = onCancel,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("local-tasks-delete-dialog"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(R.string.local_tasks_delete_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.local_tasks_delete_text))
-                SheetField(
-                    stringResource(R.string.delete_account_type, word),
-                    typed,
-                    { typed = it },
-                    "local-tasks-delete-word",
-                    ime = ImeAction.Done,
-                    capitals = KeyboardCapitalization.Characters,
-                    inset = 0.dp,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancel, modifier = Modifier.testTag("local-tasks-delete-cancel")) {
-                Text(stringResource(R.string.action_cancel), color = c.foreground)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDelete, enabled = typedIt, modifier = Modifier.testTag("local-tasks-delete-confirm")) {
-                Text(stringResource(R.string.local_tasks_delete_action), color = if (typedIt) c.destructive else c.mutedForeground)
-            }
-        },
-    )
+    ConfirmSheet(
+        "local-tasks-delete", stringResource(R.string.local_tasks_delete_title), stringResource(R.string.local_tasks_delete_text), stringResource(R.string.local_tasks_delete_action),
+        onConfirm = onDelete, onCancel = onCancel, ready = wordTyped(typed, word),
+    ) {
+        SheetGroup(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+            SheetField(
+                stringResource(R.string.delete_account_type, word),
+                typed,
+                { typed = it },
+                "local-tasks-delete-word",
+                ime = ImeAction.Done,
+                capitals = KeyboardCapitalization.Characters,
+                inset = 0.dp,
+            )
+        }
+    }
 }
 
 /**
@@ -237,25 +211,9 @@ internal fun LocalTasksDeleteDialog(onDelete: () -> Unit, onCancel: () -> Unit) 
 // @feature:sync.start
 @Composable
 internal fun UnsentCommentsDialog(count: Int, onContinue: () -> Unit, onCancel: () -> Unit) {
-    val c = LocalColors.current
-    AlertDialog(
-        onDismissRequest = onCancel,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("unsent-comments-dialog"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        textContentColor = c.mutedForeground,
-        text = { DialogText(pluralStringResource(R.plurals.sync_start_drafts, count, count)) },
-        dismissButton = {
-            TextButton(onClick = onCancel, modifier = Modifier.testTag("unsent-comments-cancel")) {
-                Text(stringResource(R.string.action_cancel), color = c.foreground)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onContinue, modifier = Modifier.testTag("unsent-comments-continue")) {
-                Text(stringResource(R.string.sync_start_drafts_continue), color = c.destructive)
-            }
-        },
+    ConfirmSheet(
+        "unsent-comments", null, pluralStringResource(R.plurals.sync_start_drafts, count, count), stringResource(R.string.sync_start_drafts_continue),
+        onConfirm = onContinue, onCancel = onCancel, yes = "unsent-comments-continue",
     )
 }
 

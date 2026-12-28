@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Immutable
@@ -263,26 +262,9 @@ private fun KeptRow(k: KeptFile, onRetry: (KeptFile) -> Unit, onSave: ((KeptFile
 // @feature:attachments.camera-scan
 @Composable
 private fun DiscardKeptDialog(name: String, onDiscard: () -> Unit, onCancel: () -> Unit) {
-    val c = LocalColors.current
-    AlertDialog(
-        onDismissRequest = onCancel,
-        modifier = Modifier.testTag("attachment-discard-dialog"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(R.string.attachment_discard_title, name)) },
-        text = { Text(stringResource(R.string.attachment_discard_text)) },
-        dismissButton = {
-            TextButton(onClick = onCancel, modifier = Modifier.testTag("attachment-discard-cancel")) {
-                Text(stringResource(R.string.action_cancel), color = c.foreground)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDiscard, modifier = Modifier.testTag("attachment-discard-confirm")) {
-                Text(stringResource(R.string.attachment_discard), color = c.destructive)
-            }
-        },
+    ConfirmSheet(
+        "attachment-discard", stringResource(R.string.attachment_discard_title, name), stringResource(R.string.attachment_discard_text), stringResource(R.string.attachment_discard),
+        onConfirm = onDiscard, onCancel = onCancel,
     )
 }
 
