@@ -12,6 +12,7 @@ use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp};
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
 const NOON: i64 = 1_797_332_400_000;
@@ -461,4 +462,313 @@ fn a_draft_whose_write_failed_is_written_again_at_the_next_keep() {
         "Other",
         Answer::Done
     ));
+}
+
+/// Task one under a new ID in the list it was moved to, `former` the IDs it had before.
+fn moved_task(id: &str, former: &Value) -> LocalRecord {
+    record(
+        id,
+        "listOtherAAA",
+        "item",
+        &json!({ "kind": "task", "title": "Drafted", "order": "b0", "formerIds": former }),
+    )
+}
+
+/// What the device keeps: the store's metas and records, answering the core as it does.
+struct Device {
+    core: Core,
+    metas: BTreeMap<String, String>,
+    records: Vec<LocalRecord>,
+}
+
+impl Device {
+    /// A start with `metas` and `moved` kept (task one itself is gone: a move leaves none).
+    fn started(metas: BTreeMap<String, String>, moved: Vec<LocalRecord>) -> Self {
+        let mut records = records();
+        records.retain(|r| r.id != "taskOneOne11");
+        records.push(record(
+            "listOtherAAA",
+            "listOtherAAA",
+            "list",
+            &json!({ "name": "Errands", "order": "a1" }),
+        ));
+        records.extend(moved);
+        let mut core = Core::new();
+        let open = start(&mut core);
+        let mut device = Self {
+            core,
+            metas,
+            records,
+        };
+        device.run(open);
+        device
+    }
+
+    /// Answers what the core asks its store, until nothing is open.
+    fn run(&mut self, mut open: Vec<Request>) {
+        while !open.is_empty() {
+            let mut next = Vec::new();
+            for (id, op) in asks(&open) {
+                let answer = match op {
+                    StorageOp::GetMeta { key } => Answer::Meta {
+                        value: self.metas.get(&key).cloned(),
+                    },
+                    StorageOp::SetMeta { key, value } => {
+                        self.metas.insert(key, value);
+                        Answer::Done
+                    }
+                    StorageOp::All => Answer::Records {
+                        records: self.records.clone(),
+                    },
+                    StorageOp::GetMany { ids } => Answer::Many {
+                        records: ids
+                            .iter()
+                            .map(|id| self.records.iter().find(|r| r.id == *id).cloned())
+                            .collect(),
+                    },
+                    other => panic!("not asked here: {other:?}"),
+                };
+                next.extend(self.core.resolve(id, answer).unwrap());
+            }
+            open = next;
+        }
+    }
+
+    fn send(&mut self, event: screens::Event) {
+        let out = self.core.update(Event::Screens(event));
+        self.run(out);
+    }
+
+    fn typed(&mut self, task: &str, body: &str) {
+        self.send(screens::Event::CommentDraft {
+            task: task.into(),
+            body: body.into(),
+        });
+    }
+
+    /// The draft task `id`'s card opens with.
+    fn opens_with(&mut self, id: &str) -> String {
+        let key = ScreenKey::Task { id: id.into() };
+        self.send(screens::Event::Show { key: key.clone() });
+        let draft = draft_of(&self.core, &key);
+        self.send(screens::Event::Hide { key });
+        draft
+    }
+
+    /// The drafts stored, by task, but the blank ones.
+    fn stored(&self) -> Vec<(&str, &str)> {
+        self.metas
+            .iter()
+            .filter(|(_, v)| !v.is_empty())
+            .filter_map(|(k, v)| Some((k.strip_prefix("commentDraft:")?, v.as_str())))
+            .collect()
+    }
+}
+
+fn metas(kept: &[(&str, &str)]) -> BTreeMap<String, String> {
+    kept.iter()
+        .map(|(id, body)| (format!("commentDraft:{id}"), (*body).to_owned()))
+        .collect()
+}
+
+// @feature:comments.draft
+#[test]
+fn a_draft_goes_with_its_task_to_another_list_and_back() {
+    // Moved to another list, and that undone: a new ID each time.
+    for (id, former) in [
+        ("taskMoved111", json!(["taskOneOne11"])),
+        ("taskBackBack", json!(["taskOneOne11", "taskMoved111"])),
+    ] {
+        let kept = metas(&[("taskOneOne11", "Half a thought")]);
+        let mut device = Device::started(kept, vec![moved_task(id, &former)]);
+        assert_eq!(device.opens_with(id), "Half a thought", "{id}");
+        // Written on: kept under the ID it has now only.
+        device.typed(id, "Half a thought more");
+        assert_eq!(device.stored(), [(id, "Half a thought more")]);
+        // Sent: gone, and not back at the next start.
+        device.typed(id, "");
+        assert!(device.stored().is_empty());
+        let mut again = Device::started(device.metas, vec![moved_task(id, &former)]);
+        assert_eq!(again.opens_with(id), "", "{id}");
+    }
+}
+
+// @feature:comments.draft
+#[test]
+fn a_draft_of_a_moved_task_sent_as_it_was_goes_from_under_its_old_id() {
+    let former = json!(["taskOneOne11"]);
+    let kept = metas(&[("taskOneOne11", "Half a thought")]);
+    let mut device = Device::started(kept, vec![moved_task("taskMoved111", &former)]);
+    assert_eq!(device.opens_with("taskMoved111"), "Half a thought");
+    device.typed("taskMoved111", "");
+    assert!(device.stored().is_empty());
+    assert_eq!(device.opens_with("taskMoved111"), "");
+}
+
+// @feature:comments.draft
+#[test]
+fn of_a_moved_tasks_drafts_the_last_written_counts() {
+    let former = json!(["taskOneOne11", "taskMoved111"]);
+    for (kept, shown) in [
+        (
+            vec![("taskOneOne11", "Old"), ("taskMoved111", "Newer")],
+            "Newer",
+        ),
+        (
+            vec![("taskMoved111", "Old"), ("taskBackBack", "Newest")],
+            "Newest",
+        ),
+        // Emptied under the one it has now: an older one doesn't come back.
+        (vec![("taskOneOne11", "Old"), ("taskBackBack", "")], ""),
+    ] {
+        let mut device = Device::started(metas(&kept), vec![moved_task("taskBackBack", &former)]);
+        assert_eq!(device.opens_with("taskBackBack"), shown, "{kept:?}");
+    }
+}
+
+// @feature:comments.draft
+#[test]
+fn a_draft_survives_two_devices_moving_its_task() {
+    // Moved here (its draft with it, none left under the first ID) and on another device: joined
+    // into that one's copy, which names the copy made here before the first ID (`moved/join.rs`).
+    let former = json!(["taskMoved111", "taskOneOne11"]);
+    let kept = metas(&[("taskOneOne11", ""), ("taskMoved111", "Half")]);
+    let mut device = Device::started(kept, vec![moved_task("taskTheirs11", &former)]);
+    assert_eq!(device.opens_with("taskTheirs11"), "Half");
+    device.typed("taskTheirs11", "");
+    assert!(device.stored().is_empty());
+    assert_eq!(device.opens_with("taskTheirs11"), "");
+}
+
+// @feature:comments.draft
+#[test]
+fn a_comment_sent_while_its_task_was_moved_again_stays_gone() {
+    // Shown from under the first ID and sent with a file, unchanged; moved on during the upload, so
+    // the shell empties it under an ID the task no longer has.
+    let kept = metas(&[("taskOneOne11", "Half")]);
+    let former = json!(["taskOneOne11", "taskMoved111"]);
+    let mut device = Device::started(kept, vec![moved_task("taskMoved222", &former)]);
+    assert_eq!(device.opens_with("taskMoved222"), "Half");
+    let card = ScreenKey::Task {
+        id: "taskMoved222".into(),
+    };
+    device.send(screens::Event::Show { key: card.clone() });
+    device.typed("taskMoved111", "");
+    assert_eq!(draft_of(&device.core, &card), "", "the open card too");
+    assert!(device.stored().is_empty());
+
+    // Words typed under the ID it has now are newer: they stay.
+    let kept = metas(&[("taskOneOne11", "Half")]);
+    let mut device = Device::started(kept, vec![moved_task("taskMoved222", &former)]);
+    device.typed("taskMoved222", "Newer");
+    device.typed("taskMoved111", "");
+    assert_eq!(device.stored(), [("taskMoved222", "Newer")]);
+
+    // And those typed under one it had after the emptied one, before it moved once more.
+    let kept = metas(&[("taskOneOne11", "Half"), ("taskMoved222", "Newer")]);
+    let former = json!(["taskOneOne11", "taskMoved111", "taskMoved222"]);
+    let mut device = Device::started(kept, vec![moved_task("taskMoved333", &former)]);
+    device.typed("taskMoved111", "");
+    assert_eq!(device.stored(), [("taskMoved222", "Newer")]);
+    assert_eq!(device.opens_with("taskMoved333"), "Newer");
+}
+
+// @feature:comments.draft
+#[test]
+fn of_a_task_with_no_end_of_former_ids_only_the_newest_are_looked_under() {
+    // Any member of a shared list can write them, as many as they like.
+    let former: Vec<String> = (0..500).map(|n| format!("taskGone{n:04}")).collect();
+    let kept = metas(&[("taskGone0490", "Half"), ("taskGone0001", "Long gone")]);
+    let mut device = Device::started(kept, vec![moved_task("taskMoved111", &json!(former))]);
+    assert_eq!(device.opens_with("taskMoved111"), "Half");
+    device.typed("taskMoved111", "");
+    assert_eq!(device.opens_with("taskMoved111"), "");
+    let rows = device.metas.keys();
+    let rows = rows.filter(|k| k.starts_with("commentDraft:")).count();
+    assert!(rows <= 22, "{rows} rows written");
+}
+
+// @feature:comments.draft
+#[test]
+fn a_former_id_that_is_a_task_here_keeps_its_draft_to_itself() {
+    // Anyone in a shared list can write any ID there: another task's draft is neither shown nor
+    // cleared, that of one in the trash neither.
+    let mut trashed = record(
+        "taskTrashed1",
+        "listInb0xAAA",
+        "item",
+        &json!({ "kind": "task", "title": "Gone", "order": "b2", "deletedAt": "2026-12-01T00:00:00Z" }),
+    );
+    trashed.rev = 2;
+    let kept = [("taskTrashed1", "Private too"), ("taskTwoTwo22", "Private")];
+    let theirs = moved_task("taskMoved111", &json!(["taskTwoTwo22", "taskTrashed1"]));
+    let mut device = Device::started(metas(&kept), vec![trashed, theirs]);
+    assert_eq!(device.opens_with("taskMoved111"), "");
+    device.typed("taskMoved111", "Mine");
+    device.typed("taskMoved111", "");
+    assert_eq!(device.stored(), kept);
+    assert_eq!(device.opens_with("taskTwoTwo22"), "Private");
+}
+
+// @feature:comments.draft
+#[test]
+fn a_task_moved_while_its_card_is_shown_keeps_its_draft() {
+    let mut device = Device::started(BTreeMap::new(), Vec::new());
+    let change = |device: &mut Device, gone: &str, come: LocalRecord| {
+        let ids = vec![gone.to_owned(), come.id.clone()];
+        device.records.retain(|r| r.id != gone);
+        device.records.push(come);
+        device.send(screens::Event::Changed { ids });
+    };
+    let first = record(
+        "taskOneOne11",
+        "listInb0xAAA",
+        "item",
+        &json!({ "kind": "task", "title": "Drafted", "order": "b0" }),
+    );
+    change(&mut device, "", first);
+    assert_eq!(device.opens_with("taskOneOne11"), "");
+    device.typed("taskOneOne11", "Half");
+    // Its new card may be shown before the task is read: it has the draft once it is.
+    let moved = ScreenKey::Task {
+        id: "taskMoved111".into(),
+    };
+    device.send(screens::Event::Show { key: moved.clone() });
+    let task = moved_task("taskMoved111", &json!(["taskOneOne11"]));
+    change(&mut device, "taskOneOne11", task);
+    assert_eq!(draft_of(&device.core, &moved), "Half");
+    // Moved again, with a card shown that was never typed in.
+    let back = ScreenKey::Task {
+        id: "taskBackBack".into(),
+    };
+    device.send(screens::Event::Show { key: back.clone() });
+    let task = moved_task("taskBackBack", &json!(["taskOneOne11", "taskMoved111"]));
+    change(&mut device, "taskMoved111", task);
+    assert_eq!(draft_of(&device.core, &back), "Half");
+}
+
+// @feature:comments.draft
+#[test]
+fn a_moved_tasks_old_draft_goes_only_once_the_new_words_are_stored() {
+    let former = json!(["taskOneOne11"]);
+    let kept = metas(&[("taskOneOne11", "Half")]);
+    let mut core = Device::started(kept, vec![moved_task("taskMoved111", &former)]).core;
+    let typed = |core: &mut Core, body: &str| {
+        core.update(Event::Screens(screens::Event::CommentDraft {
+            task: "taskMoved111".into(),
+            body: body.into(),
+        }))
+    };
+    let out = typed(&mut core, "Half more");
+    assert_eq!(meta_ask(&out, ONE), None, "the app may be killed here");
+    let (write, _) = meta_ask(&out, "commentDraft:taskMoved111").unwrap();
+    let failed = Answer::Failed {
+        message: "disk full".into(),
+    };
+    let out = core.resolve(write, failed).unwrap();
+    assert_eq!(meta_ask(&out, ONE), None, "not stored: the old one stays");
+    let out = typed(&mut core, "Half more");
+    let (write, _) = meta_ask(&out, "commentDraft:taskMoved111").unwrap();
+    let out = core.resolve(write, Answer::Done).unwrap();
+    assert_eq!(meta_ask(&out, ONE).unwrap().1.as_deref(), Some(""));
 }

@@ -853,7 +853,11 @@ add's parser for nothing).
   when its card is first shown once every record is read):
   `{"feature":"screens","event":"commentDraft","task":…,"body":…}` keeps one (blank: gone; one
   kept before its read came back is the one that counts), and the card's `draft` opens the
-  field with it. A cleared store (`Clear`) takes them along, and kept cards carry none. A link to a comment opened
+  field with it. A task moved to another list has a new ID: its draft is looked up under its
+  `formerIds` too (not one that's a record here), its own ID's counting if one is stored, else
+  the newest with words, and goes from under them once it's kept under the new one, sent or
+  emptied. A cleared store (`Clear`) takes them along, and kept cards carry none. A link to a
+  comment opened
   (`/t/<code>#c-<comment code>`) carries `comment` beside its `task` (the `link` reader's
   `LinkPlace`, and a note's link run): the card shows that comment, lit.
 - External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
