@@ -99,6 +99,7 @@ struct FormField: View {
           .keyboardType(keyboard)
           .focused(focus, equals: id)
           .accessibilityIdentifier(id)
+          .modifier(SecretWhenLeft(on: kind == .key || secret))
         if secret {
           Button { seen.toggle() } label: {
             Glyph(seen ? .hidden : .seen, 18).foregroundStyle(Tone.mutedForeground)
@@ -221,7 +222,7 @@ struct KeyBox: View {
     .frame(maxWidth: .infinity)
     .padding(.vertical, 14)
     .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-    .privacySensitive()
+    .secretWhenLeft()
   }
 
   /// A recovery key's groups, four to a line.
@@ -231,6 +232,20 @@ struct KeyBox: View {
       groups[$0..<min($0 + 4, groups.count)].joined(separator: "-")
     }
   }
+}
+
+/// Not in the picture iOS takes of the app for the app switcher: hidden as soon as it's left.
+struct SecretWhenLeft: ViewModifier {
+  var on = true
+  @Environment(\.scenePhase) private var scene
+
+  func body(content: Content) -> some View {
+    content.privacySensitive(on).opacity(on && scene != .active ? 0 : 1)
+  }
+}
+
+extension View {
+  func secretWhenLeft() -> some View { modifier(SecretWhenLeft()) }
 }
 
 enum Pasteboard {

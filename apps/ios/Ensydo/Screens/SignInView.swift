@@ -462,7 +462,7 @@ private struct LinkStep: View {
           .frame(width: 224, height: 224)
           .padding(16)
           .background(.white, in: .rect(cornerRadius: Corner.card, style: .continuous))
-          .privacySensitive()
+          .secretWhenLeft()
           .accessibilityLabel("Code to scan")
         TextAction(copied ? "Copied" : "Copy link") {
           Pasteboard.secret(link.absoluteString, shared: true)
