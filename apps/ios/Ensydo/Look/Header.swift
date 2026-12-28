@@ -14,15 +14,16 @@ extension View {
   /// another has them in iOS' bar, and its name goes there once it's scrolled away.
   /// `heading`: the page begins with one, which brings room of its own.
   /// `staying`: under the name, and there while the page scrolls; `below` goes away with it.
+  /// `finds`: Search is among the buttons.
   /// `fixed`: nothing slides away under it; the page scrolls in a part of its own.
   func header(
     _ title: String, about: String? = nil, root: Bool = false, heading: Bool = false,
-    fixed: Bool = false, tools: (some View)?, staying: AnyView? = nil, below: AnyView? = nil,
+    fixed: Bool = false, finds: Bool = true, tools: (some View)?, staying: AnyView? = nil, below: AnyView? = nil,
     @ViewBuilder mark: () -> some View
   ) -> some View {
     modifier(
       Header(
-        title: title, about: about, root: root, heading: heading, fixed: fixed,
+        title: title, about: about, root: root, heading: heading, fixed: fixed, finds: finds,
         tools: tools.map { AnyView($0.foregroundStyle(Tone.foreground)) }, kept: staying,
         below: below,
         mark: AnyView(mark())))
@@ -30,11 +31,11 @@ extension View {
 
   func header(
     _ title: String, about: String? = nil, root: Bool = false, heading: Bool = false,
-    below: AnyView? = nil, @ViewBuilder mark: () -> some View
+    finds: Bool = true, below: AnyView? = nil, @ViewBuilder mark: () -> some View
   ) -> some View {
     header(
-      title, about: about, root: root, heading: heading, tools: EmptyView?.none, below: below,
-      mark: mark)
+      title, about: about, root: root, heading: heading, finds: finds, tools: EmptyView?.none,
+      below: below, mark: mark)
   }
 }
 
@@ -44,6 +45,7 @@ private struct Header: ViewModifier {
   let root: Bool
   let heading: Bool
   let fixed: Bool
+  let finds: Bool
   let tools: AnyView?
   /// Under the name, and there while the page scrolls.
   let kept: AnyView?
@@ -95,7 +97,14 @@ private struct Header: ViewModifier {
               .animation(.easeOut(duration: Seconds.fade), value: scrolled > 40)
               .accessibilityHidden(true)
           }
-          if let tools { ToolbarItem(placement: .topBarTrailing) { tools } }
+          if finds || tools != nil {
+            ToolbarItem(placement: .topBarTrailing) {
+              HStack(spacing: 0) {
+                if finds { search.foregroundStyle(Tone.foreground) }
+                if let tools { tools }
+              }
+            }
+          }
         }
       }
       .toolbarVisibility(root ? .hidden : .automatic, for: .navigationBar)
@@ -111,10 +120,7 @@ private struct Header: ViewModifier {
           name
           Spacer(minLength: 0)
           HStack(spacing: 0) {
-            Button { ways.open(.search) } label: { Tool(.search) }
-              .buttonStyle(.plain)
-              .accessibilityLabel("Search")
-              .accessibilityIdentifier("search")
+            search
             if let tools { tools }
           }
           .foregroundStyle(Tone.foreground)
@@ -129,6 +135,13 @@ private struct Header: ViewModifier {
       }
     }
     .frame(maxWidth: .infinity)
+  }
+
+  private var search: some View {
+    Button { ways.open(.search) } label: { Tool(.search) }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Search")
+      .accessibilityIdentifier("search")
   }
 
   private var going: some View {

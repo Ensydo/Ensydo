@@ -2147,6 +2147,16 @@
         }
       }
     },
+    "Add and start another": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinzufügen und weitere anlegen"
+          }
+        }
+      }
+    },
     "Add custom…": {
       "localizations": {
         "de": {
