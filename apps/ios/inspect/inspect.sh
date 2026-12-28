@@ -73,7 +73,7 @@ status=0
 # xcodebuild hands TEST_RUNNER_X to the tests as X.
 TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYDO_PASSWORD=$password \
   TEST_RUNNER_ENSYDO_ENDED_EMAIL=$ended \
-  xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
+  xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
   -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO \
   -collect-test-diagnostics never -only-testing:EnsydoUITests/AccountTests \
   -only-testing:EnsydoUITests/LockTests \
