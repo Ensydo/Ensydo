@@ -6,6 +6,7 @@ import SwiftUI
 struct StartView: View {
   @Environment(Session.self) private var session
   @State private var signingIn = Launch.signIn != nil
+  @State private var restoring = false
   /// The server takes new accounts; not before it said so.
   @State private var signUp = false
 
@@ -52,6 +53,14 @@ struct StartView: View {
       .buttonStyle(.plain)
       .padding(.top, 16)
       .accessibilityIdentifier("sign in")
+      Button { restoring = true } label: {
+        Text("Restore from backup").type(Typography.bodyMedium)
+          .foregroundStyle(Tone.mutedForeground)
+          .frame(maxWidth: .infinity, minHeight: ControlSize.control)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("restore")
     }
     .padding(.horizontal, 24)
     .padding(.bottom, 20)
@@ -62,6 +71,7 @@ struct StartView: View {
     }
     .background(Tone.background.ignoresSafeArea())
     .sheet(isPresented: $signingIn) { SignInView() }
+    .sheet(isPresented: $restoring) { RestoreSheet(merge: false) }
     .task {
       guard let url = SignInView.url(SignInView.firstServer) else { return }
       signUp = await ServerOffer.ask(url)?.signUp ?? false
