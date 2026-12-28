@@ -136,7 +136,9 @@ enum WebPage {
   }
 
   /// The host of an address that may be asked: https, no name or password in it, and a name that can
-  /// be on the internet.
+  /// be on the internet. Https with the system's certificate check, and nothing less: between
+  /// `resolves` and the request a name can turn to an address in the home network, and a device there
+  /// has no valid certificate for it, so it never gets the request.
   static func host(_ url: URL) -> String? {
     guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
       var host = url.host?.lowercased()
