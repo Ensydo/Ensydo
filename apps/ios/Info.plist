@@ -5,5 +5,12 @@
 	<!-- Its Settings page has Language, which Language & region opens. -->
 	<key>UIPrefersShowingLanguageSettings</key>
 	<true/>
+	<!-- A server at home without TLS, by its local name; the app itself refuses plain http to any
+	     other (EnsydoKit/Http.swift). -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>
