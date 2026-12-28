@@ -86,6 +86,9 @@ DATABASE_URL=postgres://… apps/ios/inspect/server.sh /tmp/ensydo-server     # 
 ENSYDO_TEST_SERVER=http://127.0.0.1:8080 swift test --package-path apps/ios/EnsydoKit
 ```
 
+A server takes 20 sign-ups an hour from one address, fewer than all the tests need: run them as CI
+does, `--skip AccountTests` and then `--filter AccountTests`, with `truncate rate_limits` in between.
+
 ## Before a commit
 
 ```sh
