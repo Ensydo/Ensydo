@@ -58,14 +58,27 @@
     'ghost',
     'quiet',
     'muted',
+    'pager',
     'destructive',
     'destructive-ghost',
     'destructive-outline',
+    'destructive-tint',
     'destructive-solid',
     'link',
   ] as const;
   const sizes = ['xs', 'sm', 'default', 'lg'] as const;
-  const moreSizes = ['touch', 'sheet', 'sheet-lg', 'choice', 'choice-lg', 'chip'] as const;
+  const moreSizes = [
+    'touch',
+    'sheet',
+    'sheet-lg',
+    'choice',
+    'choice-lg',
+    'chip',
+    'notice',
+    'notice-quiet',
+    'confirm',
+    'confirm-lg',
+  ] as const;
   const iconSizes = [
     'icon-xs',
     'icon-sm',
@@ -137,6 +150,9 @@
     <Input placeholder="Invalid" aria-invalid="true" />
     <Input variant="filled" placeholder="variant filled (filled-lg in a sheet)" />
     <Input variant="title" placeholder="variant title: a name heading its editor (title-lg)" />
+    <Input variant="key" placeholder="variant key: a recovery key" />
+    <Input variant="key-typed" placeholder="variant key-typed: in its blocks" />
+    <Input variant="code" placeholder="variant code: a backup code" />
     <InputGroup.Root>
       <InputGroup.Addon><Search /></InputGroup.Addon>
       <InputGroup.Input placeholder="InputGroup with an addon" />
@@ -241,6 +257,24 @@
         </Popover.Trigger>
         <Popover.Content class="w-64">A small panel by its trigger.</Popover.Content>
       </Popover.Root>
+      <Popover.Root>
+        <Popover.Trigger variant="icon" aria-label="variant icon"
+          ><Settings class="size-4" /></Popover.Trigger
+        >
+        <Popover.Content class="w-64"
+          >Opened by an icon (icon-sm in a narrow panel).</Popover.Content
+        >
+      </Popover.Root>
+      {#each ['icon-sm', 'icon-sm-on'] as const as variant (variant)}
+        <Popover.Root>
+          <Popover.Trigger {variant} aria-label="variant {variant}"
+            ><Settings class="size-4" /></Popover.Trigger
+          >
+          <Popover.Content clear class="w-64">
+            <p class="bg-card rounded-xl p-3">{variant}; clear: this card draws itself.</p>
+          </Popover.Content>
+        </Popover.Root>
+      {/each}
     </div>
     <div class="bg-popover rounded-surface p-1">
       {#each ['Inbox', 'Today', 'Upcoming'] as row (row)}
@@ -262,7 +296,10 @@
       {/each}
     </div>
     <label class="border-input flex h-9 items-center gap-2 rounded-md border px-2.5">
-      <Inbox class="size-4" /><InlineField placeholder="InlineField" aria-label="InlineField" />
+      <Inbox class="size-4" />
+      {#each ['default', 'sm', 'lg', 'row'] as const as size (size)}
+        <InlineField {size} placeholder="InlineField {size}" aria-label="InlineField {size}" />
+      {/each}
     </label>
     <p class="text-muted-foreground flex gap-3 text-xs">
       <TextButton>TextButton</TextButton>
@@ -284,6 +321,10 @@
     <Progress value={60} />
     <Skeleton class="h-4 w-40" />
     <Separator />
+    <div class="flex items-center gap-2 text-xs">
+      bar <Separator orientation="vertical" size="bar" /> bar-touch
+      <Separator orientation="vertical" size="bar-touch" /> between a bar's groups
+    </div>
   </div>
 {/snippet}
 

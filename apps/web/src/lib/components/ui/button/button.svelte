@@ -28,6 +28,9 @@
         /** Ghost in red, red under the pointer too: leave, revoke, delete beside other actions */
         'destructive-ghost':
           'text-destructive hover:bg-muted hover:text-destructive dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+        /** Ghost in red, a red tint under the pointer: deleting from a bar or a row for good */
+        'destructive-tint':
+          'text-destructive hover:bg-destructive-soft hover:text-destructive dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         /** Outlined, its label red until the pointer is on it: a settings row's way out of an account */
         'destructive-outline':
           'border-border bg-background text-destructive hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground',
@@ -35,6 +38,9 @@
          * row and its "Show in <list> →" (fIfRS3I6) */
         muted:
           'text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+        /** Muted, the accent's tint under the pointer: the calendar's arrows */
+        pager:
+          'text-muted-foreground hover:bg-accent hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         link: 'text-primary-text underline-offset-4 hover:underline',
         /** The accent's tint behind its word: a card's one quiet action (the crash card's Send report) */
         soft: 'text-primary-text bg-current/12 hover:bg-current/18 aria-expanded:bg-current/18',
@@ -83,6 +89,12 @@
         pill: 'h-9 gap-1.5 rounded-full px-3.5 font-semibold',
         /** A sheet's full-width actions, thumb-sized */
         'pill-lg': 'h-12 gap-2 rounded-full px-5 text-row font-semibold',
+        /** A notice's actions; -quiet for the one that only puts it off */
+        notice: 'h-control gap-1.5 px-3.5 text-sm font-semibold',
+        'notice-quiet': 'h-control gap-1.5 px-3.5 text-sm font-normal',
+        /** The ✓ that keeps what a panel changed; -lg in the phone's date sheet */
+        confirm: 'h-control gap-1.5 rounded-control px-2.5 [&_svg]:size-4',
+        'confirm-lg': 'h-control gap-1.5 rounded-control px-2.5 [&_svg]:size-4.5',
         /** An icon over its small name, as the phone bar's buttons (Browse's row) */
         bar: 'min-w-0 flex-col rounded-xl px-1',
         /** A sidebar row's room, full width: an icon and its label from the start (Support Ensydo) */

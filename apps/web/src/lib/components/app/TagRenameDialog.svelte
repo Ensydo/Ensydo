@@ -100,7 +100,7 @@
     <Dialog.Content class="gap-4 sm:max-w-sm" data-testid="tag-rename">
       <form class="flex min-w-0 flex-col gap-4" onsubmit={save}>
         <Dialog.Header>
-          <Dialog.Title class="text-muted-foreground text-sm font-semibold">
+          <Dialog.Title variant="quiet">
             {m.tag_rename_title()}
           </Dialog.Title>
           <Dialog.Description class="sr-only">{m.tag_rename_desc()}</Dialog.Description>
