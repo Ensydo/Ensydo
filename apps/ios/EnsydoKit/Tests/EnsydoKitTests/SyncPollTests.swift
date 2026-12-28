@@ -250,12 +250,23 @@ struct SyncPollTests {
       time.now += 3
       poll.heard("ping")
     }
-    // The server is down for long: no more of the quick ones.
-    try await until { server.syncs == 12 && poll.pause == 120 }
+    // The server is down for long: no more of the quick ones, and the usual pauses from the first.
+    for (n, pause) in SyncPoll.usual.enumerated() {
+      try await until { server.syncs == 12 + n && poll.pause == pause }
+      time.now += pause
+      poll.heard("ping")
+    }
+    try await until { server.syncs == 15 && poll.pause == 120 }
     // Coming on screen isn't coming back online.
     time.now += 5
     poll.show(true)
-    try await until { server.syncs == 13 && poll.pause == 120 }
+    try await until { server.syncs == 16 && poll.pause == 120 }
+    // Back online again: anew.
+    poll.online()
+    try await until { server.syncs == 17 && poll.pause == 3 }
+    time.now += 30
+    poll.heard("ping")
+    try await until { server.syncs == 18 && poll.pause == 30 }
     poll.stop()
   }
 }
