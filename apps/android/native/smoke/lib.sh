@@ -19,8 +19,9 @@ PKG=${SMOKE_APP_ID:-$(sed -n 's/^ensydoAppId=//p' "$SMOKE/../gradle.properties")
 export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
 
 # The emulator's connection to adb drops now and then and is back within a second (its logcat: "adbd:
-# connection terminated: write failed"). What's asked in between ends with "device offline" before it
-# reached the device, so it's safe to ask again, taps too: twice, once the device is back.
+# connection terminated: write failed"). What's asked in between ends with "device offline" or "no
+# devices/emulators found" before it reached the device, so it's safe to ask again, taps too: twice,
+# once the device is back.
 # When it drops while the device answers, adb ends without a word and half the answer. A tap may have
 # gone through by then and isn't repeated; what changes nothing, or the same however often it's asked
 # (`asks_only`), is. The device ends such an answer with its exit code, so half a one is told from a "no".
@@ -49,7 +50,7 @@ adb() {
       command adb "$@" 2> "$err" || code=$?
     fi
     { [ "$code" -ne 0 ] && [ "$try" -lt 3 ]; } || break
-    if grep -qE "^(adb|error): device offline" "$err"; then
+    if grep -qE "^(adb|error): (device offline|no devices/emulators found|device .+ not found)" "$err"; then
       why="the device was offline for a moment"
     elif [ -n "$out" ]; then
       why="the answer was cut off"
@@ -60,6 +61,7 @@ adb() {
     # Not back within a minute: the emulator is gone, not its connection.
     timeout 60 adb wait-for-device || break
     tunnel_again || true
+    echo lost >> "$OUT/tunnel-lost"
   done
   cat "$err" >&2
   rm -f "$err"
@@ -162,7 +164,10 @@ hold_tunnel() {
   [[ $tunnels != *"tcp:${app_server##*:} "* ]] || return 0
   echo "adb's tunnel to the server was gone, setting it again" >&2
   tunnel_again || true
+  echo lost >> "$OUT/tunnel-lost"
 }
+# How often the app was without the tunnel so far: what it said meanwhile ("offline") was so.
+tunnel_losses() { if [ -f "$OUT/tunnel-lost" ]; then wc -l < "$OUT/tunnel-lost"; else echo 0; fi; }
 
 # Installs the APK ($1).
 install_app() {
