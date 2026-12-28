@@ -643,8 +643,22 @@ public struct Browse: Hashable, Sendable, Decodable {
     public let count: Count
     public let icon: ListIcon
     public let color: String?
+    /// Where it may be dragged; nil: its owner is the user, so into any area.
+    public let reach: Reach?
+    /// The areas a drop into asks first.
+    public let asks: [DropAsk]?
+
+    /// `others`: someone else's, into any area; `stays`: only within its own.
+    public enum Reach: String, Sendable, Decodable { case own, others, stays }
+    public struct DropAsk: Hashable, Sendable, Decodable {
+      /// Nil: no area.
+      public let area: String?
+      public let ask: MoveTarget.Ask
+    }
 
     public init(id: String, name: String, icon: ListIcon, color: String?) {
+      reach = nil
+      asks = nil
       self.id = id
       self.name = name
       count = Count(late: 0, today: 0)

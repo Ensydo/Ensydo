@@ -1710,6 +1710,15 @@ public final class Session {
       "lists", "moveToArea", ["id": .string(id), "area": .string(area), "stop": .bool(stop)])
   }
 
+  /// Dropped at a place among an area's lists; nil: no area.
+  public func moveList(_ id: String, into area: String?, at place: Int, stop: Bool = false) {
+    send(
+      "lists", "moveToArea",
+      [
+        "id": .string(id), "area": JSON(area), "to": .int(Int64(place)), "stop": .bool(stop),
+      ])
+  }
+
   /// A copy with its sections and open tasks, right after it; its id.
   public func duplicateList(_ id: String, name: String) async -> String? {
     let end = await run(

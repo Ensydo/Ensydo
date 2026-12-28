@@ -2663,6 +2663,16 @@
         }
       }
     },
+    "Arrange lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen anordnen"
+          }
+        }
+      }
+    },
     "Ask the admin to invite %@": {
       "localizations": {
         "de": {
