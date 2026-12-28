@@ -1,5 +1,5 @@
 import { untrack } from 'svelte';
-import { goto, onNavigate } from '$app/navigation';
+import { beforeNavigate, goto, onNavigate } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { navigating, page } from '$app/state';
 import { setListLayout, trashTree } from '@ensydo/kernel';
@@ -14,6 +14,7 @@ import {
   goBack,
   inPlace,
   leavingEntry,
+  navigationBegins,
   onLayer,
 } from '#lib/back.svelte.js';
 import { localDate } from '#lib/dates.js';
@@ -311,6 +312,8 @@ export class Navigation {
         });
     });
 
+    beforeNavigate(navigationBegins);
+
     // Back and Forward to another view: the pages nudge aside (navigation is instant otherwise).
     // Not to a task or sheet entry in the same view.
     onNavigate((n) => {
@@ -466,7 +469,8 @@ export class Navigation {
         }
         // Somewhere new by a link: what was open over the view (Settings, a sheet) closes.
         ui.settings = false;
-        void closeLayers(false);
+        // (Not what was opened meanwhile: the URL lands a moment after the Back or the link.)
+        void closeLayers(false, false);
         if (next !== this.chosen) {
           this.chosen = next;
           this.#chosenFromUrl = true;
