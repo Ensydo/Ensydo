@@ -12,6 +12,7 @@ struct ListTools: View {
   @Environment(Session.self) private var session
   @Environment(Picking.self) private var picking: Picking?
   @State private var editing = Launch.edit
+  @State private var sharing = Launch.share
   @State private var asking: MoveTarget?
   @State private var confirming = false
   @State private var adding = false
@@ -30,6 +31,10 @@ struct ListTools: View {
       }
     }
     .sheet(isPresented: $editing) { ListForm(list).says() }
+    .sheet(isPresented: $sharing) {
+      ShareSheet(list: list.id, name: list.name, session: session) { dismiss() }.says()
+        .tint(Tone.primaryText)
+    }
     .alert("New section", isPresented: $adding) {
       TextField("Section name", text: $section)
       Button("Add") {
@@ -70,6 +75,11 @@ struct ListTools: View {
   @ViewBuilder private var items: some View {
     if !list.inbox {
       Button { editing = true } label: { label("Edit list", .edit) }
+      // Without an account there's nobody to share it with.
+      if session.server != nil, !list.archived {
+        Button { sharing = true } label: { label("Share", .share) }
+          .accessibilityIdentifier("share list")
+      }
     }
     if list.canAddSection {
       Button {
