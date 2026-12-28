@@ -22,7 +22,7 @@ use crate::ids::new_id;
 use crate::keys::record_ids;
 use crate::merge::{merge_base, payloads_equal};
 use crate::moved::{changed_since, former_ids_in, rescued_ids};
-use crate::repo::type_of;
+use crate::repo::{fields_of, str_field, type_of};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{Transport, TransportError};
@@ -640,6 +640,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         let mut had = Vec::new();
         let mut records = Vec::new();
+        let mut gone_routines: Vec<(String, String)> = Vec::new();
         // Moved here too, and gone where it was: another device moved it, maybe to the same list
         // (`moved/join.rs`).
         let queue = self.queue::<QueuedPurge>(meta::PURGES).await?;
@@ -675,7 +676,23 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             {
                 self.st().moves_to_check.insert(cur.id.clone());
             }
+            if cur.payload.as_ref().is_some_and(|p| type_of(p) == "habit") {
+                gone_routines.push((cur.space_id.clone(), cur.id.clone()));
+            }
             records.push(cur);
+        }
+        // Check-ins that stay when their routine goes, by their own ID: they came while it was here,
+        // and its copy may have been here even longer, so nothing else says to look at them
+        // (`checkins_left_behind`, AfgZ1ESQ).
+        for (space, habit) in &gone_routines {
+            for log in self.storage.habit_logs(space, habit).await? {
+                let of_it = log.payload.as_ref().is_some_and(|p| {
+                    type_of(p) == "habitLog" && str_field(fields_of(p), "habit") == Some(habit)
+                });
+                if of_it && !purged.iter().any(|p| p.id == log.id) {
+                    self.st().moves_to_check.insert(log.id);
+                }
+            }
         }
         // A list made here that the server never had, and whose key was deleted for good: it's one
         // another device brought back and deleted since (`bring_back_restored`), gone too. (Only

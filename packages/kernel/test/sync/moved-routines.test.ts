@@ -394,6 +394,35 @@ describe('a routine moved while another device checked in', () => {
     expect(await counts(a, moved)).toEqual({ [FAKE_USER_ID]: { '2026-12-01': 2 } });
   });
 
+  it('check-ins that were here before their routine went follow it too', async () => {
+    const { a, b, device, home, flat } = await world();
+    const id = await routine(a, home);
+    await a.sync();
+    await b.sync();
+    // What a move cut off after its copy leaves: both, and check-ins on the old one.
+    const old = (await a.storage.get(id))!.payload as HabitPayload;
+    const copy = crypto.randomUUID();
+    const keyId = (await a.currentKeyId(flat))!;
+    await a.write({ spaceId: flat, id: copy, keyId }, () => ({
+      ...old,
+      t: a.now(),
+      fields: { ...old.fields, formerIds: [id] },
+    }));
+    await setCheckin(a, id, '2026-01-05', { count: 1 });
+    await annaChecksIn(a, id, home, '2026-01-05');
+    await a.sync();
+    await b.sync();
+    // Then somebody else moves the old one to their Only me: only that it's gone gets here.
+    await b.purge([id]);
+    await b.sync();
+    await a.sync();
+    const all = { [FAKE_USER_ID]: { '2026-01-05': 1 }, [anna]: { '2026-01-05': 1 } };
+    expect(await counts(a, copy)).toEqual(all);
+    expect(await counts(a, id)).toEqual({});
+    await settled([a, b], device);
+    expect(await counts(b, copy)).toEqual(all);
+  });
+
   it('a day copied by an app from before, with the time of the move, is only beaten by a newer one', async () => {
     for (const when of ['before', 'after'] as const) {
       const w = await world();
