@@ -2,14 +2,16 @@
 # Runs the built app in the booted simulator and records it (K5EMCfye): screenshots of each screen
 # in light and dark, and an MP4 of each UI test (EnsydoUITests), into <out>. Needs build.sh first.
 #
-#   apps/ios/scripts/shots.sh <out> [pictures|tests]
+#   apps/ios/scripts/shots.sh <out> [pictures|tests|tests-1|tests-2]
+#
+# tests-1 and tests-2 are each half of the tests, for two machines.
 set -euo pipefail
-out=${1:?usage: shots.sh <out> [pictures|tests]}
+out=${1:?usage: shots.sh <out> [pictures|tests|tests-1|tests-2]}
 part=${2:-all}
 case $part in
-all | pictures | tests) ;;
+all | pictures | tests | tests-1 | tests-2) ;;
 *)
-  echo "no part \"$part\": pictures or tests" >&2
+  echo "no part \"$part\": pictures, tests, tests-1 or tests-2" >&2
   exit 1
   ;;
 esac
@@ -175,6 +177,11 @@ notes testNotes
 upcoming-calendar testUpcomingAsCalendar
 tip testTipFromHelp
 crash testCrashReport"
+# Every other line, so a new test joins a half by itself.
+case $part in
+tests-1) tests=$(awk 'NR % 2 == 1' <<<"$tests") ;;
+tests-2) tests=$(awk 'NR % 2 == 0' <<<"$tests") ;;
+esac
 
 recorder=
 stop_recording() {
