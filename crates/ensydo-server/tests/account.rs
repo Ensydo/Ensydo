@@ -1676,3 +1676,173 @@ with_db!(
         );
     }
 );
+
+impl World {
+    /// Another sign-in of `user`, as on a second device.
+    async fn device(&self, user: Uuid) -> String {
+        let db = self.pool.get().await.unwrap();
+        create_session(&**db, user, None, false, None, true)
+            .await
+            .unwrap()
+    }
+
+    /// The ids of the sessions someone's Settings list.
+    async fn devices(&self, token: &str) -> Vec<String> {
+        let a = self.call("GET", "/api/sessions", None, token).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        let list = a.json();
+        let ids = list.as_array().unwrap().iter();
+        ids.map(|s| s["id"].as_str().unwrap().to_owned()).collect()
+    }
+
+    async fn signed_in(&self, token: &str) -> bool {
+        let a = self.call("GET", "/api/sessions", None, token).await;
+        assert!([StatusCode::OK, StatusCode::UNAUTHORIZED].contains(&a.status));
+        a.status == StatusCode::OK
+    }
+}
+
+with_db!(
+    signing_out_other_devices_ends_ones_own_and_no_one_elses,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, laptop) = w.person("ann@example.com").await;
+        let (bob, bobs) = w.person("bob@example.com").await;
+        let (phone, tablet) = (w.device(ann).await, w.device(ann).await);
+        let bobs_phone = w.device(bob).await;
+        let db = w.pool.get().await.unwrap();
+        // The command line signs in with a key, and one device's time ran out.
+        let key = Uuid::from_u128(7);
+        db.batch_execute(&format!(
+            "insert into api_keys (id, user_id, auth_hash, sealed, name)
+               values ('{key}', '{ann}', 'hash', '{{}}', '{{}}');"
+        ))
+        .await
+        .unwrap();
+        create_session(&**db, ann, None, false, Some(key), false)
+            .await
+            .unwrap();
+        db.batch_execute(&format!(
+            "insert into sessions (token_hash, user_id, expires_at)
+               values ('gone', '{ann}', now() - interval '1 second')"
+        ))
+        .await
+        .unwrap();
+
+        let mine = w.devices(&laptop).await;
+        assert_eq!(mine.len(), 4, "only what is signed in now, only Ann's");
+        let theirs = w.devices(&bobs).await;
+        assert_eq!(theirs.len(), 2);
+
+        // One: the phone. Bob can't end it, and it is the only one that goes.
+        let listed = w.call("GET", "/api/sessions", None, &phone).await.json();
+        let current = |s: &&Value| s["current"] == json!(true);
+        let of_phone = listed.as_array().unwrap().iter().find(current).unwrap()["id"].clone();
+        let path = format!("/api/sessions/{}", of_phone.as_str().unwrap());
+        let a = w.call("DELETE", &path, None, &bobs).await;
+        assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+        assert!(w.signed_in(&phone).await);
+        let a = w.call("DELETE", &path, None, &laptop).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        assert!(!w.signed_in(&phone).await);
+        for still in [&laptop, &tablet, &bobs, &bobs_phone] {
+            assert!(w.signed_in(still).await);
+        }
+
+        // All others: this one stays, and what signs in with a key has its own list.
+        let a = w.call("DELETE", "/api/sessions", None, &laptop).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        assert!(!w.signed_in(&tablet).await);
+        assert!(w.signed_in(&laptop).await);
+        assert_eq!(w.devices(&laptop).await.len(), 2);
+        let left = "select count(*) from sessions where api_key_id = $1";
+        let left: i64 = db.query_one(left, &[&key]).await.unwrap().get(0);
+        assert_eq!(left, 1);
+        assert_eq!(w.devices(&bobs).await, theirs);
+    }
+);
+
+with_db!(
+    each_account_and_each_device_has_its_own_keys,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, laptop) = w.person("ann@example.com").await;
+        let phone = w.device(ann).await;
+        let (_, bobs) = w.person("bob@example.com").await;
+
+        // What unlocks a device: its own, whatever the others store.
+        let devices = [(&laptop, 'l'), (&phone, 'p'), (&bobs, 'b')];
+        for (token, c) in devices {
+            let key = Some(json!({ "key": key32(c) }));
+            let a = w.call("PUT", "/api/session/key", key, token).await;
+            assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        }
+        for (token, c) in devices {
+            let a = w.call("GET", "/api/session/key", None, token).await;
+            assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+            // (The last digit's spare bits come back as zeros.)
+            let answer = a.json();
+            assert_eq!(
+                answer["key"].as_str().unwrap().get(..42),
+                key32(c).get(..42)
+            );
+        }
+
+        // The account's keys: a second device never writes over what it hasn't seen.
+        let blob = |c: &str| {
+            json!({ "v": 2,
+                "passphrase": {
+                    "kdf": { "alg": "argon2id13", "opslimit": 3, "memlimit": 67_108_864 },
+                    "salt": "AAAA", "nonce": "AAAA", "ciphertext": c },
+                "recovery": { "nonce": "AAAA", "ciphertext": c } })
+        };
+        let put = async |token: &str, c: &str, rev: u32| {
+            let body = json!({ "blob": blob(c), "rev": rev });
+            w.call("PUT", "/api/keys", Some(body), token).await.status
+        };
+        let stored = async |token: &str| {
+            let a = w.call("GET", "/api/keys", None, token).await;
+            assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+            let a = a.json();
+            (a["blob"].clone(), a["rev"].clone())
+        };
+        assert_eq!(put(&bobs, "BBBB", 0).await, StatusCode::OK);
+        // (Bob having keys doesn't keep Ann from setting up hers.)
+        assert_eq!(put(&laptop, "AAAA", 0).await, StatusCode::OK);
+        assert_eq!(put(&phone, "CCCC", 0).await, StatusCode::CONFLICT);
+        assert_eq!(put(&laptop, "DDDD", 1).await, StatusCode::OK);
+        assert_eq!(put(&phone, "CCCC", 1).await, StatusCode::CONFLICT);
+        assert_eq!(stored(&phone).await, (blob("DDDD"), json!(2)));
+        assert_eq!(stored(&bobs).await, (blob("BBBB"), json!(1)));
+    }
+);
+
+with_db!(
+    live_updates_stop_for_a_device_signed_out_meanwhile,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, laptop) = w.person("ann@example.com").await;
+        let phone = w.device(ann).await;
+        let open = async |token: &str| {
+            let req = Request::builder()
+                .uri("/api/sync/events")
+                .header("host", "app.test")
+                .header("x-forwarded-for", "198.18.0.1")
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap();
+            let res = w.app.clone().oneshot(req).await.unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+            res.into_body()
+        };
+        let (mut stays, mut ends) = (open(&laptop).await, open(&phone).await);
+        let a = w.call("DELETE", "/api/sessions", None, &laptop).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        let soon = std::time::Duration::from_secs(20);
+        let first = tokio::time::timeout(soon, stays.frame()).await.unwrap();
+        let first = first.unwrap().unwrap().into_data().unwrap();
+        assert!(first.starts_with(b"event: ready"), "{first:?}");
+        let last = tokio::time::timeout(soon, ends.frame()).await;
+        assert!(last.expect("the connection ends").is_none());
+    }
+);
