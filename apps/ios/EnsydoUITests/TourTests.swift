@@ -868,8 +868,9 @@ nonisolated final class TourTests: XCTestCase {
 
   @MainActor func testTrial() {
     let log = "/tmp/ensydo-arr.log"
-    for (probe, times) in [(0, 25), (1, 6), (2, 6), (3, 6)] {
-      for n in 1...times {
+    for (n, hold) in [1, 0.05, 0.2, 0.4, 0.7, 1, 0.05, 0.2, 0.4, 0.7, 0.05, 0.2, 0.05, 0.2].enumerated() {
+      do {
+        let probe = 0
         try? FileManager.default.removeItem(atPath: log)
         let app = launch("-demo", "YES", "-tab", "lists", "-probe", "\(probe)")
         see(app.buttons["list Groceries"], "the demo's lists")
@@ -882,19 +883,23 @@ nonisolated final class TourTests: XCTestCase {
         see(grips.element(boundBy: 1), "the grips")
         let names = (0..<grips.count).map { grips.element(boundBy: $0).label }
         func middle(_ at: Int) -> XCUICoordinate {
-          let frame = grips.element(boundBy: at).frame
+          var frame = grips.element(boundBy: at).frame
+          for _ in 0..<20 where frame.isEmpty {
+            look(0.5)
+            frame = grips.element(boundBy: at).frame
+          }
           return app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: frame.midX, dy: frame.midY))
         }
         middle(names.count - 1).press(
-          forDuration: 1, thenDragTo: middle(names.count - 2), withVelocity: .slow,
+          forDuration: hold, thenDragTo: middle(names.count - 2), withVelocity: .slow,
           thenHoldForDuration: 1.5)
         let let_go = Date().timeIntervalSince1970
         look(1)
         let now = (0..<grips.count).map { grips.element(boundBy: $0).label }
         let moved = now != names
-        print("TRIAL probe \(probe) \(n): moved \(moved), press returned \(let_go)")
-        if !moved || n == 1 {
+        print("TRIAL hold \(hold) \(n): moved \(moved), press returned \(let_go)")
+        if !moved || n == 0 {
           print((try? String(contentsOfFile: log, encoding: .utf8)) ?? "no log")
         }
       }
