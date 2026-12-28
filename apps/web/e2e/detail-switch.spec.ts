@@ -187,3 +187,41 @@ test('phone: a subtask typed without Enter is added when Back closes the task (V
   await a.reload();
   await expect(tasks(a).filter({ hasText: 'Book the van' })).toHaveCount(1);
 });
+
+// (wfgdxuBA) Closing the details takes the field out while it has the focus: what it did as it was
+// left threw ("Something went wrong"), the task being gone already.
+// @feature:tasks.subtasks
+for (const phone of [false, true])
+  test(`${phone ? 'phone' : 'desktop'}: the details closed from the subtask field, nothing goes wrong and what's typed is added`, async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext(
+      phone
+        ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+        : { viewport: { width: 1280, height: 800 } },
+    );
+    const a = await ctx.newPage();
+    const errors: string[] = [];
+    a.on('pageerror', (e) => errors.push(e.message));
+    await setUp(a, `e2e-subtask-left-${Date.now()}`, async (s) => {
+      await s.tasks(s.inbox, ['Trip']);
+    });
+    await tasks(a).filter({ hasText: 'Trip' }).getByTestId('task-title').click();
+    const detail = a.getByTestId('task-detail').filter({ visible: true });
+    await detail.getByTestId('detail-more').click();
+    await a.getByTestId('menu-subtask').click();
+    const field = detail.getByLabel('Add a subtask');
+    await field.fill('Tickets');
+    await field.press('Enter');
+    await expect(detail.getByTestId('detail-subtasks').getByRole('listitem')).toHaveCount(1);
+    await field.fill('Hotel');
+    await expect(field).toBeFocused();
+    if (phone) await a.goBack();
+    else await a.keyboard.press('Escape');
+    await expect(detail).toHaveCount(0);
+    await expect(tasks(a).filter({ hasText: 'Hotel' })).toBeVisible();
+    await expect(tasks(a).filter({ hasText: 'Tickets' })).toBeVisible();
+    await expect(a.getByTestId('crash-toast')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });

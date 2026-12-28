@@ -126,8 +126,15 @@ export function detailState(p: DetailProps) {
    * before a switch), and empties the field. Enter adds it; so does leaving the field, switching to
    * another task, closing the details or the page being hidden, as the title and description are
    * kept (V9nQEOhm, from Qa09AQO3: typed and closed without Enter, it was lost).
+   *
+   * The field is also left as the details take it off the page: the task may be gone from the props
+   * by then. The effect below knows which it was and adds the text, so it stays for that (wfgdxuBA).
    */
-  function addTypedSubtask(parentId = p.task.id, add = p.onaddsubtask) {
+  function addTypedSubtask(
+    parentId = (p.task as { id: string } | undefined)?.id,
+    add = p.onaddsubtask,
+  ) {
+    if (!parentId) return;
     const text = newSubtask.trim();
     newSubtask = '';
     if (text) add?.(text, parentId);
