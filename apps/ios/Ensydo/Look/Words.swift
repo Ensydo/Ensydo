@@ -265,6 +265,8 @@ enum Words {
           "The app can’t save backups to your folder any more: it was deleted, or the app’s access to it was taken away. Choose a folder again in Settings › Backup & export."
       )
     case "shared_unreadable": String(localized: "What you shared couldn’t be read.")
+    case "shared_kept":
+      String(localized: "Something you shared couldn’t be added. Ensydo tries again later.")
     case "shared_file": String(localized: "A picture you shared couldn’t be saved. Ensydo tries again later.")
     default: code
     }

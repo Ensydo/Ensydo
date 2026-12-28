@@ -13171,6 +13171,16 @@
         }
       }
     },
+    "Something you shared couldn’t be added. Ensydo tries again later.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etwas Geteiltes konnte nicht hinzugefügt werden. Ensydo versucht es später noch einmal."
+          }
+        }
+      }
+    },
     "Sort": {
       "localizations": {
         "de": {
