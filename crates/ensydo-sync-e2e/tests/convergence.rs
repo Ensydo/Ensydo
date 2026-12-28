@@ -334,6 +334,10 @@ fn run_wide(seed: u64, steps: usize) {
     run_apps!(lists::Run::wide, seed, steps);
 }
 
+fn run_full(seed: u64, steps: usize) {
+    run_apps!(lists::Run::full, seed, steps);
+}
+
 fn run_routines(seed: u64, steps: usize) {
     run_apps!(routines::Run::new, seed, steps);
 }
@@ -373,6 +377,21 @@ fn many_devices_long_offline_lose_nothing() {
     let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
     for seed in base..base + seeds {
         run_wide(seed, steps);
+    }
+}
+
+/// The same with devices that are full now and then ([`lists::Run::full`]).
+#[test]
+fn full_devices_lose_nothing_saved() {
+    let steps = env_number("ENSYDO_E2E_STEPS").map_or(100, |n| usize::try_from(n).unwrap());
+    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
+        run_full(seed, steps);
+        return;
+    }
+    let seeds = env_number("ENSYDO_E2E_LIST_SEEDS").unwrap_or(1);
+    let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
+    for seed in base..base + seeds {
+        run_full(seed, steps);
     }
 }
 
