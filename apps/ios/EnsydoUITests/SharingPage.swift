@@ -7,13 +7,13 @@ nonisolated final class SharingPage: Sendable {
   private let listener: NWListener
   private let queue = DispatchQueue(label: "sharing-page")
 
-  /// Its text can't be selected, so a long press on the picture finds only the picture.
+  /// Its heading can't be selected, so a long press on the picture finds only the picture.
   init(title: String, picture: Data) throws {
     let page = Data(
       """
       <!doctype html><html lang="en"><head><meta charset="utf-8"><title>\(title)</title>
       <meta name="viewport" content="width=device-width"></head>
-      <body style="font: 20px system-ui; margin: 24px; -webkit-user-select: none"><h1>\(title)</h1>
+      <body style="font: 20px system-ui; margin: 24px"><h1 style="-webkit-user-select: none">\(title)</h1>
       <img src="/leak.png" alt="The leak" style="width: 100%"></body></html>
       """.utf8)
     let here = NWParameters.tcp

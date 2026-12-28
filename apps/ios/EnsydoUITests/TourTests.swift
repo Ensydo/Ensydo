@@ -440,10 +440,11 @@ nonisolated final class TourTests: XCTestCase {
     safari.activate()
     see(picture, "the page again")
     let entry = safari.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share'")).firstMatch
-    // Safari comes back from behind the app: a press while it moves is lost.
-    for _ in 0..<3 {
+    // Safari comes back from behind the app: a press while it moves is lost. A busy simulator lifts
+    // the picture late, and its menu comes only while the finger is still there.
+    for seconds in [3.0, 5, 8] {
       Thread.sleep(forTimeInterval: 1)
-      picture.press(forDuration: 2)
+      picture.press(forDuration: seconds)
       if entry.waitForExistence(timeout: 5) { break }
     }
     seeIn(safari, entry, "Share in the picture's menu")
