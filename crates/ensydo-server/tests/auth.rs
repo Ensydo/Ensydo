@@ -11,13 +11,25 @@ use std::sync::Arc;
 
 use deadpool_postgres::Pool;
 use ensydo_kernel::keys::{DEFAULT_KDF, LOGIN_KDF};
-use ensydo_server::auth::{self, create_password_user, create_session, find_session};
+use ensydo_server::admin::create_invitation;
+use ensydo_server::auth::{
+    self, SESSION_DAYS, SESSION_MAX_DAYS, create_password_user, create_session, find_session,
+    hash_token,
+};
 use ensydo_server::data_key::DataKey;
 use ensydo_server::db;
 use ensydo_server::email_codes::{
-    CODE_ATTEMPTS, CodeCheck, CodePurpose, check_email_code, create_email_code,
+    CODE_ATTEMPTS, CodeCheck, CodePurpose, check_email_code, create_email_code, use_email_code,
+};
+use ensydo_server::invitations::{
+    claim_join_handle, create_join_handle, preview_invitation, preview_pending_token,
+    use_invitation, use_pending_token,
 };
 use ensydo_server::limits::{PgCounter, SharedLimiter, sweep_rate_limits};
+use ensydo_server::logins::{
+    MoveRefused, NewLogin, create_password_reset, peek_password_reset, replace_email,
+    take_password_reset,
+};
 use ensydo_server::passwords::LoginThrottle;
 use ensydo_server::random;
 use uuid::Uuid;
@@ -261,6 +273,511 @@ async fn a_session_is_found_and_a_blocked_user_gets_none() {
         "{err:?}"
     );
     assert!(find_session(c, &key(), &token).await.unwrap().is_none());
+    drop(client);
+    db.finish().await;
+}
+
+/// An agent of `person` (an account of its own, without a login).
+async fn agent_of(c: &tokio_postgres::Client, person: Uuid) -> Uuid {
+    c.query_one(
+        "insert into users (role, owner_id) values ('user', $1) returning id",
+        &[&person],
+    )
+    .await
+    .unwrap()
+    .get(0)
+}
+
+#[tokio::test]
+async fn blocking_a_person_shuts_out_their_agents_and_nobody_else_s() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let person = user(&db, "a@example.test").await.unwrap();
+    let other = user(&db, "b@example.test").await.unwrap();
+    let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
+    let (agent, theirs) = (agent_of(c, person).await, agent_of(c, other).await);
+    let sign_in = |id: Uuid| create_session(c, id, None, false, None, false);
+    let (mine, others) = (
+        sign_in(agent).await.unwrap(),
+        sign_in(theirs).await.unwrap(),
+    );
+    let found = find_session(c, &key(), &mine).await.unwrap().unwrap();
+    assert_eq!((found.user.id, found.user.agent_of), (agent, Some(person)));
+
+    c.execute(
+        "update users set blocked_at = now() where id = $1",
+        &[&person],
+    )
+    .await
+    .unwrap();
+    // The session it had is over, and it gets no new one.
+    assert!(find_session(c, &key(), &mine).await.unwrap().is_none());
+    let err = sign_in(agent).await.unwrap_err();
+    assert!(
+        matches!(
+            err,
+            ensydo_server::error::ApiError::Refused {
+                code: "blocked",
+                ..
+            }
+        ),
+        "{err:?}"
+    );
+    // The other person's agent works on.
+    assert!(find_session(c, &key(), &others).await.unwrap().is_some());
+    assert!(sign_in(theirs).await.is_ok());
+    drop(client);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_session_runs_out_and_using_one_keeps_only_that_one() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let id = user(&db, "a@example.test").await.unwrap();
+    let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
+    let sign_in = || create_session(c, id, None, false, None, true);
+    let live = async |token: &str| find_session(c, &key(), token).await.unwrap().is_some();
+    let set = async |token: &str, what: &str| {
+        let sql = format!("update sessions set {what} where token_hash = $1");
+        assert_eq!(c.execute(&sql, &[&hash_token(token)]).await.unwrap(), 1);
+    };
+    let days_left = async |token: &str| -> i32 {
+        c.query_one(
+            "select round(extract(epoch from expires_at - now()) / 86400)::int
+             from sessions where token_hash = $1",
+            &[&hash_token(token)],
+        )
+        .await
+        .unwrap()
+        .get(0)
+    };
+    let tokens = [
+        sign_in().await.unwrap(),
+        sign_in().await.unwrap(),
+        sign_in().await.unwrap(),
+        sign_in().await.unwrap(),
+    ];
+    let [used, idle, over, ancient] = &tokens;
+    set(over, "expires_at = now() - interval '1 second'").await;
+    // Used every day, a session still ends at its greatest age.
+    set(
+        ancient,
+        &format!("created_at = now() - interval '{SESSION_MAX_DAYS} days 1 minute'"),
+    )
+    .await;
+    assert!(!live(over).await && !live(ancient).await);
+
+    // Using one moves its own end on, not that of the device in the drawer.
+    for token in [used, idle] {
+        set(
+            token,
+            "expires_at = now() + interval '1 day', last_seen_at = now() - interval '1 day'",
+        )
+        .await;
+    }
+    assert!(live(used).await);
+    assert_eq!(
+        (days_left(used).await, days_left(idle).await),
+        (SESSION_DAYS, 1)
+    );
+    // Asked again at once, nothing is written.
+    set(used, "expires_at = now() + interval '2 days'").await;
+    assert!(live(used).await);
+    assert_eq!(days_left(used).await, 2);
+    // Near its greatest age it's moved on only up to that.
+    set(
+        used,
+        &format!(
+            "created_at = now() - interval '{} days', last_seen_at = now() - interval '1 day'",
+            SESSION_MAX_DAYS - 3
+        ),
+    )
+    .await;
+    assert!(live(used).await);
+    assert_eq!(days_left(used).await, 3);
+    drop(client);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_code_by_email_is_for_one_account_one_address_and_one_change() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let ann = user(&db, "a@example.test").await.unwrap();
+    let bob = user(&db, "b@example.test").await.unwrap();
+    let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
+    let k = key();
+    let new = "new@example.test";
+    let make = |purpose, email, who| create_email_code(c, &k, purpose, email, who);
+    // Both want the same new address: asking for one code leaves the others working.
+    let confirm = make(CodePurpose::Confirm, new, Some(ann)).await.unwrap();
+    let anns = make(CodePurpose::Change, new, Some(ann)).await.unwrap();
+    let elsewhere = make(CodePurpose::Change, "x@example.test", Some(ann))
+        .await
+        .unwrap();
+    let signup = make(CodePurpose::Signup, new, None).await.unwrap();
+    let mut bobs = make(CodePurpose::Change, new, Some(bob)).await.unwrap();
+    while bobs == anns {
+        bobs = make(CodePurpose::Change, new, Some(bob)).await.unwrap();
+    }
+    let check = async |who, code: &str| {
+        check_email_code(c, &k, CodePurpose::Change, new, who, code, false)
+            .await
+            .unwrap()
+    };
+    let take = async |purpose, email, who, code: &str| {
+        use_email_code(c, &k, purpose, email, who, code)
+            .await
+            .unwrap()
+    };
+    // Bob can't confirm the address with the code Ann got, checked or used.
+    assert_eq!(check(Some(bob), &anns).await, CodeCheck::Wrong);
+    assert_eq!(check(None, &anns).await, CodeCheck::Expired);
+    assert!(!take(CodePurpose::Change, new, Some(bob), &anns).await);
+    assert!(!take(CodePurpose::Change, new, None, &anns).await);
+    // His wrong try counted for his code alone; a right one gives only its own try back.
+    let tries = async || -> Vec<i32> {
+        c.query("select attempts::int from email_codes order by id", &[])
+            .await
+            .unwrap()
+            .iter()
+            .map(|row| row.get(0))
+            .collect()
+    };
+    let before = tries().await;
+    assert_eq!(before.iter().sum::<i32>(), 1);
+    assert_eq!(check(Some(ann), &anns).await, CodeCheck::Ok);
+    assert_eq!(tries().await, before);
+
+    // Used up, a code is gone, and only that one.
+    assert!(take(CodePurpose::Change, new, Some(ann), &anns).await);
+    assert!(!take(CodePurpose::Change, new, Some(ann), &anns).await);
+    assert_eq!(check(Some(bob), &bobs).await, CodeCheck::Ok);
+    let confirmed = check_email_code(c, &k, CodePurpose::Confirm, new, Some(ann), &confirm, true);
+    assert_eq!(confirmed.await.unwrap(), CodeCheck::Ok);
+    assert!(take(CodePurpose::Signup, new, None, &signup).await);
+    assert!(take(CodePurpose::Change, "x@example.test", Some(ann), &elsewhere).await);
+    // One that ran out between the check and the change isn't taken.
+    c.execute(
+        "update email_codes set expires_at = now() - interval '1 second'",
+        &[],
+    )
+    .await
+    .unwrap();
+    assert!(!take(CodePurpose::Change, new, Some(bob), &bobs).await);
+    drop(client);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_reset_link_is_for_one_account_and_runs_out() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let ann = user(&db, "a@example.test").await.unwrap();
+    let bob = user(&db, "b@example.test").await.unwrap();
+    let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
+    let k = key();
+    let ask = async |email| create_password_reset(c, &k, email).await.unwrap();
+    let peek = async |token: &str, email| peek_password_reset(c, &k, token, email).await.unwrap();
+    let take = async |token: &str, email| take_password_reset(c, &k, token, email).await.unwrap();
+    let (a, b) = ("a@example.test", "b@example.test");
+
+    assert_eq!(ask("nobody@example.test").await, None);
+    let (anns, spare, late) = (
+        ask(a).await.unwrap(),
+        ask(a).await.unwrap(),
+        ask(a).await.unwrap(),
+    );
+    let bobs = ask(b).await.unwrap();
+    // With Bob's own link nobody sets Ann's password.
+    assert_eq!(peek(&bobs, a).await, None);
+    assert_eq!(take(&bobs, a).await, None);
+    assert_eq!(peek("made up", a).await, None);
+    assert_eq!(take("made up", a).await, None);
+    c.execute(
+        "update password_resets set expires_at = now() - interval '1 second' where token_hash = $1",
+        &[&hash_token(&late)],
+    )
+    .await
+    .unwrap();
+    assert_eq!(peek(&late, a).await, None);
+    assert_eq!(take(&late, a).await, None);
+
+    assert_eq!(peek(&anns, a).await, Some(ann));
+    assert_eq!(take(&anns, a).await, Some(ann));
+    // It worked once. (The other links go when the new password is set, not here.)
+    assert_eq!(take(&anns, a).await, None);
+    assert_eq!(peek(&spare, a).await, Some(ann));
+    assert_eq!(take(&bobs, b).await, Some(bob));
+    drop(client);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_new_address_takes_along_what_was_shared_with_the_old_one() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let ann = user(&db, "a@example.test").await.unwrap();
+    let bob = user(&db, "b@example.test").await.unwrap();
+    let mut client = db.pool.get().await.unwrap();
+    let k = key();
+    let session: Uuid = {
+        let token = create_session(&**client, bob, None, false, None, true)
+            .await
+            .unwrap();
+        find_session(&**client, &k, &token)
+            .await
+            .unwrap()
+            .unwrap()
+            .id
+    };
+    // Ann's lists 1–3 and groups 11–12, shared by mail before those people had an account.
+    let shared = [
+        (1, "b@example.test"),
+        (1, "new@example.test"),
+        (1, "eve@example.test"),
+        (2, "b@example.test"),
+        (3, "new@example.test"),
+        (3, "eve@example.test"),
+        (11, "b@example.test"),
+        (11, "new@example.test"),
+        (12, "b@example.test"),
+        (12, "eve@example.test"),
+    ];
+    let id = |n: usize| Uuid::from_u128(n as u128);
+    client
+        .batch_execute(&format!(
+            "begin;
+             insert into spaces (id, kind)
+               select ('00000000-0000-0000-0000-00000000000' || n)::uuid, 'list'
+               from generate_series(1, 3) n;
+             insert into space_members (space_id, user_id, role)
+               select id, '{ann}', 'owner' from spaces where kind = 'list';
+             insert into groups (id, owner_id) values ('{}', '{ann}'), ('{}', '{ann}');
+             commit;",
+            id(11),
+            id(12)
+        ))
+        .await
+        .unwrap();
+    for (n, (of, email)) in shared.into_iter().enumerate() {
+        let to = Some(id(of));
+        let (space, group) = if of < 10 { (to, None) } else { (None, to) };
+        client
+            .execute(
+                "insert into pending_shares
+                   (id, space_id, group_id, from_user, via, email_enc, email_hmac, expires_at)
+                 values ($1, $2, $3, $4, 'email', $5, $6, now() + interval '7 days')",
+                &[
+                    &id(n),
+                    &space,
+                    &group,
+                    &ann,
+                    &k.seal_email(email).unwrap(),
+                    &k.email_lookup(email).unwrap(),
+                ],
+            )
+            .await
+            .unwrap();
+    }
+    let waiting = async || -> Vec<(usize, String)> {
+        let db = db.pool.get().await.unwrap();
+        let rows = db
+            .query(
+                "select id, email_enc, email_hmac from pending_shares order by id",
+                &[],
+            )
+            .await
+            .unwrap();
+        rows.iter()
+            .map(|r| {
+                let email = k.open_email(r.get("email_enc")).unwrap();
+                let hmac: Vec<u8> = r.get("email_hmac");
+                assert_eq!(hmac, k.email_lookup(&email).unwrap());
+                let n = r.get::<_, Uuid>("id").as_u128();
+                (usize::try_from(n).unwrap(), email)
+            })
+            .collect()
+    };
+    let before = waiting().await;
+    assert_eq!(before.len(), shared.len());
+    let login = NewLogin {
+        password_hash: "hash",
+        kdf: None,
+        keys: None,
+        code: None,
+    };
+
+    // An address nobody confirmed might be someone else's: what's shared with it stays there.
+    let set = "update users set email_verified = $2 where id = $1";
+    client.execute(set, &[&bob, &false]).await.unwrap();
+    let mut change = async |to| {
+        replace_email(&mut client, &k, bob, to, login, true, session)
+            .await
+            .unwrap()
+    };
+    assert_eq!(change("other@example.test").await, Ok(()));
+    assert_eq!(waiting().await, before);
+    // Ann's address isn't his to take.
+    assert_eq!(change("a@example.test").await, Err(MoveRefused::EmailTaken));
+    assert_eq!(change("b@example.test").await, Ok(()));
+
+    // Confirmed, it comes along; where both addresses were invited, the new one's invitation
+    // stays. What waits for other people is left alone.
+    client.execute(set, &[&bob, &true]).await.unwrap();
+    let moved = replace_email(
+        &mut client,
+        &k,
+        bob,
+        "new@example.test",
+        login,
+        true,
+        session,
+    );
+    assert_eq!(moved.await.unwrap(), Ok(()));
+    let after: Vec<_> = before
+        .iter()
+        .filter(|(n, _)| ![0, 6].contains(n))
+        .map(|(n, email)| (*n, email.replace("b@", "new@")))
+        .collect();
+    assert_eq!(waiting().await, after);
+    drop(client);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_sign_up_link_works_once_whoever_uses_it() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let ann = user(&db, "a@example.test").await.unwrap();
+    let bob = user(&db, "b@example.test").await.unwrap();
+    let eve = user(&db, "e@example.test").await.unwrap();
+    let mut client = db.pool.get().await.unwrap();
+    let k = key();
+    let mut tokens = Vec::new();
+    for (email, by, free) in [
+        ("plain@example.test", eve, false),
+        ("free@example.test", ann, true),
+        ("late@example.test", ann, true),
+    ] {
+        let made = create_invitation(&mut client, &k, email, Some(by), None, free);
+        tokens.push(made.await.unwrap().token);
+    }
+    let c: &tokio_postgres::Client = &client;
+    let (plain, free, late) = (&tokens[0], &tokens[1], &tokens[2]);
+    let run_out = "update invitations set expires_at = now() - interval '1 second'
+                   where token_hash = $1";
+    c.execute(run_out, &[&hash_token(late)]).await.unwrap();
+    let preview = async |token: &str| {
+        let shown = preview_invitation(c, &k, token).await.unwrap();
+        shown.map(|p| (p.from.unwrap(), p.email))
+    };
+    let take = async |token: &str, who| use_invitation(c, &k, token, who).await.unwrap();
+    let free_plans = async || -> Vec<Uuid> {
+        let sql = "select a.person_id from grants g join billing_accounts a on a.id = g.account_id
+                   where g.kind = 'free' order by g.created_at";
+        let rows = c.query(sql, &[]).await.unwrap();
+        rows.iter().map(|r| r.get(0)).collect()
+    };
+    let is = |a: &str, b: &str| Some((a.to_owned(), b.to_owned()));
+
+    // It names who sent it.
+    assert_eq!(
+        preview(plain).await,
+        is("e@example.test", "plain@example.test")
+    );
+    assert_eq!(
+        preview(free).await,
+        is("a@example.test", "free@example.test")
+    );
+    assert_eq!(preview(late).await, None);
+    for bad in [late.as_str(), "made up"] {
+        assert_eq!(take(bad, bob).await, None);
+    }
+    // Only the invitation with free sync gives it, to the one who joined with it.
+    c.execute(
+        "insert into billing_accounts (kind, person_id) values ('person', $1)",
+        &[&eve],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        take(plain, eve).await.as_deref(),
+        Some("plain@example.test")
+    );
+    assert!(free_plans().await.is_empty());
+    assert_eq!(take(free, bob).await.as_deref(), Some("free@example.test"));
+    assert_eq!(free_plans().await, [bob]);
+    // The next one with the same link gets nothing.
+    assert_eq!((preview(free).await, take(free, eve).await), (None, None));
+    assert_eq!(free_plans().await, [bob]);
+
+    // The link in the mail about a shared list, the same way.
+    let share = async |n: u128, from: Uuid, via: &str, email: &str, for_: &str| {
+        c.batch_execute(&format!(
+            "begin;
+             insert into spaces (id, kind) values ('{0}', 'list');
+             insert into space_members (space_id, user_id, role) values ('{0}', '{from}', 'owner');
+             commit;",
+            Uuid::from_u128(n)
+        ))
+        .await
+        .unwrap();
+        let token = format!("token-{n}");
+        c.execute(
+            "insert into pending_shares
+               (space_id, from_user, via, token_hash, email_enc, email_hmac, expires_at)
+             values ($1, $2, $3, $4, $5, $6, now() + $7::text::interval)",
+            &[
+                &Uuid::from_u128(n),
+                &from,
+                &via,
+                &hash_token(&token),
+                &k.seal_email(email).unwrap(),
+                &k.email_lookup(email).unwrap(),
+                &for_,
+            ],
+        )
+        .await
+        .unwrap();
+        token
+    };
+    let list = share(1, ann, "email", "x@example.test", "7 days").await;
+    let other = share(2, eve, "email", "y@example.test", "7 days").await;
+    let late = share(3, ann, "email", "z@example.test", "-1 second").await;
+    let asked = share(4, ann, "admin", "q@example.test", "7 days").await;
+    let preview = async |token: &str| {
+        let shown = preview_pending_token(c, &k, token).await.unwrap();
+        shown.map(|p| (p.from.unwrap(), p.email))
+    };
+    let take = async |token: &str| use_pending_token(c, &k, token).await.unwrap();
+    assert_eq!(preview(&list).await, is("a@example.test", "x@example.test"));
+    assert_eq!(
+        preview(&other).await,
+        is("e@example.test", "y@example.test")
+    );
+    for bad in [&late, &asked] {
+        assert_eq!((preview(bad).await, take(bad).await), (None, None));
+    }
+    assert_eq!(take(&list).await.as_deref(), Some("x@example.test"));
+    assert_eq!((preview(&list).await, take(&list).await), (None, None));
+    assert_eq!(take(&other).await.as_deref(), Some("y@example.test"));
+
+    // A handle (the link kept while the app installs) gives back its own link, once.
+    let (one, two) = (
+        create_join_handle(c, "link one").await.unwrap(),
+        create_join_handle(c, "link two").await.unwrap(),
+    );
+    let claim = async |handle: &str| claim_join_handle(c, handle).await.unwrap();
+    assert_eq!(claim("made up").await, None);
+    assert_eq!(claim(&one).await.as_deref(), Some("link one"));
+    assert_eq!(claim(&one).await, None);
+    assert_eq!(claim(&two).await.as_deref(), Some("link two"));
     drop(client);
     db.finish().await;
 }
