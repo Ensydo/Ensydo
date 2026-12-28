@@ -66,6 +66,8 @@ internal class CardFollow(private val vm: AppViewModel, private val ui: Chrome, 
                 vm.keepCommentDraft(id, draft, now = true)
                 vm.keepCommentDraft(task.id, "", now = true)
             }
+            // @feature:comments.add
+            vm.commentFiles.moved(task.id, id)
             moved = true
             lost = false
             if (ui.cardTaskId == task.id) ui.cardTaskId = id
