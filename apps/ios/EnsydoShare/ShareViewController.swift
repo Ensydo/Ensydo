@@ -63,14 +63,17 @@ final class ShareViewController: UIViewController {
           // A file that is no picture: not followed, not named.
           continue
         } else if part.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-          guard let url = await Self.url(part), !url.isFileURL else { continue }
+          // Half of it isn't kept as if it were all.
+          guard let url = await Self.url(part) else { throw SharedInbox.Refusal.failed }
+          if url.isFileURL { continue }
           if link.isEmpty, let web = SharedItem.link(url.absoluteString) {
             link = web
           } else {
             say(url.absoluteString)
           }
         } else if part.hasItemConformingToTypeIdentifier(UTType.text.identifier) {
-          if let text = await Self.text(part) { say(text) }
+          guard let text = await Self.text(part) else { throw SharedInbox.Refusal.failed }
+          say(text)
         }
       }
     }
