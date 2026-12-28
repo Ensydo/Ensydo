@@ -1,5 +1,8 @@
 -- People who take no part in a test (bystanders.rs), with some of everything the server keeps for
--- people. Every ID starts with b0b0b0b0, which is how their rows are found again.
+-- people. Every ID starts with b0b0b0b0, which is how their rows are found again, and sealed text
+-- says so too, which is how a response that shows it is noticed.
+-- They have nothing in billing, grants, invitations by mail, feedback, app codes and usage: a query
+-- that forgets whose rows it's about isn't noticed there.
 -- 1 owns the lists and the group, 2 is in both, 3 is invited to both, 4 is 1's agent.
 insert into users (id, password_hash, email_verified, owner_id, email_hmac)
 select ('b0b0b0b0-0000-4000-8000-00000000000' || n)::uuid, 'not-a-hash', true,
@@ -8,15 +11,15 @@ select ('b0b0b0b0-0000-4000-8000-00000000000' || n)::uuid, 'not-a-hash', true,
 from generate_series(1, 4) n order by n;
 
 insert into user_keys (user_id, public_key, kem_public_key, kem_at)
-select id, 'public', 'kem', now() from users where id::text like 'b0b0b0b0%';
+select id, 'b0b0b0b0', 'b0b0b0b0', now() from users where id::text like 'b0b0b0b0%';
 insert into key_blobs (user_id, blob, rev)
-select id, '{}', 1 from users where id::text like 'b0b0b0b0%';
+select id, '{"b0b0b0b0":1}', 1 from users where id::text like 'b0b0b0b0%';
 insert into sessions (token_hash, user_id, id, expires_at)
 select sha256(id::text::bytea), id, overlay(id::text placing '1' from 25)::uuid, now() + interval '30 days'
 from users where id::text like 'b0b0b0b0%';
 insert into api_keys (id, user_id, auth_hash, sealed, name)
-values ('b0b0b0b0-0000-4000-8000-000000000021', 'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b01', '{}', '{}'),
-       ('b0b0b0b0-0000-4000-8000-000000000024', 'b0b0b0b0-0000-4000-8000-000000000004', 'b0b0b0b04', '{}', '{}');
+values ('b0b0b0b0-0000-4000-8000-000000000021', 'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b01', '{"b0b0b0b0":1}', '{}'),
+       ('b0b0b0b0-0000-4000-8000-000000000024', 'b0b0b0b0-0000-4000-8000-000000000004', 'b0b0b0b04', '{"b0b0b0b0":1}', '{}');
 insert into handshakes (kind, id, user_id, agent_id, data, expires_at)
 values ('pairing', 'b0b0b0b0', 'b0b0b0b0-0000-4000-8000-000000000001',
         'b0b0b0b0-0000-4000-8000-000000000004', '{}', now() + interval '1 day');
@@ -32,21 +35,21 @@ values ('b0b0b0b0-0000-4000-8000-000000000031', 'b0b0b0b0-0000-4000-8000-0000000
        ('b0b0b0b0-0000-4000-8000-000000000033', 'b0b0b0b0-0000-4000-8000-000000000001', 'owner', true),
        ('b0b0b0b0-0000-4000-8000-000000000032', 'b0b0b0b0-0000-4000-8000-000000000001', 'owner', true);
 insert into records (space_id, id, key_id, seq, ciphertext)
-values ('b0b0b0b0-0000-4000-8000-000000000031', 'b0b0b0b0-0000-4000-8000-000000000041', 'k', 1, 'sealed'),
+values ('b0b0b0b0-0000-4000-8000-000000000031', 'b0b0b0b0-0000-4000-8000-000000000041', 'k', 1, 'b0b0b0b0'),
        ('b0b0b0b0-0000-4000-8000-000000000031', 'b0b0b0b0-0000-4000-8000-000000000042', null, 2, null),
-       ('b0b0b0b0-0000-4000-8000-000000000032', 'b0b0b0b0-0000-4000-8000-000000000043', 'k', 1, 'sealed');
+       ('b0b0b0b0-0000-4000-8000-000000000032', 'b0b0b0b0-0000-4000-8000-000000000043', 'k', 1, 'b0b0b0b0');
 insert into files (space_id, id, item_id, size)
 values ('b0b0b0b0-0000-4000-8000-000000000031', 'b0b0b0b0-0000-4000-8000-000000000051',
         'b0b0b0b0-0000-4000-8000-000000000041', 6);
 insert into view_links (id, space_id, owner_id, token_hash, sealed)
 values ('b0b0b0b0-0000-4000-8000-000000000061', 'b0b0b0b0-0000-4000-8000-000000000031',
-        'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b0', 'sealed');
+        'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b0', 'b0b0b0b0');
 
 insert into groups (id, owner_id)
 values ('b0b0b0b0-0000-4000-8000-000000000071', 'b0b0b0b0-0000-4000-8000-000000000001');
 insert into group_members (group_id, user_id, sealed)
-values ('b0b0b0b0-0000-4000-8000-000000000071', 'b0b0b0b0-0000-4000-8000-000000000001', 'sealed'),
-       ('b0b0b0b0-0000-4000-8000-000000000071', 'b0b0b0b0-0000-4000-8000-000000000002', 'sealed');
+values ('b0b0b0b0-0000-4000-8000-000000000071', 'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b0'),
+       ('b0b0b0b0-0000-4000-8000-000000000071', 'b0b0b0b0-0000-4000-8000-000000000002', 'b0b0b0b0');
 insert into space_groups (space_id, group_id)
 values ('b0b0b0b0-0000-4000-8000-000000000031', 'b0b0b0b0-0000-4000-8000-000000000071'),
        ('b0b0b0b0-0000-4000-8000-000000000033', 'b0b0b0b0-0000-4000-8000-000000000071');
@@ -55,17 +58,17 @@ values ('b0b0b0b0-0000-4000-8000-000000000031', 'b0b0b0b0-0000-4000-8000-0000000
         'b0b0b0b0-0000-4000-8000-000000000071');
 insert into group_invites (id, group_id, from_user, to_user, sealed)
 values ('b0b0b0b0-0000-4000-8000-000000000081', 'b0b0b0b0-0000-4000-8000-000000000071',
-        'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b0-0000-4000-8000-000000000003', 'sealed');
+        'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b0-0000-4000-8000-000000000003', 'b0b0b0b0');
 insert into space_shares (id, space_id, from_user, to_user, kind, sealed, group_id, group_invite_id, role)
 values ('b0b0b0b0-0000-4000-8000-000000000091', 'b0b0b0b0-0000-4000-8000-000000000031',
         'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b0-0000-4000-8000-000000000003', 'invite',
-        'sealed', null, null, 'viewer'),
+        'b0b0b0b0', null, null, 'viewer'),
        ('b0b0b0b0-0000-4000-8000-000000000092', 'b0b0b0b0-0000-4000-8000-000000000033',
         'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b0-0000-4000-8000-000000000003', 'invite',
-        'sealed', 'b0b0b0b0-0000-4000-8000-000000000071', 'b0b0b0b0-0000-4000-8000-000000000081', null),
+        'b0b0b0b0', 'b0b0b0b0-0000-4000-8000-000000000071', 'b0b0b0b0-0000-4000-8000-000000000081', null),
        ('b0b0b0b0-0000-4000-8000-000000000093', 'b0b0b0b0-0000-4000-8000-000000000031',
         'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b0-0000-4000-8000-000000000002', 'key',
-        'sealed', null, null, null);
+        'b0b0b0b0', null, null, null);
 insert into pending_shares (id, space_id, group_id, from_user, via, email_hmac, expires_at)
 values ('b0b0b0b0-0000-4000-8000-0000000000a1', 'b0b0b0b0-0000-4000-8000-000000000031', null,
         'b0b0b0b0-0000-4000-8000-000000000001', 'email', sha256('someone'), now() + interval '7 days'),

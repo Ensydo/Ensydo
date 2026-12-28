@@ -1,7 +1,7 @@
 //! People who have nothing to do with what a test does. They're in its database with lists, groups,
 //! invitations, keys and agents of their own, and when the test is over every row of theirs must
-//! be as it was: a query that forgets whose rows it's about changes other people's data, and the
-//! people in the test itself don't notice.
+//! be as it was, and no response may show any of it: a query that forgets whose rows it's about
+//! changes or shows other people's data, and the people in the test itself don't notice.
 
 use std::collections::BTreeSet;
 
@@ -37,6 +37,15 @@ impl Bystanders {
             "the test changed data of people who have nothing to do with it\nwas: {gone:#?}\nis: {new:#?}"
         );
     }
+}
+
+/// A response to anyone in the test mentions none of them and none of their text. (Sealed bytes
+/// alone, which are answered encoded, aren't noticed.)
+pub fn stay_unseen(path: &str, body: &str) {
+    assert!(
+        !body.contains("b0b0b0b0"),
+        "{path} shows data of people who have nothing to do with it: {body}"
+    );
 }
 
 async fn rows(db: &tokio_postgres::Client) -> BTreeSet<String> {
