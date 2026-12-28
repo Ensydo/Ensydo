@@ -136,7 +136,7 @@ export type HomePlace = 'this' | 'network' | 'elsewhere';
 
 /** An IP address of a private network: the private ranges, link-local, CGNAT (Tailscale), ULA */
 function privateAddress(host: string): boolean {
-  if (host.startsWith('[')) return /^\[(f[cd]|fe[89ab])/.test(host);
+  if (host.startsWith('[')) return /^\[(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(host);
   const v4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host);
   if (!v4) return false;
   const [a, b] = [Number(v4[1]), Number(v4[2])];
