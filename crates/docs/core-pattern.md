@@ -1532,8 +1532,9 @@ thread, through `Effect::Transfer(TransferOp)`, and the core seals or opens one 
   Only an account that's all here answers (`not_pulled`); no answer (`unreachable`) or a paused
   sync (`sync_paused`) ends it. It deletes nothing: the shell does, once none is left. Until then
   `Open` falls back to the stored copy and `BackupFiles` names it.
-- **A backup's attachments** (native only, `screens`): `BackupFiles { transfer, fetch }` lists
-  every attachment's kept copy for the shell to zip (`Outcome::BackupFiles { files, missing }`),
+- **A backup's attachments** (native only, `screens`): `BackupFiles { transfer, fetch, own }` lists
+  every attachment's kept copy (`own`: only the user's own lists', which the shell holds before an
+  ended trial's server copy goes, `PlanView::deletes`) for the shell to zip (`Outcome::BackupFiles { files, missing }`),
   downloading into `"<transfer>.sealed"` and keeping the ones it has none of when `fetch` (an
   account; after a download with no answer the rest count as missing). Each entry names this
   device's copy for the shell to zip (`file`): `"<id>.kept"`, or in local mode the stored

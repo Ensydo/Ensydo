@@ -72,6 +72,8 @@ data class PlanView(
     val page: PlanPage? = null,
     /** The trial's start just ended so; null: none asked. */
     val trial: TrialStart? = null,
+    /** A trial ended without a plan: when the server copy of the own lists goes, files and all (null once it's past). */
+    val deletes: String? = null,
 ) {
     companion object {
         fun parse(o: JSONObject): PlanView = PlanView(
@@ -91,6 +93,7 @@ data class PlanView(
                 "failed" -> TrialStart.Failed
                 else -> null
             },
+            (o.opt("deletes") as? String)?.ifEmpty { null },
         )
 
         private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }

@@ -308,6 +308,11 @@ pub struct PlanView {
     /// [`Event::StartTrial`]'s end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trial: Option<TrialStart>,
+    /// A trial ended without a plan, and the server copy of the account's own lists goes then
+    /// (ISO; none once it's past): until that day the shell fetches and holds their files
+    /// ([`super::files::Event::BackupFiles`] with `own`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deletes: Option<String>,
 }
 
 /// What's kept in [`KEY`].
@@ -829,7 +834,14 @@ fn view(plan: &Plan, paused: &[String], later: &Later, now: f64) -> PlanView {
         notices,
         page,
         trial: None,
+        deletes: s.me.as_ref().and_then(|me| goes(me, now)),
     }
+}
+
+/// When the server copy goes, while that's still ahead (the web's `files before deletion` step).
+fn goes(me: &MePlan, now: f64) -> Option<String> {
+    let deletes = me.plan.as_ref()?.as_ref()?.deletes.as_ref()?;
+    (parse(deletes) > now).then(|| deletes.clone())
 }
 
 /// The running trial's end (`plan.until`), for putting its banner off.
