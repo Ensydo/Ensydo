@@ -247,7 +247,8 @@ export class Sharing {
     const sharer = { engine, api: api.sharing, me: this.host.me!.id };
     // Lists this device has no owner record for: their owner, noted once; and the
     // new owner of a list whose owner deleted their account (before rekeyLists: it may be us).
-    await ensureOwners(sharer);
+    // Sent soon, whatever fails below: nothing else may sync for a long while.
+    if (await ensureOwners(sharer)) this.host.changed();
     // After the identity reset: the new keys of the people in shared lists, as they come.
     await takeNewKeys(sharer);
     // Someone who held a key went (left, an invitation declined, an account deleted, a removal
