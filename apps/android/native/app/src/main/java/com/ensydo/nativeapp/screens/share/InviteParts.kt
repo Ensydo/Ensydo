@@ -2,16 +2,12 @@ package com.ensydo.nativeapp.screens.share
 
 import com.ensydo.nativeapp.ui.FieldAndButton
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,16 +18,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -41,6 +35,7 @@ import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.UserPlus
+import com.ensydo.nativeapp.ui.SheetGroup
 
 /**
  * The parts every Share sheet invites someone with (a list's, a routine's): the address field
@@ -128,13 +123,12 @@ fun SomeoneNew(
 val LocalServerAddress = staticCompositionLocalOf<String?> { null }
 
 /**
- * About one invitation (stock M3 dialog): a key that changed, with its security code, to trust
+ * About one invitation: a key that changed, with its security code, to trust
  * and invite; or an address with no account, worded as the server invites ([InviteAsk.NoAccount.mode],
  * ShareInviteNew.svelte; [newDesc] and [adminDesc]: what happens then, to a list's or a group's
  * invitation). [onYes] sends it.
  */
 // @feature:share.trust-new-key @feature:share.invite-by-email
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun InviteAskDialog(
     ask: InviteAsk,
@@ -145,57 +139,45 @@ fun InviteAskDialog(
     @StringRes adminDesc: Int = R.string.share_new_admin_desc,
 ) {
     val c = LocalColors.current
-    // The theme's dialog: the popover, its corners and text colours (ui/Material.kt).
-    AlertDialog(
-        onDismissRequest = onNo,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("$tag-ask"),
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (ask) {
-                    is InviteAsk.KeyChanged -> {
-                        Text(stringResource(R.string.share_key_changed, ask.email))
-                        Txt(stringResource(R.string.share_security_code), Type.rowMedium, c.foreground)
-                        // Whole at any text size: it's there to be compared.
-                        Txt(ask.fingerprint, Type.body, c.foreground, Modifier.testTag("$tag-fingerprint"), maxLines = Int.MAX_VALUE)
-                        Txt(stringResource(R.string.share_security_hint), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
-                    }
-                    // ShareInviteNew.svelte: by how the server invites.
-                    is InviteAsk.NoAccount -> when {
-                        ask.mode == InviteMode.Unknown -> Text(stringResource(R.string.share_no_user))
-                        // It can't send email: its address to pass on, nothing to send.
-                        ask.mode == InviteMode.NoMail -> {
-                            Text(stringResource(R.string.share_new_none, ask.email))
-                            NoMail(LocalServerAddress.current, tag)
-                        }
-                        !ask.discovery -> Txt(stringResource(R.string.share_request_invite_desc), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
-                        else -> {
-                            Text(stringResource(R.string.share_new_none, ask.email))
-                            val desc = if (ask.mode == InviteMode.Admin) adminDesc else newDesc
-                            Txt(stringResource(desc), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
-                        }
-                    }
-                }
-            }
+    val none = ask as? InviteAsk.NoAccount
+    // An older server can't hold an invitation, one without email can't send it: nothing to send.
+    val sends = none == null || (none.mode != InviteMode.Unknown && none.mode != InviteMode.NoMail)
+    ConfirmSheet(
+        tag = "$tag-ask",
+        title = null,
+        // ShareInviteNew.svelte: by how the server invites.
+        text = when {
+            ask is InviteAsk.KeyChanged -> stringResource(R.string.share_key_changed, ask.email)
+            none?.mode == InviteMode.Unknown -> stringResource(R.string.share_no_user)
+            none?.mode != InviteMode.NoMail && none?.discovery == false -> stringResource(R.string.share_request_invite_desc)
+            else -> stringResource(R.string.share_new_none, none?.email.orEmpty())
         },
-        dismissButton = {
-            TextButton(onClick = onNo, modifier = Modifier.testTag("$tag-ask-no")) {
-                Text(stringResource(R.string.action_cancel), color = c.foreground)
-            }
+        action = when {
+            !sends -> null
+            none == null -> stringResource(R.string.share_trust_and_invite)
+            !none.discovery -> stringResource(R.string.share_request_invite, none.email)
+            none.mode == InviteMode.Admin -> stringResource(R.string.share_new_admin, none.email)
+            else -> stringResource(R.string.share_new_email)
         },
-        confirmButton = {
-            // An older server can't hold an invitation, one without email can't send it: nothing to send.
-            if (ask !is InviteAsk.NoAccount || (ask.mode != InviteMode.Unknown && ask.mode != InviteMode.NoMail)) {
-                TextButton(onClick = onYes, modifier = Modifier.testTag("$tag-ask-yes")) {
-                    val yes = when {
-                        ask is InviteAsk.KeyChanged -> stringResource(R.string.share_trust_and_invite)
-                        ask is InviteAsk.NoAccount && !ask.discovery -> stringResource(R.string.share_request_invite, ask.email)
-                        ask is InviteAsk.NoAccount && ask.mode == InviteMode.Admin -> stringResource(R.string.share_new_admin, ask.email)
-                        else -> stringResource(R.string.share_new_email)
-                    }
-                    Text(yes)
-                }
+        yes = "$tag-ask-yes",
+        no = "$tag-ask-no",
+        dialog = "$tag-ask",
+        destructive = false,
+        onConfirm = onYes,
+        onCancel = onNo,
+    ) {
+        val group = Modifier.padding(horizontal = 12.dp)
+        val inside = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+        when {
+            ask is InviteAsk.KeyChanged -> SheetGroup(group, inside = inside) {
+                Txt(stringResource(R.string.share_security_code), Type.meta, c.mutedForeground)
+                // Whole at any text size: it's there to be compared.
+                Txt(ask.fingerprint, Type.body, c.foreground, Modifier.testTag("$tag-fingerprint"), maxLines = Int.MAX_VALUE)
+                Txt(stringResource(R.string.share_security_hint), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
             }
-        },
-    )
+            // It can't send email: its address to pass on, nothing to send.
+            none?.mode == InviteMode.NoMail -> SheetGroup(group, inside = inside) { NoMail(LocalServerAddress.current, tag) }
+            sends && none?.discovery == true -> Txt(stringResource(if (none.mode == InviteMode.Admin) adminDesc else newDesc), Type.xs, c.mutedForeground, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp), maxLines = Int.MAX_VALUE)
+        }
+    }
 }

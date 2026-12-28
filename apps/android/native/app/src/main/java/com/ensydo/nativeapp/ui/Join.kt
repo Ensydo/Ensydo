@@ -4,16 +4,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.Join
 import com.ensydo.nativeapp.LinkAsk
@@ -65,26 +60,17 @@ internal fun ColumnScope.JoinExpiredBody(onStart: () -> Unit, onLogin: () -> Uni
 // @feature:account.sign-up-invite-only
 @Composable
 internal fun JoinSignedInDialog(onDone: () -> Unit, text: Int = R.string.join_signed_in, tag: String = "join-signed-in", other: Pair<Int, () -> Unit>? = null) {
-    val c = LocalColors.current
-    AlertDialog(
-        onDismissRequest = onDone,
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag(tag),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        textContentColor = c.mutedForeground,
-        text = { Text(stringResource(text)) },
-        confirmButton = {
-            TextButton(onClick = onDone, modifier = Modifier.testTag("$tag-done")) {
-                Text(stringResource(R.string.action_done), color = c.foreground)
-            }
-        },
-        dismissButton = other?.let { (label, onOther) ->
-            {
-                TextButton(onClick = onOther, modifier = Modifier.testTag("$tag-other")) {
-                    Text(stringResource(label), color = c.destructive)
-                }
-            }
-        },
+    ConfirmSheet(
+        tag = tag,
+        title = null,
+        text = stringResource(text),
+        action = null,
+        onConfirm = {},
+        onCancel = onDone,
+        cancel = stringResource(R.string.action_done),
+        no = "$tag-done",
+        dialog = tag,
+        other = other?.let { (label, onOther) -> OtherAnswer(stringResource(label), "$tag-other", destructive = true, onPick = onOther) },
     )
 }
 
@@ -95,38 +81,24 @@ internal fun JoinSignedInDialog(onDone: () -> Unit, text: Int = R.string.join_si
 // @feature:account.sign-up-invite-only
 @Composable
 internal fun LinkAskDialog(ask: LinkAsk, onAnswer: (Boolean) -> Unit) {
-    val c = LocalColors.current
     val home = LinkAsk.HOME.substringAfter("://")
-    AlertDialog(
-        onDismissRequest = { onAnswer(false) },
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("link-ask"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(if (ask.reset) R.string.reset_ask_title else if (ask.login) R.string.join_ask_login_title else R.string.join_ask_title, ask.host)) },
-        text = {
-            Text(
-                if (ask.reset) {
-                    stringResource(R.string.reset_ask_desc, home)
-                } else if (ask.local) {
-                    // @feature:account.app-handoff
-                    // Over a local profile, also for the app's own server: an account there, the tasks moving in.
-                    (if (ask.server == LinkAsk.HOME) "" else stringResource(R.string.join_ask_other, home) + " ") + stringResource(R.string.join_ask_local_desc, ask.host)
-                } else {
-                    stringResource(if (ask.login) R.string.join_ask_login_other else R.string.join_ask_other, home) + " " + stringResource(R.string.join_ask_desc, ask.host)
-                },
-            )
+    ConfirmSheet(
+        tag = "link-ask",
+        title = stringResource(if (ask.reset) R.string.reset_ask_title else if (ask.login) R.string.join_ask_login_title else R.string.join_ask_title, ask.host),
+        text = if (ask.reset) {
+            stringResource(R.string.reset_ask_desc, home)
+        } else if (ask.local) {
+            // @feature:account.app-handoff
+            // Over a local profile, also for the app's own server: an account there, the tasks moving in.
+            (if (ask.server == LinkAsk.HOME) "" else stringResource(R.string.join_ask_other, home) + " ") + stringResource(R.string.join_ask_local_desc, ask.host)
+        } else {
+            stringResource(if (ask.login) R.string.join_ask_login_other else R.string.join_ask_other, home) + " " + stringResource(R.string.join_ask_desc, ask.host)
         },
-        dismissButton = {
-            TextButton(onClick = { onAnswer(false) }, modifier = Modifier.testTag("link-ask-cancel")) {
-                Text(stringResource(R.string.action_cancel), color = c.foreground)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onAnswer(true) }, modifier = Modifier.testTag("link-ask-ok")) {
-                Text(stringResource(R.string.action_continue), color = c.foreground)
-            }
-        },
+        action = stringResource(R.string.action_continue),
+        yes = "link-ask-ok",
+        destructive = false,
+        dialog = "link-ask",
+        onConfirm = { onAnswer(true) },
+        onCancel = { onAnswer(false) },
     )
 }

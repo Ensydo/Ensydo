@@ -26,14 +26,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
@@ -54,6 +52,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
@@ -282,22 +281,15 @@ private fun GroupRow(g: LinkedGroup, owner: Boolean, busy: Boolean, onAsk: (Link
 }
 
 /** "Stop sharing “{name}” with {group}?" before the list stops being shared with [group] (the web's AlertDialog). */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun ShareGroupRemoveDialog(group: LinkedGroup, name: String, onYes: () -> Unit, onNo: () -> Unit) {
-    val c = LocalColors.current
     val g = group.name ?: stringResource(R.string.groups_unnamed)
-    AlertDialog(
-        onDismissRequest = onNo,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("share-group-remove-dialog"),
-        title = { Text(stringResource(R.string.share_group_remove_title, name.ifEmpty { stringResource(R.string.untitled) }, g)) },
-        text = { Text(stringResource(R.string.share_group_remove_desc, g)) },
-        dismissButton = {
-            TextButton(onClick = onNo, modifier = Modifier.testTag("share-group-remove-cancel")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
-        },
-        confirmButton = {
-            TextButton(onClick = onYes, modifier = Modifier.testTag("share-group-remove-confirm")) { Text(stringResource(R.string.share_remove_confirm), color = c.destructive) }
-        },
+    ConfirmSheet(
+        tag = "share-group-remove",
+        title = stringResource(R.string.share_group_remove_title, name.ifEmpty { stringResource(R.string.untitled) }, g),
+        text = stringResource(R.string.share_group_remove_desc, g),
+        action = stringResource(R.string.share_remove_confirm),
+        onConfirm = onYes,
+        onCancel = onNo,
     )
 }
