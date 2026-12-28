@@ -58,7 +58,7 @@ enum MainTab: Hashable {
 /// A page opened on a tab's own.
 enum Place: Hashable {
   case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
-  case search, reminders, completed, archive, trash
+  case search, calendar, updates, reminders, completed, archive, trash
 }
 
 /// Which tab is open, and the pages on each.
@@ -108,7 +108,9 @@ private struct PlacePage: View {
     case .tag(let tag): GatheredView(.tag(tag), hub: hub)
     case .filter(let filter): GatheredView(.filter(filter.id), filter: filter, hub: hub)
     case .search: SearchView(hub: hub)
-    case .reminders: RemindersView(hub: hub)
+    case .calendar: CalendarView(hub: hub)
+    case .updates: UpdatesPage(hub: hub, part: .forYou)
+    case .reminders: UpdatesPage(hub: hub, part: .reminders)
     case .completed: CompletedView(hub: hub)
     case .archive: BinView(.archive, hub: hub) { ways.open(.list($0)) }
     case .trash: BinView(.trash, hub: hub) { _ in }
@@ -133,6 +135,10 @@ private struct TabStack<Root: View>: View {
     }
     .tint(Tone.primaryText)
   }
+}
+
+extension Updates.List {
+  var place: Browse.Place { .init(id: id, name: name, icon: mark.icon, color: mark.color) }
 }
 
 private struct Tabs: View {
@@ -205,7 +211,7 @@ private struct Tabs: View {
     .onAppear {
       let places: [String: Place] = [
         "search": .search, "completed": .completed, "archive": .archive, "trash": .trash,
-        "assigned": .assigned, "reminders": .reminders,
+        "assigned": .assigned, "reminders": .reminders, "calendar": .calendar, "updates": .updates,
       ]
       guard let place = Launch.tag.map(Place.tag) ?? Launch.tab.flatMap({ places[$0] })
       else { return }

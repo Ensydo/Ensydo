@@ -408,9 +408,12 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(field.waitForNonExistence(timeout: 15), "quick add still open")
 
     app.tabBars.buttons["Browse"].tap()
-    see(app.buttons["reminders"], "the bell in Browse")
+    see(app.buttons["updates"], "the bell in Browse")
     look(0.8)
-    app.buttons["reminders"].tap()
+    app.buttons["updates"].tap()
+    see(app.buttons["Reminders"], "the choice of what the bell shows")
+    look(0.8)
+    app.buttons["Reminders"].tap()
     let fern = app.buttons["missed Water the fern"]
     see(fern, "the missed one")
     see(app.buttons["coming Book the ferry"], "tomorrow's")
