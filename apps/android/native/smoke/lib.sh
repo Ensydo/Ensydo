@@ -61,7 +61,7 @@ adb() {
     # Not back within a minute: the emulator is gone, not its connection.
     timeout 60 adb wait-for-device || break
     tunnel_again || true
-    echo lost >> "$OUT/tunnel-lost"
+    tunnel_lost
   done
   cat "$err" >&2
   rm -f "$err"
@@ -164,8 +164,10 @@ hold_tunnel() {
   [[ $tunnels != *"tcp:${app_server##*:} "* ]] || return 0
   echo "adb's tunnel to the server was gone, setting it again" >&2
   tunnel_again || true
-  echo lost >> "$OUT/tunnel-lost"
+  tunnel_lost
 }
+# Counts a loss, when the app goes through the tunnel at all.
+tunnel_lost() { [[ $app_server != http://127.0.0.1:* || -n ${tunnel_off:-} ]] || echo lost >> "$OUT/tunnel-lost"; }
 # How often the app was without the tunnel so far: what it said meanwhile ("offline") was so.
 tunnel_losses() { if [ -f "$OUT/tunnel-lost" ]; then wc -l < "$OUT/tunnel-lost"; else echo 0; fi; }
 
