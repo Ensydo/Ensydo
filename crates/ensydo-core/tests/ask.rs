@@ -21,7 +21,7 @@ use ensydo_core::features::ask::{
 };
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language};
-use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -63,6 +63,8 @@ struct World {
     reply: Answer,
     /// Requests to the model stay open, in `waiting`.
     held: bool,
+    /// The server's answer to a list's `/members`; offline without.
+    members: Option<Value>,
     waiting: Vec<u32>,
 }
 
@@ -108,6 +110,7 @@ impl World {
             cancelled: Vec::new(),
             reply: says(&json!({"steps": ["Book the hall", "Buy tickets"]})),
             held: false,
+            members: None,
             waiting: Vec::new(),
         };
         for r in [
@@ -215,6 +218,14 @@ impl World {
                         continue;
                     }
                     self.reply.clone()
+                }
+                Effect::Server(ServerOp::Fetch { path, .. })
+                    if self.members.is_some() && path.ends_with("/members") =>
+                {
+                    Answer::Response {
+                        status: 200,
+                        body: serde_json::to_vec(&self.members).unwrap(),
+                    }
                 }
                 _ => Answer::Failed {
                     message: "offline".into(),
@@ -1544,6 +1555,50 @@ fn what_changed_meanwhile_is_told_and_nothing_written() {
     let (_, back) = w.last();
     let u = back.iter().find(|t| t.id == "u").unwrap();
     assert!(!u.fields[0].on);
+}
+
+/// Undoing a move back into a list that was shared after it: its people would see the task, so
+/// it's told and not ticked; a list that was shared already is as it was (d2t8UDG3).
+#[test]
+fn undoing_a_move_into_a_list_shared_since_is_ticked_by_hand() {
+    let people = ["u1", "u3"].map(|id| json!({"id": id, "email": null, "publicKey": ""}));
+    for before in [false, true] {
+        let mut w = World::for_changes();
+        w.members = Some(json!({"members": people, "invited": []}));
+        if before {
+            w.share(&["l2"]);
+        }
+        let shown = w.proposed(json!([
+            {"task": "Paint the shed", "list": "Trip", "priority": "high"},
+        ]));
+        let from = w.stored_task("Paint the shed").space_id.clone();
+        w.change(all_on(shown));
+        assert_ne!(w.stored_task("Paint the shed").space_id, from);
+        w.share(&[&from]);
+        let (at, back) = w.last();
+        let ticks: Vec<(bool, Option<Why>)> =
+            back[0].fields.iter().map(|f| (f.on, f.why)).collect();
+        assert_eq!(ticks[0], (true, None), "the priority");
+        let told = (before, (!before).then_some(Why::Sharing));
+        assert_eq!(ticks[1], told, "shared before: {before}");
+        // As shown, the priority is put back, and the task goes back only where that's ticked.
+        w.undo(at, back);
+        let there = w.stored_task("Paint the shed").space_id == from;
+        assert_eq!(there, before);
+        assert_ne!(w.fields_of("Paint the shed")["priority"], json!(3));
+    }
+    // Ticked by hand, it goes back: the list was said to be shared.
+    let mut w = World::for_changes();
+    w.members = Some(json!({"members": people, "invited": []}));
+    let shown = w.proposed(json!([{"task": "Paint the shed", "list": "Trip"}]));
+    let from = w.stored_task("Paint the shed").space_id.clone();
+    w.change(all_on(shown));
+    w.share(&[&from]);
+    let (at, back) = w.last();
+    assert!(!back[0].fields[0].on);
+    let done = w.undo(at, all_on(back));
+    assert!(matches!(done, Outcome::Undone { left: 0, .. }), "{done:?}");
+    assert_eq!(w.stored_task("Paint the shed").space_id, from);
 }
 
 #[test]
