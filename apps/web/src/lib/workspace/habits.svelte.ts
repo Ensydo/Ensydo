@@ -165,18 +165,22 @@ export class HabitUi {
   }
   /**
    * The routine's details as it moves to a new ID (`move`, giving that ID): kept open on a
-   * desktop when they were (or opened after when `open`); a phone's sheet closes for it.
+   * desktop when they were (or opened after when `open`); a phone's sheet closes for it. Only in
+   * the view it was moved in: gone on to the calendar before the move was done, they opened over
+   * it (xDzlhfj8).
    */
   async #moveOpen(h: Habit, open: boolean, move: () => Promise<string | undefined>) {
     const wasOpen = this.openId === h.id;
     const phone = this.#ws.shell.phone;
+    const view = this.#ws.nav.current;
     if ((open || wasOpen) && phone) this.openId = null;
     this.#editedFrom = null;
     if (wasOpen && !phone) this.#carried = { from: h.id, habit: h };
     try {
       const id = await move();
       // Still on it (nothing else opened meanwhile): its details follow it to its new ID
-      if (id && !phone && (open || wasOpen) && (!this.openId || this.openId === h.id)) {
+      const free = !this.openId || this.openId === h.id;
+      if (id && !phone && (open || wasOpen) && free && this.#ws.nav.current === view) {
         if (this.openId) this.#followed = { id, key: this.openKey! };
         this.openId = id;
       }
