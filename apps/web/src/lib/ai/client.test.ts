@@ -186,6 +186,8 @@ describe('where Ask may send', () => {
     ['http://10.1.2.20:11434/v1', 'network'],
     ['https://172.16.0.9/v1', 'network'],
     ['https://[fd00::5]/v1', 'network'],
+    ['https://[fe80::5]/v1', 'network'],
+    ['https://[fc0::5]/v1', 'elsewhere'],
     // Not the person's network, or a name nobody looked up (bVpLkmST)
     ['https://172.32.0.9/v1', 'elsewhere'],
     ['https://93.184.216.34/v1', 'elsewhere'],
