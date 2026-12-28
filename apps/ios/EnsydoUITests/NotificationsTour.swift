@@ -2,8 +2,9 @@ import XCTest
 
 /// Settings › Notifications: the test reminder shows as one does.
 nonisolated extension TourTests {
+  // Runs after testReminder (they go by name), which is the one that sees iOS's question.
   // @feature:reminders.notifications
-  @MainActor func testNotification() throws {
+  @MainActor func testSettingsNotification() throws {
     let app = XCUIApplication()
     app.launchArguments = ["-demo", "YES", "-settings", "notifications"]
     app.launch()
