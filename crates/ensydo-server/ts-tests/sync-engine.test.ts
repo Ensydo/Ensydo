@@ -342,6 +342,53 @@ describe('sync engine with two clients', () => {
     expect(id).not.toBe(fileId);
   });
 
+  it('brings a task deleted for good back from a backup, with its comment and file (zrVb0iBW)', async () => {
+    const { a, b, userId } = await twoDevices();
+    const inbox = await createList(a.engine, { name: 'Inbox', order: 'a0', inbox: true });
+    const task = await createItem(a.engine, inbox, { title: 'task', order: 'a0' });
+    await createComment(a.engine, task, { body: 'hello', author: userId });
+    const data = new TextEncoder().encode('my passport');
+    const fileId = await addAttachment(a.engine, task, {
+      name: 'scan.txt',
+      type: 'text/plain',
+      data,
+    });
+    await a.engine.sync();
+    await b.engine.sync();
+    const { records } = await a.engine.backupRecords();
+    await purgeItems(a.engine, [task]);
+    await a.engine.sync();
+
+    await a.engine.restoreBackup(records, { userId, spaces: [] });
+    await a.engine.sync();
+    await b.engine.sync();
+    const back = Object.entries(await items(b));
+    expect(back).toMatchObject([[expect.any(String), { title: 'task', formerIds: [task] }]]);
+    const [[id, fields]] = back as [(typeof back)[0]];
+    expect(id).not.toBe(task);
+    expect(await sql`select item_id from files where space_id = ${inbox}`).toEqual([
+      { item_id: id },
+    ]);
+    expect(
+      (await b.storage.all()).flatMap((r) =>
+        r.payload?.type === 'comment' ? [r.payload.fields.item] : [],
+      ),
+    ).toEqual([id]);
+    // The cleanup leaves the file: another one, whose task is gone, says it ran.
+    const other = await createItem(a.engine, inbox, { title: 'other', order: 'a1' });
+    const gone = await addAttachment(a.engine, other, { name: 'x', type: 'text/plain', data });
+    await a.engine.sync();
+    await purgeItems(a.engine, [other]);
+    await a.engine.sync();
+    await sql`update files set created_at = now() - interval '25 hours' where space_id = ${inbox}`;
+    await runJobs(
+      async () =>
+        (await sql`select 1 from files where space_id = ${inbox} and id = ${gone}`).length === 0,
+    );
+    const key = fields.attachments![fileId]!.fields.key;
+    expect(await readAttachment(b.engine, inbox, fileId, key)).toEqual(data);
+  });
+
   it('brings what another device did meanwhile over to a moved task, files too (W1W0v2AG)', async () => {
     const { a, b } = await twoDevices();
     const inbox = await createList(a.engine, { name: 'Inbox', order: 'a0', inbox: true });

@@ -1500,6 +1500,15 @@ async fn restore_backup_file(
     upload: bool,
 ) -> Result<Outcome, Failure> {
     let sealed = format!("{}.sealed", io.live.transfer);
+    // (A task deleted for good meanwhile came back under a new ID.)
+    let item = match engine.restored_as(&file.item, &file.space).await {
+        Ok(id) => id.unwrap_or(file.item),
+        Err(e) => {
+            io.discard(&sealed).await;
+            return Err(failure_of(&e));
+        }
+    };
+    let file = BackupFile { item, ..file };
     let here = engine
         .storage
         .get(&file.item)
