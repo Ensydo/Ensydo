@@ -81,7 +81,8 @@ extension Session {
   // @feature:sync.start
   public func startSyncing() async -> String? {
     guard phase == .open, let profile = kept, profile.server == nil else { return "account" }
-    guard files.uploads.isEmpty else { return "files" }
+    // A comment's too: those picked for it don't come along.
+    guard files.uploads.isEmpty, files.comments.isEmpty else { return "files" }
     do {
       // First: without either entry the store would have no key.
       try keep(Aside(profile: profile))
@@ -392,8 +393,8 @@ private final class Side {
           path: file, key: profile.storageKey, seed: Session.random32()),
         transport: NoServer(),
         transfers: Transfers(
-          temporary: all.appendingPathComponent("open"), kept: all.appendingPathComponent("kept"),
-          local: all.appendingPathComponent("local"), net: NoServer(), sent: { _, _ in }),
+          temporary: all.appendingPathComponent("open"), taken: all.appendingPathComponent("taken"),
+          kept: all.appendingPathComponent("kept"), local: all.appendingPathComponent("local"), net: NoServer(), sent: { _, _ in }),
         onScreens: { _ in }, onNote: onNote)
     }.value
     let user = JSON.string(profile.userId)
