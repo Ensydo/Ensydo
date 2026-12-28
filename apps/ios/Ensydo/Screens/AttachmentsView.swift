@@ -1,4 +1,5 @@
 import EnsydoKit
+import ImageIO
 import QuickLook
 import SwiftUI
 
@@ -287,13 +288,74 @@ private struct FileTile: View {
       let opened = await files.open(file, of: item, quietly: true)
     else { return nil }
     defer { files.close(opened) }
-    let request = QLThumbnailGenerator.Request(
-      fileAt: opened.url, size: CGSize(width: 160, height: 200), scale: scale,
-      representationTypes: .thumbnail)
-    guard let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
-    else { return nil }
-    let picture = made.uiImage
+    let made: UIImage?
+    switch Launch.ownTiles ? .silent : await Self.quickLook(opened.url, scale: scale) {
+    case .picture(let picture): made = picture
+    // What iOS can't read isn't tried in here.
+    case .refused: made = nil
+    case .silent:
+      let url = opened.url
+      made = file.kind == .image ? await Task.detached { Self.small(url, side: 200 * scale) }.value : nil
+    }
+    guard let picture = made else { return nil }
     if self.files === files { pictures[file.id] = picture }
     return picture
+  }
+
+  private enum Look: Sendable { case picture(UIImage), refused, silent }
+
+  /// By iOS, outside the app. It can take seconds, and at times never answers: it isn't waited for
+  /// longer, since the plaintext lies there meanwhile.
+  private static func quickLook(_ url: URL, scale: CGFloat) async -> Look {
+    let request = QLThumbnailGenerator.Request(
+      fileAt: url, size: CGSize(width: 160, height: 200), scale: scale, representationTypes: .thumbnail)
+    return await withCheckedContinuation { done in
+      let answer = Answer(done)
+      QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { @Sendable made, _ in
+        let look = made.map { Look.picture($0.uiImage) } ?? .refused
+        Task { @MainActor in answer.give(look) }
+      }
+      Task {
+        try? await Task.sleep(for: .seconds(5))
+        // First, so that its own word on being cancelled doesn't count.
+        if answer.give(.silent) { QLThumbnailGenerator.shared.cancel(request) }
+      }
+    }
+  }
+
+  /// The first one counts.
+  @MainActor private final class Answer {
+    private var done: CheckedContinuation<Look, Never>?
+    init(_ done: CheckedContinuation<Look, Never>) { self.done = done }
+    @discardableResult func give(_ look: Look) -> Bool {
+      guard let done else { return false }
+      self.done = nil
+      done.resume(returning: look)
+      return true
+    }
+  }
+
+  /// What's made in the app, by a file's content and not its name: it may be anybody's, and the
+  /// readers of rare formats are where the holes are.
+  private nonisolated static let everyday: Set<String> = [
+    "public.jpeg", "public.png", "public.heic", "com.compuserve.gif", "org.webmproject.webp",
+  ]
+
+  /// A picture made small here, without reading it whole; none of one that claims a huge size.
+  private nonisolated static func small(_ url: URL, side: CGFloat) -> UIImage? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+      let type = CGImageSourceGetType(source) as String?, everyday.contains(type),
+      let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let width = facts[kCGImagePropertyPixelWidth] as? Double,
+      let height = facts[kCGImagePropertyPixelHeight] as? Double, width * height <= 100_000_000,
+      let made = CGImageSourceCreateThumbnailAtIndex(
+        source, 0,
+        [
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true,
+          kCGImageSourceThumbnailMaxPixelSize: side,
+        ] as CFDictionary)
+    else { return nil }
+    return UIImage(cgImage: made)
   }
 }

@@ -1,3 +1,5 @@
+import ImageIO
+import UniformTypeIdentifiers
 import XCTest
 
 /// The app driven as a user does, against the real core in the simulator. The video in Review is
@@ -463,7 +465,69 @@ nonisolated final class TourTests: XCTestCase {
     let file = app.descendants(matching: .any).matching(
       NSPredicate(format: "identifier BEGINSWITH 'file '")).firstMatch
     see(file, "the picture on its task")
-    look(2)
+    XCTAssertEqual(file.identifier, "file leak.png")
+    shows(file)
+    look(1)
+  }
+
+  /// When iOS doesn't answer, the app makes a tile's picture: of an everyday one by its content only.
+  // @feature:attachments.viewer
+  @MainActor func testTileByTheApp() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let leak = folder.appendingPathComponent("leak.png")
+    try SharingPage.leak().write(to: leak)
+    shows(tile(of: leak))
+    look(1)
+
+    let picture = try XCTUnwrap(UIImage(data: SharingPage.leak())?.cgImage)
+    let tiff = NSMutableData()
+    let into = try XCTUnwrap(CGImageDestinationCreateWithData(tiff, UTType.tiff.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(into, picture, nil)
+    XCTAssert(CGImageDestinationFinalize(into))
+    let other = folder.appendingPathComponent("scan.png")
+    try (tiff as Data).write(to: other)
+    let grey = tile(of: other)
+    // Longer than the other one took.
+    look(5)
+    XCTAssertLessThan(Self.blueness(grey.screenshot().image), 0.03, "a TIFF was read in the app")
+  }
+
+  @MainActor private func tile(of file: URL) -> XCUIElement {
+    let app = launch(
+      "-demo", "YES", "-card", "Water the plants", "-attach", file.path, "-owntiles", "YES")
+    let tile = app.descendants(matching: .any)["file \(file.lastPathComponent)"].firstMatch
+    see(tile, "\(file.lastPathComponent) on its task")
+    return tile
+  }
+
+  /// A tile shows its picture (`SharingPage.leak`), and not the sign for one.
+  @MainActor private func shows(_ tile: XCUIElement) {
+    var blue = 0.0
+    for _ in 0..<15 {
+      blue = Self.blueness(tile.screenshot().image)
+      if blue > 0.03 { break }
+      look(1)
+    }
+    XCTAssertGreaterThan(blue, 0.03, "the tile shows no picture")
+  }
+
+  /// How much more blue than red there is in all of a picture, 0 to 1: grey has none.
+  @MainActor private static func blueness(_ image: UIImage) -> Double {
+    guard let cg = image.cgImage else { return 0 }
+    var pixel = [UInt8](repeating: 0, count: 4)
+    let drawn = pixel.withUnsafeMutableBytes { bytes in
+      guard
+        let one = CGContext(
+          data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+      else { return false }
+      one.interpolationQuality = .high
+      one.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+      return true
+    }
+    return drawn ? (Double(pixel[2]) - Double(pixel[0])) / 255 : 0
   }
 
   /// With what there was instead, when another app's screen isn't as it was.
