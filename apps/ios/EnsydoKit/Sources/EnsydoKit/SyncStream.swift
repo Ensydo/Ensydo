@@ -139,7 +139,10 @@ final class LineReader: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
     completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
   ) {
-    out.yield(.status((response as? HTTPURLResponse)?.statusCode ?? 0))
+    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    // A page some proxy put there instead is no stream.
+    let stream = response.mimeType?.lowercased() == "text/event-stream"
+    out.yield(.status(status == 200 && !stream ? 0 : status))
     completionHandler(.allow)
   }
 

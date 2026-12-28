@@ -440,6 +440,12 @@ public final class Session {
   /// The server doesn't know this device's login any more (ended from another device, or run out):
   /// nothing syncs until the user logs in again (`logInAgain`). What's on the device stays.
   public private(set) var sessionEnded = false
+  /// Asked about and answered "Later": not said again on the next sheet.
+  public var endedSaid = false
+  /// "Log in again" is on its way.
+  @ObservationIgnored var lettingGo = false
+  /// The sync that's running left something out.
+  @ObservationIgnored private var leftOut = false
   /// The server's event stream is up: another device's changes come at once.
   var listening: Bool { poll?.live == true }
   @ObservationIgnored private var poll: SyncPoll?
@@ -541,16 +547,18 @@ public final class Session {
     // A backup picked, and the app stopped before its restore ended.
     Files.sweep(restoring)
     do {
+      try readEnded()
       if let left = try keys.read(Self.unfinished) {
         let mine = try keys.read(Self.profile).map { try JSONDecoder().decode(Profile.self, from: $0) }
         // The same store in both: it was signed in, and stopped before this was cleared.
-        if let p = try? JSONDecoder().decode(Profile.self, from: left), p.store != mine?.store {
+        if let p = try? JSONDecoder().decode(Profile.self, from: left), p.store != mine?.store,
+          !ended.contains(where: { $0.store == p.store })
+        {
           remove(p)
         }
         try keys.delete(Self.unfinished)
       }
       try readAside()
-      try readEnded()
       guard let kept = try keys.read(Self.profile) ?? asideAsProfile() else {
         // A store without its key: a backup restored to another phone. Said, not passed over.
         if strays().isEmpty { phase = .welcome } else { phase = .failed(Self.noKey) }
@@ -569,14 +577,14 @@ public final class Session {
         if leaving { try? keys.delete(Self.leaving) }
         // Stopped before the core let go of it, or right after it logged in again.
         forgetEnded(profile.store)
-      } catch let shut as Failure where shut.isLocked && leaving {
-        // Stopped in a log-out or a deletion, once the core had emptied the store.
-        await gone(profile)
       } catch let shut as Failure
         where shut.isLocked && ended.contains(where: { $0.store == profile.store })
       {
         // Stopped once the core had let go of it.
         toLogIn()
+      } catch let shut as Failure where shut.isLocked && leaving {
+        // Stopped in a log-out or a deletion, once the core had emptied the store.
+        await gone(profile)
       } catch Failure.refused where profile.server != nil {
         // Its keys don't open here any more, and the server doesn't know the login: as an ended one.
         guard await letGo(profile) else { throw Failure.locked }
@@ -822,7 +830,12 @@ public final class Session {
         try keys.write(Self.unfinished, JSONEncoder().encode(profile))
       }
       pending = Pending(profile: profile, http: http, email: email, again: waiting != nil)
-      driver = try await makeDriver(profile, http)
+      do { driver = try await makeDriver(profile, http) } catch {
+        // The waiting store can't be opened: the log-in begins an empty one, and it stays.
+        guard waiting != nil else { throw error }
+        log("a waiting store doesn't open: \(Self.name(error))")
+        return await prepare(server, email)
+      }
       return nil
     } catch {
       dropPending()
@@ -972,7 +985,7 @@ public final class Session {
   }
 
   /// The store being emptied for good, while the core does it.
-  private static let leaving = "leaving"
+  static let leaving = "leaving"
   private static let sessionGone: Set = ["unauthenticated", "http_401"]
   private static let codeAgain: Set = ["wrong_code", "unreachable"]
 
@@ -997,6 +1010,7 @@ public final class Session {
   /// that aren't attached yet (`files`), unless `dropping` them; they're asked about first.
   public func signOut(force: Bool = false, dropping: Bool = false) async -> SignOut {
     guard phase == .open, let profile = kept, profile.server != nil else { return .failed("local") }
+    guard !lettingGo else { return .failed("busy") }
     let open = files.uploads.count + files.comments.values.reduce(0) { $0 + $1.files.count }
     guard force || dropping || open == 0 else { return .files(open) }
     // The core syncs once more itself; nothing else may in between.
@@ -1019,7 +1033,7 @@ public final class Session {
 
   /// How the last profile went, for the start screen to say.
   public enum Left: Hashable, Sendable { case loggedOut, deleted }
-  public private(set) var left: Left?
+  public internal(set) var left: Left?
 
   /// The core emptied the store: nothing of the profile stays here.
   private func gone(_ profile: Profile, _ why: Left? = nil) async {
@@ -1028,6 +1042,7 @@ public final class Session {
     remove(profile)
     try? keys.delete(Self.profile)
     try? keys.delete(Self.leaving)
+    forgetEnded(profile.store)
     kept = nil
     await reminders?.clear()
     newRecoveryKey = nil
@@ -1042,6 +1057,7 @@ public final class Session {
   // @feature:account.delete
   public func deleteAccount(password: String, lists: [DeleteAccount.Handover]) async -> String? {
     guard phase == .open, let profile = kept, let email = profile.email else { return "local" }
+    guard !lettingGo else { return "busy" }
     stopSync()
     try? keys.write(Self.leaving, Data(profile.store.utf8))
     let end = await account(
@@ -1378,10 +1394,12 @@ public final class Session {
     makingInbox = nil
     syncStatus = "syncing"
     syncLimit = nil
+    leftOut = false
     firstSync = nil
     recoveryCheckDue = false
     recoveryAsked = false
     sessionEnded = false
+    endedSaid = false
     localTasks = nil
     settling = nil
     settled = nil
@@ -1949,6 +1967,11 @@ public final class Session {
     switch note {
     case .done(let call, let error):
       let name = call["call"]?.string ?? ""
+      if name == "sync" {
+        // What it left out was told before.
+        if error == nil, !leftOut { syncLimit = nil }
+        leftOut = false
+      }
       if let error, let list = call["unshare"]?.string {
         stillShared = .init(list: list, inside: error == "still_in_lists")
       } else if let error { problem = error } else if let end = CheckinEnd(call: call) {
@@ -1973,13 +1996,16 @@ public final class Session {
       // Offline afterwards it's still ended; only a sync that works says otherwise.
       if status == "idle" {
         sessionEnded = false
+        endedSaid = false
         if !recoveryAsked, phase == .open {
           recoveryAsked = true
           Task { await askRecoveryCheck() }
         }
       }
       else if Self.sessionGone.contains(code ?? "") { sessionEnded = true }
-    case .leftOut(let code): syncLimit = SyncLimit(rawValue: code) ?? syncLimit
+    case .leftOut(let code):
+      leftOut = true
+      syncLimit = SyncLimit(rawValue: code) ?? syncLimit
     case .firstSync(let on, let pulled): firstSync = on ? pulled : nil
     // The screens follow by themselves.
     case .received: break
