@@ -40,7 +40,8 @@ import uniffi.ensydo_core_uniffi.newStorageKey
 /**
  * When search by meaning loads and what stops it (rOhEQvBu): never before its delay, never after
  * a close, never while it's off or on a phone low on memory, never with a key it made itself, and
- * no indexing for a while once the system asks for memory back. Real time, with short waits; the
+ * no indexing for a while once the system asks for memory back. Real time: what has to happen is
+ * waited for ([until]), however slow the machine; only what must not happen gets a short wait. The
  * index itself is the Rust core's on the JVM where a test needs one (`-PrustLib`).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -54,7 +55,7 @@ class MeaningRunnerTest {
     fun closeAll() = runners.forEach { it.close() }
 
     private class Downloads : MeaningDownloads {
-        val asked = mutableListOf<String>()
+        val asked = CopyOnWriteArrayList<String>()
 
         override fun watch(scope: CoroutineScope, seen: (WorkInfo?) -> Unit) = seen(null)
 
@@ -75,12 +76,12 @@ class MeaningRunnerTest {
         }
     }
 
-    /** Counts the index rounds (each reads the core); answers none. */
+    /** When each index round ran (each reads the core; `System.nanoTime`); answers none. */
     private class Reads : CoreReaders {
-        val n = AtomicInteger()
+        val at = CopyOnWriteArrayList<Long>()
 
         override fun <T> reading(what: String, failed: String, call: (Core) -> T): T? {
-            n.incrementAndGet()
+            at += System.nanoTime()
             return null
         }
     }
@@ -98,11 +99,30 @@ class MeaningRunnerTest {
         downloads: Downloads = Downloads(),
         reads: CoreReaders = Reads(),
         session: Session = local,
-    ) = MeaningRunner(app, reads, session, open, MeaningPrefs.of(app).apply { this.on = on }, { true }, models, { low }, downloads, fast).also { runners += it }
+        timing: MeaningTiming = fast,
+    ) = MeaningRunner(app, reads, session, open, MeaningPrefs.of(app).apply { this.on = on }, { true }, models, { low }, downloads, timing).also { runners += it }
 
     private fun idle(ms: Long) {
         Thread.sleep(ms)
         shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    private fun until(what: String, done: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000
+        while (!done()) {
+            assertTrue(what, System.nanoTime() < end)
+            idle(5)
+        }
+    }
+
+    /** The start opened the index and asked it where it stands (the real core's; it's on). */
+    private fun untilOpen(r: MeaningRunner) = until("the index opened") { r.status.value !is MeaningStatus.Off }
+
+    /** Everything the runner was asked so far is done: its one thread came to a Download now asked after it. */
+    private fun untilDone(r: MeaningRunner, downloads: Downloads) {
+        val before = downloads.asked.count { it == "now" }
+        r.downloadNow()
+        until("the runner got to it") { downloads.asked.count { it == "now" } > before }
     }
 
     /** WorkManager that doesn't start (a full phone) closed the app from this coroutine. */
@@ -123,10 +143,12 @@ class MeaningRunnerTest {
     fun aCloseBeforeTheStartNeverOpensTheIndex() {
         val opened = AtomicInteger()
         val real = RealCore.available
-        val r = runner({ opened.incrementAndGet(); if (real) realOpen() else null })
+        // (A start late enough that this thread closes first, also when it stalls.)
+        val late = fast.copy(start = 1_000)
+        val r = runner({ opened.incrementAndGet(); if (real) realOpen() else null }, timing = late)
         r.close()
         Thread { MeaningFiles.forget(db) }.apply { start() }.join()
-        idle(fast.start * 4)
+        idle(late.start + 200)
         assertEquals(0, opened.get())
         assertFalse(index.exists())
     }
@@ -138,7 +160,7 @@ class MeaningRunnerTest {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
         val opened = AtomicInteger()
         val r = runner({ opened.incrementAndGet(); realOpen() })
-        idle(fast.start * 4)
+        untilOpen(r)
         assertEquals(1, opened.get())
         r.close()
         val waited = System.nanoTime()
@@ -158,10 +180,12 @@ class MeaningRunnerTest {
         val opened = AtomicInteger()
         MeaningPrefs.of(app).on = true
         val r = MeaningRunner(app, Reads(), local, {
+            val key = MeaningRunner.keyOf(app, keys)
             opened.incrementAndGet()
-            MeaningRunner.keyOf(app, keys)?.let { error("a key appeared") }
+            key?.let { error("a key appeared") }
         }, MeaningPrefs.of(app), { true }, models, { false }, Downloads(), fast).also { runners += it }
-        idle(fast.start * 4)
+        until("the start asked for the index") { opened.get() > 0 }
+        idle(100)
         assertEquals(1, opened.get())
         assertFalse("no key was made", keyFile.exists())
         assertFalse(index.exists())
@@ -180,6 +204,7 @@ class MeaningRunnerTest {
         assertFalse(index.exists())
         assertEquals(MeaningStatus.Off(present = false), r.status.value)
         r.switch(true)
+        until("turned on, it opens") { opened.get() > 0 }
         idle(200)
         assertEquals(1, opened.get())
     }
@@ -192,7 +217,7 @@ class MeaningRunnerTest {
         val opened = AtomicInteger()
         val downloads = Downloads()
         val r = runner({ opened.incrementAndGet(); null }, low = true, downloads = downloads)
-        idle(fast.start * 4)
+        until("the start saw the phone") { r.status.value == MeaningStatus.LowMemory }
         r.switch(true)
         r.downloadNow()
         r.changed()
@@ -210,19 +235,22 @@ class MeaningRunnerTest {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
         val reads = Reads()
         val r = runner({ realOpen() }, reads = reads)
-        idle(fast.start * 4)
+        untilOpen(r)
         r.changed()
+        until("a change's round") { reads.at.size > 0 }
         idle(150)
-        assertEquals(1, reads.n.get())
+        assertEquals(1, reads.at.size)
+        val trimmed = System.nanoTime()
         r.trim()
         r.changed()
+        until("the change made in the pause, at its end") { reads.at.size > 1 }
+        assertTrue("paused", reads.at[1] - trimmed >= TimeUnit.MILLISECONDS.toNanos(fast.pause))
         idle(150)
-        assertEquals("paused", 1, reads.n.get())
-        idle(fast.pause)
-        assertEquals("the change made in the pause, at its end", 2, reads.n.get())
+        assertEquals("one round for it", 2, reads.at.size)
         r.changed()
+        until("again after the pause") { reads.at.size > 2 }
         idle(150)
-        assertEquals("again after the pause", 3, reads.n.get())
+        assertEquals(3, reads.at.size)
     }
 
     // An edit less than the settle before the system asked for memory back: the trim cancelled its
@@ -232,14 +260,16 @@ class MeaningRunnerTest {
     fun aChangeRightBeforeATrimRunsAfterThePause() {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
         val reads = Reads()
-        val r = runner({ realOpen() }, reads = reads)
-        idle(fast.start * 4)
+        // (A settle that can't end by itself here, also when this thread stalls before the trim.)
+        val r = runner({ realOpen() }, reads = reads, timing = fast.copy(settle = 60_000))
+        untilOpen(r)
         r.changed()
+        val trimmed = System.nanoTime()
         r.trim()
+        until("the change's round ran at the resume") { reads.at.size > 0 }
+        assertTrue("paused", reads.at[0] - trimmed >= TimeUnit.MILLISECONDS.toNanos(fast.pause))
         idle(150)
-        assertEquals("paused", 0, reads.n.get())
-        idle(fast.pause)
-        assertEquals("the change's round ran at the resume", 1, reads.n.get())
+        assertEquals(1, reads.at.size)
     }
 
     // Remove while a download is keeping its last file: the cancel only asks, so the removal waits
@@ -274,7 +304,7 @@ class MeaningRunnerTest {
             release.countDown()
             download.join()
         }
-        idle(200)
+        untilDone(r, downloads)
         assertFalse(kept.exists())
         assertFalse(models.exists())
     }
@@ -288,14 +318,18 @@ class MeaningRunnerTest {
         val downloads = Downloads()
         val real = RealCore.available
         val account = Session("https://sync.example", "a@example.com", "u1", "t")
-        val r = runner({ if (real) realOpen() else null }, downloads = downloads, session = account)
-        idle(fast.start * 4)
+        val opened = CountDownLatch(1)
+        val r = runner({ (if (real) realOpen() else null).also { opened.countDown() } }, downloads = downloads, session = account)
+        // The index's opening deletes what isn't the model's from there: this test's file comes after it.
+        assertTrue("the index opened", opened.await(10, TimeUnit.SECONDS))
+        untilDone(r, downloads)
         models.mkdirs()
         val file = File(models, "a-model-file").apply { writeText("the model") }
         downloads.asked.clear()
         r.removeModel()
+        untilDone(r, downloads)
         idle(200)
-        assertEquals(emptyList<String>(), downloads.asked)
+        assertEquals("only this test's own", listOf("now"), downloads.asked)
         assertTrue("the model's files stay", file.exists())
     }
 
