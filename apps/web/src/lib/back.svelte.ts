@@ -19,6 +19,16 @@ let pushing = 0;
 /** Their ids */
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
 const closing = new Set<number>();
+/** The ids of the layers open now */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
+const opened = new Set<number>();
+/**
+ * Whether the entry shown belongs to a sheet or dialog that's open or whose entry is about to be
+ * left. Not one closed long ago: the browser's Forward comes back to its entry, `page.state` names
+ * it again, and nothing will ever leave it (wfgdxuBA).
+ */
+export const onLayer = () =>
+  (page.state.layers ?? []).some((id) => opened.has(id) || closing.has(id));
 /**
  * For tests: `data-backing` on <html> while the app's own Back is coming or on its way. A page
  * load started meanwhile (the e2e's `goto`, `reload`) is cancelled by it: `net::ERR_ABORTED`.
@@ -136,8 +146,10 @@ export function backEntry(close: () => void, late = false, layer = true): () => 
   /** Our entry is in the history, or about to be */
   let entry = true;
   let pushed = false;
+  opened.add(id);
   const drop = () => {
     entry = false;
+    opened.delete(id);
     removeEventListener('popstate', popped);
     layers.delete(dismiss);
   };
