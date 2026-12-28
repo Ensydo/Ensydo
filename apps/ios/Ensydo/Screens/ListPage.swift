@@ -39,7 +39,7 @@ struct ListPage: View {
           icon: list?.icon ?? place.icon,
           color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? root), size: 24)
       }
-      if root { InvitationCard(hub: hub) { joined($0) } }
+      if root { InvitationCard { joined($0) } }
       if case .missing = model.shown {
         EmptyPage(title: "This list is gone", text: "It was deleted, here or on another device.")
       } else if let list {
