@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -132,3 +133,49 @@ test.each([
     );
   }
 });
+
+/** What a part of shots.sh does, on stand-ins for the Mac's commands: its pictures and its tests. */
+function shots(part: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'ensydo-shots-'));
+  const command = (name: string, body: string) =>
+    writeFileSync(join(dir, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+  command('sleep', '');
+  command(
+    'xcrun',
+    `case "$*" in
+      *"list devices"*) echo "    iPhone 17 Pro (00000000-0000-0000-0000-000000000000) (Booted)" ;;
+      *"launchctl list"*) echo com.ensydo.ios ;;
+      *screenshot*) echo $RANDOM$RANDOM$RANDOM >"\${@: -1}" ;;
+    esac`,
+  );
+  command(
+    'xcodebuild',
+    `for a; do case $a in -only-testing:*)
+      t="Test Case '-[EnsydoUITests.TourTests \${a##*/}]'"
+      echo "$t started."; echo "$t passed (1.0 seconds)." ;;
+    esac; done`,
+  );
+  const out = join(dir, 'out');
+  try {
+    const printed = execFileSync('bash', [join(root, 'apps/ios/scripts/shots.sh'), out, part], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH}` },
+    });
+    return {
+      pictures: readdirSync(out).filter((name) => name.endsWith('.png')),
+      tests: [...printed.matchAll(/TourTests (test\w+)\]' passed/g)].map((m) => m[1]),
+    };
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
+test('the parts of the iOS run take every picture and run every test, each once', () => {
+  const all = shots('all');
+  expect(all.pictures.length).toBeGreaterThan(100);
+  expect(all.tests.length).toBeGreaterThan(30);
+  const parts = ['pictures', 'tests-1', 'tests-2'].map(shots);
+  expect(parts.map((p) => p.pictures.length)).toEqual([all.pictures.length, 0, 0]);
+  expect(parts[0]!.tests).toEqual([]);
+  expect(parts.flatMap((p) => p.tests).sort()).toEqual(all.tests.sort());
+}, 60_000);
