@@ -784,6 +784,7 @@ nonisolated final class TourTests: XCTestCase {
   }
 
   // @feature:tasks.selection
+  // @feature:tasks.batch-actions
   @MainActor func testSelecting() {
     let app = launch("-demo", "YES", "-list", "Groceries")
     func row(_ title: String) -> XCUIElement {
