@@ -69,7 +69,7 @@
     class="min-w-48"
     data-testid="assignee-menu"
   >
-    <DropdownMenu.Label class="text-muted-foreground text-xs font-medium">
+    <DropdownMenu.Label>
       {m.assign()}
     </DropdownMenu.Label>
     {#each members as u (u.id)}

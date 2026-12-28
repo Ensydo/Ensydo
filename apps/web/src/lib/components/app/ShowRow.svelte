@@ -5,6 +5,8 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import type { Snippet } from 'svelte';
   import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
+  import { RowButton } from '#lib/components/ui/row-button/index.js';
+  import { RowIconButton } from '#lib/components/ui/row-icon-button/index.js';
   import { m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';
 
@@ -85,15 +87,11 @@
         data-hidden={!shown || undefined}
         data-show-heading={(heading && !phone) || undefined}
       >
-        <button
-          type="button"
+        <RowButton
           role="switch"
           aria-checked={shown}
-          class={cn(
-            'focus-ring flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-md text-left',
-            phone ? 'px-2.5 [&_svg]:size-5' : 'px-2 [&_svg]:size-4',
-            '[&_svg]:shrink-0',
-          )}
+          look={phone ? 'show-touch' : 'show'}
+          class="flex-1 self-stretch"
           style={depth
             ? `padding-inline-start: ${indent}; padding-inline-start: round(${indent}, 1px)`
             : undefined}
@@ -123,44 +121,33 @@
             )}
             aria-hidden="true"
           />
-        </button>
+        </RowButton>
         {#if onsolo}
-          <button
-            type="button"
-            class={cn(
-              'focus-ring flex shrink-0 items-center justify-center rounded-md transition-[opacity,background-color,color]',
-              phone ? 'mr-1 size-9 [&_svg]:size-4.5' : 'mr-0.5 size-6 [&_svg]:size-3.5',
-              solo
-                ? 'text-primary-text bg-primary/12'
-                : cn(
-                    'text-muted-foreground hover:text-foreground hover:bg-sidebar-hover',
-                    // Out of sight until hovered with a mouse; faint but there on touch
-                    phone
-                      ? 'opacity-50'
-                      : 'opacity-50 pointer-fine:opacity-0 pointer-fine:group-hover/show:opacity-100 group-focus-within/show:opacity-100',
-                  ),
-            )}
+          <RowIconButton
+            look="show"
+            touch={phone}
+            on={solo}
+            faint
+            class={phone ? 'mr-1' : 'mr-0.5'}
             aria-label={m.show_row_solo({ name: label })}
             aria-pressed={!!solo}
             title={m.show_row_solo_tip()}
             data-show-solo
-            onclick={onsolo}><Focus strokeWidth={solo ? 2.6 : 2} /></button
+            onclick={onsolo}><Focus strokeWidth={solo ? 2.6 : 2} /></RowIconButton
           >
         {/if}
         {#if onfold}
-          <button
-            type="button"
-            class={cn(
-              'text-muted-foreground hover:text-foreground hover:bg-sidebar-hover focus-ring flex shrink-0 items-center justify-center rounded-md',
-              phone ? 'size-9' : 'mr-1 size-6',
-            )}
+          <RowIconButton
+            look="show"
+            touch={phone}
+            class={phone ? undefined : 'mr-1'}
             aria-label={m.toggle_section({ name: label })}
             aria-expanded={!folded}
             data-show-fold
             onclick={onfold}
           >
             <ChevronRight class="motion-chevron size-4 {folded ? '' : 'rotate-90'}" />
-          </button>
+          </RowIconButton>
         {/if}
       </div>
     {/snippet}

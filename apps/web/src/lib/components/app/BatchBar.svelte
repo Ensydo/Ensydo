@@ -388,12 +388,9 @@
     size="bar-touch"
     class="mx-1 shrink-0 data-vertical:self-center"
   />
-  <!-- The phone's selection bar has its own big tiles (as `icon` above) -->
-  <!-- eslint-disable ensydo-style/control-sizes -->
   <Button
     variant="ghost"
-    size="icon"
-    class={phone.current ? 'h-14 w-12 shrink-0 rounded-2xl [&_svg]:size-6!' : undefined}
+    size={phone.current ? 'tile' : 'icon'}
     aria-label={m.batch_clear()}
     {...tip(m.batch_clear(), 'Esc')}
     data-testid="batch-clear"
@@ -401,5 +398,4 @@
   >
     <X />
   </Button>
-  <!-- eslint-enable ensydo-style/control-sizes -->
 </div>

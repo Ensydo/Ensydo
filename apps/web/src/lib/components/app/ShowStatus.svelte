@@ -1,6 +1,7 @@
 <script lang="ts">
   import { m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
 
   /**
    * Above rows of ShowRow while any is hidden: how many, and Show all, so a hidden row is never
@@ -39,18 +40,12 @@
          rows are switches, "Alle an / Alle aus") -->
     <span class="min-w-0 flex-1 truncate">{count ? m.show_row_hidden({ count }) : ''}</span>
     {#if count}
-      <button
-        type="button"
-        class="text-primary-text hover:bg-sidebar-hover focus-ring shrink-0 rounded px-1.5 py-0.5 font-medium"
-        data-testid="show-all"
-        onclick={onshowall}>{m.show_status_show_all()}</button
+      <TextButton variant="side-accent" class="shrink-0" data-testid="show-all" onclick={onshowall}
+        >{m.show_status_show_all()}</TextButton
       >
     {/if}
-    <button
-      type="button"
-      class="hover:bg-sidebar-hover hover:text-foreground focus-ring shrink-0 rounded px-1.5 py-0.5 font-medium"
-      data-testid="hide-all"
-      onclick={onhideall}>{m.show_status_hide_all()}</button
+    <TextButton variant="side" class="shrink-0" data-testid="hide-all" onclick={onhideall}
+      >{m.show_status_hide_all()}</TextButton
     >
   </div>
 {:else if count || reserve}
@@ -65,10 +60,6 @@
     data-testid={count ? 'show-status' : 'show-status-room'}
   >
     <span>{m.show_row_hidden({ count: Math.max(count, 1) })}</span>
-    <button
-      type="button"
-      class="text-primary-text hover:bg-sidebar-hover focus-ring rounded px-1.5 py-0.5 font-medium"
-      onclick={onshowall}>{m.calendar_show_all()}</button
-    >
+    <TextButton variant="side-accent" onclick={onshowall}>{m.calendar_show_all()}</TextButton>
   </div>
 {/if}
