@@ -16,7 +16,21 @@ struct AppearancePage: View {
           isOn: Binding { settings.prefs.showCounts } set: { session.set(["showCounts": .bool($0)]) })
           .tint(Tone.primary)
       }
+      // @feature:settings.swipe-actions
+      SettingsGroup("Gestures", hint: "What swiping a task all the way does.") {
+        swipe("Swipe right", settings.prefs.swipeRight, "swipeRight", settings.swipeOptions)
+        swipe("Swipe left", settings.prefs.swipeLeft, "swipeLeft", settings.swipeOptions)
+      }
     }
+  }
+
+  private func swipe(
+    _ name: LocalizedStringKey, _ now: String, _ key: String, _ options: [String]
+  ) -> some View {
+    Picker(name, selection: Binding { now } set: { session.set([key: .string($0)]) }) {
+      ForEach(options, id: \.self) { Text(verbatim: TaskSwipe($0).name).tag($0) }
+    }
+    .accessibilityIdentifier(key)
   }
 }
 

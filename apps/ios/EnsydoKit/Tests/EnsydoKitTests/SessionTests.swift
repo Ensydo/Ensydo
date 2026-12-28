@@ -424,6 +424,27 @@ struct SessionTests {
     _ = try await screen(s, .settings, as: Settings.self) { $0.tags.isEmpty }
   }
 
+  // @feature:settings.swipe-actions
+  // @feature:tasks.swipe-actions
+  @Test func whatASwipeDoesIsChosen() async throws {
+    let s = try await started()
+    let first = try await screen(s, .settings, as: Settings.self)
+    #expect(first.swipeOptions.contains(first.prefs.swipeRight))
+    s.set(["swipeRight": "tomorrow", "swipeLeft": "delete"])
+    let second = try await screen(s, .settings, as: Settings.self) {
+      $0.prefs.swipeRight == "tomorrow"
+    }
+    #expect(second.swipes["task"]?.right == "tomorrow" && second.swipes["task"]?.left == "delete")
+    // A note has no date.
+    #expect(second.swipes["note"]?.right == "none" && second.swipes["note"]?.left == "delete")
+
+    let id = try #require(await s.add("Water the plants today 17:30", from: .other))
+    let before = try await screen(s, .task(id), as: TaskCard.self)
+    s.start([id], in: 1)
+    let after = try await screen(s, .task(id), as: TaskCard.self) { $0.when.chip?.start != before.when.chip?.start }
+    #expect(after.when.chip?.start?.time == "17:30")
+  }
+
   @Test func thePlanningHoursAndTheStreakChange() async throws {
     let s = try await started()
     let first = try await screen(s, .settings, as: Settings.self)
