@@ -688,12 +688,8 @@ private struct TwoStepSheet: View {
   }
 
   private func turnOn() {
-    guard !code.isEmpty, case .setup(let setup) = step else { return }
-    let again = {
-      step = .setup(setup)
-      turnOn()
-    }
-    work(again) {
+    guard !code.isEmpty, case .setup = step else { return }
+    work(turnOn) {
       try await session.confirmTwoStep(code: code).get()
     } then: { show($0) }
   }
@@ -736,7 +732,13 @@ private struct TwoStepSheet: View {
         busy = false
         let why = (error as? AccountError)?.code ?? (error as? AccountEnd)?.code ?? "failed"
         switch why {
-        case "reauth_required": step = .reauth(then: again)
+        case "reauth_required":
+          let before = step
+          // Back where it was asked first: that's where it says what went wrong.
+          step = .reauth {
+            step = before
+            again()
+          }
         case "wrong_code":
           problem = String(
             localized:
