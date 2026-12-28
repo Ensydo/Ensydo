@@ -30,7 +30,13 @@ extension Typography {
 extension View {
   /// Text in one of `Typography`'s styles, following Dynamic Type.
   func type(_ style: TypeStyle) -> some View {
-    modifier(TypeModifier(style: style))
+    modifier(TypeModifier(style: style, pads: true))
+  }
+
+  /// The same for what a list's rows begin with. Without the line's room at its ends, which would
+  /// keep the list off the screen's edge: it's cut off above the home indicator then.
+  func rowType(_ style: TypeStyle) -> some View {
+    modifier(TypeModifier(style: style, pads: false))
   }
 }
 
@@ -50,10 +56,12 @@ private struct FirstLine: ViewModifier {
 
 private struct TypeModifier: ViewModifier {
   let style: TypeStyle
+  let pads: Bool
   @ScaledMetric private var scale: CGFloat
 
-  init(style: TypeStyle) {
+  init(style: TypeStyle, pads: Bool) {
     self.style = style
+    self.pads = pads
     _scale = ScaledMetric(wrappedValue: 1, relativeTo: style.relative)
   }
 
@@ -66,7 +74,7 @@ private struct TypeModifier: ViewModifier {
       .font(style.tabular ? font.monospacedDigit() : font)
       .tracking(style.tracking * style.size * scale)
       .lineSpacing(extra)
-      .padding(.vertical, extra / 2)
+      .padding(.vertical, pads ? extra / 2 : 0)
   }
 }
 
