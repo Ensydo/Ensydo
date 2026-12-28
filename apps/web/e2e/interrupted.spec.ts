@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { addTask, saved, setUp, tasks, test, workerMasterKey } from './helpers';
+import { addTask, saved, setUp, tasks, test, withMotion, workerMasterKey } from './helpers';
 import { held, heldIn, type Held } from './held';
 import { nodeDevice, type Seeder } from './seed';
 
@@ -8,6 +8,9 @@ import { nodeDevice, type Seeder } from './seed';
  * Each test does one thing and takes the page away at once, without waiting for `data-saving`,
  * then opens the app again and asks the core what it holds.
  */
+
+// With motion, as people have it: a tick is stored only after the pause that shows it.
+test.use(withMotion);
 
 const cut = {
   /** F5 */
@@ -129,6 +132,30 @@ const acts: Act[] = [
     last: (p) => p.keyboard.type(' and eggs'),
     shows: (h) => one(h).map((t) => t.checklist),
     want: [['[ ] Milk and eggs']],
+  },
+  {
+    name: 'a checklist line ticked',
+    before: async (p) => {
+      await open(p, 'Groceries');
+      await detail(p).getByTestId('checklist-toggle').click();
+      await detail(p).getByTestId('checklist-add').fill('Milk');
+      await p.keyboard.press('Enter');
+      await saved(p);
+    },
+    last: (p) => detail(p).getByTestId('checklist-item').getByRole('checkbox').click(),
+    shows: (h) => one(h).map((t) => t.checklist),
+    want: [['[x] Milk']],
+  },
+  {
+    name: 'a checklist line typed, not added yet',
+    before: async (p) => {
+      await open(p, 'Groceries');
+      await detail(p).getByTestId('checklist-toggle').click();
+      await detail(p).getByTestId('checklist-add').click();
+    },
+    last: (p) => p.keyboard.type('Milk'),
+    shows: (h) => one(h).map((t) => t.checklist),
+    want: [['[ ] Milk']],
   },
   {
     name: 'a subtask',

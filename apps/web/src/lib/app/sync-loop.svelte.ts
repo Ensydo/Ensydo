@@ -378,9 +378,7 @@ export class SyncLoop {
     // What was typed as the last page went away and it couldn't store any more. (It drops the
     // early read, if there is any: the first screen has it.)
     await keptEdits
-      .restore(this.app.db!.name, this.app.engine, (...saved) =>
-        keptDrafts.added(this.app.db!, ...saved),
-      )
+      .restore(this.app.db!.name, this.app.engine, keptDrafts.savedIn(this.app.db!))
       .catch((err: unknown) => reportError('kept edits', err));
     // Nothing here yet (a login on a new device): the screens say the first sync is on its way.
     this.app.pulled = 0;

@@ -397,22 +397,175 @@ describe('acts the page went away with', () => {
     page.noteAct(DB, act, never);
     page.keep();
     const kept = { ...storage };
-    const dropDraft = vi.fn((_from: number, _to: number) => Promise.resolve());
-    await new KeptEdits().restore(DB, engine, dropDraft);
+    const drafts = { hasFiles: () => Promise.resolve(false), drop: vi.fn(() => Promise.resolve()) };
+    await new KeptEdits().restore(DB, engine, drafts);
     expect(Object.keys((await fields()).checklist!).sort()).toEqual([LINE, OTHER]);
-    expect(dropDraft).not.toHaveBeenCalled();
+    expect(drafts.drop).not.toHaveBeenCalled();
 
     // All there: a line deleted since stays deleted.
     await changeChecklist(engine, id, { op: 'delete', line: OTHER });
     Object.assign(storage, kept);
-    await new KeptEdits().restore(DB, engine, dropDraft);
+    await new KeptEdits().restore(DB, engine, drafts);
     expect((await fields()).checklist![OTHER]!.fields.deletedAt).toBeTruthy();
 
     const drafted = new KeptEdits();
     drafted.noteAct(DB, { ...act, drafted: [5, 9] }, never);
     drafted.keep();
-    await new KeptEdits().restore(DB, engine, dropDraft);
-    expect(dropDraft.mock.calls).toEqual([[5, 9]]);
+    await new KeptEdits().restore(DB, engine, drafts);
+    expect(drafts.drop.mock.calls).toEqual([[5, 9]]);
+  });
+
+  it('leave a new task to its draft while only that has its files, or it has no list', async () => {
+    const list = (await engine.storage.get(id))!.spaceId;
+    const saved = { drop: vi.fn(() => Promise.resolve()), hasFiles: vi.fn() };
+    const start = async (act: object, files: boolean) => {
+      const page = new KeptEdits();
+      const values = { title: 'x' };
+      page.noteAct(DB, { id: LINE, op: 'new', list, values, drafted: [5, 9], ...act }, never);
+      page.keep();
+      saved.hasFiles.mockResolvedValue(files);
+      await new KeptEdits().restore(DB, engine, saved);
+      expect(Object.keys(storage)).toEqual([]);
+      return !!(await engine.storage.get(LINE));
+    };
+    expect(await start({ files: true }, true)).toBe(false);
+    expect(await start({ list: LINE }, false)).toBe(false);
+    expect(saved.drop).not.toHaveBeenCalled();
+    // The draft is gone already: the task without its files is better than none.
+    expect(await start({ files: true }, false)).toBe(true);
+    expect(await start({}, false)).toBe(true);
+    expect(saved.drop).toHaveBeenCalledTimes(1);
+  });
+
+  it('are done once when two tabs start at the same time', async () => {
+    await updateItem(engine, id, {
+      start: { date: '2026-12-28', time: null },
+      repeat: { freq: 'daily', interval: 1 },
+      body: 'Eggs\nMilk',
+    });
+    const page = new KeptEdits();
+    page.noteAct(DB, tick('2026-12-28'), never);
+    page.note(DB, task(), { body: 'Milk\nBread' }, never);
+    page.keep();
+    // The second has read the task when the first writes it.
+    const { get } = engine.storage;
+    let reads = 0;
+    vi.spyOn(engine.storage, 'get').mockImplementation(async (of) => {
+      const record = await get.call(engine.storage, of);
+      if (reads++ === 1) await new Promise((r) => setTimeout(r, 50));
+      return record;
+    });
+    await Promise.all([1, 2].map(() => new KeptEdits().restore(DB, engine)));
+    vi.restoreAllMocks();
+    expect((await fields()).start?.date).toBe('2026-12-29');
+    expect((await fields()).body).toBe('Eggs\nMilk\nBread');
+  });
+
+  it("don't bring back what another tab changed since a tick", async () => {
+    const was = await now();
+    const page = new KeptEdits();
+    page.noteAct(DB, { ...tick(), since: stampsOf(was, ['completedAt', 'start']) }, never);
+    page.noteFields(DB, id, was, { priority: 2 }, never);
+    page.keep();
+    await updateItem(engine, id, { priority: 3 });
+    await new KeptEdits().restore(DB, engine);
+    expect(await fields()).toMatchObject({ priority: 3, completedAt: at });
+  });
+
+  it('tick a task moved to another day meanwhile, but not a repeating one moved back', async () => {
+    const day = (date: string) => ({ start: { date, time: null } });
+    await updateItem(engine, id, day('2026-12-28'));
+    const page = new KeptEdits();
+    page.noteAct(DB, tick('2026-12-28'), never);
+    page.keep();
+    await updateItem(engine, id, day('2026-12-30'));
+    await new KeptEdits().restore(DB, engine);
+    expect((await fields()).completedAt).toBe(at);
+
+    const repeat = { freq: 'daily' as const, interval: 1 };
+    await updateItem(engine, id, { ...day('2026-12-28'), completedAt: null, repeat });
+    const since = stampsOf(await now(), ['completedAt', 'start']);
+    const next = new KeptEdits();
+    next.noteAct(DB, { ...tick('2026-12-28'), since }, never);
+    next.keep();
+    await completeItem(engine, id, new Date('2026-12-28T10:00:00Z'));
+    await updateItem(engine, id, day('2026-12-28'));
+    await new KeptEdits().restore(DB, engine);
+    expect((await fields()).start?.date).toBe('2026-12-28');
+  });
+
+  it("don't tick a line again that was unticked since", async () => {
+    await changeChecklist(engine, id, add);
+    const line = async () => (await now()).fields.checklist![LINE]!;
+    const done = (d: boolean): ChecklistChange => ({ op: 'tick', line: LINE, done: d });
+    const page = new KeptEdits();
+    page.noteLine(DB, id, done(true), [], never, await line());
+    page.keep();
+    await changeChecklist(engine, id, done(true));
+    await changeChecklist(engine, id, done(false));
+    await new KeptEdits().restore(DB, engine);
+    expect((await line()).fields.done).toBeFalsy();
+    // Several of this page's own: the last one counts.
+    const quick = new KeptEdits();
+    for (const d of [true, false, true]) quick.noteLine(DB, id, done(d), [], never, await line());
+    quick.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect((await line()).fields.done).toBeTruthy();
+  });
+
+  it('wait for one to the same task that failed before them, with their text', async () => {
+    const list = (await engine.storage.get(id))!.spaceId;
+    const page = new KeptEdits();
+    page.noteAct(DB, { id: LINE, op: 'new', list, values: { title: 'x', body: '' } }, never);
+    page.noteFields(DB, LINE, undefined, { priority: 1 }, never);
+    page.noteFields(DB, LINE, undefined, { priority: 2 }, never);
+    page.note(DB, { id: LINE, title: 'x', body: '' }, { body: 'Typed' }, never);
+    page.note(DB, task(), { title: 'Done now' }, never);
+    page.keep();
+    const get = vi.spyOn(engine.storage, 'get').mockRejectedValueOnce(new Error('disk'));
+    await expect(new KeptEdits().restore(DB, engine)).rejects.toThrow('disk');
+    get.mockRestore();
+    expect((await stored())!.title).toBe('Done now');
+    expect(Object.keys(storage)).toHaveLength(2);
+    await new KeptEdits().restore(DB, engine);
+    const p = (await engine.storage.get(LINE))?.payload;
+    expect(p?.type === 'item' && p.fields).toMatchObject({
+      title: 'x',
+      priority: 2,
+      body: 'Typed',
+    });
+    expect(Object.keys(storage)).toEqual([]);
+  });
+
+  it("still know the page's own change when the one after it failed", async () => {
+    const was = await now();
+    const page = new KeptEdits();
+    page.noteFields(DB, id, was, { priority: 1 }, never);
+    page.noteFields(DB, id, was, { priority: 2 }, never);
+    page.keep();
+    const { get } = engine.storage;
+    vi.spyOn(engine.storage, 'get').mockImplementation(async (of) => {
+      const record = await get.call(engine.storage, of);
+      if (record?.payload?.type === 'item' && record.payload.fields.priority === 1)
+        throw new Error('disk');
+      return record;
+    });
+    await expect(new KeptEdits().restore(DB, engine)).rejects.toThrow('disk');
+    vi.restoreAllMocks();
+    expect((await fields()).priority).toBe(1);
+    await new KeptEdits().restore(DB, engine);
+    expect((await fields()).priority).toBe(2);
+  });
+
+  it("text isn't this page's any more either once another one wrote it", async () => {
+    const page = new KeptEdits();
+    const elsewhere = page.note(DB, task(), { title: 'Mine' }, never);
+    page.keep();
+    expect(elsewhere()).toBe(false);
+    await new KeptEdits().restore(DB, engine);
+    expect(elsewhere()).toBe(true);
+    page.keep();
+    expect(Object.keys(storage)).toEqual([]);
   });
 
   it("aren't this page's any more once another one did them", async () => {
