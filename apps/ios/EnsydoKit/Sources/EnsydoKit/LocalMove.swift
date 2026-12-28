@@ -33,6 +33,11 @@ public struct LocalTasks: Hashable, Sendable {
     public var tasks: Int
     public var lists: Int
     public var routines: Int
+    public init(tasks: Int, lists: Int, routines: Int) {
+      self.tasks = tasks
+      self.lists = lists
+      self.routines = routines
+    }
   }
   public var counts: Counts?
   /// Some are in the account already, from a try before.
@@ -40,6 +45,13 @@ public struct LocalTasks: Hashable, Sendable {
   public var busy = false
   /// The core's word for what went wrong; `skipped` when some couldn't be added.
   public var problem: String?
+
+  public init(counts: Counts? = nil, partly: Bool = false, busy: Bool = false, problem: String? = nil) {
+    self.counts = counts
+    self.partly = partly
+    self.busy = busy
+    self.problem = problem
+  }
 }
 
 /// How far a try got.
