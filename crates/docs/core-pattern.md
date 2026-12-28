@@ -1576,6 +1576,48 @@ The engine's `HostTransport` has file storage now (`HostFiles`): `get`, `delete`
 Left out: opening from the kept copy instead of downloading (the web's `getFile` reads its
 cache first). (`rejoinMoved` is the kernel's now: `ensydo-kernel` `moved::rejoin_moved`.)
 
+### Ask's model
+
+`features/ask/` (bVpLkmST) is the native apps' side of the web's `lib/ai/`: the model the person
+picked, their yes before anything goes to it, "What was sent", and Suggest steps
+([decisions](../../docs/decisions/asks-model-is-called-from-the-device.md),
+[the key](../../docs/decisions/2026-12-28-asks-key-belongs-to-one-address.md)). It runs on the
+open engine as the other flows do. The events that only touch this device's rows end in
+`Call::AskSetup` (the model picked, whether it has a key, what's wrong with a choice),
+`Call::AskSent` or `Call::AskRequest`; `Models` and `Steps` carry the shell's own `call` number and
+end in one `Call::Ask { asked, outcome }`, unless the store was cleared meanwhile. A number still
+running is ignored; `Stop` ends it at once with `stopped`.
+
+**One way out.** Whatever has something of the person's in it goes through `send` (`mod.rs`), which
+checks in this order and ends without a request when one says no: a model is picked; it has the key
+it needs, kept for this very place (provider and origin); every list the request is about that
+others see (read from the stored spaces right then, not from the screen) was named in a yes to this
+place, else `needsConsent` with the place and the lists to name; the request is kept under "What
+was sent". A new kind of request calls `send` with the lists it's about, and never makes a
+`ModelOp` of its own. `Agree` adds to the lists named before. A list shared only with the
+person's own agent counts as shared here (the web leaves agents out): the stored count doesn't
+tell, and one question more is the safe side.
+
+**The rows** (`askModel`, `askKeys`, `askConsent`, `askLog`, `askSent:<slot>`) are the store's meta:
+sealed with everything else on the device, not synced, deleted by `StorageOp::Clear`. That also
+breaks off what's on its way, and an answer coming later is dropped. A log that can't be read stops
+every request until "What was sent" is cleared, which empties the texts without it too. Their
+values are in the `Debug` of the storage effects like every other row's: never log those.
+
+**What the shell does** with `Effect::Model(ModelOp)`:
+
+- **`Send { request, method, url, headers, body }`** → `Response` whatever the status, or `Failed`
+  without one. Straight to `url`, with these headers and a generic `User-Agent` only: no cookies,
+  no session, nothing of the app's.
+- **No redirects:** a 3xx is answered as it came. The yes and the key are for the address shown.
+- **Plain `http` only to this device or its own network,** by the address it connects to, after the
+  name is looked up; else `Failed`.
+- **At most 4 MB** of answer, and neither headers nor bodies in any log. (`Sensitive` and `Bytes`
+  keep them out of the `Debug` of a `ModelOp`.)
+- **`Cancel { request }`**, a notification: breaks it off. Its `Send` is still answered.
+- **It gives up after ten minutes** (`Failed`): a model at home can be slow. Nothing else waits for
+  it: the core doesn't hold the engine meanwhile.
+
 ## What isn't decided here
 
 - **The sync engine:** (b), decided by the orchestrator 2026-12-13; the spike holds (above), and

@@ -252,6 +252,41 @@ pub enum Call {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         explain: Option<String>,
     },
+    /// [`crate::features::ask::Event`] (`screens` feature): Ask's model as it's set up now.
+    #[cfg(feature = "screens")]
+    AskSetup {
+        /// The model picked; none: Ask is off.
+        choice: Option<crate::features::ask::place::Choice>,
+        /// A key is kept for its place (never the key itself).
+        key: bool,
+        /// Why a [`crate::features::ask::Event::Choose`] or `Agree` saved nothing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<crate::features::ask::Problem>,
+    },
+    /// [`crate::features::ask::Event`] (`screens` feature): how a request to the model ended.
+    #[cfg(feature = "screens")]
+    Ask {
+        /// The `call` it was asked with.
+        asked: u32,
+        /// How; none when the store failed (the [`SyncOp::Done`]'s error): nothing was sent.
+        outcome: Option<crate::features::ask::Outcome>,
+    },
+    /// [`crate::features::ask::Event::Sent`] and `ClearSent` (`screens` feature).
+    #[cfg(feature = "screens")]
+    AskSent {
+        /// "What was sent", newest first.
+        entries: Vec<crate::features::ask::Entry>,
+    },
+    /// [`crate::features::ask::Event::SentRequest`] (`screens` feature).
+    #[cfg(feature = "screens")]
+    AskRequest {
+        /// The entry's slot.
+        slot: u32,
+        /// Its time (ms).
+        at: i64,
+        /// What was sent; none when it's gone.
+        prompt: Option<crate::features::ask::request::Prompt>,
+    },
     /// [`crate::features::routine::Event::Set`] (`screens` feature).
     #[cfg(feature = "screens")]
     RoutineSet {

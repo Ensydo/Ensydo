@@ -54,6 +54,10 @@ pub enum Effect {
     /// [`Answer::PasskeyFailed`]. Its answer holds the PRF output: never logged.
     #[cfg(feature = "screens")]
     Passkey(crate::features::account::passkeys::PasskeyOp),
+    /// A request to the person's own model ([`crate::features::ask`], `screens` feature), which
+    /// the shell sends straight there: what it owes is with [`crate::features::ask::request::ModelOp`].
+    #[cfg(feature = "screens")]
+    Model(crate::features::ask::request::ModelOp),
     /// An account flow's notification ([`crate::features::account`]).
     Account(crate::features::account::AccountOp),
     /// A sharing flow's notification ([`crate::features::sharing`], `screens` feature).
