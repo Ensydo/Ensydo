@@ -27,6 +27,7 @@ use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::complete::{complete_item, skip_changes, skip_item, undo_complete};
+use ensydo_kernel::repo::gone::ids_here;
 use ensydo_kernel::repo::habits::{create_habit, update_habit};
 use ensydo_kernel::repo::items::{
     Moved, RandomIds, descendant_ids, duplicate_item, item_changes, move_tree, trash_tree,
@@ -1159,6 +1160,28 @@ async fn set_tag_colors(
     Ok(())
 }
 
+/// The tasks of an action that means them wherever they are: one that another device has just moved
+/// to another list gets it there. Not those about the list or the place it was in (a move, a drop,
+/// who it's for).
+fn followed(event: &mut Event) -> Option<&mut Vec<String>> {
+    match event {
+        Event::Complete { ids, .. }
+        | Event::Reopen { ids, .. }
+        | Event::WontDo { ids, .. }
+        | Event::Skip { ids, .. }
+        | Event::Trash { ids, .. }
+        | Event::Restore { ids, .. }
+        | Event::Date { ids, .. }
+        | Event::Pin { ids, .. }
+        | Event::Priority { ids, .. }
+        | Event::Duplicate { ids, .. }
+        | Event::Kind { ids, .. }
+        | Event::When { ids, .. }
+        | Event::Tag { ids, .. } => Some(ids),
+        _ => None,
+    }
+}
+
 /// Whether `id` is an item in the trash.
 async fn trashed(engine: &Engine, id: &str) -> Result<bool, String> {
     let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
@@ -2078,6 +2101,10 @@ async fn run(
     wrote: &mut Vec<String>,
 ) -> Result<Option<(Back, Toast)>, String> {
     let engine = engine.as_ref();
+    let mut event = event;
+    if let Some(ids) = followed(&mut event) {
+        ids_here(engine, ids).await.map_err(|e| e.to_string())?;
+    }
     let done = match event {
         Event::Complete { now, ids } => {
             #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]

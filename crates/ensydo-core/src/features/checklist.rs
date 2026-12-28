@@ -14,6 +14,7 @@ use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::orders_between;
 use ensydo_kernel::repo::checklist::{self, Change};
+use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::update_checklist_and;
 use ensydo_kernel::sync::shell::ShellRandom;
@@ -223,9 +224,15 @@ fn is_note(stored: &Obj) -> bool {
 pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
     let now = event.at().0;
     host.run_edit(now, fx, move |engine| async move {
-        let id = event.at().1.to_owned();
+        let mut id = event.at().1.to_owned();
         let done = match engine {
-            Some(engine) => run(&engine, &event).await,
+            Some(engine) => match id_here(&engine, &id).await {
+                Ok(here) => {
+                    id = here;
+                    run(&engine, &id, &event).await
+                }
+                Err(e) => Err(e.to_string()),
+            },
             None => Err("the engine isn't open".to_owned()),
         };
         let (wrote, error) = match done {
@@ -250,10 +257,10 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
 }
 
 /// The engine task: true when it wrote the task.
-async fn run(engine: &Rc<Engine>, event: &Event) -> Result<bool, String> {
+async fn run(engine: &Rc<Engine>, id: &str, event: &Event) -> Result<bool, String> {
     let engine = engine.as_ref();
     let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
-    let (now, id) = event.at();
+    let (now, _) = event.at();
     #[expect(
         clippy::cast_precision_loss,
         reason = "ms since 1970 fit an f64 exactly"
