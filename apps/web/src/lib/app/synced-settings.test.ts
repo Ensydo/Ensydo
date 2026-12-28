@@ -70,11 +70,31 @@ describe('synced preferences', () => {
       () => e,
       () => {},
     );
-    s.load(null);
+    s.load(null, true);
     await vi.waitFor(async () => expect((await settingsFields(e))?.notifyAll).toBe(true));
     const fields = await settingsFields(e);
     expect(fields?.swipeLeft).toBe('none');
     expect(fields?.showCounts).toBeUndefined();
+  });
+
+  it('keep a choice left on this device to itself until all of the account is here (AGvzrtMO)', async () => {
+    store.set('ensydo:swipe-left', '"none"');
+    store.set('ensydo:notify-all', 'true');
+    const e = await engine();
+    const s = new SyncedSettings(
+      () => e,
+      () => {},
+    );
+    // The first sync is under way: the account's record may be in it.
+    s.load(null, false);
+    await s.update({ showCounts: false });
+    expect(await settingsFields(e)).toEqual({ showCounts: false });
+    // It is, with another choice: that one shows. What it doesn't have carries over now.
+    await updateSettings(e, { swipeLeft: 'complete' });
+    s.load(await settingsFields(e), true);
+    expect(s.swipeLeft.current).toBe('complete');
+    await vi.waitFor(async () => expect((await settingsFields(e))?.notifyAll).toBe(true));
+    expect((await settingsFields(e))?.swipeLeft).toBe('complete');
   });
 
   it('remind at the time by default, but keep an explicit None (93x0Zqy4)', () => {
@@ -83,9 +103,9 @@ describe('synced preferences', () => {
       () => {},
     );
     expect(s.defaultReminder.current).toBe(0);
-    s.load({});
+    s.load({}, true);
     expect(s.defaultReminder.current).toBe(0);
-    s.load({ defaultReminder: null });
+    s.load({ defaultReminder: null }, true);
     expect(s.defaultReminder.current).toBeNull();
     // A device's copy of that None holds before the record is read.
     const next = new SyncedSettings(
@@ -101,7 +121,7 @@ describe('synced preferences', () => {
       () => e,
       () => {},
     );
-    s.load(null);
+    s.load(null, true);
     s.showCounts.current = false;
     await vi.waitFor(async () => expect((await settingsFields(e))?.showCounts).toBe(false));
     expect((await settingsFields(e))?.defaultReminder).toBeUndefined();
@@ -113,7 +133,7 @@ describe('synced preferences', () => {
       () => null,
       () => {},
     );
-    s.load({ showCounts: true, showDone: true });
+    s.load({ showCounts: true, showDone: true }, true);
     expect(s.showCounts.current).toBe(true);
     expect(store.get('ensydo:show-counts')).toBe('true');
     // A filter isn't synced (it is per device): the record's old field is left alone.
@@ -184,7 +204,7 @@ describe('synced preferences', () => {
     expect((await settingsFields(e))?.calendarHidden).toEqual(['list:abc', 'deadlines']);
     // Changed on another device: stored, then read.
     await updateSettings(e, { calendarHidden: ['habit:x'] });
-    s.load({ calendarHidden: ['habit:x'] });
+    s.load({ calendarHidden: ['habit:x'] }, true);
     await vi.waitFor(() => expect(s.calendarHidden.current).toEqual(['habit:x']));
   });
 
@@ -198,15 +218,15 @@ describe('synced preferences', () => {
       () => e,
       () => {},
     );
-    s.load({});
+    s.load({}, true);
     s.calendarHidden.current = ['list:garden', 'list:q4', 'deadlines'];
     const second = s.update({ calendarHidden: [] });
     // The first change's record, read before the second is stored
-    s.load({ calendarHidden: ['list:garden', 'list:q4', 'deadlines'] });
+    s.load({ calendarHidden: ['list:garden', 'list:q4', 'deadlines'] }, true);
     expect(s.calendarHidden.current).toEqual([]);
     // A record that came meanwhile counts once it's written, as stored by then (with another
     // device's change merged in, say), not as it came…
-    s.load({ calendarHidden: ['habit:old'] });
+    s.load({ calendarHidden: ['habit:old'] }, true);
     expect(s.calendarHidden.current).toEqual([]);
     // (In the storage the engine reads, as the kernel reads it there, not through its JS object.)
     const read = storage.get.bind(storage);
@@ -222,7 +242,7 @@ describe('synced preferences', () => {
     vi.restoreAllMocks();
     // …and every record after that.
     await updateSettings(e, { calendarHidden: ['habit:y'] });
-    s.load({ calendarHidden: ['habit:y'] });
+    s.load({ calendarHidden: ['habit:y'] }, true);
     await vi.waitFor(() => expect(s.calendarHidden.current).toEqual(['habit:y']));
   });
 
@@ -235,11 +255,11 @@ describe('synced preferences', () => {
       () => e,
       () => {},
     );
-    s.load({});
+    s.load({}, true);
     await s.update({ habitsHidden: ['category:teeth'] });
     const second = s.update({ habitsHidden: [] });
     // The first change's record, read before the second is stored
-    s.load({ habitsHidden: ['category:teeth'] });
+    s.load({ habitsHidden: ['category:teeth'] }, true);
     await second;
     expect(s.habitsHidden.current).toEqual([]);
     expect((await settingsFields(e))?.habitsHidden).toEqual([]);
@@ -254,10 +274,10 @@ describe('synced preferences', () => {
       () => e,
       () => {},
     );
-    s.load({});
+    s.load({}, true);
     await s.update({ calendarHidden: ['list:q4'], accent: 'red', timeFormat: '24' });
     await s.update({ calendarHidden: [], accent: 'green', timeFormat: '12' });
-    s.load({ calendarHidden: ['list:q4'], accent: 'red', timeFormat: '24' });
+    s.load({ calendarHidden: ['list:q4'], accent: 'red', timeFormat: '24' }, true);
     expect(s.calendarHidden.current).toEqual([]);
     expect(s.values.accent).toBe('green');
     expect(formats.time).toBe('12');
@@ -276,11 +296,11 @@ describe('synced preferences', () => {
       () => e,
       () => {},
     );
-    s.load({});
+    s.load({}, true);
     await s.update({ tagColors: { a: 'red' }, accent: 'blue', weekStart: 'mon' });
     const later = s.update({ tagColors: { a: 'red', b: 'blue' }, accent: null, weekStart: 'sun' });
     // The first change's record, read before the second is stored
-    s.load({ tagColors: { a: 'red' }, accent: 'blue', weekStart: 'mon' });
+    s.load({ tagColors: { a: 'red' }, accent: 'blue', weekStart: 'mon' }, true);
     expect(s.values.accent).toBeNull();
     expect(formats.week).toBe('sun');
     s.setTagColor('c', 'green');
@@ -294,7 +314,7 @@ describe('synced preferences', () => {
     await e.storage.modify([rec.id], (r) =>
       r?.payload?.type === 'settings' ? { ...r, payload: { ...r.payload, fields: {} } } : r,
     );
-    s.load({});
+    s.load({}, true);
     await vi.waitFor(() =>
       expect(s.values).toMatchObject({ tagColors: {}, accent: DEFAULT_ACCENT }),
     );
