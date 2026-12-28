@@ -240,6 +240,8 @@ struct Srv {
     copies: Option<u32>,
     /// What happens on this device while the next file is copied.
     meanwhile: Option<Box<dyn FnOnce()>>,
+    /// Has none of the files to copy.
+    files_gone: bool,
     pulls: u64,
     pushes: u64,
 }
@@ -291,6 +293,12 @@ impl FileTransport for Net {
             Some(0) => return Err(TransportError::Other("no more copies".into())),
             Some(left) => *left -= 1,
             None => {}
+        }
+        if self.srv.borrow().files_gone {
+            return Err(TransportError::Http {
+                status: 404,
+                code: None,
+            });
         }
         Ok(())
     }
@@ -1472,6 +1480,75 @@ fn a_file_that_cannot_be_copied_now_does_not_keep_a_sync_going() {
     srv.borrow_mut().copies_none = false;
     sync(&a);
     assert!(run(a.storage.get(&c)).unwrap().is_none());
+    settle_first(&srv, &a);
+}
+
+/// A task edited here, with the file `f1` attached, while another device joined it into its other
+/// copy in the same list, `uuid(0xc1)`: the file is still to be copied to that one.
+fn attached_while_joined(srv: &Rc<RefCell<Srv>>, e: &Eng) -> String {
+    let (l, k, t) = one_task(srv, e);
+    let entry = json!({"t": e.now(),
+        "fields": {"name": "f", "size": 1, "type": "text/plain", "key": "AA==", "deletedAt": null}});
+    edit(
+        e,
+        &t,
+        json!({"title": "typed here", "attachments": {"f1": entry}}),
+    );
+    let joined = json!({"title": "v1", "order": "a0", "formerIds": [t]});
+    put(srv, &l, &uuid(0xc1), &k, &record(e, "item", joined));
+    srv.borrow_mut().put(&l, &t, "", None);
+    uuid(0xc1)
+}
+
+#[test]
+fn a_file_the_server_lost_does_not_stop_the_sync() {
+    let (srv, a) = setup();
+    let to = attached_while_joined(&srv, &a);
+    srv.borrow_mut().files_gone = true;
+    sync(&a);
+    // The edit is there, and the attachment still listed: another device may have its file.
+    assert_eq!(value(&a, &to, "title"), "typed here");
+    assert_eq!(value(&a, &to, "attachments")["f1"]["fields"]["name"], "f");
+    assert!(shown(&a).is_empty());
+    settle_first(&srv, &a);
+}
+
+#[test]
+fn a_file_that_cannot_be_copied_now_is_copied_by_a_later_sync() {
+    let (srv, a) = setup();
+    let to = attached_while_joined(&srv, &a);
+    srv.borrow_mut().copies_none = true;
+    // (Whether this one fails or not.)
+    let _ = run(a.sync());
+    assert_eq!(drafts(&a).len(), 1, "what waits for its file was let go");
+    srv.borrow_mut().copies_none = false;
+    sync(&a);
+    assert_eq!(value(&a, &to, "title"), "typed here");
+    // Under an ID of its own: the file `f1` goes with the task it was attached to.
+    let own = moved_record_id("f1", &to).unwrap();
+    assert_eq!(value(&a, &to, "attachments")[own]["fields"]["name"], "f");
+    settle_first(&srv, &a);
+}
+
+#[test]
+fn a_comment_edited_after_another_device_moved_it_keeps_that_edit() {
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    let (l2, k2) = list(&a, "L2");
+    let c = comment(&a, &t, "first");
+    sync(&a);
+    let there = json!({"title": "v1", "order": "a0", "formerIds": [t]});
+    put(&srv, &l2, &uuid(0xc1), &k2, &record(&a, "item", there));
+    srv.borrow_mut().put(&l, &t, "", None);
+    // The other device moved the comment too and edited it there; its purge is still to come.
+    let copy = moved_record_id(&c, &uuid(0xc1)).unwrap();
+    let mut p = payload(&a, &c).unwrap();
+    p["fields"]["item"] = json!(uuid(0xc1));
+    change(&a, &mut p, "body", "edited there");
+    put(&srv, &l2, &copy, &k2, &p);
+    sync(&a);
+    assert_eq!(value(&a, &copy, "body"), "edited there");
+    assert!(payload(&a, &c).is_none());
     settle_first(&srv, &a);
 }
 
