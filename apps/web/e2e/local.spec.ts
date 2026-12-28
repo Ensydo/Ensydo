@@ -618,6 +618,16 @@ test("sync flow: the browser's Back goes back one step, not past the page (YFhqm
   await a.goBack();
   await expect(a.getByTestId('sync-start')).toBeHidden();
   await expect(tasks(a).filter({ hasText: 'Stay here' })).toBeVisible();
+  // Again from a page of Settings, now that step 1 is loaded and shows at once: its entry came
+  // before Settings had closed, and Back opened them again (xDzlhfj8).
+  await account(a, 'Settings');
+  await settingsTab(a, 'Backup & export');
+  await a.getByTestId('settings-start-sync').click();
+  await expect(a.getByTestId('sync-start')).toBeVisible();
+  await a.goBack();
+  await expect(a.getByTestId('sync-start')).toBeHidden();
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+  await expect(a).not.toHaveURL(/settings/);
   // Step 2's Back is step 1, step 1's the app. (Settings closed as step 1 opened.)
   await a.getByTestId('sidebar-account').click();
   await a.getByTestId('menu-start-syncing').click();

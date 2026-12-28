@@ -10,7 +10,7 @@
   import * as InputGroup from '#lib/components/ui/input-group/index.js';
   import { ui } from '#lib/ui.svelte.js';
   import { prefs } from '#lib/prefs.svelte.js';
-  import { afterClose, closeOnBack } from '#lib/back.svelte.js';
+  import { afterClose, closeOnBack, closingUp } from '#lib/back.svelte.js';
   import BottomSheet from './BottomSheet.svelte';
   import MemberAvatar from './MemberAvatar.svelte';
   import { notificationState, type NotificationState } from '#lib/notifications.js';
@@ -222,10 +222,12 @@
     }
     // The section stays in view while it goes.
     closing = true;
-    void afterClose(() => {
-      open = false;
-      closing = false;
-    });
+    closingUp(
+      afterClose(() => {
+        open = false;
+        closing = false;
+      }),
+    );
   }
   /** Developer was hidden (five taps on the version) while it was shown. */
   function devHidden() {
