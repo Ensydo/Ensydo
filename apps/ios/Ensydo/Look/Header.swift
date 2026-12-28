@@ -29,6 +29,17 @@ extension View {
         mark: AnyView(mark())))
   }
 
+  /// `looking`: the page has a search of its own, whose button beside the name turns into its field;
+  /// nil until then.
+  func header(_ title: String, looking: Binding<String?>, @ViewBuilder mark: () -> some View)
+    -> some View
+  {
+    modifier(
+      Header(
+        title: title, about: nil, root: false, heading: false, fixed: false, finds: false,
+        tools: nil, kept: nil, below: nil, mark: AnyView(mark()), looking: looking))
+  }
+
   func header(
     _ title: String, about: String? = nil, root: Bool = false, heading: Bool = false,
     finds: Bool = true, below: AnyView? = nil, @ViewBuilder mark: () -> some View
@@ -51,7 +62,9 @@ private struct Header: ViewModifier {
   let kept: AnyView?
   let below: AnyView?
   let mark: AnyView
+  var looking: Binding<String?>?
   @Environment(Ways.self) private var ways
+  @FocusState private var typing: Bool
   @State private var scrolled: CGFloat = 0
   /// How high the part is that goes away.
   @State private var extra: CGFloat = 0
@@ -130,11 +143,52 @@ private struct Header: ViewModifier {
         .padding(.leading, 16)
         .padding(.trailing, 12)
         .padding(.top, 8)
+      } else if let looking, looking.wrappedValue != nil {
+        field(looking)
       } else {
         Color.clear.frame(height: 1)
       }
     }
     .frame(maxWidth: .infinity)
+  }
+
+  /// In the name's place, and there while what's found scrolls.
+  private func field(_ looking: Binding<String?>) -> some View {
+    HStack(spacing: 4) {
+      Glyph(.search, 18).foregroundStyle(Tone.mutedForeground).accessibilityHidden(true)
+      TextField(
+        "Search settings",
+        text: Binding { looking.wrappedValue ?? "" } set: { looking.wrappedValue = $0 }
+      )
+        .type(Typography.row).foregroundStyle(Tone.foreground)
+        .focused($typing)
+        .submitLabel(.search)
+        .autocorrectionDisabled()
+        .padding(.leading, 6)
+        .accessibilityIdentifier("settings search field")
+        .onAppear { typing = true }
+      Button { withAnimation(.snappy) { looking.wrappedValue = nil } } label: { Tool(.close) }
+        .buttonStyle(.plain).foregroundStyle(Tone.mutedForeground)
+        .accessibilityLabel("Cancel")
+        .accessibilityIdentifier("settings search close")
+    }
+    .padding(.leading, 16)
+    .padding(.trailing, 2)
+    .frame(minHeight: 44)
+    .background(Tone.cardsCard, in: .capsule)
+    .padding(.horizontal, 12)
+    .padding(.bottom, 2)
+    .transition(.opacity)
+  }
+
+  /// Turns into the field.
+  private func look(_ looking: Binding<String?>) -> some View {
+    Button { withAnimation(.snappy) { looking.wrappedValue = "" } } label: {
+      Tool(.search).background(Tone.cardsCard, in: .circle)
+    }
+    .buttonStyle(.plain).foregroundStyle(Tone.foreground)
+    .accessibilityLabel("Search settings")
+    .accessibilityIdentifier("settings search")
   }
 
   private var search: some View {
@@ -146,7 +200,16 @@ private struct Header: ViewModifier {
 
   private var going: some View {
     VStack(alignment: .leading, spacing: 0) {
-      if !root { name.padding(.leading, 16).padding(.trailing, 12) }
+      if !root, looking?.wrappedValue == nil {
+        HStack(spacing: 8) {
+          name
+          if let looking {
+            Spacer(minLength: 0)
+            look(looking)
+          }
+        }
+        .padding(.leading, 16).padding(.trailing, 12)
+      }
       if let about, !about.isEmpty {
         Text((try? AttributedString(markdown: about)) ?? AttributedString(about))
           .type(Typography.body).foregroundStyle(Tone.mutedForeground)
