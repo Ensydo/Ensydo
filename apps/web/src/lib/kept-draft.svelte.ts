@@ -1,6 +1,6 @@
 import type { ChecklistValues, Due, RepeatRule } from '@ensydo/kernel';
 import { app } from './app.svelte';
-import type { SavedDrafts } from './kept-edits';
+import { keptEdits, type SavedDrafts } from './kept-edits';
 import { saving } from './saving';
 import type { StoredDraft, EnsydoDb } from './storage';
 import { sealed } from './sealed-store';
@@ -169,6 +169,13 @@ class KeptDrafts {
       drop: async (from, to) => {
         if (await within(from, to)) await db.drafts.bulkDelete([KEY, FILES]);
       },
+      put: async ({ key, draft, at }) => {
+        const row = await sealed(db).drafts.get(key);
+        if (row && row.at > at) return;
+        if (draft === null) await sealed(db).drafts.delete(key);
+        // (Its files stay: only its text could be kept.)
+        else await sealed(db).drafts.put({ key, draft, files: row?.files ?? [], at });
+      },
     };
   }
 
@@ -209,6 +216,9 @@ class KeptDrafts {
       ),
     );
     this.#queue = write.catch(() => {});
+    // (Added or thrown away: what was saved of it is dropped with that, kept-restore.ts.)
+    if (d) keptEdits.noteDraft(db.name, { key: KEY, draft: d.contents, at: d.at }, write);
+    else keptEdits.letDraftGo(db.name, KEY);
     return saving(write).then(
       () => undefined,
       // A full disk or a private window: it's kept until the page goes (and the files are

@@ -31,6 +31,7 @@ const storage = Object.create({
 }) as Record<string, string>;
 vi.stubGlobal('localStorage', storage);
 const DB = 'ensydo-u1';
+const OTHER = '00000000-0000-4000-8000-0000000000cc';
 const never = new Promise<void>(() => {});
 let engine: SyncEngine;
 let id: string;
@@ -408,7 +409,6 @@ describe('acts the page went away with', () => {
 
   it("add the checklist of a new task that was cut off before it, and drop the task's draft", async () => {
     const list = (await engine.storage.get(id))!.spaceId;
-    const OTHER = '00000000-0000-4000-8000-0000000000cc';
     const line = (text: string) => ({ text, order: 'a0' });
     const act = {
       id,
@@ -421,7 +421,11 @@ describe('acts the page went away with', () => {
     page.noteAct(DB, act, never);
     page.keep();
     const kept = { ...storage };
-    const drafts = { hasFiles: () => Promise.resolve(false), drop: vi.fn(() => Promise.resolve()) };
+    const drafts = {
+      hasFiles: () => Promise.resolve(false),
+      drop: vi.fn(() => Promise.resolve()),
+      put: vi.fn(),
+    };
     await new KeptEdits().restore(DB, engine, drafts);
     expect(Object.keys((await fields()).checklist!).sort()).toEqual([LINE, OTHER]);
     expect(drafts.drop).not.toHaveBeenCalled();
@@ -441,7 +445,7 @@ describe('acts the page went away with', () => {
 
   it('leave a new task to its draft while only that has its files, or it has no list', async () => {
     const list = (await engine.storage.get(id))!.spaceId;
-    const saved = { drop: vi.fn(() => Promise.resolve()), hasFiles: vi.fn() };
+    const saved = { drop: vi.fn(() => Promise.resolve()), hasFiles: vi.fn(), put: vi.fn() };
     const start = async (act: object, files: boolean) => {
       const page = new KeptEdits();
       const values = { title: 'x' };
@@ -459,6 +463,27 @@ describe('acts the page went away with', () => {
     expect(await start({ files: true }, false)).toBe(true);
     expect(await start({}, false)).toBe(true);
     expect(saved.drop).toHaveBeenCalledTimes(1);
+  });
+
+  it('a sent comment is added once, under the ID it had', async () => {
+    const page = new KeptEdits();
+    const sent = {
+      id: OTHER,
+      body: 'Oat milk',
+      author: 'u1',
+      createdAt: '2026-12-28T10:00:00.000Z',
+    };
+    page.noteAct(DB, { id, op: 'comment', comment: sent }, never);
+    page.keep();
+    const kept = { ...storage };
+    for (let i = 0; i < 2; i++) {
+      Object.assign(storage, kept);
+      await new KeptEdits().restore(DB, engine);
+      const comments = (await engine.storage.all()).filter((r) => r.payload?.type === 'comment');
+      expect(comments.map((r) => r.id)).toEqual([OTHER]);
+      expect(comments[0]!.payload).toMatchObject({ fields: { body: 'Oat milk', item: id } });
+      expect(Object.keys(storage)).toEqual([]);
+    }
   });
 
   it('are done once when two tabs start at the same time', async () => {
@@ -666,5 +691,61 @@ describe('acts the page went away with', () => {
     await updateItem(engine, id, { deletedAt: at });
     await new KeptEdits().restore(DB, engine);
     expect((await fields()).completedAt).toBeFalsy();
+  });
+});
+
+describe('new tasks and comments still being written', () => {
+  const drafts = () => ({
+    hasFiles: () => Promise.resolve(false),
+    drop: vi.fn(() => Promise.resolve()),
+    put: vi.fn(() => Promise.resolve()),
+  });
+
+  it('are saved at the next start, the newest of each, sealed until then', async () => {
+    const page = new KeptEdits();
+    page.noteDraft(DB, { key: 'comment:a', draft: 'Hal', at: 1 }, never);
+    page.noteDraft(DB, { key: 'comment:a', draft: 'Half a line', at: 2 }, never);
+    page.noteDraft(DB, { key: 'new', draft: { title: 'Call' }, at: 3 }, never);
+    page.noteDraft(DB, { key: 'comment:b', draft: 'Stored', at: 4 }, Promise.resolve());
+    await Promise.resolve();
+    page.keep();
+    expect(Object.values(storage).join()).not.toContain('Half');
+    const to = drafts();
+    await new KeptEdits().restore(DB, engine, to);
+    expect(to.put.mock.calls).toEqual([
+      [{ key: 'comment:a', draft: 'Half a line', at: 2 }],
+      [{ key: 'new', draft: { title: 'Call' }, at: 3 }],
+    ]);
+    expect(Object.keys(storage)).toEqual([]);
+  });
+
+  it('go once they are saved, added, or the database is deleted', async () => {
+    const page = new KeptEdits();
+    let done!: () => void;
+    page.noteDraft(DB, { key: 'x', draft: 'x', at: 1 }, new Promise<void>((r) => (done = r)));
+    page.keep();
+    expect(Object.keys(storage)).toHaveLength(1);
+    done();
+    await vi.waitFor(() => expect(Object.keys(storage)).toEqual([]));
+    page.noteDraft(DB, { key: 'x', draft: 'x', at: 1 }, never);
+    page.keep();
+    page.letDraftGo(DB, 'x');
+    expect(Object.keys(storage)).toEqual([]);
+    page.noteDraft(DB, { key: 'x', draft: 'x', at: 1 }, never);
+    page.keep();
+    page.forget(DB);
+    expect(Object.keys(storage)).toEqual([]);
+  });
+
+  it('come before the acts: a new task added after all drops the one it was written as', async () => {
+    const page = new KeptEdits();
+    const list = (await engine.storage.get(id))!.spaceId;
+    const values = { title: 'Call' };
+    page.noteAct(DB, { id: OTHER, op: 'new', list, values, drafted: [1, 9] }, never);
+    page.noteDraft(DB, { key: 'new', draft: { title: 'Call' }, at: 3 }, never);
+    page.keep();
+    const to = drafts();
+    await new KeptEdits().restore(DB, engine, to);
+    expect(to.put.mock.invocationCallOrder[0]).toBeLessThan(to.drop.mock.invocationCallOrder[0]!);
   });
 });

@@ -18,9 +18,10 @@ import { onGoing } from './unsaved';
  * written in the same turn, sealed like the database (sealed-local.ts), and the next start of
  * the app writes it (`restore`, kept-restore.ts). Gone again as soon as its write is done.
  *
- * So are the ticks, new tasks, checklist lines, field changes and deletes still under way (`Act`,
- * wfgdxuBA): a tick is stored only after its pause (the box shows it for ~0.3 s before the row
- * moves), so one made right before closing the tab was lost although it had been seen.
+ * So are the ticks, new tasks, checklist lines, field changes, deletes and sent comments still
+ * under way (`Act`, wfgdxuBA): a tick is stored only after its pause (the box shows it for ~0.3 s
+ * before the row moves), so one made right before closing the tab was lost although it had been
+ * seen. And a new task or a comment being written (`TypedDraft`).
  */
 
 type TextField = 'title' | 'body';
@@ -66,7 +67,21 @@ type Doing =
   /** Fields but the text ones */
   | { id: string; op: 'set'; to: Fields }
   /** Put in the trash, with its subtasks */
-  | { id: string; op: 'trash' };
+  | { id: string; op: 'trash' }
+  /** A comment sent to it, under the ID it shows with */
+  | { id: string; op: 'comment'; comment: SentComment };
+export interface SentComment {
+  id: string;
+  body: string;
+  author: string;
+  createdAt: string;
+}
+/** What's being written and not added or sent yet, a row of the database's `drafts`; null: emptied */
+export interface TypedDraft {
+  key: string;
+  draft: unknown;
+  at: number;
+}
 type NewValues = Partial<ItemValues> & { title: string };
 type NewLines = Parameters<typeof updateChecklist>[2];
 export type Fields = Record<string, unknown>;
@@ -75,6 +90,8 @@ type Drafted = [from: number, to: number];
 export interface SavedDrafts {
   hasFiles(from: number, to: number): Promise<boolean>;
   drop(from: number, to: number): Promise<unknown>;
+  /** Saves one that was still being written as the page went away, unless there's a newer one */
+  put(typed: TypedDraft): Promise<unknown>;
 }
 export type Stamps = Record<string, string>;
 type LineChange = Extract<ChecklistChange, { op: 'add' | 'edit' | 'tick' }>;
@@ -100,6 +117,7 @@ export function leaves(act: Act): Left[] {
   if (act.op === 'new') return Object.entries(act.values);
   if (act.op === 'done') return TICKED;
   if (act.op === 'trash') return [['deletedAt']];
+  if (act.op === 'comment') return [];
   const { change } = act;
   return change.op === 'tick'
     ? [[`done ${change.line!}`]]
@@ -108,6 +126,7 @@ export function leaves(act: Act): Left[] {
 
 const PREFIX = 'ensydo:typed:';
 export const ACTS = 'ensydo:acted:';
+export const DRAFTS = 'ensydo:drafted:';
 
 function keysOf(db: string, prefix: string): string[] {
   try {
@@ -140,6 +159,10 @@ export class KeptEdits {
   readonly #acting = new Map<string, Set<Act>>();
   /** Those in localStorage now, by database, and how they're written there */
   readonly #keptActs = new Map<string, { acts: Act[]; raw: string | null }>();
+  /** Drafts being written, by database and key: only the newest of each matters */
+  readonly #drafting = new Map<string, Map<string, TypedDraft>>();
+  /** Databases with some in localStorage now */
+  readonly #keptDrafts = new Set<string>();
   /** Kept ones another page has done */
   readonly #taken = new WeakSet<Act | TextEdit>();
 
@@ -164,8 +187,38 @@ export class KeptEdits {
     } else if (this.#kept.delete(db)) setSealedItem(this.#key(db), null);
   }
 
+  #keepDrafts(db: string) {
+    const drafts = this.#drafting.get(db);
+    if (drafts?.size) {
+      setSealedItem(this.#key(db, DRAFTS), JSON.stringify([...drafts.values()]));
+      this.#keptDrafts.add(db);
+    } else if (this.#keptDrafts.delete(db)) setSealedItem(this.#key(db, DRAFTS), null);
+  }
+
+  /**
+   * Notes a new task or comment being saved as it's written, until `write` is done; one that fails
+   * stays noted, as text does (`note`). `typed` without a draft: it was emptied, or sent.
+   */
+  noteDraft(db: string, typed: TypedDraft, write: Promise<unknown>) {
+    const all = this.#drafting.get(db) ?? new Map<string, TypedDraft>();
+    this.#drafting.set(db, all.set(typed.key, typed));
+    write.then(
+      () => {
+        if (all.get(typed.key) === typed) this.letDraftGo(db, typed.key);
+      },
+      () => {},
+    );
+  }
+
+  /** What was noted as `key` is done with (`noteDraft`) */
+  letDraftGo(db: string, key: string) {
+    this.#drafting.get(db)?.delete(key);
+    if (this.#keptDrafts.has(db)) this.#keepDrafts(db);
+  }
+
   /** The page goes away: keeps what's still being written. */
   keep() {
+    for (const db of this.#drafting.keys()) this.#keepDrafts(db);
     for (const db of this.#writing.keys()) this.#keep(db);
     for (const db of this.#acting.keys()) this.#keepActs(db);
   }
@@ -302,7 +355,9 @@ export class KeptEdits {
    */
   async restore(db: string, engine: SyncEngine, drafts?: SavedDrafts): Promise<void> {
     const keys = () =>
-      [ACTS, PREFIX].flatMap((p) => keysOf(db, p).filter((key) => key !== this.#key(db, p)));
+      [DRAFTS, ACTS, PREFIX].flatMap((p) =>
+        keysOf(db, p).filter((key) => key !== this.#key(db, p)),
+      );
     if (!keys().length) return;
     // (Rarely anything: its code isn't in what every start loads.)
     const { restoreKept } = await import('./kept-restore');
@@ -320,7 +375,10 @@ export class KeptEdits {
     this.#kept.delete(db);
     this.#acting.delete(db);
     this.#keptActs.delete(db);
-    for (const key of [...keysOf(db, PREFIX), ...keysOf(db, ACTS)]) setSealedItem(key, null);
+    this.#drafting.delete(db);
+    this.#keptDrafts.delete(db);
+    for (const key of [DRAFTS, ACTS, PREFIX].flatMap((p) => keysOf(db, p)))
+      setSealedItem(key, null);
   }
 }
 
