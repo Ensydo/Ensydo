@@ -83,7 +83,7 @@
       <!-- Room around the rows inside the scroller, as in BoardColumn; drawn in full from its first
            frame, as there. -->
       <div
-        class="-mx-1 -mt-1 min-h-0 overflow-x-hidden overflow-y-auto px-1 pt-1 [scrollbar-gutter:stable]"
+        class="-mx-1 -mt-1 min-h-0 overflow-x-hidden overflow-y-auto px-1 pt-1 scrollbar-gutter-stable"
         data-column-scroll
         {@attach scrollFade}
         {@attach drawnUntilAway}

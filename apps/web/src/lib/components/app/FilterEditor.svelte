@@ -419,7 +419,7 @@
           <span class="text-muted-foreground text-sm font-semibold">{title}</span>
           {@render fields()}
         </div>
-        <div class="shrink-0 px-4 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div class="shrink-0 px-4 pt-1 pb-safe-or-3">
           <Button
             size="lg"
             type="submit"

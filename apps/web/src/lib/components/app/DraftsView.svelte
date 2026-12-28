@@ -47,7 +47,7 @@
 </script>
 
 <div
-  class="flex-1 overflow-y-auto [scrollbar-gutter:stable] md:[scrollbar-gutter:stable_both-edges] px-2 pb-6 max-sm:pb-[var(--nav-room,7rem)] md:ps-[calc(var(--gs,var(--g,0rem))+1rem)] md:pe-[calc(var(--ge,var(--g,0rem))+1rem)]"
+  class="flex-1 overflow-y-auto scrollbar-gutter-stable md:scrollbar-gutter-both px-2 pb-6 max-sm:pb-nav-room md:ps-view-start md:pe-view-end"
   {@attach scrollFade}
   data-testid="drafts-view"
 >
@@ -92,7 +92,7 @@
             </div>
             {#if flashing.has(d.id)}
               <span
-                class="row-flash bg-state/12 dark:bg-state/18 pointer-events-none absolute inset-0 rounded-[inherit]"
+                class="row-flash bg-state/12 dark:bg-state/18 pointer-events-none absolute inset-0 rounded-inherit"
                 data-testid="row-flash"
                 aria-hidden="true"
               ></span>

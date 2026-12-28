@@ -100,7 +100,7 @@
 <!-- The rows: lib/account-menu.ts, the same as the desktop's menu (NavUser) -->
 <BottomSheet bind:open={ui.account} label={m.account()} testid="account-sheet">
   <div
-    class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pt-1 pb-safe-or-3"
     data-sheet-scroll
   >
     <AccountCard sync={shown.current} surface="sheet">
@@ -124,7 +124,7 @@
 <!-- Help's rows (the desktop's Help submenu) -->
 <BottomSheet bind:open={helpOpen} label={m.menu_help_short()} testid="account-help-sheet">
   <div
-    class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pt-1 pb-safe-or-3"
     data-sheet-scroll
   >
     {#each helpRows as r, i (r.testid)}

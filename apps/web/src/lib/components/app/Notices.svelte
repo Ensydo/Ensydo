@@ -24,7 +24,7 @@
 {#each shown as n (n.key)}
   <div
     role={n.tone === 'offer' ? 'status' : 'alert'}
-    class="below-title px-2 pb-2 md:ps-[calc(var(--gs,var(--g,0rem))+1rem+var(--sb,0px))] md:pe-[calc(var(--ge,var(--g,0rem))+1rem+var(--sb,0px)+var(--r,0px))]"
+    class="below-title px-2 pb-2 md:ps-view-bar-start md:pe-view-bar-end-room"
     in:noticeMotion
     out:noticeMotion
     data-notice

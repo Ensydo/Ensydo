@@ -270,7 +270,7 @@
           {#await viewerCss() then}
             <div {...props} in:motionIn={{ preset: FADE }} out:motionOut={{ preset: FADE }}>
               <div
-                class="flex shrink-0 items-center gap-1 py-1 pr-[max(env(safe-area-inset-right),0.25rem)] pl-[max(env(safe-area-inset-left),1rem)] pt-[max(env(safe-area-inset-top),0.25rem)]"
+                class="flex shrink-0 items-center gap-1 py-1 pr-safe-or-1 pl-safe-or-4 pt-safe-or-1"
               >
                 <DialogPrimitive.Title class="min-w-0 flex-1 truncate text-sm font-medium">
                   {file.name}
@@ -304,8 +304,8 @@
               </div>
               <div
                 class={[
-                  'relative min-h-0 flex-1 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]',
-                  !bottom && 'pb-[env(safe-area-inset-bottom)]',
+                  'relative min-h-0 flex-1 pr-safe-right pl-safe-left',
+                  !bottom && 'pb-safe-bottom',
                 ]}
                 data-testid="viewer-content"
                 {@attach swipeClose}
@@ -355,7 +355,7 @@
               </div>
               {#if bottom}
                 <div
-                  class="flex shrink-0 justify-evenly px-[max(env(safe-area-inset-left),0.5rem)] pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)]"
+                  class="flex shrink-0 justify-evenly px-[max(env(safe-area-inset-left),0.5rem)] pt-2 pb-safe-or-3"
                   data-testid="viewer-actions"
                 >
                   {@render actions(big, true)}

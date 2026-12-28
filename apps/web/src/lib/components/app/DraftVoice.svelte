@@ -135,7 +135,7 @@
 {/if}
 
 <BottomSheet bind:open={explaining} label={m.voice_explain_title()} testid="voice-explain">
-  <div class="flex flex-col gap-3 px-5 pt-2 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
+  <div class="flex flex-col gap-3 px-5 pt-2 pb-safe-5">
     <div class="flex items-center gap-3">
       <span
         class="bg-primary/12 text-primary-text grid size-10 shrink-0 place-items-center rounded-full"

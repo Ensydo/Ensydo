@@ -109,7 +109,7 @@
   />
   <div
     class={cn(
-      'grid min-h-0 flex-1 auto-rows-min justify-between gap-0.5 overflow-y-scroll pr-1 [scrollbar-width:thin]',
+      'grid min-h-0 flex-1 auto-rows-min justify-between gap-0.5 overflow-y-scroll pr-1 scrollbar-thin',
       phone ? 'grid-cols-[repeat(auto-fill,2.75rem)]' : 'grid-cols-[repeat(auto-fill,2.5rem)]',
     )}
     role="radiogroup"

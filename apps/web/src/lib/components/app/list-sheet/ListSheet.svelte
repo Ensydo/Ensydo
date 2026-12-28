@@ -135,7 +135,7 @@
   <div
     class={[
       'flex min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain [&>*]:shrink-0',
-      !inPlace && 'px-2 pb-[max(1rem,env(safe-area-inset-bottom))]',
+      !inPlace && 'px-2 pb-safe-or-4',
     ]}
     data-sheet-scroll
   >

@@ -396,7 +396,7 @@
       {/if}
     </div>
     <div
-      class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+      class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pb-safe-5"
       data-sheet-scroll
       data-testid="calendar-layers-scroll"
     >
@@ -414,7 +414,7 @@
     label={m.calendar_to_schedule()}
     testid="calendar-plan-sheet"
   >
-    <div class="flex flex-col px-3 pt-1 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
+    <div class="flex flex-col px-3 pt-1 pb-safe-5">
       <h3 class="px-2 text-sm font-medium">
         {place.slot
           ? `${cal.timeOf(place.slot.start)} · ${dayLabel(place.slot.day, cal.today)}`

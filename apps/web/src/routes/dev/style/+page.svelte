@@ -77,6 +77,17 @@
     ['rounded-surface', 'surface · dialogs, cards, menus'],
     ['rounded-sheet', 'sheet · sheets, toasts, Undo'],
     ['rounded-full', 'full · circles'],
+    ['rounded-inherit', 'inherit · the box it covers'],
+  ] as const;
+  /** Paddings measured at run time (shown with --nav-room and the insets of this window) */
+  const edges = [
+    ['pt-safe-top', 'the notch'],
+    ['pb-safe-bottom', 'the home bar'],
+    ['pb-safe-5', 'the home bar + 5 steps'],
+    ['pb-safe-or-4', 'the home bar, at least 4 steps'],
+    ['pb-nav-room', 'a scroller’s end over the bottom bar'],
+    ['ps-view-start', 'a view’s gutter + 1rem'],
+    ['ps-view-rows-start', 'its rows, 0.5rem past the gutter'],
   ] as const;
   const layers = [
     ['--z-raised', '10', 'sticky headers, a dragged row'],
@@ -169,6 +180,18 @@
       <div class="flex flex-col gap-1">
         <div class={cn('bg-fill-quiet ring-outline h-12 ring-1', cls)}></div>
         <span class="text-micro text-muted-foreground">{what}</span>
+      </div>
+    {/each}
+  </div>
+
+  {@render heading('Edges of the screen and page')}
+  <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    {#each edges as [cls, what] (cls)}
+      <div class="flex flex-col gap-1">
+        <div class={cn('bg-highlight ring-outline ring-1', cls)}>
+          <div class="bg-card h-4"></div>
+        </div>
+        <span class="text-micro text-muted-foreground">{cls} · {what}</span>
       </div>
     {/each}
   </div>

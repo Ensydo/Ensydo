@@ -111,7 +111,7 @@
   class={cn(
     'group relative rounded-md',
     !card && 'touch-pan-y',
-    'pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
+    'pointer-coarse:select-none pointer-coarse:touch-callout-none',
     shown && 'overflow-hidden',
     colorText(h.color) || 'habit-neutral',
   )}

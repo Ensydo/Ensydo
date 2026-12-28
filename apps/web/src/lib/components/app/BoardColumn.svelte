@@ -175,7 +175,7 @@
        5mp0mZGw). -->
   <div
     class={[
-      '-mx-1 -mt-1 min-h-0 overflow-x-hidden px-1 pt-1 [scrollbar-gutter:stable]',
+      '-mx-1 -mt-1 min-h-0 overflow-x-hidden px-1 pt-1 scrollbar-gutter-stable',
       drag.dragging || drag.settling ? 'overflow-y-hidden' : 'overflow-y-auto',
       // Reaching out on a desktop: the columns beside it, under its padding, can still be used.
       spread && !shell.phone && 'pointer-events-none *:pointer-events-auto',

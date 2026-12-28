@@ -73,7 +73,7 @@
      gutter, the rows inset by px-2, and the filter bar in the scroller, scrolling away with the
      tasks. -->
 <div
-  class="flex-1 overflow-y-auto [scrollbar-gutter:stable] md:[scrollbar-gutter:stable_both-edges] px-2 pb-6 max-sm:pb-[var(--nav-room,7rem)] md:ps-[max(1.5rem,calc(var(--gs,var(--g,0rem))+0.5rem))] md:pe-[max(1.5rem,calc(var(--ge,var(--g,0rem))+0.5rem))]"
+  class="flex-1 overflow-y-auto scrollbar-gutter-stable md:scrollbar-gutter-both px-2 pb-6 max-sm:pb-nav-room md:ps-view-rows-start md:pe-view-rows-end"
   {@attach scrollEdge}
   data-testid="smart-view"
   data-add-rows

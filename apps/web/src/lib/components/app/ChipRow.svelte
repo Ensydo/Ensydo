@@ -88,7 +88,7 @@
   <!-- Its padding keeps the chips' rings in view -->
   <div
     bind:this={row}
-    class="-mx-1 flex gap-1 overflow-x-auto px-1 py-1 [scrollbar-width:none]"
+    class="-mx-1 flex gap-1 overflow-x-auto px-1 py-1 scrollbar-none"
     style:mask-image={fade}
     role="group"
     aria-label={label}

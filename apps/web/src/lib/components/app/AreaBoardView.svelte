@@ -74,7 +74,7 @@
           <!-- Room around the cards inside the scroller, as in BoardColumn, so their outline and
                the open one's ring aren't cut off. -->
           <div
-            class="-mx-1 -mt-1 min-h-0 overflow-x-hidden overflow-y-auto px-1 pt-1 [scrollbar-gutter:stable]"
+            class="-mx-1 -mt-1 min-h-0 overflow-x-hidden overflow-y-auto px-1 pt-1 scrollbar-gutter-stable"
             data-column-scroll
             {@attach scrollFade}
           >

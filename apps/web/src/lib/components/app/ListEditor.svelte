@@ -331,7 +331,7 @@
   <BottomSheet
     bind:open={() => open, (o) => !o && onclose()}
     label={title}
-    class="px-4 pt-1 pb-[env(safe-area-inset-bottom)]"
+    class="px-4 pt-1 pb-safe-bottom"
     testid="list-editor"
     onclosed={() => void tick().then(releaseKeyboard)}
   >

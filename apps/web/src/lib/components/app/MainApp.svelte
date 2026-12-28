@@ -417,7 +417,7 @@
 <!-- Layout: the sidebar (its head has the tools), then the list with its task open in place (D)
      or in the side panel. -->
 <SidebarUI.Provider
-  class="md:bg-sidebar h-dvh overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]"
+  class="md:bg-sidebar h-dvh overflow-hidden pt-safe-top pr-safe-right pl-safe-left"
   style="--sidebar-width: {sidebarW}px;"
   bind:open={() => sidebarPref.current, (v) => (sidebarPref.current = v)}
 >

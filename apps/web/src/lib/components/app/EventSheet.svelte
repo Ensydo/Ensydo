@@ -19,7 +19,7 @@
   testid="event-sheet"
 >
   {#if shown}
-    <div class="px-5 pt-2 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
+    <div class="px-5 pt-2 pb-safe-5">
       <EventDetails
         event={shown.event}
         day={shown.day}

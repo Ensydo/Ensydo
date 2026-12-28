@@ -814,7 +814,7 @@
 
 <div class="relative flex min-h-0 flex-1">
   <div
-    class="min-w-0 flex-1 overflow-y-auto px-2 pb-6 [scrollbar-gutter:stable] max-sm:pb-[var(--nav-room,7rem)] md:ps-[calc(var(--gs,var(--g,0rem))+1rem)] md:pe-[calc(var(--ge,var(--g,0rem))+1rem)] md:[scrollbar-gutter:stable_both-edges]"
+    class="min-w-0 flex-1 overflow-y-auto px-2 pb-6 scrollbar-gutter-stable max-sm:pb-nav-room md:ps-view-start md:pe-view-end md:scrollbar-gutter-both"
     data-testid="habits"
     data-group-by={by}
     {@attach scrollFade}

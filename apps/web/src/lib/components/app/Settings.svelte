@@ -395,7 +395,7 @@
     edge
     testid="settings-sheet"
     onopened={() => (sectionDue = true)}
-    class="bg-muted dark:bg-background h-[calc(100dvh-env(safe-area-inset-top)-2rem-var(--sheet-kb))] pb-[env(safe-area-inset-bottom)]"
+    class="bg-muted dark:bg-background h-[calc(100dvh-env(safe-area-inset-top)-2rem-var(--sheet-kb))] pb-safe-bottom"
   >
     <div
       class="grid shrink-0 grid-cols-[3rem_minmax(0,1fr)_3rem] items-center px-1 pb-1"

@@ -5,7 +5,7 @@ import { createCn } from 'cn/config';
  * would drop text-muted-foreground as another colour), h-11 beats h-control (kit.css "Control
  * sizes"). Shared by `cn` and `tv` (lib/tv.ts). */
 export const mergeTheme = {
-  radius: ['control', 'surface', 'sheet', 'pill', 'check', 'page'],
+  radius: ['control', 'surface', 'sheet', 'pill', 'check', 'page', 'inherit'],
   spacing: [
     'control',
     'control-xs',
@@ -15,6 +15,20 @@ export const mergeTheme = {
     'control-icon',
     'section-icon',
     'section-mark',
+    'safe-top',
+    'safe-bottom',
+    'safe-left',
+    'safe-right',
+    'nav-room',
+    'view-start',
+    'view-end',
+    'view-bar-start',
+    'view-bar-end',
+    'view-bar-end-room',
+    'view-rows-start',
+    'view-rows-end',
+    // pb-safe-5, pt-safe-or-4 (kit.css "Edges of the screen and page")
+    (value: string) => /^safe(-or)?-\d+$/.test(value),
   ],
   text: ['row', 'row-meta', 'body', 'check', 'section', 'meta', 'micro', 'tiny'],
   color: [

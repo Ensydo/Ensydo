@@ -10,7 +10,7 @@
 </script>
 
 {#if tiny}
-  <span class={cn('skip-line pointer-events-none absolute inset-0 rounded-[inherit]', cls)}></span>
+  <span class={cn('skip-line pointer-events-none absolute inset-0 rounded-inherit', cls)}></span>
 {:else}
   <SkipForward
     class={cn('text-subtle-foreground pointer-events-none absolute', cls)}
