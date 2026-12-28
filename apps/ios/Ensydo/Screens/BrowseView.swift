@@ -110,6 +110,7 @@ struct BrowseView: View {
           .accessibilityIdentifier("arrange")
           .pageRow()
         }
+        past(String(localized: "Activity"), .activity, .activity)
         past(String(localized: "Completed"), .completed, .completed)
         past(String(localized: "Archived lists"), .archive, .archive)
         past(String(localized: "Trash"), .trash, .trash).padding(.bottom, 24)
