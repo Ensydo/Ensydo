@@ -425,8 +425,13 @@ public final class Session {
   /// How the last sync went: `idle`, `syncing`, `offline`, `error`.
   /// Not `idle` before a sync has worked: that says everything is on the server.
   public private(set) var syncStatus = "syncing"
+  /// What keeps some changes from the server though the sync goes through, or all of them.
+  public private(set) var syncLimit: SyncLimit?
+  /// While this device's first sync is on: the records it brought so far.
+  // @feature:sync.first-sync
+  public private(set) var firstSync: Int?
   /// The server doesn't know this device's login any more (ended from another device, or run out):
-  /// nothing syncs until the user logs out and in again. What's on the device stays.
+  /// nothing syncs until the user logs in again (`logInAgain`). What's on the device stays.
   public private(set) var sessionEnded = false
   /// The server's event stream is up: another device's changes come at once.
   var listening: Bool { poll?.live == true }
@@ -1346,6 +1351,8 @@ public final class Session {
     hasInbox = false
     makingInbox = nil
     syncStatus = "syncing"
+    syncLimit = nil
+    firstSync = nil
     sessionEnded = false
     localTasks = nil
     settling = nil
@@ -1931,9 +1938,12 @@ public final class Session {
     case .ended(let feature, let call, let result): sharing.ended(feature, call, result)
     case .status(let status, _, let code):
       syncStatus = status
+      syncLimit = .next(syncLimit, status: status, code: code)
       // Offline afterwards it's still ended; only a sync that works says otherwise.
       if status == "idle" { sessionEnded = false }
       else if Self.sessionGone.contains(code ?? "") { sessionEnded = true }
+    case .leftOut(let code): syncLimit = SyncLimit(rawValue: code) ?? syncLimit
+    case .firstSync(let on, let pulled): firstSync = on ? pulled : nil
     // The screens follow by themselves.
     case .received: break
     case .pushSoon:
