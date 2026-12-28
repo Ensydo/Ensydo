@@ -117,6 +117,8 @@ enum Launch {
   static let guide =
     UserDefaults.standard.object(forKey: "guide") == nil
     ? !(demo || fresh || server != nil) : UserDefaults.standard.bool(forKey: "guide")
+  /// `-usageoffer YES`: the question about usage statistics.
+  static let usageOffer = UserDefaults.standard.bool(forKey: "usageoffer")
   /// `-server http://…`: what the sign-in's server field begins with.
   static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).

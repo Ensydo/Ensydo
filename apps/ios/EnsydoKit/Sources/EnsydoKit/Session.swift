@@ -49,7 +49,11 @@ public struct Undoable: Hashable, Sendable {
   /// `done`, `trashed`, `moved`, …
   public let kind: String
   /// Get started's only say something.
-  public var canUndo: Bool { !["startDone", "startLater", "guideDone", "guideDoneAway"].contains(kind) }
+  public var canUndo: Bool {
+    ![
+      "startDone", "startLater", "guideDone", "guideDoneAway", "usageThanks", "usageClosed",
+    ].contains(kind)
+  }
   public let count: Int
   /// A repeating task that went on to its next date.
   public let movedOn: Bool
@@ -357,7 +361,7 @@ public final class Session {
 
   public internal(set) var phase: Phase = .opening
   /// The last thing done that can be undone.
-  public private(set) var undoable: Undoable? {
+  public internal(set) var undoable: Undoable? {
     didSet {
       if let purge = oldValue?.purge, purge != undoable?.purge { commit(purge) }
     }
@@ -794,6 +798,9 @@ public final class Session {
   // @feature:backup.recovery-key-check
   public internal(set) var recoveryCheckDue = false
   @ObservationIgnored private var recoveryAsked = false
+  /// It's time to ask whether this device may send anonymous usage statistics.
+  // @feature:onboarding.usage-stats-offer
+  public internal(set) var usageOffered = false
 
   /// Signs in and brings the account's data to this device. The password goes to the core and
   /// nowhere else; the server gets keys derived from it.
@@ -1492,6 +1499,7 @@ public final class Session {
     firstSync = nil
     recoveryCheckDue = false
     recoveryAsked = false
+    usageOffered = false
     sessionEnded = false
     locker?.cancel()
     locker = nil
@@ -2110,14 +2118,17 @@ public final class Session {
         // What it left out was told before.
         if error == nil, !leftOut { syncLimit = nil }
         leftOut = false
+        if error == nil { usageSynced() }
       }
       if let error, let list = call["unshare"]?.string {
         stillShared = .init(list: list, inside: error == "still_in_lists")
       } else if let error {
         // An import says so on its page.
-        if !["import", "feedback", "feedbackThreads", "guide"].contains(name) { problem = error }
+        if !["import", "feedback", "feedbackThreads", "guide", "usage"].contains(name) { problem = error }
       } else if name == "guide" {
         guide.answer(call)
+      } else if name == "usage" {
+        if call["ask"]?.bool == true { usageOffered = true }
       } else if name == "feedbackThreads" {
         feedback.told(call)
       } else if let end = CheckinEnd(call: call) {
