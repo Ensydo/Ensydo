@@ -141,6 +141,47 @@ test('the same task edited on two devices at once: titles agree, both descriptio
   for (const { page } of [a, b]) await expect(row(page, 'Fix the tap')).toHaveCount(0);
 });
 
+// @feature:notes.list-description
+test('a list’s description typed in on one device while another adds a line keeps both (xPVCgqqw)', async ({
+  browser,
+}) => {
+  const user = `e2e-sync-list-desc-${Date.now()}`;
+  const a = await device(browser);
+  await setUp(a.page, user, async (s) => {
+    s.open(await s.list('Home', { description: 'Keys at Mia’s', tasks: ['One'] }));
+  });
+  const b = await device(browser);
+  await anotherDevice(b.page, user);
+  await b.page.getByTestId('list').filter({ hasText: 'Home' }).click();
+  const field = (page: Page) => page.getByTestId('list-notes').getByRole('textbox');
+  const stored = async (page: Page) =>
+    (await localRecords(page)).flatMap((r) =>
+      r.payload?.type === 'list' && r.payload.fields.name === 'Home'
+        ? [r.payload.fields.description ?? '']
+        : [],
+    )[0];
+  await expect(field(b.page)).toHaveText('Keys at Mia’s');
+  // B is in the field, so what A writes meanwhile gets to B but isn't shown there yet.
+  await field(b.page).click();
+  await field(a.page).fill('Alarm is off\n\nKeys at Mia’s');
+  await field(a.page).blur();
+  await expect.poll(() => stored(a.page)).toContain('Alarm is off');
+  await syncNow(a.page);
+  await expect.poll(() => stored(b.page)).toContain('Alarm is off');
+  await expect(field(b.page)).toBeFocused();
+  await b.page.keyboard.press('ControlOrMeta+End');
+  await b.page.keyboard.type(' until May');
+  await field(b.page).blur();
+  await expect.poll(() => stored(b.page)).toContain('until May');
+  await syncNow(b.page);
+  await syncNow(a.page);
+  for (const { page } of [a, b]) {
+    await expect.poll(() => stored(page)).toBe('Alarm is off\n\nKeys at Mia’s until May');
+    await expect(field(page)).toContainText('Alarm is off');
+    await expect(field(page)).toContainText('Keys at Mia’s until May');
+  }
+});
+
 // @feature:offline.queue
 test('a long stretch offline, 50 changes, then back: the other device ends up the same (rNnIhgCz)', async ({
   browser,

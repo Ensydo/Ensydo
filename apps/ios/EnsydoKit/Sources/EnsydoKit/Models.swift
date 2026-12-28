@@ -47,8 +47,8 @@ public enum ListChange: Hashable, Sendable {
   case name(String)
   case color(String?)
   case icon(ListIcon?)
-  /// Markdown.
-  case description(String)
+  /// Markdown. `over`: the text it was typed over, so that what another device wrote since stays.
+  case description(String, over: String? = nil)
   /// Its tasks show its colour in Today and other views that mix lists.
   case marked(Bool)
 }
