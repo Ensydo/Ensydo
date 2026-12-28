@@ -151,6 +151,16 @@
         }
       }
     },
+    "%@ is connected.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist verbunden."
+          }
+        }
+      }
+    },
     "%@ is still in %@. Only a list’s owner can remove people from it.": {
       "localizations": {
         "de": {
@@ -297,6 +307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ möchte eine Liste mit dir teilen"
+          }
+        }
+      }
+    },
+    "%@ · last active %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · zuletzt aktiv %2$@"
           }
         }
       }
@@ -2267,6 +2287,16 @@
         }
       }
     },
+    "A key lets a machine log in as %@, each machine with a login of its own, until you revoke the key: for cloud sessions and other machines that start fresh. It opens only this agent’s lists. Revoking a key logs out every machine that used it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit einem Schlüssel meldet sich ein Rechner als %@ an, jeder mit einer eigenen Anmeldung, bis du den Schlüssel widerrufst: für Cloud-Sitzungen und andere Rechner, die jedes Mal neu starten. Er öffnet nur die Listen dieses Agenten. Widerrufen meldet jeden Rechner ab, der ihn benutzt hat."
+          }
+        }
+      }
+    },
     "A new code is on its way.": {
       "localizations": {
         "de": {
@@ -2343,6 +2373,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Vorlage enthält die Abschnitte und offenen Aufgaben einer Liste. Datumsangaben verschieben sich auf den Tag, an dem du sie nutzt."
+          }
+        }
+      }
+    },
+    "API keys": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel"
+          }
+        }
+      }
+    },
+    "API keys & agents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Schlüssel & Agenten"
           }
         }
       }
@@ -2523,6 +2573,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgabe am %@ hinzufügen"
+          }
+        }
+      }
+    },
+    "Add an agent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent hinzufügen"
           }
         }
       }
@@ -2823,6 +2883,36 @@
         }
       }
     },
+    "Agent name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Agenten"
+          }
+        }
+      }
+    },
+    "Agents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenten"
+          }
+        }
+      }
+    },
+    "Agents (like an AI assistant) work in the lists you add them to, under their own name, without an account of their own. You can assign them tasks. API keys let your own scripts log in as you.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenten (etwa ein KI-Assistent) arbeiten in den Listen, zu denen du sie hinzufügst, unter eigenem Namen und ohne eigenes Konto. Du kannst ihnen Aufgaben zuweisen. Mit API-Schlüsseln melden sich deine eigenen Skripte als du an."
+          }
+        }
+      }
+    },
     "All": {
       "localizations": {
         "de": {
@@ -2999,6 +3089,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Menge"
+          }
+        }
+      }
+    },
+    "An API key logs in as you and opens all your lists: whoever has it can read and change everything. For an assistant, use an agent instead (only the lists you add it to). Revoking a key logs it out at once, but what it already downloaded stays with whoever had it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein API-Schlüssel meldet sich als du an und öffnet alle deine Listen: Wer ihn hat, kann alles lesen und ändern. Für einen Assistenten nimm lieber einen Agenten (nur die Listen, zu denen du ihn hinzufügst). Widerrufen meldet den Schlüssel sofort ab, aber was er schon heruntergeladen hat, bleibt bei dem, der ihn hatte."
           }
         }
       }
@@ -4613,6 +4713,26 @@
         }
       }
     },
+    "Connect": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinden"
+          }
+        }
+      }
+    },
+    "Connect %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ verbinden"
+          }
+        }
+      }
+    },
     "Connections": {
       "localizations": {
         "de": {
@@ -4663,6 +4783,26 @@
         }
       }
     },
+    "Copy command": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehl kopieren"
+          }
+        }
+      }
+    },
+    "Copy key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel kopieren"
+          }
+        }
+      }
+    },
     "Copy link": {
       "localizations": {
         "de": {
@@ -4679,6 +4819,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link zu diesem Kommentar kopieren"
+          }
+        }
+      }
+    },
+    "Copy the key now: it’s shown only this once. Save it where the machines keep their secrets, as ENSYDO_API_KEY.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiere den Schlüssel jetzt: Er wird nur dieses eine Mal angezeigt. Speichere ihn dort, wo die Rechner ihre Geheimnisse haben, als ENSYDO_API_KEY."
+          }
+        }
+      }
+    },
+    "Copy your key now: it’s shown only this once. Run this where your script runs:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiere deinen Schlüssel jetzt: Er wird nur dieses eine Mal gezeigt. Führe das dort aus, wo dein Skript läuft:"
           }
         }
       }
@@ -4919,6 +5079,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erstellt"
+          }
+        }
+      }
+    },
+    "Created %@ · last used %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellt %1$@ · zuletzt benutzt %2$@"
+          }
+        }
+      }
+    },
+    "Created %@ · never used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellt %@ · nie benutzt"
           }
         }
       }
@@ -6463,6 +6643,16 @@
         }
       }
     },
+    "Everything logged in with it is logged out at once, and it can’t log in again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles, was damit angemeldet ist, wird sofort abgemeldet, und er kann sich nicht wieder anmelden."
+          }
+        }
+      }
+    },
     "Everything you can do whenever it suits you": {
       "localizations": {
         "de": {
@@ -7475,6 +7665,16 @@
         }
       }
     },
+    "It leaves all your lists (they get new keys) and can’t connect again. Its tasks and comments stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er verlässt alle deine Listen (sie bekommen neue Schlüssel) und kann sich nicht wieder verbinden. Seine Aufgaben und Kommentare bleiben."
+          }
+        }
+      }
+    },
     "It moved, but its people still have it: the server couldn’t be reached.": {
       "localizations": {
         "de": {
@@ -7695,6 +7895,26 @@
         }
       }
     },
+    "Keep it secret: it opens %@’s lists.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halte ihn geheim: Er öffnet die Listen von %@."
+          }
+        }
+      }
+    },
+    "Keep it secret: it opens all your lists.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halte ihn geheim: Er öffnet alle deine Listen."
+          }
+        }
+      }
+    },
     "Keep sharing": {
       "localizations": {
         "de": {
@@ -7801,6 +8021,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "In den Entwürfen: %lld, die du endgültig gelöscht hattest."
+          }
+        }
+      }
+    },
+    "Key for %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel für %@"
+          }
+        }
+      }
+    },
+    "Keys": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel"
           }
         }
       }
@@ -8271,6 +8511,16 @@
         }
       }
     },
+    "Lists you share show the new name once the agent connects again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In geteilten Listen erscheint der neue Name, sobald sich der Agent neu verbindet."
+          }
+        }
+      }
+    },
     "Lists you’ve set aside": {
       "localizations": {
         "de": {
@@ -8401,6 +8651,16 @@
         }
       }
     },
+    "Log out %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ abmelden"
+          }
+        }
+      }
+    },
     "Log out %@?": {
       "localizations": {
         "de": {
@@ -8431,12 +8691,32 @@
         }
       }
     },
+    "Log out everywhere": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überall abmelden"
+          }
+        }
+      }
+    },
     "Log out without them": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ohne sie abmelden"
+          }
+        }
+      }
+    },
+    "Logged in on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angemeldet auf"
           }
         }
       }
@@ -8537,6 +8817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checkliste daraus machen"
+          }
+        }
+      }
+    },
+    "Make a key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel erstellen"
           }
         }
       }
@@ -8911,6 +9201,36 @@
         }
       }
     },
+    "Name, e.g. Backup script": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name, z. B. Backup-Skript"
+          }
+        }
+      }
+    },
+    "Name, e.g. Claude": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name, z. B. Claude"
+          }
+        }
+      }
+    },
+    "Name, e.g. Cloud sessions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name, z. B. Cloud-Sitzungen"
+          }
+        }
+      }
+    },
     "Needs a connection. You can turn it off any time.": {
       "localizations": {
         "de": {
@@ -8947,6 +9267,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu"
+          }
+        }
+      }
+    },
+    "New API key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer API-Schlüssel"
           }
         }
       }
@@ -9181,6 +9511,16 @@
         }
       }
     },
+    "No agents yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Agenten."
+          }
+        }
+      }
+    },
     "No archived lists": {
       "localizations": {
         "de": {
@@ -9297,6 +9637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein Symbol gefunden"
+          }
+        }
+      }
+    },
+    "No keys.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Schlüssel."
           }
         }
       }
@@ -9547,6 +9897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch nicht bestätigt: Andere können Listen mit dir teilen, sobald sie es ist."
+          }
+        }
+      }
+    },
+    "Not connected": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht verbunden"
           }
         }
       }
@@ -11021,6 +11381,26 @@
         }
       }
     },
+    "Remove %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ entfernen?"
+          }
+        }
+      }
+    },
+    "Remove agent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent entfernen"
+          }
+        }
+      }
+    },
     "Remove attachment": {
       "localizations": {
         "de": {
@@ -11401,6 +11781,36 @@
         }
       }
     },
+    "Revoke": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widerrufen"
+          }
+        }
+      }
+    },
+    "Revoke %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ widerrufen"
+          }
+        }
+      }
+    },
+    "Revoke %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ widerrufen?"
+          }
+        }
+      }
+    },
     "Roomy": {
       "localizations": {
         "de": {
@@ -11517,6 +11927,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Routinen sind Dinge, die du regelmäßig tun willst: Du hakst sie hier oder unter Heute ab und siehst deine Serien."
+          }
+        }
+      }
+    },
+    "Run this on the agent’s machine:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Führe das auf dem Rechner des Agenten aus:"
           }
         }
       }
@@ -13591,6 +14011,16 @@
         }
       }
     },
+    "The code expired. Make a new one with Connect.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Code ist abgelaufen. Erstelle mit Verbinden einen neuen."
+          }
+        }
+      }
+    },
     "The code it shows now": {
       "localizations": {
         "de": {
@@ -13697,6 +14127,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Schlüssel dazu ist auf dem Handy geblieben, auf dem sie entstanden sind. Mit einem Konto kannst du dich wieder anmelden und bekommst sie zurück."
+          }
+        }
+      }
+    },
+    "The keys couldn’t be loaded. Are you offline?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schlüssel konnten nicht geladen werden. Bist du offline?"
           }
         }
       }
@@ -13871,6 +14311,16 @@
         }
       }
     },
+    "Then on each machine:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dann auf jedem Rechner:"
+          }
+        }
+      }
+    },
     "Then save it with the button below on the right.": {
       "localizations": {
         "de": {
@@ -14017,6 +14467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieses Konto ist gesperrt. Frag den Admin des Servers."
+          }
+        }
+      }
+    },
+    "This agent has as many keys as it can have. Revoke one first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Agent hat so viele Schlüssel wie möglich. Widerrufe zuerst einen."
           }
         }
       }
@@ -14891,6 +15351,16 @@
         }
       }
     },
+    "Unnamed key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel ohne Namen"
+          }
+        }
+      }
+    },
     "Unnamed task": {
       "localizations": {
         "de": {
@@ -15137,6 +15607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Violett"
+          }
+        }
+      }
+    },
+    "Waiting for the agent…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warte auf den Agenten …"
           }
         }
       }
@@ -15577,6 +16057,16 @@
         }
       }
     },
+    "Works once, for 10 minutes. Anyone with this code can act as this agent in its lists, so don’t share it elsewhere.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gilt einmal, 10 Minuten lang. Wer diesen Code hat, kann in den Listen des Agenten als dieser handeln. Gib ihn also nicht weiter."
+          }
+        }
+      }
+    },
     "Write down what’s on your mind here.": {
       "localizations": {
         "de": {
@@ -15703,6 +16193,26 @@
         }
       }
     },
+    "You have as many API keys as you can have. Revoke one first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast so viele API-Schlüssel, wie möglich sind. Widerrufe erst einen."
+          }
+        }
+      }
+    },
+    "You have as many agents as you can have. Remove one first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast schon so viele Agenten wie möglich. Entferne zuerst einen."
+          }
+        }
+      }
+    },
     "You leave what you have only through %@.": {
       "localizations": {
         "de": {
@@ -15749,6 +16259,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein Konto: E-Mail-Adresse, Sprache, wie du dich anmeldest, deine Geräte, deine IP-Adresse"
+          }
+        }
+      }
+    },
+    "Your agents couldn’t be loaded. Are you offline?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Agenten konnten nicht geladen werden. Bist du offline?"
           }
         }
       }
