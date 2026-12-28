@@ -13,6 +13,7 @@ import {
   openViewSheet,
   openAccount,
   setUp,
+  saved,
   settled,
   settingsTab,
   tasks,
@@ -2380,7 +2381,8 @@ test('phone: a task open in place moved to another list closes, the rows step fo
   await expect(a.getByTestId('float-scrim')).toHaveCSS('pointer-events', 'none');
 
   // In Errands, Completed chosen: the chips' ground isn't the page's, so the shade alone left it
-  // bright (W85ZGiUk).
+  // bright (W85ZGiUk). (Once the move is stored: the page loads anew.)
+  await saved(a);
   await a.goto(errands.path);
   await expect(tasks(a)).toHaveCount(3);
   await tasks(a).filter({ hasText: 'Shop' }).getByRole('checkbox').tap();

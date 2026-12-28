@@ -61,7 +61,14 @@ test('links to tasks: chips with their titles, opened in the app', async ({ brow
 
   // Clicked in the description being written: the chip opens the task here too.
   await chips.first().click();
-  await expect(detail.getByLabel('Title', { exact: true })).toHaveValue('Book the venue');
+  // (Only the new one: the task left is still there while its details go.)
+  await expect
+    .poll(() =>
+      detail
+        .getByLabel('Title', { exact: true })
+        .evaluateAll((els) => els.map((el) => (el as HTMLTextAreaElement).value)),
+    )
+    .toEqual(['Book the venue']);
 
   // Done: the chip says so.
   await a.keyboard.press('Escape');
