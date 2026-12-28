@@ -185,7 +185,7 @@ private struct Tabs: View {
         label("Today", .calendarCheck)
       }
       Tab(value: MainTab.upcoming) {
-        TabStack(tab: .upcoming, hub: hub) { UpcomingView(hub: hub) }
+        TabStack(tab: .upcoming, hub: hub) { UpcomingPlace(hub: hub) }
       } label: {
         label("Upcoming", .calendarRange)
       }

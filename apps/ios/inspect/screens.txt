@@ -3,6 +3,9 @@
 # apps/android/native/inspect/steps/pairs.steps, with the same names and the same account.
 today|
 upcoming|-tab upcoming
+upcoming-days|-tab upcoming -upcoming days
+upcoming-week|-tab upcoming -upcoming week
+upcoming-month|-tab upcoming -upcoming month
 browse|-tab lists
 list|-list 'Website relaunch'
 list-long-name|-list 'Wohnungsrenovierung und Umzugsvorbereitungen'
