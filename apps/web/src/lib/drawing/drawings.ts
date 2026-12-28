@@ -1,4 +1,4 @@
-import { addAttachment, HttpError, setAttachmentDeleted, type SyncEngine } from '@ensydo/kernel';
+import { addAttachment, setAttachmentDeleted, type SyncEngine } from '@ensydo/kernel';
 import { app } from '../app.svelte.js';
 import { attachmentBlob, attachmentsOf, formatSize, type Attachment } from '../attachments.js';
 import { feedback } from '../feedback.svelte.js';
@@ -14,7 +14,17 @@ import {
   versionsOf,
 } from './drawing.js';
 import { edit } from './editor.svelte.js';
+import { saving } from '../saving.js';
 import { sealed } from '../sealed-store';
+import {
+  connection,
+  ownerNow,
+  refused,
+  refusedForGood,
+  waitingKeys,
+  type Adopt,
+  type Owner,
+} from '../waiting.js';
 
 /**
  * Drawings attached to tasks and comments (XHNK3oSe; started from the paperclip, saved when the editor closes with Undo in the note, shown as a
@@ -24,13 +34,6 @@ import { sealed } from '../sealed-store';
  * restart; until then reopening the drawing shows that version. Versions saved apart on two
  * devices are merged element by element when one is opened or saved (#lib/drawing/island merge).
  */
-
-/** Whose file it is: a task, or a comment (`taskId` its task, whose row shows the upload) */
-export interface Owner {
-  id: string;
-  taskId: string;
-  listId: string;
-}
 
 /** A drawing on its way: the scene and what it replaces */
 interface Pending {
@@ -65,16 +68,23 @@ async function readPending(key: string): Promise<{ p: Pending; json: Blob } | nu
   return row && json ? { p: row.draft as Pending, json } : null;
 }
 
-async function writePending(p: Pending, json: string) {
+/** Under `key`, where its task had another ID when it was first kept (it moved since). */
+async function writePending(
+  p: Pending,
+  json: string | Blob,
+  key = pendingKey(p.owner.id, p.addedAt),
+) {
   const db = app.db;
   if (!db) throw new Error('No local data');
   const data = new Blob([json], { type: DRAWING_TYPE });
-  await sealed(db).drafts.put({
-    key: pendingKey(p.owner.id, p.addedAt),
-    draft: p,
-    files: [{ name: p.name, type: DRAWING_TYPE, lastModified: p.at, data }],
-    at: p.at,
-  });
+  await saving(
+    sealed(db).drafts.put({
+      key,
+      draft: p,
+      files: [{ name: p.name, type: DRAWING_TYPE, lastModified: p.at, data }],
+      at: p.at,
+    }),
+  );
 }
 
 /**
@@ -137,7 +147,9 @@ export async function openDrawing(owner: Owner, a: Attachment | null, readOnly =
   } catch (err) {
     reportError('drawing: keeping', err);
   }
-  await deliver(engine, pendingKey(owner.id, p.addedAt), { fresh: !a, json: out, p });
+  await deliver(engine, pendingKey(owner.id, p.addedAt), {
+    direct: { fresh: !a, json: out, p },
+  });
 }
 
 /**
@@ -166,32 +178,43 @@ export async function viewDrawing(listId: string, a: Attachment) {
 /** Keys being uploaded now (`deliver`), so one isn't sent twice */
 const sending = new Set<string>();
 
-/** How long to wait before trying again when the server didn't answer and no `online` came */
-const RETRY_MS = 30_000;
-
 /**
  * Uploads a waiting drawing and removes the versions it replaces; while the server can't be
  * reached, tries again when the browser is back online (or every RETRY_MS). `direct`: the
- * drawing just saved, for when this device can't keep it (no database): sent from memory.
+ * drawing just saved, for when this device can't keep it (no database): sent from memory. A task that
+ * moved meanwhile is followed; one that's gone gets a new one from `adopt`, given only right after a
+ * sync (before, the moved one may only not have come yet).
  */
 async function deliver(
   engine: SyncEngine,
   key: string,
-  direct?: { fresh: boolean; json: string; p: Pending },
+  { direct, adopt }: { direct?: { fresh: boolean; json: string; p: Pending }; adopt?: Adopt },
 ) {
   if (sending.has(key)) return;
   sending.add(key);
   let coming: ReturnType<typeof startUpload> | null = null;
+  let shownFor = '';
   let told = false;
   try {
     for (;;) {
       const stored = await readPending(key);
-      const p = stored?.p ?? direct?.p;
+      const kept = stored?.p ?? direct?.p;
       const json = stored ? await stored.json.text() : direct?.json;
-      if (!p || json === undefined) return;
-      coming ??= startUpload(p.owner.taskId, p.name);
+      if (!kept || json === undefined) return;
+      let owner = await ownerNow(engine, kept.owner);
+      if (!owner) {
+        if (!adopt) return;
+        owner = await adopt(kept.name);
+        // Known here before it's up: a start in between goes on with this task.
+        await writePending({ ...kept, owner, seen: [] }, json, key);
+        feedback.note(m.attachment_adopted({ name: kept.name }));
+      }
+      const p = { ...kept, owner };
+      if (shownFor !== owner.taskId) coming?.done();
+      if (shownFor !== owner.taskId) coming = startUpload(owner.taskId, p.name);
+      shownFor = owner.taskId;
       try {
-        const replaced = await upload(engine, p, json, coming.progress);
+        const replaced = await upload(engine, p, json, coming!.progress);
         const now = await readPending(key);
         // A newer edit came meanwhile: it goes up next, over this one.
         if (now && now.p.at !== p.at) continue;
@@ -204,8 +227,9 @@ async function deliver(
         tell(engine, p, replaced, !!direct?.fresh);
         return;
       } catch (err) {
-        if (err instanceof HttpError) {
-          // Refused (no room, no access): kept here, tried again at the next start.
+        if (refusedForGood(err)) {
+          // No room, no access: kept here, tried again at the next start.
+          refused.add(key);
           feedback.warn({ key: 'drawing', message: m.drawing_failed() });
           reportError('drawing: upload', err);
           return;
@@ -216,15 +240,7 @@ async function deliver(
         }
         if (!told) feedback.note(m.drawing_waiting());
         told = true;
-        await new Promise<void>((resolve) => {
-          const done = () => {
-            clearTimeout(timer);
-            removeEventListener('online', done);
-            resolve();
-          };
-          const timer = setTimeout(done, RETRY_MS);
-          addEventListener('online', done);
-        });
+        await connection();
       }
     }
   } finally {
@@ -298,15 +314,10 @@ function tell(
   );
 }
 
-/** Uploads the drawings still waiting on this device (at the start, after an offline save). */
-export async function sendWaitingDrawings() {
+/** Uploads the drawings still waiting on this device (after a sync: at the start, once online). */
+export async function sendWaitingDrawings(adopt: Adopt) {
   const engine = app.engine;
-  const db = app.db;
-  if (!engine || !db) return;
-  const keys = (
-    await sealed(db)
-      .drafts.primaryKeys()
-      .catch(() => [])
-  ).filter((k): k is string => typeof k === 'string' && isPendingKey(k));
-  await Promise.all(keys.map((k) => deliver(engine, k)));
+  if (!engine) return;
+  const keys = await waitingKeys(app.db, (k) => isPendingKey(k) && !refused.has(k));
+  await Promise.all(keys.map((k) => deliver(engine, k, { adopt })));
 }

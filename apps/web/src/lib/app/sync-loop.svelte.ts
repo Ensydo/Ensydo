@@ -22,6 +22,7 @@ import {
 } from '@ensydo/kernel';
 import { foldAreas } from '../nesting';
 import { sendWaitingDrawings } from '../drawing/drawings';
+import { sendWaitingFiles } from '../waiting-files';
 import { received } from '../activity';
 import * as api from '../api';
 import type { AppMe, SyncState } from '../app.svelte';
@@ -648,9 +649,17 @@ export class SyncLoop {
       },
     },
     {
-      name: 'waiting drawings',
-      // Not awaited: one still offline waits for the connection (drawing/drawings.ts).
-      run: () => void sendWaitingDrawings(),
+      name: 'waiting files',
+      // Not awaited: one still offline waits for the connection (drawings.ts, waiting-files.ts).
+      run: ({ engine }) => {
+        const adopt = async (title: string) => {
+          const { taskId, listId } = await this.launch.newInboxTask(engine, { title, body: '' });
+          this.app.changed();
+          return { id: taskId, taskId, listId };
+        };
+        void sendWaitingDrawings(adopt);
+        void sendWaitingFiles(adopt);
+      },
     },
     { name: 'move files', run: () => this.localMode.finishMove() },
     { name: 'ask notifications', when: () => isNative, run: () => askOnce() },
