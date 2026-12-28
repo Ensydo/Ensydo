@@ -18,6 +18,7 @@ const h = vi.hoisted(() => {
   };
   return {
     page,
+    entries,
     events,
     moves,
     go,
@@ -41,7 +42,7 @@ const h = vi.hoisted(() => {
 vi.mock('$app/state', () => ({ page: h.page, navigating: { to: null } }));
 vi.mock('$app/navigation', () => ({ pushState: h.pushState, goto: async () => {} }));
 
-import { backEntry, closeLayers, landed } from './back.svelte.js';
+import { backEntry, closeLayers, closingUp, inPlace, landed } from './back.svelte.js';
 
 /** Once a layer's entry is pushed (after the effects of the moment it opened in) */
 const opened = () => Promise.resolve();
@@ -219,5 +220,41 @@ describe('a late entry (pushed once the layer’s first frame is drawn, yuIfXSys
     expect(h.index).toBe(0);
     expect(h.moves).toEqual([]);
     expect(root.dataset).not.toHaveProperty('pushing');
+  });
+});
+
+describe('something opened as Settings closes from one of its pages (the sync flow’s step 1)', () => {
+  it('gets its entry once they have closed and their URL is written, marked until then (xDzlhfj8)', async () => {
+    const root = { dataset: {} as Record<string, string> };
+    vi.stubGlobal('document', { documentElement: root });
+    const page = backEntry(() => {});
+    await opened();
+    const steps: string[] = [];
+    const push = vi.spyOn(h.entries, 'splice').mockImplementation((...a) => {
+      steps.push('entry');
+      return Array.prototype.splice.apply(h.entries, a as never);
+    });
+    // One tap: the page's entry goes first, then Settings close and their URL is written.
+    page();
+    closingUp(
+      landed().then(async () => {
+        await new Promise((done) => setTimeout(done, 40));
+        steps.push('closed');
+        void inPlace('/').then(() => steps.push('url'));
+      }),
+    );
+    const back = vi.fn();
+    backEntry(back, false, false);
+    await opened();
+    expect(root.dataset.pushing).toBe('');
+    await settle();
+    await settle();
+    expect(steps).toEqual(['closed', 'url', 'entry']);
+    expect(root.dataset).not.toHaveProperty('pushing');
+    push.mockRestore();
+    // Its own Back closes it.
+    history.back();
+    await settle();
+    expect(back).toHaveBeenCalledOnce();
   });
 });
