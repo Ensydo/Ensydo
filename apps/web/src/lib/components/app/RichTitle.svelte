@@ -4,6 +4,7 @@
   import type { HTMLAttributes } from 'svelte/elements';
   import { m } from '#lib/i18n.js';
   import { LINK_REST_MS, titleParts, type TitlePart } from '#lib/links.js';
+  import { restOn } from '#lib/mouse-rest.js';
   import { openLink } from '#lib/open.js';
   import { touchOnly } from '#lib/pointer.js';
   import { bareLink, taskChip, taskLinkCode } from '#lib/task-links.svelte.js';
@@ -116,8 +117,9 @@
   }
 
   /** The link under the mouse, its menu shown once it rests there */
-  let resting: ReturnType<typeof setTimeout> | undefined;
-  $effect(() => () => clearTimeout(resting));
+  /** Calls off the mouse's rest on a link */
+  let resting: (() => void) | undefined;
+  $effect(() => () => resting?.());
 </script>
 
 <!-- A click opens a link (a link to a task opens the task); a tap on a touch screen, with no mouse
@@ -162,7 +164,7 @@
     if (!a) return;
     e.preventDefault();
     e.stopPropagation();
-    clearTimeout(resting);
+    resting?.();
     if (taskLinkCode(a.href) || !touchOnly()) {
       onopen?.();
       void openLink(a.href);
@@ -171,12 +173,10 @@
   onpointerover={(e) => {
     const a = (e.target as Element).closest<HTMLAnchorElement>('a[data-raw]');
     if (!a || e.pointerType !== 'mouse' || taskLinkCode(a.href)) return;
-    clearTimeout(resting);
-    resting = setTimeout(() => {
-      if (a.isConnected && a.matches(':hover')) onlink(partOf(a), a.getBoundingClientRect(), true);
-    }, LINK_REST_MS);
+    resting?.();
+    resting = restOn(e, a, LINK_REST_MS, () => onlink(partOf(a), a.getBoundingClientRect(), true));
   }}
   onpointerout={(e) => {
-    if ((e.target as Element).closest('a[data-raw]')) clearTimeout(resting);
+    if ((e.target as Element).closest('a[data-raw]')) resting?.();
   }}
 ></div>
