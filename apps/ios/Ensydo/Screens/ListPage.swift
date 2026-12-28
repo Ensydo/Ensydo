@@ -19,6 +19,7 @@ struct ListPage: View {
   /// The page after a drop, until the core has it: the row stays where it was let go.
   @State private var dropped: [ListScreen.Line]?
   @State private var picking = Picking()
+  @State private var finding = false
   /// A board's section in view.
   @State private var section: String?
   /// Put away or deleted here: back to where it was opened.
@@ -37,6 +38,14 @@ struct ListPage: View {
   private var name: String { model.shown.model?.name ?? place.name }
 
   private var board: ListScreen? { model.shown.model.flatMap { $0.isBoard ? $0 : nil } }
+
+  /// The page's headings, from top to bottom.
+  private func headings(_ list: ListScreen) -> [Jump] {
+    list.lines(folded: model.folded).compactMap { line -> Jump? in
+      guard let head = line.head, let name = GroupHeading(head).title else { return nil }
+      return Jump(id: line.id, name: name, count: line.count)
+    }
+  }
 
   private var from: AddedFrom {
     if model.shown.model?.area == true { return .area }
@@ -57,9 +66,12 @@ struct ListPage: View {
         && model.shown.model?.tour != true,
       fixed: board != nil,
       tools: model.shown.model.map {
-        ListTools(page: model, list: $0, close: { leaving = true }) { ways.open(.list($0)) }
+        ListTools(page: model, list: $0, finding: $finding, close: { leaving = true }) {
+          ways.open(.list($0))
+        }
       },
-      below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
+      below: PageFilter.below(
+        model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) {
       let list = model.shown.model
       if list?.area == true {
@@ -73,6 +85,8 @@ struct ListPage: View {
     .addButton(
       from: from, section: model.shown.model.flatMap { $0.canAddSection ? $0.id : nil }
     ) { model.filter.keep($0) }
+    // A board's columns go sideways.
+    .jumps(board == nil ? model.shown.model.map(headings) : nil, finding: finding)
     .sheet(isPresented: $filtering) {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }
@@ -107,6 +121,7 @@ struct ListPage: View {
   private var rows: some View {
     List {
       let list = model.shown.model
+      PageEdge(Jump.top)
       if root { InvitationCard { joined($0) } }
       if root { GetStarted() }
       if list?.tour == true { TourEnd(list: place.id) }
@@ -115,7 +130,7 @@ struct ListPage: View {
       } else if let list {
         let area = list.area == true
         let empty = list.parts.allSatisfy { $0.rows.isEmpty || $0.head?.kind == "completed" }
-        if list.filters.chosen != nil {
+        if model.narrowed {
           // Finished ones that match are matches too.
           if list.parts.allSatisfy(\.rows.isEmpty) {
             EmptyPage(title: "No tasks match this filter.")
@@ -144,6 +159,7 @@ struct ListPage: View {
           dropped = page
           session.drop(drop, in: list.id)
         }
+        PageEdge(Jump.bottom)
       }
     }
     .page()
@@ -335,6 +351,31 @@ struct GroupHeading: View {
     ["pinned", "list", "overdue", "day", "priority", "tag", "noTag", "later", "noDate", "week",
       "earlier"]
       .contains(key.kind)
+  }
+
+  static func title(_ key: ListScreen.Key, list: String?) -> String? {
+    GroupHeading(key, list: list).title
+  }
+
+  /// Its words; nil without a heading.
+  var title: String? {
+    switch (kind, key?.kind) {
+    case ("completed", _): String(localized: "Completed")
+    case ("pinned", _), (_, "pinned"): String(localized: "Pinned")
+    case ("section", _), ("sublist", _), (_, "list"): Words.name(name ?? "")
+    case (_, "overdue"): String(localized: "Overdue")
+    case (_, "day"): Words.dayName(key?.date ?? "", days: key?.days ?? 0)
+    case (_, "priority"):
+      key?.priority ?? 0 == 0
+        ? String(localized: "No priority") : Words.priority(key?.priority ?? 0)
+    case (_, "tag"): key?.tag
+    case (_, "noTag"): String(localized: "No tag")
+    case (_, "later"): String(localized: "Later")
+    case (_, "week"): String(localized: "This week")
+    case (_, "earlier"): String(localized: "Earlier")
+    case (_, "noDate"): String(localized: "No date")
+    default: nil
+    }
   }
 
   var body: some View {

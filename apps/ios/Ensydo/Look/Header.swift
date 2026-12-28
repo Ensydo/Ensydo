@@ -64,7 +64,6 @@ private struct Header: ViewModifier {
   let mark: AnyView
   var looking: Binding<String?>?
   @Environment(Ways.self) private var ways
-  @FocusState private var typing: Bool
   @State private var scrolled: CGFloat = 0
   /// How high the part is that goes away.
   @State private var extra: CGFloat = 0
@@ -154,29 +153,11 @@ private struct Header: ViewModifier {
 
   /// In the name's place, and there while what's found scrolls.
   private func field(_ looking: Binding<String?>) -> some View {
-    HStack(spacing: 4) {
-      Glyph(.search, 18).foregroundStyle(Tone.mutedForeground).accessibilityHidden(true)
-      TextField(
-        "Search settings",
-        text: Binding { looking.wrappedValue ?? "" } set: { looking.wrappedValue = $0 }
-      )
-        .type(Typography.row).foregroundStyle(Tone.foreground)
-        .focused($typing)
-        .submitLabel(.search)
-        .autocorrectionDisabled()
-        .padding(.leading, 6)
-        .accessibilityIdentifier("settings search field")
-        .onAppear { typing = true }
-      Button { withAnimation(.snappy) { looking.wrappedValue = nil } } label: { Tool(.close) }
-        .buttonStyle(.plain).foregroundStyle(Tone.mutedForeground)
-        .accessibilityLabel("Cancel")
-        .accessibilityIdentifier("settings search close")
-    }
-    .padding(.leading, 16)
-    .padding(.trailing, 2)
-    .frame(minHeight: 44)
-    .background(Tone.cardsCard, in: .capsule)
-    .padding(.horizontal, 12)
+    HeaderField(
+      "Search settings", icon: .search,
+      text: Binding { looking.wrappedValue ?? "" } set: { looking.wrappedValue = $0 },
+      id: "settings search", closes: "Cancel"
+    ) { withAnimation(.snappy) { looking.wrappedValue = nil } }
     .padding(.bottom, 2)
     .transition(.opacity)
   }
@@ -231,6 +212,58 @@ private struct Header: ViewModifier {
         .accessibilityAddTraits(.isHeader)
     }
     .frame(minHeight: 44)
+  }
+}
+
+/// Words to look for, typed in a page's head. The keyboard is there with it.
+struct HeaderField: View {
+  let name: LocalizedStringKey
+  let icon: Icon
+  @Binding var text: String
+  let id: String
+  /// What × is called.
+  let closes: LocalizedStringKey
+  let close: () -> Void
+  @FocusState private var typing: Bool
+
+  init(
+    _ name: LocalizedStringKey, icon: Icon, text: Binding<String>, id: String,
+    closes: LocalizedStringKey, close: @escaping () -> Void
+  ) {
+    self.name = name
+    self.icon = icon
+    _text = text
+    self.id = id
+    self.closes = closes
+    self.close = close
+  }
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Glyph(icon, 18).foregroundStyle(Tone.mutedForeground).accessibilityHidden(true)
+      TextField(name, text: $text)
+        .type(Typography.row).foregroundStyle(Tone.foreground)
+        .focused($typing)
+        .submitLabel(.search)
+        .autocorrectionDisabled()
+        .padding(.leading, 6)
+        .accessibilityIdentifier(id + " field")
+        .onAppear { typing = true }
+        .task {
+          // Opened from a menu, which has to be gone first.
+          try? await Task.sleep(for: .milliseconds(450))
+          if !Task.isCancelled { typing = true }
+        }
+      Button(action: close) { Tool(.close) }
+        .buttonStyle(.plain).foregroundStyle(Tone.mutedForeground)
+        .accessibilityLabel(closes)
+        .accessibilityIdentifier(id + " close")
+    }
+    .padding(.leading, 16)
+    .padding(.trailing, 2)
+    .frame(minHeight: 44)
+    .background(Tone.cardsCard, in: .capsule)
+    .padding(.horizontal, 12)
   }
 }
 

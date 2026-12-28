@@ -851,6 +851,56 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:views.page-filter
+  // @feature:views.jump-menu
+  @MainActor func testFindingAndJumping() {
+    let app = launch("-demo", "YES", "-routines", "YES")
+    let plants = app.buttons["check Water the plants"]
+    let bill = app.buttons["check Pay the electricity bill"]
+    see(plants, "Today")
+    look(1)
+
+    // The keyboard is there with the field.
+    app.buttons["page menu"].tap()
+    see(app.buttons["find tasks"], "the menu")
+    app.buttons["find tasks"].tap()
+    let field = app.textFields["page filter field"]
+    see(field, "the filter")
+    see(app.keyboards.firstMatch, "the keyboard")
+    look(0.8)
+    field.enter("electricity")
+    XCTAssert(plants.waitForNonExistence(timeout: 15), "a task without the word")
+    XCTAssert(bill.isHittable, "the task with it")
+    look(1)
+    app.buttons["page filter close"].tap()
+    see(plants, "every task again")
+    XCTAssert(field.waitForNonExistence(timeout: 10), "the filter is still open")
+
+    // By list it's longer than the screen.
+    app.buttons["view options"].tap()
+    see(app.buttons["view group"], "the view options")
+    app.buttons["view group"].tap()
+    see(app.buttons["List"].firstMatch, "the groupings")
+    app.buttons["List"].firstMatch.tap()
+    look(0.8)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+
+    func jump(_ to: String, shows row: XCUIElement) {
+      see(app.buttons["jump"].firstMatch, "the button beside the plus")
+      app.buttons["jump"].firstMatch.tap()
+      see(app.buttons["jump \(to)"], "\(to) in the menu")
+      look(0.8)
+      app.buttons["jump \(to)"].tap()
+      XCTAssert(row.wait(for: \.isHittable, toEqual: true, timeout: 10), "not at \(to)")
+      look(1)
+    }
+    let routines = app.buttons["routines-all"]
+    jump("bottom", shows: app.buttons["check Call Grandma"])
+    XCTAssertFalse(routines.exists && routines.isHittable, "it didn't move")
+    jump("top", shows: routines)
+    jump("Work", shows: app.buttons["check Update the client on the timeline"])
+  }
+
   // @feature:lists.create
   // @feature:lists.edit
   // @feature:notes.list-description

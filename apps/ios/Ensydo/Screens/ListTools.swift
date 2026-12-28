@@ -5,6 +5,7 @@ import SwiftUI
 struct ListTools: View {
   let page: Listing<ListScreen>
   let list: ListScreen
+  @Binding var finding: Bool
   /// Leaves its page.
   let close: () -> Void
   /// Opens its copy, once it's made.
@@ -29,6 +30,8 @@ struct ListTools: View {
           .buttonStyle(.plain)
           .accessibilityLabel("More")
           .accessibilityIdentifier("list menu")
+      } else {
+        PageMenu(finding: $finding, selects: false)
       }
     }
     .sheet(isPresented: $editing) { ListForm(list).says() }
@@ -95,9 +98,9 @@ struct ListTools: View {
       }
       Button { routine = true } label: { label("New routine", .routines) }
     }
+    FindButton(finding: $finding)
     if let picking, list.parts.contains(where: { !$0.rows.isEmpty }) {
-      Button { picking.start() } label: { label("Select tasks", .completed) }
-        .accessibilityIdentifier("select tasks")
+      SelectButton(picking: picking)
     }
     if let areas = list.moveTargets, !areas.isEmpty {
       Menu {
