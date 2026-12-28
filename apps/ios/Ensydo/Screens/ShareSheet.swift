@@ -46,7 +46,7 @@ struct ShareSheet: View {
             .frame(maxWidth: .infinity)
             .padding(.bottom, 20)
           if let shown = members.shown.model {
-            if shown.canInvite { InviteField(inviting: inviting, typed: $typed, members: shown) }
+            if shown.canInvite { InviteField(inviting: inviting, typed: $typed, known: inviting.suggestions(typed, in: shown)) }
             people(shown)
           }
           if let shown = link.shown.model, shown.owner || shown.link.on {
@@ -282,52 +282,33 @@ struct Problem: View {
 }
 
 /// An address to invite, and what has to be settled before the invitation goes out.
-private struct InviteField: View {
+struct InviteField: View {
   @Environment(Session.self) private var session
   let inviting: Inviting
   @Binding var typed: String
-  let members: Members
-  @FocusState private var focused: Bool
+  /// Those the user knows who fit it.
+  let known: [Inviting.Contact]
 
   private var ready: Bool { typed.contains("@") && !inviting.busy }
+  private var group: Bool { if case .group = inviting.place { true } else { false } }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 8) {
-        TextField("Email address", text: $typed, prompt: .quiet("Email address"))
-          .type(Typography.input)
-          .textContentType(.emailAddress).keyboardType(.emailAddress)
-          .textInputAutocapitalization(.never).autocorrectionDisabled()
-          .submitLabel(.send)
-          .focused($focused)
-          .onSubmit { if ready { invite(typed) } }
-          .accessibilityIdentifier("invite email")
-          .padding(.horizontal, 12)
-          .frame(minHeight: 48)
-          .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-        Button { invite(typed) } label: {
-          Text("Add").type(Typography.rowMedium)
-            .foregroundStyle(Tone.primaryForeground)
-            .padding(.horizontal, 18).frame(minHeight: 48)
-            .background(
-              Tone.primary.opacity(ready ? 1 : 0.5),
-              in: .rect(cornerRadius: Corner.control, style: .continuous))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .disabled(!ready)
-      }
+      FieldAndButton(
+        "Email address", $typed, button: "Add", ready: ready, email: true, id: "invite email"
+      ) { invite(typed) }
       .disabled(inviting.busy)
       if let question = inviting.question { answer(question) }
       if let email = inviting.passOn { passOn(email) }
       switch inviting.problem {
+      case .alreadyMember where group: Problem("They’re already in this group.")
       case .alreadyMember: Problem("They’re already in this list.")
+      case .full: Problem("The group is full: it has 50 people with the invitations.")
       case .tooMany: Problem("You’ve sent a lot of invitations today. Try again tomorrow.")
       case .unconfirmed: Problem("Confirm your email first")
-      case .offline: Problem("That didn’t work. Check your connection and try again.")
+      case .noRoom, .offline: Problem("That didn’t work. Check your connection and try again.")
       case nil: EmptyView()
       }
-      let known = inviting.suggestions(typed, in: members)
       if !known.isEmpty {
         Text("Your contacts").type(Typography.label).foregroundStyle(Tone.mutedForeground)
           .padding(.top, 4)
@@ -375,12 +356,16 @@ private struct InviteField: View {
         }
         if discovery, mode == .email {
           about(
-            "They get a link to sign up with that address. Once they have, the list’s invitation goes to them by itself."
+            group
+              ? "They get a link to sign up with that address. Once they have, the group’s invitation goes to them by itself."
+              : "They get a link to sign up with that address. Once they have, the list’s invitation goes to them by itself."
           )
           WideButton("Email them an invite") { reply(true) }
         } else if discovery, mode == .admin {
           about(
-            "This server is invite-only: its admin decides who joins. Once they’re in, the list’s invitation goes to them by itself."
+            group
+              ? "This server is invite-only: its admin decides who joins. Once they’re in, the group’s invitation goes to them by itself."
+              : "This server is invite-only: its admin decides who joins. Once they’re in, the list’s invitation goes to them by itself."
           )
           WideButton("Ask the admin to invite \(email)") { reply(true) }
         } else {
