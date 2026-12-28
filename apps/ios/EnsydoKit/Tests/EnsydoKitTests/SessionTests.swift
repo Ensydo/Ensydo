@@ -764,6 +764,66 @@ struct SessionTests {
     #expect(on.lines.map(\.done) == [false, true])
   }
 
+  // @feature:lists.reorder @feature:views.phone-arrange
+  @Test func listsAndAreasAreDraggedIntoPlace() async throws {
+    let s = try await started()
+    let work = try #require(await s.createArea("Work", personal: "Personal"))
+    let home = try #require(await s.createArea("Home", personal: "Personal"))
+    var ids: [String: String] = [:]
+    for (name, area) in [("Mail", work), ("Site", work), ("Garden", home)] {
+      let id = try #require(await s.createList(name))
+      ids[name] = id
+      s.moveList(id, toArea: area)
+      await until { s.browse.shown.model?.areas.contains { $0.id == area && $0.lists.contains { $0.id == id } } == true }
+    }
+    var names: [String] {
+      (s.browse.shown.model.map { Arrange($0.areas).lines } ?? []).map {
+        switch $0 {
+        case .area(let area, _): "# \(area.name ?? "-")"
+        case .list(let list): list.name
+        }
+      }
+    }
+    func at(_ name: String) throws -> Int { try #require(names.firstIndex(of: name)) }
+    func drag(_ from: Int, before to: Int) throws -> [String] {
+      var arrange = Arrange(try #require(s.browse.shown.model).areas)
+      switch arrange.move(from: from, to: to) {
+      case .area(let id, let to): s.moveArea(id, to: to)
+      case .list(let id, let area, let to, let ask):
+        #expect(ask == nil)
+        s.moveList(id, into: area, at: to)
+      case nil: Issue.record("It didn't move")
+      }
+      return arrange.lines.map {
+        switch $0 {
+        case .area(let area, _): "# \(area.name ?? "-")"
+        case .list(let list): list.name
+        }
+      }
+    }
+    // Among its own, into another area, and to the front of one.
+    for (list, before) in [("Site", "Mail"), ("Site", "Garden"), ("Garden", "Mail")] {
+      let shown = try drag(at(list), before: at(before))
+      await until { names == shown }
+      #expect(names == shown)
+    }
+    // To the end of the last one, then an area with what's in it.
+    let last = try drag(at("Garden"), before: names.count)
+    await until { names == last }
+    #expect(names == last)
+    let whole = try drag(at("# Home"), before: at("# Work"))
+    await until { names == whole }
+    #expect(names == whole)
+    #expect(try at("# Home") < at("# Work"))
+    #expect(s.problem == nil)
+
+    // Where it is already, nothing moves.
+    var same = Arrange(try #require(s.browse.shown.model).areas)
+    let mail = try at("Mail")
+    #expect(same.move(from: mail, to: mail) == nil)
+    #expect(same.move(from: mail, to: mail + 1) == nil)
+  }
+
   // @feature:tasks.unnest
   @Test func aSubtaskBecomesATaskOfItsOwn() async throws {
     let s = try await started()
