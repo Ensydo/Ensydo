@@ -34,3 +34,12 @@ test('Android takes every screen the two apps are compared on', () => {
 test("the iOS app's colours, type, corners and motion are the Android app's", () => {
   expect(run('tokens.ts', '--check')).toBe('');
 });
+
+test("every icon the iOS app names is Lucide's, and named once", () => {
+  expect(run('glyphs.ts')).toBe('');
+});
+
+// @feature:settings.licenses
+test("the iOS app's open-source licenses all have their text", () => {
+  expect(run('licenses.ts')).toBe('');
+});

@@ -305,6 +305,14 @@ struct AboutPage: View {
       SettingsLink(
         "Get the apps", "Android, desktop and the browser extension, on ensydo.com.", .devices,
         to: "https://ensydo.com/download/")
+      NavigationLink(value: SettingsPage.licenses) {
+        HStack(spacing: 12) {
+          Glyph(.licenses, 18).foregroundStyle(Tone.foreground).frame(width: 22)
+          SettingsWithHint(
+            "Open-source licenses", "Every open-source package in Ensydo, with its license.")
+        }
+      }
+      .accessibilityIdentifier("settings licenses")
     }
   }
 }
