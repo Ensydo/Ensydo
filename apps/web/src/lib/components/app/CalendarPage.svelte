@@ -382,9 +382,9 @@
       {#if !app.local}
         <!-- Settings › Calendars, as the sidebar's cog on desktop -->
         <Button
-          variant="ghost"
+          variant="muted"
           size="lg"
-          class="text-muted-foreground gap-1.5"
+          class="gap-1.5"
           aria-haspopup="dialog"
           data-testid="calendar-layers-configure"
           onclick={() => {

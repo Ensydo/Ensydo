@@ -60,8 +60,7 @@
     {:else}
       <Button size="sm" onclick={newTask} data-testid="empty-new-task">
         <Plus />{nav.notebook ? m.new_note() : m.new_task()}
-        <Kbd class="bg-primary-foreground/15 text-primary-foreground ms-1 pointer-coarse:hidden"
-          >{nav.notebook ? 'N' : 'T'}</Kbd
+        <Kbd variant="on-primary" class="ms-1 pointer-coarse:hidden">{nav.notebook ? 'N' : 'T'}</Kbd
         >
       </Button>
     {/if}

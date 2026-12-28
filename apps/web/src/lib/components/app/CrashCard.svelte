@@ -276,9 +276,9 @@
         <!-- (Phones: swiped away instead, while the offer leaves no room) -->
         {#if !phone.current || !ask}
           <Button
-            variant="ghost"
+            variant="muted"
             size={phone.current ? 'icon' : 'icon-lg'}
-            class="crash-action text-muted-foreground rounded-full"
+            class="crash-action rounded-full"
             aria-label={m.notice_close()}
             onclick={close}
           >

@@ -279,9 +279,9 @@
     {#if !member}
       {#if mine}
         <Button
-          variant="ghost"
+          variant="muted"
           size="sm"
-          class={cn('text-muted-foreground shrink-0', rowAction)}
+          class={cn('shrink-0', rowAction)}
           disabled={busy}
           aria-label={m.share_withdraw_label({ email: p.email ?? name })}
           onclick={() => void run(() => removeFromGroup(group, p.id))}>{m.share_withdraw()}</Button
@@ -296,9 +296,9 @@
           {#snippet child({ props })}
             <Button
               {...props}
-              variant="ghost"
+              variant="muted"
               size="sm"
-              class={cn('text-muted-foreground shrink-0 gap-0.5', rowAction)}
+              class={cn('shrink-0 gap-0.5', rowAction)}
               disabled={busy}
               aria-label={m.share_role_label({ name, role: m.groups_member() })}
               data-testid="group-role">{m.groups_member()}<ChevronDown class="size-3.5" /></Button
@@ -352,9 +352,8 @@
     {#if mine}
       <SettingsRow>
         <form class="flex flex-col gap-2" onsubmit={find}>
-          <InputGroup.Root class={cn('h-control-lg', phone && 'rounded-surface')}>
+          <InputGroup.Root size={phone ? 'sheet' : 'lg'}>
             <InputGroup.Input
-              class={phone ? 'text-base' : undefined}
               type="email"
               placeholder={m.share_email_placeholder()}
               aria-label={m.groups_invite_email()}
@@ -369,8 +368,7 @@
               <InputGroup.Button
                 type="submit"
                 variant="default"
-                size="sm"
-                class={cn('rounded-md px-3', phone && 'h-8 rounded-control')}
+                size={phone ? 'action-sheet' : 'action'}
                 disabled={busy || !email.trim()}>{m.groups_invite()}</InputGroup.Button
               >
             </InputGroup.Addon>
@@ -440,12 +438,14 @@
             <div class="flex justify-end gap-2">
               <Button
                 variant="ghost"
-                class={phone ? 'flex-1 rounded-surface text-base' : undefined}
+                size={phone ? 'sheet' : 'default'}
+                class={phone ? 'flex-1' : undefined}
                 onclick={() => (candidate = null)}>{m.action_cancel()}</Button
               >
               <Button
                 variant="destructive"
-                class={phone ? 'flex-1 rounded-surface text-base' : undefined}
+                size={phone ? 'sheet' : 'default'}
+                class={phone ? 'flex-1' : undefined}
                 disabled={busy}
                 onclick={() => {
                   const p = candidate!;
@@ -463,9 +463,8 @@
     <SettingsGroup title={m.groups_name()}>
       <SettingsRow>
         <form onsubmit={saveName}>
-          <InputGroup.Root class={cn('h-control-lg', phone && 'rounded-surface')}>
+          <InputGroup.Root size={phone ? 'sheet' : 'lg'}>
             <InputGroup.Input
-              class={phone ? 'text-base' : undefined}
               aria-label={m.groups_name()}
               maxlength={MAX_GROUP_NAME}
               bind:value={rename}
@@ -476,8 +475,7 @@
               <InputGroup.Button
                 type="submit"
                 variant="outline"
-                size="sm"
-                class={cn('rounded-md px-3', phone && 'h-8 rounded-control')}
+                size={phone ? 'action-sheet' : 'action'}
                 disabled={busy || !rename.trim() || rename.trim() === group.name}
                 >{m.groups_rename()}</InputGroup.Button
               >
@@ -535,9 +533,7 @@
     <AlertDialog.Footer>
       <AlertDialog.Cancel>{m.action_cancel()}</AlertDialog.Cancel>
       <AlertDialog.Action
-        class={confirm?.kind === 'owner'
-          ? undefined
-          : 'bg-destructive hover:bg-destructive/90 text-white'}
+        variant={confirm?.kind === 'owner' ? 'default' : 'destructive-solid'}
         onclick={done}
         data-testid="group-confirm">{asked?.action}</AlertDialog.Action
       >
@@ -566,7 +562,7 @@
     <AlertDialog.Footer>
       <AlertDialog.Cancel>{m.action_cancel()}</AlertDialog.Cancel>
       <AlertDialog.Action
-        class="bg-destructive hover:bg-destructive/90 text-white"
+        variant="destructive-solid"
         onclick={leave}
         data-testid="group-leave-confirm">{m.groups_leave_confirm()}</AlertDialog.Action
       >

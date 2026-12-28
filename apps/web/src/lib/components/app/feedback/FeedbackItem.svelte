@@ -294,7 +294,7 @@
           <Textarea
             bind:value={text}
             rows={5}
-            class={cn('resize-none', phone && 'text-base')}
+            class="resize-none"
             aria-label={m.feedback_reply()}
             placeholder={m.feedback_reply_placeholder()}
             maxlength={8000}
@@ -353,7 +353,7 @@
           <div class="flex shrink-0 items-center gap-2">
             <Input
               bind:value={fixVersion}
-              class={cn('w-20', phone && 'text-base')}
+              class="w-20"
               aria-label={m.feedback_version()}
               placeholder="1.x"
               data-testid="admin-fix-version"

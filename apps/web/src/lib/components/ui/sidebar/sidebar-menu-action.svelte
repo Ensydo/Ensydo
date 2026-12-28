@@ -12,6 +12,7 @@
     ...restProps
   }: WithElementRef<HTMLButtonAttributes> & {
     child?: Snippet<[{ props: Record<string, unknown> }]>;
+    /** Only while the row is under the pointer, holds the focus or the action's menu is open */
     showOnHover?: boolean;
   } = $props();
 
@@ -19,7 +20,7 @@
     class: cn(
       'text-sidebar-foreground focus-ring-inset hover:bg-sidebar-hover hover:text-sidebar-accent-foreground absolute top-1/2 right-1 size-6 -translate-y-1/2 rounded-md p-0 [&>svg]:size-4 flex items-center justify-center outline-hidden group-data-[collapsible=icon]:hidden after:absolute after:-inset-2 md:after:hidden [&>svg]:shrink-0',
       showOnHover &&
-        'group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0',
+        'opacity-0 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-[state=open]:bg-sidebar-accent data-[state=open]:opacity-100',
       className,
     ),
     'data-slot': 'sidebar-menu-action',

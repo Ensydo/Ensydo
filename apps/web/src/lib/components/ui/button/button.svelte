@@ -22,6 +22,15 @@
           'text-subtle-foreground hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         destructive:
           'bg-destructive/10 hover:bg-destructive/20 focus-ring dark:bg-destructive/20 text-destructive dark:hover:bg-destructive/30',
+        /** Solid red: the one button of a question that takes something away for good */
+        'destructive-solid':
+          'bg-destructive text-white hover:bg-destructive/90 font-(weight:--primary-label-weight)',
+        /** Ghost in red, red under the pointer too: leave, revoke, delete beside other actions */
+        'destructive-ghost':
+          'text-destructive hover:bg-muted hover:text-destructive dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+        /** Outlined, its label red until the pointer is on it: a settings row's way out of an account */
+        'destructive-outline':
+          'border-border bg-background text-destructive hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         /** Ghost in grey, the text's colour under the pointer: an open task's place in its bottom
          * row and its "Show in <list> →" (fIfRS3I6) */
         muted:
@@ -43,7 +52,24 @@
         xs: "h-control-xs gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-control-sm gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-meta in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         lg: 'h-control-lg gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+        /** The default height, its label a touch row's size: a phone sheet's plain actions */
+        touch:
+          'h-control gap-1.5 px-2.5 text-row has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+        /** A phone sheet's own action, as round as its cards; -lg where it's the sheet's one Save */
+        sheet:
+          'h-control gap-1.5 rounded-surface px-2.5 text-base has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+        'sheet-lg':
+          'h-control-lg gap-1.5 rounded-surface px-2.5 text-base has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+        /** One of a few choices side by side, sharing the width; -lg in a phone's sheet */
+        choice:
+          'h-control-lg gap-1.5 px-2 text-meta has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+        'choice-lg':
+          'h-control-lg gap-1.5 px-2 text-base has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+        /** A small round choice among others: the clipper's dates and lists */
+        chip: "h-control-sm gap-1 rounded-pill px-2.5 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         icon: 'size-control',
+        /** A round icon button: − and +, a sheet's close */
+        'icon-round': 'size-control rounded-full',
         'icon-xs':
           "size-control-xs rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
         'icon-sm':
@@ -51,6 +77,8 @@
         'icon-lg': 'size-control-lg',
         // A header's or toolbar's icon button: dense with a mouse, a full finger on touch
         'icon-bar': 'size-control-bar',
+        /** The same with a bigger icon, beside a page's title */
+        'icon-bar-lg': "size-control-bar [&_svg:not([class*='size-'])]:size-5",
         /** Round, a word's room: actions on round cards and sheets */
         pill: 'h-9 gap-1.5 rounded-full px-3.5 font-semibold',
         /** A sheet's full-width actions, thumb-sized */

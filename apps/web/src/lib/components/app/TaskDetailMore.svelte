@@ -35,9 +35,9 @@
     {#snippet child({ props })}
       <Button
         {...props}
-        variant="ghost"
+        variant="muted"
         size="icon-sm"
-        class={['text-muted-foreground', className]}
+        class={className}
         aria-label={m.more()}
         {...tip(m.more())}
         data-testid="detail-more"

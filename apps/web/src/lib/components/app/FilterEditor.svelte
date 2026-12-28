@@ -421,9 +421,9 @@
         </div>
         <div class="shrink-0 px-4 pt-1 pb-safe-or-3">
           <Button
-            size="lg"
+            size="sheet-lg"
             type="submit"
-            class="w-full rounded-xl text-base"
+            class="w-full"
             disabled={!name.trim()}
             data-testid="filter-save"
           >

@@ -298,7 +298,7 @@
     <Textarea
       bind:value={text}
       rows={4}
-      class={cn('min-h-28 resize-none', phone && 'text-base')}
+      class="min-h-28 resize-none"
       placeholder={m.feedback_placeholder()}
       aria-label={m.feedback_placeholder()}
       maxlength={8000}
@@ -365,8 +365,7 @@
       <div class="flex flex-wrap gap-2">
         <Button
           variant="outline"
-          size={phone ? 'default' : 'sm'}
-          class={cn(phone && 'text-row')}
+          size={phone ? 'touch' : 'sm'}
           disabled={taking}
           data-testid="feedback-take-screenshot"
           aria-describedby="feedback-take-hint"
@@ -376,8 +375,7 @@
         >
         <Button
           variant="outline"
-          size={phone ? 'default' : 'sm'}
-          class={cn(phone && 'text-row')}
+          size={phone ? 'touch' : 'sm'}
           disabled={taking}
           data-testid="feedback-add-screenshot"
           onclick={() => input?.click()}><ImagePlus />{m.feedback_add_screenshot()}</Button
@@ -467,7 +465,6 @@
         <Input
           type="email"
           bind:value={email}
-          class={cn(phone && 'text-base')}
           placeholder={m.feedback_email_placeholder()}
           aria-label={m.feedback_email_placeholder()}
           aria-invalid={!emailOk || undefined}
@@ -508,8 +505,8 @@
       {/if}
       {#if !phone}<Button variant="ghost" onclick={onclose}>{m.action_cancel()}</Button>{/if}
       <Button
+        size={phone ? 'touch' : 'default'}
         type="submit"
-        class={cn(phone && 'text-row')}
         disabled={!text.trim() || busy || !emailOk}
         data-testid="feedback-submit">{m.feedback_send_go()}</Button
       >

@@ -173,7 +173,8 @@
     <span class="text-muted-foreground">{m.sharelink_shows_as()}</span>
     <Select.Root type="single" value={layout} onValueChange={(v) => onpick(v as ViewLinkLayout)}>
       <Select.Trigger
-        class="bg-foreground/6 hover:bg-foreground/10 min-w-36 border-0 text-sm shadow-none"
+        variant="filled"
+        class="min-w-36"
         aria-label={m.sharelink_shows_as()}
         disabled={busy}
         data-testid="share-link-layout"
@@ -229,7 +230,8 @@
         <span class="text-muted-foreground">{m.sharelink_expires()}</span>
         <Select.Root type="single" value={expiry} onValueChange={(v) => (expiry = v as Expiry)}>
           <Select.Trigger
-            class="bg-foreground/6 hover:bg-foreground/10 min-w-36 border-0 text-sm shadow-none"
+            variant="filled"
+            class="min-w-36"
             aria-label={m.sharelink_expires()}
             data-testid="share-link-expiry"
           >
@@ -266,8 +268,7 @@
       <InputGroup.Addon align="inline-end">
         <InputGroup.Button
           variant="default"
-          size="sm"
-          class={cn('rounded-md px-3', phone && 'h-8 rounded-lg')}
+          size={phone ? 'action-sheet' : 'action'}
           onclick={() => void copy()}
           data-testid="share-link-copy"
         >
@@ -286,9 +287,9 @@
           {#snippet child({ props })}
             <Button
               {...props}
-              variant="ghost"
+              variant="muted"
               size="sm"
-              class={cn('text-muted-foreground', action)}
+              class={action}
               disabled={busy}
               aria-label={m.sharelink_change_label()}
               data-testid="share-link-change">{m.sharelink_change()}</Button
@@ -302,9 +303,9 @@
         </DropdownMenu.Content>
       </DropdownMenu.Root>
       <Button
-        variant="ghost"
+        variant="destructive-ghost"
         size="sm"
-        class={cn('text-destructive hover:text-destructive', action)}
+        class={action}
         disabled={busy}
         onclick={() => (asking = true)}
         data-testid="share-link-off">{m.sharelink_turn_off()}</Button
@@ -332,7 +333,7 @@
     <AlertDialog.Footer>
       <AlertDialog.Cancel>{m.action_cancel()}</AlertDialog.Cancel>
       <AlertDialog.Action
-        class="bg-destructive hover:bg-destructive/90 text-white"
+        variant="destructive-solid"
         onclick={() => {
           asking = false;
           void off();

@@ -159,8 +159,8 @@
               </div>
             </div>
             <Button
-              variant="ghost"
-              class="text-destructive hover:text-destructive shrink-0"
+              variant="destructive-ghost"
+              class="shrink-0"
               disabled={busy}
               onclick={() => (revoking = k)}
             >

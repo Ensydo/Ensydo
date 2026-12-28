@@ -90,12 +90,7 @@
     <form class="flex flex-col gap-4" onsubmit={save}>
       <span class="text-muted-foreground text-sm font-semibold">{m.tag_rename_title()}</span>
       {@render field()}
-      <Button
-        size="lg"
-        type="submit"
-        class="mb-3 w-full rounded-surface text-base"
-        disabled={!clean}
-      >
+      <Button size="sheet-lg" type="submit" class="mb-3 w-full" disabled={!clean}>
         {m.action_save()}
       </Button>
     </form>

@@ -712,8 +712,8 @@
       </div>
       <div class="flex shrink-0 flex-col gap-2" data-glide>
         <Button
-          size="lg"
-          class="w-full rounded-xl text-base"
+          size="sheet-lg"
+          class="w-full"
           disabled={plan.kind === 'none'}
           onclick={go}
           data-testid="habit-move-go"

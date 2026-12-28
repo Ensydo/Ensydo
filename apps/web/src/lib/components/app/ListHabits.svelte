@@ -153,9 +153,8 @@
 
 {#snippet addButton()}
   <Button
-    variant="ghost"
+    variant="muted"
     size="icon-xs"
-    class="text-muted-foreground"
     aria-label={list ? m.habit_add_to_list({ name: list.name }) : m.habit_new()}
     data-testid="list-habits-add"
     onclick={add}

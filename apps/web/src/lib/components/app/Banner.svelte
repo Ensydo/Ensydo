@@ -85,8 +85,8 @@
   {#if onclose}
     <Button
       size="icon-sm"
-      class="text-muted-foreground mt-0.5"
-      variant="ghost"
+      class="mt-0.5"
+      variant="muted"
       aria-label={m.notice_close()}
       onclick={onclose}
     >

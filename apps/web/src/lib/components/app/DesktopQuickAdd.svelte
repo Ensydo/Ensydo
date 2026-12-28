@@ -80,7 +80,7 @@
       aria-label={m.desktop_quick_add_title()}
       autocomplete="off"
       disabled={saving}
-      class="h-control-lg text-base"
+      class="h-control-lg"
       data-testid="desktop-quick-add-field"
     />
     {#if failed}
