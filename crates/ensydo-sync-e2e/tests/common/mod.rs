@@ -27,7 +27,7 @@ use ensydo_core::features::sharing::{Event as SharingEvent, Outcome as SharingOu
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::features::view_links::ViewLinksOp;
 use ensydo_core::{
-    Answer, Bytes, Core, Effect, Event, Request, Secrets, ServerOp, SyncOp, TransferOp,
+    Answer, Bytes, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp, TransferOp,
 };
 use ensydo_kernel::account::{
     AccountApi, AccountError, IncomingShare, LoginWrapKeys, ShareKind, SharesResponse,
@@ -1242,6 +1242,9 @@ pub struct Phone {
     pub kill_after: Option<usize>,
     /// It was: the run ended there, and the phone needs [`Phone::reopen`].
     pub killed: bool,
+    /// Before which answers of the last run (counted from 0) the store or the server changed:
+    /// where being killed makes a difference ([`Phone::kill_after`]).
+    pub changed_at: Vec<usize>,
     /// An event that comes in once this many requests of the next run were answered: the user
     /// taps while a sync runs.
     pub meanwhile: Option<(usize, Event)>,
@@ -1280,6 +1283,25 @@ pub fn fresh_core() -> Core {
     core_with(None)
 }
 
+/// Whether answering `effect` may change the store or the server.
+fn changes(effect: &Effect) -> bool {
+    match effect {
+        Effect::Server(ServerOp::Fetch { method, .. }) => {
+            !method.as_str().eq_ignore_ascii_case("get")
+        }
+        Effect::Storage(op) => matches!(
+            op,
+            StorageOp::PutIfUnchanged { .. }
+                | StorageOp::Remove { .. }
+                | StorageOp::RemoveUnchanged { .. }
+                | StorageOp::SetMeta { .. }
+                | StorageOp::SetMetaIf { .. }
+                | StorageOp::Clear
+        ),
+        _ => false,
+    }
+}
+
 impl Phone {
     pub fn new(clock: &Clock, name: &str) -> Self {
         Self::with_master_key(clock, name, None)
@@ -1310,6 +1332,7 @@ impl Phone {
             faults: Vec::new(),
             kill_after: None,
             killed: false,
+            changed_at: Vec::new(),
             meanwhile: None,
             before: None,
         }
@@ -1340,6 +1363,7 @@ impl Phone {
         let first = self.core.update(event);
         self.take(first, &mut open, &mut account);
         let mut answered = 0;
+        self.changed_at.clear();
         loop {
             let due = self
                 .meanwhile
@@ -1358,8 +1382,11 @@ impl Phone {
                 self.killed = true;
                 break;
             }
-            answered += 1;
             let r = open.remove(0);
+            if changes(&r.effect) {
+                self.changed_at.push(answered);
+            }
+            answered += 1;
             let id = r.id.expect("a request without an id");
             let answer = match r.effect {
                 Effect::Storage(op) => self.store.answer(op),
