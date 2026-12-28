@@ -372,6 +372,12 @@ enum Words {
     case "guideDone": String(localized: "That’s the basics. Get started has the rest.")
     case "guideDoneAway":
       String(localized: "That’s the basics. Get started, in your Inbox, has the rest.")
+    case "draftMoved":
+      String(
+        localized: "Your changes to “\(listName(done))” were kept: it was moved to a list you can’t edit")
+    case "draftDeleted":
+      String(
+        localized: "Your changes to “\(listName(done))” were kept: it was deleted on another device")
     case "usageThanks":
       String(localized: "Thank you. Settings › Privacy & security turns it off.")
     case "usageClosed":
