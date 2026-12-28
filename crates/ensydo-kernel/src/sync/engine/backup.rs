@@ -316,10 +316,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         &self,
         space_id: &str,
         from: &str,
-        moving: bool,
         backup: &BackupInfo,
         listed: &[ensydo_types::protocol::SpaceInfo],
         pulled: bool,
+        deleted: &IndexSet<String>,
     ) -> Result<Option<Fate>> {
         if space_id == from {
             return Ok(Some(Fate::Keep));
@@ -332,12 +332,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if was.kind == SpaceKind::Profile {
             return Ok(None);
         }
-        if moving {
+        // Another account's backup.
+        if from != self.personal_space() {
             return Ok(Some(if was.role == SpaceRole::Owner {
                 Fate::Keep
             } else {
                 Fate::Copy
             }));
+        }
+        // Deleted for good on this device: it comes back as a task does, but the old one stays
+        // deleted, whether the server knows yet or there is none (zrVb0iBW).
+        if deleted.contains(space_id) {
+            return Ok(Some(Fate::Copy));
         }
         if let Some(now) = listed.iter().find(|s| s.id == space_id) {
             return Ok(
@@ -349,15 +355,31 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             return Ok((was.role == SpaceRole::Owner).then_some(Fate::Keep));
         }
         // Made here since the last pull: not on the server yet.
-        if self
-            .storage
-            .get(space_id)
-            .await?
-            .is_some_and(|r| r.space_id == space_id)
-        {
+        if self.is_here(space_id).await? {
             return Ok(Some(Fate::Keep));
         }
         Ok(Some(Fate::Copy))
+    }
+
+    /// Whether this list is here itself, not only something about it.
+    async fn is_here(&self, space_id: &str) -> Result<bool> {
+        let list = self.storage.get(space_id).await?;
+        Ok(list.is_some_and(|r| r.space_id == space_id))
+    }
+
+    /// The lists deleted for good on this device: the deletion waits to go out (without a server
+    /// for good), or went out (the last pull may still list them).
+    async fn deleted_here(&self) -> Result<IndexSet<String>> {
+        let mut ids: IndexSet<String> = self
+            .queue::<String>(meta::SPACE_DELETES)
+            .await?
+            .into_iter()
+            .collect();
+        let sent = self
+            .deletion_log::<super::pull::IdOnly>(meta::SPACE_DELETE_LOG)
+            .await?;
+        ids.extend(sent.into_iter().map(|d| d.id));
+        Ok(ids)
     }
 
     /// `restoreBackup`: restores a backup's records (backup.ts) into this device's data, merged
@@ -374,7 +396,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// (HGEceSWA): same name, all its records, a new space ID and a new key, the user its owner;
     /// the old list isn't touched, and nothing is pushed into a space the server would refuse.
     /// Whether the user is still in a list is the last pull's word: before any (local mode) the
-    /// lists keep their IDs.
+    /// lists keep their IDs, but those deleted for good here (`deleted_here`).
     ///
     /// Left out: lists the user is still in but may only view, profile spaces, records queued for
     /// purging here, and records that can't be read (counted in `skipped`). `spaces` maps the
@@ -419,6 +441,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let listed = self.spaces().await?;
         // The server's word on which lists the user is in: none before the first pull.
         let pulled = self.storage.get_meta(meta::SPACES).await?.is_some();
+        let deleted = self.deleted_here().await?;
         // The backup's spaces and where they go here: for another account the same new ones each
         // time, so restoring it again (to retry its attachments) merges instead of copying.
         let mut moves = self.moves().await?;
@@ -434,7 +457,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 let Some(from_list) = from_list else {
                     continue;
                 };
-                let before = moved.get(from_list).filter(|s| !s.is_empty()).cloned();
+                let before = moved
+                    .get(from_list)
+                    .filter(|s| !s.is_empty() && !deleted.contains(*s))
+                    .cloned();
                 let mut to: Option<String> = None;
                 if let Some(before) = before {
                     if moved.get(&joined_mark(from_list)) == Some(&before) {
@@ -481,7 +507,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             decided.insert(r.space_id.clone());
             let Some(f) = self
-                .backup_fate(&r.space_id, from, moving, backup, &listed, pulled)
+                .backup_fate(&r.space_id, from, backup, &listed, pulled, &deleted)
                 .await?
             else {
                 continue;
@@ -490,8 +516,20 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 copies.insert(r.space_id.clone());
             }
             let to = if moving || f == Fate::Copy {
-                match moved.get(&r.space_id) {
-                    Some(id) => id.clone(),
+                // Not into one that's gone by now: nothing comes back in it, or it never syncs.
+                let before = match moved.get(&r.space_id) {
+                    Some(id) if deleted.contains(id) => None,
+                    Some(id)
+                        if pulled
+                            && !listed.iter().any(|s| &s.id == id)
+                            && !self.is_here(id).await? =>
+                    {
+                        None
+                    }
+                    before => before.cloned(),
+                };
+                match before {
+                    Some(id) => id,
                     None => {
                         let id = crate::ids::new_id(&mut ShellRandom(&self.shell));
                         moved.insert(r.space_id.clone(), id.clone());
@@ -573,11 +611,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 purging.insert(p.purge.id);
             }
         }
-        let deleting: IndexSet<String> = self
-            .queue::<String>(meta::SPACE_DELETES)
-            .await?
-            .into_iter()
-            .collect();
         // The backup's list keys, from its key records: what its other records are opened with.
         let mut keys: IndexMap<String, Zeroizing<Vec<u8>>> = IndexMap::new();
         let mut restored = 0usize;
@@ -679,10 +712,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 } else {
                     Some((r.id.clone(), payload))
                 };
-                let space_to = spaces.get(&r.space_id);
                 let Some((next_id, mut next_payload)) = next.filter(|(id, p)| {
                     !(moved_away.contains(id) || purging.contains(id) && !may_revive(p))
-                        && !space_to.is_some_and(|s| deleting.contains(s))
                 }) else {
                     skipped += 1;
                     continue;
