@@ -59,6 +59,18 @@ TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYD
   status=1
   grep -E "error:|failed" "$out/login.log" | sort -u | head -20 || true
 }
+# Why the app was gone, if it was: iOS writes its report a little later.
+crashes() {
+  find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
+}
+if [ "$status" != 0 ]; then
+  xcrun simctl spawn "$sim" log show --last 10m --style compact \
+    --predicate 'process == "Ensydo" AND (messageType == error OR messageType == fault)' \
+    >"$out/app.log" 2>&1 || true
+  # Read before a later start of the app writes one of its own.
+  sleep 10
+  crashes
+fi
 kill -INT "$recorder" || true
 wait "$recorder" || true
 kill "$other" 2>/dev/null || true
@@ -108,4 +120,5 @@ swift inspect/backup.swift "$(xcrun simctl get_app_container "$sim" com.ensydo.i
 kill "$(cat "$server/server.pid")"
 look today-offline
 echo "inspected after $SECONDS s"
+crashes
 exit "$status"
