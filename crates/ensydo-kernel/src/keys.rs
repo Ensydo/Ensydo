@@ -1358,6 +1358,14 @@ pub mod record_ids {
     pub fn restored_list(id_key: &[u8], list_id: &str) -> Result<String, KeyError> {
         keyed_id(id_key, "ensydo restored list", list_id)
     }
+    /// What a personal record deleted for good comes back as from a backup
+    /// (`sync/engine/revived.rs`): the same on each of the user's devices.
+    ///
+    /// # Errors
+    /// As [`agent`].
+    pub fn revived(id_key: &[u8], record_id: &str) -> Result<String, KeyError> {
+        keyed_id(id_key, "ensydo revived record", record_id)
+    }
     /// `placementRecordId`.
     ///
     /// # Errors
@@ -1373,6 +1381,15 @@ pub mod record_ids {
 /// None in practice.
 pub fn moved_record_id(record_id: &str, under_id: &str) -> Result<String, KeyError> {
     derived_id("ensydo moved record", &format!("{record_id}:{under_id}"))
+}
+
+/// What a list's record deleted for good comes back as from a backup
+/// (`sync/engine/revived.rs`): the same for everyone in the list, so unkeyed.
+///
+/// # Errors
+/// None in practice.
+pub fn revived_id(record_id: &str, space_id: &str) -> Result<String, KeyError> {
+    derived_id("ensydo revived record", &format!("{record_id}:{space_id}"))
 }
 
 /// `occurrenceRecordId`.

@@ -20,6 +20,7 @@ use crate::legacy_labels::{derive_old_id_key, old_personal_area_ids};
 use crate::merge::{Obj, max_t};
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::schema::is_personal_only;
+use crate::sorted::CollectSorted as _;
 use crate::sync::open::{OpenJob, OpenResult};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
@@ -27,6 +28,7 @@ use crate::sync::transport::Transport;
 
 use super::SyncEngine;
 use super::keyring::restore_one;
+use super::revived::may_revive;
 
 /// `BackupRecord` (`backup.ts`): a record in a backup, as the server stores it, without its seq.
 /// Field names are TS's own (`space_id`, `key_id`).
@@ -560,12 +562,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .filter_map(|id| spaces.get(id).map(|to| (id.clone(), to.clone())))
             .collect();
         let copied_to: IndexSet<String> = renamed.values().cloned().collect();
-        let purging: IndexSet<String> = self
-            .queue::<super::QueuedPurge>(meta::PURGES)
-            .await?
-            .into_iter()
-            .map(|p| p.purge.id)
-            .collect();
+        // Purges still to go out here. What the user deleted for good comes back, as it does once
+        // the purge went out (`revived.rs`); what they moved to another list doesn't.
+        let mut purging: IndexSet<String> = IndexSet::new();
+        let mut moved_away: IndexSet<String> = IndexSet::new();
+        for p in self.queue::<super::QueuedPurge>(meta::PURGES).await? {
+            if p.copies.is_some() {
+                moved_away.insert(p.purge.id);
+            } else {
+                purging.insert(p.purge.id);
+            }
+        }
         let deleting: IndexSet<String> = self
             .queue::<String>(meta::SPACE_DELETES)
             .await?
@@ -673,8 +680,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     Some((r.id.clone(), payload))
                 };
                 let space_to = spaces.get(&r.space_id);
-                let Some((next_id, mut next_payload)) = next.filter(|(id, _)| {
-                    !purging.contains(id) && !space_to.is_some_and(|s| deleting.contains(s))
+                let Some((next_id, mut next_payload)) = next.filter(|(id, p)| {
+                    !(moved_away.contains(id) || purging.contains(id) && !may_revive(p))
+                        && !space_to.is_some_and(|s| deleting.contains(s))
                 }) else {
                     skipped += 1;
                     continue;
@@ -726,6 +734,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let mut taken: IndexSet<String> = IndexSet::new();
             let mut failed: Option<EngineError> = None;
             let ready_ids: Vec<String> = ready.keys().cloned().collect();
+            self.mark_reviving(ready.iter().map(|(id, r)| (id, &r.payload)))
+                .await?;
             // A merge that fails aborts the transaction (TS throws inside it): its error is
             // returned rather than the abort's.
             let done = self
@@ -765,6 +775,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 return Err(e);
             }
             done?;
+            let back = changed.iter().filter(|id| purging.contains(*id));
+            self.take_back_purges(&back.cloned().collect_set()).await?;
             restored += changed.len();
             unchanged += ready.len() - changed.len() - taken.len();
             skipped += taken.len();
