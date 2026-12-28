@@ -735,6 +735,8 @@ pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s
             .unwrap_or_default()
     };
     let mut out: Vec<&'s str> = Vec::new();
+    // An empty line that's there again once a line follows it.
+    let mut gap: Option<&&'s str> = None;
     let (mut at, mut clashes) = (0usize, 0usize);
     let mut hunks = hunks.into_iter().peekable();
     while let Some((side, hunk)) = hunks.next() {
@@ -747,7 +749,7 @@ pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s
             end = end.max(next.1.b1_start + next.1.b1_len);
             region.push(next);
         }
-        out.extend(o.get(at..start).unwrap_or_default());
+        put(&mut out, &mut gap, o.get(at..start).unwrap_or_default());
         at = end;
         // Every line of the region was taken out or changed by one side at least: what's left of
         // it is what they wrote.
@@ -756,17 +758,54 @@ pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s
             own.flat_map(|(s, h)| written(*s, h)).copied().collect()
         };
         let (theirs, mine) = (of(Side::A), of(Side::B));
-        if has_all(&theirs, &mine) {
-            out.extend(theirs);
+        if theirs.is_empty() != mine.is_empty() {
+            // Taken out by one side, written in by the other: what's written stays a paragraph of
+            // its own, with the empty line around it that went with the rest.
+            let wrote = if mine.is_empty() { Side::A } else { Side::B };
+            let own: Vec<&DiffHunk> = region
+                .iter()
+                .filter_map(|(side, h)| (*side == wrote).then_some(h))
+                .collect();
+            let mut from = start;
+            for (i, h) in own.iter().enumerate() {
+                let to = own.get(i + 1).map_or(end, |next| next.b1_start);
+                let after = h.b1_start + h.b1_len;
+                if h.b2_len > 0 {
+                    let above = (from..h.b1_start).next_back().and_then(|i| o.get(i));
+                    gap = gap.or(above.filter(|l| blank(l)));
+                    put(&mut out, &mut gap, written(wrote, h));
+                    let below = (after..to).next().and_then(|i| o.get(i));
+                    gap = below.filter(|l| blank(l));
+                }
+                from = after;
+            }
+        } else if has_all(&theirs, &mine) {
+            put(&mut out, &mut gap, &theirs);
         } else if has_all(&mine, &theirs) {
-            out.extend(mine);
+            put(&mut out, &mut gap, &mine);
         } else {
             clashes += 1;
-            out.extend(region.iter().flat_map(|(s, h)| written(*s, h)));
+            for (s, h) in &region {
+                put(&mut out, &mut gap, written(*s, h));
+            }
         }
     }
-    out.extend(o.get(at..).unwrap_or_default());
+    put(&mut out, &mut gap, o.get(at..).unwrap_or_default());
     (out, clashes)
+}
+
+/// Adds `lines` to `out`, with the empty line `gap` before them if they'd run together without it.
+fn put<'s>(out: &mut Vec<&'s str>, gap: &mut Option<&&'s str>, lines: &[&'s str]) {
+    let Some(first) = lines.first() else { return };
+    let apart = gap.take();
+    if !blank(first) && out.last().is_some_and(|l| !blank(l)) {
+        out.extend(apart);
+    }
+    out.extend(lines);
+}
+
+fn blank(line: &str) -> bool {
+    line.trim().is_empty()
 }
 
 /// `own[i]`, moved out of the change of the other side it's in the middle of, when it's lines put
@@ -885,6 +924,41 @@ mod tests {
         assert_eq!(apply("a-T-m", "a-m", "X"), ("X-T".to_owned(), 1));
         assert_eq!(apply("a-T-m", "a-m", "m"), one("T-m"));
         assert_eq!(apply("a", "a-m", "a-T-m"), one("a-T"));
+    }
+
+    #[test]
+    fn a_paragraph_written_in_stays_one_when_the_other_side_takes_it_out() {
+        // (- is an empty line.)
+        let lines = |s: &'static str| -> Vec<&str> {
+            chars(s)
+                .into_iter()
+                .map(|l| if l == "-" { "" } else { l })
+                .collect()
+        };
+        for (gone, o, written, both) in [
+            ("m-e", "m-f-e", "m-X-e", "m-X-e"),
+            ("m", "m-e", "m-X", "m-X"),
+            ("e", "f-e", "X-e", "X-e"),
+            // Of two that went, the one or the other
+            ("m-e", "m-f-g-e", "m-f-X-e", "m-X-e"),
+            ("m-e", "m-f-g-e", "m-X-g-e", "m-X-e"),
+            ("m", "m-f-g", "m-f-X", "m-X"),
+            // Another paragraph written in: nothing to put back
+            ("m-e", "m-f-e", "Y-f-e", "Y-e"),
+            // Nothing below it any more, or an empty line there already
+            ("A-g", "f-m-g", "m", "A"),
+            ("A-g-B", "f-m-g", "m", "A-B"),
+            // Two written in
+            ("m-e", "m-f-g-e", "m-X-Y-e", "m-X-Y-e"),
+            ("", "f-g", "X-Y", "X-Y"),
+            // Lines of one paragraph
+            ("me", "mfe", "mXe", "mXe"),
+        ] {
+            for (a, b) in [(gone, written), (written, gone)] {
+                let (got, clashes) = apply_change(&lines(a), &lines(o), &lines(b));
+                assert_eq!((got, clashes), (lines(both), 0), "{o}: {a}, {b}");
+            }
+        }
     }
 
     #[test]
