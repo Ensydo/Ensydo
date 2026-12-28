@@ -10,6 +10,7 @@ import {
   closeLayers,
   closeOnBack,
   closeOnOutside,
+  navigationBegins,
   onLayer,
   screenEntry,
 } from './back.svelte.js';
@@ -121,6 +122,40 @@ describe('Back', () => {
     // (Something opened from outside closes it.)
     await closeLayers();
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('leaves what opened since the navigation began, as its URL lands (wfgdxuBA)', async () => {
+    const [before, menuBefore, after, menuAfter] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+    const layer = (close: () => void) =>
+      mount(() =>
+        closeOnBack(
+          () => true,
+          close,
+          () => false,
+        ),
+      );
+    const menu = (close: () => void) => mount(() => closeOnOutside(() => true, close));
+    layer(before);
+    menu(menuBefore);
+    navigationBegins();
+    layer(after);
+    menu(menuAfter);
+
+    await closeLayers(false, false);
+    expect(before).toHaveBeenCalledOnce();
+    expect(menuBefore).toHaveBeenCalledOnce();
+    expect(after).not.toHaveBeenCalled();
+    expect(menuAfter).not.toHaveBeenCalled();
+
+    // The next one closes them, and so does something opened from outside.
+    navigationBegins();
+    await closeLayers(false, false);
+    expect(after).toHaveBeenCalledOnce();
+    expect(menuAfter).toHaveBeenCalledOnce();
+    const last = vi.fn();
+    layer(last);
+    await closeLayers();
+    expect(last).toHaveBeenCalledOnce();
   });
 
   it('goes back a screen that has an entry of its own (`screenEntry`), and stays while it is busy', async () => {

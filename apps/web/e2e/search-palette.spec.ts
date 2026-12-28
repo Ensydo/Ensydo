@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { createComment } from '@ensydo/kernel';
-import { setUp, test } from './helpers';
+import { settled, setUp, tasks, test } from './helpers';
 
 // The search palette's context per result (qYjgTriq): who commented and when, where the words
 // are and how many more there are, lists by a section, filters as chips (typed after a prefix,
@@ -147,4 +147,27 @@ test('desktop search: key hints at the foot, ? shows the tips', async ({ browser
   await expect(field).toBeFocused();
   await expect(popup.getByTestId('search-tips')).toContainText('Remove the last filter');
   await ctx.close();
+});
+
+// @feature:search.open-shortcut
+test('Ctrl+K right after Back, before its page has landed: search stays open (wfgdxuBA)', async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-search-back-${Date.now()}`, (s) => s.tasks(s.inbox, ['Buy stamps']));
+  await a.getByTestId('view').filter({ hasText: 'Today' }).click();
+  await expect(a).toHaveURL(/\/today$/);
+  await a.evaluate(() => {
+    const pressed = () =>
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+    // In the popstate: the app's URL follows it a moment later.
+    addEventListener('popstate', pressed, { once: true });
+    history.back();
+  });
+  await expect(a).not.toHaveURL(/\/today$/);
+  await expect(tasks(a)).toHaveCount(1);
+  await settled(a);
+  await a.getByTestId('search-input').fill('stamps', { timeout: 5000 });
+  await expect(a.getByTestId('search-task')).toHaveCount(1);
 });
