@@ -326,10 +326,17 @@ nonisolated final class TourTests: XCTestCase {
     see(days.element(boundBy: 2), "three days")
     let task = app.buttons["Update the client on the timeline"].firstMatch
     see(task, "the task at two")
-    // The page opens around now, whenever the test runs.
+    // The page opens around now, whenever the test runs. In its upper part nothing it's dragged to
+    // makes the hours scroll.
     let hours = app.scrollViews["hours"]
-    for _ in 0..<6 where task.frame.minY < hours.frame.minY + 100 { hours.swipeDown(velocity: .slow) }
-    for _ in 0..<6 where task.frame.maxY > hours.frame.maxY - 160 { hours.swipeUp(velocity: .slow) }
+    for _ in 0..<8 {
+      let off = hours.frame.minY + 130 - task.frame.minY
+      if abs(off) < 50 { break }
+      let from = hours.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+      from.press(
+        forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: max(-180, min(180, off)))),
+        withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
     look(1)
 
     func drag(_ dy: CGFloat, by x: CGFloat, _ y: CGFloat) {
@@ -395,7 +402,8 @@ nonisolated final class TourTests: XCTestCase {
     look(1.5)
     func sheet(closed: Bool) {
       if closed {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+        // Above it, and below the status bar, which takes no taps for the page.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
         XCTAssert(app.buttons["Show all"].waitForNonExistence(timeout: 10), "the sheet is still open")
       } else {
         app.buttons["calendar layers"].tap()
