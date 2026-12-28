@@ -104,6 +104,7 @@ struct ListForm: View {
       }
     }
     .onAppear { if list == nil { focused = true } }
+    .unsaved(name != list?.name ?? "" || about != list?.about ?? "")
   }
 
   @ViewBuilder private var form: some View {
