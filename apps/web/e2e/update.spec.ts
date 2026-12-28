@@ -1,5 +1,5 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import { holdWrites, setUp, syncStatus, tasks, test, withServiceWorker } from './helpers';
+import { fromMore, holdWrites, setUp, syncStatus, tasks, test, withServiceWorker } from './helpers';
 
 /**
  * A new version of the app arriving while a page of the old one is open (lib/update.ts,
@@ -400,6 +400,45 @@ test("the connection lost while a sync asks for the groups doesn't reload the pa
   // (The reload came within a moment of the failed request.)
   await page.waitForTimeout(1500);
   expect(loads).toBe(1);
+});
+
+// @feature:comments.draft
+test('a request that failed leaves the page, a file that is gone reloads it with what was typed and sent still there (wfgdxuBA, LvfQ3dSJ)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await setUp(page, `e2e-typed-reload-${Date.now()}`, (s) => s.tasks(s.inbox, ['Groceries']));
+  let cut = 0;
+  await page.route('**/api/groups', (route) => {
+    cut++;
+    return route.abort('internetdisconnected');
+  });
+  await tasks(page).filter({ hasText: 'Groceries' }).getByTestId('task-title').click();
+  await expect(page).toHaveURL(/\/t\//);
+  const asked = asks(page);
+  await page.reload();
+  const detail = page.getByTestId('task-detail');
+  const field = detail.getByRole('textbox', { name: 'Add a comment' });
+  await fromMore(page, 'add-comment');
+  await expect(field).toBeFocused();
+  await expect.poll(() => cut).toBeGreaterThan(0);
+  await page.keyboard.type('Oat milk');
+  await page.keyboard.press('Enter');
+  await expect(detail.getByTestId('comment')).toHaveText([/Oat milk/]);
+  await page.keyboard.type('Half a line');
+  expect(asked.times).toBe(1);
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      Object.assign(new Event('vite:preloadError', { cancelable: true }), {
+        payload: new TypeError('Failed to fetch dynamically imported module'),
+      }),
+    ),
+  );
+  await expect.poll(() => asked.times).toBe(2);
+  await expect(field).toHaveText('Half a line');
+  await expect(detail.getByTestId('comment')).toHaveText([/Oat milk/]);
+  await ctx.close();
 });
 
 // @feature:sync.update-required
