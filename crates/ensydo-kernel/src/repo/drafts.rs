@@ -721,6 +721,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
             attachments: None,
             id: self.ids.get(&k.id).cloned(),
             uploaded: Vec::new(),
+            uploaded_in: None,
         };
         let id = create_comment(engine, on_id, values, &self.now).await?;
         let attachments = live_entries(f, "attachments");

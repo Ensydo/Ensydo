@@ -66,6 +66,7 @@ pub fn create_comment(
         },
         id: get(values, "id")?.as_string(),
         uploaded: Vec::new(),
+        uploaded_in: None,
     };
     let now = now_iso()?;
     Ok(run(engine, |e| async move {
