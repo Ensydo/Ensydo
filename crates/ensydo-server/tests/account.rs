@@ -1846,3 +1846,20 @@ with_db!(
         assert!(last.expect("the connection ends").is_none());
     }
 );
+
+with_db!(
+    guessing_an_agents_code_or_a_key_is_stopped,
+    async |url: String| {
+        let w = world(&url);
+        for path in ["/api/auth/agent", "/api/auth/key"] {
+            let guess = async || {
+                let body = json!({ "auth": key32('g') });
+                w.call("POST", path, Some(body), "").await.status
+            };
+            for _ in 0..30 {
+                assert_eq!(guess().await, StatusCode::NOT_FOUND, "{path}");
+            }
+            assert_eq!(guess().await, StatusCode::TOO_MANY_REQUESTS, "{path}");
+        }
+    }
+);
