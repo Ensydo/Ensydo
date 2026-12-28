@@ -14,6 +14,7 @@
   import { openSyncFlow, syncFlow } from '#lib/sync-flow.svelte.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import * as Sidebar from '#lib/components/ui/sidebar/index.js';
+  import SidebarAccountButton from '#lib/components/ui/sidebar/sidebar-account-button.svelte';
   import AccountAvatar from './AccountAvatar.svelte';
   import AccountCard from './AccountCard.svelte';
   import SyncIcon from './SyncIcon.svelte';
@@ -22,7 +23,6 @@
   import type { SettingsSection } from './settings/section-ids.js';
   import type { AccountRow } from '#lib/account-menu.js';
   import { liveAccountMenu } from '#lib/account-menu-live.svelte.js';
-  import { cn } from '#lib/utils.js';
 
   /**
    * The account at the bottom of the phone's drawer: the sync state under the name. At the top of
@@ -110,7 +110,7 @@
         <r.icon />
         <span class="flex-1">{r.label}</span>
       </DropdownMenu.SubTrigger>
-      <DropdownMenu.SubContent class="rounded-surface p-1.5">
+      <DropdownMenu.SubContent round>
         {#each r.sub as s, i (s.testid)}
           <!-- Help & tips and Shortcuts, then what leaves the app -->
           {#if i > 0 && s.testid === 'menu-apps'}<DropdownMenu.Separator />{/if}
@@ -120,10 +120,7 @@
     </DropdownMenu.Sub>
   {:else}
     <DropdownMenu.Item
-      class={cn(
-        r.accent && 'text-primary-text focus:text-primary-text [&_svg]:text-primary-text',
-        r.muted && 'text-muted-foreground',
-      )}
+      tone={r.accent ? 'accent' : r.muted ? 'muted' : undefined}
       data-testid={r.testid}
       onSelect={r.run}
     >
@@ -151,7 +148,8 @@
 
 {#snippet menu()}
   <DropdownMenu.Content
-    class="w-72 rounded-surface p-1.5"
+    round
+    class="w-72"
     side={head ? 'bottom' : 'right'}
     align={head ? 'start' : 'end'}
     sideOffset={4}
@@ -172,9 +170,7 @@
 {/snippet}
 
 {#snippet headButton(props: Record<string, unknown>)}
-  <button
-    type="button"
-    class="hover:bg-sidebar-hover focus-ring data-[state=open]:bg-sidebar-accent flex h-[36px] min-w-0 items-center gap-2 rounded-lg ps-1 pe-1.5"
+  <SidebarAccountButton
     aria-label={m.account()}
     {...tip(app.local ? name : `${name} · ${labels[shown.current]}`, undefined, 'bottom')}
     data-testid="sidebar-account"
@@ -198,7 +194,7 @@
       >{onopen ? first : name}</span
     >
     <ChevronDown class="text-muted-foreground size-3.5 shrink-0" />
-  </button>
+  </SidebarAccountButton>
 {/snippet}
 
 {#if head && onopen}

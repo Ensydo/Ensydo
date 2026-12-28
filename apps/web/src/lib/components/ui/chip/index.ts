@@ -1,3 +1,4 @@
+import Clear from './chip-clear.svelte';
 import Root from './chip.svelte';
 
-export { Root, Root as Chip };
+export { Clear, Root, Root as Chip, Clear as ChipClear };

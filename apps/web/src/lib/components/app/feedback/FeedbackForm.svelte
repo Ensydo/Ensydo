@@ -16,6 +16,8 @@
   import { pickAttachments } from '#lib/attach-source.svelte.js';
   import { captureView } from '#lib/capture-view.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { FileButton } from '#lib/components/ui/file-button/index.js';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import { FilePick } from '#lib/components/ui/file-pick/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
@@ -285,7 +287,8 @@
     <Textarea
       bind:value={text}
       rows={4}
-      class="min-h-28 resize-none"
+      tall
+      class="resize-none"
       placeholder={m.feedback_placeholder()}
       aria-label={m.feedback_placeholder()}
       maxlength={8000}
@@ -296,9 +299,8 @@
       <div class="flex flex-wrap items-center gap-2">
         {#if shot}
           <div class="relative">
-            <button
-              type="button"
-              class="focus-ring rounded-control block"
+            <FileButton
+              look="shot"
               aria-label={m.feedback_redact()}
               title={m.feedback_redact()}
               data-testid="feedback-screenshot-edit"
@@ -317,11 +319,12 @@
                 class="ring-outline rounded-control h-20 w-auto max-w-32 object-cover ring-1"
                 data-testid="feedback-screenshot"
               />
-            </button>
+            </FileButton>
             <Button
-              size="icon-xs"
+              size="icon-xs-round"
               variant="secondary"
-              class="absolute -end-2 -top-2 rounded-full shadow-sm"
+              raised
+              class="absolute -end-2 -top-2"
               aria-label={m.feedback_remove_screenshot()}
               onclick={() => {
                 if (shot) URL.revokeObjectURL(shot.url);
@@ -338,9 +341,8 @@
             <TriangleAlert class="text-destructive size-3.5 shrink-0" />
             <span class="min-w-0 break-words">{m.feedback_error_attached({ error })}</span>
             <Button
-              size="icon-xs"
+              size="icon-xs-round"
               variant="ghost"
-              class="rounded-full"
               aria-label={m.feedback_error_remove()}
               onclick={() => (error = undefined)}><X /></Button
             >
@@ -380,18 +382,18 @@
 
     <div class="flex flex-col gap-2">
       <div class="flex items-center justify-between gap-3">
-        <Label for="feedback-info" class={phone ? 'text-row' : ''}>{m.feedback_device()}</Label>
+        <Label for="feedback-info" row={phone}>{m.feedback_device()}</Label>
         <Switch id="feedback-info" bind:checked={info} data-testid="feedback-device" />
       </div>
-      <button
-        type="button"
-        class="text-primary-text focus-ring flex items-center gap-1 self-start rounded-md text-sm font-medium"
+      <TextButton
+        variant="opens"
+        class="self-start"
         aria-expanded={details}
         data-testid="feedback-see-sent"
         onclick={() => (details = !details)}
         >{m.feedback_see_sent()}<ChevronDown
           class={cn('size-4 transition-transform', details && 'rotate-180')}
-        /></button
+        /></TextButton
       >
       {#if details}
         <div
@@ -462,14 +464,14 @@
     </div>
 
     {#if sendFeedback.threads.length}
-      <button
-        type="button"
-        class="text-primary-text focus-ring text-meta flex items-center gap-1 self-start rounded-md font-medium"
+      <TextButton
+        variant="opens-meta"
+        class="self-start"
         data-testid="feedback-previous"
         onclick={previous}
         >{m.feedback_previous({ count: sendFeedback.threads.length })}<ChevronRight
           class="size-4"
-        /></button
+        /></TextButton
       >
     {/if}
 

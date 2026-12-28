@@ -25,7 +25,7 @@
     // which lightens exactly as it now just lies over. Light: darkening by the near-white border
     // was a faint grey edge on pale fills and next to nothing on saturated ones; black at 6% is
     // within 13/255 of it on both.
-    'size-8 rounded-full after:rounded-full data-[size=lg]:size-10 data-[size=sm]:size-6 group/avatar relative flex shrink-0 select-none after:absolute after:inset-0 after:border after:border-black/6 dark:after:border-border',
+    'size-5 rounded-full after:rounded-full data-[size=lg]:size-10 data-[size=sm]:size-6 group/avatar relative flex shrink-0 select-none after:absolute after:inset-0 after:border after:border-black/6 dark:after:border-border',
     className,
   )}
   {...restProps}

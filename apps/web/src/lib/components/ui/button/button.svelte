@@ -16,6 +16,9 @@
           'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost:
           'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+        /** Ghost on a quiet fill: the close of a page in a sheet */
+        filled:
+          'bg-fill-quiet hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         /** Ghost in the faintest text: a list section's ⋯ on phones, always there but quiet; an
          * open task's ⤢ and × */
         quiet:
@@ -81,9 +84,25 @@
         'icon-round': 'size-control rounded-full',
         'icon-xs':
           "size-control-xs rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
+        /** A small round ×, on what it takes away */
+        'icon-xs-round':
+          "size-control-xs rounded-full [&_svg:not([class*='size-'])]:size-3",
         'icon-sm':
           'size-control-sm rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg',
         'icon-lg': 'size-control-lg',
+        /** An open task's bottom row: the default's height, a bigger icon; -touch on phones, -more
+         * its ⋯ there */
+        quick:
+          "size-control rounded-[min(var(--radius-md),12px)] [&_svg:not([class*='size-'])]:size-[18px]",
+        'quick-touch':
+          "size-control rounded-[min(var(--radius-md),12px)] [&_svg:not([class*='size-'])]:size-[22px]",
+        'quick-more': "size-control [&_svg:not([class*='size-'])]:size-[22px]",
+        /** The round ↑ that adds what's written, grey until there is something */
+        send: 'size-control-lg rounded-full shadow-sm disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none',
+        /** An open task's Save; -touch on phones */
+        save: "h-control-sm gap-1 rounded-md px-3 text-meta [&_svg:not([class*='size-'])]:size-3.5",
+        'save-touch':
+          "h-control-sm gap-1 rounded-md px-4 text-row [&_svg:not([class*='size-'])]:size-3.5",
         // A header's or toolbar's icon button: dense with a mouse, a full finger on touch
         'icon-bar': 'size-control-bar',
         /** The same with a bigger icon, beside a page's title */
@@ -115,6 +134,8 @@
       },
       /** Its label in the text's colour where the line around it is muted */
       ink: { true: 'text-foreground' },
+      /** Lies over what's around it */
+      raised: { true: 'shadow-sm' },
     },
     defaultVariants: {
       variant: 'default',
@@ -131,6 +152,7 @@
       size?: ButtonSize;
       reveal?: VariantProps<typeof buttonVariants>['reveal'];
       ink?: boolean;
+      raised?: boolean;
     };
 </script>
 
@@ -141,6 +163,7 @@
     size = 'default',
     reveal = undefined,
     ink = false,
+    raised = false,
     ref = $bindable(null),
     href = undefined,
     type = 'button',
@@ -156,7 +179,7 @@
     data-slot="button"
     data-size={size}
     data-variant={variant}
-    class={cn(buttonVariants({ variant, size, reveal, ink }), className)}
+    class={cn(buttonVariants({ variant, size, reveal, ink, raised }), className)}
     href={disabled ? undefined : href}
     aria-disabled={disabled}
     role={disabled ? 'link' : undefined}
@@ -171,7 +194,7 @@
     data-slot="button"
     data-size={size}
     data-variant={variant}
-    class={cn(buttonVariants({ variant, size, reveal, ink }), className)}
+    class={cn(buttonVariants({ variant, size, reveal, ink, raised }), className)}
     {type}
     {disabled}
     {...restProps}

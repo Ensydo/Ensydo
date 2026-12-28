@@ -8,9 +8,9 @@
    * drawing's own background, dark as Excalidraw draws it dark; `page`: a document's page with its
    * name under it; `name`: in a row; `play` (`play-sm`): a sound's; `remove`: the × over a corner
    * (the call site says where), with a mouse shown while the file (`group/att`) is under the
-   * pointer
+   * pointer; `shot`: a picture at its own shape, in a form
    */
-  type Look = 'picture' | 'drawing' | 'page' | 'name' | 'play' | 'play-sm' | 'remove';
+  type Look = 'picture' | 'drawing' | 'page' | 'name' | 'play' | 'play-sm' | 'remove' | 'shot';
   let {
     look,
     class: className,
@@ -29,6 +29,7 @@
     name: 'min-w-0 flex-1 truncate text-left',
     play: `${PLAY} size-10`,
     'play-sm': `${PLAY} size-8`,
+    shot: 'focus-ring block rounded-control',
     remove:
       'bg-background/90 absolute flex size-6 items-center justify-center rounded-full border shadow-xs pointer-fine:opacity-0 pointer-fine:group-hover/att:opacity-100 focus-visible:opacity-100',
   };

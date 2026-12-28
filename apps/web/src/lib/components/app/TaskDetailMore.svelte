@@ -20,13 +20,11 @@
     d,
     edit,
     checklist,
-    class: className = '',
   }: {
     p: DetailProps;
     d: DetailState;
     edit: EditBuffer;
     checklist: ChecklistMode;
-    class?: string;
   } = $props();
 </script>
 
@@ -36,8 +34,7 @@
       <Button
         {...props}
         variant="muted"
-        size="icon-sm"
-        class={className}
+        size="quick"
         aria-label={m.more()}
         {...tip(m.more())}
         data-testid="detail-more"

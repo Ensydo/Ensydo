@@ -9,6 +9,7 @@
 
   let {
     ref = $bindable(null),
+    round = false,
     class: className,
     align = 'start',
     alignOffset = -3,
@@ -18,6 +19,8 @@
     children,
     ...restProps
   }: DropdownMenuPrimitive.SubContentProps & {
+    /** As round as a card: the account's menu */
+    round?: boolean;
     portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DropdownMenuPortal>>;
   } = $props();
 
@@ -37,6 +40,7 @@
     {collisionPadding}
     class={cn(
       'ring-outline bg-popover text-popover-foreground min-w-[96px] rounded-xl p-1.5 shadow-lg ring-1 z-(--z-overlay) origin-(--bits-dropdown-menu-content-transform-origin) overflow-hidden',
+      round && 'rounded-surface',
       className,
     )}
     {...restProps}

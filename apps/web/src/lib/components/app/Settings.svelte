@@ -6,6 +6,7 @@
   import KeyRound from '@lucide/svelte/icons/key-round';
   import Search from '@lucide/svelte/icons/search';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { SettingsButton } from '#lib/components/ui/settings-button/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
   import * as InputGroup from '#lib/components/ui/input-group/index.js';
   import { ui } from '#lib/ui.svelte.js';
@@ -293,24 +294,13 @@
 {#snippet sectionRow(sec: SettingsSectionDef, grouped: boolean)}
   {@const value = sec.value?.(host)}
   {@const dot = sec.dot?.()}
-  <button
-    type="button"
+  <SettingsButton
     role="tab"
     id="settings-tab-{sec.id}"
     aria-controls="settings-{sec.id}"
     aria-selected={active === sec.id}
-    class={cn(
-      'flex items-center gap-2.5 text-left',
-      grouped
-        ? 'active:bg-accent min-h-12 gap-3 px-3 text-row row-rule [--rule-inset:calc(var(--spacing)*3)]'
-        : [
-            'rounded-md px-2.5 py-1.5 text-sm',
-            // A tint, not bg-background: the glass makes that see-through inside dialogs.
-            active === sec.id
-              ? 'current-page font-medium'
-              : 'text-foreground/85 hover:bg-foreground/5 hover:text-foreground',
-          ],
-    )}
+    look={grouped ? 'row' : 'rail'}
+    current={active === sec.id}
     onclick={() => show(sec.id)}
     ><sec.icon
       class={cn(
@@ -327,7 +317,9 @@
           'text-muted-foreground shrink-0',
           grouped ? 'text-sm' : 'max-w-24 truncate text-xs',
         )}>{value}</span
-      >{/if}{#if grouped}<ChevronRight class="text-muted-foreground size-4 shrink-0" />{/if}</button
+      >{/if}{#if grouped}<ChevronRight
+        class="text-muted-foreground size-4 shrink-0"
+      />{/if}</SettingsButton
   >
 {/snippet}
 
@@ -418,9 +410,9 @@
         {drilled ? (sub?.title ?? activeLabel) : title}
       </h2>
       <Button
-        variant="ghost"
+        variant="filled"
         size="icon-round"
-        class="justify-self-center bg-fill-quiet"
+        class="justify-self-center"
         aria-label={m.settings_close()}
         data-testid="settings-close"
         onclick={close}
@@ -452,9 +444,9 @@
           {:else}
             {#if app.recoveryUnsaved && !admin}
               <!-- The sync flow's "Later" on the recovery key (T0GEFYhj): on top until saved. -->
-              <button
-                type="button"
-                class="bg-card active:bg-accent mt-3 flex shrink-0 items-center gap-3 rounded-page p-3 text-left"
+              <SettingsButton
+                look="card"
+                class="mt-3"
                 data-testid="settings-recovery-unsaved"
                 onclick={() => show('privacy')}
               >
@@ -464,22 +456,19 @@
                   <span class="text-muted-foreground text-xs">{m.recovery_unsaved_desc()}</span>
                 </span>
                 <ChevronRight class="text-muted-foreground size-4 shrink-0" />
-              </button>
+              </SettingsButton>
             {/if}
             {#if !admin}
               <!-- A tab like the sections below, so in a tablist of its own (axe: aria-required-parent). -->
               <div class="relative mt-3 flex flex-col">
                 <div role="tablist" aria-label={m.settings_profile()} class="contents">
-                  <button
-                    type="button"
+                  <SettingsButton
                     role="tab"
                     id="settings-tab-profile"
                     aria-controls="settings-profile"
                     aria-selected={active === 'profile'}
                     aria-label={m.settings_profile()}
-                    class={cn(
-                      'bg-card active:bg-accent flex shrink-0 items-center gap-3 rounded-page p-3 text-left',
-                    )}
+                    look="card"
                     data-testid="settings-profile-card"
                     onclick={() => show('profile')}
                   >
@@ -501,7 +490,7 @@
                       {/if}
                     </span>
                     <ChevronRight class="text-muted-foreground size-4 shrink-0" />
-                  </button>
+                  </SettingsButton>
                 </div>
                 {#if app.local}
                   <!-- Local mode: where your tasks are (the line above) and the way to sync them, on the card -->
@@ -580,9 +569,9 @@
             {:else}
               {#if app.recoveryUnsaved && !admin}
                 <!-- The sync flow's "Later" on the recovery key (T0GEFYhj): on top until saved. -->
-                <button
-                  type="button"
-                  class="hover:bg-foreground/5 mb-1 flex items-start gap-2.5 rounded-md px-2 py-1.5 text-left text-sm"
+                <SettingsButton
+                  look="rail-card"
+                  class="mb-1 items-start"
                   data-testid="settings-recovery-unsaved"
                   onclick={() => show('privacy')}
                 >
@@ -591,23 +580,20 @@
                     <span class="font-medium">{m.rk_title()}</span>
                     <span class="text-muted-foreground text-xs">{m.recovery_unsaved_desc()}</span>
                   </span>
-                </button>
+                </SettingsButton>
               {/if}
               {#if !admin}
                 <!-- A tab like the sections below, so in a tablist of its own (axe: aria-required-parent). -->
                 <div class="relative mb-1 flex flex-col">
                   <div role="tablist" aria-label={m.settings_profile()} class="contents">
-                    <button
-                      type="button"
+                    <SettingsButton
                       role="tab"
                       id="settings-tab-profile"
                       aria-controls="settings-profile"
                       aria-selected={active === 'profile'}
                       aria-label={m.settings_profile()}
-                      class={cn(
-                        'flex shrink-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm',
-                        active === 'profile' ? 'current-page' : 'hover:bg-foreground/5',
-                      )}
+                      look="rail-card"
+                      current={active === 'profile'}
                       data-testid="settings-profile-card"
                       onclick={() => show('profile')}
                     >
@@ -632,7 +618,7 @@
                           <span class="text-muted-foreground truncate text-xs">{myName}</span>
                         {/if}
                       </span>
-                    </button>
+                    </SettingsButton>
                   </div>
                   {#if app.local}
                     <!-- Local mode: where your tasks are (the line above) and the way to sync them, on the card -->

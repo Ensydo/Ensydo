@@ -4,7 +4,6 @@
   import { autoPersonColor } from '#lib/colors.js';
   import { colorBg } from '#lib/lists.js';
   import { initials } from '#lib/people.js';
-  import User from '@lucide/svelte/icons/user';
   import { cn } from '#lib/utils.js';
   import type { Profile } from '#lib/tasks.js';
 
@@ -47,7 +46,7 @@
      state). -->
 {#key profile?.avatar ?? ''}
   {#if profile?.avatar?.startsWith('data:image/') && !broken}
-    <Avatar.Root class={cn('size-5 shrink-0', className)}>
+    <Avatar.Root class={className}>
       <img
         src={profile.avatar}
         alt=""
@@ -57,15 +56,9 @@
       />
     </Avatar.Root>
   {:else}
-    <Avatar.Root class={cn('size-5 shrink-0', className)}>
-      <Avatar.Fallback
-        class={cn(
-          'text-tiny font-semibold',
-          unnamed ? 'bg-foreground/10 text-foreground' : `${colorBg(color)} text-tint-on-text`,
-          fallbackClass,
-        )}
-      >
-        {#if unnamed}<User class="size-[55%]" data-testid="avatar-person" />{:else}{letters}{/if}
+    <Avatar.Root class={className}>
+      <Avatar.Fallback neutral={unnamed} class={cn(!unnamed && colorBg(color), fallbackClass)}>
+        {#if unnamed}<Avatar.Person data-testid="avatar-person" />{:else}{letters}{/if}
       </Avatar.Fallback>
     </Avatar.Root>
   {/if}
