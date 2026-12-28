@@ -19,6 +19,16 @@ if [ -z "${DATABASE_URL:-}" ]; then
   "$pg/createdb" -h 127.0.0.1 -p 5433 -U ensydo ensydo
   DATABASE_URL=postgres://ensydo@127.0.0.1:5433/ensydo
 fi
+# The tests make more accounts from one address than the server allows in an hour (20): in this
+# database every rate limit stays at its first hit.
+uncounted() {
+  "${pg:+$pg/}psql" "$DATABASE_URL" -q -v ON_ERROR_STOP=1 >/dev/null <<'SQL'
+create or replace function uncounted() returns trigger language plpgsql as
+  $$ begin new.count := least(new.count, 1); return new; end $$;
+create or replace trigger uncounted before insert or update on rate_limits
+  for each row execute function uncounted();
+SQL
+}
 # The server won't start without a web app; nothing here opens it.
 echo '<!doctype html><title>Ensydo</title>' >"$dir/web/index.html"
 # The data key is the e2e servers' (dev/compose.e2e.yaml): test data only.
@@ -30,7 +40,7 @@ DATABASE_URL=$DATABASE_URL \
   nohup "${ENSYDO_SERVER_BIN:-$root/crates/target/debug/ensydo-server}" >"$dir/server.log" 2>&1 &
 echo $! >"$dir/server.pid"
 for _ in $(seq 1 60); do
-  curl -sf http://127.0.0.1:8080/api/health >/dev/null && exit 0
+  curl -sf http://127.0.0.1:8080/api/health >/dev/null && uncounted && exit 0
   sleep 1
 done
 echo "the server didn't start:" >&2
