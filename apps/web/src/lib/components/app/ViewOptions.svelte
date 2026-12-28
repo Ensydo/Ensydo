@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import { tip } from '#lib/tip.js';
   import { m } from '#lib/i18n.js';
@@ -219,11 +220,9 @@
     >
       {#each options as o (o.value)}
         {@const on = o.value === value}
-        <button
-          type="button"
+        <Segment
           role="radio"
           aria-checked={on}
-          class="segment"
           onclick={() => onpick(o.value)}
           aria-keyshortcuts={o.kbd}
           data-testid={testid === 'view-title-lines' ? `title-lines-${o.value}` : undefined}
@@ -232,7 +231,7 @@
           <span class="truncate">{o.label}</span>
           {#if o.kbd && keys}<Kbd class="h-4 min-w-4 px-1 text-tiny" aria-hidden="true">{o.kbd}</Kbd
             >{/if}
-        </button>
+        </Segment>
       {/each}
     </div>
   </div>
