@@ -73,6 +73,7 @@ import { plainTitle } from '#lib/links.js';
 import { linkTitles, linkTitlesOn, linksToTitle, withLinkTitles } from '#lib/link-titles.js';
 import { taskLinkCode } from '#lib/task-links.svelte.js';
 import { reportError } from '#lib/report.js';
+import { keptDrafts } from '#lib/kept-draft.svelte.js';
 import { keptEdits } from '#lib/kept-edits.js';
 import { saving } from '#lib/saving.js';
 import { reportAddLoss } from '#lib/add-trail.js';
@@ -428,7 +429,7 @@ export class TaskActions {
    * with its id before the list is read again (a new task's card shrinking into its row).
    */
   addTask = async (
-    { listId, beside, checklist, files, kind, ...values }: NewTask,
+    { listId, beside, checklist, files, kind, drafted, ...values }: NewTask,
     { into }: { into?: (id: string) => void } = {},
   ) => {
     const { tag, current } = this.#ws.nav;
@@ -500,8 +501,16 @@ export class TaskActions {
     if (chosen && app.db)
       keptEdits.noteAct(
         app.db.name,
-        { id: chosen, op: 'new', list: listId, values: { ...written }, checklist },
-        write,
+        {
+          id: chosen,
+          op: 'new',
+          list: listId,
+          values: { ...written },
+          checklist,
+          ...(drafted === undefined ? {} : { drafted: [drafted, Date.now()] }),
+        },
+        // (Until what it was saved as while written is gone too: that would open as a new task.)
+        drafted !== undefined ? write.then(() => keptDrafts.written()) : write,
       );
     const id = await write;
     // Lit once it has unfolded. Added from a card that closes into its row: the card lights it
@@ -611,19 +620,26 @@ export class TaskActions {
       return;
     }
     if (checking.has(task.id) || closingFirst.has(task.id)) return;
-    const write = this.#checkOff(task, undo);
+    let elsewhere = () => false;
+    const write = this.#checkOff(task, undo, () => elsewhere());
     // The box shows it ticked from now on, but it's stored only after the pause below: a reload
     // of the app's own waits for it (`saving`), and a page that goes away hands it on (wfgdxuBA).
     void saving(write.catch(() => undefined));
-    if (app.db) {
-      const at = new Date().toISOString();
-      keptEdits.noteAct(app.db.name, { id: task.id, op: 'done', start: task.start, at }, write);
-    }
+    const at = new Date().toISOString();
+    const act = { id: task.id, op: 'done' as const, start: task.start, at };
+    elsewhere = this.#ws.data.keepAct(act, 'completedAt', write);
     return write;
   };
 
-  /** `toggle`'s check-off: the pause that shows it, then the write and its Undo */
-  async #checkOff(task: Task, undo: boolean): Promise<(() => Promise<unknown>) | undefined> {
+  /**
+   * `toggle`'s check-off: the pause that shows it, then the write and its Undo; `elsewhere`:
+   * whether another tab did it meanwhile (this one was left in the pause)
+   */
+  async #checkOff(
+    task: Task,
+    undo: boolean,
+    elsewhere: () => boolean,
+  ): Promise<(() => Promise<unknown>) | undefined> {
     const engine = this.#engine;
     // The guide's first task ticked off: minute 1 is done (guide.svelte.ts).
     guide.send({ type: 'completed', id: task.id });
@@ -657,9 +673,10 @@ export class TaskActions {
       clearTimeout(shown);
       checking.delete(task.id);
     };
-    const copy = await this.#edit(() => completeItem(engine(), task.id, now), {
-      shows: [{ id: task.id, fields: (f) => completeChanges(f, now).changes }],
-    })
+    const copy = await this.#edit(
+      async () => (elsewhere() ? null : completeItem(engine(), task.id, now)),
+      { shows: [{ id: task.id, fields: (f) => completeChanges(f, now).changes }] },
+    )
       .catch((e) => {
         // A failed check-off doesn't buzz.
         clearTimeout(buzz);
@@ -863,7 +880,7 @@ export class TaskActions {
     // moment until the trash landed, everything below jumped down by a row and up again, and the
     // card shrank into that row before it went (1z9VTC32).
     const write = this.#edit(() => trashTree(engine(), task.id));
-    if (app.db) keptEdits.noteAct(app.db.name, { id: task.id, op: 'trash' }, write);
+    this.#ws.data.keepAct({ id: task.id, op: 'trash' }, 'deletedAt', write);
     await write;
     if (all.some((t) => t.id === this.#ws.sel.selectedId)) this.#ws.sel.selectedId = null;
     undoable(
