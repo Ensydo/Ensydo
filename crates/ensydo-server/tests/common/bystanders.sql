@@ -74,3 +74,36 @@ values ('b0b0b0b0-0000-4000-8000-0000000000a1', 'b0b0b0b0-0000-4000-8000-0000000
         'b0b0b0b0-0000-4000-8000-000000000001', 'email', sha256('someone'), now() + interval '7 days'),
        ('b0b0b0b0-0000-4000-8000-0000000000a2', null, 'b0b0b0b0-0000-4000-8000-000000000071',
         'b0b0b0b0-0000-4000-8000-000000000001', 'email', sha256('someone'), now() + interval '7 days');
+
+-- Signing in: 1 has a passkey, a second step (an open login of 2's waits for its own), a link to
+-- a new password and a code to a new address under way; 2's key blob opens with the password.
+update key_blobs set blob = '{"b0b0b0b0":1,"passphrase":{"login":1}}'
+where user_id = 'b0b0b0b0-0000-4000-8000-000000000002';
+insert into passkeys (id, user_id, public_key, wrapped_key)
+values ('b0b0b0b0', 'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b0', '{"b0b0b0b0":1}');
+insert into totp_factors (user_id, confirmed_at, secret_enc)
+select id, now(), 'b0b0b0b0' from users
+where id::text ~ '^b0b0b0b0.*[12]$';
+insert into totp_backup_codes (user_id, code_hash)
+values ('b0b0b0b0-0000-4000-8000-000000000001', sha256('backup'));
+insert into totp_challenges (token_hash, user_id, expires_at)
+select sha256(('challenge' || id)::bytea), id, now() + interval '1 day' from users
+where id::text ~ '^b0b0b0b0.*[12]$';
+insert into password_resets (token_hash, user_id, expires_at)
+select sha256(('reset' || id)::bytea), id, now() + interval '1 day' from users
+where id::text ~ '^b0b0b0b0.*[12]$';
+insert into email_codes (purpose, user_id, code_hash, expires_at, email_hmac)
+select purpose, 'b0b0b0b0-0000-4000-8000-000000000001', sha256('code'), now() + interval '1 day',
+       sha256('b0b0b0b0new')
+from unnest(array['change', 'confirm']) purpose;
+insert into handshakes (kind, id, user_id, data, expires_at)
+values ('passkey', 'b0b0b0b0', 'b0b0b0b0-0000-4000-8000-000000000001', '"b0b0b0b0"', now() + interval '1 day');
+
+-- Reminders, and the devices they go to.
+insert into push_subscriptions (endpoint, session_id, user_id, p256dh, auth)
+values ('https://push.test/b0b0b0b0', 'b0b0b0b0-0000-4000-8000-100000000001',
+        'b0b0b0b0-0000-4000-8000-000000000001', 'b0b0b0b0', 'b0b0b0b0');
+insert into wake_subscriptions (session_id, user_id, transport, endpoint)
+values ('b0b0b0b0-0000-4000-8000-100000000001', 'b0b0b0b0-0000-4000-8000-000000000001', 'fcm', 'b0b0b0b0');
+insert into reminders (user_id, fire_at, token)
+values ('b0b0b0b0-0000-4000-8000-000000000001', now() + interval '1 day', 'b0b0b0b0');

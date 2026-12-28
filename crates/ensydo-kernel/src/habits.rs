@@ -691,3 +691,57 @@ pub fn habit_stats(h: &HabitData, today: &str, start: i64) -> Result<Obj> {
     );
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// The routine `fields` in a list, with who did what on one day: `(user, count, skipped)`.
+    fn in_a_list(fields: &Value, days: &[(&str, u32, bool)]) -> Obj {
+        let logs: Vec<Value> = days
+            .iter()
+            .map(|(user, count, skipped)| {
+                let at = "2026-12-28T10:00:00.000Z";
+                let day = json!({ "fields": { "count": count, "skipped": skipped },
+                                  "t": at });
+                json!({ "user": user, "days": { "2026-12-28": day } })
+            })
+            .collect();
+        let parts = HabitParts {
+            id: "h",
+            space_id: "s",
+            list_id: Some("l"),
+            fields: fields.as_object().unwrap(),
+            stamps: None,
+            prefs: None,
+            logs: logs.iter().filter_map(Value::as_object).collect(),
+        };
+        resolve_habit(&parts, Some("ann"))
+    }
+
+    #[test]
+    fn a_day_someone_skipped_is_skipped_for_everyone_who_does_it_together() {
+        for (ann, bob) in [(true, false), (false, true)] {
+            let habit = in_a_list(&json!({}), &[("ann", 0, ann), ("bob", 1, bob)]);
+            assert_eq!(
+                habit["data"]["checkins"],
+                json!({ "2026-12-28": { "count": 1.0, "skipped": true } })
+            );
+        }
+    }
+
+    #[test]
+    fn a_chore_is_done_for_everyone_whoever_did_it() {
+        // Even one that was a habit each does for themselves before.
+        let routine = |kind: &str| json!({ "kind": kind, "mode": "each" });
+        let did = [("bob", 1, false)];
+        let chore = in_a_list(&routine("chore"), &did);
+        assert_eq!(chore["data"]["checkins"]["2026-12-28"]["count"], json!(1.0));
+        assert_eq!(chore["takesPart"], json!(true));
+        let habit = in_a_list(&routine("build"), &did);
+        assert_eq!(habit["data"]["checkins"], json!({}));
+        assert_eq!(habit["takesPart"], json!(false));
+    }
+}

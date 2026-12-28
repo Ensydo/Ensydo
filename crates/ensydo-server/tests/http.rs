@@ -518,6 +518,15 @@ with_db!(
             send(logout(&[("sec-fetch-site", "same-origin")])).await.0,
             StatusCode::OK
         );
+        // A link on another site opens the app signed in: it only reads.
+        let read = Request::get("/api/reminders")
+            .header("host", "app.test")
+            .header("cookie", format!("ensydo_session={token}"))
+            .header("sec-fetch-site", "cross-site");
+        assert_eq!(
+            send(read.body(Body::empty()).unwrap()).await.0,
+            StatusCode::OK
+        );
         // Not from a browser: passes.
         assert_eq!(send(logout(&[])).await.0, StatusCode::OK);
         // With a Bearer token: passes.
@@ -757,6 +766,15 @@ with_db!(
             Some("app://local")
         );
         assert_eq!(allowed("https://evil.test", "/api/reminders").await, None);
+        // Feedback comes from any page where the instance takes it, and nothing else does.
+        let (page, path) = ("https://evil.test", "/api/feedback/replies");
+        assert_eq!(allowed(page, path).await, None);
+        let takes = world(&url, &[("ENSYDO_FEEDBACK", "true")]).await;
+        for (path, may) in [(path, Some(page)), ("/api/reminders", None)] {
+            let (_, headers, _) = takes.send(preflight(page, path)).await;
+            let origin = headers.get("access-control-allow-origin");
+            assert_eq!(origin.map(|v| v.to_str().unwrap()), may, "{path}");
+        }
         // hono/cors answers a preflight with 204.
         assert_eq!(
             w.send(preflight("https://localhost", "/api/reminders"))
@@ -843,3 +861,23 @@ async fn a_client_still_sending_its_body_gets_the_refusal() {
     }
     drop_db(&admin, &name).await;
 }
+
+with_db!(the_last_person_may_go, async |url: String| {
+    use ensydo_server::accounts::{DeleteOptions, delete_account};
+    let w = world(&url, &[]).await;
+    let db = w.pool.get().await.unwrap();
+    let (admin, _) = w
+        .session(Who {
+            admin: true,
+            ..Who::default()
+        })
+        .await;
+    // Their agent is nobody who'd be left without an admin.
+    db.execute("insert into users (owner_id) values ($1)", &[&admin])
+        .await
+        .unwrap();
+    let done = delete_account(&w.state, admin, &[], &DeleteOptions::default()).await;
+    assert!(done.unwrap().is_ok());
+    let left = db.query("select 1 from users", &[]).await.unwrap();
+    assert!(left.is_empty());
+});
