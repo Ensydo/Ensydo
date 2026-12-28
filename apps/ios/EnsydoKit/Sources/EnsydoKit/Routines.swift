@@ -107,6 +107,17 @@ public struct RoutineCard: Hashable, Sendable, Decodable, Identifiable {
     /// Of the last 30 days (or 12 weeks), 0 to 1.
     public let rate: Double?
   }
+  /// Who did a chore last.
+  public struct Last: Hashable, Sendable, Decodable {
+    public let you: Bool
+    /// Nil for the user, and while it's not known.
+    public let name: String?
+    /// How many days ago.
+    public let days: Int
+  }
+  public struct Label: Hashable, Sendable, Decodable {
+    public let name: String
+  }
   public let id: String
   public let name: String
   public let icon: String?
@@ -123,12 +134,33 @@ public struct RoutineCard: Hashable, Sendable, Decodable, Identifiable {
   public let stats: Stats
   /// A chore's: days until it's due, below 0 overdue.
   public let dueIn: Int?
+  public let last: Last?
+  /// It's the user's turn, or that of someone whose name is known.
+  public let yourTurn: Bool?
+  public let turnName: String?
+  /// The list or category it's in, where the page's headings don't say it.
+  public let label: Label?
   /// The last days, oldest first; nil where the page doesn't show them.
   public let recent: [RoutineDayMark]?
+  /// Those of its card: the 7 days to today, the whole month, whole weeks of a year.
+  public let week: [RoutineDayMark]?
+  public let month: [RoutineDayMark]?
+  public let year: [RoutineDayMark]?
   public let often: RoutineOften
 }
 
 public struct RoutinesPage: Hashable, Sendable, Decodable {
+  /// A card each with its week, month or year; a table of their last days; a line each.
+  public enum Look: String, Hashable, Sendable, Codable, CaseIterable {
+    case week, month, year, table, compact
+  }
+  /// Over a card's month.
+  public struct Month: Hashable, Sendable, Decodable {
+    /// 0 is Sunday, in the week's order.
+    public let weekdays: [Int]
+    /// The empty days before the 1st.
+    public let pad: Int
+  }
   public struct Group: Hashable, Sendable, Decodable, Identifiable {
     public struct Kind: Hashable, Sendable, Decodable {
       /// `none`, `category`, `shared`, `mine`, `list` or `people`.
@@ -163,8 +195,10 @@ public struct RoutinesPage: Hashable, Sendable, Decodable {
   /// There are routines, shown or not.
   public let any: Bool
   public let today: String
-  /// The table's days, today the last.
+  public let view: Look
+  /// The table's days, or a week's; today the last.
   public let days: [Day]
+  public let month: Month?
 }
 
 public struct RoutineDetails: Hashable, Sendable, Decodable {
