@@ -9,6 +9,7 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.shared.Vault
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,8 +58,8 @@ class CardFollowRealCoreTest {
         Vault.testKey = null
     }
 
-    private fun until(what: String, done: () -> Boolean) {
-        val end = System.currentTimeMillis() + 20_000
+    private fun until(what: String, ms: Long = 20_000, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + ms
         while (!done()) {
             check(System.currentTimeMillis() < end) { "never: $what" }
             shadowOf(Looper.getMainLooper()).idle()
@@ -125,5 +127,54 @@ class CardFollowRealCoreTest {
         ui.card = null
         ended(move)
         assertNull(ui.card)
+    }
+
+    /** What task [id]'s card opens its comment field with, as the core has it. */
+    private fun kept(vm: AppViewModel, id: String): String? {
+        val key = Route.Card(id).coreKey
+        val card = { vm.screens.read(key)?.let { JSONObject(it) }?.takeIf { it.optJSONObject("row")?.optString("id") == id } }
+        return vm.screens.watch(key) {}.use {
+            until("the card") { card() != null }
+            // Its draft is read once the card is shown, from each earlier ID in turn.
+            runCatching { until("its draft", 2_000) { card()!!.optString("draft").isNotEmpty() } }
+            card()!!.optString("draft").ifEmpty { null }
+        }
+    }
+
+    // @feature:comments.draft
+    // @feature:tasks.move
+    @Test
+    fun aCommentBegunBeforeTheAppWasEndedStaysWithATaskMovedFromItsList() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (before, id) = started()
+        before.keepCommentDraft(id, "Oat or cow?", now = true)
+        // (The core takes one thing after the other: once this one is there, the draft is stored.)
+        val newest = before.addEnds.newest
+        before.addTask("Bread", inbox = true)
+        until("the draft stored") { before.addEnds.newest != newest }
+        store.clear()
+
+        // Moved from its list, not its card: only the core knows the draft.
+        val vm = AppViewModel(app).also { store.put("app", it) }
+        until("ready again") { vm.states.value.phase == Phase.Ready && errands(vm) != null }
+        // (The kept screens show before the account is open: only then is anything taken.)
+        until("the account open") { vm.addTask("Eggs", inbox = true) }
+        val inbox = vm.states.value.inboxId!!
+        fun moved(from: String, to: String): String {
+            val last = vm.undoToast.value?.undo ?: 0
+            vm.moveTask(from, to)
+            until("the move") { vm.undoToast.value.let { it != null && it.undo > last && it.to == to && it.task.isNotEmpty() } }
+            return vm.undoToast.value!!.task
+        }
+        val there = moved(id, errands(vm)!!)
+        assertNotEquals(id, there)
+        assertEquals("Oat or cow?", kept(vm, there))
+        val back = moved(there, inbox)
+        assertNotEquals(there, back)
+        assertEquals("Oat or cow?", kept(vm, back))
+
+        // Sent: it doesn't come back from under an earlier ID, moved again neither.
+        vm.addComment(back, "Oat or cow?")
+        assertNull(kept(vm, moved(back, errands(vm)!!)))
     }
 }
