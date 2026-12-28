@@ -303,6 +303,12 @@ const OFTEN: Record<Kind, number> = {
 type Lines = Record<string, { fields: { text?: string; done?: string; deletedAt?: string } }>;
 export const checklist = (r: Rec) => (field(r, 'checklist') ?? {}) as Lines;
 
+export const files = (r: Rec) =>
+  (field(r, 'attachments') ?? {}) as Record<
+    string,
+    { fields: { name: string; deletedAt?: string } }
+  >;
+
 /** (A person's personal space has their user ID; the Inbox lives there or says it is one.) */
 export const isInbox = (l: Rec, p: Person) =>
   l.spaceId === p.user || !!field(l, 'inbox') || field(l, 'name') === 'Inbox';

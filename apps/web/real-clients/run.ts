@@ -5,7 +5,9 @@ import { Cli } from './cli';
 import {
   choose,
   field,
+  files,
   isOf,
+  live,
   Missed,
   PLAIN,
   token,
@@ -14,7 +16,7 @@ import {
   type Device,
   type Person,
 } from './device';
-import { canonical, Oracle } from './oracle';
+import { canonical, describe, Oracle } from './oracle';
 import { Phone } from './phone';
 import { Line } from './proxy';
 import { Random, sleep } from './random';
@@ -54,6 +56,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
   }));
   const oracle = new Oracle(people);
   const problems = oracle.problems;
+  const attached = new Map<string, Buffer>();
   const counts = new Map<string, number>();
   const count = (what: string) => counts.set(what, (counts.get(what) ?? 0) + 1);
 
@@ -146,6 +149,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
         if (!act) continue;
         say(`${d.name}: ${told(act)}`);
         before(act, d, oracle);
+        if (act.do === 'attach') attached.set(act.name, act.bytes);
         const cut = random.chance(0.04);
         try {
           const done = d.act(act);
@@ -211,6 +215,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
       devices.map(async (device) => ({ device, view: await look(device) })),
     );
     oracle.check(all);
+    await Promise.all(fresh.map((d) => filesOpen(d, attached, problems, count)));
 
     // --- the server never saw what they wrote
     if (server.crashed) problems.push(`the server ended by itself:\n${server.log().slice(-3000)}`);
@@ -236,6 +241,24 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
     writeFileSync(join(o.dir, 'log.txt'), [...log, '', ...problems].join('\n'));
   }
   return { problems: [...new Set(problems)], log };
+}
+
+/** What's attached to its tasks can be downloaded and opened, and is what was attached */
+async function filesOpen(
+  d: Device,
+  attached: Map<string, Buffer>,
+  problems: string[],
+  count: (what: string) => void,
+) {
+  for (const r of (await d.view()).records.filter((r) => isOf('item')(r) && live(r)))
+    for (const [id, a] of Object.entries(files(r))) {
+      if (a.fields.deletedAt) continue;
+      const got = await d.file!(r.id, id, a.fields.name);
+      count('files opened');
+      if (!got) problems.push(`${d.name} can't open ${a.fields.name} of ${describe(r)}`);
+      else if (!got.equals(attached.get(a.fields.name)!))
+        problems.push(`${a.fields.name} of ${describe(r)} isn't what was attached`);
+    }
 }
 
 /** Up to an hour off, as the simulation has it; most are about right */
