@@ -46,6 +46,16 @@ describe('what Ask keeps on this device, sealed (cNWkU9Bm)', async () => {
     expect(await store.key('ollama', home)).toBeNull();
   });
 
+  it('forgets the key of every place at once, and nothing else', async () => {
+    const { db, store } = fresh();
+    await store.setKey('ollama', 'http://localhost:11434/v1', 'one');
+    await store.setKey('openai', 'https://api.openai.com/v1', 'two');
+    await db.sent.put({ id: 'x', at: 1, s: new Uint8Array([1]) });
+    await store.forgetKeys();
+    expect(await db.secrets.count()).toBe(0);
+    expect(await db.sent.count()).toBe(1);
+  });
+
   it('drops a key kept before keys had an address, and keeps the rest', async () => {
     const name = `acct-old-${++n}`;
     const old = new Dexie(aiDbName(name));

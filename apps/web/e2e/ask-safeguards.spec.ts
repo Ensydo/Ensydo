@@ -190,10 +190,15 @@ test('a model’s key goes only to the address it was typed for, and logging out
   await page.getByTestId('ai-find').click();
   await expect.poll(() => asked.length).toBe(4);
   expect(asked[3]!.auth).toBeUndefined();
+  // A token of its own there, and the first address keeps its own
+  await key.fill('second-token');
+  await page.getByTestId('ai-save').click();
+  await expect(key).toHaveAttribute('placeholder', dots);
   await address.fill('http://localhost:11434/v1');
   await expect(key).toHaveAttribute('placeholder', dots);
 
-  // Remove, with another provider picked meanwhile: the saved model's key goes
+  // Remove, with another provider picked meanwhile: every address' key goes, the saved model's
+  // (127.0.0.1) and the other's
   await page.getByTestId('ai-provider').click();
   await page.getByTestId('ai-provider-openai').click();
   await page.getByTestId('ai-remove').click();
@@ -202,7 +207,12 @@ test('a model’s key goes only to the address it was typed for, and logging out
   await expect(key).toBeVisible();
   await page.getByTestId('ai-load').click();
   await expect.poll(() => asked.length).toBe(5);
-  expect(asked[4]!.auth).toBeUndefined();
+  expect(asked[4]).toEqual({ host: 'localhost', auth: undefined });
+  await address.fill('http://127.0.0.1:11434/v1');
+  await page.getByTestId('ai-load').click();
+  await expect.poll(() => asked.length).toBe(6);
+  expect(asked[5]).toEqual({ host: '127.0.0.1', auth: undefined });
+  await address.fill('http://localhost:11434/v1');
 
   // Set up again, then logged out: the next person here finds nothing of it
   await key.fill('home-token');
