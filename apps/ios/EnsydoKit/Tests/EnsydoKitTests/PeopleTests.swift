@@ -12,6 +12,12 @@ struct PeopleTests {
     var ends: [JSON] = []
     var open = true
     var sharing: Sharing!
+    /// The fields each `Call` has (crates/ensydo-core/src/features/sharing/mod.rs).
+    static let told = [
+      "invite": ["list", "email"], "inviteByEmail": ["list", "email"], "withdrawInvite": ["list"],
+      "setRole": ["list", "user"], "remove": ["list", "user"], "makeOwner": ["list"],
+      "leave": ["list"], "accept": ["shareId"], "decline": ["shareId"], "contacts": [],
+    ]
 
     init() {
       sharing = Sharing { [unowned self] feature, fields in
@@ -21,9 +27,10 @@ struct PeopleTests {
         sent.append(.object(fields))
         guard !ends.isEmpty else { return true }
         let end = ends.removeFirst()
-        // The core's `Call`: the event's name, and which list, person or invitation it's for.
-        var call: [String: JSON] = ["call": fields["event"] ?? .null]
-        for key in ["list", "email", "user", "shareId"] { call[key] = fields[key] }
+        // The core's `Call`: the event's name, and what it says of which one it was.
+        let event = fields["event"]?.string ?? ""
+        var call: [String: JSON] = ["call": .string(event)]
+        for key in Self.told[event] ?? [] { call[key] = fields[key] }
         Task { self.sharing.ended(feature, .object(call), end) }
         return true
       }
@@ -37,6 +44,17 @@ struct PeopleTests {
       "keyChanged":true,"canAccept":\(canAccept),"opensRoutines":false}
       """
     return try JSONDecoder().decode(Invitations.Invitation.self, from: Data(text.utf8))
+  }
+
+  // @feature:share.members
+  @Test(.timeLimit(.minutes(1))) func whatIsDoneToAMemberEnds() async {
+    let s = Stand()
+    s.ends = [["outcome": "ownerMade"], ["outcome": "removed"], ["outcome": "roleSet"], ["outcome": "left"]]
+    #expect(await s.sharing.makeOwner("L1", "u2"))
+    #expect(s.sent.last?["user"] == "u2")
+    #expect(await s.sharing.remove("L1", "u2"))
+    #expect(await s.sharing.setRole("L1", "u2", viewer: true))
+    #expect(await s.sharing.leave("L1"))
   }
 
   // @feature:share.invite
