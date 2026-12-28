@@ -8,6 +8,10 @@
     variants: {
       variant: {
         default: 'hover:bg-sidebar-hover hover:text-sidebar-accent-foreground',
+        /** An area's name, heading its lists */
+        heading: 'hover:bg-sidebar-hover hover:text-sidebar-accent-foreground font-semibold',
+        /** Grey: New at the column's foot */
+        quiet: 'hover:bg-sidebar-hover hover:text-sidebar-accent-foreground text-muted-foreground',
         outline:
           'bg-background hover:bg-sidebar-hover hover:text-sidebar-accent-foreground ring-1 ring-sidebar-border hover:ring-sidebar-accent',
       },
@@ -45,11 +49,14 @@
     variant = 'default',
     size = 'default',
     isActive = false,
+    opensMenu = false,
     tooltipContent,
     tooltipContentProps,
     ...restProps
   }: WithElementRef<HTMLAttributes<HTMLButtonElement>, HTMLButtonElement> & {
     isActive?: boolean;
+    /** It opens a menu: tinted while that's open */
+    opensMenu?: boolean;
     variant?: SidebarMenuButtonVariant;
     size?: SidebarMenuButtonSize;
     tooltipContent?: Snippet | string;
@@ -60,7 +67,11 @@
   const sidebar = useSidebar();
 
   const buttonProps = $derived({
-    class: cn(sidebarMenuButtonVariants({ variant, size }), className),
+    class: cn(
+      sidebarMenuButtonVariants({ variant, size }),
+      opensMenu && 'data-[state=open]:bg-sidebar-accent',
+      className,
+    ),
     'data-slot': 'sidebar-menu-button',
     'data-sidebar': 'menu-button',
     'data-size': size,

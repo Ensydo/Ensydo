@@ -14,7 +14,9 @@
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { CardRow } from '#lib/components/ui/card-row/index.js';
   import { Chip } from '#lib/components/ui/chip/index.js';
-  import { HeadingButton } from '#lib/components/ui/heading-button/index.js';
+  import { HeadingButton, SectionToggle } from '#lib/components/ui/heading-button/index.js';
+  import { IconTile } from '#lib/components/ui/icon-tile/index.js';
+  import { PanelButton } from '#lib/components/ui/panel-button/index.js';
   import { MediaButton } from '#lib/components/ui/media-button/index.js';
   import { TouchRow } from '#lib/components/ui/touch-row/index.js';
   import { Checkbox } from '#lib/components/ui/checkbox/index.js';
@@ -27,6 +29,8 @@
   import { MenuRow } from '#lib/components/ui/menu-row/index.js';
   import { Segment } from '#lib/components/ui/segment/index.js';
   // The two files, not the sidebar's index: that would split the whole sidebar off the app's start
+  import SidebarFoldButton from '#lib/components/ui/sidebar/sidebar-fold-button.svelte';
+  import SidebarGroupButton from '#lib/components/ui/sidebar/sidebar-group-button.svelte';
   import SidebarIconButton from '#lib/components/ui/sidebar/sidebar-icon-button.svelte';
   import SidebarMenuHint from '#lib/components/ui/sidebar/sidebar-menu-hint.svelte';
   import { WhenButton, WhenField } from '#lib/components/ui/when/index.js';
@@ -187,6 +191,8 @@
     <Input variant="key" placeholder="variant key: a recovery key" />
     <Input variant="key-typed" placeholder="variant key-typed: in its blocks" />
     <Input variant="code" placeholder="variant code: a backup code" />
+    <Input variant="underlined" placeholder="variant underlined: a filter's name (-lg)" />
+    <Input variant="heading" placeholder="variant heading: a section's name, renamed" />
     <InputGroup.Root>
       <InputGroup.Addon><Search /></InputGroup.Addon>
       <InputGroup.Input placeholder="InputGroup with an addon" />
@@ -226,6 +232,12 @@
       </Select.Root>
       <Select.Root type="single" bind:value={fruit}>
         <Select.Trigger variant="filled">{fruit}</Select.Trigger>
+        <Select.Content>
+          {#each ['apple', 'pear', 'plum'] as f (f)}<Select.Item value={f}>{f}</Select.Item>{/each}
+        </Select.Content>
+      </Select.Root>
+      <Select.Root type="single" bind:value={fruit}>
+        <Select.Trigger variant="panel">{fruit} (panel)</Select.Trigger>
         <Select.Content>
           {#each ['apple', 'pear', 'plum'] as f (f)}<Select.Item value={f}>{f}</Select.Item>{/each}
         </Select.Content>
@@ -339,6 +351,9 @@
       <TextButton>TextButton</TextButton>
       <TextButton variant="link">link</TextButton>
       <TextButton variant="link-quiet">link-quiet</TextButton>
+      <TextButton variant="more">more</TextButton>
+      <TextButton variant="action">action</TextButton>
+      <TextButton variant="action-accent">action-accent</TextButton>
     </p>
     {#each [false, true] as touch (touch)}
       <div class="flex flex-wrap items-center gap-1.5">
@@ -404,6 +419,45 @@
       >
       <SidebarMenuHint>Sidebar.MenuHint</SidebarMenuHint>
     </div>
+    <div class="bg-sidebar group/filters rounded-surface relative p-1">
+      <SidebarGroupButton look="fold"
+        ><ChevronRight class="size-3.5" />Sidebar.GroupButton fold, add</SidebarGroupButton
+      >
+      <SidebarGroupButton look="add" aria-label="Sidebar.GroupButton add"
+        ><Plus class="size-4" /></SidebarGroupButton
+      >
+    </div>
+    <div class="group/menu-item bg-sidebar rounded-surface relative h-8 px-2 py-1.5 text-xs">
+      Sidebar.FoldButton
+      <SidebarFoldButton touch class="right-1" aria-label="Sidebar.FoldButton touch"
+        ><ChevronRight class="size-4" /></SidebarFoldButton
+      >
+      <SidebarFoldButton class="right-9" aria-label="Sidebar.FoldButton"
+        ><ChevronRight class="size-4" /></SidebarFoldButton
+      >
+    </div>
+    <div class="flex items-center gap-3">
+      <IconTile aria-label="IconTile"><Inbox class="size-5" /></IconTile>
+      <IconTile large aria-label="IconTile large"><Inbox class="size-6" /></IconTile>
+      <IconTile pen={false} aria-label="IconTile without its pen"><Inbox class="size-5" /></IconTile
+      >
+      <PanelButton look="side">PanelButton side</PanelButton>
+    </div>
+    <div class="bg-fill-quiet rounded-control grid grid-cols-2 gap-0.5 p-0.5">
+      <PanelButton look="part" on aria-pressed="true">PanelButton part</PanelButton>
+      <PanelButton look="part" aria-pressed="false">off</PanelButton>
+    </div>
+    <div class="group/section flex items-center gap-1">
+      <SectionToggle>SectionToggle</SectionToggle>
+      <Button variant="ghost" size="icon-xs" reveal="menu" aria-label="Button reveal menu"
+        ><Settings /></Button
+      >
+      <Button variant="ghost" size="icon-xs" reveal="add" aria-label="Button reveal add"
+        ><Plus /></Button
+      >
+    </div>
+    <SectionToggle warn>SectionToggle warn</SectionToggle>
+    <SectionToggle ghost>SectionToggle ghost</SectionToggle>
   </div>
 
   {@render heading('The rest', 'Avatar, Kbd, Progress, Skeleton, Separator')}
@@ -413,7 +467,7 @@
         <Avatar.Root {size}><Avatar.Fallback>CS</Avatar.Fallback></Avatar.Root>
       {/each}
       <Kbd>⌘</Kbd><Kbd>K</Kbd>
-      <Kbd variant="quiet">Q</Kbd>
+      <Kbd variant="quiet">Q</Kbd><Kbd variant="segment">L</Kbd>
       <span class="bg-primary rounded-control p-1"><Kbd variant="on-primary">↵</Kbd></span>
     </div>
     <Progress value={60} />
