@@ -2,6 +2,7 @@ import Foundation
 #if canImport(FoundationNetworking)
   import FoundationNetworking
 #endif
+import Observation
 import Testing
 
 @testable import EnsydoKit
@@ -27,6 +28,8 @@ struct AccountTests {
       (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
     }
   }
+
+  private final class Told: @unchecked Sendable { var it = false }
 
   /// A socket that takes connections and never answers.
   private func silence() throws -> URL {
@@ -80,7 +83,12 @@ struct AccountTests {
     let phone = Device()
     let two = await phone.session()
     #expect(two.phase == .welcome)
+    let told = Told()
+    withObservationTracking { _ = two.firstSync } onChange: { told.it = true }
     #expect(await two.signIn(server: server, email: email, password: password) == .signedIn)
+    // @feature:sync.first-sync
+    #expect(told.it, "nothing said that the first sync was on")
+    #expect(two.firstSync == nil)
     let today = ScreenModel<Today>(.today, two.hub)
     let showing = Task { await today.run() }
     defer { showing.cancel() }
@@ -540,7 +548,6 @@ struct AccountTests {
     s.browse.shown.model?.areas.flatMap(\.lists).map(\.id) ?? []
   }
 
-  // @feature:sync.session-ended
   @Test func anEndedLoginGoesOnWithItsChanges() async throws {
     let server = try #require(server)
     let phone = Device()
