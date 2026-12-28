@@ -12,6 +12,7 @@ use super::{Result, fail, fields_of, iso_string, parse_date, str_field, type_of}
 use crate::files::encrypt_file;
 use crate::ids::new_id;
 use crate::merge::Obj;
+use crate::moved::copy_files;
 use crate::sync::engine::{RecordRef, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
@@ -37,6 +38,9 @@ pub struct CommentValues {
     /// Files the caller uploaded under the comment's ID (`id`) itself, streamed: their IDs and
     /// entries ([`file_entry`]), stamped with the comment like the files it uploads, before them.
     pub uploaded: Vec<(String, Obj)>,
+    /// The list `uploaded` is stored for. If the task was moved to another one while the files went
+    /// up, they're copied there, as the move does with the files it finds.
+    pub uploaded_in: Option<String>,
 }
 
 /// A file of `createComment`'s `values.files`.
@@ -78,13 +82,23 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
     progress: Option<Progress>,
     now: &str,
 ) -> Result<String> {
-    let item = item_here(engine, item_id).await?;
-    let item_id = item.id.as_str();
+    let mut item = item_here(engine, item_id).await?;
     let id = match values.id {
         Some(id) => id,
         None => new_id(&mut ShellRandom(&engine.shell)),
     };
     let created_at = values.created_at.unwrap_or_else(|| now.to_owned());
+    if let Some(from) = values.uploaded_in {
+        let mut there = from.clone();
+        // Looked up again after each copy: the task can move once more meanwhile.
+        while item.space_id != from && item.space_id != there {
+            let files = values.uploaded.iter().map(|(id, _)| id);
+            copy_files(engine, &from, &item.space_id, &id, files).await?;
+            there = item.space_id;
+            item = item_here(engine, item_id).await?;
+        }
+    }
+    let item_id = item.id.as_str();
     let mut uploaded: Obj = values
         .uploaded
         .into_iter()
