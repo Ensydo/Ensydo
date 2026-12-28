@@ -165,8 +165,35 @@ describe('SyncPoll', () => {
     expect(poll.delay).toBe(ONLINE_RETRY_MS);
     await vi.advanceTimersByTimeAsync(ONLINE_MS);
     expect(state.syncs).toBe(2 + ONLINE_MS / ONLINE_RETRY_MS);
-    // Still nothing: the usual pauses.
-    expect(poll.delay).toBe(BACKOFF_MS[2]);
+    // Still nothing: the usual pauses, from the first.
+    expect(poll.delay).toBe(BACKOFF_MS[0]);
+    await vi.advanceTimersByTimeAsync(BACKOFF_MS[0]);
+    expect(poll.delay).toBe(BACKOFF_MS[1]);
+  });
+
+  it('a short cut’s catch-up and a retry run at the earlier of the two', async () => {
+    for (const [random, first] of [
+      // The catch-up at 27 s, the retry at 4.2 s; the catch-up at 0 s, the retry at 1.5 s
+      [0.9, Math.round(ONLINE_RETRY_MS * 1.4)],
+      [0, 0],
+    ] as const) {
+      const { poll, state } = setup(random);
+      poll.heard('ready');
+      await settle();
+      state.ok = false;
+      poll.online();
+      await settle();
+      poll.down();
+      poll.heard('ready');
+      expect(poll.delay).toBe(first);
+      state.ok = true;
+      await vi.advanceTimersByTimeAsync(first);
+      expect(state.syncs).toBe(3);
+      // One sync for both
+      await vi.advanceTimersByTimeAsync(CATCH_UP_SPREAD_MS);
+      expect(state.syncs).toBe(3);
+      poll.stop();
+    }
   });
 
   it('a clock set back neither puts a retry off nor keeps the quick ones going', async () => {
