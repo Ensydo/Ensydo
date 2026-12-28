@@ -84,8 +84,9 @@ on an empty Postgres database and name it:
 
 ```sh
 (cd crates && cargo build --locked -p ensydo-server)
-DATABASE_URL=postgres://… PLANS=1 apps/ios/inspect/server.sh /tmp/ensydo-server     # ports 8080 and 8081, where sync is paid for
-ENSYDO_TEST_SERVER=http://127.0.0.1:8080 ENSYDO_TEST_PLANS_SERVER=http://127.0.0.1:8081 swift test --package-path apps/ios/EnsydoKit
+DATABASE_URL=postgres://… PLANS=1 MAILS=1 apps/ios/inspect/server.sh /tmp/ensydo-server     # ports 8080, 8081 (sync is paid for) and 8082 (mails codes)
+ENSYDO_TEST_SERVER=http://127.0.0.1:8080 ENSYDO_TEST_PLANS_SERVER=http://127.0.0.1:8081 \
+ENSYDO_TEST_MAIL_SERVER=http://127.0.0.1:8082 ENSYDO_TEST_MAILS=/tmp/ensydo-server/mails swift test --package-path apps/ios/EnsydoKit
 ```
 
 A server takes 20 sign-ups an hour from one address, fewer than all the tests need: run them as CI
