@@ -694,6 +694,22 @@ fn a_ciphertext_under_another_id_or_list_changes_nothing() {
     assert_eq!(value(&a, &v, "title"), "three");
 }
 
+#[test]
+fn a_backup_has_what_a_newer_app_wrote_though_this_one_cannot_read_it() {
+    let (srv, a) = setup();
+    let (l, k, _) = one_task(&srv, &a);
+    let mut newer = record(&a, "item", json!({"title": "from a newer app"}));
+    newer.insert("schema".into(), json!(999));
+    put(&srv, &l, &uuid(2), &k, &newer);
+    sync(&a);
+    assert!(payload(&a, &uuid(2)).is_none());
+    let backup = run(a.backup_records()).unwrap();
+    assert_eq!(backup.skipped, 0);
+    let kept = backup.records.iter().find(|r| r.id == uuid(2)).unwrap();
+    let kept = open(&l, &kept.id, &k, &kept.ciphertext).unwrap();
+    assert_eq!(kept["fields"]["title"], "from a newer app");
+}
+
 // ---- the same ID in two spaces ----
 
 #[test]

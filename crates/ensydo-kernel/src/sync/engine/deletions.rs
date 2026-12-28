@@ -1421,6 +1421,41 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 mod tests {
     use super::*;
     use crate::sync::engine::parse_key_id;
+    use serde_json::json;
+
+    /// Those stay as drafts of their own when the same record is kept again: anything else would
+    /// come up as a draft of something the user never touched.
+    #[test]
+    fn only_what_the_user_changed_is_a_draft_of_its_own() {
+        let payload = |title: &str, t: &str| {
+            let v = json!({ "type": "item", "schema": 4, "t": t,
+                "fields": { "title": title }, "ts": {} });
+            v.as_object().cloned().unwrap()
+        };
+        let synced = payload("synced", "0000000010000aaaa");
+        let kept = Rescued {
+            id: "r".into(),
+            space_id: "s".into(),
+            key_id: "s:1".into(),
+            payload: payload("typed here", "0000000020000aaaa"),
+            synced: Some(merge_base(&synced).unwrap()),
+            at: 0.0,
+            context: None,
+            partial: None,
+            local: None,
+            copies: None,
+        };
+        let is = |change: &dyn Fn(&mut Rescued)| {
+            let mut k = kept.clone();
+            change(&mut k);
+            changed_here(&k)
+        };
+        assert!(is(&|_| {}));
+        assert!(is(&|k| k.synced = None), "never synced");
+        assert!(!is(&|k| k.payload = synced.clone()), "as it was synced");
+        assert!(!is(&|k| k.partial = Some(true)), "others' changes");
+        assert!(!is(&|k| k.context = Some(true)), "a comment's task");
+    }
 
     #[test]
     fn logged_times_are_written_as_js_numbers() {
