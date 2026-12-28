@@ -576,6 +576,10 @@ private func accessWords(_ code: String, agent: Bool = false) -> String {
     String(localized: "This agent has as many keys as it can have. Revoke one first.")
   case "too_many_api_keys":
     String(localized: "You have as many API keys as you can have. Revoke one first.")
+  case "still_in_lists":
+    String(
+      localized:
+        "It couldn’t be taken out of every shared list, so it still has access. Check your connection and try again.")
   case "code_expired": String(localized: "The code expired. Make a new one with Connect.")
   default: String(localized: "That didn’t work. Check your connection and try again.")
   }
