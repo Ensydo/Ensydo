@@ -22,8 +22,17 @@ RUN /tmp/wasm-bindgen/dev/wasm-bindgen-install.sh /usr/local/bin && rm -r /tmp/w
 # The kernel's WASM and its JS glue (crates/ensydo-wasm/shim/build.sh --app: crates/target/shim-pkg).
 # Each Rust stage has its own registry cache: a shared `sharing=locked` one would hold the server's
 # build until the WASM's had finished.
+# Of the workspace only the crates it's built from (packages/release src/wasm-stage.test.ts holds
+# the list to their manifests) and the others' manifests, which cargo reads, each with an empty
+# lib.rs: a change to the server or the core gets this layer from the cache instead of ~3 min of
+# building the same WASM again.
 FROM rust AS wasm
-COPY crates crates
+COPY crates/Cargo.toml crates/Cargo.lock crates/rust-toolchain.toml crates/
+COPY --parents crates/*/Cargo.toml ./
+RUN for c in crates/*/; do mkdir "$c/src" && touch "$c/src/lib.rs"; done
+COPY --exclude=tests --exclude=examples --exclude=fixtures crates/ensydo-types crates/ensydo-types/
+COPY --exclude=tests --exclude=examples --exclude=fixtures crates/ensydo-kernel crates/ensydo-kernel/
+COPY crates/ensydo-wasm crates/ensydo-wasm/
 RUN --mount=type=cache,id=ensydo-wasm-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=ensydo-wasm-target,target=/src/crates/target \
     crates/ensydo-wasm/shim/build.sh --app && cp -r crates/target/shim-pkg /shim-pkg
