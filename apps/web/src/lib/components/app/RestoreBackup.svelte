@@ -5,6 +5,7 @@
   import { app } from '#lib/app.svelte.js';
   import { OtherKeysError, readHead, type Restored } from '#lib/backup.js';
   import { reportError } from '#lib/report.js';
+  import { storageFull } from '#lib/storage-full.js';
   import { offerSyncAfterRestore } from '#lib/sync-flow.svelte.js';
   import {
     BackupFormatError,
@@ -57,7 +58,9 @@
           ? m.backup_wrong_key()
           : err instanceof OtherKeysError
             ? m.backup_other_account()
-            : m.backup_restore_failed();
+            : storageFull(err)
+              ? m.change_not_saved_full()
+              : m.backup_restore_failed();
 
   async function picked(given?: Blob) {
     const f = given ?? input?.files?.[0];
@@ -168,7 +171,9 @@
           {m.backup_restored_skipped({ n: result.skipped })}
         </p>{/if}
       {#if result.failedFiles}<p class="text-destructive">
-          {m.backup_restored_files_failed({ n: result.failedFiles })}
+          {app.local
+            ? m.local_restore_files_failed({ n: result.failedFiles })
+            : m.backup_restored_files_failed({ n: result.failedFiles })}
         </p>{/if}
     </div>
   {/if}

@@ -18,6 +18,10 @@ describe('storageFull', () => {
     expect(
       storageFull(Object.assign(new Error('closed'), { name: 'DatabaseClosedError', inner: disk })),
     ).toBe(true);
+    // A file that didn't fit.
+    expect(storageFull(new DOMException('Failed to write blobs (IOError)', 'DataError'))).toBe(
+      true,
+    );
   });
 
   it("a database that doesn't open after a write that didn't fit", () => {
