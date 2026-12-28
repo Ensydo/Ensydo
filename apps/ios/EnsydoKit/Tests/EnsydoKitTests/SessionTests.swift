@@ -87,6 +87,7 @@ struct SessionTests {
     running.cancel()
 
     let card = try await screen(s, .task(id), as: TaskCard.self) { $0.row.tags.count == 2 }
+    #expect(Set(card.tagColors.map { Array($0.keys) } ?? []) == Set(card.row.tags))
     #expect(card.skip)
     #expect(card.wontDoAsks)
     #expect(!card.code.isEmpty)
