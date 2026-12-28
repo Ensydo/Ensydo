@@ -4,9 +4,9 @@
 # no secrets: nothing here reaches a phone.
 #
 # Started by hand, or by a push that changes the app (or this file) on main, next or an iOS branch.
-# Not a gate: CI's `gate` doesn't wait for it. Two jobs, the pictures and the UI tests: in one they
-# took an hour. No more than that, since each macOS job costs a machine of the few there are: a newer
-# push to the same branch stops the run before.
+# Not a gate: CI's `gate` doesn't wait for it. Three jobs, the pictures and each half of the UI
+# tests: all the tests in one took 45 minutes besides the build. No more than that, since each macOS
+# job costs a machine of the few there are: a newer push to the same branch stops the run before.
 name: iOS app
 
 permissions:
@@ -28,9 +28,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [pictures, tests]
+        part: [pictures, tests-1, tests-2]
     runs-on: macos-26
-    timeout-minutes: 85
+    timeout-minutes: 70
     defaults:
       run:
         shell: bash
@@ -96,9 +96,9 @@ jobs:
         timeout-minutes: 15
         run: apps/ios/scripts/build.sh
 
-      # Pictures take about 16 minutes, tests about 30.
+      # Pictures take about 16 minutes, each half of the tests about 25.
       - name: Run it
-        timeout-minutes: 60
+        timeout-minutes: 45
         env:
           PART: ${{ matrix.part }}
         run: apps/ios/scripts/shots.sh "$RUNNER_TEMP/ios" "$PART"

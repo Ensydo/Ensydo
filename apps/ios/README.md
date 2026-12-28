@@ -114,7 +114,7 @@ Two workflows run on GitHub's Macs, started by hand on your branch (Actions › 
 aren't part of the merge gate, so look at them yourself.
 
 - **iOS app** (`ios.yml`): builds the app, runs the UI tests, and keeps the pictures, videos and logs
-  as the artifacts `ios-pictures` and `ios-tests`, one job each. It also runs by itself
+  as the artifacts `ios-pictures`, `ios-tests-1` and `ios-tests-2`, one job each. It also runs by itself
   when `apps/ios` changes on `main` or `next`.
 - **iOS app inspection** (`ios-inspect.yml`): the same app logged in to a seeded account beside a real
   server, and a picture of each screen in `inspect/screens.txt`.
