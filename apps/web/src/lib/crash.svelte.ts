@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { offerReport } from './asked-report-hook';
 import { isNetworkFailure } from './network-failure';
 import { reportError } from './report';
@@ -97,7 +98,9 @@ export function toastUncaught(): () => void {
   const onError = (event: ErrorEvent) => {
     // Scripts of other origins (extensions) show as "Script error." with no error.
     if (event.error && unexpected(event.error)) {
-      crash.show(false);
+      // Untracked: thrown in a handler that runs in the middle of an update (a field taken off the
+      // page is left), Svelte would refuse the change of state, and nobody saw the toast (wfgdxuBA).
+      untrack(() => crash.show(false));
       offerReport('uncaught', 'uncaught', event.error);
     }
   };
