@@ -26,6 +26,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -92,10 +93,17 @@ internal interface MeaningDownloads {
     /** The old app's copy of the model is seen to ([OldModel]), when there's one. */
     fun oldModel()
 
-    class Work(private val app: Context) : MeaningDownloads {
+    class Work(private val app: Context, private val manager: () -> WorkManager = { WorkManager.getInstance(app) }) : MeaningDownloads {
         override fun watch(scope: CoroutineScope, seen: (WorkInfo?) -> Unit) {
             scope.launch {
-                WorkManager.getInstance(app).getWorkInfosForUniqueWorkFlow(MeaningDownloadWork.NAME).collect { seen(it.firstOrNull()) }
+                try {
+                    manager().getWorkInfosForUniqueWorkFlow(MeaningDownloadWork.NAME).collect { seen(it.firstOrNull()) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Its database doesn't open (a full phone, [WorkStart]): the app goes on without the download's state.
+                    Log.w("EnsydoMeaning", "the model's download can't be followed: ${e::class.simpleName}")
+                }
             }
         }
 
