@@ -30,6 +30,7 @@ import { MemoryStorage } from '@ensydo/kernel';
 import type { Transport } from '@ensydo/kernel';
 import { project } from '@ensydo/kernel';
 import { sodium } from '@ensydo/kernel/sodium';
+import { memoryFiles } from './random-account';
 
 /**
  * A57iWmtk: who gets a list's keys and whose keys are taken, against a server that may lie
@@ -68,6 +69,10 @@ export class World {
   /** The server's database as it was started or restored (PullResponse.epoch; unset: none) */
   epoch?: string;
   users = new Map<string, UserInfo>();
+  /** Lists deleted for good (a push into one says so, as the real server) */
+  gone = new Set<string>();
+  /** The attachments, by list and ID */
+  files: ReturnType<typeof memoryFiles>['files'] = new Map();
   /** Invitations by email (pending shares), by list */
   pending: (PendingInvite & { space: string })[] = [];
 
@@ -75,6 +80,8 @@ export class World {
 
   transport(me: string): Transport {
     return {
+      files: memoryFiles((space) => (space === me ? 'owner' : this.roleOf(space, me)), this.files)
+        .transport,
       pull: async (cursors): Promise<PullResponse> => {
         const mine = [...this.spaces].filter(([, m]) => m.has(me)).map(([id]) => id);
         const records: ServerRecord[] = [];
@@ -148,6 +155,16 @@ export class World {
           deleted_spaces: [],
           refused: [],
         };
+        for (const id of req.delete_spaces ?? []) {
+          if (this.spaces.has(id) && this.roleOf(id, me) !== 'owner') {
+            res.refused!.push(id);
+            continue;
+          }
+          this.spaces.delete(id);
+          this.gone.add(id);
+          for (const [k, r] of this.records) if (r.space_id === id) this.records.delete(k);
+          res.deleted_spaces.push(id);
+        }
         // As the real server: a tombstone, only of the version given (base_seq), if any.
         for (const p of req.purges ?? []) {
           const key = `${p.space_id}/${p.id}`;
@@ -162,6 +179,10 @@ export class World {
           res.purged.push({ space_id: p.space_id, id: p.id, seq: this.records.get(key)!.seq });
         }
         for (const r of req.records) {
+          if (this.gone.has(r.space_id)) {
+            if (!res.deleted_spaces.includes(r.space_id)) res.deleted_spaces.push(r.space_id);
+            continue;
+          }
           if (r.space_id !== me) {
             if (!this.spaces.has(r.space_id)) this.spaces.set(r.space_id, new Map([[me, 'owner']]));
             const role = this.roleOf(r.space_id, me);
@@ -358,11 +379,12 @@ export class World {
 
   /**
    * `old`: with an identity key of the generation before the reset (the `todoiden` label), as
-   * apps had before it; `restart` gives it this build's.
+   * apps had before it; `restart` gives it this build's. `as`: an account made elsewhere (the
+   * server lost it, say), with its ID and keys.
    */
-  async user(name: string, { old = false } = {}) {
-    const id = await newId();
-    const masterKey = await generateKey();
+  async user(name: string, { old = false, as }: { old?: boolean; as?: Account } = {}) {
+    const id = as?.id ?? (await newId());
+    const masterKey = as?.masterKey ?? (await generateKey());
     // History goes out with each sync, as from the CLI: nothing stays dirty between steps.
     const engine = await SyncEngine.create({
       storage: new MemoryStorage(),
@@ -507,6 +529,11 @@ export class World {
       out.push(await openFromUser(s.sealed, s.from.publicKey, to));
     return out;
   }
+}
+
+interface Account {
+  id: string;
+  masterKey: Uint8Array;
 }
 
 export type Person = Awaited<ReturnType<World['user']>>;

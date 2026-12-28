@@ -9,6 +9,7 @@
     "./storage-cases": "./src/storage-cases.ts",
     "./fuzz": "./src/fuzz.ts",
     "./test-world": "./src/test-world.ts",
+    "./random-account": "./src/random-account.ts",
     "./record-dictionary": "./src/record-dictionary.ts"
   },
   "scripts": {
