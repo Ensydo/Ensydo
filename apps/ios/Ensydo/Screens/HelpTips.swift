@@ -90,6 +90,7 @@ struct TipHost: View {
   @Environment(Ways.self) private var ways
   @Environment(\.scenePhase) private var phase
   @State private var shows = false
+  @State private var typing = false
 
   /// What a tip that comes by itself waits for: it's due, and the screen has been calm for a moment.
   private struct Calm: Hashable {
@@ -101,14 +102,15 @@ struct TipHost: View {
     let tab: MainTab
     let pages: Int
   }
-  /// It had nothing to point at there.
-  @State private var nowhere: Page?
   private var calm: Calm {
     Calm(
       next: session.tips.next,
       busy: covered || ways.tip != nil || session.guide.running || phase != .active,
       page: Page(tab: ways.tab, pages: ways.pages[ways.tab]?.count ?? 0))
   }
+
+  /// A task to point at, and nothing over it.
+  private var clear: Bool { !typing && !Sheets.up() && !GuideMarks.shared.spots.isEmpty }
 
   /// Away without Got it.
   private func away() {
@@ -125,12 +127,20 @@ struct TipHost: View {
     // @feature:onboarding.tips
     Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
       .task(id: calm) {
-        guard calm.next == .swipe, !calm.busy, calm.page != nowhere else { return }
-        try? await Task.sleep(for: .milliseconds(1500))
-        guard !Task.isCancelled else { return }
+        guard calm.next == .swipe, !calm.busy else { return }
+        repeat {
+          try? await Task.sleep(for: .milliseconds(1500))
+          if Task.isCancelled { return }
+        } while !clear
         ways.tipCame = true
         ways.tip = .swipe
       }
+      .onReceive(
+        NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)
+      ) { _ in typing = true }
+      .onReceive(
+        NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)
+      ) { _ in typing = false }
       .onChange(of: phase) { if phase == .active { session.tips.again() } }
       .onChange(of: session.settings.shown.model?.prefs.tips) { was, now in
         if was != nil, now != nil { session.tips.again() }
@@ -171,20 +181,22 @@ struct TipHost: View {
         try? await Task.sleep(for: .milliseconds(700))
         guard !Task.isCancelled else { return }
         if ways.tipCame {
-          // No task on this page to point at: it waits for one that has some.
-          if GuideMarks.shared.spots.isEmpty {
-            nowhere = calm.page
-            return close()
-          }
+          // It waits for the next calm moment.
+          guard clear else { return close() }
           session.tips.shown(.swipe)
         }
         shows = true
+        // A sheet of any view's, typing or selecting: on with something else.
+        while ways.tipCame, !Task.isCancelled {
+          if !clear { return away() }
+          try? await Task.sleep(for: .milliseconds(300))
+        }
       }
       // Tried, or somewhere else by now.
       .onChange(of: covered) { if covered, shows || ways.tipCame { away() } }
-      .onChange(of: ways.tab) { if shows { away() } }
+      .onChange(of: calm.page) { if shows { away() } }
       // Its row was swiped.
-      .onChange(of: session.tips.isLearned(.swipe)) { if ways.tipCame, shows { close() } }
+      .onChange(of: session.tips.isLearned(.swipe)) { if ways.tipCame { close() } }
       .onDisappear { shows = false }
     }
   }
@@ -199,11 +211,7 @@ struct ExplainedTip: View {
   var body: some View {
     if session.tips.explaining == what {
       VStack(alignment: .leading, spacing: 0) {
-        Text(
-          what == .checklist
-            ? "A checklist is for quick ticks. A step that needs its own date, reminder or person is better as a subtask."
-            : "A subtask can have its own date, reminder and person. For quick ticks, use the checklist."
-        )
+        Text(verbatim: words)
         .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("tip explains")
@@ -212,6 +220,22 @@ struct ExplainedTip: View {
       }
       .padding(.horizontal, 14)
       .padding(.top, 8)
+      .onAppear { AccessibilityNotification.Announcement(words).post() }
+    }
+  }
+
+  private var words: String {
+    switch what {
+    case .checklist:
+      String(
+        localized:
+          "A checklist is for quick ticks. A step that needs its own date, reminder or person is better as a subtask."
+      )
+    case .subtask:
+      String(
+        localized:
+          "A subtask can have its own date, reminder and person. For quick ticks, use the checklist."
+      )
     }
   }
 }
