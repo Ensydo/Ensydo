@@ -78,6 +78,10 @@ both local-tasks -demo YES -localtasks YES
 both first-task -fresh YES -local YES -tab inbox
 both guide -fresh YES -local YES -guide YES -tab inbox
 both usage-offer -demo YES -usageoffer YES -tab inbox
+for plan in trial offer paused; do
+  both "plan-$plan" -demo YES -plan "$plan" -tab lists -settings plan
+  both "plan-$plan-notice" -demo YES -plan "$plan" -tab inbox
+done
 both crash-offer -demo YES -crash YES -tab inbox
 both crash-report -demo YES -crash sheet -tab inbox
 both get-started -demo YES -steps YES -tab inbox

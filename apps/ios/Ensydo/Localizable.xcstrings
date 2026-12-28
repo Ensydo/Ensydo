@@ -2577,6 +2577,16 @@
         }
       }
     },
+    "A shared list isn’t syncing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine geteilte Liste wird nicht synchronisiert"
+          }
+        }
+      }
+    },
     "A shared list isn’t syncing: its owner’s account has reached this server’s storage limit. Your changes stay on this device until there’s room again.": {
       "localizations": {
         "de": {
@@ -3673,6 +3683,16 @@
         }
       }
     },
+    "Ask the server’s admin.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frag den Admin deines Servers."
+          }
+        }
+      }
+    },
     "Ask to send a report": {
       "localizations": {
         "de": {
@@ -4293,6 +4313,16 @@
         }
       }
     },
+    "Bought on another device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf einem anderen Gerät gekauft."
+          }
+        }
+      }
+    },
     "Bring your tasks along": {
       "localizations": {
         "de": {
@@ -4453,6 +4483,16 @@
         }
       }
     },
+    "Cancelled. Sync keeps running until then.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gekündigt. Sync läuft bis dahin weiter."
+          }
+        }
+      }
+    },
     "Can’t reach the server. Your tasks show up here once this device is back online.": {
       "localizations": {
         "de": {
@@ -4469,6 +4509,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das lässt sich gerade nicht speichern. Versuch es gleich noch mal."
+          }
+        }
+      }
+    },
+    "Card on file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinterlegte Karte"
           }
         }
       }
@@ -5319,6 +5369,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Schlüssel konnten nicht gespeichert werden: Der Server hat nicht geantwortet. Versuch es gleich noch mal."
+          }
+        }
+      }
+    },
+    "Couldn’t start the free trial. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die kostenlose Testphase ließ sich nicht starten. Versuch es noch einmal."
           }
         }
       }
@@ -6563,6 +6623,16 @@
         }
       }
     },
+    "End-to-end encrypted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ende-zu-Ende-verschlüsselt"
+          }
+        }
+      }
+    },
     "End-to-end encrypted: only people you share lists with see it.": {
       "localizations": {
         "de": {
@@ -6579,6 +6649,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Endet"
+          }
+        }
+      }
+    },
+    "Ends %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endet am %@"
           }
         }
       }
@@ -6669,6 +6749,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ensydo-Wiederherstellungsschlüssel\n\n%@\n\nWenn du dein Passwort vergisst, kommst du nur mit diesem Schlüssel wieder an deine Daten. Sonst kann das niemand, auch nicht der Admin des Servers.\nBewahre ihn sicher auf, z. B. in einem Passwortmanager."
+          }
+        }
+      }
+    },
+    "Ensydo sync": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ensydo sync"
           }
         }
       }
@@ -7283,12 +7373,52 @@
         }
       }
     },
+    "Free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenlos"
+          }
+        }
+      }
+    },
     "Free software under the GNU AGPL 3.0.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Freie Software unter der GNU AGPL 3.0."
+          }
+        }
+      }
+    },
+    "Free trial": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenloser Test"
+          }
+        }
+      }
+    },
+    "Free until %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenlos bis %@"
+          }
+        }
+      }
+    },
+    "Free until %@, no card. We’ll email you before it ends.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenlos bis %@, ohne Karte. Wir schreiben dir, bevor es endet."
           }
         }
       }
@@ -7395,6 +7525,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gib einer Aufgabe ein Datum"
+          }
+        }
+      }
+    },
+    "Given by your server’s admin.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vom Admin deines Servers geschenkt."
           }
         }
       }
@@ -8201,6 +8341,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ihr Menü hat Datum, Priorität, Liste, Tags und mehr. Bewegst du stattdessen den Finger, ziehst du die Aufgabe dorthin, wo sie hingehört."
+          }
+        }
+      }
+    },
+    "Its owner’s sync is paused. Your changes stay on this device until it syncs again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei ihrem Besitzer ist die Synchronisierung pausiert. Deine Änderungen bleiben auf diesem Gerät, bis sie weitergeht."
           }
         }
       }
@@ -10241,6 +10391,16 @@
         }
       }
     },
+    "No plan": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Tarif"
+          }
+        }
+      }
+    },
     "No planning": {
       "localizations": {
         "de": {
@@ -11171,6 +11331,16 @@
         }
       }
     },
+    "Only you and the people you share with can read your tasks, lists and routines.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur du und die Leute, mit denen du teilst, können deine Aufgaben, Listen und Routinen lesen."
+          }
+        }
+      }
+    },
     "Only you can read": {
       "localizations": {
         "de": {
@@ -11501,6 +11671,26 @@
         }
       }
     },
+    "Paused": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert"
+          }
+        }
+      }
+    },
+    "Payment didn’t go through": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahlung fehlgeschlagen"
+          }
+        }
+      }
+    },
     "People": {
       "localizations": {
         "de": {
@@ -11657,6 +11847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Angeheftet"
+          }
+        }
+      }
+    },
+    "Plan": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarif"
           }
         }
       }
@@ -12157,6 +12357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beim Umbenennen ändert sich der Tag an jeder Aufgabe, die ihn hat. Gibt es den Namen schon, werden beide zusammengeführt."
+          }
+        }
+      }
+    },
+    "Renews %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlängert sich am %@"
           }
         }
       }
@@ -13641,12 +13851,32 @@
         }
       }
     },
+    "Start %lld-day free trial": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Tage kostenlos testen"
+          }
+        }
+      }
+    },
     "Start anew": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Neu beginnen"
+          }
+        }
+      }
+    },
+    "Start free trial": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenlos testen"
           }
         }
       }
@@ -13871,12 +14101,52 @@
         }
       }
     },
+    "Sync between your devices, a copy on the server, shared lists and agents.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung zwischen deinen Geräten, eine Kopie auf dem Server, geteilte Listen und Agenten."
+          }
+        }
+      }
+    },
+    "Sync is paused": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung pausiert"
+          }
+        }
+      }
+    },
     "Sync is paused for a few minutes: there were a lot of changes at once. Your changes are kept on this device and sync once the pause is over.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Die Synchronisierung pausiert ein paar Minuten: Es gab sehr viele Änderungen auf einmal. Deine Änderungen bleiben auf diesem Gerät und werden nach der Pause synchronisiert."
+          }
+        }
+      }
+    },
+    "Sync is paused for this account. Your changes stay on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung ist für dieses Konto pausiert. Deine Änderungen bleiben auf diesem Gerät."
+          }
+        }
+      }
+    },
+    "Sync keeps running for now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung läuft vorerst weiter."
           }
         }
       }
@@ -13897,6 +14167,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jetzt synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync stops and your tasks stay on your devices. Nothing is charged.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Sync stoppt, deine Aufgaben bleiben auf deinen Geräten. Es wird nichts abgebucht."
+          }
+        }
+      }
+    },
+    "Sync stops and your tasks stay on your devices. The encrypted copy on the server is kept until %@, so a plan picks up where you left off, then it’s deleted. Nothing is charged.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Sync stoppt, deine Aufgaben bleiben auf deinen Geräten. Die verschlüsselte Kopie auf dem Server bleibt bis %@, damit ein Abo dort weitermacht, wo du warst, dann wird sie gelöscht. Es wird nichts abgebucht."
           }
         }
       }
@@ -16751,6 +17041,16 @@
         }
       }
     },
+    "When the trial ends": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn die Testphase endet"
+          }
+        }
+      }
+    },
     "Where": {
       "localizations": {
         "de": {
@@ -17113,6 +17413,16 @@
         }
       }
     },
+    "You run this server, so your sync is free.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du betreibst diesen Server, deshalb ist dein Sync kostenlos."
+          }
+        }
+      }
+    },
     "You were logged out": {
       "localizations": {
         "de": {
@@ -17203,6 +17513,16 @@
         }
       }
     },
+    "Your changes stay on this device until your plan is active again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Änderungen bleiben auf diesem Gerät, bis dein Tarif wieder aktiv ist."
+          }
+        }
+      }
+    },
     "Your changes to tasks that were deleted for good or moved away on another device meanwhile. They’re only on this phone, until you restore them or let them go.": {
       "localizations": {
         "de": {
@@ -17239,6 +17559,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Kontakte"
+          }
+        }
+      }
+    },
+    "Your devices are in sync. We’ll email you before the free time ends.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Geräte sind synchron. Wir schreiben dir, bevor die kostenlose Zeit endet."
           }
         }
       }
@@ -17283,12 +17613,72 @@
         }
       }
     },
+    "Your free sync ends %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein kostenloser Sync endet am %@"
+          }
+        }
+      }
+    },
+    "Your free sync ends on %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine kostenlose Synchronisierung endet am %@"
+          }
+        }
+      }
+    },
+    "Your free trial ended. Your changes stay on this device; the copy on the server is deleted on %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein kostenloser Test ist vorbei. Deine Änderungen bleiben auf diesem Gerät; die Kopie auf dem Server wird am %@ gelöscht."
+          }
+        }
+      }
+    },
+    "Your free trial is waiting": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine kostenlose Testphase wartet"
+          }
+        }
+      }
+    },
     "Your keys were changed on another device in the meantime. Try again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Deine Schlüssel wurden inzwischen auf einem anderen Gerät geändert. Versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "Your lists aren’t syncing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Listen werden nicht synchronisiert"
+          }
+        }
+      }
+    },
+    "Your lists stay on this device until you choose a plan.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Listen bleiben auf diesem Gerät, bis du einen Tarif wählst."
           }
         }
       }
@@ -17349,6 +17739,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine neue Liste kann nicht synchronisiert werden: Du hast das Listen-Limit dieses Servers erreicht. Sie bleibt auf diesem Gerät. Lösch Listen, die du nicht mehr brauchst, um Platz zu schaffen, oder frag den Admin des Servers."
+          }
+        }
+      }
+    },
+    "Your payment didn’t go through": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Zahlung ist fehlgeschlagen"
           }
         }
       }
@@ -17419,6 +17819,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Aufgaben bleiben auf diesem iPhone, bis dein Konto sie hat"
+          }
+        }
+      }
+    },
+    "Your tasks stay on your devices after that too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben bleiben auch danach auf deinen Geräten."
+          }
+        }
+      }
+    },
+    "Your tasks, lists and routines on all your devices, end-to-end encrypted, free for %lld days. Until then, changes stay on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben, Listen und Routinen auf all deinen Geräten, Ende-zu-Ende-verschlüsselt, %lld Tage kostenlos. Bis dahin bleiben Änderungen auf diesem Gerät."
           }
         }
       }

@@ -119,12 +119,13 @@ export const FEATURES: Feature[] = [
   { id: 'backup.recovery-key-new', title: 'Make a new recovery key', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Android: into a new account by restoring, then Start syncing; the account gets keys of its own (the web keeps the backup's), so backups from before the move restore as a local profile but don't merge into it (other_keys).
   { id: 'backup.restore', title: 'Restore from a backup into a new account, new device, local mode or the current account (merge)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'billing.payment-return', title: 'Confirm payment after returning from the payment page', web: 'done', android: 'n/a:web payment return page' },
-  { id: 'billing.plan', title: 'See plan, choose monthly or yearly, manage billing', web: 'done', android: 'partial:VGdZPQAR' },
-  { id: 'billing.plan-notices', title: 'Banners for paused sync, failed payment, trial ending', web: 'done', android: 'done' },
-  { id: 'billing.play', title: 'Buy Sync through Google Play', web: 'n/a:Google Play\'s billing belongs to the Android app', android: 'gap:VGdZPQAR' },
+  { id: 'billing.payment-return', title: 'Confirm payment after returning from the payment page', web: 'done', android: 'n/a:web payment return page', ios: 'n/a:web payment return page' },
+  // iOS shows the plan as it is: nothing is sold in the app, and no price or other store is named.
+  { id: 'billing.plan', title: 'See plan, choose monthly or yearly, manage billing', web: 'done', android: 'partial:VGdZPQAR', ios: 'partial:K5EMCfye' },
+  { id: 'billing.plan-notices', title: 'Banners for paused sync, failed payment, trial ending', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'billing.play', title: 'Buy Sync through Google Play', web: 'n/a:Google Play\'s billing belongs to the Android app', android: 'gap:VGdZPQAR', ios: 'n/a:Google Play\'s billing belongs to the Android app' },
   // Android: no one-time trial-offer overlay, no "trial started" overlay and no start right after sign-up; the trial banner's Start free trial opens Settings › Plan, whose button starts it.
-  { id: 'billing.trial', title: 'Start a free trial; see days left and what happens when it ends', web: 'done', android: 'done' },
+  { id: 'billing.trial', title: 'Start a free trial; see days left and what happens when it ends', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'board.add-card', title: 'Add a card at the end of a column', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'board.cards', title: 'Drag cards between columns; card shows dates, tags, subtasks', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'board.column-width', title: 'Set the board column width', web: 'done', android: 'done' },
@@ -251,7 +252,7 @@ export const FEATURES: Feature[] = [
   { id: 'onboarding.plus-drag-demo', title: '+ shows once, by itself, that it can be dragged into the list', web: 'done', android: 'done' },
   // Android: the web's screen (mark, tagline, ways in from the server's answer, Restore from backup); Sync my devices opens sign-up at once, where the web makes an empty local profile first and opens Start syncing over it (nothing to move, so the same account in the end); over a kept local profile both ways take its tasks out first, as Start syncing does, and after the log-in ask about them (sync.local-tasks-choice).
   { id: 'onboarding.start-choice', title: 'First start: choose Sync my devices or Just this device', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'onboarding.support-offer', title: 'One-time request to support Ensydo, and a Support row in the sidebar', web: 'done', android: 'n/a:this app is the Play build, where the web never asks for support either (support.ts: no links to pay there)' },
+  { id: 'onboarding.support-offer', title: 'One-time request to support Ensydo, and a Support row in the sidebar', web: 'done', android: 'n/a:this app is the Play build, where the web never asks for support either (support.ts: no links to pay there)', ios: 'n/a:this app links to no payment, so it doesn\'t ask for support either (as Android\'s Play build)' },
   // Android: the bubbles at the faster way's button and Show all tips again; the quick-add tip comes only from its Help card, a board's jump menu isn't a tip's anchor, and nest-drag's bubble points at the computer's sidebar, which the phone doesn't have
   { id: 'onboarding.tips', title: 'Occasional tips about faster ways, with a demo; reset all tips', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'onboarding.tour', title: 'Take the tour: sample lists to try every feature', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
@@ -302,11 +303,11 @@ export const FEATURES: Feature[] = [
   { id: 'settings.notifications', title: 'Notification preferences: this device, test, default reminder, overdue digest, streak, shared activity, own devices', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.privacy-security', title: 'Privacy & security: sign-in, passkeys, devices, diagnostics, usage statistics, crash reports, link titles', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.profile', title: 'Profile section in Settings', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'settings.reset-app', title: 'Reset app from the loading screen keeps data and login', web: 'done', android: 'n/a:web only: it drops the service worker and caches, which this app has none of (its code ships in the APK)' },
+  { id: 'settings.reset-app', title: 'Reset app from the loading screen keeps data and login', web: 'done', android: 'n/a:web only: it drops the service worker and caches, which this app has none of (its code ships in the APK)', ios: 'n/a:web only: it drops the service worker and caches, which this app has none of' },
   // Android: search finds every setting the app shows except Send diagnostics and usage statistics (they show only once the server's answer is in), and a found setting opens scrolled into view without the web's flash
   { id: 'settings.sections-nav', title: 'Settings sections, search and drill-in on phones, linkable by URL', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.sidebar-counts', title: 'Show task counts and list progress in the sidebar', web: 'done', android: 'done', ios: 'done' },
-  { id: 'settings.support', title: 'Support Ensydo row and toggle', web: 'done', android: 'n/a:the released app is the Play build, where the web hides Support too (billing.sells is false: no links to pay); the F-Droid build isn\'t released' },
+  { id: 'settings.support', title: 'Support Ensydo row and toggle', web: 'done', android: 'n/a:the released app is the Play build, where the web hides Support too (billing.sells is false: no links to pay); the F-Droid build isn\'t released', ios: 'n/a:this app links to no payment, so it doesn\'t ask for support either (as Android\'s Play build)' },
   { id: 'settings.swipe-actions', title: 'Choose what swiping right and left does on a task', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.templates', title: 'Manage templates (save a list as a template, use it, delete it)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.text-size', title: 'Choose text size from extra small to extra large', web: 'done', android: 'done', ios: 'n/a:the app follows iOS\'s own setting' },

@@ -230,7 +230,7 @@ private struct Header: ViewModifier {
           .type(Typography.body).foregroundStyle(Tone.mutedForeground)
           .padding(.leading, 56).padding(.trailing, 16)
       }
-      if root, !sheet, !fixed { UsageOffer() }
+      if root, !sheet, !fixed { TopNotices() }
       if let below { below }
       Color.clear.frame(height: below == nil ? 14 : 2)
     }

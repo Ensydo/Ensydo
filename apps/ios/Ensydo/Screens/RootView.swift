@@ -95,6 +95,8 @@ final class Ways {
   var tab = MainTab.first { didSet { if tab != oldValue { see(.tab(tab)) } } }
   var pages: [MainTab: [Place]] = [:]
   var start: Start?
+  /// The plan's notice led to its page: the trial counts as started from there.
+  var toTrial = false
   /// Help's "Try it": pointed at until it's tried.
   var tip: HelpTip?
   /// It came by itself, not by "Try it".
