@@ -94,6 +94,8 @@ interface Case {
   defaultReminder?: number | null;
   /** What's typed, one Enter after another */
   adds: string[];
+  /** Suggested steps kept: each is the title word for word */
+  asWritten?: true;
 }
 
 const record = (rid: string, spaceId: string, payload: Record<string, unknown>): LocalRecord => ({
@@ -142,6 +144,13 @@ const CASES: Case[] = [
     adds: ['Call Anna tomorrow 3pm #trip !high {fri}', 'Water plants every monday'],
     defaultReminder: -15,
   },
+  {
+    name: 'as-written',
+    parent: PARENT,
+    adds: ['Call Anna tomorrow 3pm #trip !high {fri}', '  Water plants every monday ', ' '],
+    asWritten: true,
+    defaultReminder: -15,
+  },
   { name: 'nothing-typed', parent: LONE, adds: ['   ', 'After nothing'] },
 ];
 
@@ -174,7 +183,7 @@ async function run(c: Case, now: number) {
       created.length = 0;
       const parent = ws.data.view.tasks.get(c.parent);
       if (!parent) throw new Error(`no parent ${c.parent}`);
-      await actions.addSubtask(parent, text);
+      await actions.addSubtask(parent, text, { asWritten: c.asWritten });
       const made = created[0];
       if (!made) {
         out.push(null);
@@ -218,6 +227,7 @@ describe('the Rust core’s subtask fixtures', () => {
         parent: c.parent,
         defaultReminder: c.defaultReminder === undefined ? 'unset' : c.defaultReminder,
         adds: c.adds,
+        ...(c.asWritten ? { asWritten: true } : {}),
         made: await run(c, now),
       });
     }
