@@ -434,6 +434,10 @@ class Driver(
     private val storing: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-store").apply { isDaemon = true } }
     private val network: ExecutorService = Executors.newFixedThreadPool(4) { Thread(it, "ensydo-http").apply { isDaemon = true } }
 
+    /** Ask's requests ([ModelRequests]), on their own threads: a model can take minutes, and sync must not wait for it. */
+    private val models = ModelRequests()
+    private val asking: ExecutorService = Executors.newCachedThreadPool { Thread(it, "ensydo-model").apply { isDaemon = true } }
+
     /** One computation at a time: each takes the account's Argon2 memory (256 MiB by default). */
     private val computing: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-compute").apply { isDaemon = true } }
 
@@ -561,6 +565,8 @@ class Driver(
     fun close(then: (() -> Unit)? = null) {
         closing = true
         network.shutdownNow()
+        models.close()
+        asking.shutdownNow()
         computing.shutdownNow()
         moving.shutdownNow()
         try {
@@ -728,6 +734,7 @@ class Driver(
                     id == null && kind == "calendar" -> JSONObject(effect).takeIf { it.optString("op") == "wakeAt" }?.let { op ->
                         listener.onCalendarWake(if (op.isNull("at")) null else op.getLong("at"))
                     }
+                    id == null && kind == "model" -> JSONObject(effect).takeIf { it.optString("op") == "cancel" }?.let { models.cancel(it.getLong("request")) }
                     id == null -> Log.w(TAG, "unknown notification $kind")
                     kind == "transfer" -> transfer(id, JSONObject(effect), batch.bytes)
                     kind == "storage" -> carryOut(id, effect, batch.bytes)
@@ -741,6 +748,11 @@ class Driver(
                         fetchCalendar(id, JSONObject(effect))
                     } catch (e: Exception) {
                         queue.add(Call(null) { core.resolve(id, failed("calendar: ${e::class.simpleName}"), ByteArray(0)) })
+                    }
+                    kind == "model" -> try {
+                        askModel(id, JSONObject(effect), batch.bytes)
+                    } catch (e: Exception) {
+                        queue.add(Call(null) { core.resolve(id, failed("model: ${e::class.simpleName}"), ByteArray(0)) })
                     }
                     kind == "compute" -> try {
                         runCompute(id, effect, batch.bytes)
@@ -929,6 +941,21 @@ class Driver(
                 // Rule 1: whatever went wrong, the request is answered.
                 Message(failed("calendar: ${e::class.simpleName}"), ByteArray(0))
             }
+            try {
+                thread.execute { step(Call(id) { core.resolve(id, answer) }) }
+            } catch (_: RejectedExecutionException) {
+                // Closed meanwhile: the core is gone, there's nothing left to answer.
+            }
+        }
+    }
+
+    /** Carries out Ask's `send` ([ModelRequests]); its answer goes back on the core's thread. Only its status is traced. */
+    private fun askModel(id: UInt, effect: JSONObject, bytes: ByteArray) {
+        require(effect.getString("op") == "send") { "unknown model op" }
+        val run = models.begin(effect, bytes)
+        asking.execute {
+            val answer = run.answer().let { (json, body) -> Message(json, body) }
+            if (trace) Log.d(TAG, "← model id=$id ${JSONObject(answer.json).opt("status") ?: "failed"}")
             try {
                 thread.execute { step(Call(id) { core.resolve(id, answer) }) }
             } catch (_: RejectedExecutionException) {

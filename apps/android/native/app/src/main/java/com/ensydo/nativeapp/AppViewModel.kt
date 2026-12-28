@@ -7071,6 +7071,8 @@ internal fun writesWhileMoving(event: JSONObject): Boolean {
         // (openBackup binds one), nothing restored into the store.
         "account" -> name !in MOVE_ACCOUNT
         "sync" -> name == "write"
+        // (A request under way can still be stopped.)
+        "ask" -> name != "stop"
         "screens" -> name in SCREEN_WRITES
         else -> feature in WRITE_FEATURES
     }
@@ -7091,7 +7093,7 @@ private val MOVE_ACCOUNT = setOf("packLocal", "leaveLocal", "restoreLocal", "add
 internal val WRITE_FEATURES = setOf(
     "lists", "add", "batch", "complete", "reminder", "routine", "when", "calendar", "checklist", "settings",
     "comments", "history", "files", "sharing", "groups", "updates", "tips", "import", "viewLinks",
-    "feedback", "guide",
+    "feedback", "guide", "ask",
 )
 
 /** The screens' events that write: a comment draft kept, a calendar added, the shown screens kept for the next start (they'd go back into the cleared store). */
