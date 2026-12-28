@@ -634,11 +634,33 @@ pub async fn move_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
     to_id: &str,
     to_space: &str,
 ) -> crate::repo::Result<()> {
+    bring_comment_files(engine, r, to_id, to_space).await?;
+    move_brought_comment(engine, r, to_id, to_space).await
+}
+
+/// Copies the files [`move_comment`] takes along, which can be before the task it goes to is there.
+pub(crate) async fn bring_comment_files<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    r: &LocalRecord,
+    to_id: &str,
+    to_space: &str,
+) -> crate::repo::Result<()> {
+    let id = MovedIds(engine).copy_id(&r.id, to_id).await?;
+    let files = r.payload.as_ref().map(live_files).unwrap_or_default();
+    copy_files(engine, &r.space_id, to_space, &id, &files).await
+}
+
+/// [`move_comment`] once its files are there ([`bring_comment_files`]).
+pub(crate) async fn move_brought_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    r: &LocalRecord,
+    to_id: &str,
+    to_space: &str,
+) -> crate::repo::Result<()> {
     let Some(p) = r.payload.as_ref() else {
         return Err(fail(format!("No comment {}", r.id)));
     };
     let id = MovedIds(engine).copy_id(&r.id, to_id).await?;
-    copy_files(engine, &r.space_id, to_space, &id, &live_files(p)).await?;
     let clock = engine.edit_clock();
     let next = set_fields(
         p,
