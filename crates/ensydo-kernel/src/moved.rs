@@ -1082,7 +1082,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             .filter_map(|to| by_id.get(to).copied().or_else(|| gone_to(to, space, true)))
             .filter(|to| type_of_record(to) == "habit")
             .min_by(|a, b| {
-                let of = |r: &LocalRecord| !writable(&r.space_id);
+                // One that's still only this user's first: in a list, others see the check-in.
+                let of = |r: &LocalRecord| (!writable(&r.space_id), r.space_id != me);
                 of(a).cmp(&of(b)).then_with(|| cmp_utf16(&a.id, &b.id))
             })
     };
@@ -1109,6 +1110,12 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
                     .into_iter()
                     .partition(|id| by_id.get(id).is_none_or(|r| writable(&r.space_id)));
                 on.extend(viewed);
+                // As in `gone_to`: the one in the comment's own list first.
+                let (mut on, others): (Vec<&str>, Vec<&str>) = on.into_iter().partition(|id| {
+                    let own = |r: &&LocalRecord| r.space_id == kept.space_id;
+                    by_id.get(id).is_some_and(own) && writable(&kept.space_id)
+                });
+                on.extend(others);
                 comment_copy(p, &on, &all)
             }),
             _ => None,
