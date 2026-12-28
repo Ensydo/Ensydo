@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MenuRow } from '#lib/components/ui/menu-row/index.js';
   import {
     MAX_HABIT_REMINDERS,
     ONCE,
@@ -346,17 +347,17 @@
 
 <!-- A choice in a page or popover: its name, a tick when it's the one -->
 {#snippet choice(on: boolean, onpick: () => void, body: import('svelte').Snippet, testid?: string)}
-  <button
-    type="button"
+  <MenuRow
     role="radio"
     aria-checked={on}
-    class={cn(menuRow(phone), on && 'font-medium')}
+    large={phone}
+    chosen={on}
     data-testid={testid}
     onclick={onpick}
   >
     {@render body()}
     {#if on}<Check class="text-primary-text ms-auto" />{/if}
-  </button>
+  </MenuRow>
 {/snippet}
 
 <!-- How often (Limit for Avoid), how much and who: their panels -->
@@ -399,14 +400,14 @@
         </Button>
       </div>
     {/each}
-    <button
-      type="button"
-      class={cn(menuRow(phone), 'text-primary-text')}
+    <MenuRow
+      large={phone}
+      action
       disabled={reminders.length >= MAX_HABIT_REMINDERS}
       onclick={() => go('time')}
     >
       <BellPlus />{m.habit_add_reminder()}
-    </button>
+    </MenuRow>
   </div>
   <p class={cn('text-muted-foreground px-2 pt-1 text-xs', phone && 'text-meta px-3')}>
     {m.habit_reminders_hint()}
@@ -501,10 +502,10 @@
   testid: string,
   faces?: string | null,
 )}
-  <button
+  <MenuRow
     {...props}
-    type="button"
-    class={cn(menuRow(phone), phone ? '-mx-3 w-[calc(100%+1.5rem)]' : '-mx-2 w-[calc(100%+1rem)]')}
+    large={phone}
+    class={phone ? '-mx-3 w-[calc(100%+1.5rem)]' : '-mx-2 w-[calc(100%+1rem)]'}
     data-testid={testid}
     data-glide
     onclick={(e) => {
@@ -522,7 +523,7 @@
         testid="habit-row-faces"
       />{/if}
     <ChevronRight class="text-muted-foreground" />
-  </button>
+  </MenuRow>
 {/snippet}
 
 <!-- A row and, on desktop, its popover -->

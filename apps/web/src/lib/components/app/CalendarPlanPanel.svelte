@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import { ticked } from '#lib/motion.svelte.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import X from '@lucide/svelte/icons/x';
@@ -203,15 +204,13 @@
       aria-label={m.calendar_to_schedule()}
     >
       {#each [{ v: 'none', l: m.calendar_no_date() }, { v: 'overdue', l: m.calendar_overdue() }, { v: 'week', l: m.calendar_this_week() }] as f (f.v)}
-        <button
-          type="button"
+        <Segment
           role="radio"
           aria-checked={sched.planFilter === f.v}
-          class="segment"
           onclick={() => (sched.planFilter = f.v as 'none' | 'overdue' | 'week')}
           >{f.l}<span class="text-subtle-foreground ml-1 tabular-nums"
             >{sched.planCounts[f.v as 'none' | 'overdue' | 'week']}</span
-          ></button
+          ></Segment
         >
       {/each}
     </div>
@@ -303,13 +302,12 @@
     >
     <div class="segmented grid grid-cols-4" role="radiogroup" {@attach segmentGlide}>
       {#each [0, 1, 2, 3] as p (p)}
-        <button
-          type="button"
+        <Segment
           role="radio"
           aria-checked={f.priority === p}
-          class="segment truncate px-1"
+          class="truncate px-1"
           onclick={() => (sched.planFilters.current = { ...f, priority: p })}
-          >{p ? sched.priorityName(p) : m.calendar_any()}</button
+          >{p ? sched.priorityName(p) : m.calendar_any()}</Segment
         >
       {/each}
     </div>

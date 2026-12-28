@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import { m } from '#lib/i18n.js';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -42,15 +43,13 @@
     aria-label={m.icon_type()}
   >
     {#each [{ value: 'icons', label: m.icons() }, { value: 'emoji', label: m.emoji() }] as t (t.value)}
-      <button
-        type="button"
+      <Segment
         role="tab"
         aria-selected={tab === t.value}
-        class="segment"
         onclick={() => (picked = t.value as 'icons' | 'emoji')}
       >
         {t.label}
-      </button>
+      </Segment>
     {/each}
   </div>
 {/snippet}

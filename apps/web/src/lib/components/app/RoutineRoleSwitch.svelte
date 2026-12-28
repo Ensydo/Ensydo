@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import { m } from '#lib/i18n.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import { cn } from '#lib/utils.js';
@@ -30,20 +31,16 @@
   aria-label={label}
   {@attach segmentGlide}
 >
-  <button
-    type="button"
+  <Segment
     role="radio"
     aria-checked={!watches}
-    class="segment"
     data-testid="{testid}-does"
-    onclick={() => onchange(false)}>{m.routine_role_does()}</button
+    onclick={() => onchange(false)}>{m.routine_role_does()}</Segment
   >
-  <button
-    type="button"
+  <Segment
     role="radio"
     aria-checked={watches}
-    class="segment"
     data-testid="{testid}-watches"
-    onclick={() => onchange(true)}>{m.routine_role_watches()}</button
+    onclick={() => onchange(true)}>{m.routine_role_watches()}</Segment
   >
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import Settings2 from '@lucide/svelte/icons/settings-2';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';
@@ -62,15 +63,9 @@
           {@attach segmentGlide}
         >
           {#each WIDTHS as w (w.value)}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={width === w.value}
-              class="segment"
-              onclick={() => onwidth(w.value)}
-            >
+            <Segment role="radio" aria-checked={width === w.value} onclick={() => onwidth(w.value)}>
               <span class="truncate">{w.label()}</span>
-            </button>
+            </Segment>
           {/each}
         </div>
       </div>

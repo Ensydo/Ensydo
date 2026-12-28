@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MenuRow } from '#lib/components/ui/menu-row/index.js';
   import type { HabitAmount, HabitOften, Period, RoutineKind } from '@ensydo/kernel';
   import Check from '@lucide/svelte/icons/check';
   import { Button } from '#lib/components/ui/button/index.js';
@@ -7,7 +8,7 @@
   import { weekDays } from '#lib/format.svelte.js';
   import { intlLocale, m } from '#lib/i18n.js';
   import { maxDayCount, OFTEN_PRESETS, presetOf } from '#lib/routine-editor.js';
-  import { cn, menuRow } from '#lib/utils.js';
+  import { cn } from '#lib/utils.js';
 
   /**
    * A routine's How often (Limit for Avoid), as the task Repeat menu (RepeatPanel): its kind's
@@ -142,16 +143,16 @@
   data-testid="routine-often"
 >
   {#each [...OFTEN_PRESETS[kind].map( (p) => ({ id: p.id, label: p.label() }) ), { id: 'custom', label: m.repeat_custom() }] as p (p.id)}
-    <button
-      type="button"
+    <MenuRow
       role="radio"
       aria-checked={key === p.id}
-      class={cn(menuRow(large), key === p.id && 'font-medium')}
+      {large}
+      chosen={key === p.id}
       onclick={() => pick(p.id)}
     >
       <span class="min-w-0 flex-1 truncate">{p.label}</span>
       {#if key === p.id}<Check class="text-primary-text ms-auto" />{/if}
-    </button>
+    </MenuRow>
   {/each}
 </div>
 
