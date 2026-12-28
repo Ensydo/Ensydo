@@ -21,19 +21,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::boundary::{Effect, SyncOp};
-use crate::feature::Effects;
+use crate::feature::{Effects, PLATFORM};
 use crate::features::account::api::Api;
 use crate::features::sync::{self, Call};
 
 const MAX_MESSAGE: usize = 300;
 const MAX_FRAMES: usize = 30;
 const MAX_FRAME: usize = 200;
-/// The platform a crash's report names.
-const PLATFORM: &str = if cfg!(target_os = "ios") {
-    "ios"
-} else {
-    "android"
-};
 
 /// What the shell asks of this feature.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

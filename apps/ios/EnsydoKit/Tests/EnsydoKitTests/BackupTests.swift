@@ -86,6 +86,45 @@ struct BackupTests {
     return try Data(contentsOf: file.url)
   }
 
+  /// A trial that ended: before the server's copy goes, each device fetches the files it lacks.
+  // @feature:billing.plan-notices
+  @Test(.enabled(if: server != nil)) func theFilesAreHereBeforeTheServersCopyGoes() async throws {
+    let server = try #require(server)
+    let (email, password) = ("\(UUID().uuidString.lowercased())@example.com", "correct horse battery")
+    let one = await Device().session()
+    try #require(await one.signUp(server: server, email: email, password: password) == .signedIn)
+    let list = try await inbox(one)
+    await one.add("Renew the passport", from: .list(list))
+    let row = try #require(
+      try await screen(one, .list(list), as: ListScreen.self) { !$0.parts.flatMap(\.rows).isEmpty }
+        .parts.flatMap(\.rows).first)
+    let file = try #require(await one.files.take(words, name: "form.txt", type: "text/plain"))
+    one.files.attach([file], to: row.id)
+    _ = try await screen(one, .task(row.id), as: TaskCard.self) { !$0.attachments.isEmpty }
+    try #require(await one.sync())
+    one.close()
+
+    let device = Device()
+    let two = await device.session()
+    try #require(await two.signIn(server: server, email: email, password: password) == .signedIn)
+    try #require(await two.sync())
+    func kept() -> [String] {
+      let all = FileManager.default.enumerator(atPath: device.folder.path)?.allObjects ?? []
+      return all.compactMap { $0 as? String }.filter { $0.hasSuffix(".kept") }
+    }
+    #expect(kept().isEmpty)
+    two.planned(["view": ["notices": [], "deletes": "2027-01-04T00:00:00.000Z"]])
+    for _ in 0..<1000 where two.filesHeld == nil { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(two.filesHeld == "2027-01-04T00:00:00.000Z")
+    #expect(kept().count == 1)
+    two.close()
+    #expect(two.filesHeld == nil)
+    // Sealed as the server had it.
+    let copy = try #require(kept().first)
+    let bytes = try Data(contentsOf: device.folder.appendingPathComponent(copy))
+    #expect(!bytes.isEmpty && bytes.range(of: words) == nil)
+  }
+
   // @feature:backup.download
   // @feature:backup.include-attachments
   // @feature:backup.local-setup

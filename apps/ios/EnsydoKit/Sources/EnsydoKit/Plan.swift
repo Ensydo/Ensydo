@@ -86,8 +86,8 @@ extension Session {
   /// After a sync: the core asks the server when what it knows is old.
   func planSynced() { tellPlan("synced") }
 
-  /// Settings' page opened: as the server has it now.
-  public func readPlan() { tellPlan("read") }
+  /// As the server has it now.
+  func readPlan() { tellPlan("read") }
 
   // @feature:billing.plan-notices
   public func close(_ notice: Plan.Notice) {
@@ -107,15 +107,18 @@ extension Session {
       ])
   }
 
-  /// The page was left: a start that failed isn't told of when it's opened again.
-  public func leavePlan() { if trialStart == .failed { trialStart = .idle } }
+  /// The page opens: a start that failed before isn't told of again.
+  public func openPlan() {
+    if trialStart == .failed { trialStart = .idle }
+    readPlan()
+  }
 
   private func tellPlan(_ event: String, _ more: [String: JSON] = [:]) {
     guard server != nil else { return }
     let all = more.merging(["feature": "plan", "event": .string(event), "now": now]) { $1 }
     let starts = event == "startTrial"
     Task {
-      let end = await run(.object(all), call: "plan") { !starts || $0["view"]?["trial"] != nil }
+      let end = await run(.object(all), call: "plan") { starts == ($0["view"]?["trial"] != nil) }
       // Not taken by the core: the button would stay busy.
       if starts, case .done(_, .some) = end, trialStart == .starting { trialStart = .failed }
     }
@@ -136,17 +139,17 @@ extension Session {
   /// are fetched, so that a plan taken later brings them back from here (`filesAgain`). Once a
   /// start; what couldn't be had is tried again after an hour.
   private func holdFiles(before day: String) {
-    guard filesHeld != day, clock() >= holdAgain else { return }
-    // Also while it runs, and for a store that closes meanwhile.
-    holdAgain = clock().addingTimeInterval(3600)
+    guard filesHeld != day, !holding, clock() >= holdAgain else { return }
+    holding = true
     let of = opened
     Task {
       let end = await files.run(
         UUID().uuidString.lowercased(),
         ["event": "backupFiles", "now": now, "fetch": true, "own": true])
-      if of == opened, end["outcome"] == "backupFiles", end["missing"]?.int ?? 0 == 0 {
-        filesHeld = day
-      }
+      guard of == opened else { return }
+      holding = false
+      holdAgain = clock().addingTimeInterval(3600)
+      if end["outcome"] == "backupFiles", end["missing"]?.int ?? 0 == 0 { filesHeld = day }
     }
   }
 

@@ -39,11 +39,8 @@ struct PlanPage: View {
     }
     .settingsList()
     .animation(.snappy, value: session.plan)
-    .task { session.readPlan() }
-    .onDisappear {
-      session.leavePlan()
-      ways.toTrial = false
-    }
+    .task { session.openPlan() }
+    .onDisappear { ways.toTrial = false }
   }
 
   // @feature:billing.trial
