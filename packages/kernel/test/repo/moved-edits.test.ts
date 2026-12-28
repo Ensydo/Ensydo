@@ -21,15 +21,19 @@ import {
   updateItems,
   updateList,
 } from '@ensydo/kernel';
-import type { FileTransport } from '../../src/types/sync/transport';
+import type { FileTransport, Transport } from '../../src/types/sync/transport';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 
-async function two(server: FakeServer, files?: FileTransport) {
+async function two(
+  server: FakeServer,
+  files?: FileTransport,
+  transport: Transport = server.transport(),
+) {
   const masterKey = await generateKey();
   const device = () =>
     SyncEngine.create({
       storage: new MemoryStorage(),
-      transport: { ...server.transport(), ...(files ? { files } : {}) },
+      transport: { ...transport, ...(files ? { files } : {}) },
       userId: FAKE_USER_ID,
       masterKey,
       historyHoldMs: 0,
@@ -121,6 +125,70 @@ describe('an edit of a task another device has just moved', () => {
     await purgeItems(a, [(await items())[0]!.id]);
     await expect(completeItem(a, x)).rejects.toThrow(/No item/);
   });
+});
+
+describe('a task whose device never heard that it had arrived', () => {
+  // `lost`: the description a push before had that never got there; `sent`: the one it went up
+  // with; then what each side made of it (undefined: nothing).
+  it.each([
+    { sent: undefined, there: 'bread', here: 'milk', both: 'bread\nmilk' },
+    { sent: 'eggs', there: 'eggs\nbread', here: 'milk\neggs', both: 'milk\neggs\nbread' },
+    { sent: 'mil', there: undefined, here: 'milk', both: 'milk' },
+    { sent: 'milk\neggs', there: undefined, here: 'milk', both: 'milk' },
+    { sent: 'milk\neggs', there: 'milk', here: undefined, both: 'milk' },
+    { sent: 'milk\neggs', there: '', here: undefined, both: '' },
+    { sent: 'milk\neggs', there: 'oat milk\neggs', here: undefined, both: 'oat milk\neggs' },
+    { lost: 'mil', sent: 'milk', there: undefined, here: 'milky', both: 'milky' },
+    { lost: 'mil', sent: 'milk', there: 'oat milk', here: undefined, both: 'oat milk' },
+    { lost: 'mil', sent: 'milk\neggs', there: 'milk', here: undefined, both: 'milk' },
+    {
+      lost: 'milk\neggs',
+      sent: 'milk',
+      there: 'milk\neggs',
+      here: undefined,
+      both: 'milk\neggs',
+    },
+  ] as { lost?: string; sent?: string; there?: string; here?: string; both: string }[])(
+    'lost $lost, sent $sent, moved with $there, here $here: $both on both',
+    async ({ lost, sent, there, here, both }) => {
+      const server = new FakeServer();
+      const transport = server.transport();
+      let [cut, offline] = [false, false];
+      const { a, b } = await two(server, undefined, {
+        ...transport,
+        push: async (request) => {
+          if (offline) throw new Error('offline');
+          const answer = await transport.push(request);
+          if (cut) throw new Error('cut off');
+          return answer;
+        },
+      });
+      const from = await createList(a, { name: 'From', order: 'a0' });
+      const to = await createList(a, { name: 'To', order: 'a1' });
+      await a.sync();
+      const x = await createItem(a, from, { title: 'x', order: 'a0', body: lost ?? sent });
+      if (lost !== undefined) {
+        offline = true;
+        await a.sync().catch(() => {});
+        offline = false;
+        await updateItem(a, x, { body: sent });
+      }
+      // It gets there, its answer doesn't.
+      cut = true;
+      await a.sync().catch(() => {});
+      cut = false;
+      expect((await a.storage.get(x))?.synced ?? null).toBeNull();
+      await b.sync();
+      const moved = await moveTree(b, x, to);
+      if (there !== undefined) await updateItem(b, moved, { body: there });
+      await b.sync();
+      if (here !== undefined) await updateItem(a, x, { body: here });
+      await a.sync();
+      await b.sync();
+      for (const e of [a, b])
+        expect((await e.storage.get(moved))?.payload?.fields.body ?? '').toBe(both);
+    },
+  );
 });
 
 describe("whose task it is, when a list's task claims to have been this one", () => {
