@@ -82,7 +82,7 @@
     <Textarea
       bind:value={reply}
       rows={2}
-      class="min-h-12 resize-none border-0 bg-transparent! [--focus-color:transparent]"
+      bare
       placeholder={m.feedback_answer()}
       aria-label={m.feedback_answer()}
       maxlength={8000}

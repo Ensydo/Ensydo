@@ -242,7 +242,8 @@
           {@const action = notice.action}
           <Button
             variant="soft"
-            class={cn('crash-action', phone.current && 'text-row')}
+            size={phone.current ? 'touch' : 'default'}
+            class="crash-action"
             onclick={() => {
               feedback.clear(key);
               void action.run();
@@ -253,7 +254,8 @@
           {@const n = notice}
           <Button
             variant="soft"
-            class={cn('crash-action', phone.current && 'text-row')}
+            size={phone.current ? 'touch' : 'default'}
+            class="crash-action"
             data-testid="notice-tell-us"
             onclick={() => sendFeedback.open(told(n))}>{m.notice_tell_us()}</Button
           >
@@ -261,7 +263,8 @@
         {#if ask}
           <Button
             variant="soft"
-            class={cn('crash-action', phone.current ? 'text-row' : 'ms-3')}
+            size={phone.current ? 'touch' : 'default'}
+            class={cn('crash-action', !phone.current && 'ms-3')}
             data-testid="crash-send-report"
             onclick={() => sendReport(reload)}>{m.report_send()}</Button
           >
@@ -269,7 +272,8 @@
         {#if reload}
           <Button
             variant="soft"
-            class={cn('crash-action', phone.current && 'text-row')}
+            size={phone.current ? 'touch' : 'default'}
+            class="crash-action"
             onclick={() => reloadPage()}>{m.action_reload()}</Button
           >
         {/if}
@@ -277,8 +281,8 @@
         {#if !phone.current || !ask}
           <Button
             variant="muted"
-            size={phone.current ? 'icon' : 'icon-lg'}
-            class="crash-action rounded-full"
+            size={phone.current ? 'icon-round' : 'icon-lg-round'}
+            class="crash-action"
             aria-label={m.notice_close()}
             onclick={close}
           >
@@ -315,12 +319,12 @@
   .crash-words {
     flex-basis: 8rem;
   }
-  .crash-phone .crash-card :global(.crash-action[data-size='icon']) {
+  .crash-phone .crash-card :global(.crash-action[data-size='icon-round']) {
     width: calc(var(--card-h) - 2 * var(--rim));
     height: calc(var(--card-h) - 2 * var(--rim));
   }
   /* A button with words at the card's round end: room for its corners */
-  .crash-phone .crash-card :global(.crash-action:not([data-size='icon']):last-child) {
+  .crash-phone .crash-card :global(.crash-action:not([data-size='icon-round']):last-child) {
     margin-inline-end: 6px;
   }
 </style>

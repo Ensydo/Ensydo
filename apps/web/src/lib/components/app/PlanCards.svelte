@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatPrice, perMonth, yearSaves, type Price } from '#lib/billing.svelte.js';
+  import { ChoiceCard } from '#lib/components/ui/choice-card/index.js';
   import { intlLocale, m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';
 
@@ -53,19 +54,16 @@
   >
     {#each prices as p (p.id)}
       {@const on = p.id === picked}
-      <button
-        type="button"
+      <ChoiceCard
+        look="plan"
+        {on}
         role="radio"
         aria-checked={on}
-        class={cn(
-          'focus-ring rounded-surface relative flex min-h-28 flex-col items-start gap-1 border p-3.5 text-start',
-          on ? 'border-state ring-state bg-state/5 ring-1' : 'hover:bg-accent',
-        )}
         onclick={() => onpick(p.id)}
         data-testid="plan-price-{p.id}"
       >
         {@render card(p, on)}
-      </button>
+      </ChoiceCard>
     {/each}
   </div>
 {:else}

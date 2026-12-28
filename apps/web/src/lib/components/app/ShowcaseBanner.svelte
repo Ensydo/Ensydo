@@ -19,8 +19,7 @@
   {#snippet remove()}
     <Button
       size={shell.phone ? 'default' : 'sm'}
-      variant="outline"
-      class="bg-transparent"
+      variant="outline-clear"
       onclick={() => void lists.removeShowcase(list)}
       data-testid="showcase-remove">{m.showcase_remove()}</Button
     >

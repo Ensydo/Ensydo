@@ -15,10 +15,16 @@
         /** Outlined, see-through in the light too: on a page's own ground (the empty list's examples) */
         'outline-clear':
           'border-border hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground bg-transparent',
+        /** Outlined in the accent, see-through: the one action of a card in the accent's tint */
+        'outline-accent':
+          'border-primary/40 text-primary-text hover:bg-muted hover:text-primary-text dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground bg-transparent',
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost:
           'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+        /** Ghost with its label in the accent, beside a section's heading */
+        'ghost-accent':
+          'text-primary-text hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
         /** Ghost on a quiet fill: the close of a page in a sheet */
         filled:
           'bg-fill-quiet hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
@@ -93,6 +99,9 @@
         'icon-sm':
           'size-control-sm rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg',
         'icon-lg': 'size-control-lg',
+        'icon-lg-round': 'size-control-lg rounded-full',
+        /** Back to the page before: small, its label the text's size */
+        back: "h-control-sm gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-sm in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         /** An open task's bottom row: the default's height, a bigger icon; -touch on phones, -more
          * its ⋯ there */
         quick:
@@ -134,7 +143,10 @@
         bar: 'min-w-0 flex-col rounded-xl px-1',
         /** A sidebar row's room, full width: an icon and its label from the start (Support Ensydo) */
         row: 'h-control-lg w-full justify-start gap-2 rounded-md px-3 text-meta pointer-coarse:text-row',
-        /** A link inside a sentence (`variant="link"`): no box, the surrounding text's size */
+        /** A link inside a sentence (`variant="link"`): no box, the surrounding text's size;
+         * `words` (`-xs`) after a line of small text, in its own size */
+        words: 'h-auto rounded-[min(var(--radius-md),12px)] p-0 text-sm',
+        'words-xs': 'h-auto rounded-[min(var(--radius-md),12px)] p-0 text-xs',
         inline: 'h-auto rounded-sm p-0 text-[length:inherit] leading-[inherit]',
       },
       /** Shown while its section (`group/section`) is under the pointer: its ⋯ (from `md` up, and

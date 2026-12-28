@@ -2,7 +2,8 @@
   import { flushSync, untrack } from 'svelte';
   import { m } from '#lib/i18n.js';
   import { cn } from '#lib/utils.js';
-  import { toolIcons, toolSegment, toolTrack } from '#lib/tool-segments.js';
+  import { toolSegment, toolTrack } from '#lib/components/ui/tool-segment/look.js';
+  import { toolIcons } from '#lib/tool-segments.js';
   import { inApp } from '#lib/link.js';
   import { tip } from '#lib/tip.js';
   import { MOTION, reducedMotion } from '#lib/motion/tokens.js';

@@ -316,11 +316,8 @@
                 >{m.feedback_edit()}</Button
               >
             {/if}
-            <Button
-              variant="ghost"
-              class={cn(big, 'text-muted-foreground')}
-              onclick={discard}
-              disabled={busy}>{m.feedback_discard()}</Button
+            <Button variant="muted" class={big} onclick={discard} disabled={busy}
+              >{m.feedback_discard()}</Button
             >
           {/if}
         </div>

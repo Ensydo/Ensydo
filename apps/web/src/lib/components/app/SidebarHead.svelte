@@ -8,7 +8,8 @@
   import { part } from '#lib/lazy.svelte.js';
   import * as SearchWell from '#lib/components/ui/search-well/index.js';
   import { inApp } from '#lib/link.js';
-  import { toolIcons, toolSegment, toolTrack } from '#lib/tool-segments.js';
+  import { toolSegment, toolTrack } from '#lib/components/ui/tool-segment/look.js';
+  import { toolIcons } from '#lib/tool-segments.js';
   import { cn } from '#lib/utils.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import NavUser from './NavUser.svelte';

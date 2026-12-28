@@ -50,7 +50,9 @@
   import { Label } from '#lib/components/ui/label/index.js';
   import { Kbd } from '#lib/components/ui/kbd/index.js';
   import { MenuRow } from '#lib/components/ui/menu-row/index.js';
+  import { ChoiceCard } from '#lib/components/ui/choice-card/index.js';
   import { Segment } from '#lib/components/ui/segment/index.js';
+  import { ToolSegment, toolTrack } from '#lib/components/ui/tool-segment/index.js';
   // The files themselves, not the sidebar's index: that would split the whole sidebar off the app's start
   import SidebarFoldButton from '#lib/components/ui/sidebar/sidebar-fold-button.svelte';
   import SidebarGroupButton from '#lib/components/ui/sidebar/sidebar-group-button.svelte';
@@ -105,7 +107,9 @@
     'secondary',
     'outline',
     'outline-clear',
+    'outline-accent',
     'ghost',
+    'ghost-accent',
     'quiet',
     'muted',
     'pager',
@@ -155,12 +159,16 @@
     'confirm-lg',
     'flush',
     'flush-round',
+    'back',
+    'words',
+    'words-xs',
   ] as const;
   const iconSizes = [
     'icon-xs',
     'icon-sm',
     'icon',
     'icon-lg',
+    'icon-lg-round',
     'icon-round',
     'icon-bar',
     'icon-bar-lg',
@@ -252,6 +260,7 @@
     <Textarea placeholder="Textarea" />
     <Textarea tall placeholder="Textarea tall" />
     <Textarea code placeholder="Textarea code" />
+    <Textarea bare placeholder="Textarea bare" />
     <SearchWell.Root>
       <SearchWell.Field
         ><Search /><span>SearchWell: the sidebar head's search</span></SearchWell.Field
@@ -300,6 +309,27 @@
         {/each}
       </div>
     {/each}
+    {#each ['default', 'dense', 'kind', 'kind-touch'] as const as size (size)}
+      <div class="{toolTrack} gap-0.5" role="radiogroup" aria-label="ToolSegment {size}">
+        {#each ['day', 'week', 'month'] as s (s)}
+          <ToolSegment {size} on={segment === s} onclick={() => (segment = s)}>{s}</ToolSegment>
+        {/each}
+      </div>
+    {/each}
+    {#each ['mode', 'plan', 'person'] as const as look (look)}
+      <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="ChoiceCard {look}">
+        {#each ['day', 'week'] as s (s)}
+          <ChoiceCard
+            {look}
+            on={segment === s}
+            role="radio"
+            aria-checked={segment === s}
+            onclick={() => (segment = s)}>{look} {s}</ChoiceCard
+          >
+        {/each}
+      </div>
+    {/each}
+    <ChoiceCard look="who">ChoiceCard who</ChoiceCard>
     <Tabs.Root value="tasks">
       <Tabs.List>
         <Tabs.Trigger value="tasks">Tasks</Tabs.Trigger>
@@ -405,6 +435,8 @@
       <TextButton variant="side-accent">side-accent</TextButton>
       <TextButton variant="fold">fold<ChevronDown class="size-3.5" /></TextButton>
       <TextButton variant="load">load</TextButton>
+      <TextButton variant="older"><ChevronDown class="size-4" />older</TextButton>
+      <TextButton variant="learn">learn ↗</TextButton>
       <TextButton variant="opens">opens<ChevronRight class="size-4" /></TextButton>
       <TextButton variant="opens-meta">opens-meta<ChevronRight class="size-4" /></TextButton>
     </p>
@@ -533,6 +565,8 @@
     <RowButton look="place"><Inbox class="size-4.5" />RowButton place</RowButton>
     <RowButton look="start">RowButton start</RowButton>
     <RowButton look="start-head">RowButton start-head</RowButton>
+    <RowButton look="person"><Inbox class="size-4" />RowButton person</RowButton>
+    <RowButton look="name"><Inbox class="size-4" />RowButton name</RowButton>
     <RowButton look="show"><Inbox />RowButton show</RowButton>
     <RowButton look="show-touch"><Inbox />RowButton show-touch</RowButton>
     <div class="flex items-center gap-2">
@@ -731,6 +765,7 @@
       <span class="bg-primary rounded-control p-1"><Kbd variant="on-primary">↵</Kbd></span>
     </div>
     <Progress value={60} />
+    <Progress value={60} quiet />
     <Skeleton class="h-4 w-40" />
     <Separator />
     <div class="flex items-center gap-2 text-xs">

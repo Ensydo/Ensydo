@@ -53,9 +53,9 @@
       {#snippet child({ props })}
         <Button
           {...props}
-          variant="ghost"
+          variant="ghost-accent"
           size="sm"
-          class="text-primary-text -my-[calc((var(--control-sm)-1.25rem)/2)] px-2"
+          class="-my-[calc((var(--control-sm)-1.25rem)/2)] px-2"
           data-testid="reschedule"
         >
           <CalendarClock class="size-section-mark" />

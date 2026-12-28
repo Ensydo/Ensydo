@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import { m } from '#lib/i18n.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
 
@@ -15,9 +16,8 @@
 </script>
 
 {#if count}
-  <button
-    type="button"
-    class="text-muted-foreground hover:text-foreground flex h-control-lg items-center gap-2 rounded-md px-2 text-meta font-semibold disabled:opacity-50"
+  <TextButton
+    variant="older"
     disabled={loading}
     data-testid="show-older"
     onclick={() => {
@@ -26,5 +26,5 @@
     }}
   >
     <ChevronDown class="size-4" />{m.done_show_older({ count })}
-  </button>
+  </TextButton>
 {/if}

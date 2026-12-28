@@ -3,6 +3,7 @@
   import { app } from '#lib/app.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
+  import { ChoiceCard } from '#lib/components/ui/choice-card/index.js';
   import { dayLabel } from '#lib/dates.js';
   import { weekStartsOn } from '#lib/format.svelte.js';
   import { withTaps } from '#lib/habit-taps.svelte.js';
@@ -11,7 +12,6 @@
   import { tapChange, turnAfter } from '#lib/routine-view.js';
   import type { Habit } from '#lib/tasks.js';
   import { undoable } from '#lib/undo.js';
-  import { cn } from '#lib/utils.js';
   import type { RoutineAsk } from '#lib/workspace/habits.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import BottomSheet from './BottomSheet.svelte';
@@ -135,9 +135,8 @@
     {:else if shown.kind === 'who'}
       <div class="flex flex-col gap-2" role="group" aria-label={title}>
         {#each choices as choice (choice.id)}
-          <button
-            type="button"
-            class="hover:bg-accent active:bg-accent flex items-center gap-3 rounded-surface border p-3 text-left"
+          <ChoiceCard
+            look="who"
             data-testid="routine-who-{choice.id === me ? 'me' : 'them'}"
             onclick={() => didIt(choice.id)}
           >
@@ -146,20 +145,17 @@
               <span class="text-foreground block text-base font-medium">{choice.label}</span>
               <span class="text-muted-foreground block text-xs leading-snug">{choice.desc}</span>
             </span>
-          </button>
+          </ChoiceCard>
         {/each}
       </div>
     {:else if shown.kind === 'change'}
       <div class="flex flex-col gap-1" role="radiogroup" aria-label={title}>
         {#each people as id (id)}
-          <button
-            type="button"
+          <ChoiceCard
+            look="person"
+            on={credited === id}
             role="radio"
             aria-checked={credited === id}
-            class={cn(
-              'flex min-h-12 items-center gap-3 rounded-surface border px-3 text-left text-sm',
-              credited === id ? 'border-state bg-selection' : 'hover:bg-accent',
-            )}
             data-testid="routine-credit"
             data-member={id}
             onclick={() => {
@@ -169,7 +165,7 @@
           >
             {@render person(id)}
             <span class="text-foreground min-w-0 flex-1 truncate">{nameOf(id)}</span>
-          </button>
+          </ChoiceCard>
         {/each}
       </div>
     {:else}

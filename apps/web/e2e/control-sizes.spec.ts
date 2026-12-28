@@ -37,7 +37,16 @@ const controls = (page: Page): Promise<Control[]> =>
   );
 
 /** Small sizes may stay under a finger's 44 px, never under 36 */
-const SMALL = new Set(['xs', 'sm', 'icon-xs', 'icon-sm', 'icon-xs-round', 'save', 'save-touch']);
+const SMALL = new Set([
+  'xs',
+  'sm',
+  'icon-xs',
+  'icon-sm',
+  'icon-xs-round',
+  'save',
+  'save-touch',
+  'back',
+]);
 
 async function touch(page: Page, screen: string) {
   await settled(page);

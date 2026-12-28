@@ -246,7 +246,7 @@
       </div>
       {@render layoutPick((l) => (picked = l))}
       <Button
-        class={phone ? 'rounded-xl text-base' : undefined}
+        size={phone ? 'sheet' : 'default'}
         disabled={busy}
         onclick={() => void create()}
         data-testid="share-link-create">{m.sharelink_create()}</Button

@@ -9,7 +9,9 @@
    * small and muted; `more`: quiet in medium type, opens the rest of a panel; `action`
    * (`-accent`): the line's own size in medium, a fill under the pointer; `strong`: semibold in the
    * surrounding text's colour, on a coloured bar; `side` (`-accent`): in the sidebar's own lines;
-   * `fold`: quiet, with a chevron after it; `load`: the next part of a long list; `opens` (`-meta`): in the accent with a chevron
+   * `fold`: quiet, with a chevron after it; `load`: the next part of a long list; `older`: the same for
+   * what's been done longer ago, muted, with a chevron before it; `learn`: in the accent, leads to
+   * more about it; `opens` (`-meta`): in the accent with a chevron
    * after it, opens something more
    */
   type Variant =
@@ -24,6 +26,8 @@
     | 'side-accent'
     | 'fold'
     | 'load'
+    | 'older'
+    | 'learn'
     | 'opens'
     | 'opens-meta';
   let {
@@ -50,6 +54,10 @@
     'side-accent': `${SIDE} text-primary-text`,
     fold: `${QUIET} focus-ring flex items-center gap-0.5 rounded-sm px-1 py-0.5`,
     load: 'text-primary-text hover:bg-accent rounded-md px-2 py-1 text-sm font-medium',
+    older:
+      'text-muted-foreground hover:text-foreground flex h-control-lg items-center gap-2 rounded-md px-2 text-meta font-semibold disabled:opacity-50',
+    learn:
+      'text-primary-text focus-ring rounded-sm font-medium underline-offset-2 hover:underline',
     opens: `${OPENS} text-sm`,
     'opens-meta': `${OPENS} text-meta`,
   };

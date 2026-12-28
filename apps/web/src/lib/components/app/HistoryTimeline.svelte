@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HistoryEvent, View } from '@ensydo/kernel';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import Archive from '@lucide/svelte/icons/archive';
   import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
   import ArrowRightLeft from '@lucide/svelte/icons/arrow-right-left';
@@ -212,12 +213,12 @@
   {/each}
 </ol>
 {#if events.length > limit}
-  <button
-    type="button"
-    class="text-primary-text hover:bg-accent ml-9 self-start rounded-md px-2 py-1 text-sm font-medium"
+  <TextButton
+    variant="load"
+    class="ml-9 self-start"
     data-testid="history-more"
     onclick={() => (shown = limit + step)}
   >
     {m.history_show_more()}
-  </button>
+  </TextButton>
 {/if}

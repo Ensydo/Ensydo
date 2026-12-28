@@ -16,6 +16,7 @@
   import { cn } from '#lib/utils.js';
   import { Separator } from '#lib/components/ui/separator/index.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import AccountAvatar from './AccountAvatar.svelte';
   import SyncIcon from './SyncIcon.svelte';
   import type { Snippet } from 'svelte';
@@ -134,7 +135,7 @@
         <Button
           variant="outline"
           size="xs"
-          class="bg-background mt-2"
+          class="mt-2"
           data-testid="sync-now"
           onclick={() => void app.syncNow()}>{m.sync_now()}</Button
         >
@@ -151,9 +152,8 @@
       <Sparkles class="size-4 shrink-0" />
       <span class="min-w-0 flex-1 truncate">{m.update_ready()}</span>
       <Button
-        variant="outline"
+        variant="outline-accent"
         size="xs"
-        class="border-primary/40 text-primary-text hover:text-primary-text bg-transparent"
         data-testid="update-run"
         onclick={() => void offer.run()}>{offer.short}</Button
       >
@@ -194,22 +194,22 @@
       data-testid="account-theme"
     >
       {#each themes as t (t.value)}
-        <button
-          type="button"
+        <Segment
+          tall={surface === 'bar'}
           role="radio"
           aria-checked={themeChoice.current === t.value}
           aria-label={t.label}
           {...tip(t.label)}
           class={cn(
-            'segment flex-none',
-            surface === 'sheet' ? 'w-12' : surface === 'bar' ? 'h-8 w-11' : 'px-2',
+            'flex-none',
+            surface === 'sheet' ? 'w-12' : surface === 'bar' ? 'w-11' : 'px-2',
           )}
           onclick={() => chooseTheme(t.value)}
         >
           <t.icon
             class={surface === 'sheet' ? 'size-5' : surface === 'bar' ? 'size-4.5' : 'size-4'}
           />
-        </button>
+        </Segment>
       {/each}
     </div>
   </div>

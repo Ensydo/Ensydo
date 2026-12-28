@@ -25,6 +25,7 @@
   import { Button } from '#lib/components/ui/button/index.js';
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
+  import { RowButton } from '#lib/components/ui/row-button/index.js';
   import type { List, View } from '#lib/tasks.js';
   import { inviteToList, makeOwner, removeFromList, stillInLists } from '#lib/nesting.js';
   import { removedHere } from '#lib/activity.js';
@@ -412,9 +413,9 @@
   {@const sub = !p.agentOf && p.email && p.email !== name ? p.email : null}
   <li class="flex items-center gap-1" data-testid={isMember ? 'member' : 'invited'}>
     <!-- The person: their details (security code) on a tap. -->
-    <button
-      type="button"
-      class="hover:bg-accent active:bg-accent focus-ring -mx-2 flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 text-left"
+    <RowButton
+      look="person"
+      class="min-w-0 flex-1 py-2"
       onclick={() => (details = p)}
       aria-label={m.share_details_label({ name })}
       data-testid="person"
@@ -433,7 +434,7 @@
         </span>
         {#if sub}<span class="text-muted-foreground block truncate text-xs">{sub}</span>{/if}
       </span>
-    </button>
+    </RowButton>
     {#if !isMember}
       {#if removable(p)}
         <Button
@@ -590,9 +591,9 @@
               {#each suggestions as c (c.userId)}
                 {@const name = app.nameOf(c.userId, c.email) || c.email!}
                 <li>
-                  <button
-                    type="button"
-                    class="hover:bg-accent active:bg-accent focus-ring -mx-2 flex w-[calc(100%+1rem)] min-w-0 items-center gap-3 rounded-control px-2 py-1.5 text-left"
+                  <RowButton
+                    look="person"
+                    class="w-[calc(100%+1rem)]"
                     disabled={busy}
                     onclick={() => void pick(c)}
                     data-testid="share-suggestion"
@@ -610,7 +611,7 @@
                         >{/if}
                     </span>
                     <Plus class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
-                  </button>
+                  </RowButton>
                 </li>
               {/each}
             </ul>

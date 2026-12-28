@@ -177,7 +177,7 @@ export default defineConfig({
             // Likewise the small controls every start draws, a few hundred bytes each.
             {
               name: 'controls',
-              test: /components[\\/]ui[\\/]((add-button|bubble-button|button|checkbox|chip|color-swatch|file-button|heading-button|icon-tile|inline-field|input|input-group|kbd|media-button|panel-button|row-button|row-icon-button|scrim|search-button|search-well|segment|separator|text-button|textarea|touch-row|undo-button)[\\/]|calendar-button[\\/]calendar-layer-button|sidebar[\\/]sidebar-(account-button|icon-button|menu-hint|fold-button|group-button)\.svelte)/,
+              test: /components[\\/]ui[\\/]((add-button|bubble-button|button|checkbox|chip|color-swatch|file-button|heading-button|icon-tile|inline-field|input|input-group|kbd|media-button|panel-button|row-button|row-icon-button|scrim|search-button|search-well|segment|separator|text-button|textarea|tool-segment|touch-row|undo-button)[\\/]|calendar-button[\\/]calendar-layer-button|sidebar[\\/]sidebar-(account-button|icon-button|menu-hint|fold-button|group-button)\.svelte)/,
             },
           ],
         },
