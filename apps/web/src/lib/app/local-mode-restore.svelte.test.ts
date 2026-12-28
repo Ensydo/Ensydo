@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 /** What happened, in order */
 const steps: string[] = [];
+let failedFiles = 0;
 const engine = { restoreBackup: async () => {} };
 
 vi.mock('@ensydo/kernel', async (actual) => ({
@@ -17,12 +18,14 @@ vi.mock('../backup', () => ({
     steps.push('records');
     await Promise.resolve();
     steps.push('files');
+    return { failedFiles };
   },
 }));
 vi.mock('./sync-loop.svelte', () => ({ noServer: () => ({}), syncFetch: () => {} }));
 vi.mock('./records', () => ({ keepMe: () => {}, keepLeftLocal: () => {}, leftLocal: () => null }));
 vi.mock('../report', () => ({ reportError: () => {} }));
 vi.mock('../local-card', () => ({ localStarted: () => {} }));
+const { feedback } = await import('../feedback.svelte');
 const { LocalMode } = await import('./local-mode.svelte');
 
 describe('LocalMode.restoreLocal', () => {
@@ -41,5 +44,11 @@ describe('LocalMode.restoreLocal', () => {
     });
     await local.restoreLocal(new Blob(), { manifest: {}, records: [] } as never, 'key');
     expect(steps).toEqual(['records', 'files', 'start']);
+    expect(feedback.notices).toEqual([]);
+
+    // Files that didn't fit on the device: said, the backup has the only copy (zrVb0iBW).
+    failedFiles = 2;
+    await local.restoreLocal(new Blob(), { manifest: {}, records: [] } as never, 'key');
+    expect(JSON.stringify(feedback.notices)).toContain('restored: 2. Keep the backup');
   });
 });

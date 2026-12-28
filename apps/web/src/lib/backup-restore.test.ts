@@ -240,6 +240,20 @@ describe('a backup', () => {
     expect(tried).toBe(1);
   });
 
+  it('goes on with the next file when one doesn’t fit on a full device (zrVb0iBW)', async () => {
+    const { file, masterKey } = await backedUp(2);
+    const store = fileStore();
+    const put = store.put;
+    let tried = 0;
+    // Local mode's store: the first is too big for what's left, the second fits.
+    store.put = async (...a) => {
+      if (!tried++) throw new DOMException('Failed to write blobs (IOError)', 'DataError');
+      await put(...a);
+    };
+    const out = await restoreFrom(file, await engineWith(masterKey, store), null, async () => {});
+    expect(out).toMatchObject({ files: 1, failedFiles: 1 });
+  });
+
   it('uploads the files a restore couldn’t later, to the lists their tasks are in now', async () => {
     const { file, masterKey, list } = await backedUp();
     const store = fileStore(413);

@@ -26,6 +26,8 @@ export function storageFull(err: unknown): boolean {
       if (/_NO_SPACE|full disk/i.test(text) || (full && /opening backing store/.test(text)))
         return true;
     }
+    // A file (anything over 64 KB goes to one of its own): Chrome says only that it couldn't.
+    if (name === 'DataError' && /write blobs \(IOError\)/.test(String(message))) return true;
     if (full && name === 'AbortError') return true;
     e = inner ?? cause;
   }
