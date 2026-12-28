@@ -327,6 +327,15 @@ const texts = (records: LocalRecord[]) => {
   );
 };
 
+/** The texts of tasks and comments that more than one of them has */
+const doubles = (records: LocalRecord[]) => {
+  const seen = new Set<string>();
+  const out = new Set<string>();
+  for (const r of records.filter((r) => ['item', 'comment'].includes(typeOf(r))))
+    for (const t of texts([r])) (seen.has(t) ? out : seen).add(t);
+  return out;
+};
+
 /** In the trash, itself or with its task */
 const trashed = (records: LocalRecord[]) => {
   const gone = new Set(records.filter((r) => fieldsOf(r).deletedAt).map((r) => r.id));
@@ -380,6 +389,13 @@ async function restore(
 ) {
   const { engine } = into;
   const were = new Set((await all(engine)).map((r) => r.spaceId));
+  // Which lists may stay out, by what the account says before the restore: only those the user is
+  // still in and may just view, or before the first sync those that weren't theirs.
+  const pulled = (await engine.storage.getMeta('spaces')) !== undefined;
+  const roles = new Map((await engine.spaces()).map((l) => [l.id, l.role]));
+  const stayOut = [...new Set(b.records.map((r) => r.spaceId))].filter(
+    (l) => into.id === b.from && l !== b.from && (pulled ? roles.get(l) === 'viewer' : !b.owns(l)),
+  );
   const again = new Set(Object.values((await engine.movedIds(b.from)) ?? {}));
   const real = engine.restoreBackup.bind(engine);
   // The server takes no file into a list the user only views, not even one it has (403, no 409).
@@ -402,6 +418,7 @@ async function restore(
   engine.files.put = put;
   expect(out.failedFiles).toBe(viewed);
   const c = restoredTo(b, into.id, ids);
+  expect([...c.left].filter((l) => !stayOut.includes(l))).toEqual([]);
   c.join = !!o.join;
   c.joined = new Set(
     Object.keys(ids.spaces).filter(
@@ -430,7 +447,10 @@ async function expectSame(
   expect(out.restored).toBeLessThanOrEqual(counted + trashed(b.records).length);
 }
 
-/** Accounts that failed once, played every time: what each was about goes next to it. */
+/**
+ * Accounts that failed once, played every time beside the random ones: what each was about goes
+ * next to it.
+ */
 const SEEDS: number[] = [
   2018544691, // Without a server: moved to another list, then deleted for good: it stayed away
   18, // Trashed in the backup and deleted for good since; a comment deleted, then its note moved
@@ -446,19 +466,25 @@ const SEEDS: number[] = [
   1539858410, // A note moved and then renamed: the new name stays
 ];
 
-/** `ACCOUNT=<seed>` (a failure's counterexample) plays that one instead. */
-const played = process.env.ACCOUNT ? [Number(process.env.ACCOUNT)] : SEEDS;
+/** …those of them about a backup that nothing was changed after */
+const UNCHANGED = [18, 1334121280, 704783652, 24];
+
+/** `ACCOUNT=<seed>` (a failure's counterexample) plays that one instead, and no other. */
+const only = process.env.ACCOUNT ? [Number(process.env.ACCOUNT)] : null;
 
 /** Plays `check` on an account of each seed. */
-const eachAccount = (runs: number, check: (a: Account) => Promise<void>) =>
-  each(runs, account, check);
+const eachAccount = (runs: number, seeds: number[], check: (a: Account) => Promise<void>) =>
+  each(runs, seeds, account, check);
 
 const each = <A extends Alone>(
   runs: number,
+  seeds: number[],
   make: (seed: number) => Promise<A>,
   check: (a: A) => Promise<void>,
-) =>
-  fc.assert(
+) => {
+  const random = fuzz<[number]>(runs);
+  const played = only ?? seeds;
+  return fc.assert(
     fc.asyncProperty(fc.nat(2 ** 31 - 1), async (seed) => {
       const a = await make(seed);
       try {
@@ -468,8 +494,15 @@ const each = <A extends Alone>(
       }
     }),
     // A smaller seed isn't a smaller account.
-    { ...fuzz<[number]>(runs), endOnFailure: true, examples: played.map((s) => [s] as [number]) },
+    {
+      ...random,
+      endOnFailure: true,
+      examples: played.map((s) => [s] as [number]),
+      // (fast-check counts the examples among the runs.)
+      numRuns: played.length + (only ? 0 : random.numRuns!),
+    },
   );
+};
 
 /**
  * Restored after more changes: everything newer stays, what's gone comes back, and all of it syncs
@@ -522,12 +555,8 @@ async function expectNewer(
     const { habit } = fieldsOf(r) as { habit?: string };
     return !habit || here.has(as(habit));
   };
-  // A list in the trash in the backup and deleted for good since stays deleted.
-  const binned = new Set(
-    trashed(b.records.filter((r) => typeOf(r) === 'list' && !isHere(r))).map((r) => r.id),
-  );
   expectBack(
-    b.records.filter((r) => !isHere(r) && !moved(r) && !binned.has(r.spaceId)),
+    b.records.filter((r) => !isHere(r) && !moved(r)),
     now,
     c,
   );
@@ -537,12 +566,15 @@ async function expectNewer(
   const stays = texts(before);
   const goes = texts([...trashed(now), ...now.filter(moved)].filter((r) => !here.has(r.id)));
   await expectSynced(into, now, goes.difference(stays));
+  // Nothing is there twice that wasn't.
+  const twice = new Set([...doubles(b.records), ...doubles(before)]);
+  expect([...doubles(await all(into.engine))].filter((t) => !twice.has(t))).toEqual([]);
   await expectFiles(into, await all(into.engine));
 }
 
 describe('a backup restored', () => {
   it('into the same account on an empty server: before its first sync', () =>
-    eachAccount(4, async (a) => {
+    eachAccount(1, UNCHANGED, async (a) => {
       const b = await backup(a);
       const me = await new World().user('me', { as: a.me });
       const { c } = await restore(b, a, me);
@@ -561,7 +593,7 @@ describe('a backup restored', () => {
     }));
 
   it('into the same account on an empty server: after a sync', () =>
-    eachAccount(4, async (a) => {
+    eachAccount(1, UNCHANGED, async (a) => {
       const b = await backup(a);
       const me = await new World().user('me', { as: a.me });
       await me.engine.sync();
@@ -574,7 +606,7 @@ describe('a backup restored', () => {
     }));
 
   it('into another account that’s empty', () =>
-    eachAccount(4, async (a) => {
+    eachAccount(1, UNCHANGED, async (a) => {
       const b = await backup(a);
       const other = await new World().user('other');
       const { c } = await restore(b, a, other);
@@ -585,7 +617,7 @@ describe('a backup restored', () => {
     }));
 
   it('into another account with data of its own, which it changes nothing of', () =>
-    eachAccount(4, async (a) => {
+    eachAccount(1, UNCHANGED, async (a) => {
       const b = await backup(a);
       const other = await new World().user('other');
       const player = new RandomUser(other.engine, a.rand, a.host.clock, 'o');
@@ -609,7 +641,7 @@ describe('a backup restored', () => {
     }));
 
   it('into another account a second time, after more changes there', () =>
-    eachAccount(4, async (a) => {
+    eachAccount(4, SEEDS, async (a) => {
       const b = await backup(a);
       const other = await new World().user('other');
       const player = new RandomUser(other.engine, a.rand, a.host.clock, 'o');
@@ -621,7 +653,7 @@ describe('a backup restored', () => {
     }));
 
   it('into the same account after more changes: what’s newer stays, what’s gone comes back', () =>
-    eachAccount(8, async (a) => {
+    eachAccount(4, SEEDS, async (a) => {
       const b = await backup(a);
       // Another device of theirs, which last synced before all of it.
       const old = await a.me.device();
@@ -641,7 +673,7 @@ describe('a backup restored', () => {
     }));
 
   it('into the same profile without a server, after more changes', () =>
-    each(8, alone, async (a) => {
+    each(4, SEEDS, alone, async (a) => {
       const b = await backup(a);
       await a.mine.play(35);
       await expectNewer(b, a, async () => {
@@ -713,7 +745,7 @@ async function phone(b: Backup, a: Alone) {
 
 describe.skipIf(!DEVICE)('a web backup', () => {
   it('opened on a phone, and the phone’s own backup back on the web', () =>
-    eachAccount(4, async (a) => {
+    eachAccount(1, UNCHANGED, async (a) => {
       const b = await backup(a);
       const { c, own } = await phone(b, a);
       expectBack(b.records, own.records, c);

@@ -21,12 +21,15 @@ import {
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import {
   completeItem,
+  createArea,
   createComment,
   createItem,
   createList,
   createSection,
   markRead,
   setListLayout,
+  setNotifyLevel,
+  setPlacement,
   updateItem,
   updateList,
   updateSettings,
@@ -218,6 +221,35 @@ describe('backup', () => {
     // Again (to retry its attachments, say): the same spaces, nothing new.
     const again = await b.restoreBackup(head.records, head.manifest);
     expect(again).toMatchObject({ restored: 0, spaces: res.spaces });
+  });
+
+  // Someone else's list is where the user put it, in their own records.
+  it('keeps where the user put someone else’s list, and how much it notifies', async () => {
+    const key = await generateKey();
+    const a = await engine(alice, key);
+    const area = await createArea(a, { name: 'Friends', order: 'a0' });
+    const list = await createList(a, { name: 'Trip', order: 'a1' });
+    await setPlacement(a, list, area);
+    await setNotifyLevel(a, list, 'all');
+    const { records } = await a.backupRecords();
+
+    const b = await engine(fresh, key);
+    const { spaces } = await b.restoreBackup(records, {
+      userId: alice,
+      spaces: [
+        { id: area, kind: 'list', role: 'owner' },
+        { id: list, kind: 'list', role: 'editor' },
+      ],
+    });
+    const about = (await b.storage.all())
+      .map((r) => r.payload as unknown as { type: string; fields: Record<string, unknown> })
+      .filter((p) => ['placement', 'notify'].includes(p?.type));
+    expect(about).toHaveLength(2);
+    expect(about.find((p) => p.type === 'placement')?.fields).toMatchObject({
+      list: spaces[list],
+      parent: spaces[area],
+    });
+    expect(about.find((p) => p.type === 'notify')?.fields).toMatchObject({ list: spaces[list] });
   });
 
   it("brings a list's view type along, under the new list's ID (6zRmgfRH)", async () => {
