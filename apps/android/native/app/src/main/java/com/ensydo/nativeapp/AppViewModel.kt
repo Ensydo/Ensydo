@@ -3656,7 +3656,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     }
                     if (f.uri == null) {
                         // @feature:backup.auto-folder
-                        BackupFolder.write(app, owner, backupName(), note.skipped, zip)
+                        BackupFolder.write(app, owner, backupName(), note.skipped, attached?.missing, zip)
                     } else {
                         // Zipped and checked here first: the picked file is written only with a complete backup.
                         val temp = File(dir, "backup-${f.manifest}.zip")
