@@ -13,6 +13,8 @@ public enum AddedFrom: Hashable, Sendable {
   case anytime, someday
   /// An area's page: into the Inbox.
   case area
+  /// A day of the calendar: at the half hour `minute` is in, or all day.
+  case calendar(date: String, minute: Int?)
   case other
 
   var json: JSON {
@@ -24,6 +26,8 @@ public enum AddedFrom: Hashable, Sendable {
     case .anytime: ["from": "anytime"]
     case .someday: ["from": "someday"]
     case .area: ["from": "area"]
+    case .calendar(let date, let minute):
+      ["from": "calendar", "date": .string(date), "minute": minute.map { .int(Int64($0)) } ?? .null]
     case .other: ["from": "other"]
     }
   }

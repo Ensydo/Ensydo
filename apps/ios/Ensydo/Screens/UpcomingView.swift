@@ -16,6 +16,7 @@ struct UpcomingView: View {
   @State private var line: CGFloat = 0
   @State private var goal: Goal?
   private let hub: ScreenHub
+  private let tabs: AnyView
 
   /// Where the list goes; each tap is another.
   private struct Goal: Equatable {
@@ -24,8 +25,9 @@ struct UpcomingView: View {
   }
   private static let top = "top"
 
-  init(hub: ScreenHub) {
+  init(hub: ScreenHub, tabs: AnyView) {
     self.hub = hub
+    self.tabs = tabs
     _model = State(initialValue: Listing(upcoming: hub, kept: Launch.looks))
   }
 
@@ -79,13 +81,16 @@ struct UpcomingView: View {
         !$0.pinned.isEmpty || !$0.parts.isEmpty || $0.groups.contains { !$0.rows.isEmpty }
       } ?? false,
       tools: ViewButton(page: model),
-      staying: model.shown.model.map { up in
-        AnyView(
-          WeekStrip(hub: hub, today: up.today, selected: selected(up)) { pick($0, up) }
-            .padding(.top, 8)
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { line = $0 }
-        )
-      },
+      staying: AnyView(
+        VStack(spacing: 0) {
+          tabs
+          if let up = model.shown.model {
+            WeekStrip(hub: hub, today: up.today, selected: selected(up)) { pick($0, up) }
+              .padding(.top, 4)
+          }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { line = $0 }
+      ),
       below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
     ) { Glyph(.calendarRange, 30).foregroundStyle(Tone.red) }
     .addButton(from: .upcoming) { model.filter.keep($0) }
