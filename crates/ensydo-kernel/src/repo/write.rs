@@ -137,8 +137,40 @@ pub async fn update_fields_many<St: StorageAdapter, T: Transport, Sh: Shell>(
     for (id, changes) in updates {
         changes_of.insert(id, changes);
     }
-    let mut refs = Vec::with_capacity(changes_of.len());
-    for id in changes_of.keys() {
+    let ids: Vec<String> = changes_of.keys().cloned().collect();
+    update_each(engine, kind, &ids, &mut |id, _| {
+        changes_of.get(id).cloned().unwrap_or_default()
+    })
+    .await
+}
+
+/// [`update_fields`] with the changes made from the record's fields as the write finds them, so a
+/// change of part of a text can't lose what was written in between. `changes` can be asked again
+/// when a write came first; the last answer holds.
+///
+/// # Errors
+/// As [`update_fields`].
+pub async fn update_fields_with<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kind: &str,
+    id: &str,
+    mut changes: impl FnMut(&Obj) -> Obj,
+) -> Result<()> {
+    update_each(engine, kind, &[id.to_owned()], &mut |_, fields| {
+        changes(fields)
+    })
+    .await
+}
+
+/// Sets what `changes` makes of each record's current fields, all in one write.
+async fn update_each<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kind: &str,
+    ids: &[String],
+    changes: &mut dyn FnMut(&str, &Obj) -> Obj,
+) -> Result<()> {
+    let mut refs = Vec::with_capacity(ids.len());
+    for id in ids {
         let record = engine.storage.get(id).await?;
         let Some(record) =
             record.filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == kind))
@@ -165,7 +197,7 @@ pub async fn update_fields_many<St: StorageAdapter, T: Transport, Sh: Shell>(
                 let cur = cur
                     .filter(|c| type_of(c) == kind)
                     .ok_or_else(|| fail(format!("No {kind} {}", r.id)))?;
-                let asked = changes_of.get(&r.id).cloned().unwrap_or_default();
+                let asked = changes(&r.id, fields_of(cur));
                 changed_by(&me, cur, &asked, &mut |p| next(p))
             },
             true,
