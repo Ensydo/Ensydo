@@ -60,6 +60,7 @@ struct BoardView: View {
     .task(id: page.look) { await model.run(page.look) }
     .onChange(of: at) { place() }
     .onChange(of: model.shown?.columns.map(\.key)) { place() }
+    .unsaved(adding)
     .alert("New section", isPresented: $adding) {
       TextField("Section name", text: $name)
       Button("Add") {

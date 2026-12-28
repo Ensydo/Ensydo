@@ -290,6 +290,7 @@ struct SectionMenu: View {
     .padding(.trailing, -14)
     .accessibilityLabel("Section menu")
     .accessibilityIdentifier("section \(head.name ?? "")")
+    .unsaved(renaming)
     .alert("Rename section", isPresented: $renaming) {
       TextField("Section name", text: $name)
       Button("Save") { session.renameSection(id, to: name) }

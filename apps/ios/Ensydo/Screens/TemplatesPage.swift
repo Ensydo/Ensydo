@@ -33,6 +33,7 @@ struct TemplatesPage: View {
     }
     .settingsList()
     .task { await screen.run() }
+    .unsaved(renaming != nil)
     .alert(
       "Rename template", isPresented: .init { renaming != nil } set: { if !$0 { renaming = nil } },
       presenting: renaming
