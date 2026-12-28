@@ -27,7 +27,7 @@ struct CalendarSettings: View {
             Text("No calendars yet.").type(Typography.body).foregroundStyle(Tone.mutedForeground)
           }
           ForEach(shown.calendars) { calendar in
-            Button { opened = .init(id: calendar.id) } label: { CalendarLine(calendar: calendar) }
+            Button { opened = .init(id: calendar.id) } label: { CalendarLine(calendar: calendar, choices: shown.notifyChoices) }
               .buttonStyle(.plain)
               .accessibilityIdentifier("calendar \(calendar.name)")
           }
@@ -58,6 +58,13 @@ struct CalendarSettings: View {
 /// Its colour, name, and how fetching it went.
 private struct CalendarLine: View {
   let calendar: WebCalendars.One
+  let choices: [WebCalendars.Choice]
+
+  /// When its events notify, if they do.
+  private var notifies: String? {
+    guard calendar.notify != "off", calendar.error == nil || calendar.loading else { return nil }
+    return choices.first { $0.value == calendar.notify }.map(Words.calendarNotify)
+  }
 
   var body: some View {
     HStack(spacing: 12) {
@@ -66,15 +73,18 @@ private struct CalendarLine: View {
       VStack(alignment: .leading, spacing: 0) {
         Text(verbatim: calendar.name).type(Typography.row).lineLimit(1)
           .foregroundStyle(calendar.hidden ? Tone.mutedForeground : Tone.foreground)
-        Text(Self.status(calendar)).type(Typography.meta)
-          .foregroundStyle(
-            calendar.error != nil && !calendar.loading ? Tone.destructive : Tone.mutedForeground)
+        HStack(spacing: 6) {
+          Text(Self.status(calendar))
+            .foregroundStyle(
+              calendar.error != nil && !calendar.loading ? Tone.destructive : Tone.mutedForeground)
+          if let notifies {
+            Glyph(.bell, 12).foregroundStyle(Tone.mutedForeground).accessibilityHidden(true)
+            Text(notifies).foregroundStyle(Tone.mutedForeground).lineLimit(1)
+          }
+        }
+        .type(Typography.meta)
       }
       Spacer(minLength: 0)
-      if calendar.notify != "off" {
-        Glyph(.bell, 16).foregroundStyle(Tone.mutedForeground)
-          .accessibilityLabel("Notifications")
-      }
       Glyph(.chevronRight, 16).foregroundStyle(Tone.mutedForeground)
         .flipsForRightToLeftLayoutDirection(true)
         .accessibilityHidden(true)
@@ -114,6 +124,13 @@ private struct LinkField: View {
   let check: WebCalendars.Check?
   let submit: () -> Void
 
+  /// What it came to, for the eye and for VoiceOver.
+  private var said: String? {
+    guard let check else { return nil }
+    return check.checking
+      ? String(localized: "Checking…") : check.error.map(Words.calendarError)
+  }
+
   var body: some View {
     SettingsGroup(
       "Calendar link (ICS)",
@@ -127,6 +144,7 @@ private struct LinkField: View {
         .submitLabel(.done)
         .onSubmit(submit)
         .accessibilityIdentifier("calendar link")
+        .onChange(of: said) { if let said { AccessibilityNotification.Announcement(said).post() } }
       if check?.checking == true {
         HStack(spacing: 8) {
           ProgressView()
@@ -197,6 +215,9 @@ private struct EditCalendar: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @State private var name = ""
+  /// The name it had here at first, or was last given here: only another one is written, so that
+  /// closing the sheet doesn't undo a name from another device.
+  @State private var sent = ""
   @State private var removed = false
 
   private var calendar: WebCalendars.One? { model.shown.model?.calendars.first { $0.id == id } }
@@ -211,7 +232,10 @@ private struct EditCalendar: View {
           ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
         }
     }
-    .onAppear { name = calendar?.name ?? "" }
+    .onAppear {
+      name = calendar?.name ?? ""
+      sent = name
+    }
     .onDisappear(perform: rename)
     // Removed on another device meanwhile.
     .onChange(of: calendar == nil) { _, gone in if gone { dismiss() } }
@@ -237,7 +261,7 @@ private struct EditCalendar: View {
     // @feature:calendars.notifications
     SettingsGroup {
       Picker("Notifications", selection: Binding { calendar.notify } set: { change(.notify($0)) }) {
-        ForEach(shown.notifyChoices) { Text(Self.words($0)).tag($0.value) }
+        ForEach(shown.notifyChoices) { Text(Words.calendarNotify($0)).tag($0.value) }
       }
       if calendar.notify != "off" {
         Toggle(isOn: Binding { calendar.notifyAllDay } set: { change(.notifyAllDay($0)) }) {
@@ -289,14 +313,12 @@ private struct EditCalendar: View {
   private func rename() {
     let named = name.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !removed, let calendar else { return }
-    if named.isEmpty { name = calendar.name } else if named != calendar.name { change(.name(named)) }
-  }
-
-  private static func words(_ choice: WebCalendars.Choice) -> String {
-    switch choice.value {
-    case "off": String(localized: "Off")
-    case "alarms": String(localized: "As the calendar sets them")
-    default: choice.before.map(Words.reminder) ?? String(localized: "At the start")
+    if named.isEmpty {
+      name = calendar.name
+      sent = name
+    } else if named != sent {
+      sent = named
+      if named != calendar.name { change(.name(named)) }
     }
   }
 }
@@ -340,6 +362,14 @@ private struct ChangeLink: View {
 }
 
 extension Words {
+  static func calendarNotify(_ choice: WebCalendars.Choice) -> String {
+    switch choice.value {
+    case "off": String(localized: "Off")
+    case "alarms": String(localized: "As the calendar sets them")
+    default: choice.before.map(Words.reminder) ?? String(localized: "At the start")
+    }
+  }
+
   /// Why a calendar didn't come, by the core's code for it.
   static func calendarError(_ code: String) -> String {
     let parts = code.split(separator: ":", maxSplits: 1)
