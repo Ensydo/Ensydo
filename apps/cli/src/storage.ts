@@ -193,6 +193,15 @@ export class SqliteStorage implements StorageAdapter {
     return this.read(this.sql('select data, ciphertext from records where pending = 1').all());
   }
 
+  /** Ends a transaction that failed. On a full disk SQLite has ended it already: nothing to do then. */
+  private rollback() {
+    try {
+      this.db.exec('rollback');
+    } catch {
+      // The write's own error is the one to tell ("database or disk is full").
+    }
+  }
+
   async modify(
     ids: string[],
     fn: (current: LocalRecord | undefined, id: string) => LocalRecord | undefined,
@@ -213,7 +222,7 @@ export class SqliteStorage implements StorageAdapter {
       }
       this.db.exec('commit');
     } catch (err) {
-      this.db.exec('rollback');
+      this.rollback();
       throw err;
     }
   }
@@ -226,7 +235,7 @@ export class SqliteStorage implements StorageAdapter {
       for (const id of ids) del.run(id);
       this.db.exec('commit');
     } catch (err) {
-      this.db.exec('rollback');
+      this.rollback();
       throw err;
     }
   }
@@ -243,7 +252,7 @@ export class SqliteStorage implements StorageAdapter {
       }
       this.db.exec('commit');
     } catch (err) {
-      this.db.exec('rollback');
+      this.rollback();
       throw err;
     }
     return changed;
@@ -262,7 +271,7 @@ export class SqliteStorage implements StorageAdapter {
       if (next !== undefined) this.writeMeta(key, next);
       this.db.exec('commit');
     } catch (err) {
-      this.db.exec('rollback');
+      this.rollback();
       throw err;
     }
   }
