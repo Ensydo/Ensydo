@@ -14,6 +14,7 @@ use serde_json::Value;
 use zeroize::Zeroizing;
 
 use super::ahead::Ahead;
+use super::deletions::older_than;
 use super::keyring::MayWrite;
 use super::{
     EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, RESCUED_TYPES, RecordRef,
@@ -568,13 +569,26 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .collect()
         })
         .await?;
+        // Those not readable yet: of an older version, never the one there. The server then leaves
+        // the record and hands it back with every sync, until it can be read here.
+        let older: BTreeMap<&str, u64> = newer
+            .iter()
+            .filter(|r| unread.contains(&r.id))
+            .map(|r| (r.id.as_str(), older_than(r.seq)))
+            .collect_map();
         self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
             queue
                 .into_iter()
                 .map(|mut p| {
+                    // A move's without a base copied a version it didn't know the server had (the
+                    // push's answer was lost). From now on it does: without a base, the purge
+                    // would take what others synced to the record since (AfgZ1ESQ).
+                    let first = p.purge.base_seq.is_none() && p.copies.is_some();
                     if let Some(&seq) = seqs.get(&p.purge.id)
-                        && p.purge.base_seq.is_some_and(|b| b != 0)
+                        && (first || p.purge.base_seq.is_some_and(|b| b != 0))
                     {
+                        p.purge.base_seq = Some(seq);
+                    } else if first && let Some(&seq) = older.get(p.purge.id.as_str()) {
                         p.purge.base_seq = Some(seq);
                     }
                     p
