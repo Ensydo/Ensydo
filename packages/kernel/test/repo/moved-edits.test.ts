@@ -13,13 +13,13 @@ import {
   moveTree,
   purgeItems,
   SyncEngine,
+  trashTree,
   updateItem,
   updateItems,
 } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 
-async function moved(values: Partial<Parameters<typeof createItem>[2]> = {}) {
-  const server = new FakeServer();
+async function two(server: FakeServer) {
   const masterKey = await generateKey();
   const device = () =>
     SyncEngine.create({
@@ -29,7 +29,11 @@ async function moved(values: Partial<Parameters<typeof createItem>[2]> = {}) {
       masterKey,
       historyHoldMs: 0,
     });
-  const [a, b] = [await device(), await device()];
+  return { a: await device(), b: await device() };
+}
+
+async function moved(values: Partial<Parameters<typeof createItem>[2]> = {}) {
+  const { a, b } = await two(new FakeServer());
   const from = await createList(a, { name: 'From', order: 'a0' });
   const to = await createList(a, { name: 'To', order: 'a1' });
   const x = await createItem(a, from, { title: 'x', order: 'a0', ...values });
@@ -165,5 +169,53 @@ describe("whose task it is, when a list's task claims to have been this one", ()
   it("never one the user can't write", async () => {
     const { a } = await claimed('viewer');
     await expect(updateItem(a, 'gone', { body: 'private' })).rejects.toThrow(/No item/);
+  });
+
+  it('trashes its subtasks along with it', async () => {
+    const server = new FakeServer();
+    const { a, b } = await two(server);
+    const [from, to] = [
+      await createList(a, { name: 'From', order: 'a0' }),
+      await createList(a, { name: 'To', order: 'a1' }),
+    ];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await createItem(a, from, { title: 'k', order: 'a0', parent: x });
+    await a.sync();
+    await b.sync();
+    await moveTree(b, x, to);
+    await b.sync();
+    await a.sync();
+    const ids = await trashTree(a, x);
+    const items = (await a.storage.all()).filter((r) => r.payload?.type === 'item');
+    expect(items.map((r) => r.id).sort()).toEqual([...ids].sort());
+    expect(items).toHaveLength(2);
+    for (const r of items)
+      expect(r.payload!.fields).toMatchObject({ deletedAt: expect.any(String) });
+  });
+
+  it('means the one that is not in the trash, of two', async () => {
+    const { a, to, items } = await moved();
+    const ids = [
+      await createItem(a, to, { title: '1', order: 'a1', formerIds: ['gone'] } as never),
+      await createItem(a, to, { title: '2', order: 'a2', formerIds: ['gone'] } as never),
+    ];
+    for (const trashed of ids) {
+      await updateItem(a, trashed, { deletedAt: new Date().toISOString() });
+      await updateItem(a, 'gone', { priority: 2 });
+      const all = await items();
+      expect(all.find((i) => i.id === trashed)).not.toMatchObject({ priority: 2 });
+      await updateItem(a, trashed, { deletedAt: null });
+      for (const id of ids) await updateItem(a, id, { priority: 0 });
+    }
+  });
+
+  it('keeps what is asked under both its IDs at once', async () => {
+    const { a, x, items } = await moved();
+    const [{ id }] = (await items()) as [{ id: string }];
+    await updateItems(a, [
+      { id: x, changes: { title: 'typed', priority: 1 } },
+      { id, changes: { priority: 3 } },
+    ]);
+    expect(await items()).toMatchObject([{ id, title: 'typed', priority: 3 }]);
   });
 });

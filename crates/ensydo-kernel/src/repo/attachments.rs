@@ -184,7 +184,8 @@ pub async fn record_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
         .filter(|r| r.payload.as_ref().is_some_and(is_item_or_comment))
         .is_none()
     {
-        return Err(fail(format!("No item {item_id}")));
+        // Moved while the file went up: it's put on the task where that is now.
+        item_here(engine, item_id).await?;
     }
     let added_at = match added_at {
         Some(at) => at,
