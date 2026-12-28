@@ -15,12 +15,12 @@
 
 <script lang="ts" generics="T extends string">
   import { segmentGlide } from '#lib/segment-glide.js';
-  import { toolSegment, toolTrack } from '#lib/tool-segments.js';
+  import { toolSegment, toolTrack } from '#lib/components/ui/tool-segment/look.js';
   import { cn } from '#lib/utils.js';
 
   /**
    * A page header's short switcher between its views: the Routines page's Year · Week · Month ·
-   * Table, the calendar's Day · Week · Month. The tool switcher's look (lib/tool-segments.ts),
+   * Table, the calendar's Day · Week · Month. The tool switcher's look (ui/tool-segment),
    * smaller: rounded rectangles, never pills (EZxWvPi1: the header's pill-round buttons rounded
    * its choices too, islands.css leaves them alone by `data-tool-track`). The picked one glides
    * there (segmentGlide).

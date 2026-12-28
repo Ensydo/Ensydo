@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
-  import { toolTrack } from '#lib/tool-segments.js';
+  import { toolTrack } from '#lib/components/ui/tool-segment/look.js';
   import { cn } from '#lib/utils.js';
 
   /**

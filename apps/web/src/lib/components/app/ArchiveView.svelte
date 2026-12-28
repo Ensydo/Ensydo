@@ -5,6 +5,7 @@
   import { tip } from '#lib/tip.js';
   import { m } from '#lib/i18n.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { RowButton } from '#lib/components/ui/row-button/index.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import ListIcon from './ListIcon.svelte';
 
@@ -19,15 +20,11 @@
   <ul data-testid="archive">
     {#each data.view.archivedLists as l (l.id)}
       <li class="hover:bg-accent flex items-center gap-3 rounded-md px-2 py-1.5">
-        <button
-          type="button"
-          class="flex min-w-0 flex-1 items-center gap-3 text-left text-sm"
-          onclick={() => show(l.id)}
-        >
+        <RowButton look="name" onclick={() => show(l.id)}>
           <ListIcon list={l} />
           <span class="truncate">{l.name || m.untitled()}</span>
           <span class="text-muted-foreground text-xs">{l.open.length || ''}</span>
-        </button>
+        </RowButton>
         <Button
           variant="ghost"
           size="icon-sm"

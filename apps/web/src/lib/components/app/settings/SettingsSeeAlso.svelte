@@ -14,8 +14,7 @@
   {text}
   <Button
     variant="link"
-    size="sm"
-    class="h-auto p-0 text-sm"
+    size="words"
     data-testid="settings-see-also-{to}"
     onclick={() => (ui.settingsSection = to)}>{label}</Button
   >

@@ -35,9 +35,9 @@
 {#snippet allSeen()}
   {#if unseen.length}
     <Button
-      variant="ghost"
+      variant="ghost-accent"
       size="xs"
-      class="text-primary-text -me-2 shrink-0"
+      class="-me-2 shrink-0"
       data-testid="reminders-all-seen"
       title={m.reminders_all_seen_long()}
       onclick={() => void reminders.markSeen(unseen)}><CheckCheck />{m.reminders_all_seen()}</Button

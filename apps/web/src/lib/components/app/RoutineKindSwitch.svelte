@@ -5,7 +5,7 @@
   import { m } from '#lib/i18n.js';
   import { ROUTINE_KIND_LOOK } from '#lib/routine-kinds.js';
   import { segmentGlide } from '#lib/segment-glide.js';
-  import { toolSegment, toolTrack } from '#lib/tool-segments.js';
+  import { ToolSegment, toolTrack } from '#lib/components/ui/tool-segment/index.js';
   import { cn } from '#lib/utils.js';
 
   /**
@@ -64,17 +64,10 @@
   {#each ROUTINE_KINDS as k (k)}
     {@const look = ROUTINE_KIND_LOOK[k]}
     {@const on = value === k}
-    <button
-      type="button"
-      role="radio"
-      aria-checked={on}
-      class={cn(
-        toolSegment(on),
-        'gap-1.5',
-        phone ? 'h-11 text-sm' : 'text-meta h-8',
-        fit ? 'px-1' : 'px-2',
-        on && 'text-foreground',
-      )}
+    <ToolSegment
+      {on}
+      size={phone ? 'kind-touch' : 'kind'}
+      class={fit ? 'px-1' : undefined}
       data-testid="routine-kind-{k}"
       onclick={() => onchange(k)}
     >
@@ -82,6 +75,6 @@
         <look.Icon class={cn('shrink-0', phone ? 'size-4' : 'size-3.5', colorText(look.color))} />
       {/if}
       <span class="truncate" data-kind-label>{look.label()}</span>
-    </button>
+    </ToolSegment>
   {/each}
 </div>

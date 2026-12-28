@@ -693,16 +693,12 @@
 {#snippet trigger(props: Record<string, unknown>)}
   <Button
     {...props}
-    variant="ghost"
+    variant={!given && !someday && !deadline ? 'muted' : 'ghost'}
     size={triggerSize ?? (iconOnly && !text ? 'icon-sm' : 'sm')}
     aria-label={label}
     {...tip(iconOnly ? label : undefined)}
     data-kind={iconOnly ? focus : 'start'}
-    class={cn(
-      !iconOnly && '-ml-2',
-      !given && !someday && !deadline && 'text-muted-foreground',
-      triggerClass,
-    )}
+    class={cn(!iconOnly && '-ml-2', triggerClass)}
   >
     {#if iconOnly}
       {#if focus === 'deadline'}<Hourglass />{:else}<CalendarDays />{/if}

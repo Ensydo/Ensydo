@@ -3,7 +3,7 @@
   import { type VariantProps } from 'tailwind-variants';
 
   export const tabsListVariants = tv({
-    // The default variant looks like the tool switcher (Tasks · Habits · Calendar, tool-segments.ts):
+    // The default variant looks like the tool switcher (Tasks · Habits · Calendar, ui/tool-segment):
     // one selector look across the app.
     base: 'rounded-control p-[3px] gap-0.5 group-data-horizontal/tabs:h-[calc(var(--control)+6px)] data-[variant=line]:rounded-none group/tabs-list inline-flex w-fit items-center justify-center text-muted-foreground group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col',
     variants: {
