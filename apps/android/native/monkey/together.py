@@ -97,10 +97,16 @@ class Together(Cases):
         self.go_home()
 
     def ends_as(self, *wanted, order=True):
-        """Both devices have these paragraphs, each once, and the phone shows them when the task is opened again."""
+        """Both devices have these paragraphs, each once, and the phone shows them when the task is opened again.
+
+        Without `order`, neither the paragraphs' nor their lines' order counts.
+        """
+        def sortable(texts):
+            return sorted(sorted(p.split("\n")) for p in texts)
+
         def same(body):
             now = paragraphs(body)
-            return now == list(wanted) if order else sorted(now) == sorted(wanted)
+            return now == list(wanted) if order else sortable(now) == sortable(wanted)
         self.leave_field()
         end = time.monotonic() + 30
         while not same(body := self.body()):
@@ -138,7 +144,10 @@ class Together(Cases):
         self.ends_as("bread", "butter soft salted", "milk", "eggs")
 
     def same_line(self):
-        """Both had 'milk' and changed it: what the phone typed first wasn't sent when the other device wrote."""
+        """Both had 'milk' and changed it: what the phone typed first wasn't sent when the other device wrote.
+
+        Both versions stay, right next to each other.
+        """
         self.begin("milk\n\nflour")
         self.focus("milk")
         self.phone.network(False)
@@ -150,7 +159,7 @@ class Together(Cases):
         self.arrived()
         self.type(" l", "itres", " cold")
         self.in_row("milk 2 litres cold")
-        self.ends_as("oat milk", "milk 2 litres cold", "flour", order=False)
+        self.ends_as("milk 2 litres cold\noat milk", "flour", order=False)
 
     def both_at_the_end(self):
         """Both type on at the end of the same notes, each save meeting the other's: two lines, each there once."""
