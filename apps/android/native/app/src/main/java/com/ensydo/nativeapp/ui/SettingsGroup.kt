@@ -237,7 +237,7 @@ internal fun ConfirmSheet(
         // Large text on a small phone: the words scroll (Tab stops at them then, for Page Down), the buttons stay in sight.
         val scroll = rememberScrollState()
         val scrolls by remember { derivedStateOf { scroll.maxValue in 1..<Int.MAX_VALUE } }
-        Column(Modifier.weight(1f, fill = false).fillMaxWidth().semantics { (title ?: text)?.let { paneTitle = it } }.testTag(dialog)) {
+        Column(Modifier.weight(1f, fill = false).fillMaxWidth().semantics { if (title == null && text != null) paneTitle = text }.testTag(dialog)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).focusable(enabled = scrolls)) {
                 if (title != null) SheetHead(title, lines = Int.MAX_VALUE)
                 if (text != null) Txt(text, Type.body, LocalColors.current.mutedForeground, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp), maxLines = Int.MAX_VALUE)

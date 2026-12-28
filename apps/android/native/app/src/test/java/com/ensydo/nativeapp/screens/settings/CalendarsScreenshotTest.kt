@@ -12,6 +12,7 @@ import com.ensydo.nativeapp.ui.ColorPick
 import com.ensydo.nativeapp.ui.ColorPicker
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.SheetSurface
 import com.ensydo.nativeapp.ui.SwatchPick
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
@@ -48,12 +49,12 @@ class CalendarsScreenshotTest {
 
     /** The sheet's body on the sheet's colour, with the core's check of a link that isn't one. */
     private fun add(name: String) = capture(name) {
-        Box(Modifier.background(LocalColors.current.popover)) { AddCalendarBody(model.freshColor, model.check, colors) { _, _, _ -> } }
+        SheetSurface { AddCalendarBody(model.freshColor, model.check, colors) { _, _, _ -> } }
     }
 
     /** A calendar's sheet: Family, notifying 30 minutes before, so the all-day switch shows too. */
     private fun sheet(name: String) = capture(name) {
-        Box(Modifier.background(LocalColors.current.popover)) {
+        SheetSurface {
             CalendarBody(model.calendars.first(), null, colors, model.notifyChoices, model.allDayAt, {}, {}, {}, {}, {})
         }
     }

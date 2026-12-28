@@ -1,12 +1,15 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.ensydo.nativeapp.testing.composeRule
+import com.ensydo.nativeapp.testing.withActivity
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -17,21 +20,35 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ExplainSheetsScreenshotTest {
-    private fun capture(name: String, body: @Composable ColumnScope.() -> Unit) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { body() } }
+    private val compose = composeRule()
+
+    @get:Rule
+    val chain = withActivity(compose)
+
+    /** A sheet in its own window, over the page. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun onScreen(name: String, sheet: @Composable () -> Unit) {
+        compose.setContent { EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { sheet() } } }
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/$name.png")
     }
 
     // @feature:tasks.voice-add
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun voice() = capture("voice-explain-light") { VoiceExplainBody(VoiceInfo(VoiceWhere.Service, "Google"), {}, {}) }
+    fun voice() = onScreen("voice-explain-light") { VoiceExplain(true, VoiceInfo(VoiceWhere.Service, "Google"), {}, {}) }
 
     @Test
     @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi", fontScale = 1.5f)
-    fun voiceInGermanLarge() = capture("voice-explain-de-dark-large") { VoiceExplainBody(VoiceInfo(VoiceWhere.Service, "Google"), {}, {}) }
+    fun voiceInGermanLarge() = onScreen("voice-explain-de-dark-large") { VoiceExplain(true, VoiceInfo(VoiceWhere.Service, "Google"), {}, {}) }
 
     // @feature:tasks.add-hold-menu
     @Test
     @Config(qualifiers = "de-w412dp-h915dp-xxhdpi")
-    fun ask() = capture("ask-soon-de") { AskSoonBody() }
+    fun ask() = onScreen("ask-soon-de") { AskSoonSheet(true) {} }
+
+    // @feature:keys.shortcuts-dialog
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun shortcuts() = onScreen("shortcuts-sheet-dark") { ShortcutsSheet(true, {}) }
 }

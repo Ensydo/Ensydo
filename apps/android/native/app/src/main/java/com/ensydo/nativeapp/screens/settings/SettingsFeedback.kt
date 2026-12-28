@@ -9,11 +9,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,7 +57,6 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
-import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
@@ -69,6 +66,11 @@ import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.lucide.MessageSquareText
 import com.ensydo.nativeapp.ui.lucide.ShieldCheck
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.SheetRows
 import com.ensydo.nativeapp.ui.tabLeaves
 import kotlinx.coroutines.delay
 
@@ -141,7 +143,7 @@ internal fun FeedbackSheet(
 ) {
     val forms = rememberSaveableStateHolder()
     // Closed unsent it's a fresh one next time, so its screenshot goes now.
-    EnsydoSheet(visible = door.open, onDismiss = { door.open = false; if (state == FeedbackSend.Idle) onReset() }) {
+    EnsydoSheet(visible = door.open, onDismiss = { door.open = false; if (state == FeedbackSend.Idle) onReset() }, look = SheetLook.Tiles) {
         forms.SaveableStateProvider(door.round) {
             FeedbackForm(state, accountEmail, local, home, words, onSend, onClose = { door.open = false })
         }
@@ -195,24 +197,30 @@ internal fun ColumnScope.FeedbackForm(
     val busy = state == FeedbackSend.Sending
     val emailOk = accountEmail != null || feedbackEmailOk(email)
     val shownState = stringResource(if (details) R.string.detail_actions_expanded else R.string.detail_actions_collapsed)
-    SheetTitle(stringResource(R.string.feedback_send))
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-        FeedbackText(text, { text = it.take(TEXT_MAX) }, stringResource(R.string.feedback_placeholder), "feedback-text", 112.dp)
-        FeedbackScreenshot(shot, words, enabled = !busy, onBusy = { making = it }) { shot = it }
-        SwitchRow(stringResource(R.string.feedback_device), info, "feedback-device") { info = it }
-        TextAction(
-            stringResource(R.string.feedback_see_sent),
-            "feedback-see-sent",
-            Modifier.padding(horizontal = 4.dp).semantics { stateDescription = shownState },
-            style = Type.meta,
-        ) { details = !details }
-        if (details) Details(if (info) shown else null, if (local) null else home.substringAfter("://").trimEnd('/'), shot != null)
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SheetHead(stringResource(R.string.feedback_send))
+    SheetGroups(bottom = 4.dp) {
+        SheetRows(
+            { FeedbackText(text, { text = it.take(TEXT_MAX) }, stringResource(R.string.feedback_placeholder), "feedback-text", 112.dp, Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) },
+            { FeedbackScreenshot(shot, words, enabled = !busy, onBusy = { making = it }) { shot = it } },
+        )
+        SheetRows(
+            { SwitchRow(stringResource(R.string.feedback_device), info, "feedback-device") { info = it } },
+            {
+                TextAction(
+                    stringResource(R.string.feedback_see_sent),
+                    "feedback-see-sent",
+                    Modifier.padding(horizontal = 4.dp).semantics { stateDescription = shownState },
+                    style = Type.meta,
+                ) { details = !details }
+                if (details) Details(if (info) shown else null, if (local) null else home.substringAfter("://").trimEnd('/'), shot != null)
+            },
+        )
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconLine(LucidePaths.ShieldCheck, stringResource(if (local) R.string.feedback_goes_to_local else R.string.feedback_goes_to), "feedback-where")
             if (accountEmail != null) IconLine(LucidePaths.Mail, stringResource(R.string.feedback_reply_email, maskEmail(accountEmail)), "feedback-reply-line")
             else IconLine(LucidePaths.MessageSquareText, stringResource(R.string.feedback_reply_app), "feedback-reply-line")
         }
-        if (accountEmail == null) {
+        if (accountEmail == null) SheetGroup {
             SheetField(
                 null,
                 email,
@@ -222,6 +230,7 @@ internal fun ColumnScope.FeedbackForm(
                 ime = ImeAction.Done,
                 placeholder = stringResource(R.string.feedback_email_placeholder),
                 description = stringResource(R.string.feedback_email_placeholder),
+                inset = 0.dp,
             )
         }
         val problem = when (state) {
@@ -230,15 +239,15 @@ internal fun ColumnScope.FeedbackForm(
             else -> null
         }
         if (problem != null) {
-            Txt(problem, Type.meta, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("feedback-problem"), maxLines = 4)
+            Txt(problem, Type.meta, c.destructive, Modifier.padding(horizontal = 8.dp).announced().testTag("feedback-problem"), maxLines = 4)
         }
-        PrimaryButton(
-            stringResource(R.string.feedback_send_go),
-            "feedback-send",
-            enabled = !busy && !making && text.isNotBlank() && emailOk,
-        ) {
-            onSend(FeedbackDraft(text.trim(), locale, if (info) shown else null, email.trim().takeIf { accountEmail == null && it.isNotEmpty() }, shot))
-        }
+    }
+    PrimaryButton(
+        stringResource(R.string.feedback_send_go),
+        "feedback-send",
+        enabled = !busy && !making && text.isNotBlank() && emailOk,
+    ) {
+        onSend(FeedbackDraft(text.trim(), locale, if (info) shown else null, email.trim().takeIf { accountEmail == null && it.isNotEmpty() }, shot))
     }
 }
 
@@ -255,7 +264,7 @@ internal fun maskEmail(email: String): String {
 
 /** The feedback's text: several lines, the app's quiet field. */
 @Composable
-internal fun FeedbackText(value: String, onChange: (String) -> Unit, hint: String, tag: String, min: Dp, max: Dp = Dp.Unspecified) {
+internal fun FeedbackText(value: String, onChange: (String) -> Unit, hint: String, tag: String, min: Dp, modifier: Modifier = Modifier, max: Dp = Dp.Unspecified) {
     val c = LocalColors.current
     BasicTextField(
         value = value,
@@ -263,7 +272,7 @@ internal fun FeedbackText(value: String, onChange: (String) -> Unit, hint: Strin
         textStyle = Type.input.copy(color = c.foreground),
         cursorBrush = SolidColor(c.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).heightIn(min = min, max = max).tabLeaves().testTag(tag).semantics { contentDescription = hint },
+        modifier = modifier.fillMaxWidth().heightIn(min = min, max = max).tabLeaves().testTag(tag).semantics { contentDescription = hint },
         decorationBox = { field ->
             Box(
                 Modifier.fillMaxWidth().heightIn(min = min)
@@ -292,7 +301,7 @@ private fun IconLine(icon: List<String>, text: String, tag: String) {
 private fun Details(device: FeedbackDevice?, synced: String?, shot: Boolean) {
     val c = LocalColors.current
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
             .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("feedback-details"),

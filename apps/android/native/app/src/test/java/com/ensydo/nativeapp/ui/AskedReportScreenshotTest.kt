@@ -2,11 +2,8 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,11 +54,8 @@ class AskedReportScreenshotTest {
     fun askedReportSheet() = captureRoboImage("screenshots/asked-report-sheet.png") {
         EnsydoTheme {
             CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
-                val c = LocalColors.current
-                Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.BottomCenter) {
-                    Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).padding(top = 16.dp, bottom = 24.dp)) {
-                        AskedReportBody(ask, "app.ensydo.com", {}, {}, {}, open = true)
-                    }
+                Box(Modifier.fillMaxSize().background(LocalColors.current.background), contentAlignment = Alignment.BottomCenter) {
+                    SheetSurface { AskedReportBody(ask, "app.ensydo.com", {}, {}, {}, open = true) }
                 }
             }
         }
