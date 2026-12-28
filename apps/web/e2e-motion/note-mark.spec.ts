@@ -5,8 +5,11 @@
  * middle: the card's mark was put at that box's top, ~4 px too high, and slid down from there.
  *
  * Sampled as each frame is drawn (a ResizeObserver: after the app's animation frame callbacks and
- * layout), at 1×: the first frame the card covers the row's mark (opening) and the last
- * (closing), its mark's middle against the row's mark's middle in that frame.
+ * layout), at 1×: opening, the first frame the card covers the row's mark; closing, the end of its
+ * way, its animations set to their last millisecond and back within one frame. Its mark's middle
+ * against the row's mark's middle there. (Closing, it was the last frame sampled: headless Chromium
+ * draws a desktop's card in ~100 ms a frame, on a busy machine none between the start and the end, so
+ * that last frame was the card not moving yet; xDzlhfj8.)
  */
 import { expect, test } from './fixtures';
 import { ALL_SCENARIOS } from '../src/lib/motion-lab/scenarios';
@@ -17,6 +20,8 @@ import { DESKTOP, openStage, PHONE } from './stage';
 const OFF = 1.5;
 
 type Sample = { t: number; dx: number; dy: number } | null;
+/** `end`: closing, where the card's mark lands */
+type Marks = { on: boolean; seen: Sample[]; end: Sample };
 
 test.use({ channel: 'chromium' });
 
@@ -36,8 +41,8 @@ for (const id of ['path-desktop-note', 'path-phone-note']) {
       const gesture = await stage.gesture(action);
       expect(gesture, `${id}: ${action}`).toBeTruthy();
       await page.evaluate((task) => {
-        const w = window as unknown as { marks?: { on: boolean; seen: Sample[] } };
-        const marks = (w.marks = { on: true, seen: [] as Sample[] });
+        const w = window as unknown as { marks?: Marks };
+        const marks: Marks = (w.marks = { on: true, seen: [], end: null });
         const mid = (el: Element) => {
           const r = el.getBoundingClientRect();
           return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -51,12 +56,22 @@ for (const id of ['path-desktop-note', 'path-phone-note']) {
           const card = document.querySelector('[data-float-card]');
           const theirs = card?.querySelector('[data-slot=note-mark]');
           if (!own || !theirs) return marks.seen.push(null);
-          const [a, b] = [mid(own), mid(theirs)];
-          marks.seen.push({
-            t: Number(document.timeline.currentTime),
-            dx: b.x - a.x,
-            dy: b.y - a.y,
+          const apart = () => {
+            const [a, b] = [mid(own), mid(theirs)];
+            return { t: Number(document.timeline.currentTime), dx: b.x - a.x, dy: b.y - a.y };
+          };
+          marks.seen.push(apart());
+          if (marks.end || !card!.matches('[data-closing]')) return;
+          // What moves either mark, at its end; then on from where it was, before it's drawn.
+          const moving = document.getAnimations().filter((m) => {
+            const on = (m.effect as KeyframeEffect | null)?.target;
+            return m.playState === 'running' && on && (card!.contains(on) || on.contains(own));
           });
+          if (!moving.length) return;
+          const were = moving.map((m) => m.currentTime);
+          for (const m of moving) m.currentTime = Number(m.effect!.getComputedTiming().endTime) - 1;
+          marks.end = apart();
+          for (const [i, m] of moving.entries()) m.currentTime = were[i]!;
         };
         const tick = document.createElement('div');
         tick.style.cssText = 'position:fixed;top:0;left:0;height:1px;width:1px;visibility:hidden';
@@ -74,21 +89,18 @@ for (const id of ['path-desktop-note', 'path-phone-note']) {
       await perform(page, gesture!, stage.phone);
       await page.waitForTimeout(900);
       await stage.settled();
-      const seen = await page.evaluate(() => {
-        const w = window as unknown as { marks: { on: boolean; seen: Sample[] } };
-        w.marks.on = false;
-        return w.marks.seen;
+      const { seen, end } = await page.evaluate(() => {
+        const { marks } = window as unknown as { marks: Marks };
+        marks.on = false;
+        return marks;
       });
       const drawn = seen.filter((s): s is NonNullable<Sample> => !!s);
-      // Closing a desktop's card, a first and a last frame are all it takes: headless Chromium (no
-      // GPU) draws that card ~100 ms a frame as it rides, so its 380 ms close may show only 3
-      // (two CI runs: 3 and 4; the main
-      // thread idle, Long Animation Frames show no scripts; on real desktops cards animate in
-      // short frames, the telemetry's `motion` spans).
-      const least = !phone && action !== 'open' ? 2 : 5;
-      expect(drawn.length, `${id} ${action}: frames with both marks`).toBeGreaterThanOrEqual(least);
-      // Opening: the card's first frame; closing: its last.
-      const at = action === 'open' ? drawn[0]! : drawn.at(-1)!;
+      const at = action === 'open' ? drawn[0] : end;
+      expect(
+        at,
+        `${id} ${action}: both marks there as it ${action === 'open' ? 'starts' : 'moves'}`,
+      ).toBeTruthy();
+      if (!at) continue;
       const off = Math.hypot(at.dx, at.dy);
       if (off > OFF)
         found.push(
