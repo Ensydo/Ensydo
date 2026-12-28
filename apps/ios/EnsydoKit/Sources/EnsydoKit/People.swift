@@ -46,6 +46,8 @@ public struct Members: Hashable, Sendable, Decodable {
   public let assignees: [Person]
   /// It's shared: its tasks can be assigned.
   public let canAssign: Bool
+  /// Its tasks can be followed.
+  public let canFollow: Bool
 }
 
 /// Whom a list's tasks can be assigned to.
@@ -55,21 +57,27 @@ public final class Assignees {
   public private(set) var list: String?
   /// Empty while the list isn't shared.
   public private(set) var people: [Members.Person] = []
+  /// Its list is shared: a task in it can be followed, also by who may only comment.
+  public private(set) var canFollow = false
   @ObservationIgnored private let hub: ScreenHub
 
   public init(_ hub: ScreenHub) { self.hub = hub }
 
   /// Until it's cancelled: in a `.task(id:)` of the list.
   public func run(_ list: String?) async {
-    if self.list != list { people = [] }
+    if self.list != list { (people, canFollow) = ([], false) }
     self.list = list
     guard let list else { return }
     let screen = ScreenModel<Members>(.page(.members(list)), hub)
     screen.onModel = { [weak self] in
       guard self?.list == list else { return }
       self?.people = $0.canAssign ? $0.assignees : []
+      self?.canFollow = $0.canFollow
     }
-    screen.onMissing = { [weak self] in if self?.list == list { self?.people = [] } }
+    screen.onMissing = { [weak self] in
+      guard let self, self.list == list else { return }
+      (people, canFollow) = ([], false)
+    }
     await screen.run()
   }
 }
