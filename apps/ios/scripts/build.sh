@@ -18,3 +18,4 @@ xcodebuild build-for-testing -project Ensydo.xcodeproj -scheme Ensydo -configura
 }
 grep -E "warning:" build/build.log | sort -u | head -40 || true
 tail -15 build/build.log
+scripts/privacy.sh
