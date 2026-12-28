@@ -74,12 +74,6 @@ export function reminderNote(view: View, e: TimelineEntry): string {
 
 export const reminderTime = (d: Date) => formatTime(d.getHours(), d.getMinutes());
 
-/**
- * A row reaches past the column's edge by its padding, so its time lines up with the title.
- * Desktop: as tight as a list's rows, with their type scale (ReminderLabel, xI3vwqcP).
- */
-export const reminderRowButton =
-  'hover:bg-accent active:bg-accent focus-ring -ms-2 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 text-left md:gap-2.5 md:py-1';
 /** The time first, as in an agenda: one width for all, so the names line up */
 export const reminderTimeCol = () =>
   cn(

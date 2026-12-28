@@ -12,6 +12,8 @@
   import { Input } from '#lib/components/ui/input/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+  import { RowButton } from '#lib/components/ui/row-button/index.js';
+  import { Chip } from '#lib/components/ui/chip/index.js';
   import { resizeSheet } from '#lib/sheet-pages.js';
   import { m } from '#lib/i18n.js';
   import type { Habit, List } from '#lib/tasks.js';
@@ -28,7 +30,6 @@
   import type { ShareOpts } from '#lib/workspace/habits.svelte.js';
   import { sharedWith } from '#lib/shared-with.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
-  import { cn } from '#lib/utils.js';
   import RoutineRoleSwitch from './RoutineRoleSwitch.svelte';
   import BottomSheet from './BottomSheet.svelte';
   import ListIcon from './ListIcon.svelte';
@@ -391,10 +392,9 @@
      sheet over this one) -->
 {#snippet placeButton(props: Record<string, unknown> = {})}
   {@const list = place ? listOf(place) : null}
-  <button
-    type="button"
+  <RowButton
     {...props}
-    class="bg-fill-quiet hover:bg-accent data-[state=open]:bg-accent rounded-surface flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm"
+    look="place"
     data-testid="habit-move-place"
     data-list-id={place === undefined ? '' : (place ?? 'me')}
   >
@@ -418,7 +418,7 @@
       <span class="min-w-0 flex-1 truncate">{m.habit_only_me_long()}</span>
     {/if}
     <ChevronsUpDown class="text-muted-foreground size-4 shrink-0" />
-  </button>
+  </RowButton>
 {/snippet}
 
 {#snippet faces(l: List)}
@@ -531,15 +531,11 @@
         {#each people as id (id)}
           {@const on = picked.includes(id)}
           {@const left = !on && basePeople.includes(id)}
-          <button
-            type="button"
+          <Chip
             role="checkbox"
             aria-checked={on}
-            class={cn(
-              'flex max-w-full items-center gap-1.5 rounded-pill py-1 ps-1 pe-3 text-sm',
-              on ? 'bg-state/5 ring-state ring-mark ring-inset' : 'bg-fill-quiet hover:bg-accent',
-              left && 'text-muted-foreground line-through',
-            )}
+            look={left ? 'person-off' : 'person'}
+            {on}
             data-testid="habit-share-person"
             onclick={() => toggle(id)}
           >
@@ -558,18 +554,18 @@
             {#if via && basePeople.includes(id)}
               <span class="text-muted-foreground shrink-0 text-xs">· {via}</span>
             {/if}
-          </button>
+          </Chip>
         {/each}
         {#if !adding}
-          <button
-            type="button"
-            class="bg-fill-quiet hover:bg-accent flex items-center gap-1.5 rounded-pill py-1 ps-2 pe-3 text-sm"
+          <Chip
+            look="person"
+            class="ps-2"
             data-testid="habit-share-someone-new"
             onclick={startAdding}
           >
             <UserPlus class="size-4" />
             {m.routine_share_someone_new()}
-          </button>
+          </Chip>
         {/if}
       </div>
       {#if adding}
@@ -673,7 +669,8 @@
     <div class="flex shrink-0 flex-col gap-1" data-glide>
       <Button
         variant="secondary"
-        class={cn('w-full border-0 shadow-none', phone && 'rounded-xl')}
+        size={phone ? 'flush-round' : 'flush'}
+        class="w-full"
         onclick={widen}
         data-testid="habit-share-widen"
       >
