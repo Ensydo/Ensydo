@@ -1074,6 +1074,14 @@ export class DexieStorage implements StorageAdapter {
 /** A node of Dexie's RangeSet (an interval tree), as its change events carry it */
 type KeyRange = { from?: unknown; to?: unknown; l?: KeyRange | null; r?: KeyRange | null };
 
+/** Whether Dexie's change event has the stored spaces of this database in it (`storedSpaces`) */
+export function spacesIn(parts: Record<string, unknown>, db: string): boolean {
+  const part = parts[`idb://${db}/meta/`];
+  if (!part) return false;
+  const keys = keysOf(part);
+  return !keys || keys.includes('spaces');
+}
+
 /**
  * The record IDs a change event names, or null when it names a range of them (a clear, a delete
  * by range): then everything has to be read. Walks the tree itself, since events from other
