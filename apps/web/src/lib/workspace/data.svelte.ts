@@ -1188,46 +1188,85 @@ export class LocalData {
   updateItem = (id: string, changes: Partial<ItemValues>) => {
     // (As it was before this change shows.)
     const task = this.view.tasks.get(id);
-    const write = this.edit(() => updateItem(this.engine(), id, changes), {
-      shows: this.shownAlong([{ id, changes }]),
-    });
-    if (task && app.db) keptEdits.note(app.db.name, task, changes, write);
-    this.#keepFields([{ id, changes }], write);
+    // (Another page did it since, `KeptEdits.noteAct`: what's there now stays.)
+    let typed = () => false;
+    let set = () => false;
+    const left = () => {
+      const { title, body, ...rest } = changes;
+      const text = {
+        ...(title === undefined ? {} : { title }),
+        ...(body === undefined ? {} : { body }),
+      };
+      return { ...(typed() ? {} : text), ...(set() ? {} : rest) };
+    };
+    const write = this.edit(
+      async () => {
+        const now = left();
+        if (Object.keys(now).length) await updateItem(this.engine(), id, now);
+      },
+      { shows: this.shownAlong([{ id, changes }]) },
+    );
+    if (task && app.db) typed = keptEdits.note(app.db.name, task, changes, write);
+    set = this.#keepFields([{ id, changes }], write);
     return write;
   };
-  /** Keeps fields but text until `write` stored them (kept-edits.ts) */
+  /**
+   * Keeps fields but text until `write` stored them (kept-edits.ts); returns whether another page
+   * has since
+   */
   #keepFields(
     updates: readonly { id: string; changes: Partial<ItemValues> }[],
     write: Promise<unknown>,
-  ) {
-    for (const { id, changes } of updates) {
+  ): () => boolean {
+    const { db } = app;
+    if (!db) return () => false;
+    const taken = updates.map(({ id, changes }) => {
       const stored = this.#recordsOf.get(id)?.payload;
-      if (stored?.type === 'item' && app.db)
-        keptEdits.noteFields(app.db.name, id, stored, changes, write);
-    }
+      // (None yet: a new task whose own write is still under way.)
+      return keptEdits.noteFields(
+        db.name,
+        id,
+        stored?.type === 'item' ? stored : undefined,
+        changes,
+        write,
+      );
+    });
+    return () => taken.some((t) => t());
   }
   /**
    * Keeps a tick or a delete until `write` stored it (kept-edits.ts); returns whether another
    * page has done it since
    */
-  keepAct(act: Act, field: 'completedAt' | 'deletedAt', write: Promise<unknown>) {
+  keepAct(act: Act, write: Promise<unknown>) {
     const stored = this.#recordsOf.get(act.id)?.payload;
-    const since = stored?.type === 'item' ? stampsOf(stored, [field]) : undefined;
+    // (A repeating task's tick moves its start.)
+    const fields = act.op === 'trash' ? ['deletedAt'] : ['completedAt', 'start'];
+    const since = stored?.type === 'item' ? stampsOf(stored, fields) : undefined;
     return app.db ? keptEdits.noteAct(app.db.name, { ...act, since }, write) : () => false;
   }
   /** One change to a task's checklist (core's changeChecklist) */
   changeChecklist = (id: string, change: ChecklistChange) => {
     const lines = this.view.tasks.get(id)?.checklist ?? [];
-    const write = this.edit(() => changeChecklist(this.engine(), id, change));
-    if (app.db) keptEdits.noteLine(app.db.name, id, change, lines, write);
+    const stored = this.#recordsOf.get(id)?.payload;
+    const line =
+      stored?.type === 'item' && 'line' in change && change.line
+        ? stored.fields.checklist?.[change.line]
+        : undefined;
+    let elsewhere = () => false;
+    const write = this.edit(async () =>
+      elsewhere() ? undefined : changeChecklist(this.engine(), id, change),
+    );
+    if (app.db) elsewhere = keptEdits.noteLine(app.db.name, id, change, lines, write, line);
     return write;
   };
   /** Several tasks' fields in one write (core's updateItems) */
   updateItems = (updates: { id: string; changes: Partial<ItemValues> }[]) => {
-    const write = this.edit(() => updateItems(this.engine(), updates), {
-      shows: this.shownAlong(updates),
-    });
-    this.#keepFields(updates, write);
+    let elsewhere = () => false;
+    const write = this.edit(
+      async () => (elsewhere() ? undefined : updateItems(this.engine(), updates)),
+      { shows: this.shownAlong(updates) },
+    );
+    elsewhere = this.#keepFields(updates, write);
     return write;
   };
   /**

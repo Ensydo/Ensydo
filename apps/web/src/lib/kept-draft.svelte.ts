@@ -1,5 +1,6 @@
 import type { ChecklistValues, Due, RepeatRule } from '@ensydo/kernel';
 import { app } from './app.svelte';
+import type { SavedDrafts } from './kept-edits';
 import { saving } from './saving';
 import type { StoredDraft, EnsydoDb } from './storage';
 import { sealed } from './sealed-store';
@@ -117,13 +118,16 @@ class KeptDrafts {
     return this.#loading;
   }
 
-  /** Keeps what's written; without text or files, keeps nothing (and drops what was kept). */
-  keep(contents: DraftContents, files: File[]): KeptDraft | null {
+  /**
+   * Keeps what's written (`at`: when); without text or files, keeps nothing (and drops what was
+   * kept).
+   */
+  keep(contents: DraftContents, files: File[], at = Date.now()): KeptDraft | null {
     if (!hasContent(contents, files)) {
       this.forget();
       return null;
     }
-    const kept = { contents, files, at: Date.now() };
+    const kept = { contents, files, at };
     this.value = kept;
     void this.#write(kept);
     return kept;
@@ -151,10 +155,21 @@ class KeptDrafts {
     return this.#write(this.value);
   }
 
-  /** Before anything is read: what's saved in `db` between two times was added (kept-edits.ts) */
-  async added(db: EnsydoDb, from: number, to: number): Promise<void> {
-    const at = (await sealed(db).drafts.get(KEY))?.at;
-    if (at !== undefined && at >= from && at <= to) await db.drafts.bulkDelete([KEY, FILES]);
+  /** Before anything is read: what's saved in `db`, by when it was saved (kept-edits.ts) */
+  savedIn(db: EnsydoDb): SavedDrafts {
+    const within = async (from: number, to: number) => {
+      const row = await sealed(db).drafts.get(KEY);
+      return row && row.at >= from && row.at <= to ? row : null;
+    };
+    return {
+      hasFiles: async (from, to) => {
+        const row = await within(from, to);
+        return !!row && (row.files.length > 0 || !!(await db.drafts.get(FILES)));
+      },
+      drop: async (from, to) => {
+        if (await within(from, to)) await db.drafts.bulkDelete([KEY, FILES]);
+      },
+    };
   }
 
   /** Once every write made so far is in the database (or failed) */
