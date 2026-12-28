@@ -921,13 +921,17 @@ export class LocalData {
     // Synced settings (the settings record in the personal space) and this device's appearance.
     // The record stays the same object until it changes: then only does this run (tag colours
     // are read by every row).
+    // Again once the first sync is through: a record that isn't there then doesn't exist.
     let settingsRec: LocalRecord | undefined | null = null;
+    let settingsAll = false;
     $effect(() => {
       if (!this.loaded) return;
       const rec = this.settings;
-      if (rec === settingsRec) return;
+      const all = app.local || app.syncedOnce;
+      if (rec === settingsRec && all === settingsAll) return;
       settingsRec = rec;
-      app.synced.load(rec?.payload?.type === 'settings' ? rec.payload.fields : null);
+      settingsAll = all;
+      app.synced.load(rec?.payload?.type === 'settings' ? rec.payload.fields : null, all);
     });
     $effect(() => {
       if (this.loaded) applyAppearance({ accent: app.settings.accent });

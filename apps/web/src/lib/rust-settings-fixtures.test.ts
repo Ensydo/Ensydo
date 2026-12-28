@@ -180,7 +180,7 @@ describe('settings.fixture.json', () => {
         () => null,
         () => {},
       );
-      s.load(fields as never);
+      s.load(fields as never, true);
       // `workspace/data.svelte.ts`: the tag colours, the accent and the formats.
       s.values.tagColors = (fields?.tagColors as Record<string, string> | undefined) ?? {};
       const {
