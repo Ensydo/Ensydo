@@ -75,10 +75,10 @@ extension Sharing {
 
   public func endGroup(_ id: String) async -> Inviting.Problem? { await group("end", id, [:]) }
 
-  /// What could go to the group's owner when the user leaves; none if that can't be asked: leaving
-  /// then says why.
-  public func owned(inGroup id: String) async -> [Owned] {
+  /// What could go to the group's owner when the user leaves; nil when that can't be asked.
+  public func owned(inGroup id: String) async -> [Owned]? {
     let end = await ask("owned", ["group": .string(id)], of: "groups")
+    guard end["outcome"] != "failed" else { return nil }
     return (end["lists"]?.array ?? []).compactMap { one in
       one["id"]?.string.map { Owned(id: $0, name: one["name"]?.string ?? "") }
     }
