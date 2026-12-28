@@ -12,6 +12,7 @@ extension Choice {
       case "assigned": return String(localized: "Assigned to me")
       case "anytime": return String(localized: "Anytime")
       case "someday": return String(localized: "Someday")
+      case "notes": return String(localized: "Notes")
       default: return nil
       }
     }
@@ -27,6 +28,7 @@ extension Choice {
       switch value {
       case "anytime": Glyph(.area, 20).foregroundStyle(Tone.anytime)
       case "someday": Glyph(.someday, 20).foregroundStyle(Tone.someday)
+      case "notes": Glyph(.notebook, 20).foregroundStyle(Tone.notes)
       default: Glyph(.assigned, 20).foregroundStyle(Tone.pin)
       }
     }
@@ -46,6 +48,7 @@ extension Choice {
       case "assigned": ways.open(.assigned)
       case "anytime": ways.open(.anytime)
       case "someday": ways.open(.someday)
+      case "notes": ways.open(.notes)
       default: break
       }
     }
