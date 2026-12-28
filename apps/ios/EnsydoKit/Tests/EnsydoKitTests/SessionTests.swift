@@ -1148,6 +1148,36 @@ struct SessionTests {
     #expect(week.days.count == 7 && !week.days[0].today)
   }
 
+  // @feature:calendar.layers
+  @Test func theCalendarShowsWhatIsChosen() async throws {
+    let s = try await started()
+    let list = try #require(await s.createList("Garden", icon: "lucide:sprout", color: "green"))
+    let page = ScreenKey.page(.calendarLayers)
+    var layers = try await screen(s, page, as: CalendarLayers.self) {
+      $0.groups.first?.rows.contains { $0.key == "list:\(list)" } == true
+    }
+    let garden = try #require(layers.groups[0].rows.first { $0.key == "list:\(list)" })
+    #expect(garden.shown && garden.mark == .list(.lucide("sprout"), color: "green", inbox: false))
+    #expect(layers.groups[0].rows.contains { $0.mark == .deadlines && $0.name == nil })
+
+    s.changeLayers(garden.toggle)
+    layers = try await screen(s, page, as: CalendarLayers.self) { $0.hidden == 1 }
+    #expect(layers.groups[0].rows.first { $0.key == garden.key }?.shown == false)
+    s.changeLayers(try #require(garden.only))
+    layers = try await screen(s, page, as: CalendarLayers.self) { $0.hidden > 1 }
+    #expect(layers.groups[0].rows.filter(\.shown).map(\.key).contains(garden.key))
+    s.changeLayers(layers.showEverything)
+    layers = try await screen(s, page, as: CalendarLayers.self) { $0.hidden == 0 }
+
+    // Done tasks and declined events, each switched over.
+    for key in ["completed", "declined"] {
+      let on = { @Sendable (l: CalendarLayers) in key == "completed" ? l.completed : l.declined }
+      let was = on(layers)
+      s.changeLayers(layers.turned(key))
+      layers = try await screen(s, page, as: CalendarLayers.self) { on($0) != was }
+    }
+  }
+
   // @feature:calendar.drag-move
   @Test func aTaskIsDraggedInTheCalendar() async throws {
     let s = try await started()
