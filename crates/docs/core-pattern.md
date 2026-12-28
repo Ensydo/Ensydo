@@ -1579,7 +1579,8 @@ cache first). (`rejoinMoved` is the kernel's now: `ensydo-kernel` `moved::rejoin
 ### Ask's model
 
 `features/ask/` (bVpLkmST) is the native apps' side of the web's `lib/ai/`: the model the person
-picked, their yes before anything goes to it, "What was sent", and Suggest steps
+picked, their yes before anything goes to it, "What was sent", questions, the changes an answer proposes
+and Suggest steps
 ([decisions](../../docs/decisions/asks-model-is-called-from-the-device.md),
 [the key](../../docs/decisions/2026-12-28-asks-key-belongs-to-one-address.md)). It runs on the
 open engine as the other flows do. The events that only touch this device's rows end in
@@ -1598,7 +1599,19 @@ was sent". A new kind of request calls `send` with the lists it's about, and nev
 person's own agent counts as shared here (the web leaves agents out): the stored count doesn't
 tell, and one question more is the safe side.
 
-**The rows** (`askModel`, `askKeys`, `askConsent`, `askLog`, `askSent:<slot>`) are the store's meta:
+**Changes** (`changes.rs`, [decision](../../docs/decisions/2026-12-03-ask-changes-are-previewed-and-undone-field-by-field.md)):
+an answer's `change` is read from the store as it is right then, each field `before` and `after`
+with whether it's ticked, `why` it's special, and the fields not offered in `left`. The shell hands
+the tasks back with the ticked fields (`Change`); the core reads them again, and when a value
+changed, a task is gone or moved, or a list is shared now that wasn't said to be, it writes nothing
+and ends in `Stale` with the tasks as they are, which can be ticked and handed in again. The undo
+record (`askUndo`) is kept before the first write: what can't be undone isn't changed. It's
+replaced by the next change, used once, and emptied after 24 h; `LastChange` shows what
+`UndoChange` would put back, with the same check. The members of a shared list a task moves to are
+asked for first, so such a move needs the server, as in the apps' other moves. None of these
+events goes to a model.
+
+**The rows** (`askModel`, `askKeys`, `askConsent`, `askLog`, `askSent:<slot>`, `askUndo`) are the store's meta:
 sealed with everything else on the device, not synced, deleted by `StorageOp::Clear`. That also
 breaks off what's on its way, and an answer coming later is dropped. A log that can't be read stops
 every request until "What was sent" is cleared, which empties the texts without it too. Their

@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_core::features::account::{Event as AccountEvent, Sensitive};
+use ensydo_core::features::ask::changes::{Held, TaskChange, UNDO, UNDO_MS, Why};
 use ensydo_core::features::ask::place::{Choice, Home, Provider};
 use ensydo_core::features::ask::question::{InList, MAX_TASKS, MadeTask};
 use ensydo_core::features::ask::request::{Exchange, FailureKind, ModelOp};
@@ -497,6 +498,80 @@ impl World {
             .collect();
         self.meta
             .insert("spaces".into(), Value::Array(spaces).to_string());
+    }
+
+    /// With everything a move needs and a yes, for changes.
+    fn for_changes() -> Self {
+        let mut w = Self::with_inbox();
+        assert_eq!(w.choose(Provider::Ollama, HOME, KeyInput::None), None);
+        w.agree(Provider::Ollama, HOME, &["l1", "l2"]);
+        w
+    }
+
+    /// The model proposes `changes`, each task named by its title: what's shown.
+    fn proposed(&mut self, mut changes: Value) -> Vec<TaskChange> {
+        // (The refs are the ones of a question that sends the same.)
+        self.reply = says(&json!({"answer": "Well", "tasks": [], "make": [], "change": []}));
+        self.question("Change them");
+        let told = self.told().to_owned();
+        let ref_of = |name: &Value| {
+            let name = format!(": {}", name.as_str().unwrap());
+            let line = told.lines().find(|l| {
+                let after = l.split_once(&name).map(|(_, after)| after);
+                after.is_some_and(|a| a.is_empty() || a.starts_with(" ·") || a.starts_with(" ("))
+            });
+            line.unwrap_or_else(|| panic!("{name}: {told}"))
+                .split(':')
+                .next()
+                .unwrap()
+                .to_owned()
+        };
+        for c in changes.as_array_mut().unwrap() {
+            for key in ["task", "list"] {
+                if c.get(key).is_some_and(Value::is_string) {
+                    c[key] = ref_of(&c[key]).into();
+                }
+            }
+        }
+        self.reply = says(&json!({"answer": "", "tasks": [], "make": [], "change": changes}));
+        match self.question("Change them") {
+            Outcome::Answer {
+                change, more: 0, ..
+            } => change,
+            other => panic!("no changes: {other:?}"),
+        }
+    }
+
+    fn change(&mut self, tasks: Vec<TaskChange>) -> Outcome {
+        let now = self.now;
+        one(self.ask(AskEvent::Change {
+            now,
+            call: 9,
+            tasks,
+        }))
+    }
+
+    /// The last change as its undo shows it.
+    fn last(&mut self) -> (i64, Vec<TaskChange>) {
+        let now = self.now;
+        match one(self.ask(AskEvent::LastChange { now, call: 9 })) {
+            Outcome::Last { at, tasks } => (at, tasks),
+            other => panic!("no last change: {other:?}"),
+        }
+    }
+
+    fn undo(&mut self, at: i64, tasks: Vec<TaskChange>) -> Outcome {
+        let now = self.now;
+        one(self.ask(AskEvent::UndoChange {
+            now,
+            call: 9,
+            at,
+            tasks,
+        }))
+    }
+
+    fn fields_of(&self, title: &str) -> Value {
+        self.stored_task(title).payload.as_ref().unwrap()["fields"].clone()
     }
 
     /// Everything the store holds, as one text.
@@ -996,7 +1071,10 @@ fn a_question_is_answered_from_the_tasks_with_what_it_names() {
         ],
     }));
     let outcome = w.question("What about the shed?");
-    let Outcome::Answer { text, tasks, make } = outcome else {
+    let Outcome::Answer {
+        text, tasks, make, ..
+    } = outcome
+    else {
         panic!("{outcome:?}")
     };
     assert_eq!(text.expose(), "Paint the shed.");
@@ -1292,6 +1370,308 @@ fn a_task_that_cannot_be_made_ends_the_making_there() {
     );
 }
 
+/// Every field ticked, as after the person ticked what wasn't.
+fn all_on(mut tasks: Vec<TaskChange>) -> Vec<TaskChange> {
+    for f in tasks.iter_mut().flat_map(|t| &mut t.fields) {
+        f.on = true;
+    }
+    tasks
+}
+
+#[test]
+fn changes_are_shown_then_written_then_undone() {
+    let mut w = World::for_changes();
+    w.set(
+        "u",
+        "l2",
+        &json!({"title": "Paint the shed", "order": "a2", "tags": ["house"],
+        "someday": true}),
+    );
+    let shown = w.proposed(json!([{
+        "task": "Paint the shed", "title": "Paint the barn", "start": "2026-12-20 09:30",
+        "deadline": null, "priority": "high", "addTags": ["#Paint"], "removeTags": ["HOUSE"],
+        "list": null, "done": null,
+    }]));
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].fields.len(), 4);
+    assert!(shown[0].fields.iter().all(|f| f.on));
+    let before = w.fields_of("Paint the shed");
+    assert_eq!(before["someday"], true, "nothing is written by the answer");
+
+    let requests = w.got.len();
+    w.event(Event::Ask(AskEvent::Change {
+        now: NOON,
+        call: 9,
+        tasks: shown,
+    }));
+    assert!(w.notes.contains(&SyncOp::PushSoon), "{:?}", w.notes);
+    let ids = vec!["u".to_owned()];
+    assert_eq!(one(w.ended()), Outcome::Changed { ids, left: 0 });
+    assert_eq!(w.got.len(), requests, "nothing goes to the model");
+    let f = w.fields_of("Paint the barn");
+    assert_eq!(f["start"], json!({"date": "2026-12-20", "time": "09:30"}));
+    assert_eq!(
+        (&f["priority"], &f["tags"], &f["someday"]),
+        (&json!(3), &json!(["Paint"]), &json!(false))
+    );
+    w.question("What now?");
+    assert!(
+        w.told().contains("Paint the barn"),
+        "the screens have it at once"
+    );
+
+    let (at, back) = w.last();
+    assert_eq!((at, back.len(), back[0].fields.len()), (NOON, 1, 4));
+    assert_eq!(w.undo(at + 1, back.clone()), Outcome::Gone, "not that one");
+    let undone = w.undo(at, back.clone());
+    assert!(
+        matches!(undone, Outcome::Undone { left: 0, .. }),
+        "{undone:?}"
+    );
+    let f = w.fields_of("Paint the shed");
+    assert_eq!(
+        (&f["start"], &f["priority"], &f["tags"], &f["someday"]),
+        (&Value::Null, &json!(0), &json!(["house"]), &json!(true))
+    );
+    assert_eq!(w.last().1, [], "once");
+    assert_eq!(w.undo(at, back), Outcome::Gone);
+}
+
+#[test]
+fn only_what_is_ticked_is_written() {
+    let mut w = World::for_changes();
+    let mut shown = w.proposed(json!([
+        {"task": "Paint the shed", "title": "Paint the barn", "priority": "low"},
+    ]));
+    shown[0]
+        .fields
+        .retain(|f| matches!(f.after, Held::Priority(_)));
+    w.change(shown);
+    assert_eq!(w.fields_of("Paint the shed")["priority"], 1);
+    // One that comes with its tick off isn't either.
+    let mut shown = w.proposed(json!([{"task": "Paint the shed", "priority": "high"}]));
+    shown[0].fields[0].on = false;
+    assert_eq!(
+        w.change(shown),
+        Outcome::Changed {
+            ids: vec![],
+            left: 0
+        }
+    );
+    assert_eq!(w.fields_of("Paint the shed")["priority"], 1);
+    assert_eq!(w.last().1.len(), 1, "the change before can still be undone");
+}
+
+#[test]
+fn a_task_moves_with_its_subtasks_checked_off_and_back() {
+    let mut w = World::for_changes();
+    let shown = w.proposed(json!([
+        {"task": "Plan the party", "list": "Family", "done": true},
+        {"task": "Buy tickets", "list": "Family"},
+    ]));
+    let list = &shown[0].fields[1];
+    assert_eq!((list.on, list.why, list.along), (true, Some(Why::Along), 1));
+    assert_eq!(shown[1].left[0].why, Why::Subtask);
+    let outcome = w.change(shown);
+    assert!(
+        matches!(&outcome, Outcome::Changed { ids, left: 0 } if ids.len() > 2),
+        "{outcome:?}"
+    );
+    let live = |w: &World, title: &str| {
+        let r = w.stored_task(title);
+        (
+            r.space_id.clone(),
+            r.payload.as_ref().unwrap()["fields"]["completedAt"].is_string(),
+        )
+    };
+    assert_eq!(live(&w, "Plan the party"), ("l2".to_owned(), true));
+    assert_eq!(live(&w, "Buy tickets"), ("l2".to_owned(), false));
+
+    let (at, back) = w.last();
+    assert_eq!(back[0].fields.len(), 2);
+    let undone = w.undo(at, back);
+    assert!(
+        matches!(undone, Outcome::Undone { left: 0, .. }),
+        "{undone:?}"
+    );
+    assert_eq!(live(&w, "Plan the party"), ("l1".to_owned(), false));
+    let parent = w.fields_of("Buy tickets")["parent"].clone();
+    assert_eq!(parent, w.stored_task("Plan the party").id, "still under it");
+}
+
+#[test]
+fn what_changed_meanwhile_is_told_and_nothing_written() {
+    let mut w = World::for_changes();
+    let shown = w.proposed(json!([
+        {"task": "Paint the shed", "priority": "high"},
+        {"task": "Buy tickets", "priority": "low"},
+    ]));
+    w.set(
+        "u",
+        "l2",
+        &json!({"title": "Paint the shed", "order": "a2", "priority": 1}),
+    );
+    let Outcome::Stale { tasks } = w.change(shown) else {
+        panic!("written")
+    };
+    let u = tasks.iter().find(|t| t.id == "u").unwrap();
+    assert_eq!(
+        (u.fields[0].on, u.fields[0].why),
+        (false, Some(Why::Changed))
+    );
+    assert!(
+        w.fields_of("Buy tickets")["priority"].is_null(),
+        "nor the other"
+    );
+    assert!(!w.meta.contains_key(UNDO));
+    // Ticked again, it's overwritten.
+    let outcome = w.change(all_on(tasks));
+    assert!(
+        matches!(outcome, Outcome::Changed { left: 0, .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(w.fields_of("Paint the shed")["priority"], 3);
+
+    // The same for an undo.
+    let (at, back) = w.last();
+    w.set(
+        "u",
+        "l2",
+        &json!({"title": "Paint the shed", "order": "a2", "priority": 2}),
+    );
+    assert!(matches!(w.undo(at, back), Outcome::Stale { .. }));
+    assert_eq!(w.fields_of("Paint the shed")["priority"], 2);
+    let (_, back) = w.last();
+    let u = back.iter().find(|t| t.id == "u").unwrap();
+    assert!(!u.fields[0].on);
+}
+
+#[test]
+fn a_list_shared_since_is_told_before_a_task_in_or_into_it_changes() {
+    let mut w = World::for_changes();
+    let shown = w.proposed(json!([{"task": "Paint the shed", "list": "Trip"}]));
+    assert!(shown[0].fields[0].on);
+    for shared in ["l1", "l2"] {
+        w.share(&[shared]);
+        let Outcome::Stale { tasks } = w.change(shown.clone()) else {
+            panic!("moved")
+        };
+        assert!(!tasks[0].fields[0].on, "{shared}");
+    }
+    assert_eq!(w.stored_task("Paint the shed").space_id, "l2");
+    // Into a list others are in, they can't be asked for offline: nothing is written.
+    w.share(&["l1"]);
+    let shown = all_on(w.proposed(json!([
+        {"task": "Paint the shed", "list": "Trip", "priority": "high"},
+    ])));
+    let ended = w.ask(AskEvent::Change {
+        now: NOON,
+        call: 9,
+        tasks: shown,
+    });
+    assert!(
+        matches!(
+            ended.as_slice(),
+            [(Call::Ask { outcome: None, .. }, Some(_))]
+        ),
+        "{ended:?}"
+    );
+    assert!(w.fields_of("Paint the shed")["priority"].is_null());
+}
+
+#[test]
+fn what_could_not_be_undone_is_not_changed() {
+    let mut w = World::for_changes();
+    let shown = w.proposed(json!([{"task": "Paint the shed", "priority": "high"}]));
+    w.full = Some(UNDO.into());
+    let ended = w.ask(AskEvent::Change {
+        now: NOON,
+        call: 9,
+        tasks: shown,
+    });
+    assert!(
+        matches!(
+            ended.as_slice(),
+            [(Call::Ask { outcome: None, .. }, Some(_))]
+        ),
+        "{ended:?}"
+    );
+    assert!(w.fields_of("Paint the shed")["priority"].is_null());
+}
+
+#[test]
+fn a_change_can_be_undone_for_a_day_and_not_after_a_log_out() {
+    let mut w = World::for_changes();
+    let change = |w: &mut World, priority: &str| {
+        let shown = w.proposed(json!([{"task": "Paint the shed", "priority": priority}]));
+        w.change(shown);
+    };
+    change(&mut w, "high");
+    w.now = NOON + UNDO_MS - 1;
+    let (at, back) = w.last();
+    assert_eq!(back.len(), 1);
+    w.now += 1;
+    assert_eq!(w.undo(at, back), Outcome::Gone);
+    assert_eq!(w.meta[UNDO], "", "nor is it kept");
+
+    w.now = NOON;
+    change(&mut w, "low");
+    assert!(w.meta[UNDO].contains("Paint the shed"));
+    let now = w.now + UNDO_MS;
+    w.ask(AskEvent::Open { now });
+    assert_eq!(w.meta[UNDO], "", "opening Ask forgets it too");
+
+    change(&mut w, "high");
+    w.event(Event::Account(AccountEvent::SignOut {
+        now: NOON,
+        force: true,
+    }));
+    assert!(!w.meta.contains_key(UNDO));
+}
+
+#[test]
+fn a_task_moved_since_by_another_device_is_found_for_the_undo() {
+    let mut w = World::for_changes();
+    let shown = w.proposed(json!([{"task": "Paint the shed", "priority": "high"}]));
+    w.change(shown);
+    w.records.remove("u");
+    w.set(
+        "u2",
+        "l1",
+        &json!({"title": "Paint the shed", "order": "a2", "priority": 3,
+        "formerIds": ["u"]}),
+    );
+    let (at, back) = w.last();
+    assert_eq!(back[0].id, "u2");
+    let undone = w.undo(at, back);
+    assert_eq!(
+        undone,
+        Outcome::Undone {
+            ids: vec!["u2".into()],
+            left: 0
+        }
+    );
+    assert_eq!(w.fields_of("Paint the shed")["priority"], 0);
+}
+
+#[test]
+fn malformed_changes_are_left_out() {
+    let mut w = World::for_changes();
+    let shown = w.proposed(json!([
+        {"task": "Paint the shed", "title": " ", "start": "2026-02-30", "deadline": "2026-12-20 25:00",
+            "priority": "urgent", "addTags": ["#"], "done": false},
+        {"task": "Buy tickets", "start": "none", "deadline": "2026-12-20T08:00"},
+    ]));
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].fields.len(), 1, "no start to clear: {shown:?}");
+    w.reply = says(&json!({"answer": "", "tasks": [], "make": [],
+        "change": [{"task": "t99", "priority": "high"}, 3, {}]}));
+    assert!(
+        matches!(w.question("?"), Outcome::Failed(_)),
+        "an unknown task is nothing"
+    );
+}
+
 #[test]
 fn debug_shows_neither_the_key_nor_what_is_sent_or_answered() {
     let mut w = World::with_home();
@@ -1340,7 +1720,7 @@ fn debug_shows_neither_the_key_nor_what_is_sent_or_answered() {
     w.held = false;
     w.reply = says(&json!({"answer": "Shed first", "tasks": ["t1"], "make": [
         {"title": "Get paint", "list": "l1", "date": null, "note": "Green"},
-    ]}));
+    ], "change": [{"task": "t1", "title": "Oval ball", "addTags": ["violet"]}]}));
     let question = AskEvent::Question {
         now: NOON,
         call: 8,
@@ -1354,6 +1734,15 @@ fn debug_shows_neither_the_key_nor_what_is_sent_or_answered() {
     let answer = one(w.ask(question));
     assert!(matches!(answer, Outcome::Answer { .. }), "{answer:?}");
     shown += &format!("{answer:?}");
+    let Outcome::Answer { change, .. } = answer else {
+        panic!("no answer")
+    };
+    let change = AskEvent::Change {
+        now: NOON,
+        call: 9,
+        tasks: change,
+    };
+    shown += &format!("{change:?}");
     let asked = BTreeSet::from([
         KEY,
         "party",
@@ -1364,6 +1753,8 @@ fn debug_shows_neither_the_key_nor_what_is_sent_or_answered() {
         "Green",
         "Who comes",
         "Nobody",
+        "Oval ball",
+        "violet",
     ]);
     for secret in asked {
         assert!(!shown.contains(secret), "{secret}: {shown}");
@@ -1418,7 +1809,23 @@ fn events_and_requests_read_back_from_the_shells_json() {
         call: 7,
         tasks: vec![made("Buy paint", Some(("l2", "Family")))],
     };
-    for event in [choose, steps, question, make] {
+    let mut w = World::for_changes();
+    let tasks = w.proposed(json!([
+        {"task": "Paint the shed", "title": "x", "start": "2026-12-20", "priority": "low",
+            "addTags": ["a"], "list": "Trip", "done": true},
+    ]));
+    let change = AskEvent::Change {
+        now: NOON,
+        call: 7,
+        tasks: tasks.clone(),
+    };
+    let undo = AskEvent::UndoChange {
+        now: NOON,
+        call: 7,
+        at: 1,
+        tasks,
+    };
+    for event in [choose, steps, question, make, change, undo] {
         let event = Event::Ask(event);
         let text = serde_json::to_string(&event).unwrap();
         assert_eq!(serde_json::from_str::<Event>(&text).unwrap(), event);

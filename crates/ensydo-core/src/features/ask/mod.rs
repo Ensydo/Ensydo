@@ -1,6 +1,7 @@
 //! Ask's model, the native apps' (the web's `lib/ai/`): the model the person picked, their yes
-//! before anything goes to it, "What was sent", questions and Suggest steps. The device sends straight to
-//! the model ([`Effect::Model`]), never through an Ensydo server.
+//! before anything goes to it, "What was sent", questions, the changes an answer proposes
+//! ([`changes`]) and Suggest steps. The device sends straight to the model ([`Effect::Model`]),
+//! never through an Ensydo server.
 //!
 //! What holds for every request with something of the person's in it ([`send`], the only way one
 //! goes out):
@@ -12,7 +13,7 @@
 //! - **It's kept under "What was sent" first**: what can't be kept isn't sent.
 //! - Nothing is sent, nor its answer told, once the store is closed or cleared (a log-out).
 //!
-//! The choice, the keys, the consents and the log are this device's: rows of the store's meta,
+//! The choice, the keys, the consents, the log and the last change's undo record are this device's: rows of the store's meta,
 //! which the store seals with everything else and [`crate::StorageOp::Clear`] deletes. None of it
 //! is synced.
 //!
@@ -36,16 +37,20 @@ use crate::boundary::{Answer, Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::account::Sensitive;
 use crate::features::add::{self, Adds};
+use crate::features::batch::People;
+use crate::features::sharing;
 use crate::features::sync::host::{Bridge, Expects};
 use crate::features::sync::turns::Turns;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
 
+pub mod changes;
 pub mod place;
 pub mod question;
 pub mod request;
 pub mod steps;
 
+use changes::{Lists, TaskChange};
 use place::{Choice, Consent, Named, Place, Provider, needs_consent};
 use question::{AboutTask, MadeTask};
 use request::{Exchange, Failure, FailureKind, ModelOp, Prompt};
@@ -197,6 +202,35 @@ pub enum Event {
         /// They, as the answer had them.
         tasks: Vec<MadeTask>,
     },
+    /// Writes the changes ticked of an answer's; ends in [`Outcome::Changed`], or in
+    /// [`Outcome::Stale`] with nothing written. As [`Event::Make`], nothing goes to a model.
+    Change {
+        /// The time (ms).
+        now: i64,
+        /// Its number, for the answer.
+        call: u32,
+        /// They, as the answer had them, with only the ticked fields.
+        tasks: Vec<TaskChange>,
+    },
+    /// The last change, to undo it; ends in [`Outcome::Last`].
+    LastChange {
+        /// The time (ms).
+        now: i64,
+        /// Its number, for the answer.
+        call: u32,
+    },
+    /// Undoes the last change; ends in [`Outcome::Undone`], in [`Outcome::Stale`] with nothing
+    /// written, or in [`Outcome::Gone`] when it isn't the last any more.
+    UndoChange {
+        /// The time (ms).
+        now: i64,
+        /// Its number, for the answer.
+        call: u32,
+        /// When it was made, as [`Outcome::Last`] had it.
+        at: i64,
+        /// What to put back, as [`Outcome::Last`] had it, with only the ticked fields.
+        tasks: Vec<TaskChange>,
+    },
 }
 
 /// Why a model wasn't saved, or its models not asked for.
@@ -229,7 +263,7 @@ pub enum Outcome {
         /// They.
         steps: Vec<Sensitive>,
     },
-    /// The answer to a question: at least one of the three holds something.
+    /// The answer to a question: at least one of them holds something.
     Answer {
         /// What the model says.
         text: Sensitive,
@@ -237,6 +271,39 @@ pub enum Outcome {
         tasks: Vec<AboutTask>,
         /// The tasks it suggests making: none is written until the person picked it.
         make: Vec<MadeTask>,
+        /// The changes it proposes: none is written until the person confirmed it.
+        #[serde(default)]
+        change: Vec<TaskChange>,
+        /// So many tasks more it wanted to change, past [`changes::MAX_CHANGES`].
+        #[serde(default)]
+        more: usize,
+    },
+    /// [`Event::Change`]'s changes are written, and [`Event::LastChange`] has them.
+    Changed {
+        /// Every record written, by id.
+        ids: Vec<String>,
+        /// So many moves failed.
+        left: usize,
+    },
+    /// Something isn't as the person saw it any more ([`Event::Change`], [`Event::UndoChange`]):
+    /// nothing was written. The tasks as they are now, what's different not ticked.
+    Stale {
+        /// They.
+        tasks: Vec<TaskChange>,
+    },
+    /// The last change as undoing it would put it back.
+    Last {
+        /// When it was made (ms).
+        at: i64,
+        /// Its tasks; none when there's nothing to undo.
+        tasks: Vec<TaskChange>,
+    },
+    /// The last change is undone.
+    Undone {
+        /// Every record written, by id.
+        ids: Vec<String>,
+        /// So many moves couldn't be undone; the change can be undone again for them.
+        left: usize,
     },
     /// The tasks made, by id: the first ones of [`Event::Make`]'s, fewer than it had when
     /// writing one failed.
@@ -269,7 +336,7 @@ pub enum Outcome {
     Failed(Failure),
     /// [`Event::Stop`].
     Stopped,
-    /// The task isn't there any more: nothing was sent.
+    /// The task (or the change to undo) isn't there any more: nothing was sent or written.
     Gone,
 }
 
@@ -571,6 +638,7 @@ pub fn update(
     ask: &Ask,
     screens: &Screens,
     adds: &Adds,
+    sharing: &sharing::State,
     host: &mut sync::Host,
     event: Event,
     fx: &mut Effects<'_>,
@@ -667,6 +735,33 @@ pub fn update(
                 running.end(ended)
             });
         }
+        Event::Change { now, call, .. }
+        | Event::LastChange { now, call }
+        | Event::UndoChange { now, call, .. } => {
+            let lists = Lists::of(screens.view(), &screens.cx_at(now));
+            let (kept, bridge) = (sharing.kept_members(), host.bridge());
+            let ask = ask.clone();
+            host.run_task(now, fx, move |engine| async move {
+                let mut wrote = Vec::new();
+                let people = People(&kept, &bridge);
+                let ended = changing(&ask, engine, event, lists, &people, &mut wrote).await;
+                let written = matches!(ended, Ok(Outcome::Changed { .. } | Outcome::Undone { .. }));
+                let mut told = vec![match ended {
+                    Ok(outcome) => told(call, outcome),
+                    Err(e) => done(
+                        Call::Ask {
+                            asked: call,
+                            outcome: None,
+                        },
+                        Some(e),
+                    ),
+                }];
+                if written {
+                    told.push(Effect::Sync(SyncOp::PushSoon));
+                }
+                told
+            });
+        }
         event => {
             let now = event.now();
             let ask = ask.clone();
@@ -707,7 +802,10 @@ impl Event {
             | Self::Stop { now, .. }
             | Self::Steps { now, .. }
             | Self::Question { now, .. }
-            | Self::Make { now, .. } => *now,
+            | Self::Make { now, .. }
+            | Self::Change { now, .. }
+            | Self::LastChange { now, .. }
+            | Self::UndoChange { now, .. } => *now,
         }
     }
 
@@ -726,7 +824,10 @@ impl Event {
             | Self::Stop { call, .. }
             | Self::Steps { call, .. }
             | Self::Question { call, .. }
-            | Self::Make { call, .. } => Call::Ask {
+            | Self::Make { call, .. }
+            | Self::Change { call, .. }
+            | Self::LastChange { call, .. }
+            | Self::UndoChange { call, .. } => Call::Ask {
                 asked: *call,
                 outcome: None,
             },
@@ -799,6 +900,7 @@ async fn rows(rows: &Rows<'_>, event: Event) -> Result<Call, String> {
         Event::Open { now } => {
             // A log that can't be read stops every request; the settings show the model all the same.
             let _ = rows.pruned(now).await;
+            let _ = changes::prune(rows, now).await;
             rows.setup(None).await
         }
         // They have a task of their own ([`update`]).
@@ -806,7 +908,61 @@ async fn rows(rows: &Rows<'_>, event: Event) -> Result<Call, String> {
         | Event::Stop { .. }
         | Event::Steps { .. }
         | Event::Question { .. }
-        | Event::Make { .. } => Ok(event.failed()),
+        | Event::Make { .. }
+        | Event::Change { .. }
+        | Event::LastChange { .. }
+        | Event::UndoChange { .. } => Ok(event.failed()),
+    }
+}
+
+/// [`Event::Change`], [`Event::LastChange`] and [`Event::UndoChange`], in their turn: the undo
+/// record is one row, read and written with the tasks it's about.
+async fn changing(
+    ask: &Ask,
+    engine: Option<Rc<Engine>>,
+    event: Event,
+    mut lists: Lists,
+    people: &People<'_>,
+    wrote: &mut Vec<String>,
+) -> Result<Outcome, String> {
+    let engine = engine.ok_or_else(not_open)?;
+    // (An unticked field is never written, were it handed in.)
+    let event = match event {
+        Event::Change { now, call, tasks } => Event::Change {
+            now,
+            call,
+            tasks: changes::ticked(tasks),
+        },
+        Event::UndoChange {
+            now,
+            call,
+            at,
+            tasks,
+        } => Event::UndoChange {
+            now,
+            call,
+            at,
+            tasks: changes::ticked(tasks),
+        },
+        event => event,
+    };
+    // (Before the turn: it can ask the server, and nothing waits for that.)
+    let members = match &event {
+        Event::Change { tasks, .. } => changes::members(&engine, people, tasks).await?,
+        _ => BTreeMap::new(),
+    };
+    let turn = ask.turns.turn();
+    turn.wait().await;
+    let rows = Rows(&engine);
+    lists.mark(&engine.spaces().await.map_err(|e| e.to_string())?);
+    match event {
+        Event::Change { now, tasks, .. } => {
+            changes::change(&rows, now, tasks, &lists, &members, wrote).await
+        }
+        Event::UndoChange { now, at, tasks, .. } => {
+            changes::undo(&rows, now, at, tasks, &lists, people, wrote).await
+        }
+        event => changes::last(&rows, event.now(), &lists).await,
     }
 }
 
@@ -898,8 +1054,11 @@ async fn answer(
         Sent::Answer(answer) => {
             let spaces = engine.spaces().await.map_err(|e| e.to_string())?;
             asked.refs.mark(|list| is_shared(&spaces, list));
+            asked.known.mark(&spaces);
+            let proposed = question::proposed(&answer, &asked.refs);
+            let change = changes::proposed(&engine, proposed, &asked.known).await?;
             Some(
-                question::read(&answer, &asked.refs)
+                question::read(&answer, &asked.refs, change)
                     .unwrap_or_else(|| Outcome::Failed(Failure::new(FailureKind::Answer))),
             )
         }
