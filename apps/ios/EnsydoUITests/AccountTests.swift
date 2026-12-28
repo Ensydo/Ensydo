@@ -138,6 +138,8 @@ nonisolated final class AccountTests: XCTestCase {
     see(shown, "the recovery key")
     answered()
     let key = try XCTUnwrap(shown.value as? String)
+    // iOS's question about the password can come once the key is read.
+    see(app.buttons["key saved"], "that the key is saved")
     app.buttons["key saved"].tap()
     let typed = app.field("recovery key")
     see(typed, "the field for the key")
