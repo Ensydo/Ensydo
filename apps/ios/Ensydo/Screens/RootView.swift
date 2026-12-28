@@ -16,6 +16,8 @@ struct RootView: View {
         // Before anything else: it's shown this once.
         if let key = session.newRecoveryKey ?? Launch.sampleKey {
           NewRecoveryKeyPage(key: key)
+        } else if let tasks = session.localTasks ?? Launch.sampleTasks {
+          LocalTasksPage(tasks: tasks)
         } else {
           Tabs()
         }

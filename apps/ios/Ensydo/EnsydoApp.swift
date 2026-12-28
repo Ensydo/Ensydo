@@ -18,6 +18,7 @@ struct EnsydoApp: App {
             if !Launch.steps { session.first.hide(quietly: true) }
             await session.fillDemo()
             if Launch.routines { await session.fillDemoRoutines() }
+            if Launch.startSync { _ = await session.startSyncing() }
           } else if Launch.local, session.phase == .welcome {
             await session.startLocal()
           }
@@ -53,6 +54,12 @@ enum Launch {
   static let sampleKey =
     UserDefaults.standard.bool(forKey: "recoverykey")
     ? "7K2M-9QXD-4HTB-W3RN-E8VC-5YPG-6JZA-T1FS" : nil
+  /// `-demo YES -localtasks YES`: the question whether this phone's tasks go into the account.
+  static let sampleTasks =
+    UserDefaults.standard.bool(forKey: "localtasks")
+    ? LocalTasks(counts: .init(tasks: 12, lists: 3, routines: 0)) : nil
+  /// `-demo YES -startsync YES`: Start syncing was tapped: the demo's tasks wait beside a log-in.
+  static let startSync = UserDefaults.standard.bool(forKey: "startsync")
   /// `-server http://…`: what the sign-in's server field begins with.
   static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).

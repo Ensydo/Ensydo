@@ -641,6 +641,46 @@
         }
       }
     },
+    "%lld lists": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Liste"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Listen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld list"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld lists"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld minutes": {
       "localizations": {
         "de": {
@@ -877,6 +917,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld überfällig"
+          }
+        }
+      }
+    },
+    "%lld routines": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Routine"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Routinen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld routine"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld routines"
+                }
+              }
+            }
           }
         }
       }
@@ -1124,6 +1204,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld tasks done"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld tasks from this phone will be added when you’re online.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgabe von diesem iPhone wird hinzugefügt, sobald du online bist."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgaben von diesem iPhone werden hinzugefügt, sobald du online bist."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task from this phone will be added when you’re online."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks from this phone will be added when you’re online."
                 }
               }
             }
@@ -1571,6 +1691,16 @@
         }
       }
     },
+    "A file is still being attached. Try again in a moment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Datei wird noch angehängt. Versuch es gleich noch einmal."
+          }
+        }
+      }
+    },
     "A new code is on its way.": {
       "localizations": {
         "de": {
@@ -1757,6 +1887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgabe hinzufügen"
+          }
+        }
+      }
+    },
+    "Add them to my account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu meinem Konto hinzufügen"
           }
         }
       }
@@ -3461,6 +3601,36 @@
         }
       }
     },
+    "Delete the tasks made here?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die hier angelegten Aufgaben löschen?"
+          }
+        }
+      }
+    },
+    "Delete them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschen"
+          }
+        }
+      }
+    },
+    "Delete them from this phone…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von diesem iPhone löschen…"
+          }
+        }
+      }
+    },
     "Delete them too": {
       "localizations": {
         "de": {
@@ -4877,6 +5047,16 @@
         }
       }
     },
+    "Inbox tasks go into your Inbox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben im Eingang kommen in deinen Eingang"
+          }
+        }
+      }
+    },
     "Include attachments": {
       "localizations": {
         "de": {
@@ -5033,6 +5213,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bewahre diese Ersatzcodes sicher auf, getrennt vom Handy. Jeder funktioniert einmal statt eines Codes, falls du das Handy verlierst. Sie werden nur jetzt gezeigt."
+          }
+        }
+      }
+    },
+    "Keep using this device only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur auf diesem Gerät weitermachen"
+          }
+        }
+      }
+    },
+    "Keep using this phone only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur auf diesem iPhone weitermachen"
           }
         }
       }
@@ -5333,6 +5533,16 @@
         }
       }
     },
+    "Lists come over as they are, next to yours": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen kommen so, wie sie sind, neben deine"
+          }
+        }
+      }
+    },
     "Lists inside: %@. Archive them too, or keep them? Kept lists move to your first area.": {
       "localizations": {
         "de": {
@@ -5499,6 +5709,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niedrigste zuerst"
+          }
+        }
+      }
+    },
+    "Made here before you logged in to %@: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier angelegt, bevor du dich bei %1$@ angemeldet hast: %2$@."
           }
         }
       }
@@ -6193,6 +6413,16 @@
         }
       }
     },
+    "Nothing in your account is changed or replaced": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In deinem Konto wird nichts geändert oder ersetzt"
+          }
+        }
+      }
+    },
     "Nothing marked won’t do.": {
       "localizations": {
         "de": {
@@ -6438,7 +6668,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur auf diesem Handy"
+            "value": "Nur auf diesem iPhone"
           }
         }
       }
@@ -8003,6 +8233,46 @@
         }
       }
     },
+    "Some attachments from this phone aren’t uploaded yet. They go up by themselves.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Anhänge von diesem iPhone sind noch nicht hochgeladen. Sie werden von selbst hochgeladen."
+          }
+        }
+      }
+    },
+    "Some changes in your account haven’t reached the server yet. Try again once you’re online.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Änderungen in deinem Konto sind noch nicht auf dem Server. Versuch es noch einmal, sobald du online bist."
+          }
+        }
+      }
+    },
+    "Some of them are in this account already. Adding them again doesn’t copy those, and keeping this phone only leaves them in the account too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige davon sind schon in diesem Konto. Fügst du sie noch einmal hinzu, werden diese nicht kopiert, und bleibst du nur auf diesem iPhone, bleiben sie trotzdem im Konto."
+          }
+        }
+      }
+    },
+    "Some of them couldn’t be added; the others are in your account already. They all stay on this phone too: try again, or keep or delete them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige davon ließen sich nicht hinzufügen; die anderen sind schon in deinem Konto. Alle bleiben auch auf diesem iPhone: versuch es noch einmal, oder behalte oder lösche sie."
+          }
+        }
+      }
+    },
     "Someday": {
       "localizations": {
         "de": {
@@ -8063,6 +8333,26 @@
         }
       }
     },
+    "Start syncing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisieren starten"
+          }
+        }
+      }
+    },
+    "Start syncing didn’t work. Your tasks are all still on this phone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisieren starten hat nicht geklappt. Deine Aufgaben sind alle noch auf diesem iPhone."
+          }
+        }
+      }
+    },
     "Start the tour": {
       "localizations": {
         "de": {
@@ -8109,6 +8399,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bleibt für die Mitglieder"
+          }
+        }
+      }
+    },
+    "Still fetching your account… Your tasks stay on this phone: try again in a moment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Konto wird noch geladen… Deine Aufgaben bleiben auf diesem iPhone: versuch es gleich noch einmal."
           }
         }
       }
@@ -8483,6 +8783,16 @@
         }
       }
     },
+    "Tasks were made here before you logged in to %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier wurden Aufgaben angelegt, bevor du dich bei %@ angemeldet hast."
+          }
+        }
+      }
+    },
     "Tasks with a date show up here.": {
       "localizations": {
         "de": {
@@ -8589,6 +8899,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das hat nicht geklappt. Prüf deine Verbindung und versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "That didn’t work. They stay on this phone until you try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das hat nicht geklappt. Sie bleiben auf diesem iPhone, bis du es noch einmal versuchst."
           }
         }
       }
@@ -8733,6 +9053,16 @@
         }
       }
     },
+    "The lists from this phone will be added when you’re online.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Listen von diesem iPhone werden hinzugefügt, sobald du online bist."
+          }
+        }
+      }
+    },
     "The next date follows when you tick it off": {
       "localizations": {
         "de": {
@@ -8823,6 +9153,16 @@
         }
       }
     },
+    "They’re only here: without a backup they’re gone for good. Nothing in your account changes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie sind nur hier: Ohne Sicherung sind sie für immer weg. In deinem Konto ändert sich nichts."
+          }
+        }
+      }
+    },
     "They’re only on this phone. Save an encrypted copy somewhere else, too.": {
       "localizations": {
         "de": {
@@ -8838,7 +9178,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sie sind noch auf diesem Handy. (%@)"
+            "value": "Sie sind noch auf diesem iPhone. (%@)"
           }
         }
       }
@@ -8969,6 +9309,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieses Passwort öffnet deine Aufgaben noch nicht: Der Wiederherstellungsschlüssel öffnet sie, und ab dann auch dein Passwort."
+          }
+        }
+      }
+    },
+    "This phone already has tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem iPhone gibt es schon Aufgaben"
           }
         }
       }
@@ -9748,7 +10098,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ohne Konto liegen deine Aufgaben verschlüsselt auf diesem Handy und sonst nirgends."
+            "value": "Ohne Konto liegen deine Aufgaben verschlüsselt auf diesem iPhone und sonst nirgends."
           }
         }
       }
@@ -10019,6 +10369,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Aufgaben sind noch mit deinem alten Passwort verschlossen: Der Wiederherstellungsschlüssel öffnet sie, und ab dann dein neues Passwort."
+          }
+        }
+      }
+    },
+    "Your tasks stay on this phone until your account has them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben bleiben auf diesem iPhone, bis dein Konto sie hat"
           }
         }
       }

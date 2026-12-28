@@ -329,11 +329,11 @@ export const FEATURES: Feature[] = [
   { id: 'sync.first-sync', title: 'First sync on a new device explains it is fetching the tasks', web: 'done', android: 'done' },
   { id: 'sync.limits', title: 'Notices when storage, list or write limits stop syncing', web: 'done', android: 'done' },
   { id: 'sync.live', title: 'Changes from other devices arrive live', web: 'done', android: 'done', ios: 'done' },
-  { id: 'sync.local-tasks-choice', title: 'When logging in with local tasks: add to account, keep device only, or delete', web: 'done', android: 'done' },
+  { id: 'sync.local-tasks-choice', title: 'When logging in with local tasks: add to account, keep device only, or delete', web: 'done', android: 'done', ios: 'done' },
   { id: 'sync.merge', title: 'Same task edited on two devices merges without loss', web: 'done', android: 'done', ios: 'done' },
   // Android: photos or scans taken there and not attached yet are to be saved or discarded first.
   // Android: the account gets keys of its own and the profile's records are re-keyed for it (the web's moveIn keeps the profile's master key), so backups made before the move don't merge into it (other_keys).
-  { id: 'sync.start', title: 'Start syncing: create an account and move local tasks in', web: 'done', android: 'done' },
+  { id: 'sync.start', title: 'Start syncing: create an account and move local tasks in', web: 'done', android: 'done', ios: 'done' },
   // Android: in the account sheet, as on the web (its line with Sync now; offline or failed, a red card with Sync now); the ⋮ menu has no Sync now (sN06fpU9). Sync failed (not offline): a dot on Browse, as the web's browse-sync-dot.
   { id: 'sync.status', title: 'See sync status and sync now', web: 'done', android: 'done', ios: 'done' },
   // Android: no newer version can wait installed in the background (the web's serverRefused() takes one first), so its Update opens the site's download.
