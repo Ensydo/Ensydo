@@ -62,6 +62,8 @@ struct TaskCardView: View {
   /// The heights of what it says and of its band: the sheet opens as tall as both.
   @State private var text: CGFloat = 300
   @State private var foot: CGFloat = 112
+  /// Room for the handle.
+  private static let top: CGFloat = 20
   /// Pulled up to the whole screen.
   @State private var whole = false
   /// Notes and checklist are being swapped, to this: the core writes the body, so the text here is
@@ -78,7 +80,7 @@ struct TaskCardView: View {
   }
 
   /// A long task starts at two thirds of the screen or so, with the page still seen behind it.
-  private var fit: CGFloat { min(max(text + foot, 240), 600) }
+  private var fit: CGFloat { min(max(Self.top + text + foot, 240), 600) }
 
   var body: some View {
     ScrollViewReader { scroller in
@@ -94,6 +96,16 @@ struct TaskCardView: View {
         }
       }
       .scrollDismissesKeyboard(.interactively)
+      // What's scrolled fades out before the handle.
+      .safeAreaInset(edge: .top, spacing: 0) {
+        LinearGradient(
+          stops: [
+            .init(color: Tone.card, location: 0.6), .init(color: Tone.card.opacity(0), location: 1),
+          ], startPoint: .top, endPoint: .bottom
+        )
+        .frame(height: Self.top)
+        .allowsHitTesting(false)
+      }
       .safeAreaInset(edge: .bottom, spacing: 0) {
         if let card = model.shown.model {
           VStack(alignment: .leading, spacing: 0) {
@@ -261,7 +273,6 @@ struct TaskCardView: View {
       }
       CommentsView(card: card).padding(.horizontal, 14).padding(.top, 24).id("comments")
     }
-    .padding(.top, 20)
     .padding(.bottom, 8)
     .frame(maxWidth: .infinity, alignment: .leading)
     .animation(.snappy, value: card)
