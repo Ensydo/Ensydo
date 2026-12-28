@@ -395,6 +395,44 @@ struct AccountTests {
     s.close()
   }
 
+  // @feature:feedback.crash-report
+  @Test func aCrashIsToldOnceAndItsReportGoesAfterAYes() async throws {
+    let server = try #require(server)
+    let s = await Device().session()
+    let crash = Crash(
+      name: "EXC_BREAKPOINT SIGTRAP", frames: ["at Ensydo +0x1a2b"],
+      at: Int64(Date().timeIntervalSince1970 * 1000), version: "0.1.0")
+
+    // Without an account it's said, and nothing is offered.
+    await s.startLocal()
+    s.crashed(crash)
+    await s.tellCrash(ask: true, always: true)
+    #expect(s.undoable?.kind == "crashed" && s.crashReport == nil)
+    s.forget(try #require(s.undoable))
+    #expect(s.crash == nil)
+    s.close()
+
+    let mine = await Device().session()
+    #expect(await mine.signUp(server: server, email: email, password: password) == .signedIn)
+    mine.crashed(crash)
+    await mine.tellCrash(ask: false, always: false)
+    #expect(mine.undoable?.kind == "crashed" && mine.crashReport == nil)
+    // Something else is said meanwhile: it comes back after that.
+    mine.undoable = nil
+    await mine.tellCrash(ask: true, always: false)
+    let asked = try #require(mine.crashReport)
+    #expect(asked.message == "EXC_BREAKPOINT SIGTRAP" && asked.stack == ["at Ensydo +0x1a2b"])
+    #expect(asked.version.hasPrefix("0.1.0 · ") && asked.place == "crash · app")
+    #expect(asked.state == .asking)
+    await mine.send(asked)
+    #expect(asked.state == .sent)
+    mine.forget(try #require(mine.undoable))
+    #expect(mine.crash == nil)
+    await mine.tellCrash(ask: true, always: false)
+    #expect(mine.undoable == nil)
+    mine.close()
+  }
+
   // @feature:settings.agents
   // @feature:settings.agent-keys
   // @feature:settings.api-keys

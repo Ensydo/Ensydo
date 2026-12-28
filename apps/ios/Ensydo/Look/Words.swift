@@ -314,6 +314,7 @@ enum Words {
       String(localized: "“\(listName(done))” archived")
     case "trashed" where done.routine != nil:
       String(localized: "“\(listName(done))” deleted")
+    case "crashed": String(localized: "Something went wrong. Nothing was lost.")
     case "doneByYou": String(localized: "Done by you")
     case "slipLogged": String(localized: "Slip logged")
     case "done" where done.movedOn: String(localized: "Done, on to the next date")

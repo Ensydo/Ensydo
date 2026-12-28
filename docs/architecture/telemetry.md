@@ -95,6 +95,12 @@ the shell sends it, without the session: to the account's server, or to app.ensy
 account or when the account couldn't be read; the sheet names the server first. Offline it says so, and Send stays. Inside the
 app it's the crash card, never in local mode.
 
+The iOS app asks the same way (`Crashes.swift`, kit `Crash.swift`). At the next start iOS hands it what it knows of
+the crash (MetricKit), without a debugger or a crash reporter of ours. Of that only the kind (`EXC_BREAKPOINT
+SIGTRAP`), the app's version, the time and up to 30 places (binary and offset) are kept until it was told of. iOS's own
+message (`terminationReason`) isn't read: it can hold what was written. How long the app had been open isn't known
+there, so it says 0.
+
 ## Usage statistics (opt-in)
 
 Anonymous, per device, Tuta's model (pYYOGHqD). Off unless the
