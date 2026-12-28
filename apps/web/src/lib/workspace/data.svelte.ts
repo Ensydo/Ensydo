@@ -52,7 +52,7 @@ import { spanSinkOn } from '#lib/telemetry-span.js';
 import { readLater, showLater } from './later-pass.js';
 import { inboxName } from '#lib/tasks.js';
 import { saving } from '#lib/saving.js';
-import { keptEdits } from '#lib/kept-edits.js';
+import { keptEdits, stampsOf, type Act } from '#lib/kept-edits.js';
 import { PendingChanges, type ForBuilder, type PendingEdit } from './pending.js';
 
 /** A pending change that couldn't be shown: what kinds, never what's in them (gMAtEoIl) */
@@ -1199,8 +1199,17 @@ export class LocalData {
     for (const { id, changes } of updates) {
       const stored = this.#recordsOf.get(id)?.payload;
       if (stored?.type === 'item' && app.db)
-        keptEdits.noteFields(app.db.name, id, stored.fields, changes, write);
+        keptEdits.noteFields(app.db.name, id, stored, changes, write);
     }
+  }
+  /**
+   * Keeps a tick or a delete until `write` stored it (kept-edits.ts); returns whether another
+   * page has done it since
+   */
+  keepAct(act: Act, field: 'completedAt' | 'deletedAt', write: Promise<unknown>) {
+    const stored = this.#recordsOf.get(act.id)?.payload;
+    const since = stored?.type === 'item' ? stampsOf(stored, [field]) : undefined;
+    return app.db ? keptEdits.noteAct(app.db.name, { ...act, since }, write) : () => false;
   }
   /** One change to a task's checklist (core's changeChecklist) */
   changeChecklist = (id: string, change: ChecklistChange) => {
