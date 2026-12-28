@@ -115,6 +115,28 @@ describe('text edits the page went away with', () => {
     expect(Object.keys(storage)).toEqual([]);
   });
 
+  // Hidden with a title being stored (failing, or hanging), done by the app started in another
+  // tab: what's typed once back here is this page's own.
+  it.each([
+    ['failed', () => Promise.reject(new Error('the page goes'))],
+    ['hangs', () => never],
+  ] as const)('typed after another page did the kept one (its write %s) stay', async (_, write) => {
+    const page = new KeptEdits();
+    const title = page.note(DB, task(), { title: 'New' }, write());
+    await new Promise((r) => setTimeout(r));
+    page.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect(await stored()).toEqual({ title: 'New', body: 'Milk' });
+
+    const body = page.note(DB, task('New'), { body: 'Milk\nBread' }, never);
+    expect(body()).toBe(false);
+    expect(title()).toBe(true);
+    page.keep();
+    expect(Object.keys(storage)).toHaveLength(1);
+    await new KeptEdits().restore(DB, engine);
+    expect(await stored()).toEqual({ title: 'New', body: 'Milk\nBread' });
+  });
+
   it('go with a later one that was stored, also when they had failed', async () => {
     const page = new KeptEdits();
     page.note(DB, task(), { title: 'Old' }, Promise.reject(new Error('no')));
