@@ -56,6 +56,20 @@ const writeComment = async (page: Page) => {
   await expect(commentField(page)).toBeFocused();
 };
 const commentField = (page: Page) => detail(page).getByRole('textbox', { name: 'Add a comment' });
+const editField = (page: Page) => detail(page).getByTestId('comment-edit').getByRole('textbox');
+/** Up to the cursor at the end of the comment "Oat milk" being edited */
+const editComment = async (page: Page) => {
+  await writeComment(page);
+  await page.keyboard.type('Oat milk');
+  await page.keyboard.press('Enter');
+  const comment = detail(page).getByTestId('comment');
+  await expect(comment).toHaveCount(1);
+  await saved(page);
+  await comment.hover();
+  await comment.getByRole('button', { name: 'Comment menu' }).click();
+  await page.getByRole('menuitem', { name: 'Edit comment' }).click();
+  await expect(editField(page)).toBeFocused();
+};
 const newTask = async (page: Page) => {
   await page.mouse.move(1, 1);
   await page.keyboard.press('t');
@@ -201,6 +215,22 @@ const acts: Act[] = [
     },
   },
   {
+    name: "a comment's edit saved",
+    before: async (p) => {
+      await editComment(p);
+      await p.keyboard.type(', two');
+    },
+    last: (p) => detail(p).getByRole('button', { name: 'Save' }).click(),
+    shows: (h) => one(h).map((t) => t.comments),
+    want: [['Oat milk, two']],
+    // Saved, so it isn't being edited any more.
+    then: async (p) => {
+      if (!new URL(p.url()).pathname.startsWith('/t/')) await open(p, 'Groceries');
+      await expect(detail(p).getByTestId('comment-body')).toHaveText('Oat milk, two');
+      await expect(editField(p)).toHaveCount(0);
+    },
+  },
+  {
     name: 'a priority',
     before: (p) => row(p, 'Groceries').click({ button: 'right' }),
     last: (p) => p.getByRole('menuitemradio', { name: 'High' }).click(),
@@ -271,6 +301,18 @@ const halves = [
     begin: writeComment,
     // (The task opens again with the page.)
     shows: (page: Page, text: string) => expect(commentField(page)).toHaveText(text),
+  },
+  {
+    name: 'a comment being edited',
+    begin: async (page: Page) => {
+      await editComment(page);
+      await page.keyboard.press('ControlOrMeta+a');
+    },
+    shows: async (page: Page, text: string) => {
+      await expect(editField(page)).toHaveText(text);
+      // Not as the draft of a new comment too: its field would be open.
+      await expect(detail(page).getByTestId('comment-open')).toBeVisible();
+    },
   },
 ];
 /** The app's own reload: a file of its version is gone (lib/update.ts) */
