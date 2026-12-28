@@ -475,17 +475,18 @@ struct CalendarDaysView: View {
     now.loose = true
     held = now
     let moved = now.moved
-    Task {
-      try? await Task.sleep(for: .milliseconds(moved ? 700 : 50))
-      if held?.loose == true { held = nil }
-    }
-    guard moved, let id = now.item.taskId, let shown = page.shown,
+    if moved, let id = now.item.taskId, let shown = page.shown,
       shown.days.indices.contains(now.to.day)
-    else { return }
-    if now.stretching {
-      if let end = now.newEnd { session.stretch(id, to: end) }
-    } else {
-      session.schedule(id, on: shown.days[now.to.day].date, minute: now.to.minute)
+    {
+      if now.stretching {
+        if let end = now.newEnd { session.stretch(id, to: end) }
+      } else {
+        session.schedule(id, on: shown.days[now.to.day].date, minute: now.to.minute)
+      }
+    }
+    Task {
+      if moved { await page.written() } else { try? await Task.sleep(for: .milliseconds(50)) }
+      if held?.loose == true { held = nil }
     }
   }
 

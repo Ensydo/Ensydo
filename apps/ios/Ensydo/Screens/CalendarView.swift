@@ -39,6 +39,7 @@ struct CalendarView: View {
       if let shown = page.shown {
         MonthWeeks(month: shown) { card.day = .init(id: $0) } move: {
           session.schedule($0, keepingItsTimeOn: $1)
+          await page.written()
         } holds: { holding = $0 }
           .id(shown.month)
           .transition(still ? .opacity : .push(from: turn > 0 ? .trailing : .leading))
@@ -142,8 +143,8 @@ struct TodayButton: View {
 struct MonthWeeks: View {
   let month: CalendarMonth
   let open: (String) -> Void
-  /// A task's id and the day it was dragged to.
-  let move: (String, String) -> Void
+  /// A task's id and the day it was dragged to; returns once the month has it.
+  let move: (String, String) async -> Void
   let holds: (Bool) -> Void
   @State private var held: Held?
 
@@ -232,9 +233,10 @@ struct MonthWeeks: View {
       now.loose = true
       held = now
       let moved = now.moved
-      if moved, let id = now.item.taskId, let to = now.to { move(id, to) }
       Task {
-        try? await Task.sleep(for: .milliseconds(moved ? 300 : 50))
+        if moved, let id = now.item.taskId, let to = now.to { await move(id, to) } else {
+          try? await Task.sleep(for: .milliseconds(50))
+        }
         if held?.loose == true {
           held = nil
           holds(false)
