@@ -4,7 +4,6 @@ import Foundation
 /// ran out. The core drops the account's keys and writes down whose store it is (`endSession`), so
 /// what's in it, changes that never reached the server among it, stays sealed on this device
 /// until the same account logs in again.
-// @feature:sync.session-ended
 extension Session {
   private static let endedKey = "ended"
 

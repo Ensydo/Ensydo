@@ -327,8 +327,8 @@ export const FEATURES: Feature[] = [
   { id: 'share.trust-new-key', title: 'Trust a changed key and invite anyway', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.view-link', title: 'Create a view-only link with expiry that opens without an account', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'share.withdraw', title: 'Withdraw a pending invitation', web: 'done', android: 'done', ios: 'done' },
-  { id: 'sync.first-sync', title: 'First sync on a new device explains it is fetching the tasks', web: 'done', android: 'done' },
-  { id: 'sync.limits', title: 'Notices when storage, list or write limits stop syncing', web: 'done', android: 'done' },
+  { id: 'sync.first-sync', title: 'First sync on a new device explains it is fetching the tasks', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'sync.limits', title: 'Notices when storage, list or write limits stop syncing', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'sync.live', title: 'Changes from other devices arrive live', web: 'done', android: 'done', ios: 'done' },
   { id: 'sync.local-tasks-choice', title: 'When logging in with local tasks: add to account, keep device only, or delete', web: 'done', android: 'done', ios: 'done' },
   { id: 'sync.merge', title: 'Same task edited on two devices merges without loss', web: 'done', android: 'done', ios: 'done' },
@@ -338,7 +338,7 @@ export const FEATURES: Feature[] = [
   // Android: in the account sheet, as on the web (its line with Sync now; offline or failed, a red card with Sync now); the ⋮ menu has no Sync now (sN06fpU9). Sync failed (not offline): a dot on Browse, as the web's browse-sync-dot.
   { id: 'sync.status', title: 'See sync status and sync now', web: 'done', android: 'done', ios: 'done' },
   // Android: no newer version can wait installed in the background (the web's serverRefused() takes one first), so its Update opens the site's download.
-  { id: 'sync.update-required', title: 'Prompt to update the app when the server needs a newer version', web: 'done', android: 'done' },
+  { id: 'sync.update-required', title: 'Prompt to update the app when the server needs a newer version', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'tags.add', title: 'Add tags to a task in the details or with #tag in the title; tags are shared across lists', web: 'done', android: 'done', ios: 'done' },
   { id: 'tags.filter', title: 'Filter by one or more tags in the filter bar', web: 'done', android: 'done', ios: 'done' },
   { id: 'tags.nested', title: 'Nest tags with a slash (work/meeting); opening work includes its children', web: 'done', android: 'done' },
