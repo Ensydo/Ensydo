@@ -86,7 +86,7 @@ nonisolated extension TourTests {
     typed.tap()
     typed.typeText(key)
     tap("key done")
-    pick([name, "On My iPhone", "Browse"], in: app)
+    pick([name, "On My iPhone"], in: app)
     let open = app.buttons["Open"].firstMatch
     see(open, "Files' Open")
     open.tap()
@@ -119,7 +119,7 @@ nonisolated extension TourTests {
     tap("restore")
     tap("choose backup")
     let newest = try XCTUnwrap(last.subtracting(third).first)
-    pick([(newest as NSString).deletingPathExtension, name, "On My iPhone", "Browse"], in: app)
+    pick([(newest as NSString).deletingPathExtension, name, "On My iPhone"], in: app)
     let again = app.field("recovery key")
     see(again, "the field for the key")
     again.tap()
@@ -130,6 +130,10 @@ nonisolated extension TourTests {
 
   /// Taps the first of `way` in Files' picker, by way of the later ones: it opens where it was left.
   @MainActor private func pick(_ way: [String], in app: XCUIApplication) {
+    // Its own bar: the app behind it has a Browse too.
+    let browse = app.tabBars["DOC.browsingModeTabBar"].buttons["Browse"]
+    seePastQuestions(browse, "Files' picker", in: app)
+    browse.tap()
     for _ in 0..<40 {
       for (i, name) in way.enumerated() {
         let called = NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", name, name)
