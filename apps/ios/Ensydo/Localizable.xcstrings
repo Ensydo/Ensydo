@@ -6193,6 +6193,16 @@
         }
       }
     },
+    "End at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um %@ enden lassen"
+          }
+        }
+      }
+    },
     "End group": {
       "localizations": {
         "de": {
@@ -9181,6 +9191,26 @@
         }
       }
     },
+    "Move to %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf %@ verschieben"
+          }
+        }
+      }
+    },
+    "Move to all day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf ganztägig setzen"
+          }
+        }
+      }
+    },
     "Move to area": {
       "localizations": {
         "de": {
@@ -9237,6 +9267,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verschoben auf %@"
+          }
+        }
+      }
+    },
+    "Moved to all day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt ganztägig"
           }
         }
       }
