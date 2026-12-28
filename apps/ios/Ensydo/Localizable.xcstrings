@@ -11491,16 +11491,6 @@
         }
       }
     },
-    "Rename a tag or change its colour.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Benenne einen Tag um oder ändere seine Farbe."
-          }
-        }
-      }
-    },
     "Rename a tag or change its colour. A rename changes it on every task that has it.": {
       "localizations": {
         "de": {
