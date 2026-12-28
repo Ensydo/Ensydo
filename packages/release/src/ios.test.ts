@@ -116,5 +116,14 @@ test('the iOS privacy manifest says it once each, with a purpose, and no trackin
   ].map(([, type]) => type);
   expect(types.length).toBeGreaterThan(5);
   expect(new Set(types).size).toBe(types.length);
-  expect(manifest).not.toMatch(/<array>\s*<\/array>\s*<\/dict>/);
+  // Each with one of its own reasons: what's collected, and Apple's codes for its APIs.
+  const entries = [...manifest.matchAll(/\t\t<dict>\n([\s\S]*?)\n\t\t<\/dict>/g)].map(
+    ([, entry]) => entry,
+  );
+  expect(entries.length).toBe(types.length);
+  for (const entry of entries) {
+    expect(entry).toMatch(
+      /<key>NSPrivacyCollectedDataTypePurposes<\/key>\s*<array>\s*(<string>NSPrivacyCollectedDataTypePurpose\w+<\/string>\s*)+<\/array>|UserDefaults[\s\S]*<string>CA92\.1<|FileTimestamp[\s\S]*<string>C617\.1<[\s\S]*<string>3B52\.1<|DiskSpace[\s\S]*<string>E174\.1</,
+    );
+  }
 });

@@ -2,51 +2,83 @@ import XCTest
 
 /// The first start and Settings for those who need them otherwise: Apple's own accessibility
 /// audit for names VoiceOver can say and for what's big enough to hit. Its checks of contrast and
-/// growing text report disabled buttons and text that does grow; the pictures in large text show those.
+/// growing text report disabled buttons and text that does grow; shots.sh has pictures in large text.
 nonisolated extension TourTests {
+  private struct Screen {
+    let name: String
+    /// Words only it has: the audit isn't of another screen.
+    let title: String
+    let arguments: [String]
+    /// How often it's scrolled on, for what's further down.
+    var further = 0
+  }
+
   @MainActor func testAccessibleSettings() throws {
-    // One by one: the compiler gives up on it as one expression.
-    var screens: [(name: String, arguments: [String])] = [("welcome", ["-fresh", "YES"])]
-    for part in ["YES", "signup", "mailed", "code", "forgot", "unlock", "invitation"] {
-      screens.append((name: "signin \(part)", arguments: ["-fresh", "YES", "-signin", part]))
+    var screens = [
+      Screen(name: "welcome", title: "Restore from backup", arguments: ["-fresh", "YES"])
+    ]
+    let signIn = [
+      ("YES", "Log in"), ("signup", "Create your account"), ("mailed", "Check your email"),
+      ("code", "Enter the code"), ("forgot", "Reset your password"),
+      ("unlock", "Enter your recovery key"), ("invitation", "Join with an invitation"),
+    ]
+    for (part, title) in signIn {
+      screens.append(
+        Screen(name: "signin \(part)", title: title, arguments: ["-fresh", "YES", "-signin", part]))
     }
     let pages = [
-      "all", "account", "profile", "appearance", "notifications", "general", "calendars", "tags",
-      "templates", "data", "privacy", "import", "todoist", "plan", "yourfeedback", "help", "about",
-      "licenses",
+      ("all", "Settings", 2), ("account", "Account", 0), ("profile", "Profile", 0),
+      ("appearance", "Appearance", 1), ("notifications", "Notifications", 1),
+      ("general", "Language & region", 0), ("calendars", "Calendars", 1), ("tags", "Tags", 0),
+      ("templates", "Templates", 0), ("data", "Backup & export", 2),
+      ("privacy", "Privacy & security", 2), ("import", "Import", 0), ("todoist", "Todoist", 0),
+      ("plan", "Plan", 1), ("yourfeedback", "Feedback", 0), ("help", "Help", 1),
+      ("about", "About", 1), ("licenses", "Open-source licenses", 0),
     ]
-    for page in pages {
+    for (page, title, further) in pages {
       let plan = page == "plan" ? ["-plan", "trial"] : []
       let arguments = ["-demo", "YES", "-tab", "lists", "-settings", page] + plan
-      screens.append((name: "settings \(page)", arguments: arguments))
+      screens.append(
+        Screen(name: "settings \(page)", title: title, arguments: arguments, further: further))
     }
     var found: [String] = []
-    for (name, arguments) in screens {
+    for screen in screens {
       let app = XCUIApplication()
-      app.launchArguments = arguments
+      app.launchArguments = screen.arguments
       app.launch()
-      XCTAssert(app.staticTexts.firstMatch.waitForExistence(timeout: 20), "\(name) stays empty")
-      Thread.sleep(forTimeInterval: 2)
-      var here: [String] = []
-      // On a busy Mac it can run out of its own time.
-      for _ in 0..<3 {
-        here = []
-        do {
-          try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion]) { issue in
-            // A field lies in a box as high as a finger needs, which takes the tap for it.
-            let field = issue.element.map { [.textField, .secureTextField].contains($0.elementType) }
-            if issue.auditType == .hitRegion, field == true { return true }
-            let what = issue.element.map { "\($0.elementType.rawValue) “\($0.label)” \($0.frame)" }
-            here.append("\(name): \(issue.compactDescription) | \(what ?? "no element")")
-            return true
-          }
-          break
-        } catch {
-          here.append("\(name): \(error.localizedDescription)")
-        }
+      let title = app.descendants(matching: .any)[screen.title].firstMatch
+      XCTAssert(title.waitForExistence(timeout: 20), "\(screen.name) isn't there")
+      Thread.sleep(forTimeInterval: 1)
+      found += audit(app, screen.name)
+      for _ in 0..<screen.further {
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        found += audit(app, "\(screen.name), further down")
       }
-      found += here
     }
     XCTAssert(found.isEmpty, "\(found.count) found:\n\(found.joined(separator: "\n"))")
+  }
+
+  @MainActor private func audit(_ app: XCUIApplication, _ name: String) -> [String] {
+    var here: [String] = []
+    // On a busy Mac it can run out of its own time.
+    for _ in 0..<3 {
+      here = []
+      do {
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion]) { issue in
+          // A field lies in a box as high as a finger needs, which takes the tap for it.
+          let kind = issue.element?.elementType
+          let field = kind == .textField || kind == .secureTextField
+          if field, issue.auditType == .hitRegion { return true }
+          let what = issue.element.map { "\($0.elementType.rawValue) “\($0.label)” \($0.frame)" }
+          here.append("\(name): \(issue.compactDescription) | \(what ?? "no element")")
+          return true
+        }
+        break
+      } catch {
+        here.append("\(name): \(error.localizedDescription)")
+      }
+    }
+    return here
   }
 }
