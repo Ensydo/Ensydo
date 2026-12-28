@@ -9,7 +9,7 @@
  *                              schedule, Run workflow with no commit): main's newest commit since
  *                              the last release whose own checks all passed (`pick`), or
  *                              release=false when none does. With one: that commit (on main,
- *                              newer than the last release), once its CI is green (waits 30 min).
+ *                              newer than the last release), once its CI is green (waits 90 min).
  *                              When the latest tag has no release (its run stopped between the
  *                              tag and publishing), that tag's commit and version again: a
  *                              version is never skipped. A tag main was rewritten under counts
@@ -215,7 +215,14 @@ function released(git: Git, latest: string, main: string): string {
   return base;
 }
 
-/** Waits up to 30 min for the commit's own runs (notPassed) to pass; refuses when one is red. */
+/**
+ * How long a release waits for its commit's CI. main's run warms caches after its gate, and took over
+ * 30 min when the images and the native app's caches were all missing (5Pc6Ajlu, run 52253083003).
+ * release.yml's `version` job may take longer than this.
+ */
+export const CI_WAIT_MIN = 90;
+
+/** Waits up to CI_WAIT_MIN for the commit's own runs (notPassed) to pass; refuses when one is red. */
 async function waitForCi(ctx: GhCtx, sha: string) {
   const short = sha.slice(0, 7);
   for (let i = 1; ; i++) {
@@ -223,7 +230,8 @@ async function waitForCi(ctx: GhCtx, sha: string) {
     if (!why) return ctx.log(`CI on ${short} is green`);
     const waiting = /still running$/.test(why) || (why === 'no CI run of its own' && i < 4);
     if (!waiting) throw new Refused(`not releasing ${short}: ${why}`);
-    if (i >= 60) throw new Refused(`not releasing ${short}: ${why} after 30 min`);
+    if (i > CI_WAIT_MIN * 2)
+      throw new Refused(`not releasing ${short}: ${why} after ${CI_WAIT_MIN} min`);
     if (i % 4 === 1) ctx.log(`${short}: ${why}, waiting (${Math.floor(i / 2)} min)`);
     await ctx.sleep(30_000);
   }

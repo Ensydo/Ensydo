@@ -95,7 +95,8 @@ jobs:
   version:
     if: github.event_name != 'schedule' || vars.RELEASE_SCHEDULE == 'on'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # Longer than the wait for the commit's CI (gh-release.ts CI_WAIT_MIN).
+    timeout-minutes: 100
     permissions:
       contents: read
       actions: read
