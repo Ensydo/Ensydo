@@ -26,13 +26,24 @@ nonisolated extension TourTests {
       app.launch()
       XCTAssert(app.staticTexts.firstMatch.waitForExistence(timeout: 20), "\(name) stays empty")
       Thread.sleep(forTimeInterval: 2)
-      try app.performAccessibilityAudit { issue in
-        let what = issue.element.map { "\($0.elementType.rawValue) “\($0.label)” \($0.frame)" }
-        found.append("\(name): \(issue.compactDescription) | \(what ?? "no element")")
-        return true
+      var here: [String] = []
+      // On a busy Mac it can run out of its own time.
+      for _ in 0..<3 {
+        here = []
+        do {
+          try app.performAccessibilityAudit { issue in
+            let what = issue.element.map { "\($0.elementType.rawValue) “\($0.label)” \($0.frame)" }
+            here.append("\(name): \(issue.compactDescription) | \(what ?? "no element")")
+            return true
+          }
+          break
+        } catch {
+          here.append("\(name): \(error.localizedDescription)")
+        }
       }
+      for one in here { print("AUDIT \(one)") }
+      found += here
     }
-    for one in found { print("AUDIT \(one)") }
     XCTAssert(found.isEmpty, "\(found.count) found:\n\(found.joined(separator: "\n"))")
   }
 }
