@@ -15,6 +15,7 @@ use ensydo_kernel::dates::{add_days, days_from_civil, utc_weekday};
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repeat::{Rule, anchored, join_repeat, month_end, with_last};
+use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::items::{item_changes, update_item};
 use ensydo_kernel::repo::settings::{default_reminder, with_default_reminder};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
@@ -249,8 +250,15 @@ pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut E
     };
     drop(cx);
     host.run_edit(now, fx, move |engine| async move {
+        let mut id = id;
         let done = match engine {
-            Some(engine) => run(&engine, &id, &edit, &today).await,
+            Some(engine) => match id_here(&engine, &id).await {
+                Ok(here) => {
+                    id = here;
+                    run(&engine, &id, &edit, &today).await
+                }
+                Err(e) => Err(e.to_string()),
+            },
             None => Err("the engine isn't open".to_owned()),
         };
         let (wrote, error) = match done {
