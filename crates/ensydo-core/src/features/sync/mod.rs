@@ -21,6 +21,7 @@ use std::rc::Rc;
 
 use ensydo_kernel::js::stringify;
 use ensydo_kernel::merge::{Obj, set_fields};
+use ensydo_kernel::repo::gone::{changes_here, id_here};
 use ensydo_kernel::repo::typed_edits;
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::{EngineError, Options, RecordRef, SyncEngine};
@@ -841,9 +842,10 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
             // `null` is a value (TS's `completedAt: null`), never a removal: a removed field
             // keeps no time, so an older edit made elsewhere would win over it (merge.ts
             // `setFields`).
-            let changes: Vec<(String, Option<Value>)> =
-                fields.into_iter().map(|(k, v)| (k, Some(v))).collect();
             host.spawn(call, move |e| async move {
+                let (record, fields) = here(&e, record, fields).await?;
+                let changes: Vec<(String, Option<Value>)> =
+                    fields.into_iter().map(|(k, v)| (k, Some(v))).collect();
                 let record = with_key(&e, record).await?;
                 e.write(&record, |cur| {
                     let clock = e.edit_clock();
@@ -875,6 +877,29 @@ async fn left_out(e: &Engine, full: &[String]) -> &'static str {
     } else {
         "shared_storage_full"
     }
+}
+
+/// Where [`Event::Write`] goes: the task as named, or where another device has just moved it, with
+/// what the move doesn't set. (Written as named it would be a second task with nothing else in it.)
+async fn here(e: &Engine, record: RecordRef, fields: Obj) -> Result<(RecordRef, Obj), EngineError> {
+    let id = id_here(e, &record.id).await?;
+    if id == record.id {
+        return Ok((record, fields));
+    }
+    let fields = changes_here(&record.id, &id, &fields);
+    let space_id = match e.storage.get(&id).await? {
+        Some(r) => r.space_id,
+        None => record.space_id,
+    };
+    let key_id = String::new();
+    Ok((
+        RecordRef {
+            space_id,
+            id,
+            key_id,
+        },
+        fields,
+    ))
 }
 
 /// The record with its key: the one given, else its list's current key (a rotated key takes over

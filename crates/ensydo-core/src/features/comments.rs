@@ -18,6 +18,7 @@ use ensydo_kernel::js::truthy;
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::comments::{CommentValues, create_comment, delete_comment, edit_comment};
+use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::marks::{mark_read, set_follow};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
@@ -160,6 +161,7 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> 
     match event {
         Event::Add { now, task_id, body } => {
             let body = body.trim();
+            let task_id = &id_here(engine, task_id).await.map_err(err)?;
             let alive = fields(engine, task_id, "item")
                 .await?
                 .is_some_and(|f| !truthy(f.get("deletedAt")));

@@ -3,6 +3,7 @@
 // to the task where it is now.
 import { describe, expect, it } from 'vitest';
 import {
+  changeItem,
   completeItem,
   createComment,
   createItem,
@@ -88,6 +89,24 @@ describe('an edit of a task another device has just moved', () => {
     });
   });
 
+  it("leaves out what belonged to the list it's gone from", async () => {
+    const { a, x, items } = await moved();
+    const before = (await items())[0]!;
+    const stale = { section: 'old', parent: 'old', order: 'zz', assignee: 'old' };
+    await updateItem(a, x, { ...stale, title: 'typed' });
+    expect(await items()).toEqual([{ ...before, title: 'typed' }]);
+    // Nothing left of it: nothing to do, and no error.
+    await updateItem(a, x, stale);
+    expect(await items()).toEqual([{ ...before, title: 'typed' }]);
+  });
+
+  it('a stale section opens no done task again', async () => {
+    const { a, x, items } = await moved();
+    await completeItem(a, x);
+    await changeItem(a, x, { section: 'old', title: 'typed' });
+    expect(await items()).toMatchObject([{ title: 'typed', completedAt: expect.any(String) }]);
+  });
+
   it("still fails for one that's deleted for good", async () => {
     const { a, x, items } = await moved();
     await purgeItems(a, [(await items())[0]!.id]);
@@ -117,6 +136,30 @@ describe("whose task it is, when a list's task claims to have been this one", ()
     await updateItem(a, 'gone', { body: 'private' });
     expect(await body(own)).toBe('private');
     for (const id of theirs) expect(await body(id)).not.toBe('private');
+  });
+
+  it('one in a list only this user is in comes before one in the list it came from', async () => {
+    const { a, mine, claim, theirs, body } = await claimed('editor');
+    const own = await claim(mine);
+    // It was in the shared list, and is a record this user purged there.
+    const { spaceId } = (await a.storage.get(theirs[0]!))!;
+    const old = await createItem(a, spaceId, { title: 'x', order: 'a0' });
+    await updateItem(a, own, { formerIds: [old] } as never);
+    await updateItem(a, theirs[0]!, { formerIds: [old] } as never);
+    await purgeItems(a, [old]);
+    await updateItem(a, old, { body: 'private' });
+    expect(await body(own)).toBe('private');
+    expect(await body(theirs[0]!)).not.toBe('private');
+  });
+
+  it("nothing stands in for a task that's there but can't be read yet", async () => {
+    const { a, claim, mine, body } = await claimed('editor');
+    const own = await claim(mine);
+    const task = (await a.storage.get(own))!;
+    await a.storage.modify(['gone'], () => ({ ...task, id: 'gone', payload: null }));
+    await expect(updateItem(a, 'gone', { body: 'private' })).rejects.toThrow(/No item/);
+    await expect(completeItem(a, 'gone')).rejects.toThrow(/No item/);
+    expect(await body(own)).not.toBe('private');
   });
 
   it("never one the user can't write", async () => {
