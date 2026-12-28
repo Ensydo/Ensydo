@@ -382,6 +382,26 @@ test("another's stylesheet that never loads (a browser extension's) doesn't relo
   await ctx.close();
 });
 
+// @feature:offline.use
+test("the connection lost while a sync asks for the groups doesn't reload the page (wfgdxuBA)", async ({
+  page,
+}) => {
+  await setUp(page, `e2e-groups-cut-${Date.now()}`, (s) => s.tasks(s.inbox, ['Still here']));
+  let cut = 0;
+  await page.route('**/api/groups', (route) => {
+    cut++;
+    return route.abort('internetdisconnected');
+  });
+  let loads = 0;
+  page.on('load', () => loads++);
+  await page.reload();
+  await expect(tasks(page).filter({ hasText: 'Still here' })).toBeVisible();
+  await expect.poll(() => cut).toBeGreaterThan(0);
+  // (The reload came within a moment of the failed request.)
+  await page.waitForTimeout(1500);
+  expect(loads).toBe(1);
+});
+
 // @feature:sync.update-required
 test('a version the server no longer syncs with offers Update, not Send feedback, which reloads into the new one (BEDaDKMt)', async ({
   page,
