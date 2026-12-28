@@ -11,6 +11,10 @@ public struct ServerRequest: Sendable {
   public let path: String
   public let headers: [(String, String)]
   public let body: Data?
+  /// It goes without the account's login.
+  public var anonymous = false
+  /// Another server than the account's, by its origin: never with the account's login.
+  public var server: String?
 }
 
 /// Sends the core's requests to the server. Throws when nothing came back (offline, a timeout);
@@ -102,14 +106,16 @@ public final class Http: Transport {
     return (http.statusCode, data)
   }
 
-  private func prepared(_ request: ServerRequest) throws -> URLRequest {
+  func prepared(_ request: ServerRequest) throws -> URLRequest {
     guard let url = URL(string: base + request.path), Self.allowed(url) else {
       throw URLError(.badURL)
     }
     var r = URLRequest(url: url)
     r.setValue(Self.app, forHTTPHeaderField: "User-Agent")
     r.httpMethod = request.method
-    if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+    if let token, !request.anonymous, request.server == nil {
+      r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    }
     for (name, value) in request.headers { r.setValue(value, forHTTPHeaderField: name) }
     return r
   }

@@ -37,6 +37,7 @@ public final class Driver: @unchecked Sendable {
   private let core: Core
   private let store: SqliteStore
   private let transport: any Transport
+  private let elsewhere: @Sendable (URL) -> any Transport
   private let transfers: Transfers
   private let onNote: @Sendable (Note) -> Void
   private let onScreens: @Sendable ([JSON]) -> Void
@@ -50,12 +51,14 @@ public final class Driver: @unchecked Sendable {
   private var closing = false
 
   init(
-    core: Core, store: SqliteStore, transport: any Transport, transfers: Transfers,
+    core: Core, store: SqliteStore, transport: any Transport,
+    elsewhere: @escaping @Sendable (URL) -> any Transport = { _ in NoServer() }, transfers: Transfers,
     onScreens: @escaping @Sendable ([JSON]) -> Void, onNote: @escaping @Sendable (Note) -> Void
   ) {
     self.core = core
     self.store = store
     self.transport = transport
+    self.elsewhere = elsewhere
     self.transfers = transfers
     self.onScreens = onScreens
     self.onNote = onNote
@@ -203,9 +206,16 @@ public final class Driver: @unchecked Sendable {
     guard let request = Self.request(effect, bytes) else {
       return resolve(id, Self.failed("server: unreadable"))
     }
+    let way: any Transport
+    if let server = request.server {
+      guard let url = URL(string: server) else { return resolve(id, Self.failed("server: unreadable")) }
+      way = elsewhere(url)
+    } else {
+      way = transport
+    }
     Task { [self] in
       do {
-        let (status, body) = try await transport.send(request)
+        let (status, body) = try await way.send(request)
         let json = #"{"answer":"response","status":\#(status),"body":{"$bytes":[0,\#(body.count)]}}"#
         resolve(id, Message(json: json, bytes: body))
       } catch {
@@ -239,7 +249,9 @@ public final class Driver: @unchecked Sendable {
       else { return nil }
       return (name, value)
     }
-    return ServerRequest(method: method, path: path, headers: headers, body: body)
+    return ServerRequest(
+      method: method, path: path, headers: headers, body: body,
+      anonymous: op["anonymous"]?.bool == true, server: op["server"]?.string)
   }
 
   /// The login keys. Neither the effect (it holds the password) nor the answer is logged.
