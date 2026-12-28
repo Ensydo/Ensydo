@@ -116,12 +116,7 @@ nonisolated final class AccountTests: XCTestCase {
       secret.enter(password)
       app.buttons[button].tap()
     }
-    /// iOS asks to save the password up to seconds after the next page is there, and not every time:
-    /// it would lie over what's tapped next.
-    func answered() {
-      let no = app.buttons["Not Now"]
-      if no.waitForExistence(timeout: 10) { no.tap() }
-    }
+    func answered() { answerPasswordQuestion(in: app) }
     fill("sign up now")
 
     // Its recovery key: another one isn't taken.
