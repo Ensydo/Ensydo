@@ -70,7 +70,7 @@ enum MainTab: Hashable {
   static var first: MainTab {
     // Its sheet is Browse's.
     if Launch.settings != nil { return .browse }
-    switch Launch.tab {
+    return switch Launch.tab {
     case "lists": .browse
     case "upcoming": .upcoming
     case "inbox": .inbox
