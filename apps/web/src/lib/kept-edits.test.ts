@@ -486,6 +486,22 @@ describe('acts the page went away with', () => {
     }
   });
 
+  it('a comment too large to sync goes back into the field', async () => {
+    const page = new KeptEdits();
+    const body = 'x'.repeat(600_000);
+    const comment = { id: OTHER, body, author: 'u1', createdAt: '2026-12-28T10:00:00.000Z' };
+    page.noteDraft(DB, { key: `comment:${id}`, draft: null, at: 1 }, never);
+    page.noteAct(DB, { id, op: 'comment', comment }, never);
+    page.keep();
+    const put = vi.fn(() => Promise.resolve());
+    const saved = { drop: vi.fn(), hasFiles: vi.fn(), put };
+    await expect(new KeptEdits().restore(DB, engine, saved)).rejects.toThrow(RecordTooLargeError);
+    expect(put).toHaveBeenLastCalledWith(
+      expect.objectContaining({ key: `comment:${id}`, draft: body }),
+    );
+    expect(Object.keys(storage)).toEqual([]);
+  });
+
   it('are done once when two tabs start at the same time', async () => {
     await updateItem(engine, id, {
       start: { date: '2026-12-28', time: null },
@@ -668,6 +684,29 @@ describe('acts the page went away with', () => {
     expect(Object.keys(storage)).toEqual([]);
   });
 
+  it('that failed while the page was hidden go once it is looked at again', async () => {
+    const page = new KeptEdits();
+    const failing = () => {
+      let fail!: (err: Error) => void;
+      page.noteAct(DB, tick(), new Promise<void>((_, no) => (fail = no)));
+      return async () => {
+        fail(new Error('disk full'));
+        await Promise.resolve();
+      };
+    };
+    const hidden = failing();
+    const later = failing();
+    page.keep();
+    await hidden();
+    // (Still kept: the page going away can make it fail.)
+    expect(Object.keys(storage)).toHaveLength(1);
+    page.shown();
+    // The other one is still being written, and fails with the page in view.
+    expect(Object.keys(storage)).toHaveLength(1);
+    await later();
+    expect(Object.keys(storage)).toEqual([]);
+  });
+
   it('are gone once written or failed, with the database, and not for a task in the trash', async () => {
     const page = new KeptEdits();
     let done!: () => void;
@@ -710,12 +749,17 @@ describe('new tasks and comments still being written', () => {
     await Promise.resolve();
     page.keep();
     expect(Object.values(storage).join()).not.toContain('Half');
+    // What pages that went away before had of it, whichever is read first
+    for (let i = 0; i < 4; i++) {
+      const older = new KeptEdits();
+      older.noteDraft(DB, { key: 'comment:a', draft: 'old', at: 0 }, never);
+      older.keep();
+    }
     const to = drafts();
     await new KeptEdits().restore(DB, engine, to);
-    expect(to.put.mock.calls).toEqual([
-      [{ key: 'comment:a', draft: 'Half a line', at: 2 }],
-      [{ key: 'new', draft: { title: 'Call' }, at: 3 }],
-    ]);
+    expect(to.put).toHaveBeenCalledTimes(2);
+    expect(to.put).toHaveBeenCalledWith({ key: 'comment:a', draft: 'Half a line', at: 2 });
+    expect(to.put).toHaveBeenCalledWith({ key: 'new', draft: { title: 'Call' }, at: 3 });
     expect(Object.keys(storage)).toEqual([]);
   });
 
