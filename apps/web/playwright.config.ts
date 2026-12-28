@@ -61,7 +61,7 @@ export default defineConfig({
     trace: 'on-first-retry',
     // The app without motion (also for contexts tests make themselves, e2e/helpers.ts): animations
     // are motion:check's, and waiting for them was a third of the suite's time. A test
-    // of one opts out: browser.newContext(withMotion), or test.use(withMotion) for `page`.
+    // of one opts out: browser.newContext(withMotion), or page.emulateMedia(withMotion).
     reducedMotion: motion ? 'no-preference' : 'reduce',
     // Off in the landing check unless a test asks for it (e2e/helpers.ts SERVICE_WORKERS).
     serviceWorkers: process.env.E2E_SERVICE_WORKERS === 'block' ? 'block' : 'allow',

@@ -333,7 +333,7 @@ export const test = base.extend<{ closeContexts: void }, { browser: Browser }>({
       const newContext = browser.newContext.bind(browser);
       // Without motion (prefers-reduced-motion), like the config's `use`: the app's animations
       // have their own checks (motion:check, visual), and waiting for them took a third of the
-      // suite's time. A test of an animation opts out: test.use({ reducedMotion: 'no-preference' }).
+      // suite's time. A test of an animation opts out: `withMotion`.
       browser.newContext = async (options) => {
         const ctx = await newContext({
           ...options,
@@ -406,7 +406,10 @@ export const SERVICE_WORKERS: 'allow' | 'block' =
  * or `test.use(withServiceWorker)` for `page` */
 export const withServiceWorker = { serviceWorkers: 'allow' } as const;
 
-/** For a context of a test that checks an animation: `browser.newContext(withMotion)` */
+/**
+ * For a test that checks an animation: `browser.newContext(withMotion)`, or for `page`
+ * `page.emulateMedia(withMotion)` (`test.use` doesn't reach it)
+ */
 export const withMotion = { reducedMotion: 'no-preference' } as const;
 
 /**
