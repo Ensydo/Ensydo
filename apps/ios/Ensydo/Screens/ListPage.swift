@@ -46,7 +46,9 @@ struct ListPage: View {
 
   // @feature:board.columns
   var body: some View {
-    Group {
+    // Not a Group: the header is the same one for both, so its view options stay open over a change
+    // of the layout.
+    ZStack {
       if let board { BoardView(list: board, page: model, hub: hub, section: $section) } else { rows }
     }
     .header(
