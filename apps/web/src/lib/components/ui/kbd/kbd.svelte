@@ -2,11 +2,14 @@
   import { cn, type WithElementRef } from '#lib/utils.js';
   import type { HTMLAttributes } from 'svelte/elements';
 
-  /** `quiet`: smaller and fainter, in a grey add row; `on-primary`: in a primary button */
+  /**
+   * `quiet`: smaller and fainter, in a grey add row; `on-primary`: in a primary button;
+   * `segment`: smaller, in a choice of a segmented control */
   const LOOKS = {
     default: 'bg-muted text-muted-foreground h-5 min-w-5',
     quiet: 'bg-fill-quiet text-subtle-foreground h-4.5 min-w-4.5',
     'on-primary': 'bg-primary-foreground/15 text-primary-foreground h-5 min-w-5',
+    segment: 'bg-muted text-muted-foreground h-4 min-w-4 text-tiny',
   };
 
   let {

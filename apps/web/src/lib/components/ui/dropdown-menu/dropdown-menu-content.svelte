@@ -12,10 +12,13 @@
     sideOffset = 4,
     align = 'start',
     portalProps,
+    inkIcons = false,
     class: className,
     children,
     ...restProps
   }: DropdownMenuPrimitive.ContentProps & {
+    /** Its icons in the words' colour, not grey */
+    inkIcons?: boolean;
     portalProps?: WithoutChildrenOrChild<ComponentProps<typeof DropdownMenuPortal>>;
   } = $props();
 
@@ -30,6 +33,7 @@
     {align}
     class={cn(
       'ring-outline bg-popover text-popover-foreground min-w-44 rounded-xl p-1.5 shadow-md ring-1 z-(--z-overlay) max-h-(--bits-dropdown-menu-content-available-height) w-(--bits-dropdown-menu-anchor-width) origin-(--bits-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto data-closed:overflow-hidden',
+      inkIcons && '[&_svg]:text-foreground',
       className,
     )}
     {...restProps}
