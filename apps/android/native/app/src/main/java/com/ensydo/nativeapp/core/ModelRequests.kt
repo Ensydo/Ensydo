@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.core
 
+import androidx.annotation.VisibleForTesting
 import com.ensydo.nativeapp.LinkTitles
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -24,6 +25,8 @@ import org.json.JSONObject
 internal class ModelRequests(
     private val resolve: (String) -> Array<InetAddress> = InetAddress::getAllByName,
     private val timeoutMs: Long = TIMEOUT_MS,
+    /** Called once the request is out, its answer not asked for yet: the tests stop here. */
+    @param:VisibleForTesting private val sent: () -> Unit = {},
 ) {
     private val running = ConcurrentHashMap<Long, Run>()
 
@@ -59,14 +62,21 @@ internal class ModelRequests(
 
         /** Closing a TLS connection writes to it, so never on the caller's thread. */
         internal fun stop() {
-            val conn = synchronized(this) {
-                stopped = true
-                open
-            }
-            if (conn != null) breaker.execute { conn.disconnect() }
+            synchronized(this) { stopped = true }
+            breaker.execute(::breakOff)
         }
 
-        /** Keeps [conn] for [stop]; throws when that came first. */
+        /**
+         * Closes the connection, again and again until [send] has ended: before it's connected there is
+         * nothing to close yet, and between sending and reading Java's connects once more.
+         */
+        private fun breakOff() {
+            val conn = synchronized(this) { open } ?: return
+            runCatching { conn.disconnect() }
+            breaker.schedule(::breakOff, AGAIN_MS, TimeUnit.MILLISECONDS)
+        }
+
+        /** Keeps [conn] for [breakOff]; throws when that came first. */
         private fun hold(conn: HttpURLConnection) = synchronized(this) {
             if (stopped) throw IOException("stopped")
             open = conn
@@ -88,7 +98,7 @@ internal class ModelRequests(
             val conn = connection(url)
             hold(conn)
             val deadline = System.currentTimeMillis() + timeoutMs
-            val late = breaker.schedule({ conn.disconnect() }, timeoutMs, TimeUnit.MILLISECONDS)
+            val late = breaker.schedule(::breakOff, timeoutMs, TimeUnit.MILLISECONDS)
             try {
                 conn.requestMethod = method
                 conn.instanceFollowRedirects = false
@@ -102,11 +112,13 @@ internal class ModelRequests(
                     conn.setFixedLengthStreamingMode(body.size)
                     conn.outputStream.use { it.write(body) }
                 }
+                sent()
                 val status = conn.responseCode
                 val stream = if (status >= 400) conn.errorStream else conn.inputStream
                 return status to (stream?.let { CalendarFetch.readCapped(it, MAX_BYTES, deadline) } ?: ByteArray(0))
             } finally {
                 late.cancel(false)
+                synchronized(this) { open = null }
                 conn.disconnect()
             }
         }
@@ -135,6 +147,9 @@ internal class ModelRequests(
         const val TIMEOUT_MS = 10 * 60_000L
 
         private const val CONNECT_MS = 20_000L
+
+        /** Between two tries to break a request off. */
+        private const val AGAIN_MS = 100L
 
         /** Says nothing of the phone or the app's version. */
         const val AGENT = "Ensydo"

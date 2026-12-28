@@ -147,6 +147,21 @@ class ModelRequestsTest {
         assertEquals("failed", JSONObject(answer.get(10, TimeUnit.SECONDS).first).getString("answer"))
     }
 
+    /** Stopped when it was out and its answer not asked for yet, the stop was lost: Java connects again there. */
+    @Test
+    fun stopped_between_sending_and_reading_it_ends_at_once() {
+        serve(null)
+        val stopped = CountDownLatch(1)
+        val out = CountDownLatch(1)
+        val requests = ModelRequests(sent = { out.countDown(); stopped.await(); Thread.sleep(200) })
+        val run = requests.begin(op(url(), "{}".toByteArray()), "xx{}".toByteArray())
+        val answer = CompletableFuture.supplyAsync { run.answer() }
+        assertTrue(out.await(10, TimeUnit.SECONDS))
+        requests.cancel(7)
+        stopped.countDown()
+        assertEquals("failed", JSONObject(answer.get(10, TimeUnit.SECONDS).first).getString("answer"))
+    }
+
     @Test
     fun stopped_before_it_left_it_never_does() {
         serve("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
