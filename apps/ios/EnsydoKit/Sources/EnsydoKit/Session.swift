@@ -1188,6 +1188,8 @@ public final class Session {
       backUpIfDue()
       return true
     }
+    // Offline all day, what's here is backed up all the same.
+    backUpIfDue()
     return false
   }
 
@@ -1397,7 +1399,8 @@ public final class Session {
     if profile.server != nil { await askLocalTasks() }
     phase = .open
     tellFeedback("start")
-    backUpIfDue()
+    // An account's comes after its sync, with what other devices changed.
+    if profile.server == nil { backUpIfDue() }
   }
 
   /// The app syncs by itself from here on.
@@ -1429,6 +1432,12 @@ public final class Session {
     stream?.close()
     stream = nil
     pushing?.cancel()
+  }
+
+  /// A call was refused as from nobody: the sync finds out for sure, and locks the app then.
+  private func askWhetherEnded() {
+    guard phase == .open, poll != nil, !sessionEnded else { return }
+    Task { await sync() }
   }
 
   /// The server doesn't know the login any more. Written down, so that a start finds it too.
@@ -2144,7 +2153,9 @@ public final class Session {
       } else if let error {
         // These say so where they're shown: a sync in its status, an import on its page. And an
         // ended login locks the app, which says why.
-        if !Self.quiet.contains(name), !Self.sessionGone.contains(where: error.contains) {
+        if Self.sessionGone.contains(where: error.contains) {
+          if name != "sync" { askWhetherEnded() }
+        } else if !Self.quiet.contains(name) {
           problem = error
         }
       } else if name == "guide" {
@@ -2168,7 +2179,9 @@ public final class Session {
       if result["outcome"] == "removed", let id = call["id"]?.string, let item = call["item"]?.string {
         undoable = Undoable(lost: .file(id, item: item))
       }
-    case .ended(let feature, let call, let result): sharing.ended(feature, call, result)
+    case .ended(let feature, let call, let result):
+      if let code = result["code"]?.string, Self.sessionGone.contains(code) { askWhetherEnded() }
+      sharing.ended(feature, call, result)
     case .status(let status, _, let code):
       syncStatus = status
       syncLimit = .next(syncLimit, status: status, code: code)
