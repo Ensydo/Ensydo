@@ -611,6 +611,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     context: None,
                     partial: Some(true),
                     local: None,
+                    copies: None,
                 });
             }
         }
