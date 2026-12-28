@@ -57,7 +57,7 @@ for (const phone of [false, true]) {
       await page.screenshot({ path: test.info().outputPath('broken.png') }).catch(() => undefined);
       const last = user.did.slice(-15).join('\n  ');
       throw new Error(
-        `seed ${SEED}, ${e instanceof Error ? e.message : String(e)}\nthe last it did:\n  ${last}`,
+        `seed ${SEED}, ${e instanceof Error ? e.message : String(e)}\nthe last it did:\n  ${last}\nthe console: ${user.console.slice(-5).join('\n')}`,
         { cause: e },
       );
     } finally {
