@@ -93,6 +93,23 @@ export function inPlace(path: string): Promise<void> {
   return done;
 }
 
+/** What closes in steps (`closingUp`), until it has closed: a new entry waits for it */
+let closes: Promise<void> | null = null;
+
+/**
+ * `done`: what's on screen is closing, but its URL and entries only go a moment later (Settings on
+ * one of its pages: the page's entry first). What opened in the same tap gets its entry after it.
+ */
+export function closingUp(done: Promise<void>) {
+  // (Its effects too, which start to leave its entry or write its URL.)
+  const all = done.then(tick);
+  closes = all;
+  const end = () => {
+    if (closes === all) closes = null;
+  };
+  void all.then(end, end);
+}
+
 /**
  * The app's own Back is only leaving a closed sheet's or dialog's entry: where it lands isn't
  * where the user goes (a view chosen in it meanwhile stays; the URL follows once it's landed).
@@ -142,7 +159,16 @@ export function backEntry(close: () => void, late = false, layer = true): () => 
         close();
       }
     });
+  let waits = false;
+  /** `data-pushing` while it waits for something else to land */
+  const waiting = (on: boolean) => {
+    if (waits === on) return;
+    waits = on;
+    pushing += on ? 1 : -1;
+    mark();
+  };
   const push = () => {
+    waiting(false);
     if (!entry) return;
     pushState('', { ...page.state, layers: [...(page.state.layers ?? []), id] });
     pushed = true;
@@ -154,20 +180,24 @@ export function backEntry(close: () => void, late = false, layer = true): () => 
   // that moment have run (its `leave` among them), and again once its Back has started.
   // A URL written in place still on its way (Settings closing as the sync flow's step 1 opens,
   // YFhqmyzw): after it, else ours goes on top of the old URL's entry and the rewrite lands on
-  // ours, so Back comes to the old URL (Settings again).
+  // ours, so Back comes to the old URL (Settings again). Settings closing from one of its pages
+  // write that URL only a moment later (`closingUp`): after that too.
   const start = () => {
-    if (backing) void backing.then(push);
+    if (!closes && !backing && !rewrite && !queued) return push();
+    waiting(true);
+    if (closes) void closes.then(start, start);
+    else if (backing) void backing.then(push);
     else if (rewrite) void rewrite.then(start, start);
-    else if (queued) setTimeout(start);
-    else push();
+    else setTimeout(start);
   };
   if (late) {
     pushing++;
     mark();
     void afterPaint().then(() => {
+      // (First, so that `data-pushing` stays when it still has to wait.)
+      start();
       pushing--;
       mark();
-      start();
     });
   } else queueMicrotask(start);
 
