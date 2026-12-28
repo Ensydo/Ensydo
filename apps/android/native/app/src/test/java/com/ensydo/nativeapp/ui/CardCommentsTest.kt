@@ -463,8 +463,8 @@ class CardCommentsTest {
         open = false
         compose.waitForIdle()
         open = true
-        compose.waitForIdle()
-        compose.onNodeWithTag("comment-editor-c2").assertExists()
+        // The core opens the note on its own thread: the editor is there once it has.
+        compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("comment-editor-c1").assertDoesNotExist()
         compose.onNodeWithTag("comment-cancel-c2").performClick()
         compose.waitForIdle()
