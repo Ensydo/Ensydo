@@ -18,10 +18,9 @@
  * (card-title-raster): the ride's ends are twins of the title at rest there (ride.ts `handover`).
  */
 import { expect, test, type Page } from './fixtures';
-import { ALL_SCENARIOS } from '../src/lib/motion-lab/scenarios';
 import { perform, touchOnlyPhone } from './perform';
 import { closeScreens, screenAt } from './screen';
-import { openStage } from './stage';
+import { openStage, scenarioOf } from './stage';
 
 const IDS = ['path-phone-one', 'path-desktop-one'];
 const ONLY = process.env.MOTION_ONLY?.split(',');
@@ -67,8 +66,8 @@ test.afterEach(closeScreens);
 for (const id of IDS)
   for (const [type, css] of Object.entries(TYPES))
     for (const dpr of DPRS[id.includes('phone') ? 'phone' : 'desktop']) {
-      const scenario = ALL_SCENARIOS.find((s) => s.id === id);
-      if (!scenario || (ONLY && !ONLY.includes(id))) continue;
+      const scenario = scenarioOf(id);
+      if (ONLY && !ONLY.includes(id)) continue;
       test(`title at the ride's ends as at rest: ${id}, ${type} type, ${dpr}x`, async ({
         baseURL,
         launchOptions,

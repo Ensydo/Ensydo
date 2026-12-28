@@ -1101,7 +1101,7 @@ export async function bootStage(app: {
         case 'header-more':
           return middleOf(document.querySelector('[data-header-more]'));
         case 'header-page':
-          return middleOf(document.querySelector('[data-testid=list-sheet-move]'));
+          return middleOf(document.querySelector('[data-testid=list-sheet-add]'));
         case 'fab-drag': {
           // From + up to the task's row, then down past two more rows, in steps.
           const fab = document.querySelector<HTMLElement>('[data-testid=fab-add]');
@@ -1118,7 +1118,9 @@ export async function bootStage(app: {
           const down = [0.5, 1, 1.5, 2, 2, 2].map((k) => ({ x: to.x, y: to.y + r.height * k }));
           return {
             type: 'drag',
-            points: [...START.map((d) => ({ x: from.x, y: from.y - d })), ...up, ...down],
+            // (Off at once, as a finger goes: crept through `START`'s 8 px on a slow machine, the
+            // press outlasted the +'s hold, whose menu opened instead of the drag.)
+            points: [from, ...up, ...down],
           };
         }
         case 'drag-across': {

@@ -14,10 +14,9 @@
  * lands (CSS px). TITLE_LOG=1 logs every frame.
  */
 import { expect, test, type Page } from './fixtures';
-import { ALL_SCENARIOS } from '../src/lib/motion-lab/scenarios';
 import { perform, touchOnlyPhone } from './perform';
 import { closeScreens, screenAt } from './screen';
-import { openStage } from './stage';
+import { openStage, scenarioOf } from './stage';
 
 /**
  * A short title on both, and a long one on a desktop: a scaled title a fraction of a per cent off
@@ -78,8 +77,8 @@ test.afterEach(closeScreens);
 for (const id of IDS)
   for (const [type, css] of Object.entries(TYPES))
     for (const dpr of DPRS[id.includes('phone') ? 'phone' : 'desktop']) {
-      const scenario = ALL_SCENARIOS.find((s) => s.id === id);
-      if (!scenario || (ONLY && !ONLY.includes(id))) continue;
+      const scenario = scenarioOf(id);
+      if (ONLY && !ONLY.includes(id)) continue;
       if (process.env.TITLE_TYPES && !process.env.TITLE_TYPES.split(',').includes(type)) continue;
       test(`every letter of the title rides in a straight line: ${id}, ${type} type, ${dpr}x`, async ({
         baseURL,
