@@ -117,7 +117,8 @@ reminders testRemindersPage
 length testLengthAndOwnReminder
 import testGoogleTakeout
 appearance testAppearance
-feedback testFeedback"
+feedback testFeedback
+licenses testLicenses"
 
 recorder=
 stop_recording() {
