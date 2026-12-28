@@ -134,19 +134,11 @@ describe('forgetMove', () => {
   const values = new Map<string, string>();
   beforeEach(() => {
     values.clear();
-    const storage = {
+    vi.stubGlobal('localStorage', {
       getItem: (k: string) => values.get(k) ?? null,
       setItem: (k: string, v: string) => void values.set(k, v),
       removeItem: (k: string) => void values.delete(k),
-    };
-    // Its values are its own keys, as a browser's (Object.keys).
-    vi.stubGlobal(
-      'localStorage',
-      new Proxy(storage, {
-        ownKeys: () => [...values.keys()],
-        getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
-      }),
-    );
+    });
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -170,8 +162,6 @@ describe('forgetMove', () => {
 
   it('done: the backup and everything of the local profile go', async () => {
     const id = await moving();
-    // Something a closing page kept of it (kept-edits.ts)
-    localStorage.setItem(`ensydo:acted:${dbName(id)}:page`, 'sealed');
     await forgetMove(true);
     expect(await left(id)).toEqual([]);
     expect(values.size).toBe(0);

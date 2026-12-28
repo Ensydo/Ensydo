@@ -1,6 +1,12 @@
-import { randomUuid, type ItemValues, type SyncEngine } from '@ensydo/kernel';
-import { setSealedItem } from './sealed-local';
-import { onGoing, onShown } from './unsaved';
+import {
+  mergeText,
+  randomUuid,
+  updateItem,
+  type ItemValues,
+  type SyncEngine,
+} from '@ensydo/kernel';
+import { getSealedItem, setSealedItem } from './sealed-local';
+import { onGoing } from './unsaved';
 
 /**
  * Titles and descriptions whose write isn't done as the page goes away, kept for the next start
@@ -8,13 +14,11 @@ import { onGoing, onShown } from './unsaved';
  * turns (the edit queue, the kernel, IndexedDB), and a page reloaded or closed gets none: the
  * last words typed were lost. So what's still being written then goes to localStorage, which is
  * written in the same turn, sealed like the database (sealed-local.ts), and the next start of
- * the app writes it (`restore`, kept-restore.ts). Gone again as soon as its write is done.
- *
- * So are a comment just sent (`SentAct`) and what's written of one (`TypedDraft`), wfgdxuBA.
+ * the app writes it (`restore`). Gone again as soon as its write is done.
  */
 
 type TextField = 'title' | 'body';
-export interface TextEdit {
+interface TextEdit {
   id: string;
   field: TextField;
   /** What the task had when this was typed */
@@ -22,26 +26,11 @@ export interface TextEdit {
   to: string;
 }
 
-/** A comment sent to task `id`, under the ID it shows with */
-export interface SentAct {
-  id: string;
-  op: 'comment';
-  comment: { id: string; body: string; author: string; createdAt: string };
-}
-/** A row of the database's `drafts`, being saved; null: emptied, or sent */
-export interface TypedDraft {
-  key: string;
-  draft: string | null;
-  at: number;
-}
-
 const PREFIX = 'ensydo:typed:';
-const ACTS = 'ensydo:acted:';
-const DRAFTS = 'ensydo:drafted:';
 
-function keysOf(db: string, prefix = PREFIX): string[] {
+function keysOf(db: string): string[] {
   try {
-    return Object.keys(localStorage).filter((k) => k.startsWith(`${prefix}${db}:`));
+    return Object.keys(localStorage).filter((k) => k.startsWith(`${PREFIX}${db}:`));
   } catch {
     return [];
   }
@@ -57,20 +46,8 @@ export class KeptEdits {
   readonly #writing = new Map<string, Set<TextEdit>>();
   /** The databases whose edits are in localStorage now */
   readonly #kept = new Set<string>();
-  /** Comments being stored, by database */
-  readonly #sending = new Map<string, Set<SentAct>>();
-  /** Drafts being saved, by database and key: only the newest of each matters */
-  readonly #drafting = new Map<string, Map<string, TypedDraft>>();
 
-  #key = (db: string, prefix = PREFIX) => `${prefix}${db}:${(this.#page ??= randomUuid())}`;
-
-  /** Those that are done go from what's kept; `add`: the page goes, so the others go there. */
-  #keepNoted(db: string, prefix: string, noted: Iterable<unknown> = [], add = false) {
-    const key = this.#key(db, prefix);
-    if (!add && !keysOf(db, prefix).includes(key)) return;
-    const all = [...noted];
-    setSealedItem(key, all.length ? JSON.stringify(all) : null);
-  }
+  #key = (db: string) => `${PREFIX}${db}:${(this.#page ??= randomUuid())}`;
 
   #keep(db: string) {
     const edits = this.#writing.get(db);
@@ -82,49 +59,7 @@ export class KeptEdits {
 
   /** The page goes away: keeps what's still being written. */
   keep() {
-    for (const [db, drafts] of this.#drafting)
-      this.#keepNoted(db, DRAFTS, drafts.values(), drafts.size > 0);
-    for (const [db, sent] of this.#sending) this.#keepNoted(db, ACTS, sent, sent.size > 0);
     for (const db of this.#writing.keys()) this.#keep(db);
-  }
-
-  /**
-   * The page is looked at again. Comments it kept meanwhile go: one that failed has its text back in
-   * the field, and mustn't be posted by the next start as well. (Those not done yet are kept again
-   * as the page goes.)
-   */
-  shown() {
-    for (const db of this.#sending.keys()) this.#keepNoted(db, ACTS);
-  }
-
-  /**
-   * Notes a comment being stored in `db` until `write` is done. One that fails is let go (its text
-   * is back in the field), but stays kept if the page is going away: that can make it fail.
-   */
-  noteSent(db: string, sent: SentAct, write: Promise<unknown>) {
-    const all = this.#sending.get(db) ?? new Set();
-    this.#sending.set(db, all.add(sent));
-    write.then(
-      () => {
-        all.delete(sent);
-        this.#keepNoted(db, ACTS, all);
-      },
-      () => all.delete(sent),
-    );
-  }
-
-  /** Notes a draft being saved in `db` until `write` is done; one that fails stays noted. */
-  noteDraft(db: string, typed: TypedDraft, write: Promise<unknown>) {
-    const all = this.#drafting.get(db) ?? new Map<string, TypedDraft>();
-    this.#drafting.set(db, all.set(typed.key, typed));
-    write.then(
-      () => {
-        if (all.get(typed.key) !== typed) return;
-        all.delete(typed.key);
-        this.#keepNoted(db, DRAFTS, all.values());
-      },
-      () => {},
-    );
   }
 
   /**
@@ -164,32 +99,60 @@ export class KeptEdits {
    * A title changed since stays as it is; a description is merged with what it is now, as one
    * typed while another came in is (edit-buffer). Edits stored after all (the page went away
    * between its write and clearing them here) are left out: merged again, their text would be
-   * there twice. A sent comment is added unless it's there; `putDraft` saves a draft.
+   * there twice.
    */
-  async restore(
-    db: string,
-    engine: SyncEngine,
-    putDraft?: (typed: TypedDraft) => Promise<unknown>,
-  ): Promise<void> {
-    const keys = (prefix: string) => keysOf(db, prefix).filter((k) => k !== this.#key(db, prefix));
-    const [drafts, sent, typed] = [keys(DRAFTS), keys(ACTS), keys(PREFIX)];
-    if (!drafts.length && !sent.length && !typed.length) return;
-    // (Rarely anything: its code isn't in what every start loads.)
-    const { restoreKept } = await import('./kept-restore');
-    await restoreKept({ drafts, sent, typed }, engine, putDraft);
+  async restore(db: string, engine: SyncEngine): Promise<void> {
+    let failed: unknown;
+    for (const key of keysOf(db)) {
+      if (key === this.#key(db)) continue;
+      try {
+        await this.#restoreKey(key, engine);
+      } catch (err) {
+        // Stays for the next start; the other pages' are written all the same.
+        failed ??= err;
+      }
+    }
+    if (failed) throw failed;
+  }
+
+  async #restoreKey(key: string, engine: SyncEngine) {
+    const kept = getSealedItem(key);
+    // Can't be opened now: left for a start that can, never dropped
+    if (kept === null) return;
+    const byField = new Map<string, TextEdit[]>();
+    for (const e of JSON.parse(kept) as TextEdit[]) {
+      const of = `${e.id}:${e.field}`;
+      byField.set(of, [...(byField.get(of) ?? []), e]);
+    }
+    for (const [of, edits] of byField) {
+      const { id, field } = edits[0]!;
+      const payload = (await engine.storage.get(id))?.payload;
+      if (payload?.type !== 'item') continue;
+      const now = payload.fields[field] ?? '';
+      const at = edits.findLastIndex((e) => e.to === now || e.from === now);
+      // None matches: from the last text they were typed over on, not from a failed edit before it.
+      const run = edits.findLastIndex((e, i) => i === 0 || e.from !== edits[i - 1]!.to);
+      const left = edits.slice(at < 0 ? run : edits[at]!.to === now ? at + 1 : at);
+      if (!left.length) continue;
+      const from = left[0]!.from;
+      const to = left.at(-1)!.to;
+      const text = now === from ? to : field === 'body' ? mergeText(now, from, to) : now;
+      if (text === now) continue;
+      // Noted as what it's about to become: a start cut off here doesn't merge it in again.
+      byField.set(of, [{ id, field, from: now, to: text }]);
+      setSealedItem(key, JSON.stringify([...byField.values()].flat()));
+      await updateItem(engine, id, { [field]: text });
+    }
+    setSealedItem(key, null);
   }
 
   /** The database is deleted (a logout): what's kept for it goes too. */
   forget(db: string) {
     this.#writing.delete(db);
     this.#kept.delete(db);
-    this.#sending.delete(db);
-    this.#drafting.delete(db);
-    for (const key of [DRAFTS, ACTS, PREFIX].flatMap((p) => keysOf(db, p)))
-      setSealedItem(key, null);
+    for (const key of keysOf(db)) setSealedItem(key, null);
   }
 }
 
 export const keptEdits = new KeptEdits();
 onGoing(() => keptEdits.keep());
-onShown(() => keptEdits.shown());

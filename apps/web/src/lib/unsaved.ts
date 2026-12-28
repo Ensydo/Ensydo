@@ -47,13 +47,6 @@ export function onGoing(fn: () => void) {
   going.add(fn);
 }
 
-const shown = new Set<() => void>();
-
-/** `fn` runs when the page, hidden before, is looked at again: it didn't go away after all. */
-export function onShown(fn: () => void) {
-  shown.add(fn);
-}
-
 function goingAway() {
   void saveUnsaved();
   for (const fn of going) fn();
@@ -68,7 +61,6 @@ const doc = page.document;
 if (typeof doc?.addEventListener === 'function')
   doc.addEventListener('visibilitychange', () => {
     if (doc.visibilityState === 'hidden') goingAway();
-    else for (const fn of shown) fn();
   });
 if (doc && typeof page.addEventListener === 'function')
   page.addEventListener('pagehide', goingAway);
