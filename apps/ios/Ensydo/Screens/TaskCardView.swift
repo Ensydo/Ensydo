@@ -40,6 +40,7 @@ final class OpenCard {
 struct TaskCardView: View {
   private let id: String
   @State private var model: ScreenModel<TaskCard>
+  @Environment(\.openURL) private var openURL
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var open
   @Environment(\.dismiss) private var dismiss
@@ -59,6 +60,10 @@ struct TaskCardView: View {
   @State private var others: Assignees
   /// Won't do was picked for one that repeats: just this one or all?
   @State private var giving = false
+  /// The title's link that was tapped.
+  @State private var tapped: URL?
+  /// The title shows as written though the keyboard isn't up yet.
+  @State private var rewriting = false
   /// The heights of what it says and of its band: the sheet opens as tall as both.
   @State private var text: CGFloat = 300
   @State private var foot: CGFloat = 112
@@ -189,7 +194,7 @@ struct TaskCardView: View {
       }
     }
     .confirmationDialog(
-      "Won’t do “\(model.shown.model?.row.title ?? "")”?", isPresented: $giving,
+      "Won’t do “\(model.shown.model?.row.name ?? "")”?", isPresented: $giving,
       titleVisibility: .visible
     ) {
       Button("Just this one") { leave { session.wontDo([id]) } }
@@ -278,19 +283,7 @@ struct TaskCardView: View {
           .accessibilityLabel(card.row.done ? "Reopen" : "Complete")
           .accessibilityIdentifier("card check")
         }
-        TextField("Title", text: $title.text, prompt: .quiet("Title"), axis: .vertical)
-          .type(Typography.cardTitle)
-          .foregroundStyle(card.row.done ? Tone.mutedForeground : Tone.foreground)
-          .strikethrough(card.row.cancelled)
-          .focused($focus, equals: .title)
-          .submitLabel(.done)
-          .onChange(of: title.text) {
-            // A title is one line: Return ends it.
-            guard title.text.contains(where: \.isNewline) else { return }
-            title.text = title.text.split(whereSeparator: \.isNewline).joined(separator: " ")
-            focus = nil
-          }
-          .accessibilityIdentifier("title")
+        titleLine(card)
       }
       .padding(.horizontal, 12)
       .frame(minHeight: 48)
@@ -361,6 +354,68 @@ struct TaskCardView: View {
     save(focus)
     focus = nil
     dating = page
+  }
+
+  // MARK: Title
+
+  // @feature:tasks.title
+  @ViewBuilder private func titleLine(_ card: TaskCard) -> some View {
+    if focus != .title, !rewriting, card.row.hasTitleLinks, title.text == card.row.title {
+      // Its links by their words. A title can be all link, so a tap on one asks; beside them, or by
+      // "Edit title", it's edited as written.
+      Text(Words.title(card.row, links: true))
+        .type(Typography.cardTitle)
+        .foregroundStyle(card.row.done ? Tone.mutedForeground : Tone.foreground)
+        .tint(Tone.link)
+        .strikethrough(card.row.cancelled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+        .onTapGesture { focus = .title }
+        .environment(\.openURL, OpenURLAction { tapped = $0; return .handled })
+        .confirmationDialog(
+          tapped?.absoluteString ?? "",
+          isPresented: .init(get: { tapped != nil }, set: { if !$0 { tapped = nil } }),
+          titleVisibility: .visible, presenting: tapped
+        ) { url in
+          Button("Open link") { openURL(url) }
+          Button("Copy link") { UIPasteboard.general.url = url }
+          Button("Edit title") { rewrite() }
+        }
+        .accessibilityAction(named: "Edit title") { rewrite() }
+        .accessibilityIdentifier("title")
+        .background(alignment: .topLeading) { titleField(card).opacity(0).accessibilityHidden(true) }
+    } else {
+      titleField(card)
+    }
+  }
+
+  /// The menu it was chosen in takes the focus with it as it closes: asked for until it's there.
+  private func rewrite() {
+    rewriting = true
+    Task {
+      for _ in 0..<15 {
+        try? await Task.sleep(for: .milliseconds(200))
+        if focus == .title { break }
+        focus = .title
+      }
+      rewriting = false
+    }
+  }
+
+  private func titleField(_ card: TaskCard) -> some View {
+    TextField("Title", text: $title.text, prompt: .quiet("Title"), axis: .vertical)
+      .type(Typography.cardTitle)
+      .foregroundStyle(card.row.done ? Tone.mutedForeground : Tone.foreground)
+      .strikethrough(card.row.cancelled)
+      .focused($focus, equals: .title)
+      .submitLabel(.done)
+      .onChange(of: title.text) {
+        // A title is one line: Return ends it.
+        guard title.text.contains(where: \.isNewline) else { return }
+        title.text = title.text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        focus = nil
+      }
+      .accessibilityIdentifier("title")
   }
 
   // MARK: Notes and checklist
@@ -438,13 +493,13 @@ struct TaskCardView: View {
                 .frame(width: 34, height: 36, alignment: .center)
                 .contentShape(.rect)
             }
-            .accessibilityLabel(sub.done ? "Reopen \(sub.title)" : "Complete \(sub.title)")
+            .accessibilityLabel(sub.done ? "Reopen \(sub.name)" : "Complete \(sub.name)")
             Button {
               save(focus)
               open.open(sub)
             } label: {
               HStack(spacing: 8) {
-                Text(sub.title.isEmpty ? String(localized: "Untitled") : sub.title)
+                Text(sub.title.isEmpty ? String(localized: "Untitled") : sub.name)
                   .type(Typography.body).lineLimit(1)
                   .foregroundStyle(sub.done ? Tone.mutedForeground : Tone.foreground)
                   .strikethrough(sub.cancelled)
