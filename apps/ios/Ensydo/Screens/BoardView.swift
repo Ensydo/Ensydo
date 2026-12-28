@@ -130,13 +130,14 @@ struct BoardView: View {
           ForEach(card.rows) { row in
             TaskRowView(
               task: row.task, depth: row.depth, description: row.description,
-              lines: board.options.lines, fold: row.fold
+              lines: board.options.lines, fold: row.fold, menu: false
             ) { page.foldSubtasks(row.task.id) }
           }
         }
       }
       .overlay(alignment: .top) { if over == card.id { Self.mark } }
       .contentShape(.dragPreview, .rect(cornerRadius: 8, style: .continuous))
+      .modifier(Holding(task: picking?.on == true ? nil : card.rows.first?.task))
       .modifier(Dragged(id: picking?.on == true || column.key.kind == "group" ? nil : card.id))
       .dropDestination(for: String.self) { ids, _ in
         drop(ids, column, board, before: card.id)
