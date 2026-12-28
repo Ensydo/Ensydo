@@ -95,6 +95,17 @@ public struct CommentFiles: Hashable, Sendable {
   /// What an earlier run left: nothing reads it any more. Before a core is opened.
   nonisolated static func sweep(_ folder: URL) { try? FileManager.default.removeItem(at: folder) }
 
+  /// Opened files and exports lie there readable: they don't go into the phone's own backups.
+  nonisolated static func keepOutOfBackups(_ folder: URL) {
+    #if !os(Linux)
+      var folder = folder
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try? folder.setResourceValues(values)
+    #endif
+  }
+
   // MARK: Picking
 
   /// Copies what the user picked, which may be gone or closed to the app by the time it's sent.

@@ -390,6 +390,9 @@ public final class Session {
   public internal(set) var localTasks: LocalTasks?
   @ObservationIgnored var settling: Task<Settled, Never>?
   @ObservationIgnored var settled: ContinuousClock.Instant?
+  /// The next try of a move that waits, and the pause after it, in seconds.
+  @ObservationIgnored var goingOn: Task<Void, Never>?
+  @ObservationIgnored var settlePause = 1.0
   @ObservationIgnored private var pending: Pending?
   /// A sign-in is asking the server.
   public private(set) var signingIn = false
@@ -520,7 +523,14 @@ public final class Session {
         phase = .welcome
         return
       }
-      try await open(profile)
+      let leaving = try keys.read(Self.leaving) == Data(profile.store.utf8)
+      do {
+        try await open(profile)
+        if leaving { try? keys.delete(Self.leaving) }
+      } catch Failure.locked where leaving {
+        // Stopped in a log-out or a deletion, once the core had emptied the store.
+        await gone(profile)
+      }
     } catch {
       close()
       locked = error is KeyStoreError
@@ -805,7 +815,13 @@ public final class Session {
     guard !signingIn else { return }
     if pending?.waits == true {
       signingIn = true
+      // The server's part mustn't hold the start screen up: a session nobody has ends by itself.
+      let enough = Task {
+        try await Task.sleep(for: .seconds(3))
+        dropPending()
+      }
       _ = await run(["feature": "account", "event": "dropSignIn", "now": now], call: "dropSignIn")
+      enough.cancel()
       signingIn = false
     }
     dropPending()
@@ -863,6 +879,8 @@ public final class Session {
     }
   }
 
+  /// The store being emptied for good, while the core does it.
+  private static let leaving = "leaving"
   private static let sessionGone: Set = ["unauthenticated", "http_401"]
   private static let codeAgain: Set = ["wrong_code", "unreachable"]
 
@@ -884,10 +902,12 @@ public final class Session {
     guard phase == .open, let profile = kept, profile.server != nil else { return .failed("local") }
     // The core syncs once more itself; nothing else may in between.
     stopSync()
+    try? keys.write(Self.leaving, Data(profile.store.utf8))
     let end = await run(
       ["feature": "account", "event": "signOut", "now": now, "force": .bool(force)], call: "signOut")
     guard case .account(_, let result) = end else { return .failed("closed") }
     guard result["outcome"]?.string == "signedOut" else {
+      try? keys.delete(Self.leaving)
       startSync()
       if result["code"]?.string == "unsynced" {
         return .unsynced(result["count"]?.int.map(Int.init) ?? 1)
@@ -905,10 +925,12 @@ public final class Session {
   /// The core emptied the store: nothing of the profile stays here.
   private func gone(_ profile: Profile, _ why: Left? = nil) async {
     close()
-    await reminders?.clear()
+    // Before anything that takes time: an app stopped in between would find an empty store.
     remove(profile)
     try? keys.delete(Self.profile)
+    try? keys.delete(Self.leaving)
     kept = nil
+    await reminders?.clear()
     newRecoveryKey = nil
     left = why
     phase = .welcome
@@ -922,6 +944,7 @@ public final class Session {
   public func deleteAccount(password: String, lists: [DeleteAccount.Handover]) async -> String? {
     guard phase == .open, let profile = kept, let email = profile.email else { return "local" }
     stopSync()
+    try? keys.write(Self.leaving, Data(profile.store.utf8))
     let end = await account(
       "deleteAccount",
       [
@@ -929,6 +952,7 @@ public final class Session {
         "lists": .array(lists.map(\.json)),
       ])
     if case .failure(let error) = end {
+      try? keys.delete(Self.leaving)
       startSync()
       return error.code
     }
@@ -940,7 +964,11 @@ public final class Session {
   // @feature:settings.local-delete
   public func deleteLocal() async -> String? {
     guard phase == .open, let profile = kept, profile.server == nil else { return "account" }
-    if case .failure(let error) = await account("deleteLocal") { return error.code }
+    try? keys.write(Self.leaving, Data(profile.store.utf8))
+    if case .failure(let error) = await account("deleteLocal") {
+      try? keys.delete(Self.leaving)
+      return error.code
+    }
     await gone(profile)
     return nil
   }
@@ -1050,6 +1078,7 @@ public final class Session {
     return try await Task.detached(priority: .userInitiated) {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       Files.sweep(left)
+      Files.keepOutOfBackups(left)
       let store = try SqliteStore.open(path: file, key: profile.storageKey, seed: Self.random32())
       return Driver(
         core: try Core.withSeed(seed: Self.random32()), store: store, transport: transport,
@@ -1224,6 +1253,9 @@ public final class Session {
     localTasks = nil
     settling = nil
     settled = nil
+    goingOn?.cancel()
+    goingOn = nil
+    settlePause = 1
     told = nil
     // Its answers are dropped from here on, so nobody waits for one.
     files.forget()
