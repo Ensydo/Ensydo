@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -100,6 +101,7 @@ private fun AskField(talk: AskTalk) {
     val hint = stringResource(R.string.ask_placeholder)
     val send = stringResource(R.string.ask_send)
     val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     // Opened to ask: the keyboard comes. With a conversation in it, it's there to be read first.
     LaunchedEffect(Unit) { if (talk.exchanges.isEmpty()) focus.requestFocus() }
     Row(
@@ -112,7 +114,11 @@ private fun AskField(talk: AskTalk) {
         Box(
             Modifier.size(ControlsTouch.control)
                 .background(if (ready) c.primary else c.fillQuiet, CircleShape)
-                .tap(enabled = ready) { talk.send() }
+                .tap(enabled = ready) {
+                    talk.send()
+                    // It would cover half of what comes back, and the button that adds the suggested tasks.
+                    keyboard?.hide()
+                }
                 .semantics { contentDescription = send }
                 .testTag("ask-send"),
             contentAlignment = Alignment.Center,

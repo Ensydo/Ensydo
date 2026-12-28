@@ -137,8 +137,6 @@ wait 2000
 shot ask-failed
 back
 wait 900
-back
-wait 900
 tap nav-browse
 wait 800
 tap account-open
