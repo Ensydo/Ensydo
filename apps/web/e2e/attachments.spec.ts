@@ -438,6 +438,52 @@ test('uploads show how far they are, for the task and for a comment', async ({ b
   await ctx.close();
 });
 
+// wfgdxuBA: once the files were up, the comment field was emptied for whichever task was open by then:
+// its draft was lost, and the sent text came back as a draft on the task it was sent on.
+// @feature:comments.draft @feature:attachments.upload-progress
+test("a comment's files still uploading while another task is opened leave that task's draft alone", async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-comment-files-switch-${Date.now()}`, (s) =>
+    s.tasks(s.inbox, ['Sent here', 'Written there']),
+  );
+  const detail = a.getByTestId('task-detail');
+  const input = detail.getByRole('textbox', { name: 'Add a comment' });
+  const open = async (title: string) => {
+    await tasks(a).filter({ hasText: title }).getByTestId('task-title').click();
+    await expect(detail.getByLabel('Title', { exact: true })).toHaveValue(title);
+  };
+  // The upload held until let go.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await a.route('**/api/spaces/*/files/*', async (route) => {
+    if (route.request().method() === 'PUT') await held;
+    await route.fallback();
+  });
+
+  await open('Sent here');
+  await fromMore(a, 'add-comment');
+  await detail.getByTestId('comment-attach-input').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('notes'),
+  });
+  await input.fill('With a file');
+  await detail.getByRole('button', { name: 'Send comment' }).click();
+  await expect(detail.getByRole('progressbar', { name: 'Uploading files' })).toBeVisible();
+
+  await open('Written there');
+  await fromMore(a, 'add-comment');
+  await input.fill('Half a thought');
+  release();
+
+  await open('Sent here');
+  await expect(detail.getByTestId('comment').getByTestId('attachment')).toHaveCount(1);
+  await expect(input).toHaveCount(0);
+  await open('Written there');
+  await expect(input).toHaveText('Half a thought');
+});
+
 // hb4sVXgG: a picture showed only once it was up, and then downloaded back for its thumbnail
 // (seconds on a phone's network after a share): it shows from its own bytes at once, and stays.
 // @feature:attachments.upload-progress
