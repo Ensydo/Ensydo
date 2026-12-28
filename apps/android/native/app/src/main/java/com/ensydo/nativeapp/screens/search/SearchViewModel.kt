@@ -1,11 +1,14 @@
 package com.ensydo.nativeapp.screens.search
 
+import android.os.Bundle
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.calendar.EventHold
+import com.ensydo.shared.Vault
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -35,15 +38,23 @@ import org.json.JSONObject
  * Filters picked from the core's options are chips ([filters]), kept apart from the words typed:
  * the query is the chips' tokens, then the words. A search run (a result picked, Search on the
  * keyboard) is kept in [recent], on this device.
+ *
+ * The one that's open ([lifted]) outlives an activity made anew, and Android ending the app in the
+ * background: its words and chips are in the app's [saved] state, which the system keeps in the clear,
+ * so sealed as the recent ones are.
  */
 class SearchViewModel(
     private val screens: ScreenSource,
     private val store: SearchStore = SearchStore.None,
     private val related: RelatedSource = RelatedSource.None,
+    saved: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
     private val words = MutableStateFlow("")
     private val chips = MutableStateFlow<List<FilterOption>>(emptyList())
     private val text = MutableStateFlow("")
+
+    /** The lifted field is open ([com.ensydo.nativeapp.ui.KeepSearchOpen]). */
+    var lifted = false
 
     /** The kind of filter whose every one is asked for ([browse]). */
     private var browsing: FilterKind? = null
@@ -98,6 +109,7 @@ class SearchViewModel(
     /** Logged out: the searches and the recent tasks go, on screen and on this device. */
     fun forget() {
         _recent.value = emptyList()
+        lifted = false
         chips.value = emptyList()
         type("")
         _tasks.value = RecentTasks()
@@ -180,6 +192,16 @@ class SearchViewModel(
     }
 
     init {
+        saved.get<Bundle>(OPEN)?.takeIf { it.containsKey(OPEN) }?.let { b ->
+            lifted = true
+            // (Sealed by a key that's gone: the search is open, with nothing in it.)
+            SearchStore.read(runCatching { Vault.open(b.getString(OPEN).orEmpty()) }.getOrNull()).firstOrNull()?.let(::restore)
+        }
+        saved.setSavedStateProvider(OPEN) {
+            Bundle().apply {
+                if (lifted) putString(OPEN, runCatching { Vault.seal(SearchStore.write(listOf(RecentSearch(chips.value, words.value))), first = false) }.getOrNull())
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val kept = store.load()
             // A search remembered before this read comes first.
@@ -277,6 +299,7 @@ class SearchViewModel(
 
     companion object {
         private const val TAG = "EnsydoSearch"
+        private const val OPEN = "openSearch"
 
         /**
          * The query for [chips] and [words]: each chip's token and a space (a finished word, so the
