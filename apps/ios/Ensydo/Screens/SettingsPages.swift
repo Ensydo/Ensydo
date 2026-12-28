@@ -232,6 +232,12 @@ struct RegionPage: View {
         Text("24-hour").tag("24")
         Text("12-hour").tag("12")
       }
+      picker("Date format", settings.dateFormat, "dateFormat") {
+        Text("Automatic").tag("auto")
+        Text(verbatim: "15.10.2026").tag("dmy")
+        Text(verbatim: "10/15/2026").tag("mdy")
+        Text(verbatim: "2026-10-15").tag("ymd")
+      }
       picker("Week starts on", settings.weekStart, "weekStart") {
         Text("Automatic").tag("auto")
         Text("Monday").tag("mon")

@@ -1012,6 +1012,8 @@ public struct Settings: Hashable, Sendable, Decodable {
   public let swipes: [String: Swipes]
   /// `auto`, `12` or `24`.
   public let timeFormat: String
+  /// `auto`, `dmy`, `mdy` or `ymd`.
+  public let dateFormat: String
   /// `auto`, `mon` or `sun`.
   public let weekStart: String
   public let notify: Notify

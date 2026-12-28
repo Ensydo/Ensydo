@@ -425,8 +425,9 @@ struct SessionTests {
     #expect(first.tags.map(\.tag) == ["home"])
     #expect(first.tags.first?.picked == false)
 
-    s.set(["timeFormat": "24", "weekStart": "sun", "showCounts": false, "defaultReminder": nil])
+    s.set(["timeFormat": "24", "dateFormat": "ymd", "weekStart": "sun", "showCounts": false, "defaultReminder": nil])
     let second = try await screen(s, .settings, as: Settings.self) { $0.timeFormat == "24" }
+    #expect(second.dateFormat == "ymd")
     #expect(second.weekStart == "sun")
     #expect(!second.prefs.showCounts)
     #expect(second.notify.reminder == nil)
