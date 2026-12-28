@@ -298,4 +298,4 @@ line `EnsydoStart listPainted <ms> ms`) and writes the median to the run's summa
 ≤ 1 s on a phone. It fails when even the fastest start takes over 7 s (a normal one there: 2–4 s).
 To compare two builds or see where a start's time goes: [inspect/](inspect/README.md#cold-starts). Screenshots and logcat are the run's `ensydo-native-smoke` artifact.
 To look at a screen, a gesture or an animation of the real app yourself, run a list of steps on the
-emulator: [inspect/](inspect/README.md).
+emulator: [inspect/](inspect/README.md). A random user, and the app ended at any moment: [monkey/](monkey/README.md).
