@@ -141,7 +141,7 @@ struct SharedListTests {
       try await screen(ann, .page(.members(list)), as: Members.self) {
         $0.people.contains { !$0.me && !$0.invited }
       }.people.first { !$0.me })
-    #expect(await ann.sharing.remove(list, member.id))
+    #expect(await ann.sharing.remove(list, member.id) == [])
     let left = try await screen(ben, .browse, as: Browse.self) { b in
       !b.areas.flatMap(\.lists).contains { $0.id == list }
     }

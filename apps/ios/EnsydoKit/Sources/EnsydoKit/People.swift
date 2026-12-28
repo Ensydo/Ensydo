@@ -216,8 +216,20 @@ public struct Invitations: Hashable, Sendable, Decodable {
       ["role": viewer ? "viewer" : "editor"])["outcome"] == "roleSet"
   }
 
-  public func remove(_ list: String, _ user: String) async -> Bool {
-    await ask("remove", ["list": .string(list), "user": .string(user)])["outcome"] == "removed"
+  /// A list inside the one someone was taken out of, which they're still in: only its owner can
+  /// take them out of it.
+  public struct StillIn: Equatable, Sendable {
+    public let name: String
+    public let owner: String
+  }
+
+  /// The lists inside it they're still in; nil if it didn't work.
+  public func remove(_ list: String, _ user: String) async -> [StillIn]? {
+    let end = await ask("remove", ["list": .string(list), "user": .string(user)])
+    guard end["outcome"] == "removed" else { return nil }
+    return (end["stillIn"]?.array ?? []).map {
+      StillIn(name: $0["name"]?.string ?? "", owner: $0["owner"]?.string ?? "")
+    }
   }
 
   public func makeOwner(_ list: String, _ user: String) async -> Bool {
