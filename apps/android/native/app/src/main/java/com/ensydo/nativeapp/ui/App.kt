@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import com.ensydo.nativeapp.ask.Ask
+import com.ensydo.nativeapp.ask.AskSheet
 import com.ensydo.nativeapp.ask.AskSetupSheet
 import com.ensydo.nativeapp.ask.openAskSettings
 import com.ensydo.nativeapp.screens.onboarding.LostActions
@@ -231,6 +232,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         else -> Place.Inbox
     }
     val ready = state.phase == Phase.Ready
+    val askOn = devOn(DevSwitches.Ask)
     // A start on another view than a list: its first frame is the start's (a list says so itself).
     LaunchedEffect(ready, route) {
         if (ready && route != Route.Inbox && route !is Route.List) {
@@ -455,6 +457,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             onUpdates = { vm.nav.go(Route.Updates) },
             onCompleted = { vm.nav.go(Route.Completed) },
             onActivity = { vm.nav.go(Route.Activity) },
+            onAsk = { ui.askOpen = true },
             onOpenEvent = { key -> search.openEvent(key) },
             // The open card's task: moved to another list it's copied anew, so its card closes first.
             onTask = { cmd ->
@@ -742,7 +745,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             k == "add:note" -> newTask(note = true)
                             // (As the list's board adds one: at the list's end, its name to type.)
                             k == "add:section" -> ui.addSection?.invoke()
-                            k == "add:ask" -> ui.askSoon = true
+                            k == "add:ask" -> if (askOn) ui.askOpen = true else ui.askSoon = true
                             k.startsWith("add:") -> newTask()
                         }
                     },
@@ -1225,6 +1228,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:share.admin-invite
         LocalShareRequests.current?.let { ShareRequestSheet(it, ready && state.session != null) }
         AskSoonSheet(ui.askSoon) { ui.askSoon = false }
+        AskSheet(ui.askOpen, onDismiss = { ui.askOpen = false }, onSetup = { openAskSettings(ui, vm.nav) }) { id ->
+            ui.askOpen = false
+            vm.nav.go(Route.Card(id))
+        }
         val askSettings = stack.any { it is Route.SettingsPage && it.id == "ai" }
         LaunchedEffect(askSettings) { if (!askSettings) Ask.leaveSettings() }
         AskSetupSheet(Ask.needsSetup, onDismiss = { Ask.needsSetup = false }) {

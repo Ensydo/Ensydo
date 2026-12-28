@@ -4,14 +4,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
@@ -25,6 +31,7 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -210,5 +217,62 @@ class AskComposeTest : NotesComposeTest() {
         rule.runOnIdle { said("""{"call":"askSent","entries":[]}""") }
         await { count("ai-sent-none") == 1 }
         assertEquals(0, count("ai-sent-entry"))
+    }
+
+    private val opened = mutableListOf<String>()
+
+    private fun sheet() {
+        rule.setContent { EnsydoTheme { Column { AskBody(onSetup = { opened += "setup" }, onOpen = { opened += it }) } } }
+        rule.waitForIdle()
+    }
+
+    private fun picked() = rule.runOnIdle { said("""{"call":"askSetup","choice":{"provider":"ollama","base":"http://127.0.0.1:1/v1","model":"m"},"key":false}""") }
+
+    private fun ask(question: String) {
+        rule.onNodeWithTag("ask-input").performTextInput(question)
+        tap("ask-send")
+    }
+
+    // @feature:ask.ask
+    @Test
+    fun aQuestionIsAnsweredInPlainTextWithItsTasks() {
+        sheet()
+        // No model: the way to one, no field.
+        assertEquals(0, count("ask-input"))
+        tap("ask-setup-open")
+        picked()
+        ask("What's due?")
+        assertEquals(1, count("ask-busy"))
+        answered("""{"outcome":"answer","text":"**Two** [things](https://example.com)","tasks":[{"id":"t1","title":"Move","list":"Home"}],"make":[]}""")
+        rule.onNodeWithTag("ask-answer").assertTextEquals("**Two** [things](https://example.com)")
+        tap("ask-task")
+        assertEquals(listOf("setup", "t1"), opened)
+        assertEquals(0, count("ask-make-add"))
+    }
+
+    // @feature:ask.make-tasks
+    @Test
+    fun aSuggestedTaskShowsItsListAndNoteAndIsMadeOnlyOnceTicked() {
+        sheet()
+        picked()
+        ask("Plan the move")
+        val note = "A long note. ".repeat(40).trim()
+        answered("""{"outcome":"answer","text":"","tasks":[],"make":[{"title":"Boxes","list":{"id":"l1","name":"Trip","shared":true},"date":null,"note":"$note"},{"title":"Van","list":null,"date":null,"note":null}]}""")
+        rule.onAllNodesWithTag("ask-make")[0].assertIsOff()
+        rule.onAllNodesWithTag("ask-make")[1].assertIsOff()
+        rule.onNodeWithTag("ask-make-add").assertIsNotEnabled()
+        rule.onAllNodesWithTag("ask-make-place", useUnmergedTree = true)[0].assertTextEquals("Trip · shared list")
+        rule.onAllNodesWithTag("ask-make-place", useUnmergedTree = true)[1].assertTextEquals("Inbox")
+        val lines = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("ask-make-note", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(lines)
+        assertFalse("the note is cut", lines.single().hasVisualOverflow)
+        rule.onAllNodesWithTag("ask-make")[0].performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("ask-make-add").performScrollTo()
+        tap("ask-make-add")
+        assertEquals("make", sent.last().getString("event"))
+        answered("""{"outcome":"made","ids":["n1"]}""")
+        assertEquals(1, count("ask-made"))
+        rule.onAllNodesWithTag("ask-make")[0].assertIsOn().assertIsNotEnabled()
     }
 }

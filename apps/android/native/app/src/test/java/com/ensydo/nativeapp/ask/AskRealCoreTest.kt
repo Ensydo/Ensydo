@@ -15,6 +15,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.crypto.spec.SecretKeySpec
+import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -49,8 +50,9 @@ class AskRealCoreTest {
                     val head = StringBuilder()
                     while (!head.endsWith("\r\n\r\n")) head.append(input.read().also { check(it >= 0) }.toChar())
                     val length = Regex("content-length: (\\d+)", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)?.toInt() ?: 0
-                    asked += head.toString() + String(input.readNBytes(length))
-                    val body = if (head.startsWith("GET")) """{"data":[{"id":"fake"}]}""" else answer()
+                    val request = head.toString() + String(input.readNBytes(length))
+                    asked += request
+                    val body = if (head.startsWith("GET")) """{"data":[{"id":"fake"}]}""" else answer(if (request.contains("Plan the trip")) PLAN else STEPS)
                     s.getOutputStream().write("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${body.toByteArray().size}\r\nconnection: close\r\n\r\n$body".toByteArray())
                 }
                 s.close()
@@ -58,11 +60,11 @@ class AskRealCoreTest {
         }.apply { isDaemon = true }.start()
     }
 
-    private fun answer(): String = JSONObject().put(
+    private fun answer(content: String): String = JSONObject().put(
         "choices",
         JSONArray().put(
             JSONObject().put("finish_reason", "stop")
-                .put("message", JSONObject().put("role", "assistant").put("content", """{"steps":["Find the passport","Book the train"]}""")),
+                .put("message", JSONObject().put("role", "assistant").put("content", content)),
         ),
     ).toString()
 
@@ -84,6 +86,44 @@ class AskRealCoreTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(5)
         }
+    }
+
+    // @feature:ask.ask @feature:ask.make-tasks
+    @Test
+    fun aQuestionMakesTheTickedTasks() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = AppViewModel(app).also { store.put("app", it) }
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("ready") { vm.states.value.phase == Phase.Ready && vm.states.value.browse?.inbox != null }
+        until("Ask's setup") { Ask.setup != null }
+        Ask.pick(AskProvider.Ollama)
+        Ask.address(base)
+        Ask.form.model = "fake"
+        Ask.save()
+        until("saved") { Ask.setup?.choice != null }
+
+        Ask.talk.draft = "Plan the trip"
+        Ask.talk.send()
+        val ex = Ask.talk.exchanges.single()
+        until("the question") { ex.reply is AskReply.Asks }
+        assertEquals("nothing before the yes", 0, asked.size)
+        Ask.talk.agree(ex)
+        until("the answer") { ex.reply is AskReply.Answer }
+        val answer = (ex.reply as AskReply.Answer).answer
+        assertEquals("Two tasks.", answer.text)
+        assertEquals(listOf("Buy tickets", "Pack"), answer.make.map { it.title })
+
+        Ask.talk.pick(ex, 1)
+        Ask.talk.make(ex)
+        until("made") { ex.made == setOf(1) }
+        until("in Today") { vm.states.value.browse!!.smart.any { it.today == 1 } }
+        // The next question goes with the tasks there are now: the ticked one, not the other.
+        Ask.talk.draft = "And now?"
+        Ask.talk.send()
+        until("the second answer") { Ask.talk.exchanges.last().reply is AskReply.Answer }
+        assertTrue(asked.last().contains("Pack"))
+        assertFalse(asked.last().contains("Buy tickets"))
     }
 
     // @feature:tasks.suggest-steps
@@ -150,5 +190,10 @@ class AskRealCoreTest {
         Ask.suggest(task)
         until("asked again") { Ask.drafts[task] is StepDraft.Asks }
         assertEquals(3, asked.size)
+    }
+
+    private companion object {
+        const val STEPS = """{"steps":["Find the passport","Book the train"]}"""
+        val PLAN = """{"answer":"Two tasks.","tasks":[],"make":[{"title":"Buy tickets","list":null,"date":null,"note":null},{"title":"Pack","list":null,"date":"${LocalDate.now()}","note":"Warm things"}]}"""
     }
 }

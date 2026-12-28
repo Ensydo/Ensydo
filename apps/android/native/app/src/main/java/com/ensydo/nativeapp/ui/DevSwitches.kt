@@ -364,7 +364,7 @@ object DevSwitches {
     val Ask = DevSwitch(
         "ask",
         "Ask: a model of your own, and Suggest steps",
-        "Choose a model in Settings › Assist & search (your own key, or a computer on your network), then Suggest steps in a task's ⋯ menu. Asks before anything is sent. Not yet: Ask itself.",
+        "Choose a model in Settings › Assist & search (your own key, or a computer on your network), then hold + for Ask, or Suggest steps in a task's ⋯ menu. Asks before anything is sent. Not yet: changing tasks, and speaking a question.",
         "bVpLkmST",
     )
 

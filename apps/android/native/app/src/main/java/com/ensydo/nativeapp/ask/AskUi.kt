@@ -180,6 +180,7 @@ internal fun ConsentCard(consent: AskConsent, onSend: () -> Unit, onCancel: () -
 /** The setup sheet's way to Settings › Assist: the card it was asked from goes with it, and back leads to Settings. */
 internal fun openAskSettings(ui: Chrome, nav: Nav) {
     Ask.needsSetup = false
+    ui.askOpen = false
     ui.dropCard()
     nav.go(Route.Settings)
     nav.go(Route.SettingsPage("ai"))
@@ -191,13 +192,19 @@ internal fun openAskSettings(ui: Chrome, nav: Nav) {
 internal fun AskSetupSheet(visible: Boolean, onDismiss: () -> Unit, onOpen: () -> Unit) {
     EnsydoSheet(visible = visible, onDismiss = onDismiss) {
         SheetHead(stringResource(R.string.ask_setup_title))
-        Txt(
-            stringResource(R.string.ask_setup_text),
-            Type.body,
-            LocalColors.current.mutedForeground,
-            Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).testTag("ask-setup"),
-            maxLines = Int.MAX_VALUE,
-        )
-        PrimaryButton(stringResource(R.string.ask_setup_open), "ask-setup-open", onClick = onOpen)
+        SetupWay(onOpen)
     }
+}
+
+/** What Ask needs before anything can be asked, and the way to its settings. */
+@Composable
+internal fun SetupWay(onOpen: () -> Unit) {
+    Txt(
+        stringResource(R.string.ask_setup_text),
+        Type.body,
+        LocalColors.current.mutedForeground,
+        Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).testTag("ask-setup"),
+        maxLines = Int.MAX_VALUE,
+    )
+    PrimaryButton(stringResource(R.string.ask_setup_open), "ask-setup-open", onClick = onOpen)
 }

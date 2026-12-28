@@ -1,6 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Ask's model and Suggest steps (RDDu4kBq): the web's messages of the same name (apps/web/messages/de.json), but where they say "computer" for this phone. -->
 <resources>
+    <string name="ask_title">Fragen</string>
+    <string name="ask_placeholder">Frag etwas zu deinen Aufgaben…</string>
+    <string name="ask_send">Fragen</string>
+    <string name="ask_thinking">Denkt nach…</string>
+    <string name="ask_intro">Frag etwas zu deinen Aufgaben oder lass welche anlegen: „Was ist diese Woche fällig?“, „Plane den Umzug als Aufgaben.“</string>
+    <plurals name="ask_make">
+        <item quantity="one">%d Aufgabe hinzufügen</item>
+        <item quantity="other">%d Aufgaben hinzufügen</item>
+    </plurals>
+    <plurals name="ask_made">
+        <item quantity="one">%d Aufgabe hinzugefügt</item>
+        <item quantity="other">%d Aufgaben hinzugefügt</item>
+    </plurals>
+    <string name="ask_with">Mit %1$s · %2$s</string>
+    <string name="ask_command">Etwas zu deinen Aufgaben fragen</string>
+    <string name="ask_list_shared">geteilte Liste</string>
+    <string name="ask_make_none">Aufgaben zum Hinzufügen wählen</string>
     <string name="ask_setup_title">Wähle zuerst ein Modell</string>
     <string name="ask_setup_text">„Fragen“ antwortet mit einem Modell deiner Wahl: Ollama oder LM Studio auf deinem Computer oder eine Cloud-API mit deinem eigenen Schlüssel. Ensydo betreibt nie eins.</string>
     <string name="ask_setup_open">In Einstellungen › Assistenz einrichten</string>
@@ -62,6 +79,6 @@
     <string name="ai_need_model">Gib zuerst ein Modell ein.</string>
     <string name="ai_need_key">Gib zuerst den API-Schlüssel ein.</string>
     <string name="ai_sent_more">Ältere zeigen</string>
-    <string name="ai_sent_unread">Diese Liste konnte nicht gelesen werden. „Schritte vorschlagen“ sendet nichts, bis das wieder geht oder du sie leerst.</string>
+    <string name="ai_sent_unread">Diese Liste konnte nicht gelesen werden. An dein Modell geht nichts, bis das wieder geht oder du sie leerst.</string>
     <string name="ai_sent_gone">Diese Anfrage ist nicht mehr da oder konnte nicht gelesen werden.</string>
 </resources>
