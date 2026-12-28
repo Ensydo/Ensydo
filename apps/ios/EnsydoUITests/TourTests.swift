@@ -450,6 +450,11 @@ nonisolated final class TourTests: XCTestCase {
     let ours = other.descendants(matching: .any).matching(
       NSPredicate(format: "label == 'Ensydo' AND elementType IN {%d, %d}",
         XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
+    // iOS fills the sheet from a process of its own, which starts slowly the first time.
+    let filled = other.otherElements["ActivityListView"].cells.firstMatch
+    if !filled.waitForExistence(timeout: 90) {
+      XCTFail("the share sheet stayed empty\n\(other.debugDescription)")
+    }
     seeIn(other, ours, "Ensydo in the share sheet")
     look(1)
     ours.tap()
