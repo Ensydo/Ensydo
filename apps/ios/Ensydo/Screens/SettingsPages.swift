@@ -136,6 +136,7 @@ struct NotificationsPage: View {
 
   let settings: Settings
   @Environment(Session.self) private var session
+  @State private var testFailed = false
 
   var body: some View {
     SettingsGroup(hint: "The server learns when a reminder is due, never what it says.") {
@@ -175,6 +176,19 @@ struct NotificationsPage: View {
       }
     }
     SettingsGroup {
+      Button("Send test notification") {
+        Task {
+          // Asks if iOS never did, so the reminders that waited for it are set too.
+          _ = await session.first.allowNotifications()
+          let shown = await Notices.test()
+          withAnimation(.snappy) { testFailed = !shown }
+        }
+      }
+      .foregroundStyle(Tone.foreground)
+      .accessibilityIdentifier("send test")
+      if testFailed {
+        FormError(words: String(localized: "This device couldn’t show a notification."))
+      }
       Button("Notification settings on this iPhone") {
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
           UIApplication.shared.open(url)

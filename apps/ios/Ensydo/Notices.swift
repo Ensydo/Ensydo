@@ -39,6 +39,36 @@ final class Notices: NSObject, NoticeCenter {
     }
   }
 
+  /// Settings' test: what a reminder looks like on this phone. False when it can't show.
+  // @feature:reminders.notifications
+  static func test() async -> Bool {
+    let center = UNUserNotificationCenter.current()
+    let status = await withCheckedContinuation { c in
+      center.getNotificationSettings { @Sendable settings in
+        c.resume(returning: settings.authorizationStatus)
+      }
+    }
+    var allowed = status != .denied
+    if status == .notDetermined {
+      allowed = await withCheckedContinuation { c in
+        center.requestAuthorization(options: [.alert, .sound]) { @Sendable yes, _ in
+          c.resume(returning: yes)
+        }
+      }
+    }
+    guard allowed else { return false }
+    let content = UNMutableNotificationContent()
+    content.title = String(localized: "Test reminder")
+    content.body = String(localized: "This is how a reminder looks on this device.")
+    content.sound = .default
+    return await withCheckedContinuation { c in
+      // Again and again: each takes the last one's place.
+      center.add(UNNotificationRequest(identifier: "test", content: content, trigger: nil)) {
+        @Sendable error in c.resume(returning: error == nil)
+      }
+    }
+  }
+
   func pending() async -> [String: String] {
     await withCheckedContinuation { c in
       center.getPendingNotificationRequests { @Sendable all in

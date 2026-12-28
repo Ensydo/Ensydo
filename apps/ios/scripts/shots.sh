@@ -118,7 +118,8 @@ length testLengthAndOwnReminder
 import testGoogleTakeout
 appearance testAppearance
 feedback testFeedback
-licenses testLicenses"
+licenses testLicenses
+notification testNotification"
 
 recorder=
 stop_recording() {
