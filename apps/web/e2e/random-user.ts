@@ -92,6 +92,8 @@ export class RandomUser {
   #step = 0;
   #missed = 0;
   readonly #errors: string[] = [];
+  /** What the console said last: with a red, why the app says something went wrong */
+  readonly console: string[] = [];
 
   constructor({ page, seed, phone, other }: Setting) {
     this.page = page;
@@ -104,6 +106,9 @@ export class RandomUser {
 
   #listen(page: Page) {
     page.on('pageerror', (e) => this.#errors.push(`${e.message}\n${e.stack ?? ''}`));
+    page.on('console', (said) => {
+      if (said.type() === 'error') this.console.push(`${said.text()} (step ${this.#step})`);
+    });
     page.on('crash', () => this.#errors.push('the tab crashed'));
   }
 
