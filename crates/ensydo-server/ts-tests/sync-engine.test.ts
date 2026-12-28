@@ -244,8 +244,8 @@ describe('sync engine with two clients', () => {
       { ciphertext: Buffer }[]
     >`select ciphertext from records where id in ${sql(ids)}`;
     // The list's key and owner records, the list, the task and its history (which has the title
-    // too).
-    expect(rows).toHaveLength(5);
+    // too), and the settings, which name the Inbox.
+    expect(rows).toHaveLength(6);
     for (const r of rows) expect(r.ciphertext.toString('latin1')).not.toContain('secret');
   });
 
@@ -268,9 +268,9 @@ describe('sync engine with two clients', () => {
     await b.engine.sync();
     expect(await items(b)).toEqual({});
     expect(await snapshot(a)).toEqual(await snapshot(b));
-    // The Inbox, its key and owner records, and the Inbox's history (the task made there, then
-    // moved out). Work's key and owner records went with it.
-    expect(Object.values(await snapshot(b)).filter((p) => p?.type !== 'log')).toHaveLength(3);
+    // The Inbox, its key and owner records, the settings, which name it, and the Inbox's history
+    // (the task made there, then moved out). Work's key and owner records went with it.
+    expect(Object.values(await snapshot(b)).filter((p) => p?.type !== 'log')).toHaveLength(4);
     expect(Object.values(await snapshot(b)).filter((p) => p?.type === 'log')).toHaveLength(2);
   });
 

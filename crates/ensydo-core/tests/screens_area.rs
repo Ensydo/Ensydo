@@ -15,7 +15,7 @@ use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{self, Cx, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
 use ensydo_kernel::sync::storage::LocalRecord;
-use ensydo_kernel::view::{Record, ViewOptions, project};
+use ensydo_kernel::view::{ListOwners, Record, ViewOptions, project};
 use ensydo_types::protocol::{SpaceInfo, SpaceKind, SpaceRole};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -90,6 +90,7 @@ fn page_look(
             inbox_name: "Inbox",
             me: Some("u1"),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     );
     area::build(&view, &cx(), spaces, id, look)
@@ -103,6 +104,7 @@ fn board(records: Vec<Record>, id: &str, look: &ListLook) -> Option<AreaBoardScr
             inbox_name: "Inbox",
             me: Some("u1"),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     );
     area::build_board(&view, &cx(), &[], id, look)
@@ -512,7 +514,7 @@ fn showing(key: &ScreenKey, records: Vec<LocalRecord>) -> Core {
         panic!("{out:?}")
     };
     let out = core.resolve(meta, Answer::Meta { value: None }).unwrap();
-    let [(all, StorageOp::All)] = asked(&out)[..] else {
+    let [(_, StorageOp::GetMeta { .. }), (all, StorageOp::All)] = asked(&out)[..] else {
         panic!("{out:?}")
     };
     core.update(Event::Screens(screens::Event::Show { key: key.clone() }));
@@ -734,6 +736,7 @@ fn an_areas_board_sorts_as_the_area_and_its_layout_is_the_looks_or_the_records()
                 inbox_name: "Inbox",
                 me: Some("u1"),
                 watched: &IndexMap::new(),
+                owners: &ListOwners::default(),
             },
         ),
         &cx(),

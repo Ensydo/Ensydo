@@ -115,20 +115,25 @@ impl World {
         }));
         w.settle();
         if let Some(language) = start {
-            w.event(Event::Screens(ScreensEvent::Start {
-                now,
-                zone: language["zone"].as_str().unwrap().into(),
-                me: Some(me.into()),
-                email: None,
-                inbox_name: "Inbox".into(),
-                language: serde_json::from_value::<Language>(language["language"].clone()).unwrap(),
-                week_starts_on: None,
-                server: None,
-            }));
-            w.settle();
+            w.start(me, language);
         }
         w.notes.clear();
         w
+    }
+
+    /// Starts the screens, which read who's in the lists that need it.
+    fn start(&mut self, me: &str, language: &Value) {
+        self.event(Event::Screens(ScreensEvent::Start {
+            now: self.now,
+            zone: language["zone"].as_str().unwrap().into(),
+            me: Some(me.into()),
+            email: None,
+            inbox_name: "Inbox".into(),
+            language: serde_json::from_value::<Language>(language["language"].clone()).unwrap(),
+            week_starts_on: None,
+            server: None,
+        }));
+        self.settle();
     }
 
     fn take(&mut self, requests: Vec<Request>) {
@@ -993,7 +998,7 @@ fn dana_world(task: &Value) -> World {
     ]);
     let start =
         json!({ "zone": "Europe/Berlin", "language": { "language": "en", "dayFirst": true } });
-    let mut w = World::new("u1", NOON, &records, &json!("unset"), Some(&start), &spaces);
+    let mut w = World::new("u1", NOON, &records, &json!("unset"), None, &spaces);
     w.members = json!({
         "members": [
             { "id": "u1", "email": "me@example.com", "publicKey": "", "role": "owner" },
@@ -1001,6 +1006,7 @@ fn dana_world(task: &Value) -> World {
         ],
         "invited": [],
     });
+    w.start("u1", &start);
     w
 }
 

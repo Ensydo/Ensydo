@@ -3,6 +3,7 @@ import {
   type List,
   type LocalRecord,
   project as projectView,
+  type SpaceInfo,
   type StorageAdapter,
   type View,
 } from '@ensydo/kernel';
@@ -53,9 +54,14 @@ export {
 /** The Inbox's name, in the app's language */
 export const inboxName = () => m.list_inbox();
 
-/** The view of these records, built at once (`ViewBuilder` keeps one up to date). */
-export const project = (records: Iterable<LocalRecord>): View =>
-  projectView(records, { inboxName });
+/**
+ * The view of these records, built at once (`ViewBuilder` keeps one up to date). `spaces`: the
+ * engine's, for records of lists that may be shared (which one is the Inbox).
+ */
+export const project = (
+  records: Iterable<LocalRecord>,
+  spaces: readonly SpaceInfo[] | null = null,
+): View => projectView(records, { inboxName, spaces: () => spaces });
 
 /**
  * A list as `project` shows it, from its own space's records only (its tasks, sections and

@@ -306,6 +306,8 @@ export const MAX_AVATAR_LENGTH = 90_000;
 export const SettingsFieldsSchema = v.object({
   /** An accent colour name, or null for the default */
   accent: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(32)))),
+  /** The ID of the list that is the user's Inbox (set by the engine after a pull) */
+  inbox: v.optional(v.pipe(v.string(), v.maxLength(64))),
   /** Tag colours: palette names by tag key (lower case, without "#"); a tag without one has none */
   tagColors: v.optional(
     v.pipe(

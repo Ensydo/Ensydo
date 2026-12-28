@@ -42,6 +42,7 @@ use serde_json::{Value, json};
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::account::api::Failure;
+use crate::features::lists::own_inbox;
 use crate::features::sharing::{self, Member, Role};
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
@@ -1757,11 +1758,12 @@ async fn write_move(
     let toast = list != from.as_deref();
     if let Some(l) = list.filter(|_| toast) {
         let offered = list_fields(engine, l).await?.is_some_and(|f| {
-            !["inbox", "forRoutine", "archivedAt", "deletedAt"]
+            !["forRoutine", "archivedAt", "deletedAt"]
                 .iter()
                 .any(|k| truthy(&f, k))
                 && f.get("kind").and_then(Value::as_str) != Some("area")
-        }) && routine_move::role_in(&spaces, l) != SpaceRole::Viewer;
+        }) && own_inbox(engine).await?.as_deref() != Some(l)
+            && routine_move::role_in(&spaces, l) != SpaceRole::Viewer;
         if !offered {
             return Err("no such list".to_owned());
         }

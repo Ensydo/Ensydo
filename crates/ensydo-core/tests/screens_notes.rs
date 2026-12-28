@@ -10,7 +10,7 @@ use ensydo_core::screens::notes::{build, note_preview};
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
 use ensydo_kernel::tags::tag_key;
-use ensydo_kernel::view::{Record, ViewOptions, project};
+use ensydo_kernel::view::{ListOwners, Record, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -52,6 +52,7 @@ fn the_notes_view_is_the_webs() {
             inbox_name: "Inbox",
             me: Some("u1"),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     );
     let cx = Cx {

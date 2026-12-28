@@ -419,9 +419,14 @@ export class World {
     this.users.set(id, info);
     const s: Sharer = { engine, api: this.sharing(id), me: id };
     const acct = this.account(id);
-    const lists = async () => project(await engine.storage.all()).lists;
+    const view = async () => {
+      const records = await engine.storage.all();
+      const spaces = await engine.spaces();
+      return project(records, { spaces: () => spaces });
+    };
+    const lists = async () => (await view()).lists;
     const titles = async (list: string) =>
-      [...project(await engine.storage.all()).tasks.values()]
+      [...(await view()).tasks.values()]
         .filter((t) => t.listId === list)
         .map((t) => t.title)
         .sort();

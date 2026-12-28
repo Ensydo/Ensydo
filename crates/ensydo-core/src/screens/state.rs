@@ -957,6 +957,7 @@ impl Screens {
             inbox_name: &cx.inbox_name,
             me: cx.me.as_deref().or(guess.as_deref()),
             watched: &watched,
+            owners: &ListOwners::of(&self.spaces),
         });
         #[cfg(feature = "markdown")]
         title_links::follow(
@@ -1159,8 +1160,9 @@ impl Screens {
         } else {
             (StorageOp::All, Waiting::Load { generation })
         };
+        // (The spaces first: whose the lists are says which one is the Inbox.)
+        self.ask_spaces(fx);
         fx.ask(Effect::Storage(op), crate::Waiting::Screens(waiting));
-        self.read_spaces(fx);
         self.read_rescued(fx);
     }
 
@@ -1214,6 +1216,24 @@ impl Screens {
         );
     }
 
+    /// Asks for the spaces stored at the last pull ([`Screens::spaces`]) when a list marked as the
+    /// Inbox isn't among them: a pull stores the spaces before the records they came with.
+    pub(super) fn know_inboxes(&self, read: &[Option<LocalRecord>], fx: &mut Effects<'_>) {
+        let marked = |r: &LocalRecord| {
+            r.id == r.space_id
+                && (r.payload.as_ref())
+                    .and_then(|p| p.get("fields")?.get("inbox"))
+                    .is_some_and(|v| ensydo_kernel::js::truthy(Some(v)))
+        };
+        if read
+            .iter()
+            .flatten()
+            .any(|r| marked(r) && !self.spaces.iter().any(|s| s.id == r.id))
+        {
+            self.ask_spaces(fx);
+        }
+    }
+
     /// Asks for the spaces stored at the last pull ([`Screens::spaces`]), while a screen that
     /// needs them is shown (a routine's Move sheet, Browse's shared areas): when it's shown, and
     /// after a sync.
@@ -1231,7 +1251,7 @@ impl Screens {
         }
     }
 
-    fn ask_spaces(&self, fx: &mut Effects<'_>) {
+    pub(super) fn ask_spaces(&self, fx: &mut Effects<'_>) {
         fx.ask(
             Effect::Storage(StorageOp::GetMeta {
                 key: ensydo_kernel::sync::engine::meta::SPACES.to_owned(),

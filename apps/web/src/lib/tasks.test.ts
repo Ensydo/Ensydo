@@ -270,8 +270,8 @@ describe("project keeps what didn't change", () => {
   it('the Inbox found from records alone is the one project shows', () => {
     const second = { ...list('inbox2'), payload: { ...list('inbox').payload! } } as LocalRecord;
     const trashed = list('inbox', '2026-10-01T00:00:00Z');
-    expect(inboxIdOf([trashed, second])).toBe('inbox2');
-    expect(inboxIdOf([trashed, second])).toBe(project([trashed, second]).inbox?.id);
-    expect(inboxIdOf([list('work')])).toBeNull();
+    expect(inboxIdOf([trashed, second], null)).toBe('inbox2');
+    expect(inboxIdOf([trashed, second], null)).toBe(project([trashed, second]).inbox?.id);
+    expect(inboxIdOf([list('work')], null)).toBeNull();
   });
 });

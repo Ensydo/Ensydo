@@ -1575,7 +1575,9 @@ public final class Session {
   /// One at a time: two at once would both find no Inbox and make one each.
   private func ensureInbox() async {
     // The one of the tasks that are still to come is the account's.
-    if hasInbox || (aside?.join == false && aside?.added == false) { return }
+    if aside?.join == false && aside?.added == false { return }
+    // One that's gone since (in the trash) is asked for again.
+    if hasInbox, browse.shown.model?.inbox != nil { return }
     if let makingInbox { return await makingInbox.value }
     let mine = opened
     let making = Task {

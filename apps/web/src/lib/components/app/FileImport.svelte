@@ -109,7 +109,7 @@
         : m.import_list_archive();
 
   async function current() {
-    return project(await data.engine().storage.all());
+    return project(await data.engine().storage.all(), await data.engine().spaces());
   }
 
   async function picked(e: Event) {

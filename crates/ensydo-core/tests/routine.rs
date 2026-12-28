@@ -66,6 +66,8 @@ struct World {
     server: Option<Server>,
     /// Reading the stored spaces fails (the disk).
     spaces_failing: bool,
+    /// What the last start told, as `notes`.
+    start_notes: Vec<SyncOp>,
     /// Who the engine opens and the screens start as ([`ME`] but for a user switch).
     user: &'static str,
 }
@@ -141,6 +143,7 @@ impl World {
             whole_reads: 0,
             server: None,
             spaces_failing: false,
+            start_notes: Vec::new(),
             user: ME,
         };
         w.boot();
@@ -167,7 +170,7 @@ impl World {
             server: None,
         }));
         w.settle();
-        w.notes.clear();
+        w.start_notes = std::mem::take(&mut w.notes);
     }
 
     /// The app opened again from cold: a new core over the same store (its records and meta).
@@ -4996,18 +4999,17 @@ fn spaces_that_dont_parse_count_as_a_failed_read_and_ask_for_a_sync() {
     let mut w = own_and_watched();
     w.meta.insert("spaces".into(), "{not json".into());
     w.cold_start();
-    w.notes.clear();
+    assert!(
+        (w.start_notes.iter()).any(|n| matches!(n, SyncOp::PushSoon)),
+        "{:?}",
+        w.start_notes
+    );
     w.event(Event::Screens(ScreensEvent::Show {
         key: ScreenKey::Routines {
             look: RoutinesLook::default(),
         },
     }));
     w.settle();
-    assert!(
-        w.notes.iter().any(|n| matches!(n, SyncOp::PushSoon)),
-        "{:?}",
-        w.notes
-    );
     // Not read as no spaces at all (every list the user's own): the watched one isn't writable.
     let calls = errors(w.routine(describe("w")));
     assert!(
@@ -5130,13 +5132,12 @@ fn spaces_that_parsed_and_then_dont_ask_for_a_sync_again() {
     let good = w.meta["spaces"].clone();
     w.meta.insert("spaces".into(), "{not json".into());
     w.cold_start();
-    w.notes.clear();
-    show(&mut w);
     assert!(
-        w.notes.iter().any(|n| matches!(n, SyncOp::PushSoon)),
+        (w.start_notes.iter()).any(|n| matches!(n, SyncOp::PushSoon)),
         "{:?}",
-        w.notes
+        w.start_notes
     );
+    show(&mut w);
     // A sync wrote them again: read at the next tick, they parse.
     w.meta.insert("spaces".into(), good);
     w.event(Event::Screens(ScreensEvent::Tick { now: NOW }));
@@ -5829,4 +5830,27 @@ fn an_agent_is_added_to_a_list_with_the_keys_derived_from_its_master_key_not_the
         SharingOutcome::Failed(f) if f.code == "already_member"
     ));
     assert!(w.server().shares.is_empty());
+}
+
+#[test]
+fn a_routine_goes_into_every_list_but_the_inbox() {
+    let mut w = World::new(&[("h", plain())]);
+    let inbox = w.list("Mine");
+    let club = w.list("Club");
+    // (Made as one's Inbox each, on two devices: the one nobody else is in is it.)
+    for id in [&inbox, &club] {
+        let r = w.records.get_mut(id.as_str()).unwrap();
+        r.rev += 1;
+        r.payload.as_mut().unwrap().get_mut("fields").unwrap()["inbox"] = json!(true);
+    }
+    w.pulled(&[(inbox.as_str(), "owner", 1), (club.as_str(), "owner", 2)]);
+    let offered = serde_json::to_string(&w.sheet("h")).unwrap();
+    assert!(
+        offered.contains(&club) && !offered.contains(&inbox),
+        "{offered}"
+    );
+    let (_, error) = w.move_to("h", Some(&inbox), "together");
+    assert!(error.is_some());
+    let (_, error) = w.move_to("h", Some(&club), "together");
+    assert_eq!(error, None);
 }
