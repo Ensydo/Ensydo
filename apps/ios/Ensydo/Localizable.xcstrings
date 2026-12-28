@@ -3843,6 +3843,16 @@
         }
       }
     },
+    "Back up now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt sichern"
+          }
+        }
+      }
+    },
     "Back up your tasks or export them.": {
       "localizations": {
         "de": {
@@ -4243,6 +4253,16 @@
         }
       }
     },
+    "Change folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner ändern"
+          }
+        }
+      }
+    },
     "Change its date, time, repeat or reminder here.": {
       "localizations": {
         "de": {
@@ -4429,6 +4449,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sicherungsdatei wählen"
+          }
+        }
+      }
+    },
+    "Choose folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner wählen"
           }
         }
       }
@@ -5159,6 +5189,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Täglich"
+          }
+        }
+      }
+    },
+    "Daily backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tägliche Sicherung"
           }
         }
       }
@@ -6843,6 +6883,16 @@
         }
       }
     },
+    "Folder: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner: %@"
+          }
+        }
+      }
+    },
     "Follow": {
       "localizations": {
         "de": {
@@ -8101,6 +8151,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zuletzt aktiv %1$@ · angemeldet %2$@"
+          }
+        }
+      }
+    },
+    "Last backup: %@, %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Sicherung: %1$@, %2$@"
           }
         }
       }
@@ -9621,6 +9681,16 @@
         }
       }
     },
+    "No folder chosen yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch kein Ordner gewählt."
+          }
+        }
+      }
+    },
     "No groups yet. Make one for your family or friends, then share areas and lists with all of them at once.": {
       "localizations": {
         "de": {
@@ -10487,6 +10557,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einmal"
+          }
+        }
+      }
+    },
+    "Once a day, when the app is open, it saves a new backup into this folder and keeps the last two. In iCloud Drive or another cloud’s folder your backups are safe even if the phone is lost.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einmal am Tag, wenn die App offen ist, legt sie eine neue Sicherung in diesem Ordner ab und behält die letzten zwei. In iCloud Drive oder dem Ordner einer anderen Cloud sind deine Sicherungen auch bei einem verlorenen iPhone sicher."
           }
         }
       }
@@ -13051,6 +13131,16 @@
         }
       }
     },
+    "Stop backing up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr sichern"
+          }
+        }
+      }
+    },
     "Stop repeating": {
       "localizations": {
         "de": {
@@ -13967,6 +14057,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das ist dein Wiederherstellungsschlüssel. Bewahr ihn gut auf."
+          }
+        }
+      }
+    },
+    "The app can’t save backups to %@ any more: the folder was deleted, or the app’s access to it was taken away. Choose a folder again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App kann keine Sicherungen mehr in %@ ablegen: Der Ordner wurde gelöscht, oder der Zugriff der App darauf wurde entzogen. Wähle wieder einen Ordner."
+          }
+        }
+      }
+    },
+    "The app can’t save backups to your folder any more: it was deleted, or the app’s access to it was taken away. Choose a folder again in Settings › Backup & export.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App kann keine Sicherungen mehr in deinem Ordner ablegen: Er wurde gelöscht, oder der Zugriff der App darauf wurde entzogen. Wähle in den Einstellungen unter „Sicherung & Export“ wieder einen Ordner."
+          }
+        }
+      }
+    },
+    "The app can’t use this folder. Choose another one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App kann diesen Ordner nicht verwenden. Wähle einen anderen."
           }
         }
       }
