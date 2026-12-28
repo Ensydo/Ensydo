@@ -52,6 +52,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             meta::RESCUED,
             meta::MOVES_TO_CHECK,
             meta::CUT_MOVES,
+            meta::SPACE_DELETES,
+            meta::PURGES,
         ]
         .into_iter()
         .map(|key| Box::pin(storage.get_meta(key)) as gate::Boxed<'_, Read>)
@@ -65,6 +67,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let rescued = next()?;
         let to_check = next()?;
         let cut_moves = next()?;
+        let deletions = [next()?, next()?];
         if let Some(stored) = &stored {
             let schema = crate::js::number(stored);
             #[expect(clippy::cast_precision_loss, reason = "a small schema number")]
@@ -193,8 +196,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .extend(crate::moved::rescued_ids(&kept).into_iter().chain(to_check));
         // A move the app was closed in the middle of: the task is in both lists until it's
         // finished. (Where that fails, at the next start.)
-        if cut_moves.is_some_and(|m| !m.is_empty() && m != "[]") {
+        let some = |m: Option<String>| m.is_some_and(|m| !m.is_empty() && m != "[]");
+        if some(cut_moves) {
             engine.finish_cut_moves(None).await;
+        }
+        // The same for what was being deleted for good, before it can be restored.
+        if deletions.into_iter().any(some)
+            && let Err(e) = Box::pin(crate::repo::trash::finish_cut_deletions(&engine)).await
+        {
+            engine.shell.warn(&format!(
+                "what was being deleted for good before is still here: {e}"
+            ));
         }
         Ok(engine)
     }

@@ -5101,6 +5101,73 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     return cut;
   };
 
+  it.each(['a list', 'a task'] as const)(
+    '%s deleted for good as the app is closed is gone at the next start, or can be restored for good (AfgZ1ESQ)',
+    async (what) => {
+      let [went, stayed] = [0, 0];
+      for (let writes = 0, cut = true; cut; writes++) {
+        const server = new FakeServer();
+        const masterKey = await generateKey();
+        const storage = new Cut();
+        const start = (on: MemoryStorage) =>
+          SyncEngine.create({ storage: on, transport: server.transport(), userId, masterKey });
+        const a = await start(storage);
+        const from = await createList(a, { name: 'From', order: 'a0' });
+        const list = await createList(a, { name: 'List', order: 'a1' });
+        const x = await createItem(a, from, { title: 'x', order: 'a0' });
+        const y = await createItem(a, list, { title: 'y', order: 'a0' });
+        await createComment(a, y, { body: 'on y', author: userId });
+        await a.sync();
+        const deletedAt = new Date().toISOString();
+        if (what === 'a list') await deleteList(a, list);
+        else await updateItem(a, y, { deletedAt });
+        cut = await closedAfter(storage, writes, () =>
+          what === 'a list' ? purgeList(a, list) : purgeItems(a, [y]),
+        );
+
+        const b = await start(storage);
+        const titles = async (e: SyncEngine) =>
+          ((await contents(e)) as unknown[][]).map((r) => r[2]).sort();
+        // Whoever still sees it can restore it, and work with it.
+        const there = !!(await b.storage.get(what === 'a list' ? list : y));
+        if (there) {
+          if (what === 'a list') {
+            await updateList(b, list, { deletedAt: null });
+            await moveTree(b, x, list);
+          } else await updateItem(b, y, { deletedAt: null });
+        }
+        if (there) stayed++;
+        else went++;
+        await b.sync();
+        const other = await start(new MemoryStorage());
+        await other.sync();
+        const left = there ? ['on y', 'x', 'y'] : ['x'];
+        expect(await titles(b), `after ${writes} writes`).toEqual(left);
+        expect(await titles(other), `after ${writes} writes`).toEqual(left);
+      }
+      expect(went).toBeGreaterThan(1);
+      expect(stayed).toBeGreaterThan(0);
+    },
+  );
+
+  it('a list restored after its deletion was cut off, before starts finished it, stays (AfgZ1ESQ)', async () => {
+    const server = new FakeServer();
+    const masterKey = await generateKey();
+    const storage = new MemoryStorage();
+    const start = () =>
+      SyncEngine.create({ storage, transport: server.transport(), userId, masterKey });
+    const a = await start();
+    const list = await createList(a, { name: 'List', order: 'a1' });
+    await createItem(a, list, { title: 'y', order: 'a0' });
+    await a.sync();
+    await storage.setMeta('spaceDeletes', JSON.stringify([list]));
+    const b = await start();
+    await b.sync();
+    expect((await contents(b)) as unknown[][]).toHaveLength(1);
+    expect(await storage.getMeta('spaceDeletes')).toBe('[]');
+    expect(server.records.has(`${list}/${list}`)).toBe(true);
+  });
+
   it('a move the app is closed in the middle of leaves the task in one list, whole (mpSMH99I)', async () => {
     let cuts = 0;
     for (let n = 0, writes = 0; n < 2; writes++) {
