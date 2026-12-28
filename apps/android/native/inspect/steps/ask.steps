@@ -108,7 +108,7 @@ shot failed
 back
 wait 900
 hold new-task 900
-tap add:ask
+tap hold-ask
 wait 1500
 shot ask-empty
 model slow
