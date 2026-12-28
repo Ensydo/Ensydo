@@ -14,10 +14,13 @@ type Saved = { title?: string; body?: string };
  */
 function setUp(title: string, body: string, { later = false } = {}) {
   const saves: Saved[] = [];
+  /** The description each save says it was typed over */
+  const over: (string | undefined)[] = [];
   const p = $state({
     task: { id: 'a', title, body } as Task,
-    onchange: (id: string, c: Saved) => {
+    onchange: (id: string, c: Saved, was?: string) => {
       saves.push({ ...c });
+      over.push(was);
       // (A task no longer shown: not this one's.)
       const land = () => {
         if (p.task.id === id) p.task = { ...p.task, ...c };
@@ -50,7 +53,7 @@ function setUp(title: string, body: string, { later = false } = {}) {
     buf.editing = null;
     flushSync();
   };
-  return { p, buf, saves, stop, remote, type, leave };
+  return { p, buf, saves, over, stop, remote, type, leave };
 }
 
 describe('createEditBuffer, with what comes in from elsewhere', () => {
@@ -96,6 +99,20 @@ describe('createEditBuffer, with what comes in from elsewhere', () => {
     await leave();
     expect(buf.body).toBe('oat milk\neggs\nbread\nbutter\njam');
     expect(p.task.body).toBe(buf.body);
+    stop();
+  });
+
+  it('says what each description was typed over, so that the write keeps what came in since (xPVCgqqw)', async () => {
+    const { over, saves, type, remote, leave, stop } = setUp('T', 'milk');
+    type('body', 'milk\n\ntea');
+    await leave();
+    remote({ body: 'milk\n\ntea\n\neggs' });
+    type('body', 'bread\n\nmilk\n\ntea\n\neggs');
+    await leave();
+    type('title', 'T2');
+    await leave();
+    expect(over).toEqual(['milk', 'milk\n\ntea\n\neggs', undefined]);
+    expect(saves.at(-1)).toEqual({ title: 'T2' });
     stop();
   });
 

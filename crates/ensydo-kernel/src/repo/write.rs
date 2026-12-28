@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::gone::{Lookup, changes_here, item_here};
 use super::{DAY_MS, Result, fail, field_defaults, fields_of, parse_date, type_of};
 use crate::js::{canonical_json, cmp_utf16};
-use crate::merge::{Obj, set_entry, set_fields};
+use crate::merge::{Obj, merge_text, set_entry, set_fields};
 use crate::sync::engine::{RecordRef, SyncEngine};
 use crate::sync::shell::Shell;
 use crate::sync::storage::StorageAdapter;
@@ -163,6 +163,14 @@ pub async fn update_fields_with<St: StorageAdapter, T: Transport, Sh: Shell>(
         changes(fields)
     })
     .await
+}
+
+/// What `text`, typed over `was`, makes of the text that is `stored` now: the lines that came in
+/// since `was` was shown stay, merged line by line as sync does. Written as typed they would be
+/// deleted everywhere, by somebody who never saw them.
+#[must_use]
+pub fn typed_over(stored: Option<&Value>, was: &str, text: &str) -> String {
+    merge_text(stored.and_then(Value::as_str).unwrap_or(""), was, text)
 }
 
 /// Sets what `changes` makes of each record's current fields, all in one write.

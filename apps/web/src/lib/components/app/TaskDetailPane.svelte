@@ -40,7 +40,7 @@
   {task}
   lists={data.view.lists}
   tags={model.tagNames}
-  onchange={(id, c) => act.change(id, c)}
+  onchange={(id, c, was) => act.change(id, c, was)}
   ontoggle={(d) => act.toggle(task, d)}
   ondelete={() => act.remove(task)}
   onmove={(listId, section) => act.move(task, listId, section)}

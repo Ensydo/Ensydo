@@ -18,7 +18,7 @@ private const val NOTES_SAVE_DELAY_MS = 300L
  * A stored note being written in a [NotesEditor] (a task's notes, a list's description): what the
  * editor is given, and what's typed until it's saved. A change from elsewhere (another device)
  * waits while the note is written in, as in the web's MarkdownEditor: it's shown once the editor
- * has lost the focus with nothing typed since, and what's typed after it replaces it.
+ * has lost the focus with nothing typed since, and what's typed after it is merged with it ([flush]).
  */
 internal class NotesDraft {
     /** Typed and not saved yet. */
@@ -127,8 +127,8 @@ internal class NotesDraft {
     }
 
     /**
-     * What's typed and not saved yet, now to be saved: it replaces what's stored, a change that waits
-     * included. Nothing while the note is handed over: the answer comes first ([typed]).
+     * What's typed and not saved yet, now to be saved, typed over [from]: with that a task's notes
+     * keep the lines of a change that waits (the core merges the two), a list's are replaced. Nothing while the note is handed over: the answer comes first ([typed]).
      */
     fun flush(): String? = pending?.takeUnless { handed }?.also {
         pending = null

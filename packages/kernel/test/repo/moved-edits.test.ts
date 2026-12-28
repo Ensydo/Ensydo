@@ -326,3 +326,65 @@ describe("whose task it is, when a list's task claims to have been this one", ()
     expect((await items()).map((i) => i.id)).toContain(copy.id);
   });
 });
+
+describe('a description typed over an older one', () => {
+  /** A task `was` on both; b's text is stored on a, whose screen still shows `was` */
+  async function changedElsewhere(was: string, theirs: string) {
+    const { a, b } = await two(new FakeServer());
+    const list = await createList(a, { name: 'Shared', order: 'a0' });
+    const id = await createItem(a, list, { title: 'x', order: 'a0', body: was });
+    await a.sync();
+    await b.sync();
+    await updateItem(b, id, { body: theirs });
+    await b.sync();
+    await a.sync();
+    const body = async (e: SyncEngine) => {
+      const p = (await e.storage.get(id))?.payload;
+      return p?.type === 'item' ? p.fields.body : undefined;
+    };
+    return { a, b, id, body };
+  }
+
+  it('keeps the lines another device wrote meanwhile, on every device', async () => {
+    const { a, b, id, body } = await changedElsewhere('milk', 'milk\n\neggs');
+    await updateItem(a, id, { body: 'bread\n\nmilk', title: 'y' }, 'milk');
+    await a.sync();
+    await b.sync();
+    expect([await body(a), await body(b)]).toEqual(Array(2).fill('bread\n\nmilk\n\neggs'));
+    expect((await b.storage.get(id))?.payload).toMatchObject({ fields: { title: 'y' } });
+  });
+
+  it('takes out what was deleted here, and only that', async () => {
+    const { a, id, body } = await changedElsewhere(
+      'milk\n\neggs\n\ntea',
+      'milk\n\neggs\n\ntea\n\nham',
+    );
+    await updateItem(a, id, { body: 'eggs\n\ntea' }, 'milk\n\neggs\n\ntea');
+    expect(await body(a)).toBe('eggs\n\ntea\n\nham');
+  });
+
+  it('is as typed over what is stored, and without saying what it was typed over', async () => {
+    const { a, id, body } = await changedElsewhere('milk', 'tea');
+    await updateItem(a, id, { body: 'tea\n\nham' }, 'tea');
+    expect(await body(a)).toBe('tea\n\nham');
+    await updateItem(a, id, { body: 'nothing' });
+    expect(await body(a)).toBe('nothing');
+  });
+
+  it('goes to the task another device has moved meanwhile, with what it wrote there', async () => {
+    const { a, b } = await two(new FakeServer());
+    const from = await createList(a, { name: 'From', order: 'a0' });
+    const to = await createList(a, { name: 'To', order: 'a1' });
+    const x = await createItem(a, from, { title: 'x', order: 'a0', body: 'milk' });
+    await a.sync();
+    await b.sync();
+    const there = await moveTree(b, x, to);
+    await updateItem(b, there, { body: 'milk\n\neggs' });
+    await b.sync();
+    await a.sync();
+    await updateItem(a, x, { body: 'bread\n\nmilk' }, 'milk');
+    expect((await a.storage.get(there))?.payload).toMatchObject({
+      fields: { body: 'bread\n\nmilk\n\neggs' },
+    });
+  });
+});

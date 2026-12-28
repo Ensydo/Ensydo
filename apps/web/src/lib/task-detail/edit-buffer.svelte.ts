@@ -82,13 +82,16 @@ export function createEditBuffer(
     const changes = pending;
     pending = {};
     if (changes.title !== undefined) knownTitle = changes.title;
+    let was: string | undefined;
     if (changes.body !== undefined) {
-      // With what came in since the field's text was written from (another device's lines).
+      // With what came in since the field's text was written from (another device's lines). What
+      // is stored and not shown here yet, the write merges (`was`).
       const typed = changes.body;
-      changes.body = knownBody = mergeText(knownBody, baseBody, typed);
+      was = knownBody;
+      changes.body = knownBody = mergeText(was, baseBody, typed);
       baseBody = typed;
     }
-    return p.onchange(pendingId, changes);
+    return p.onchange(pendingId, changes, was);
   }
   /**
    * A field left: saved, and it shows what the task has now, what came in while it was typed in

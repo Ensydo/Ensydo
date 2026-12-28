@@ -1591,3 +1591,51 @@ fn changes_the_server_refuses_are_told_after_the_sync() {
     assert_eq!(left_out(&w.notes), Vec::<&str>::new());
     assert!(w.server.contains_key("b"));
 }
+
+/// A description typed over a text that changed since (another device's lines, stored and not on
+/// the screen yet) keeps those lines; one that's stored already, or a text nobody else changed,
+/// is as typed (xPVCgqqw).
+#[test]
+fn a_description_typed_over_an_older_one_keeps_what_came_in_since() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    let typed = |w: &mut World, was: &str, text: &str| {
+        w.event(SyncEvent::WriteText {
+            now: T0,
+            record: at("a"),
+            field: "body".into(),
+            text: text.into(),
+            was: was.into(),
+        });
+        w.settle();
+        assert_eq!(w.done().last(), Some(&write_ok("a")));
+        w.records["a"].payload.as_ref().unwrap()["fields"]["body"].clone()
+    };
+    assert_eq!(typed(&mut w, "", "milk\n\neggs"), "milk\n\neggs");
+    assert_eq!(
+        typed(&mut w, "milk\n\neggs", "milk\n\neggs\n\ntea"),
+        "milk\n\neggs\n\ntea"
+    );
+    // The other's screen still had the first text: bread goes on top there.
+    assert_eq!(
+        typed(&mut w, "milk\n\neggs", "bread\n\nmilk\n\neggs"),
+        "bread\n\nmilk\n\neggs\n\ntea"
+    );
+    // Typing goes on over what was just saved, the tea not shown yet.
+    assert_eq!(
+        typed(&mut w, "bread\n\nmilk\n\neggs", "rye bread\n\nmilk\n\neggs"),
+        "rye bread\n\nmilk\n\neggs\n\ntea"
+    );
+    // A line taken out here is gone, also when the other side wrote elsewhere in the text.
+    assert_eq!(
+        typed(&mut w, "rye bread\n\nmilk\n\neggs", "rye bread\n\neggs"),
+        "rye bread\n\neggs\n\ntea"
+    );
+    // What's stored already stays as it is.
+    assert_eq!(
+        typed(&mut w, "bread\n\nmilk\n\neggs", "rye bread\n\neggs\n\ntea"),
+        "rye bread\n\neggs\n\ntea"
+    );
+    assert_eq!(w.title("a"), Some("A"));
+}

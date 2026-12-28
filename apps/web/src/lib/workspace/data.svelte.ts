@@ -1178,11 +1178,11 @@ export class LocalData {
 
   // The usual field changes through `edit`, shown at once (its `shows`).
 
-  /** A task's fields (core's updateItem) */
-  updateItem = (id: string, changes: Partial<ItemValues>) => {
+  /** A task's fields (core's updateItem; `was`: the description its `body` was typed over) */
+  updateItem = (id: string, changes: Partial<ItemValues>, was?: string) => {
     // (As it was before this change shows.)
     const task = this.view.tasks.get(id);
-    const write = this.edit(() => updateItem(this.engine(), id, changes), {
+    const write = this.edit(() => updateItem(this.engine(), id, changes, was), {
       shows: this.shownAlong([{ id, changes }]),
     });
     if (task && app.db) keptEdits.note(app.db.name, task, changes, write);

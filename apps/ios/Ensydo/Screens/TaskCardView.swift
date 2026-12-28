@@ -247,7 +247,9 @@ struct TaskCardView: View {
     guard let card = model.shown.model else { return }
     switch field {
     case .title: if let new = title.take() { session.retitle(card.row, new) }
-    case .notes: if turning == nil, let new = notes.take() { session.note(card.row, new) }
+    case .notes:
+      let over = notes.over
+      if turning == nil, let new = notes.take() { session.note(card.row, new, over: over) }
     case .newLine, .subtask, nil: break
     }
   }
