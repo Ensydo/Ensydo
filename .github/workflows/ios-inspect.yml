@@ -135,7 +135,7 @@ jobs:
 
       - name: Start the server
         timeout-minutes: 10
-        run: apps/ios/inspect/server.sh "$RUNNER_TEMP/server"
+        run: MAILS=1 apps/ios/inspect/server.sh "$RUNNER_TEMP/server"
 
       - name: Log in and look
         timeout-minutes: 35
