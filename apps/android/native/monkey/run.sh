@@ -20,6 +20,17 @@ if [ "$part" = killed ]; then cases=("${asked[@]:1}"); else seed=${asked[1]:-$se
 
 finish() {
   local code=$?
+  # (Without a phone adb would wait for one until the job's time is up.)
+  # ($booted is boot_emulator's.)
+  if [ -z "${booted:-}" ]; then
+    timeout 10 adb emu kill > /dev/null 2>&1 || true
+    exit "$code"
+  fi
+  if ! timeout 60 adb wait-for-device; then
+    echo "the emulator itself is gone. Unless something above was broken before that, it says nothing about the app: run it again. Its last words:" >&2
+    tail -5 "$OUT/emulator.log" >&2 || true
+    exit $((code ? code : 1))
+  fi
   adb logcat -d -b main,system,crash > "$OUT/logcat.txt" 2> /dev/null || true
   if [ "$code" -ne 0 ]; then
     shot zz-last 2> /dev/null || true
