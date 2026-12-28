@@ -89,7 +89,7 @@ struct GatheredView: View {
       tools: model.shown.model.map { _ in ViewButton(page: model) },
       below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
     ) { mark }
-    .modifier(Plus(from: from, note: what == .notes ? addNote : nil) { model.filter.keep($0) })
+    .modifier(Plus(from: from, note: what == .notes ? { addNote() } : nil) { model.filter.keep($0) })
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
