@@ -261,10 +261,11 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(app.buttons["Next month"].exists)
     look(1.5)
     app.swipeLeft()
-    see(app.buttons["Go to today"], "another month")
+    let back = app.buttons["Go to today"]
+    XCTAssert(back.wait(for: \.isEnabled, toEqual: true, timeout: 10), "another month")
     look(1)
-    app.buttons["Go to today"].tap()
-    XCTAssert(app.buttons["Go to today"].waitForNonExistence(timeout: 10), "not this month")
+    back.tap()
+    XCTAssert(back.wait(for: \.isEnabled, toEqual: false, timeout: 10), "not this month")
     let today = days.matching(NSPredicate(format: "selected == YES")).firstMatch
     see(today, "today")
     today.tap()
@@ -292,9 +293,10 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertEqual(days.count, 3)
     look(1.5)
     app.swipeLeft()
-    see(app.buttons["Go to today"], "the next days")
-    app.buttons["Go to today"].tap()
-    XCTAssert(app.buttons["Go to today"].waitForNonExistence(timeout: 10), "not today")
+    let back = app.buttons["Go to today"]
+    XCTAssert(back.wait(for: \.isEnabled, toEqual: true, timeout: 10), "the next days")
+    back.tap()
+    XCTAssert(back.wait(for: \.isEnabled, toEqual: false, timeout: 10), "not today")
     app.buttons["upcoming week"].tap()
     see(days.element(boundBy: 6), "a week")
     look(1.5)
@@ -309,6 +311,7 @@ nonisolated final class TourTests: XCTestCase {
       app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'day '")).firstMatch,
       "the month")
     look(1.5)
+    see(app.buttons["Add task"], "the month's plus")
     app.buttons["upcoming list"].tap()
     see(app.otherElements["week"].firstMatch, "the list")
   }
