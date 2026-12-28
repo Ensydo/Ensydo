@@ -286,7 +286,7 @@ private struct SettingsHead: ViewModifier {
       content.navigationTitle(Text(verbatim: page.name)).navigationBarTitleDisplayMode(.inline)
     } else {
       content.header(page.name, about: page.words) {
-        Glyph(page.icon, 24).foregroundStyle(Tone.mutedForeground)
+        Glyph(page.icon, 30).foregroundStyle(Tone.mutedForeground)
       }
     }
   }
