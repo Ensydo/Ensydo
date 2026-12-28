@@ -14,7 +14,7 @@
   import { tips } from '#lib/tips.svelte.js';
   import type { Attachment } from 'svelte/attachments';
   import type { Task } from '#lib/tasks.js';
-  import { groupKey } from '#lib/workspace/drag.js';
+  import { groupKey, withDone } from '#lib/workspace/drag.js';
   import { reportLeftoverSections } from '#lib/workspace/leftovers.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import DoneSection from './DoneSection.svelte';
@@ -168,9 +168,11 @@
         data.view.lists,
         model.heldActivity,
       );
-    if (!done.length) return group.tasks;
-    return [...group.tasks, ...done].sort((a, b) =>
-      a.order < b.order ? -1 : a.order > b.order ? 1 : 0,
+    const stored = model.groups.find((g) => groupKey(g) === groupKey(group))?.tasks ?? [];
+    return withDone(
+      group.tasks,
+      done,
+      drag.dragIds && drag.moved ? { id: drag.moved, stored } : null,
     );
   }
 </script>

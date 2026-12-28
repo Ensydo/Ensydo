@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test, setUp, tasks, localDay, now, openHidden } from './helpers';
+import { test, setUp, tasks, localDay, now, openHidden, reload, saved, settled } from './helpers';
 
 // The views of tasks have the filter bar's Completed as a list has (oA7g6iFw: Today and most other views need a Completed filter like any other list): the same chip,
 // going round hidden → in their places → in a Completed section at the end. Today's completed
@@ -94,4 +94,63 @@ test('Anytime: its completed tasks show as the chip says, not before', async ({ 
   await expect(chip).toHaveAttribute('data-mode', 'section');
   await expect(section.getByTestId('task-title')).toHaveText(['Pay rent']);
   await ctx.close();
+});
+
+// @feature:views.completed-toggle @feature:tasks.drag-reorder
+test('a row dragged in a list that shows completed tasks in place: the rows make room, and it stays where it’s let go (wfgdxuBA)', async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-completed-drag-${Date.now()}`, async (s) => {
+    const done = { completedAt: now().toISOString() };
+    const list = await s.list('Moving');
+    await s.tasks(list, [
+      'Books',
+      { title: 'Boxes', ...done },
+      'Power',
+      { title: 'Bank', ...done },
+      'Oven',
+      'Keys',
+    ]);
+    s.open(list);
+  });
+  const titles = tasks(a).getByTestId('task-title');
+  await a.getByTestId('done-filter-chip').click();
+  await expect(titles).toHaveText(['Books', 'Boxes', 'Power', 'Bank', 'Oven', 'Keys']);
+  await settled(a);
+
+  const row = (title: string) => tasks(a).filter({ hasText: title });
+  const middle = async (title: string) => {
+    const box = (await row(title).boundingBox())!;
+    return { x: box.x + 60, y: box.y + box.height / 2 };
+  };
+  const drag = async (title: string, onto: string) => {
+    const from = await middle(title);
+    const to = await middle(onto);
+    await a.mouse.move(from.x, from.y);
+    await a.mouse.down();
+    await a.mouse.move(from.x, from.y + Math.sign(to.y - from.y) * 10, { steps: 3 });
+    await expect(row(title).and(a.locator('[data-dragging]'))).toHaveCount(1);
+    await a.mouse.move(to.x, to.y, { steps: 10 });
+  };
+
+  // Down past Power: held there, the rows have made room; the completed ones keep their places.
+  await drag('Books', 'Oven');
+  const down = ['Boxes', 'Power', 'Bank', 'Oven', 'Books', 'Keys'];
+  await expect(titles).toHaveText(down);
+  await a.mouse.up();
+  await saved(a);
+  await settled(a);
+  await expect(titles).toHaveText(down);
+
+  // Up to the top.
+  await drag('Keys', 'Boxes');
+  await a.mouse.move((await middle('Boxes')).x, (await middle('Boxes')).y - 5);
+  const held = await titles.allTextContents();
+  expect(held.indexOf('Keys')).toBeLessThan(held.indexOf('Power'));
+  await a.mouse.up();
+  await saved(a);
+  await settled(a);
+  await expect(titles).toHaveText(held);
+  await reload(a);
+  await expect(titles).toHaveText(held);
 });
