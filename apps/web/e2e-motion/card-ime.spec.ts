@@ -47,6 +47,45 @@ interface Frame {
   out: number;
 }
 
+/**
+ * From now on what the open card animates (its stand-in too) goes on by a 60 Hz frame with every
+ * frame drawn, however long that took: on a busy machine a frame after 100 ms is half a glide on,
+ * which is no jump of the card's. Held as it's made: one stalled right then was over before the
+ * next frame. What moves without an animation still shows as one.
+ */
+async function byFrame(page: Page) {
+  await page.evaluate(() => {
+    const held = new Set<Animation>();
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const a = animate.apply(this, args);
+      // (Where it starts: once whoever made it has set that)
+      queueMicrotask(() => {
+        if (a.playState !== 'running' || !this.closest('[data-float-card], [data-morph-layer]'))
+          return;
+        const at = a.currentTime ?? 0;
+        a.pause();
+        a.currentTime = at;
+        held.add(a);
+      });
+      return a;
+    };
+    const step = () => {
+      for (const a of held) {
+        const at = Number(a.currentTime) + 1000 / 60;
+        if (a.playState === 'paused' && at < Number(a.effect!.getComputedTiming().endTime)) {
+          a.currentTime = at;
+          continue;
+        }
+        held.delete(a);
+        if (a.playState === 'paused') a.finish();
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
 /** Records every frame from now on; the returned function stops and gives them */
 async function record(page: Page) {
   await page.evaluate((behind) => {
@@ -315,9 +354,12 @@ test('phone: a checklist added, the card’s bottom edge comes out, never jumps'
   const b = (await row.boundingBox())!;
   await page.touchscreen.tap(b.x + 40, b.y + b.height / 2);
   await stage.settled();
+  await byFrame(page);
   const stop = await record(page);
   await page.locator('[data-float-card] [data-testid=checklist-toggle]').click();
+  // (By its frames, not by the clock: it's there once the card is on its own again)
   await page.waitForTimeout(800);
+  await stage.settled();
   const frames = (await stop()).filter((f) => f.bottom !== null);
   const first = frames[0]!.bottom!;
   const last = frames.at(-1)!.bottom!;
