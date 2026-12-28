@@ -280,12 +280,15 @@ test('areas: every user has a "Personal" area; a new area starts empty', async (
   await expect(listsIn(a, personal)).toHaveText(['Todo App', 'Errands']);
   await expect(sidebar(a).getByTestId('area')).toHaveCount(0);
 
-  // A new area named like a list: both headings show, the lists stay in "Personal".
+  // A new area named like a list: both headings show, the lists stay in "Personal", as the same
+  // rows (new ones closed the menu just opened on a list, on a slow device).
+  const kept = (await listsIn(a, personal).first().elementHandle())!;
   await sidebar(a).getByTestId('sidebar-new').click();
   await a.getByTestId('new-area').click();
   await a.getByRole('dialog').getByLabel('Name').fill('Todo App');
   await a.getByRole('dialog').getByRole('button', { name: 'Create area' }).click();
   await expect(areaNames(a)).toHaveText(['Personal', 'Todo App']);
+  expect(await kept.evaluate((el) => el.isConnected)).toBe(true);
   const area = await areaKey(a, 'Todo App');
   await expect(listsIn(a, personal)).toHaveText(['Todo App', 'Errands']);
   await expect(listsIn(a, area)).toHaveCount(0);
