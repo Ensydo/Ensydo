@@ -1817,6 +1817,16 @@
         }
       }
     },
+    "A device signed in to your account showed this link. Only go on if it’s yours and in front of you: it gets full access to your data.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Gerät, das bei deinem Konto angemeldet ist, hat diesen Link gezeigt. Mach nur weiter, wenn es deins ist und vor dir liegt: Es bekommt vollen Zugriff auf deine Daten."
+          }
+        }
+      }
+    },
     "A file is still being attached. Try again in a moment.": {
       "localizations": {
         "de": {
@@ -1833,6 +1843,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein neuer Code ist unterwegs."
+          }
+        }
+      }
+    },
+    "A new device of yours shows a link when it asks to be unlocked. Paste it here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein neues Gerät von dir zeigt einen Link, wenn es entsperrt werden möchte. Füge ihn hier ein."
           }
         }
       }
@@ -6365,6 +6385,16 @@
         }
       }
     },
+    "Link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link"
+          }
+        }
+      }
+    },
     "List": {
       "localizations": {
         "de": {
@@ -7845,6 +7875,16 @@
         }
       }
     },
+    "On the new device, tap Copy link under the code, then paste it here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe auf dem neuen Gerät unter dem Code auf „Link kopieren“ und füge ihn hier ein."
+          }
+        }
+      }
+    },
     "On these days": {
       "localizations": {
         "de": {
@@ -9165,12 +9205,12 @@
         }
       }
     },
-    "Scan this with a phone where you’re logged in to Ensydo, then confirm it there. Only scan it with your own.": {
+    "Scan this with a device where you’re logged in to Ensydo, or copy the link and open it there. That device asks before it unlocks this one.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scanne das mit einem Handy, auf dem du bei Ensydo angemeldet bist, und bestätige dort. Nimm nur dein eigenes."
+            "value": "Scanne das mit einem Gerät, auf dem du bei Ensydo angemeldet bist, oder kopiere den Link und öffne ihn dort. Das Gerät fragt nach, bevor es dieses entsperrt."
           }
         }
       }
@@ -10485,12 +10525,32 @@
         }
       }
     },
+    "That isn’t a link for unlocking a device. Paste the one the new device shows.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist kein Link zum Entsperren eines Geräts. Füge den ein, den das neue Gerät zeigt."
+          }
+        }
+      }
+    },
     "That isn’t this account’s recovery key.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Das ist nicht der Wiederherstellungsschlüssel dieses Kontos."
+          }
+        }
+      }
+    },
+    "That link has expired or was used. Show a new one on the other device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Link ist abgelaufen oder wurde schon benutzt. Zeig auf dem anderen Gerät einen neuen."
           }
         }
       }
@@ -10661,6 +10721,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wer den Server betreibt, sichert, was er hat, meist täglich für 30 Tage."
+          }
+        }
+      }
+    },
+    "The other device is unlocked.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das andere Gerät ist entsperrt."
           }
         }
       }
@@ -10961,6 +11031,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das ist keine Sicherung dieser App."
+          }
+        }
+      }
+    },
+    "This link is for %@, but this iPhone is logged in to %@. Open it on a device logged in to %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Link ist für %, aber dieses iPhone ist bei % angemeldet. Öffne ihn auf einem Gerät, das bei % angemeldet ist."
           }
         }
       }
@@ -11536,6 +11616,36 @@
       }
     },
     "Unlock": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperren"
+          }
+        }
+      }
+    },
+    "Unlock another device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderes Gerät entsperren"
+          }
+        }
+      }
+    },
+    "Unlock another device?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderes Gerät entsperren?"
+          }
+        }
+      }
+    },
+    "Unlock it": {
       "localizations": {
         "de": {
           "stringUnit": {
