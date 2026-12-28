@@ -167,6 +167,10 @@ fn text_times_compare_as_utf16() {
     let b = parse(
         "{\"type\":\"item\",\"t\":\"\u{10000}\",\"fields\":{\"title\":\"t\",\"body\":\"new\"}}",
     );
-    let merged = merge::merge_payloads(&a, &b, Some(&base)).unwrap();
+    // The last write wins without a base; with one, what was written holds, with the later time.
+    let merged = merge::merge_payloads(&a, &b, None).unwrap();
     assert_eq!(merged["fields"]["body"], "base");
+    let merged = merge::merge_payloads(&a, &b, Some(&base)).unwrap();
+    assert_eq!(merged["fields"]["body"], "new");
+    assert_eq!(merged["t"], "\u{ffff}");
 }
