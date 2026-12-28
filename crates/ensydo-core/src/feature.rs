@@ -8,6 +8,13 @@ use std::collections::BTreeMap;
 use crate::Waiting;
 use crate::boundary::{Effect, Request, RequestId};
 
+/// The app this core is in, as the server counts trials, usage and crashes.
+pub(crate) const PLATFORM: &str = if cfg!(target_os = "ios") {
+    "ios"
+} else {
+    "android"
+};
+
 /// The answer didn't fit what the flow waited for, a mistake of the shell's. The feature's
 /// fallback arm returns it after putting an error in the view; the core then refuses the answer
 /// ([`crate::CoreError::WrongAnswer`]) and drops what that call asked for.

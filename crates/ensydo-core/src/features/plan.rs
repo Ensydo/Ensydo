@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::boundary::{Effect, SyncOp};
-use crate::feature::Effects;
+use crate::feature::{Effects, PLATFORM};
 use crate::features::account::api::Api;
 use crate::features::sync::turns::Turns;
 use crate::features::sync::{self, Call, Engine};
@@ -779,7 +779,7 @@ async fn run(
         }
         Event::StartTrial { entry, locale, .. } => {
             let mut body = Map::new();
-            body.insert("platform".to_owned(), Value::from("android"));
+            body.insert("platform".to_owned(), Value::from(PLATFORM));
             body.insert("entry".to_owned(), Value::from(entry.as_str()));
             if let Some(locale) = locale.as_deref().filter(|l| matches!(*l, "en" | "de")) {
                 body.insert("locale".to_owned(), Value::from(locale));
