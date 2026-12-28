@@ -426,6 +426,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         purged_before: &[PurgedRecord],
     ) -> Result<()> {
         let (began, held) = (self.wall(), self.st().held_ms);
+        // Known before its first records are stored, so an app that ends before the cursors are
+        // still knows the space at its next start (AfgZ1ESQ).
+        let new: BTreeSet<&String> = page
+            .records
+            .iter()
+            .map(|r| &r.space_id)
+            .filter(|id| *id != self.personal_space() && !known.contains(id))
+            .collect_set();
+        self.know_spaces(&new.into_iter().cloned().collect::<Vec<_>>())
+            .await?;
         self.receive(&page.records).await?;
         let purges = self.drop_purged(&page.purged).await?;
         self.log_purges(&purges).await?;
