@@ -23,6 +23,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -213,6 +215,38 @@ open class WhenTest {
         compose.waitForIdle()
         compose.onNodeWithTag("reminder-other-add").assertIsEnabled()
     }
+
+    // @feature:reminders.set
+    @Test
+    fun aWheelTurnedAsTheCoreAnswersKeepsItsPlace() {
+        val asked = mutableListOf<OtherWheel>()
+        val later = CompletableDeferred<Unit>()
+        show(reminderCard, other = { _, w, _ ->
+            asked += w
+            if (w.amount == 40) later.await()
+            // (The core allows 30 at most here.)
+            OtherReminder.parse(JSONObject(otherAnswer).put("amount", minOf(w.amount, 30)).toString())
+        })
+        compose.onNodeWithTag("tile-reminder").performScrollTo().performClick()
+        compose.onNodeWithTag("reminder-custom").performScrollTo().performClick()
+        compose.waitForIdle()
+        turn("other-amount", 39)
+        compose.waitForIdle()
+        assertEquals(OtherWheel(amount = 40), asked.last())
+        val unit = compose.onNodeWithTag("other-unit").fetchSemanticsNode().config[SemanticsActions.SetProgress].action!!
+        // The unit goes to hours in the very frame the answer for 40 minutes comes in.
+        compose.runOnUiThread {
+            unit(1f)
+            later.complete(Unit)
+        }
+        compose.waitForIdle()
+        assertEquals(OtherWheel(amount = 30, unit = 60), asked.last())
+        compose.onNodeWithTag("reminder-other-add").assertIsEnabled()
+    }
+
+    /** Turns the wheel [tag] to its row [to], as TalkBack does. */
+    private fun turn(tag: String, to: Int) =
+        compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.SetProgress) { it(to.toFloat()) }
 
     @Test
     fun readsTheCoresCard() {
