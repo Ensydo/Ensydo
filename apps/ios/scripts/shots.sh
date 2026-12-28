@@ -137,10 +137,10 @@ if [ "$part" != tests ]; then
 fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`.
-tests="cursor-title testCursorInTheTitle
-cursor-notes testCursorFromTheNotes
-cursor-title-one testCursorInTheTitleOneField
-cursor-notes-one testCursorFromTheNotesOneField"
+tests="cursor-tapped testCursorTapped
+cursor-middle testCursorMiddle
+cursor-row-tapped testCursorRowTapped
+cursor-row-right testCursorRowRight"
 # Every other line, so a new test joins a half by itself.
 case $part in
 tests-1) tests=$(awk 'NR % 2 == 1' <<<"$tests") ;;
