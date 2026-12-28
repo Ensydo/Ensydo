@@ -155,6 +155,8 @@ export async function writeNew(page: Page, text: string) {
           const card = document.querySelector<HTMLElement>('[data-testid=new-task-card]');
           const f = document.querySelector<HTMLElement>(sel);
           const a = document.activeElement;
+          // (It has it by now: the page stood still as the wait ended, below.)
+          if (f && a === f) return null;
           return JSON.stringify({
             cards: document.querySelectorAll('[data-testid=new-task-card]').length,
             floating: card?.hasAttribute('data-floating') ?? null,
@@ -165,6 +167,13 @@ export async function writeNew(page: Page, text: string) {
           });
         }, field)
         .catch((x: Error) => x.message);
+      // A busy runner's emulator drew no frame for seconds, so the wait ran out with the card
+      // there and its title focused, never asked again: the page's answer counts, not the clock's
+      // (every failure of it on CI ended with the focus on the title, 5Pc6Ajlu).
+      if (seen === null) {
+        console.log("perform: the new card's title had the focus only as the wait for it ended");
+        return;
+      }
       throw new Error(`the new card's title didn't take the focus: ${seen}\n${e.message}`);
     });
   // In one go: typed key by key while its card opens, a long title's every new line pushed
