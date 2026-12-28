@@ -61,6 +61,24 @@ data class AskShared(val id: String, val name: String)
 @Immutable
 data class AskConsent(val provider: AskProvider, val base: String, val host: String, val home: String?, val shared: List<AskShared>)
 
+/** A list a suggested task goes into (the core's `InList`); [shared]: others see what's in it. */
+@Immutable
+data class AskInList(val id: String, val name: String, val shared: Boolean)
+
+/** A task the answer is about (the core's `AboutTask`). */
+@Immutable
+data class AskAbout(val id: String, val title: String, val list: String)
+
+/** A task the model suggests making (the core's `MadeTask`); no [list]: the Inbox. [date]: `YYYY-MM-DD`. */
+@Immutable
+data class AskMade(val title: String, val list: AskInList?, val date: String?, val note: String?) {
+    fun json(): JSONObject = JSONObject()
+        .put("title", title)
+        .put("list", list?.let { JSONObject().put("id", it.id).put("name", it.name).put("shared", it.shared) } ?: JSONObject.NULL)
+        .put("date", date ?: JSONObject.NULL)
+        .put("note", note ?: JSONObject.NULL)
+}
+
 /** How a request ended (the core's `Outcome`). */
 sealed interface AskOutcome {
     @Immutable
@@ -68,6 +86,14 @@ sealed interface AskOutcome {
 
     @Immutable
     data class Steps(val steps: List<String>) : AskOutcome
+
+    /** The answer in plain text, the tasks it's about and those to [make], once picked. */
+    @Immutable
+    data class Answer(val text: String, val tasks: List<AskAbout>, val make: List<AskMade>) : AskOutcome
+
+    /** The first [count] of the picked tasks were made: fewer than picked when writing one failed. */
+    @Immutable
+    data class Made(val count: Int) : AskOutcome
 
     @Immutable
     data class NeedsConsent(val consent: AskConsent) : AskOutcome
@@ -121,19 +147,32 @@ sealed interface AskNote {
             "askRequest" -> Request(
                 call.getLong("slot"),
                 call.getLong("at"),
-                call.optJSONObject("prompt")?.let { it.getString("system") + "\n\n" + it.getString("user") },
+                call.optJSONObject("prompt")?.let(::sentText),
             )
             else -> null
         }
 
         /** How [event] ends when the core isn't given it (a profile leaving its store): as when its store failed. */
         fun refused(event: JSONObject): AskNote? = when (event.optString("event")) {
-            "models", "steps" -> Ended(event.getInt("call"), null)
+            "models", "steps", "question", "make" -> Ended(event.getInt("call"), null)
             "sent", "clearSent" -> Sent(emptyList(), true)
             "sentRequest" -> Request(event.getLong("slot"), event.getLong("at"), null)
             "open", "choose", "remove", "agree" -> Setup(AskSetup(null, false), null, true)
             else -> null
         }
+
+        /** A request as it went out: what the model is told, the conversation so far, the question. */
+        private fun sentText(o: JSONObject): String {
+            val earlier = o.optJSONArray("earlier").orEmpty { getJSONObject(it) }.flatMap { listOf(it.getString("question"), it.getString("answer")) }
+            return (listOf(o.getString("system")) + earlier + o.getString("user")).joinToString("\n\n")
+        }
+
+        private fun made(o: JSONObject) = AskMade(
+            o.getString("title"),
+            o.optJSONObject("list")?.let { AskInList(it.getString("id"), it.getString("name"), it.optBoolean("shared")) },
+            if (o.isNull("date")) null else o.getString("date"),
+            if (o.isNull("note")) null else o.getString("note"),
+        )
 
         private fun choice(o: JSONObject): AskChoice? =
             AskProvider.of(o.getString("provider"))?.let { AskChoice(it, o.getString("base"), o.getString("model")) }
@@ -144,6 +183,12 @@ sealed interface AskNote {
         private fun outcome(o: JSONObject): AskOutcome? = when (o.optString("outcome")) {
             "models" -> AskOutcome.Models(o.optJSONArray("models").orEmpty { getString(it) })
             "steps" -> AskOutcome.Steps(o.optJSONArray("steps").orEmpty { getString(it) })
+            "answer" -> AskOutcome.Answer(
+                o.getString("text"),
+                o.optJSONArray("tasks").orEmpty { getJSONObject(it) }.map { AskAbout(it.getString("id"), it.getString("title"), it.getString("list")) },
+                o.optJSONArray("make").orEmpty { getJSONObject(it) }.map(::made),
+            )
+            "made" -> AskOutcome.Made(o.getJSONArray("ids").length())
             "noModel" -> AskOutcome.NoModel
             "needsConsent" -> AskProvider.of(o.getString("provider"))?.let { p ->
                 val shared = o.optJSONArray("shared").orEmpty { getJSONObject(it) }.map { AskShared(it.getString("id"), it.getString("name")) }

@@ -60,8 +60,14 @@ class AskForm internal constructor() {
     }
 }
 
+/** The yes to [consent], as the core's `agree` takes it. */
+internal fun JSONObject.yes(consent: AskConsent) {
+    put("provider", consent.provider.id).put("base", consent.base).put("shared", JSONArray(consent.shared.map { it.id }))
+}
+
 /**
- * Ask's model and Suggest steps (features `ask.model-settings`, `tasks.suggest-steps`; plan RDDu4kBq): the
+ * Ask's model and Suggest steps (features `ask.model-settings`, `tasks.suggest-steps`; plan RDDu4kBq),
+ * and the conversation ([talk]): the
  * core's `ask` feature decides whether anything may go out, sends it to the model the person
  * picked and keeps "What was sent"; this holds what the screens show and passes taps on.
  *
@@ -108,6 +114,10 @@ object Ask {
     /** The requests under way: number → the task it suggests for, null for the settings' list. */
     private val calls = HashMap<Int, String?>()
     private var last = 0
+
+    /** The questions asked in Ask's sheet. */
+    val talk = AskTalk({ ++last }) { name, more -> event(name, more) }
+
     /** The place just saved, by name; blank while Remove is under way. */
     private var saving: String? = null
 
@@ -127,6 +137,7 @@ object Ask {
         needsSetup = false
         _drafts.clear()
         calls.clear()
+        talk.clear()
         saving = null
         clearForm()
         form.fill(null, null)
@@ -144,9 +155,7 @@ object Ask {
     /** Send, on the question before the first request to a place: the yes is kept, then it's asked again. */
     fun agree(task: String) {
         val consent = (_drafts[task] as? StepDraft.Asks)?.consent ?: return
-        event("agree") {
-            put("provider", consent.provider.id).put("base", consent.base).put("shared", JSONArray(consent.shared.map { it.id }))
-        }
+        event("agree") { yes(consent) }
         suggest(task)
     }
 
@@ -271,7 +280,7 @@ object Ask {
                     name.isNotEmpty() -> status = AskStatus.Saved(name)
                 }
             }
-            is AskNote.Ended -> if (note.call in calls) {
+            is AskNote.Ended -> if (!talk.ended(note.call, note.outcome) && note.call in calls) {
                 val task = calls.remove(note.call)
                 if (task == null) listed(note.outcome) else suggested(task, note.outcome)
             }

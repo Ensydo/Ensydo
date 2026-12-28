@@ -23,6 +23,7 @@ import com.ensydo.nativeapp.ui.lucide.CircleSlash
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.FolderInput
+import com.ensydo.nativeapp.ui.lucide.MessageCircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Settings
 import com.ensydo.nativeapp.ui.lucide.Sparkles
@@ -85,6 +86,9 @@ sealed interface CommandAction {
     /** The Activity page. */
     data object Activity : CommandAction
     data object NewTask : CommandAction
+
+    /** Ask's sheet. */
+    data object Ask : CommandAction
     data object Settings : CommandAction
 
     /** One of the open task's (its card's): the core's batch event for it ([sendTaskCommand]). */
@@ -127,10 +131,10 @@ private fun goPlace(place: String): BarChoice? = when (place) {
 
 /**
  * Search's commands from the core's [model], in its order, worded and with their icons (the web's
- * `taskCommands` and `appCommands`). A Go to a page the app doesn't have is left out.
+ * `taskCommands` and `appCommands`). A Go to a page the app doesn't have is left out. [ask]: Ask is on, so its command is too.
  */
 @Composable
-fun paletteCommands(model: CommandsModel?): List<PaletteCommand> {
+fun paletteCommands(model: CommandsModel?, ask: Boolean = false): List<PaletteCommand> {
     if (model == null) return emptyList()
     val untitled = stringResource(R.string.untitled)
     val date = stringResource(R.string.cmd_date)
@@ -138,6 +142,8 @@ fun paletteCommands(model: CommandsModel?): List<PaletteCommand> {
     val moveTo = stringResource(R.string.move_to)
     val goTo = R.string.cmd_go_to
     fun lucide(paths: List<String>) = ListGlyph.Lucide(paths)
+    // @feature:ask.ask
+    val asks = if (ask) PaletteCommand("ask", stringResource(R.string.ask_command), lucide(LucidePaths.MessageCircleQuestionMark), CommandAction.Ask, listOf("ai", "ki", "ask", "fragen")) else null
     return model.commands.mapNotNull { cmd ->
         val words = cmd.words.mapNotNull { n -> wordRes(n) }.map { stringResource(it) }
         val task = CommandAction.Task(cmd)
@@ -190,7 +196,7 @@ fun paletteCommands(model: CommandsModel?): List<PaletteCommand> {
             }
             CoreCommand.Settings -> PaletteCommand("settings", stringResource(R.string.shortcut_settings), lucide(LucidePaths.Settings), CommandAction.Settings)
         }
-    }
+    } + listOfNotNull(asks)
 }
 
 /**

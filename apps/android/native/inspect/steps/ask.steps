@@ -1,5 +1,6 @@
 # Ask on its developer switch: Suggest steps with no model, the model's settings, the question
-# before the first request, the drafts, a failure, and "What was sent". The model is model.py.
+# before the first request, the drafts, a failure, Ask itself (a question, the tasks it suggests, a
+# failure), and "What was sent". The model is model.py.
 model on
 tap nav-browse
 wait 900
@@ -104,6 +105,38 @@ reach menu-steps
 tap menu-steps
 wait 2000
 shot failed
+back
+wait 900
+hold new-task 900
+tap add:ask
+wait 1500
+shot ask-empty
+model slow
+fill ask-input "What should I do first for the trip"
+tap ask-send
+wait 1500
+shot ask-busy
+tap ask-stop
+wait 800
+model on
+tap ask-send
+wait 2000
+shot ask-answer
+reach ask-make-add
+shot ask-suggested
+tap ask-make
+wait 500
+shot ask-ticked
+tap ask-make-add
+wait 1500
+shot ask-made
+model fail
+fill ask-input "And after that"
+tap ask-send
+wait 2000
+shot ask-failed
+back
+wait 900
 back
 wait 900
 tap nav-browse

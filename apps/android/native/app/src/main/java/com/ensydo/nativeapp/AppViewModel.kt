@@ -2,6 +2,8 @@ package com.ensydo.nativeapp
 
 import com.ensydo.app.TodayWidget
 import com.ensydo.nativeapp.ask.Ask
+import com.ensydo.nativeapp.ask.AskNote
+import com.ensydo.nativeapp.ask.AskOutcome
 import com.ensydo.nativeapp.movein.MoveTrace
 import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.nativeapp.widget.GlanceWatch
@@ -4529,7 +4531,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     }
                     // @feature:onboarding.tips
                     // (A closed account's last word says nothing about the open one.)
-                    is SyncNote.Ask -> if (note.from === driver) Ask.note(note.note)
+                    is SyncNote.Ask -> if (note.from === driver) {
+                        if ((note.note as? AskNote.Ended)?.outcome is AskOutcome.Made) MeaningHub.changed()
+                        Ask.note(note.note)
+                    }
 
                     is SyncNote.Tips -> Tips.answer(note.due, note.allowed, note.explain)
                     // @feature:feedback.send

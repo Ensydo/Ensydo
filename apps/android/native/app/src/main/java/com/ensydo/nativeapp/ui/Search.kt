@@ -150,6 +150,8 @@ class SearchPick(
     val onCompleted: () -> Unit = {},
     /** Go to Activity. */
     val onActivity: () -> Unit = {},
+    /** Ask about your tasks: Ask's sheet. */
+    val onAsk: () -> Unit = {},
     /** One of the open task's commands (its card's): the app sends the core's event for that task. */
     val onTask: (CoreCommand) -> Unit = {},
     /** A found calendar event (its key): its details open. */
@@ -528,7 +530,7 @@ fun FloatSearchContent(
             // The commands what's typed asks for (none while filtering by a chip), matched off the main thread.
             // @feature:views.command-palette
             val match = LocalTextMatch.current
-            val all = if (match != null) paletteCommands(commands) else emptyList()
+            val all = if (match != null) paletteCommands(commands, ask = devOn(DevSwitches.Ask)) else emptyList()
             val only = match != null && chips.isEmpty() && commandsOnly(field.text)
             // (Paired with the text they're for: the commands of an older text aren't shown.)
             val matched by produceState("" to emptyList<PaletteCommand>(), all, field.text, chips.isEmpty(), match) {
@@ -585,6 +587,7 @@ fun FloatSearchContent(
                                     CommandAction.Completed -> pick.onCompleted()
                                     CommandAction.Activity -> pick.onActivity()
                                     CommandAction.NewTask -> pick.onNewTask()
+                                    CommandAction.Ask -> pick.onAsk()
                                     CommandAction.Settings -> pick.onSettings()
                                     is CommandAction.Task -> pick.onTask(a.command)
                                 }
