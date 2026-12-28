@@ -263,7 +263,7 @@
 <!-- Wider screens: the card is an island on the app's page, the sidebar's material (its colour,
      corners, rim and shadow: islands.css), so the screens before the app look like the app. -->
 <div
-  class="auth-page relative flex min-h-dvh flex-col overflow-x-clip sm:items-center sm:justify-center sm:overflow-clip sm:p-6 sm:pt-[max(1.5rem,env(safe-area-inset-top))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+  class="auth-page relative flex min-h-dvh flex-col overflow-x-clip sm:items-center sm:justify-center sm:overflow-clip sm:p-6 sm:pt-safe-or-6 sm:pb-safe-or-6"
 >
   <!-- The mark blind-stamped into the page's bottom right corner, partly off it; on phones
        into the top right, away from the buttons -->
@@ -275,7 +275,7 @@
   <Engraving size={240} surface="var(--auth-page)" class="fixed! -end-16 -top-10 sm:hidden" />
   <svelte:element
     this={onsubmit ? 'form' : 'div'}
-    class="flex w-full flex-1 flex-col pt-[env(safe-area-inset-top)] pb-[max(1.25rem,env(safe-area-inset-bottom))] relative max-sm:pl-[max(1.5rem,env(safe-area-inset-left))] max-sm:pr-[max(1.5rem,env(safe-area-inset-right))] sm:max-w-[26rem] sm:flex-none sm:overflow-x-clip sm:rounded-(--island-r) sm:bg-(--auth-card) sm:px-8 sm:pt-6 sm:pb-8 sm:shadow-[var(--island-rim),var(--island-shadow)]"
+    class="flex w-full flex-1 flex-col pt-safe-top pb-safe-or-5 relative max-sm:pl-safe-or-6 max-sm:pr-safe-or-6 sm:max-w-[26rem] sm:flex-none sm:overflow-x-clip sm:rounded-(--island-r) sm:bg-(--auth-card) sm:px-8 sm:pt-6 sm:pb-8 sm:shadow-[var(--island-rim),var(--island-shadow)]"
     data-testid={testid}
     {onsubmit}
     {@attach morph}

@@ -25,7 +25,7 @@
 {#snippet toolbar()}
   <!-- (A container: the ranges' switcher shows where it has room, CalendarViewMenu) -->
   <div
-    class="@container flex items-center gap-1 px-5 pt-3 pb-2 md:ps-[calc(var(--gs,var(--g,0rem))+1rem+var(--sb,0px))] md:pe-[calc(var(--ge,var(--g,0rem))+1rem+var(--sb,0px))]"
+    class="@container flex items-center gap-1 px-5 pt-3 pb-2 md:ps-view-bar-start md:pe-view-bar-end"
     data-testid="calendar-toolbar"
   >
     <!-- Narrower than md (the rail's away): the drawer's button, as in every view's header. -->
