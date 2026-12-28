@@ -1233,6 +1233,28 @@ fn tasks_made_are_on_the_screens_at_once() {
 }
 
 #[test]
+fn a_list_shared_since_the_answer_is_told_before_a_task_is_made_in_it() {
+    let mut w = World::with_inbox();
+    w.share(&["l2"]);
+    let before = w.records.len();
+    let make = |tasks| AskEvent::Make {
+        now: NOON,
+        call: 9,
+        tasks,
+    };
+    let mut task = made("Buy cake", Some(("l2", "Family")));
+    let tasks = vec![made("Rent a ladder", Some(("l1", "Trip"))), task.clone()];
+    let lists = vec!["l2".to_owned()];
+    assert_eq!(one(w.ask(make(tasks))), Outcome::NowShared { lists });
+    assert_eq!(w.records.len(), before, "nothing is written");
+
+    task.list.as_mut().unwrap().shared = true;
+    let outcome = one(w.ask(make(vec![task])));
+    assert!(matches!(outcome, Outcome::Made { .. }), "{outcome:?}");
+    assert_eq!(w.stored_task("Buy cake").space_id, "l2");
+}
+
+#[test]
 fn a_task_that_cannot_be_made_ends_the_making_there() {
     let mut w = World::with_inbox();
     let before = w.records.len();
