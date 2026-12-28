@@ -1347,6 +1347,40 @@ struct SessionTests {
     run.cancel()
   }
 
+  // @feature:settings.templates
+  // @feature:tasks.templates
+  @Test func aTemplateIsRenamedUsedAndDeleted() async throws {
+    let s = try await started()
+    let home = try #require(
+      await s.createList("Trip", icon: "lucide:plane", color: "teal"))
+    s.addSection(to: home, name: "Before")
+    await s.add("Pack", from: .list(home))
+    let saved = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 2 }
+    s.saveTemplate(saved, name: "Trip", look: ListLook())
+    await until { s.undoable?.kind == "templateSaved" }
+    #expect(s.undoable?.name == "Trip")
+    var all = try await screen(s, .templates, as: Templates.self) { !$0.templates.isEmpty }
+    let trip = try #require(all.templates.first)
+    #expect(trip.icon == .lucide("plane") && trip.color == "teal" && trip.tasks == 1)
+
+    s.renameTemplate(trip.id, to: "Weekend trip")
+    all = try await screen(s, .templates, as: Templates.self) {
+      $0.templates.first?.name == "Weekend trip"
+    }
+    let renamed = try #require(all.templates.first)
+    let made = try #require(await s.createList(from: renamed))
+    let list = try await screen(s, .list(made), as: ListScreen.self) { $0.lines.count == 2 }
+    #expect(list.name == "Weekend trip" && list.icon == .lucide("plane") && list.color == "teal")
+    #expect(list.parts.flatMap(\.rows).map(\.task.title) == ["Pack"])
+
+    s.deleteTemplate(trip.id)
+    await until { s.undoable?.kind == "templateDeleted" }
+    _ = try await screen(s, .templates, as: Templates.self) { $0.templates.isEmpty }
+    let gone = try #require(s.undoable)
+    s.undo(gone)
+    _ = try await screen(s, .templates, as: Templates.self) { $0.templates.count == 1 }
+  }
+
   // @feature:board.columns
   // @feature:board.cards
   @Test func aListIsABoardWhoseCardsGoFromColumnToColumn() async throws {
