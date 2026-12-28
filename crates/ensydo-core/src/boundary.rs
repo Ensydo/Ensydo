@@ -84,8 +84,9 @@ pub enum Effect {
 
 /// The storage effects: `packages/kernel/src/shell/sync/storage.ts` `StorageAdapter`'s methods as
 /// requests, each run by the shell in one transaction of its store. An op is added with the
-/// first feature that needs it (the full mapping: `crates/docs/core-pattern.md`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// first feature that needs it (the full mapping: `crates/docs/core-pattern.md`). Its `Debug` hides
+/// meta values: one is the key to Ask's model.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum StorageOp {
     /// Every record of a space (`bySpace`). Answer: [`Answer::Records`].
@@ -208,6 +209,79 @@ pub enum StorageOp {
     },
 }
 
+impl std::fmt::Debug for StorageOp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::BySpace { space_id } => f
+                .debug_struct("BySpace")
+                .field("space_id", space_id)
+                .finish(),
+            Self::GetMany { ids } => f.debug_struct("GetMany").field("ids", ids).finish(),
+            Self::PutIfUnchanged { rows } => f
+                .debug_struct("PutIfUnchanged")
+                .field("rows", rows)
+                .finish(),
+            Self::All => f.write_str("All"),
+            Self::Versions => f.write_str("Versions"),
+            Self::ListRecords => f.write_str("ListRecords"),
+            Self::ChildrenOf { parents } => f
+                .debug_struct("ChildrenOf")
+                .field("parents", parents)
+                .finish(),
+            Self::Tagged { tag } => f.debug_struct("Tagged").field("tag", tag).finish(),
+            Self::HabitLogs { space_id, habit } => f
+                .debug_struct("HabitLogs")
+                .field("space_id", space_id)
+                .field("habit", habit)
+                .finish(),
+            Self::Dirty => f.write_str("Dirty"),
+            Self::Pending => f.write_str("Pending"),
+            Self::Remove { ids } => f.debug_struct("Remove").field("ids", ids).finish(),
+            Self::RemoveUnchanged { revs } => f
+                .debug_struct("RemoveUnchanged")
+                .field("revs", revs)
+                .finish(),
+            Self::GetMeta { key } => f.debug_struct("GetMeta").field("key", key).finish(),
+            Self::SetMeta { key, value: _ } => f
+                .debug_struct("SetMeta")
+                .field("key", key)
+                .field("value", &Hidden)
+                .finish(),
+            Self::SetMetaIf {
+                key,
+                expected,
+                value: _,
+            } => f
+                .debug_struct("SetMetaIf")
+                .field("key", key)
+                .field("expected", &expected.as_ref().map(|_| Hidden))
+                .field("value", &Hidden)
+                .finish(),
+            Self::Clear => f.write_str("Clear"),
+            Self::Calendars => f.write_str("Calendars"),
+            Self::PutCalendar { calendar } => f
+                .debug_struct("PutCalendar")
+                .field("calendar", calendar)
+                .finish(),
+            Self::TouchCalendar {
+                id,
+                checked_at,
+                etag,
+                last_modified,
+            } => f
+                .debug_struct("TouchCalendar")
+                .field("id", id)
+                .field("checked_at", checked_at)
+                .field("etag", etag)
+                .field("last_modified", last_modified)
+                .finish(),
+            Self::RemoveCalendars { ids } => {
+                f.debug_struct("RemoveCalendars").field("ids", ids).finish()
+            }
+        }
+    }
+}
+
 /// An external calendar's file as this device keeps it (`storage.ts` `CachedCalendar`, plus
 /// `checkedAt`, which the web keeps in `localStorage`): sealed with the storage key like the
 /// records, never synced.
@@ -266,6 +340,15 @@ impl StorageOp {
             | Self::TouchCalendar { .. }
             | Self::RemoveCalendars { .. } => false,
         }
+    }
+}
+
+/// Stands for a value that isn't shown in `Debug`.
+struct Hidden;
+
+impl std::fmt::Debug for Hidden {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("..")
     }
 }
 
@@ -711,8 +794,9 @@ pub enum SyncOp {
     },
 }
 
-/// The shell's answer to a [`Request`] with an id: what its effect gave, or that it failed.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// The shell's answer to a [`Request`] with an id: what its effect gave, or that it failed. Its
+/// `Debug` hides a meta value, as [`StorageOp`]'s does.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "answer",
     rename_all = "camelCase",
@@ -823,6 +907,73 @@ pub enum Answer {
         /// What went wrong.
         message: String,
     },
+}
+
+impl std::fmt::Debug for Answer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Records { records } => {
+                f.debug_struct("Records").field("records", records).finish()
+            }
+            Self::Many { records } => f.debug_struct("Many").field("records", records).finish(),
+            Self::Versions { versions } => f
+                .debug_struct("Versions")
+                .field("versions", versions)
+                .finish(),
+            Self::Put { conflicts } => f.debug_struct("Put").field("conflicts", conflicts).finish(),
+            Self::Meta { value } => f
+                .debug_struct("Meta")
+                .field("value", &value.as_ref().map(|_| Hidden))
+                .finish(),
+            Self::Done => f.write_str("Done"),
+            Self::Ids { ids } => f.debug_struct("Ids").field("ids", ids).finish(),
+            Self::Chunk { bytes } => f.debug_struct("Chunk").field("bytes", bytes).finish(),
+            Self::Response { status, body } => f
+                .debug_struct("Response")
+                .field("status", status)
+                .field("body", body)
+                .finish(),
+            Self::Computed(v) => f.debug_tuple("Computed").field(v).finish(),
+            Self::Calendars { calendars } => f
+                .debug_struct("Calendars")
+                .field("calendars", calendars)
+                .finish(),
+            Self::Fetched {
+                status,
+                etag,
+                last_modified,
+                body,
+            } => f
+                .debug_struct("Fetched")
+                .field("status", status)
+                .field("etag", etag)
+                .field("last_modified", last_modified)
+                .field("body", body)
+                .finish(),
+            Self::FetchFailed {
+                error,
+                upstream_status,
+            } => f
+                .debug_struct("FetchFailed")
+                .field("error", error)
+                .field("upstream_status", upstream_status)
+                .finish(),
+            Self::FileFailed { message } => f
+                .debug_struct("FileFailed")
+                .field("message", message)
+                .finish(),
+            #[cfg(feature = "screens")]
+            Self::Passkey { response } => f
+                .debug_struct("Passkey")
+                .field("response", response)
+                .finish(),
+            #[cfg(feature = "screens")]
+            Self::PasskeyFailed { code } => {
+                f.debug_struct("PasskeyFailed").field("code", code).finish()
+            }
+            Self::Failed { message } => f.debug_struct("Failed").field("message", message).finish(),
+        }
+    }
 }
 
 /// What the shell draws.
