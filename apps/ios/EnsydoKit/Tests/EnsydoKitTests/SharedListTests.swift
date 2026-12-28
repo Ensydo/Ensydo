@@ -87,12 +87,16 @@ struct SharedListTests {
     #expect(kept.drafts.contains { $0.id == note.draft && $0.title == note.name })
 
     let back = kept.drafts[0]
-    two.restore(draft: back.id, inbox: try #require(kept.inbox))
+    // Tapped twice before its row is gone: one task all the same.
+    for _ in 0..<2 { two.restore(draft: back.id, inbox: try #require(kept.inbox)) }
     let left = try await screen(two, .drafts, as: Drafts.self) { $0.drafts.count == 1 }
     let there = try await screen(two, .list(inbox.id), as: ListScreen.self) {
       $0.parts.flatMap(\.rows).count == 1
     }
     #expect(there.parts.flatMap(\.rows).first?.task.title == back.title)
+    #expect(await two.sync())
+    let once = try await screen(two, .list(inbox.id), as: ListScreen.self) { _ in true }
+    #expect(once.parts.flatMap(\.rows).count == 1)
     two.letGo(draft: left.drafts[0].id)
     #expect(try await screen(two, .drafts, as: Drafts.self) { $0.drafts.isEmpty }.drafts.isEmpty)
     // The restored one is an ordinary task: the other phone has it too.
