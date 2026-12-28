@@ -2297,6 +2297,16 @@
         }
       }
     },
+    "A link you type or paste into a new task or a description gets its page’s title.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Link, den du in eine neue Aufgabe oder eine Beschreibung tippst oder einfügst, bekommt den Titel seiner Seite."
+          }
+        }
+      }
+    },
     "A new code is on its way.": {
       "localizations": {
         "de": {
@@ -10501,6 +10511,16 @@
         }
       }
     },
+    "On the web only if you turn on Titles for links there: links you type are fetched by the server, unencrypted, and only the page’s title is passed to your device, without being stored or logged. In this app Titles for links is on by default: the iPhone itself opens each link’s page to read its title, without the server. The switch in Settings › Privacy & security turns it off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Web nur, wenn du Titel für Links dort einschaltest: Links, die du tippst, ruft der Server unverschlüsselt ab und gibt nur den Titel der Seite an dein Gerät weiter; gespeichert oder protokolliert wird dabei nichts. In dieser App ist Titel für Links standardmäßig an: Das iPhone öffnet die Seite jedes Links selbst, um ihren Titel zu lesen, ohne den Server. Der Schalter unter Einstellungen › Datenschutz & Sicherheit schaltet es aus."
+          }
+        }
+      }
+    },
     "On these days": {
       "localizations": {
         "de": {
@@ -14321,6 +14341,16 @@
         }
       }
     },
+    "The phone itself opens the page of each link you add to read its title, so that website sees the visit. Nothing goes through your Ensydo server, and your tasks stay end-to-end encrypted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das iPhone öffnet die Seite jedes Links, den du hinzufügst, selbst, um ihren Titel zu lesen; die Website sieht also den Aufruf. Nichts geht über deinen Ensydo-Server, und deine Aufgaben bleiben Ende-zu-Ende-verschlüsselt."
+          }
+        }
+      }
+    },
     "The private task manager.": {
       "localizations": {
         "de": {
@@ -14997,6 +15027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Titelzeilen"
+          }
+        }
+      }
+    },
+    "Titles for links": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel für Links"
           }
         }
       }

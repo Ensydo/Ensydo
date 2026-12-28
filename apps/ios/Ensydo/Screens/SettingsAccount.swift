@@ -12,6 +12,7 @@ struct SecurityPage: View {
 
   @Environment(Session.self) private var session
   @State private var sheet: Sheet?
+  @AppStorage(Session.linkTitles) private var linkTitles = true
   @State private var confirmed: Bool?
   @State private var twoStep: TwoStep?
   @State private var devices: Devices?
@@ -44,6 +45,19 @@ struct SecurityPage: View {
         reports
       } else {
         SettingsGroup { Text("Diagnostics: off.").foregroundStyle(Tone.foreground) }
+      }
+      // @feature:tasks.link-titles
+      SettingsGroup(
+        hint:
+          "The phone itself opens the page of each link you add to read its title, so that website sees the visit. Nothing goes through your Ensydo server, and your tasks stay end-to-end encrypted."
+      ) {
+        Toggle(isOn: $linkTitles) {
+          SettingsWithHint(
+            "Titles for links",
+            "A link you type or paste into a new task or a description gets its page’s title.")
+        }
+        .tint(Tone.primary)
+        .accessibilityIdentifier("link titles")
       }
       SettingsGroup("Privacy") {
         NavigationLink { PrivacyNote(server: session.server) } label: {
