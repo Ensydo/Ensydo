@@ -85,6 +85,13 @@ describe('withDone', () => {
     expect(during).toBe(ids(withDone(saved, [x, y])));
   });
 
+  it('counts the place without the others dragged along', () => {
+    const d = t('d', 'a7');
+    // a goes with b (folded away), held between c and d; x stands between c and d too.
+    const moved = { id: 'b', stored: [a, b, c, d] };
+    expect(ids(withDone([c, b, d], [t('x', 'a5V'), t('y', 'a6')], moved))).toBe('cxbyd');
+  });
+
   it('takes one dragged in from another section', () => {
     const z = t('z', 'a0');
     expect(ids(withDone([a, b, z, c], [x], { id: 'z', stored: [a, b, c] }))).toBe('axbzc');
