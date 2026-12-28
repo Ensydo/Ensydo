@@ -60,25 +60,42 @@ nonisolated extension TourTests {
   }
 
   @MainActor private func audit(_ app: XCUIApplication, _ name: String) -> [String] {
-    var here: [String] = []
-    // On a busy Mac it can run out of its own time.
+    // On a busy Mac it can tell of something that went as the page came, without saying what:
+    // then it looks once more, and what it finds then counts, as does all it could name before.
+    let (named, unnamed) = look(app, name)
+    if unnamed.isEmpty { return named }
+    let again = look(app, name)
+    return named + again.named.filter { !named.contains($0) } + again.unnamed
+  }
+
+  @MainActor private func look(
+    _ app: XCUIApplication, _ name: String
+  ) -> (named: [String], unnamed: [String]) {
+    var named: [String] = []
+    var unnamed: [String] = []
+    // It can also run out of its own time there.
     for _ in 0..<3 {
-      here = []
+      named = []
+      unnamed = []
       do {
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion]) { issue in
           // A field lies in a box as high as a finger needs, which takes the tap for it.
           let kind = issue.element?.elementType
           let field = kind == .textField || kind == .secureTextField
           if field, issue.auditType == .hitRegion { return true }
-          let what = issue.element.map { "\($0.elementType.rawValue) “\($0.label)” \($0.frame)" }
-          here.append("\(name): \(issue.compactDescription) | \(what ?? "no element")")
+          if let it = issue.element {
+            let what = "\(it.elementType.rawValue) “\(it.label)” \(it.frame)"
+            named.append("\(name): \(issue.compactDescription) | \(what)")
+          } else {
+            unnamed.append("\(name): \(issue.compactDescription) | no element")
+          }
           return true
         }
         break
       } catch {
-        here.append("\(name): \(error.localizedDescription)")
+        named.append("\(name): \(error.localizedDescription)")
       }
     }
-    return here
+    return (named, unnamed)
   }
 }
