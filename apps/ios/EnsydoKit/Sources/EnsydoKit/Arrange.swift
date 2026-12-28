@@ -37,8 +37,32 @@ public struct Arrange: Equatable, Sendable {
     }
   }
 
-  /// Moves the line at `from` before the one at `to`, as a SwiftUI list tells it. Nil, and nothing
-  /// moved, where it may not go or already is.
+  /// The line it's before (`lines.count`: last; `from`: where it is) when the one at `from` is
+  /// dragged until its middle is at `middle`: past another once it covers half of that one.
+  /// `heights` are the lines', from the top.
+  public static func place(of from: Int, middle: Double, heights: [Double]) -> Int {
+    let half = heights[from] / 2
+    var top = 0.0
+    var above = 0
+    for (i, height) in heights.enumerated() {
+      let edge = i < from ? middle - half : middle + half
+      if i != from, top + height / 2 < edge { above = i + 1 }
+      top += height
+    }
+    return above
+  }
+
+  /// The next place up or down that `from` may go, without dragging: VoiceOver's way.
+  public func step(_ from: Int, up: Bool) -> Int? {
+    let places = up ? Array((0..<from).reversed()) : Array(from..<lines.count).map { $0 + 1 }
+    return places.first { to in
+      var tried = self
+      return tried.move(from: from, to: to) != nil
+    }
+  }
+
+  /// Moves the line at `from` before the one at `to`. Nil, and nothing moved, where it may not go or
+  /// already is.
   public mutating func move(from: Int, to: Int) -> Drop? {
     guard lines.indices.contains(from), (0...lines.count).contains(to), lines[from].movable
     else { return nil }
