@@ -1137,12 +1137,7 @@ impl Run {
         for d in &self.devices {
             let queue = d.phone.store.get_meta("purges").unwrap();
             let queue: Vec<Value> = queue.map_or(vec![], |q| serde_json::from_str(&q).unwrap());
-            for p in queue {
-                let copies = p["copies"].as_array().cloned().unwrap_or_default();
-                if copies.iter().any(|c| stuck.contains(c.as_str().unwrap())) {
-                    stuck.insert(p["id"].as_str().unwrap().to_owned());
-                }
-            }
+            wait_for_copies(&mut stuck, &queue);
         }
         if !stuck.is_empty() {
             self.log
@@ -1379,6 +1374,24 @@ impl Run {
     }
 }
 
+/// Adds to `stuck` (the records that can't be pushed) the originals whose purge in `queue` waits
+/// for a copy among them, and those that wait for these in turn: a task moved twice before it
+/// synced has its first original wait for the first copy, and that one for the second (AfgZ1ESQ).
+fn wait_for_copies(stuck: &mut BTreeSet<String>, queue: &[Value]) {
+    loop {
+        let before = stuck.len();
+        for p in queue {
+            let copies = p["copies"].as_array().into_iter().flatten();
+            if copies.filter_map(Value::as_str).any(|c| stuck.contains(c)) {
+                stuck.insert(p["id"].as_str().unwrap().to_owned());
+            }
+        }
+        if stuck.len() == before {
+            return;
+        }
+    }
+}
+
 /// Whether `p` holds a value of the time `stamp`.
 fn has_stamp(p: &Obj, stamp: &str) -> bool {
     Value::Object(p.clone()).to_string().contains(stamp)
@@ -1418,5 +1431,23 @@ fn missing(
     // Kept as a draft when the task went where its writer can't follow.
     if !fine && !kept.contains(&last.stamp) {
         problems.push(format!("{key}: lost {name} = {} ({last:?})", last.value));
+    }
+}
+
+/// The first original waits for a copy that itself waits, whatever the queue's order.
+#[test]
+fn a_task_moved_twice_waits_for_its_last_copy() {
+    let mut queue = vec![
+        json!({ "id": "first", "copies": ["second"] }),
+        json!({ "id": "second", "copies": ["third"] }),
+        json!({ "id": "moved elsewhere", "copies": ["there"] }),
+        json!({ "id": "deleted for good" }),
+    ];
+    let waiting = BTreeSet::from(["first", "second", "third"].map(str::to_owned));
+    for _ in 0..2 {
+        let mut stuck = BTreeSet::from(["third".to_owned()]);
+        wait_for_copies(&mut stuck, &queue);
+        assert_eq!(stuck, waiting);
+        queue.reverse();
     }
 }
