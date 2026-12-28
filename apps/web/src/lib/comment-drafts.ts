@@ -29,10 +29,15 @@ export function keepCommentDraft(db: EnsydoDb | null, taskId: string, text: stri
   return store(db, key(taskId), text.trim() ? text : null);
 }
 
+/** When each row was last written here (`dropSavedEdit`) */
+const written = new Map<string, number>();
+
 /** Writes go in the order they're made; null keeps nothing. */
 function store(db: EnsydoDb | null, k: string, draft: unknown): Promise<void> {
-  if (!db) return Promise.resolve();
+  // (Closed: logged out, with a field still open. Nothing of it stays.)
+  if (!db || db.hasBeenClosed()) return Promise.resolve();
   const at = Date.now();
+  written.set(k, at);
   const write: Promise<unknown> =
     draft === null
       ? sealed(db).drafts.delete(k)
@@ -67,6 +72,20 @@ export const dropCommentEdit = (
   db: EnsydoDb | null,
   e: { taskId: string; id: string },
 ): Promise<void> => store(db, editKey(e), null);
+
+/** Its text saved at `at` is stored: drops it, unless it was edited again since, here or in another tab. */
+export async function dropSavedEdit(
+  db: EnsydoDb | null,
+  e: { taskId: string; id: string },
+  at: number,
+): Promise<void> {
+  if (!db) return;
+  const k = editKey(e);
+  const row = await sealed(db)
+    .drafts.get(k)
+    .catch(() => undefined);
+  if (Math.max(row?.at ?? 0, written.get(k) ?? 0) <= at) await store(db, k, null);
+}
 
 /** The edits kept for a task, under the IDs it had before too (`formerIds`) */
 export async function commentEdits(

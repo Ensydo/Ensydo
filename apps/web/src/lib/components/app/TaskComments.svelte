@@ -63,6 +63,7 @@
     commentDraft,
     commentEdits,
     dropCommentEdit,
+    dropSavedEdit,
     editedComment,
     editKey,
     keepCommentDraft,
@@ -677,7 +678,7 @@
       return false;
     });
     if (!was) return;
-    if (saved) await dropCommentEdit(app.db, was);
+    if (saved) await dropSavedEdit(app.db, was, Date.parse(editedAt));
     // Not stored: the text is still there to save again.
     else if (!editingId && task.comments.some((c) => c.id === id)) showEdit(id, was, false);
   }
