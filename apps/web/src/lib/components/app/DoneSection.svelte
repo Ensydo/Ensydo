@@ -1,10 +1,9 @@
 <script lang="ts">
+  import { Chip } from '#lib/components/ui/chip/index.js';
   import { DONE_SECTION } from '#lib/workspace/views.js';
   import { markGroupFold } from '#lib/motion.svelte.js';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import { m } from '#lib/i18n.js';
-  import { chip } from '#lib/chip.js';
-  import { cn } from '#lib/utils.js';
   import type { Task } from '#lib/tasks.js';
   import { COMPLETE } from '#lib/workspace/drag.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -102,21 +101,15 @@
           data-testid="completed-kinds"
         >
           {#each KINDS as k (k.id)}
-            <button
-              type="button"
+            <Chip
+              touch={shell.phone}
+              on={kind === k.id}
               aria-pressed={kind === k.id}
-              class={cn(
-                chip(shell.phone),
-                'focus-ring cursor-pointer',
-                kind === k.id
-                  ? 'bg-accent text-foreground'
-                  : 'text-muted-foreground bg-transparent',
-              )}
               data-kind={k.id}
               onclick={() => {
                 markGroupFold();
                 kind = k.id;
-              }}>{k.label()}</button
+              }}>{k.label()}</Chip
             >
           {/each}
         </div>

@@ -933,11 +933,7 @@
         {#if !groups.some((g) => g.lists.length) && !(app.firstSync && !app.syncedOnce)}
           <Sidebar.Menu aria-label={m.nav_lists()}>
             <li>
-              <button
-                type="button"
-                class="text-muted-foreground hover:text-foreground bg-fill-quiet focus-ring w-full rounded-control px-3 py-3 text-center text-xs"
-                onclick={create}
-              >
+              <Sidebar.MenuHint onclick={create}>
                 <!-- On a touch screen it points at New at the bottom (Pg20egZv). -->
                 {#if touchOnly()}
                   {m.no_lists_touch()}
@@ -946,7 +942,7 @@
                   <Plus class="inline size-3 align-[-2px]" />
                   {m.no_lists_after()}
                 {/if}
-              </button>
+              </Sidebar.MenuHint>
             </li>
           </Sidebar.Menu>
         {/if}

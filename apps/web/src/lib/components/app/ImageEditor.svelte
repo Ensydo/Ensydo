@@ -1,5 +1,6 @@
 <script lang="ts">
   /* eslint-disable ensydo-style/tokens -- an editor with its own fixed dark palette (data) */
+  import { MediaButton } from '#lib/components/ui/media-button/index.js';
   import { onMount, untrack } from 'svelte';
   import Crop from '@lucide/svelte/icons/crop';
   import Grid3x3 from '@lucide/svelte/icons/grid-3x3';
@@ -454,10 +455,6 @@
       }
     };
   });
-
-  const round =
-    'grid size-10 place-items-center rounded-full hover:bg-white/10 disabled:opacity-30';
-  const tab = 'flex w-24 flex-col items-center gap-1 rounded-xl px-3 py-1.5 text-micro font-medium';
 </script>
 
 <div
@@ -470,30 +467,19 @@
   data-testid="image-editor"
 >
   <div class="flex h-14 shrink-0 items-center gap-1 px-2">
-    <button type="button" class={round} aria-label={m.action_cancel()} onclick={cancel}
-      ><X class="size-5" /></button
+    <MediaButton look="icon" aria-label={m.action_cancel()} onclick={cancel}
+      ><X class="size-5" /></MediaButton
     >
     <div class="flex flex-1 justify-center gap-1">
-      <button
-        type="button"
-        class={round}
-        aria-label={m.action_undo()}
-        disabled={!past.length}
-        onclick={undo}><Undo2 class="size-5" /></button
+      <MediaButton look="icon" aria-label={m.action_undo()} disabled={!past.length} onclick={undo}
+        ><Undo2 class="size-5" /></MediaButton
       >
-      <button
-        type="button"
-        class={round}
-        aria-label={m.editor_redo()}
-        disabled={!future.length}
-        onclick={redo}><Redo2 class="size-5" /></button
+      <MediaButton look="icon" aria-label={m.editor_redo()} disabled={!future.length} onclick={redo}
+        ><Redo2 class="size-5" /></MediaButton
       >
     </div>
-    <button
-      type="button"
-      class="h-9 rounded-full bg-white px-4 text-sm font-semibold text-zinc-950"
-      onclick={save}
-      data-testid="image-editor-save">{m.action_save()}</button
+    <MediaButton look="solid" onclick={save} data-testid="image-editor-save"
+      >{m.action_save()}</MediaButton
     >
   </div>
 
@@ -517,76 +503,58 @@
     <div class="flex h-12 items-center gap-1 overflow-x-auto px-3">
       {#if tool === 'crop'}
         {#each ASPECTS as [label, r] (r)}
-          <button
-            type="button"
-            class={[
-              'shrink-0 rounded-full px-3 py-1 text-xs font-medium',
-              aspect === r ? 'bg-white text-zinc-950' : 'bg-white/10',
-            ]}
+          <MediaButton
+            look="choice"
+            on={aspect === r}
             aria-pressed={aspect === r}
-            onclick={() => setAspect(r)}>{label()}</button
+            onclick={() => setAspect(r)}>{label()}</MediaButton
           >
         {/each}
         <span class="flex-1"></span>
         {#if !full || doc.turns}
-          <button
-            type="button"
-            class="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs font-medium"
-            onclick={resetCrop}>{m.editor_reset()}</button
-          >
+          <MediaButton look="choice" onclick={resetCrop}>{m.editor_reset()}</MediaButton>
         {/if}
-        <button
-          type="button"
-          class="grid size-9 shrink-0 place-items-center rounded-full bg-white/10"
-          aria-label={m.editor_rotate()}
-          onclick={rotate}><RotateCcw class="size-4" /></button
+        <MediaButton look="tool-lg" aria-label={m.editor_rotate()} onclick={rotate}
+          ><RotateCcw class="size-4" /></MediaButton
         >
       {:else if isDraw(tool) && palette}
         <div class="flex w-full justify-center gap-1">
           {#each COLORS as [c, name] (c)}
-            <button
-              type="button"
-              class={[
-                'mx-0.5 size-6 shrink-0 rounded-full ring-offset-2 ring-offset-zinc-950',
-                color === c ? 'ring-2 ring-white' : 'ring-1 ring-white/30',
-              ]}
-              style:background={c}
+            <MediaButton
+              look="swatch"
+              on={color === c}
+              style="background: {c}"
               aria-label={name()}
               aria-pressed={color === c}
               onclick={() => {
                 color = c;
                 palette = false;
               }}
-            ></button>
+            ></MediaButton>
           {/each}
         </div>
       {:else if isDraw(tool)}
         {#each DRAW_TOOLS as [t, label, Icon] (t)}
-          <button
-            type="button"
-            class={[
-              'grid size-8 shrink-0 place-items-center rounded-full',
-              tool === t ? 'bg-white text-zinc-950' : 'bg-white/10',
-            ]}
+          <MediaButton
+            look="tool"
+            on={tool === t}
             aria-label={label()}
             aria-pressed={tool === t}
-            onclick={() => choose(t)}><Icon class="size-4" /></button
+            onclick={() => choose(t)}><Icon class="size-4" /></MediaButton
           >
         {/each}
         <span class="mx-1 h-6 w-px shrink-0 bg-white/20"></span>
         {#if tool === 'blur'}
           <span class="truncate text-xs text-white/60">{m.editor_blur_hint()}</span>
         {:else}
-          <button
-            type="button"
-            class="mx-0.5 size-6 shrink-0 rounded-full ring-2 ring-white/60 ring-offset-2 ring-offset-zinc-950"
-            style:background={color}
+          <MediaButton
+            look="current"
+            style="background: {color}"
             aria-label={m.editor_colour()}
             onclick={() => (palette = true)}
-          ></button>
-          <button
-            type="button"
-            class="grid size-8 shrink-0 place-items-center rounded-full bg-white/10"
+          ></MediaButton>
+          <MediaButton
+            look="tool"
             aria-label={m.editor_width()}
             onclick={() => (size = SIZES[(SIZES.indexOf(size) + 1) % SIZES.length]!)}
           >
@@ -595,23 +563,23 @@
               style:width="{size + 2}px"
               style:height="{size + 2}px"
             ></span>
-          </button>
+          </MediaButton>
         {/if}
       {/if}
     </div>
 
     <div class="flex justify-center gap-2 px-3 pt-1">
-      <button
-        type="button"
-        class={[tab, tool === 'crop' ? 'bg-white/15' : 'text-white/70']}
+      <MediaButton
+        look="tab"
+        on={tool === 'crop'}
         aria-pressed={tool === 'crop'}
-        onclick={() => choose('crop')}><Crop class="size-5" />{m.editor_crop()}</button
+        onclick={() => choose('crop')}><Crop class="size-5" />{m.editor_crop()}</MediaButton
       >
-      <button
-        type="button"
-        class={[tab, isDraw(tool) ? 'bg-white/15' : 'text-white/70']}
+      <MediaButton
+        look="tab"
+        on={isDraw(tool)}
         aria-pressed={isDraw(tool)}
-        onclick={() => choose(drawTool)}><Pencil class="size-5" />{m.editor_draw()}</button
+        onclick={() => choose(drawTool)}><Pencil class="size-5" />{m.editor_draw()}</MediaButton
       >
     </div>
   </div>
@@ -625,16 +593,10 @@
       >
         <p class="font-semibold">{m.editor_discard_title()}</p>
         <div class="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
-            class="rounded-full px-3 py-1.5 hover:bg-white/10"
-            onclick={() => (confirming = false)}>{m.editor_keep()}</button
+          <MediaButton look="quiet" onclick={() => (confirming = false)}
+            >{m.editor_keep()}</MediaButton
           >
-          <button
-            type="button"
-            class="rounded-full bg-red-500 px-3 py-1.5 font-semibold"
-            onclick={() => finish(null)}>{m.editor_discard()}</button
-          >
+          <MediaButton look="danger" onclick={() => finish(null)}>{m.editor_discard()}</MediaButton>
         </div>
       </div>
     </div>

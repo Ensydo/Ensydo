@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Chip } from '#lib/components/ui/chip/index.js';
   import { ViewSwitch } from '#lib/components/ui/view-switch/index.js';
   import { slowed } from '#lib/animation-speed.js';
   import { untrack } from 'svelte';
@@ -506,10 +507,6 @@
 {/snippet}
 
 {#snippet chosenFilters()}
-  {@const token = [
-    'bg-accent text-foreground hover:bg-accent/70 focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-pill',
-    phone ? 'h-8 px-3 text-sm' : 'h-6 px-2.5 text-xs',
-  ]}
   <div
     class="flex min-w-0 shrink items-center gap-1 overflow-hidden px-0.5 py-1"
     role="group"
@@ -518,9 +515,9 @@
   >
     {#if phone}
       <!-- One for all: the title keeps its room. -->
-      <button
-        type="button"
-        class={token}
+      <Chip
+        look="token"
+        touch={phone}
         aria-label={m.filter_reset()}
         onclick={() => {
           filter.clearTags();
@@ -536,22 +533,22 @@
             (doneShown ? 1 : 0)}</span
         >
         <X class="text-muted-foreground size-3.5" aria-hidden="true" />
-      </button>
+      </Chip>
     {:else}
       {#if doneShown}
-        <button
-          type="button"
-          class={token}
+        <Chip
+          look="token"
+          touch={phone}
           aria-label={m.filter_remove({ name: m.view_completed() })}
           onclick={stopDone}
         >
           {m.view_completed()}<X class="text-muted-foreground size-3" aria-hidden="true" />
-        </button>
+        </Chip>
       {/if}
       {#if filter.hiddenKinds.size}
-        <button
-          type="button"
-          class={token}
+        <Chip
+          look="token"
+          touch={phone}
           aria-label={m.filter_remove({ name: m.filter_types() })}
           data-testid="header-filter-kinds"
           onclick={() => {
@@ -560,12 +557,12 @@
           }}
         >
           {m.filter_types()}<X class="text-muted-foreground size-3" aria-hidden="true" />
-        </button>
+        </Chip>
       {/if}
       {#if filter.assignees.size}
-        <button
-          type="button"
-          class={token}
+        <Chip
+          look="token"
+          touch={phone}
           aria-label={m.filter_remove({ name: m.filter_assigned() })}
           onclick={() => {
             markGroupFold();
@@ -573,24 +570,24 @@
           }}
         >
           {m.filter_assigned()}<X class="text-muted-foreground size-3" aria-hidden="true" />
-        </button>
+        </Chip>
       {/if}
       {#each filter.tags as t (t)}
-        <button
-          type="button"
-          class={token}
+        <Chip
+          look="token"
+          touch={phone}
           aria-label={m.filter_remove({ name: t })}
           data-testid="header-filter-tag"
           onclick={() => filter.toggleTag(t)}
         >
           <span class="size-1.5 shrink-0 rounded-full {colorBg(app.tagColor(t))}" aria-hidden="true"
           ></span>{t}<X class="text-muted-foreground size-3" aria-hidden="true" />
-        </button>
+        </Chip>
       {/each}
       {#each filter.excludedTags as t (t)}
-        <button
-          type="button"
-          class={token}
+        <Chip
+          look="token"
+          touch={phone}
           aria-label={m.filter_remove({ name: m.filter_not({ name: t }) })}
           data-testid="header-filter-tag-out"
           onclick={() => {
@@ -603,7 +600,7 @@
             class="text-muted-foreground size-3"
             aria-hidden="true"
           />
-        </button>
+        </Chip>
       {/each}
     {/if}
   </div>

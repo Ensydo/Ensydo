@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { HeadingButton } from '#lib/components/ui/heading-button/index.js';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Eye from '@lucide/svelte/icons/eye';
@@ -349,16 +350,11 @@
             data-board-column
             data-testid="completed-column"
           >
-            <button
-              type="button"
-              class="text-muted-foreground hover:text-foreground flex h-7 items-center gap-1.5 px-2 pb-1 text-left text-sm font-semibold"
-              aria-expanded={doneOpen}
-              onclick={() => (doneOpen = !doneOpen)}
-            >
+            <HeadingButton quiet aria-expanded={doneOpen} onclick={() => (doneOpen = !doneOpen)}>
               <ChevronRight class="size-3.5 motion-chevron {doneOpen ? 'rotate-90' : ''}" />
               {m.view_completed()}
               <span class="text-xs font-normal">{doneTasks.length}</span>
-            </button>
+            </HeadingButton>
             {#if doneOpen}
               <ul
                 class="-mx-1 -mt-1 min-h-0 overflow-y-auto px-1 pt-1"

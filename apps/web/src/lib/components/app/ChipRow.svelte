@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { Chip } from '#lib/components/ui/chip/index.js';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { m } from '#lib/i18n.js';
-  import { chip } from '#lib/chip.js';
   import { cn } from '#lib/utils.js';
 
   /**
@@ -99,19 +99,16 @@
   >
     {#each items as c (c.id)}
       {@const on = value === c.id}
-      <button
-        type="button"
+      <Chip
+        look="fill"
+        touch={phone}
+        {on}
         aria-pressed={on}
         data-chip={c.id}
-        class={cn(
-          chip(phone),
-          'focus-ring cursor-pointer whitespace-nowrap',
-          on ? 'bg-accent text-foreground' : 'text-muted-foreground bg-fill-quiet',
-        )}
         onclick={() => onpick(c.id)}
       >
         {c.label}
-      </button>
+      </Chip>
     {/each}
   </div>
   {#if more.start}{@render arrow(-1)}{/if}

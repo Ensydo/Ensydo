@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Chip } from '#lib/components/ui/chip/index.js';
   import { readThenWrite } from '#lib/frame-batch.js';
   import { tip } from '#lib/tip.js';
   import { m } from '#lib/i18n.js';
@@ -732,9 +733,9 @@
   >
     {#if p.onrestart}
       <!-- Restored from the new task given up last time: a tap starts empty instead. -->
-      <button
-        type="button"
-        class={cn(chip(p.touch), 'focus-ring')}
+      <Chip
+        look="set"
+        touch={p.touch}
         aria-label={m.draft_restored_drop()}
         {...tip(m.draft_restored_drop())}
         data-testid="draft-restored"
@@ -746,7 +747,7 @@
         <History />
         {m.draft_restored()}
         <X class="text-muted-foreground" />
-      </button>
+      </Chip>
     {/if}
     {#if d.hasWhen && !d.note && !d.footerDueOpen && !d.footerDeadlineOpen}{@render when(
         false,
