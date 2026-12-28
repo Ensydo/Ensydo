@@ -2971,3 +2971,60 @@ fn a_move_after_a_lost_answer_keeps_a_change_made_during_its_sync() {
     bob.offline = false;
     has_the_rename(&server, &mut bob, &list);
 }
+
+/// AfgZ1ESQ: a task in the trash for 30 days that Alice took out of it, under a key Bob doesn't
+/// have yet: his daily clean-up leaves it, instead of deleting it for both.
+#[test]
+fn the_clean_up_leaves_what_was_restored_under_a_key_that_comes_later() {
+    use ensydo_core::Event;
+    use ensydo_core::features::{batch, history};
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = shared(&server);
+    let carol = joined(&server, &mut alice, &list, "carol");
+    assert_eq!(alice.sync(&server), None);
+    let ids = vec![task(1)];
+    let now = alice.now();
+    let trash = batch::Event::Trash {
+        now,
+        ids: ids.clone(),
+    };
+    alice.run(&server, Event::Batch(trash));
+    assert_eq!(alice.sync(&server), None);
+    let clean_up = |bob: &mut Phone| {
+        assert_eq!(bob.sync(&server), None);
+        let now = bob.now();
+        bob.run(&server, Event::History(history::Event::CleanUp { now }));
+    };
+    // He sees it in the trash, and is away for a month.
+    clean_up(&mut bob);
+    bob.clock.advance(31 * 86_400_000);
+
+    let event = SharingEvent::Remove {
+        now: alice.now(),
+        list,
+        user: carol.user_id.clone(),
+    };
+    assert_eq!(alice.sharing(&server, &event), removed());
+    let now = alice.now();
+    alice.run(&server, Event::Batch(batch::Event::Restore { now, ids }));
+    assert_eq!(alice.sync(&server), None);
+
+    for _ in 0..4 {
+        bob.faults.push(("/shares".into(), Fault::Unavailable));
+    }
+    clean_up(&mut bob);
+    let held = bob.store.get(&task(1)).unwrap();
+    assert!(
+        held.as_ref().is_some_and(|r| r.pending.is_some()),
+        "{held:?}"
+    );
+    bob.faults.clear();
+    for phone in [&mut bob, &mut alice] {
+        for _ in 0..3 {
+            assert_eq!(phone.sync(&server), None);
+        }
+        assert_eq!(phone.title(&task(1)), Some(json!("Milk")));
+    }
+}

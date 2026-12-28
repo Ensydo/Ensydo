@@ -166,10 +166,12 @@ pub async fn purge_expired<St: StorageAdapter, T: Transport, Sh: Shell>(
     let mut still: BTreeMap<String, LocalRecord> = BTreeMap::new();
     if !ids.is_empty() {
         for r in engine.storage.get_many(&ids).await?.into_iter().flatten() {
-            let same = r
-                .payload
-                .as_ref()
-                .is_some_and(|p| gone_at.get(&r.id).map(String::as_str) == Some(deleted_at(p)));
+            // A newer version that waits for its key may be the restored one: nothing goes
+            // before it can be read.
+            let same = r.pending.is_none()
+                && r.payload
+                    .as_ref()
+                    .is_some_and(|p| gone_at.get(&r.id).map(String::as_str) == Some(deleted_at(p)));
             if same {
                 if r.payload.as_ref().is_some_and(|p| type_of(p) == "habit") {
                     habits.push(r.id.clone());
