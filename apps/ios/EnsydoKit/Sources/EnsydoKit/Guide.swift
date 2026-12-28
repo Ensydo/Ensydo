@@ -147,6 +147,10 @@ public final class Guide {
 
   /// A task was added here.
   func added(_ id: String) { if beat == .add { step("added", ["id": .string(id)]) } }
+  /// Ticked off here. One that repeats stays open, so its data doesn't tell.
+  func completed(_ ids: [String]) {
+    if let taskId, ids.contains(taskId) { step("completed", ["id": .string(taskId)]) }
+  }
 
   /// The Undo of a skip.
   func resume(_ undo: JSON) { send("resume", ["undo": undo]) }
@@ -204,9 +208,8 @@ extension Guide {
     case .add:
       return marks.contains(.plus)
         ? .init(beat: beat, mark: .plus, says: welcomed ? .add : .welcome) : nil
-    // `when`: closed before its date button was seen, so it's opened again.
-    case .open, .when: return onRow(.row, .open, .none)
-    case .more: return nil
+    // `when` and `more`: their buttons are on its card, so it's opened again.
+    case .open, .when, .more: return onRow(.row, .open, .none)
     case .finish: return onRow(.check, task?.isRepeating == true ? .finishRepeating : .finish, .notYet)
     case .routines: return inBar(.routines, .routines)
     case .calendar:
