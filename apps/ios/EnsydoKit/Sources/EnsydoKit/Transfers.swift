@@ -58,7 +58,7 @@ final class Transfers: @unchecked Sendable {
         try await net.upload(Self.request(op), from: file) { [sent] in sent(transfer, $0) }
       }
     case "download":
-      do { try Self.folder(of: file) } catch { return Self.answer("fileFailed", "download") }
+      do { try folder(of: file) } catch { return Self.answer("fileFailed", "download") }
       return await response { try await net.download(Self.request(op), to: file) }
     case "discard":
       letGo(file)
@@ -66,7 +66,7 @@ final class Transfers: @unchecked Sendable {
       return Self.answer("done")
     case "keep":
       // A cache: when it can't be kept, nothing is, and that's fine.
-      if let to = url((op["id"]?.string ?? "") + ".kept"), (try? Self.move(file, to: to)) != nil {
+      if let to = url((op["id"]?.string ?? "") + ".kept"), (try? move(file, to: to)) != nil {
         return Self.answer("done")
       }
       try? FileManager.default.removeItem(at: file)
@@ -78,13 +78,13 @@ final class Transfers: @unchecked Sendable {
         let handle = try FileHandle(forWritingTo: file)
         try handle.synchronize()
         try handle.close()
-        try Self.move(file, to: to)
+        try move(file, to: to)
         sent((name as NSString).deletingPathExtension, 1)
       }
     case "copy":
       guard let to = url(op["to"]?.string ?? "") else { return Self.answer("failed", "copy") }
       return Self.done("copy") {
-        try Self.folder(of: to)
+        try folder(of: to)
         try? FileManager.default.removeItem(at: to)
         try FileManager.default.copyItem(at: file, to: to)
       }
@@ -123,7 +123,7 @@ final class Transfers: @unchecked Sendable {
   private func append(_ part: Data, to file: URL) throws {
     let handle = try held(file, \.writing) {
       if !FileManager.default.fileExists(atPath: file.path) {
-        try Self.folder(of: file)
+        try folder(of: file)
         try Data().write(to: file, options: Self.isPlain(file) ? Self.protection : Self.sealedProtection)
       }
       return try FileHandle(forWritingTo: file)
@@ -148,6 +148,9 @@ final class Transfers: @unchecked Sendable {
     }
     return handle
   }
+
+  /// A transfer ended: a file held open keeps its key and, deleted, its place on the disk.
+  func letGo(_ names: [String]) { names.compactMap(url).forEach(letGo) }
 
   /// Closed with their last use.
   private func letGo(_ file: URL) {
@@ -179,12 +182,13 @@ final class Transfers: @unchecked Sendable {
     #endif
   }
 
-  private static func folder(of file: URL) throws {
-    try FileManager.default.createDirectory(
-      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+  private func folder(of file: URL) throws {
+    let folder = file.deletingLastPathComponent()
+    if folder == temporary || folder == taken { return try Files.plain(folder) }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   }
 
-  private static func move(_ file: URL, to: URL) throws {
+  private func move(_ file: URL, to: URL) throws {
     try folder(of: to)
     try? FileManager.default.removeItem(at: to)
     try FileManager.default.moveItem(at: file, to: to)
