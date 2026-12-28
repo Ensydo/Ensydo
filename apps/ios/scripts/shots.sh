@@ -122,6 +122,11 @@ if [ "$part" != tests ]; then
   both routine-amount -demo YES -routines YES -routine Read
   xcrun simctl ui "$sim" content_size accessibility-large
   shot today-large-text -demo YES
+  shot notifications-large-text -demo YES -tab lists -settings notifications
+  shot recovery-key-large-text -demo YES -recoverykey YES
+  shot usage-offer-large-text -demo YES -usageoffer YES -tab inbox
+  shot crash-offer-large-text -demo YES -crash YES -tab inbox
+  shot crash-report-large-text -demo YES -crash sheet -tab inbox
   xcrun simctl ui "$sim" content_size large
   shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
   shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
