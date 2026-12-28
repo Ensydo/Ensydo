@@ -4113,6 +4113,16 @@
         }
       }
     },
+    "Browser extension": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browser-Erweiterung"
+          }
+        }
+      }
+    },
     "Browser on %@": {
       "localizations": {
         "de": {
@@ -4149,6 +4159,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kalender-Link (ICS)"
+          }
+        }
+      }
+    },
+    "Calendar links": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalender-Links"
           }
         }
       }
@@ -7535,12 +7555,32 @@
         }
       }
     },
+    "Importing from another app (Settings › Import) happens on your device. For Todoist, your device fetches your account straight from Todoist with the API token you paste; this server never sees the token or what’s read, and the token isn’t saved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Import aus einer anderen App (Einstellungen › Import) läuft auf deinem Gerät. Bei Todoist holt dein Gerät dein Konto direkt von Todoist, mit dem API-Token, das du einfügst; dieser Server sieht weder das Token noch das Gelesene, und das Token wird nicht gespeichert."
+          }
+        }
+      }
+    },
     "Importing…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wird importiert…"
+          }
+        }
+      }
+    },
+    "Imports": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importe"
           }
         }
       }
@@ -10547,6 +10587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Im Web nur, wenn du Titel für Links dort einschaltest: Links, die du tippst, ruft der Server unverschlüsselt ab und gibt nur den Titel der Seite an dein Gerät weiter; gespeichert oder protokolliert wird dabei nichts. In dieser App ist Titel für Links standardmäßig an: Das iPhone öffnet die Seite jedes Links selbst, um ihren Titel zu lesen, ohne den Server. Der Schalter unter Einstellungen › Datenschutz & Sicherheit schaltet es aus."
+          }
+        }
+      }
+    },
+    "On the web, calendars you add by link are fetched by the server, unencrypted, and passed to your device without being stored or logged. In this app the iPhone fetches them itself, without the server. Which calendars you have stays encrypted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Web holt der Server Kalender, die du per Link hinzufügst, unverschlüsselt ab und reicht sie an dein Gerät weiter, ohne sie zu speichern oder zu loggen. In dieser App ruft das iPhone sie selbst ab, ohne den Server. Welche Kalender du hast, bleibt verschlüsselt."
           }
         }
       }
@@ -14231,6 +14281,16 @@
         }
       }
     },
+    "The extension reads a page only when you save it: its title, address and the selected text or article. It sends them only end-to-end encrypted, to this server, like any task. It keeps today’s tasks in the browser’s extension storage for its popup until you sign out, and sends no diagnostics.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Erweiterung liest eine Seite nur, wenn du sie speicherst: Titel, Adresse und den markierten Text oder den Artikel. Sie schickt sie nur Ende-zu-Ende-verschlüsselt an diesen Server, wie jede Aufgabe. Die heutigen Aufgaben behält sie für ihr Popup im Erweiterungsspeicher des Browsers, bis du dich abmeldest, und sie sendet keine Diagnosedaten."
+          }
+        }
+      }
+    },
     "The file couldn’t be saved. Try again.": {
       "localizations": {
         "de": {
@@ -14271,12 +14331,12 @@
         }
       }
     },
-    "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task.": {
+    "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task. In the browser, reminders come through your browser maker’s push service (Google, Mozilla, Apple), encrypted, with only your account ID, a time and a code that only your devices can match to the task.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das iPhone stellt deine Erinnerungen selbst, ohne Push-Dienst. Der Server erfährt, wann eine fällig ist, nie zu welcher Aufgabe."
+            "value": "Das iPhone stellt deine Erinnerungen selbst, ohne Push-Dienst. Der Server erfährt, wann eine fällig ist, nie zu welcher Aufgabe. Im Browser kommen Erinnerungen über den Push-Dienst des Browser-Herstellers (Google, Mozilla, Apple), verschlüsselt, nur mit deiner Konto-ID, einer Zeit und einem Code, den nur deine Geräte der Aufgabe zuordnen können."
           }
         }
       }
