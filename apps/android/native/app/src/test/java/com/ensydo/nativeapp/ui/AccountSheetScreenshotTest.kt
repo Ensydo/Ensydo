@@ -68,6 +68,7 @@ class AccountSheetScreenshotTest {
 
     // @feature:platform.update
     @Test
+    @Config(qualifiers = "+night")
     fun newVersionDark() = capture("account-sheet-new-version-dark", previewAccount.copy(update = true, theme = ThemeChoice.DARK))
 
     // @feature:sync.update-required

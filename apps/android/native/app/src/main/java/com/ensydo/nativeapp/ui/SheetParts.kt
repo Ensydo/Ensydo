@@ -46,6 +46,7 @@ import com.ensydo.nativeapp.ui.lucide.EyeOff
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
+import com.ensydo.nativeapp.ui.tokens.FontWeights
 
 @Composable
 internal fun SheetTitle(text: String, maxLines: Int = 3) {
@@ -207,9 +208,15 @@ internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: 
 @Composable
 private fun sheetButton(): Modifier = Modifier.padding(horizontal = if (LocalSheetLook.current?.joined == true) 12.dp else 16.dp, vertical = 8.dp).fillMaxWidth()
 
+private fun buttonHeight(small: Boolean): Dp = if (small) ControlsTouch.controlXs else 48.dp
+
+private fun buttonInset(small: Boolean): Dp = if (small) 10.dp else 16.dp
+
+private fun buttonType(small: Boolean): TextStyle = if (small) Type.xs.copy(fontWeight = FontWeights.fontSemibold) else Type.rowSemibold
+
 /**
  * The main button, one look on every page and sheet. Across the sheet; [modifier] places it elsewhere (beside a field,
- * in a page with its own margins).
+ * in a page with its own margins). [small]: the web's xs button, at the end of a row or in a notice.
  */
 @Composable
 internal fun PrimaryButton(
@@ -218,6 +225,7 @@ internal fun PrimaryButton(
     enabled: Boolean = true,
     destructive: Boolean = false,
     modifier: Modifier = sheetButton(),
+    small: Boolean = false,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -226,7 +234,7 @@ internal fun PrimaryButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = buttonHeight(small))
             .testTag(tag)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
         shape = buttonShape,
@@ -234,7 +242,7 @@ internal fun PrimaryButton(
         pressed = Ok.mix(Color.Black, fill, 0.12f),
         ripples = c.onPrimary,
     ) {
-        Txt(text, Type.rowSemibold, c.onPrimary, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2, align = wrappedAlign())
+        Txt(text, buttonType(small), c.onPrimary, Modifier.padding(horizontal = buttonInset(small), vertical = 6.dp), maxLines = 2, align = wrappedAlign())
     }
 }
 
@@ -248,6 +256,12 @@ internal fun SecondaryButton(
     /** Up to this many lines for long words (a big font, German), centred; else one, cut. */
     lines: Int = 1,
     destructive: Boolean = false,
+    /** The size of a small [PrimaryButton]. */
+    small: Boolean = false,
+    /** On a tinted card (red, blue), where the grey fill would look dirty: lighter than the card in both themes. */
+    onTint: Boolean = false,
+    /** The room beside its words: less where several share a row. */
+    inset: Dp = buttonInset(small),
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -255,13 +269,13 @@ internal fun SecondaryButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = buttonHeight(small))
             .testTag(tag)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
         shape = buttonShape,
-        fill = c.fillQuiet,
+        fill = if (onTint && !c.dark) c.background else c.fillQuiet,
     ) {
-        Txt(text, Type.rowSemibold, if (destructive) c.destructive else c.foreground, Modifier.padding(horizontal = 16.dp, vertical = if (lines > 1) 8.dp else 0.dp), maxLines = lines, align = TextAlign.Center)
+        Txt(text, buttonType(small), if (destructive) c.destructive else c.foreground, Modifier.padding(horizontal = inset, vertical = if (lines > 1) 8.dp else 0.dp), maxLines = lines, align = TextAlign.Center)
     }
 }
 
