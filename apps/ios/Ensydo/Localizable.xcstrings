@@ -311,6 +311,16 @@
         }
       }
     },
+    "%@’s turn": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist dran"
+          }
+        }
+      }
+    },
     "%@’s turn. Who did it?": {
       "localizations": {
         "de": {
@@ -2331,6 +2341,16 @@
         }
       }
     },
+    "Compact": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kompakt"
+          }
+        }
+      }
+    },
     "Complete": {
       "localizations": {
         "de": {
@@ -3717,6 +3737,32 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letzter Tag, um deine Serie zu halten"
+          }
+        }
+      }
+    },
+    "Last: %@, %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt %1$@, %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last: %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Last: you, %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt du, %@"
           }
         }
       }
@@ -5891,6 +5937,16 @@
         }
       }
     },
+    "Table": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabelle"
+          }
+        }
+      }
+    },
     "Tag": {
       "localizations": {
         "de": {
@@ -6807,6 +6863,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Aufgaben, verschlüsselt und deine.\nAuch ohne Konto."
+          }
+        }
+      }
+    },
+    "Your turn": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du bist dran"
           }
         }
       }

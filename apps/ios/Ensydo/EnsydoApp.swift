@@ -54,6 +54,9 @@ enum Launch {
   static let card = UserDefaults.standard.string(forKey: "card")
   /// `-demo YES -routines YES`: the demo with routines too.
   static let routines = UserDefaults.standard.bool(forKey: "routines")
+  /// `-tab routines -routinesview week`: how the Routines page is shown; the table without it.
+  static let routinesView =
+    UserDefaults.standard.string(forKey: "routinesview").flatMap(RoutinesPage.Look.init) ?? .table
   /// `-tab routines -newroutine YES`: a new one being made.
   static let newRoutine = UserDefaults.standard.bool(forKey: "newroutine")
   /// `-tab lists -newlist YES`: a new list being made.
