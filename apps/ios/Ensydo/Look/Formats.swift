@@ -1,3 +1,4 @@
+import EnsydoKit
 import SwiftUI
 
 /// How times are written: as the phone does, or as Settings says for every device.
@@ -6,12 +7,22 @@ final class Formats {
   static let shared = Formats()
   /// `auto`, `12` or `24`.
   var time = "auto"
+  /// `auto`, `dmy`, `mdy` or `ymd`.
+  var date = "auto"
 
   var locale: Locale {
     guard time == "12" || time == "24" else { return .autoupdatingCurrent }
     var parts = Locale.Components(locale: .current)
     parts.hourCycle = time == "24" ? .zeroToTwentyThree : .oneToTwelve
     return Locale(components: parts)
+  }
+
+  /// A day in numbers.
+  func day(_ day: Date) -> String { dayInNumbers(day, date, locale: locale) }
+
+  /// The same with its time: 15.10.2026, 09:05.
+  func moment(_ at: Date) -> String {
+    "\(day(at)), \(at.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale)))"
   }
 }
 
