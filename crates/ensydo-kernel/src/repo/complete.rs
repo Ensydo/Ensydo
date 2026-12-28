@@ -6,6 +6,7 @@ use std::cell::Cell;
 
 use serde_json::{Value, json};
 
+use super::gone::item_here;
 use super::items::{authored_by, split_end, update_item};
 use super::trash::purge_items;
 use super::write::{changed_by, fresh, key_id_for};
@@ -198,13 +199,9 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     cancelled: bool,
     zone: &impl Zone,
 ) -> Result<Option<String>> {
-    let record = engine.storage.get(id).await?;
-    let Some((record, p)) = record.and_then(|r| {
-        let p = r.payload.clone().filter(|p| type_of(p) == "item")?;
-        Some((r, p))
-    }) else {
-        return Err(fail(format!("No item {id}")));
-    };
+    let record = item_here(engine, id).await?;
+    let id = record.id.as_str();
+    let p = record.payload.clone().unwrap_or_default();
     let f = fields_of(&p).clone();
     let completed_at = iso_string(now)?;
     let Some(on) = moves_on(&f, now, zone)? else {
@@ -259,7 +256,7 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     let written = time_of(&p, "body");
     let made = Cell::new(false);
     let next = engine.edit_clock();
-    let space_id = record.space_id;
+    let space_id = record.space_id.clone();
     let refs = [
         RecordRef {
             space_id: space_id.clone(),
@@ -354,17 +351,13 @@ pub async fn undo_complete<St: StorageAdapter, T: Transport, Sh: Shell>(
     before: &Obj,
     copy: &str,
 ) -> Result<()> {
-    let record = engine
-        .storage
-        .get(id)
-        .await?
-        .filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "item"))
-        .ok_or_else(|| fail(format!("No item {id}")))?;
+    let record = item_here(engine, id).await?;
+    let id = record.id.as_str();
     let next = engine.edit_clock();
     let me = engine.personal_space().to_owned();
     let r = RecordRef {
         key_id: key_id_for(engine, &record.space_id).await?,
-        space_id: record.space_id,
+        space_id: record.space_id.clone(),
         id: id.to_owned(),
     };
     engine
@@ -431,12 +424,8 @@ pub async fn skip_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     now: f64,
     zone: &impl Zone,
 ) -> Result<bool> {
-    let record = engine
-        .storage
-        .get(id)
-        .await?
-        .filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "item"))
-        .ok_or_else(|| fail(format!("No item {id}")))?;
+    let record = item_here(engine, id).await?;
+    let id = record.id.as_str();
     let f = record
         .payload
         .as_ref()
@@ -450,7 +439,7 @@ pub async fn skip_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     let me = engine.personal_space().to_owned();
     let r = RecordRef {
         key_id: key_id_for(engine, &record.space_id).await?,
-        space_id: record.space_id,
+        space_id: record.space_id.clone(),
         id: id.to_owned(),
     };
     engine

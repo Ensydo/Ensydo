@@ -17,6 +17,7 @@ pub mod comments;
 pub mod complete;
 pub mod drafts;
 pub mod filters;
+pub(crate) mod gone;
 pub mod habits;
 pub mod items;
 pub mod lists;

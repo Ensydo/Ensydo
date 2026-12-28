@@ -6,8 +6,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::gone::find_item;
 use super::items::update_item;
-use super::{Result, fail, fields_of, type_of};
+use super::{Result, fail, fields_of};
 use crate::merge::{Obj, merge_text};
 use crate::sync::engine::SyncEngine;
 use crate::sync::shell::Shell;
@@ -122,11 +123,7 @@ async fn write<St: StorageAdapter, T: Transport, Sh: Shell>(
     let Some((id, field)) = edits.first().map(|e| (e.id.clone(), e.field)) else {
         return Ok(());
     };
-    let record = engine.storage.get(&id).await?;
-    let Some(payload) = record
-        .and_then(|r| r.payload)
-        .filter(|p| type_of(p) == "item")
-    else {
+    let Some(payload) = find_item(engine, &id).await?.and_then(|r| r.payload) else {
         return Ok(());
     };
     let now = fields_of(&payload)
