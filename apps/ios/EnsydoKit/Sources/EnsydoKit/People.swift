@@ -196,7 +196,8 @@ public struct Invitations: Hashable, Sendable, Decodable {
   }
 
   public func makeOwner(_ list: String, _ user: String) async -> Bool {
-    await ask("makeOwner", ["list": .string(list), "user": .string(user)])["outcome"] == "ownerMade"
+    // The core's answer names only the list.
+    await ask("makeOwner", ["list": .string(list)], ["user": .string(user)])["outcome"] == "ownerMade"
   }
 
   public func withdraw(_ list: String, _ pending: String) async -> Bool {
