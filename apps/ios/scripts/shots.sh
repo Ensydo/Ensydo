@@ -79,6 +79,7 @@ both guide -fresh YES -local YES -guide YES -tab inbox
 both usage-offer -demo YES -usageoffer YES -tab inbox
 both get-started -demo YES -steps YES -tab inbox
 both settings -demo YES -tab lists -settings all
+both settings-search -demo YES -tab lists -settings all -settingssearch time
 for page in account profile appearance notifications general calendars tags templates import todoist help about licenses; do
   both "settings-$page" -demo YES -tab lists -settings "$page"
 done
@@ -120,6 +121,7 @@ list-new testNewList
 dragging testDragging
 selecting testSelecting
 history testHistory
+settings-search testSettingsSearch
 areas testAreas
 reminders testRemindersPage
 length testLengthAndOwnReminder
