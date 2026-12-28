@@ -16,7 +16,7 @@ struct GetStarted: View {
   private var first: FirstSteps { session.first }
 
   var body: some View {
-    if let screen = first.screen, screen.shown {
+    if let screen = first.screen, first.shows {
       Group {
         if let next = screen.card, !first.folded, !first.expanded {
           nextStep(next, screen)

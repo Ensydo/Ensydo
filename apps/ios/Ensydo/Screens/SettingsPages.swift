@@ -388,6 +388,19 @@ struct HelpPage: View {
       }
       .disabled(touring)
       .accessibilityIdentifier("take the tour")
+      // @feature:onboarding.guide
+      Button {
+        session.guide.restart()
+        ways.pages[.inbox] = []
+        ways.tab = .inbox
+        leave()
+      } label: {
+        HStack(spacing: 12) {
+          Glyph(.compass, 18).foregroundStyle(Tone.foreground).frame(width: 22)
+          SettingsWithHint("First steps", "See them again, on a task of your own")
+        }
+      }
+      .accessibilityIdentifier("first steps")
       SettingsLink("Guide", "ensydo.com/guide", .guide, to: "https://ensydo.com/guide/")
     }
     SettingsGroup("Tips") {
