@@ -14,62 +14,14 @@ extension Tone {
   }
 }
 
-/// A page's first row: its icon and name, and a line about it. It scrolls away with the page; the
-/// name then stands small in the bar (`titled`).
-struct PageTitle<Mark: View>: View {
-  let title: String
-  var about: String?
-  /// Less under a bar with buttons, which has air of its own.
-  var top: CGFloat = 12
-  /// Its buttons, at the end of the line.
-  var tools: AnyView?
-  @ViewBuilder let mark: Mark
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 8) {
-        mark
-        Text(title).type(Typography.title).foregroundStyle(Tone.foreground).lineLimit(2)
-          .accessibilityAddTraits(.isHeader)
-        if let tools {
-          Spacer(minLength: 0)
-          tools
-        }
-      }
-      .frame(minHeight: 44)
-      if let about, !about.isEmpty {
-        Text((try? AttributedString(markdown: about)) ?? AttributedString(about))
-          .type(Typography.xs).foregroundStyle(Tone.mutedForeground)
-          .padding(.leading, 32)
-          .padding(.top, -6)
-      }
-    }
-    .padding(.top, top)
-    .padding(.bottom, 8)
-    .padding(.horizontal, 16)
-    .pageRow()
-  }
-}
-
-extension PageTitle where Mark == AnyView {
-  init(
-    _ title: String, about: String? = nil, icon: Icon, color: Color, tools: AnyView? = nil
-  ) {
-    self.init(title: title, about: about, tools: tools) { AnyView(Glyph(icon, 24).foregroundStyle(color)) }
-  }
-}
-
 extension View {
-  /// The page's name small in the bar, there once its title row has scrolled under it. A tab's
-  /// `root` page has no buttons for a bar, so its bar only comes with the name.
-  func titled(_ title: String, root: Bool = false) -> some View {
-    modifier(Titled(title: title, root: root))
-  }
+  /// A tab's page with a head of its own among its rows: its name comes at the top once that has
+  /// scrolled away.
+  func titled(_ title: String) -> some View { modifier(Titled(title: title)) }
 }
 
 private struct Titled: ViewModifier {
   let title: String
-  let root: Bool
   @State private var under = false
 
   func body(content: Content) -> some View {
@@ -78,22 +30,15 @@ private struct Titled: ViewModifier {
         under = $1
       }
       .navigationTitle(title)
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar { ToolbarItem(placement: .principal) { name } }
-      .toolbarVisibility(root ? .hidden : .automatic, for: .navigationBar)
+      .toolbarVisibility(.hidden, for: .navigationBar)
       .overlay(alignment: .top) {
-        if root {
-          name.frame(maxWidth: .infinity).padding(.vertical, 10)
-            .background(.bar, ignoresSafeAreaEdges: .top)
-            .opacity(under ? 1 : 0)
-            .allowsHitTesting(false)
-        }
+        Text(title).font(.headline).lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 10)
+          .background(.bar, ignoresSafeAreaEdges: .top)
+          .opacity(under ? 1 : 0)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
       }
       .animation(.easeOut(duration: Seconds.fade), value: under)
-  }
-
-  private var name: some View {
-    Text(title).font(.headline).lineLimit(1).opacity(under ? 1 : 0).accessibilityHidden(true)
   }
 }
 
