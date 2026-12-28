@@ -2237,6 +2237,16 @@
         }
       }
     },
+    "A picture you shared couldn’t be saved. Ensydo tries again later.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein geteiltes Bild konnte nicht gespeichert werden. Ensydo versucht es später noch einmal."
+          }
+        }
+      }
+    },
     "A recovery key has 32 letters and digits.": {
       "localizations": {
         "de": {
@@ -15037,6 +15047,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Was du uns geschickt hast und was das Team geantwortet hat."
+          }
+        }
+      }
+    },
+    "What you shared couldn’t be read.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du geteilt hast, konnte nicht gelesen werden."
           }
         }
       }

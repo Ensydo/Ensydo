@@ -163,6 +163,22 @@ public struct CommentFiles: Hashable, Sendable {
     return made
   }
 
+  /// Takes over a file that lies elsewhere in the app's reach, moved and not copied: it's either
+  /// there or here. Kept as a photo taken here is, until it's attached.
+  nonisolated func take(over file: URL, as name: String, name shown: String, type: String, for purpose: Purpose)
+    -> Picked?
+  {
+    let id = name + ".taken"
+    let note = note(id)
+    let made = keep(shown, type, as: taken.appendingPathComponent(id)) { to in
+      try JSONEncoder().encode(Taken(name: shown, type: type, purpose: purpose))
+        .write(to: note, options: [.atomic, Transfers.protection])
+      try FileManager.default.moveItem(at: file, to: to)
+    }
+    if made == nil { try? FileManager.default.removeItem(at: note) }
+    return made
+  }
+
   nonisolated private func note(_ id: String) -> URL { taken.appendingPathComponent(id + ".json") }
 
   /// Offers what an earlier run took and didn't get attached: on its task again, or with its next

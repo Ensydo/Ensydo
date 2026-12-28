@@ -130,6 +130,7 @@ calendars testCalendarAndUpdates
 calendar-dragging testCalendarDragging
 calendar-layers testCalendarLayers
 comments testComments
+sharing-to-it testSharingToIt
 favourites testFavourites
 holding testHoldingATask
 holding-add testHoldingAdd

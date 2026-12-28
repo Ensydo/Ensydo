@@ -257,8 +257,12 @@ enum Words {
   }
 
   static func problem(_ code: String) -> String {
-    code == "not_known"
-      ? String(localized: "Can’t save this right now. Try again in a moment.") : code
+    switch code {
+    case "not_known": String(localized: "Can’t save this right now. Try again in a moment.")
+    case "shared_unreadable": String(localized: "What you shared couldn’t be read.")
+    case "shared_file": String(localized: "A picture you shared couldn’t be saved. Ensydo tries again later.")
+    default: code
+    }
   }
 
   /// What went wrong with a file; `opening`: one that's there already.

@@ -28,6 +28,10 @@ struct EnsydoApp: App {
         .onReceive(
           NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
         ) { _ in session.tick() }
+        // Shared from an app beside it, or from its own share sheet.
+        .onReceive(NotificationCenter.default.publisher(for: Session.shareArrived)) { _ in
+          Task { await session.takeShared() }
+        }
         .task {
           // Back online: what waited goes out at once.
           for await path in NWPathMonitor() where path.status == .satisfied { session.online() }
@@ -204,7 +208,8 @@ enum Launch {
         Session(
           keys: MemoryKeys(),
           folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
-          notices: reminders ? notices : nil, calendars: FinishedCalendars())
+          notices: reminders ? notices : nil, calendars: FinishedCalendars(),
+          group: Session.group)
       }
       // What's written in a throwaway profile isn't meant for the team.
       session.elsewhere = { _ in NoServer() }
@@ -212,14 +217,17 @@ enum Launch {
     }
     return told { notices in
       Session(
-        keys: Keychain(service: "com.ensydo.ios"),
+        keys: Keychain(
+          service: "com.ensydo.ios",
+          group: Bundle.main.object(forInfoDictionaryKey: "keychainGroup") as? String),
         folder: URL.applicationSupportDirectory.appendingPathComponent("ensydo"), notices: notices,
-        calendars: FinishedCalendars())
+        calendars: FinishedCalendars(), group: Session.group)
     }
   }
 
   /// The session with iOS's notifications: each has the other.
   @MainActor private static func told(_ make: (Notices) -> Session) -> Session {
+    Session.listenForShares()
     let notices = Notices()
     let session = make(notices)
     // Against a server of one's own, feedback goes there too.
