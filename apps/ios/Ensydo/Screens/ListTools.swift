@@ -178,6 +178,12 @@ struct ViewButton<Model: Viewed>: View {
 private struct ViewCard<Model: Viewed>: View {
   let page: Listing<Model>
   @State private var more = false
+  @Environment(Session.self) private var session
+
+  /// A list, which can be a board; an area can't here.
+  private var list: ListScreen? {
+    (page.shown.model as? ListScreen).flatMap { $0.area == true ? nil : $0 }
+  }
 
   var body: some View {
     if let o = page.shown.model?.options {
@@ -188,6 +194,26 @@ private struct ViewCard<Model: Viewed>: View {
 
   private func card(_ o: ListOptions) -> some View {
     VStack(alignment: .leading, spacing: 12) {
+      if let list {
+        field("Layout") {
+          Picker(
+            "Layout",
+            selection: .init(
+              get: { list.layout ?? "list" }, set: { session.setLayout(list.id, to: $0) })
+          ) {
+            Text("List").tag("list")
+            Text("Board").tag("board")
+          }
+          .pickerStyle(.segmented)
+        }
+      }
+      if list?.isBoard == true {
+        Toggle(
+          "Cards", isOn: .init(get: { o.cards }, set: { page.choose("cards", .bool($0)) })
+        )
+        .type(Typography.row)
+        .padding(.horizontal, 2)
+      }
       field("Sort") {
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 6) { sorting(o) }
