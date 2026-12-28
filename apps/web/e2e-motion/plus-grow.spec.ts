@@ -69,13 +69,15 @@ test('phone: a tap on + grows the new card out of it, and Back takes it back in'
 }) => {
   await openStage(page, 'phone-fab-drag', {
     init: () => {
-      const w = window as unknown as { motions: string[] };
+      const w = window as unknown as { motions: string[]; hold?: boolean };
       w.motions = [];
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (k, o) {
         const motion = (o as { motion?: string } | undefined)?.motion;
         if (motion) w.motions.push(motion);
-        return animate.call(this, k, o);
+        const played = animate.call(this, k, o);
+        if (w.hold && motion?.startsWith('plus-')) played.pause();
+        return played;
       };
     },
   });
@@ -89,6 +91,11 @@ test('phone: a tap on + grows the new card out of it, and Back takes it back in'
   }))!;
   await played(page);
 
+  // Held at its start until `windowAtStart` plays it on: on a busy machine the grow was over before
+  // the checks below had asked (the first frame's left 296 px off, xDzlhfj8).
+  const hold = (on: boolean) =>
+    page.evaluate((on) => void ((window as { hold?: boolean }).hold = on), on);
+  await hold(true);
   await fab.tap();
   await expect(card).toBeVisible();
   // While it grows: the +'s face is on the card, the + itself hidden.
@@ -98,6 +105,7 @@ test('phone: a tap on + grows the new card out of it, and Back takes it back in'
   expect(await shadowShown(page), 'the + shadow while + is hidden').toBe(false);
   // Its first frame: the window onto the card is where the + is (as drawn: pressed, it's lifted
   // 3 px and a touch bigger than its place).
+  await hold(false);
   const first = await windowAtStart(page);
   for (const k of ['left', 'top', 'width', 'height'] as const)
     expect(Math.abs(first[k] - plus[k]), `the first frame's ${k}`).toBeLessThan(8);
