@@ -79,6 +79,11 @@ public struct CommentFiles: Hashable, Sendable {
   /// Why the last file of a task or comment didn't open, or couldn't be read when picked.
   public private(set) var problems: [String: String] = [:]
 
+  /// Files picked and not sent yet, or that failed to be. A photo taken here is kept anyway.
+  var unsent: Bool {
+    (uploads.map(\.file) + comments.values.flatMap(\.files)).contains { !$0.id.hasSuffix(".taken") }
+  }
+
   @ObservationIgnored private var waiting: [String: CheckedContinuation<JSON, Never>] = [:]
   /// Told when the first upload begins and when the last one ended: the app asks iOS for time to
   /// finish once it's left.
