@@ -4,8 +4,6 @@ import SwiftUI
 /// Settings › Groups: family and friends to share with all at once, and a field for a new one.
 // @feature:groups.manage
 struct GroupsPage: View {
-  /// Out of the account and its settings.
-  let leave: () -> Void
   @Environment(Session.self) private var session
   @State private var model: ScreenModel<Groups>
   @State private var name = ""
@@ -14,8 +12,7 @@ struct GroupsPage: View {
   /// `Launch.group`'s, opened by itself.
   @State private var opened: Groups.Group?
 
-  init(hub: ScreenHub, leave: @escaping () -> Void) {
-    self.leave = leave
+  init(hub: ScreenHub) {
     _model = State(initialValue: ScreenModel(.page(.groups), hub))
   }
 
@@ -31,7 +28,7 @@ struct GroupsPage: View {
           Problem("That didn’t work. Check your connection and try again.")
         }
         ForEach(shown?.groups ?? []) { group in
-          NavigationLink { GroupPage(group, session: session, leave: leave) } label: { row(group) }
+          NavigationLink { GroupPage(group, session: session) } label: { row(group) }
             .accessibilityIdentifier("group row")
         }
         if let shown, shown.groups.isEmpty, shown.fetch == .ready || shown.fetch == .refreshing {
@@ -50,7 +47,7 @@ struct GroupsPage: View {
     .settingsList()
     .animation(.snappy, value: shown)
     .task { await model.run() }
-    .navigationDestination(item: $opened) { GroupPage($0, session: session, leave: leave) }
+    .navigationDestination(item: $opened) { GroupPage($0, session: session) }
     .onChange(of: name) { if name.count > GroupPage.longest { name = String(name.prefix(GroupPage.longest)) } }
     .onChange(of: shown?.fetch, initial: true) { launch() }
     .onChange(of: shown?.groups) { launch() }
@@ -137,7 +134,6 @@ private struct GroupPage: View {
   static let longest = 100
 
   let id: String
-  let leave: () -> Void
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   /// As the page before had it, until this one has its own.
@@ -159,10 +155,9 @@ private struct GroupPage: View {
     let owned: [Sharing.Owned]
   }
 
-  init(_ group: Groups.Group, session: Session, leave: @escaping () -> Void) {
+  init(_ group: Groups.Group, session: Session) {
     id = group.id
     first = group
-    self.leave = leave
     _name = State(initialValue: group.name ?? "")
     _model = State(initialValue: ScreenModel(.page(.groups), session.hub))
     _inviting = State(
@@ -246,7 +241,6 @@ private struct GroupPage: View {
     .header(group.said, finds: false) {
       Glyph(.people, 30).foregroundStyle(Tone.mutedForeground)
     }
-    .toolbar { Button("Done", action: leave) }
     .animation(.snappy, value: group)
     .task { await model.run() }
     .task { await inviting.load() }
