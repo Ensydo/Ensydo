@@ -23,11 +23,22 @@ extension Session {
   /// core has its task and the app its pictures: stopped anywhere before, it's taken in again and
   /// ends as the same one task.
   public func takeShared() async {
-    guard let shares, let store = kept?.store, onScreen, phase == .open, !takingShared, !lettingGo,
-      !sessionEnded, browse.shown.model?.inbox != nil
-    else { return }
+    guard shares != nil, kept != nil, onScreen, phase == .open, !lettingGo, !sessionEnded else { return }
+    // Shared while others are taken in, or before the Inbox is known: right after.
+    guard !takingShared, browse.shown.model?.inbox != nil else {
+      sharedDue = true
+      return
+    }
     takingShared = true
     defer { takingShared = false }
+    repeat {
+      sharedDue = false
+      await takeWaiting()
+    } while sharedDue && phase == .open
+  }
+
+  private func takeWaiting() async {
+    guard let shares, let store = kept?.store else { return }
     let mine = opened
     var last: String?
     for item in shares.waiting(for: store) {
@@ -38,16 +49,19 @@ extension Session {
         problem = "shared_unreadable"
         continue
       }
+      // Beside files the core reads no link of its own; in the text it stays one.
+      let text =
+        pictures.isEmpty
+        ? item.text : [item.text, item.url].filter { !$0.isEmpty }.joined(separator: "\n\n")
       let end = await run(
         [
           "feature": "add", "event": "shared", "now": .int(sharedAt(item)), "id": .string(item.id),
-          "title": .string(item.title), "text": .string(item.text), "url": .string(item.url),
+          "title": .string(item.title), "text": .string(text), "url": .string(item.url),
           "files": .array(pictures.map { .string($0.name) }),
-        ], call: "add")
+        ], call: "add", fits: { $0["id"]?.string == item.id })
       // It waits there for the next time.
-      guard mine == opened, case .done(let call, nil) = end, let task = call["id"]?.string else {
-        break
-      }
+      guard mine == opened, case .done(_, nil) = end else { break }
+      let task = item.id
       var taken: [Picked] = []
       for picture in pictures {
         guard let there = picture.there else { continue }
