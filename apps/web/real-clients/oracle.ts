@@ -2,6 +2,7 @@ import {
   checklist,
   commentKey,
   field,
+  files,
   isOf,
   keyOf,
   live,
@@ -146,10 +147,7 @@ export class Oracle {
       line(l, timeOf(p, 'body'));
     for (const l of Object.values(checklist(r)))
       if (l.fields.text) line(l.fields.text.split(' ')[0]!, timeOf(p, 'checklist'));
-    for (const a of Object.values(
-      (field(r, 'attachments') ?? {}) as Record<string, { fields: { name: string } }>,
-    ))
-      line(a.fields.name, timeOf(p, 'attachments'));
+    for (const a of Object.values(files(r))) line(a.fields.name, timeOf(p, 'attachments'));
   }
 
   /** A change that hadn't left its device when its user lost the right to write there */
