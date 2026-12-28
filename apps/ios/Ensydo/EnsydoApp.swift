@@ -34,6 +34,10 @@ struct EnsydoApp: App {
           if session.phase == .open, let plan = Launch.plan { session.samplePlan(plan) }
         }
         .onChange(of: session.crash) { if session.crash == nil { Crashes.told() } }
+        // Shared from an app beside it, or from its own share sheet.
+        .onReceive(NotificationCenter.default.publisher(for: Session.shareArrived)) { _ in
+          Task { await session.takeShared() }
+        }
         .task {
           // Back online: what waited goes out at once.
           for await path in NWPathMonitor() where path.status == .satisfied { session.online() }
@@ -233,22 +237,29 @@ enum Launch {
         Session(
           keys: MemoryKeys(),
           folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
-          notices: reminders ? notices : nil, calendars: FinishedCalendars())
+          notices: reminders ? notices : nil, calendars: FinishedCalendars(),
+          group: Session.group)
       }
       // What's written in a throwaway profile isn't meant for the team.
       session.elsewhere = { _ in NoServer() }
       return session
     }
+    // Without its team's prefix no key could be read: such a build mustn't start at all.
+    let group = Bundle.main.object(forInfoDictionaryKey: "keychainGroup") as? String
+    precondition(
+      group?.hasSuffix(".com.ensydo.ios") == true && group != ".com.ensydo.ios",
+      "built without the keychain group's prefix")
     return told { notices in
       Session(
-        keys: Keychain(service: "com.ensydo.ios"),
+        keys: Keychain(service: "com.ensydo.ios", group: group),
         folder: URL.applicationSupportDirectory.appendingPathComponent("ensydo"), notices: notices,
-        calendars: FinishedCalendars())
+        calendars: FinishedCalendars(), group: Session.group)
     }
   }
 
   /// The session with iOS's notifications: each has the other.
   @MainActor private static func told(_ make: (Notices) -> Session) -> Session {
+    Session.listenForShares()
     let notices = Notices()
     let session = make(notices)
     // Against a server of one's own, feedback goes there too.

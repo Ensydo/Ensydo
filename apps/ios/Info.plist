@@ -5,6 +5,9 @@
 	<!-- Its Settings page has Language, which Language & region opens. -->
 	<key>UIPrefersShowingLanguageSettings</key>
 	<true/>
+	<!-- Where its keys are kept: its own group, never the one it shares with the share extension. -->
+	<key>keychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<!-- A server at home without TLS, by its local name; the app itself refuses plain http to any
 	     other (EnsydoKit/Http.swift). -->
 	<key>NSAppTransportSecurity</key>
