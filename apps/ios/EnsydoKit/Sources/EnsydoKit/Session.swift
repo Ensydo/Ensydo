@@ -414,7 +414,8 @@ public final class Session {
     alarms.onModel = { [reminders] in reminders?.show($0) }
   }
 
-  var now: JSON { .int(Int64(clock().timeIntervalSince1970 * 1000)) }
+  var date: Date { clock() }
+  var now: JSON { .int(Int64(date.timeIntervalSince1970 * 1000)) }
 
   /// The app started: opens the profile it has, else asks how to begin. No server is waited for.
   public func start() async {
@@ -495,6 +496,50 @@ public final class Session {
     } catch {
       close()
       phase = .failed(Self.name(error))
+    }
+  }
+
+  /// Begins without an account, with what's in a backup. The profile is kept only once the
+  /// backup's data is in: whatever goes wrong before, nothing of it stays and it can be tried
+  /// again.
+  func startLocal(from backup: PickedBackup, recoveryKey: String) async
+    -> Result<RestoredBackup, AccountError>
+  {
+    guard phase == .welcome, !signingIn, pending == nil else { return .failure(AccountError("busy")) }
+    signingIn = true
+    defer { signingIn = false }
+    var made: Profile?
+    do {
+      let profile = Profile(storageKey: try newStorageKey(seed: Self.random32()))
+      made = profile
+      try keys.write(Self.unfinished, JSONEncoder().encode(profile))
+      driver = try await makeDriver(profile, NoServer())
+      let parts = try await backup.unpack(into: passing(profile))
+      defer { parts.discard() }
+      var opening = parts.fields
+      opening["userId"] = .string(profile.userId)
+      opening["recoveryKey"] = .string(recoveryKey)
+      _ = try await account("openBackup", opening).get()
+      show(profile)
+      var restored = RestoredBackup()
+      try await ready(profile, firstSync: false) {
+        restored = try await self.merge(parts, recoveryKey: recoveryKey, sync: false).get()
+      }
+      try? keys.delete(Self.unfinished)
+      return .success(restored)
+    } catch {
+      close()
+      kept = nil
+      if let made {
+        try? keys.delete(Self.profile)
+        remove(made)
+      }
+      try? keys.delete(Self.unfinished)
+      switch error {
+      case let e as AccountError: return .failure(e)
+      case is BackupZip.NotABackup: return .failure(AccountError("not_a_backup"))
+      default: return .failure(AccountError("failed"))
+      }
     }
   }
 
@@ -873,7 +918,17 @@ public final class Session {
     folder.appendingPathComponent("\(profile.store).db")
   }
 
+  /// The profile's files beside its store: sealed attachments, and what's on its way.
+  private func files(_ profile: Profile) -> URL {
+    folder.appendingPathComponent("\(profile.store).files")
+  }
+
+  /// Where the core's transfers keep what's on its way: emptied at each start.
+  private func passing(_ profile: Profile) -> URL { files(profile).appendingPathComponent("open") }
+  var passing: URL? { kept.map(passing) }
+
   private func remove(_ profile: Profile) {
+    try? FileManager.default.removeItem(at: files(profile))
     // SQLite's own files beside it too.
     for end in ["", "-wal", "-shm", "-journal"] {
       try? FileManager.default.removeItem(atPath: store(profile).path + end)
@@ -884,6 +939,8 @@ public final class Session {
     let folder = folder
     let file = store(profile).path
     let hub = hub
+    let passing = passing(profile)
+    let files = files(profile)
     http = transport as? Http
     opened += 1
     let mine = opened
@@ -893,9 +950,16 @@ public final class Session {
     }
     return try await Task.detached(priority: .userInitiated) {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try? FileManager.default.removeItem(at: passing)
+      try FileManager.default.createDirectory(at: passing, withIntermediateDirectories: true)
       let store = try SqliteStore.open(path: file, key: profile.storageKey, seed: Self.random32())
+      let transfers = Transfers(
+        temporary: passing, kept: files.appendingPathComponent("kept"),
+        local: files.appendingPathComponent("local"), net: transport as? any FileNet ?? NoServer(),
+        sent: { _, _ in })
       return Driver(
         core: try Core.withSeed(seed: Self.random32()), store: store, transport: transport,
+        transfers: transfers,
         onScreens: { keys in Task { @MainActor in hub.changed(keys) } }, onNote: onNote)
     }.value
   }
@@ -940,11 +1004,15 @@ public final class Session {
   }
 
   /// The core is unlocked: its engine opens, and the app with it. With an account the server is
-  /// waited for only by a first sign-in, which needs it anyway.
-  private func ready(_ profile: Profile, firstSync: Bool) async throws {
+  /// waited for only by a first sign-in, which needs it anyway. `filling`: a new profile's first
+  /// data, before it's asked whether it has an Inbox.
+  private func ready(
+    _ profile: Profile, firstSync: Bool, filling: (() async throws -> Void)? = nil
+  ) async throws {
     try await expect(
       ["feature": "sync", "event": "open", "now": now, "userId": .string(profile.userId)],
       call: "open")
+    try await filling?()
     if profile.server != nil {
       // The account's Inbox comes with a sync; made only once one went through, so there aren't two.
       if firstSync, await sync() { await ensureInbox() }

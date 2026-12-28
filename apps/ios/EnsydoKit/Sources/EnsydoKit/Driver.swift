@@ -28,6 +28,7 @@ public final class Driver: @unchecked Sendable {
   private let core: Core
   private let store: SqliteStore
   private let transport: any Transport
+  private let transfers: Transfers
   private let onNote: @Sendable (Note) -> Void
   private let onScreens: @Sendable ([JSON]) -> Void
 
@@ -39,13 +40,14 @@ public final class Driver: @unchecked Sendable {
   /// On `queue` only: no new events, server answers or computations; what's being written goes on.
   private var closing = false
 
-  public init(
-    core: Core, store: SqliteStore, transport: any Transport,
+  init(
+    core: Core, store: SqliteStore, transport: any Transport, transfers: Transfers,
     onScreens: @escaping @Sendable ([JSON]) -> Void, onNote: @escaping @Sendable (Note) -> Void
   ) {
     self.core = core
     self.store = store
     self.transport = transport
+    self.transfers = transfers
     self.onScreens = onScreens
     self.onNote = onNote
   }
@@ -121,11 +123,12 @@ public final class Driver: @unchecked Sendable {
         case "storage": carryOut(id, effect, batch.bytes)
         case "server": fetch(id, effect, batch.bytes)
         case "compute": compute(id, effect, batch.bytes)
+        case "transfer": transfer(id, effect, batch.bytes)
         // `beforeMerge`, asked only when `open` said so: go ahead.
         case "sync":
           calls.append(
             Call(id: id) { try $0.resolve(id: id, json: #"{"answer":"done"}"#, bytes: Data()) })
-        // Files, calendars from the web: not on iOS yet (docs/architecture/ios.md).
+        // Calendars from the web: not on iOS yet (docs/architecture/ios.md).
         default: calls.append(Call(id: nil) { try $0.fail(id, "not supported: \(kind)") })
         }
       }
@@ -185,6 +188,14 @@ public final class Driver: @unchecked Sendable {
         resolve(id, Self.failed("offline"))
       }
     }
+  }
+
+  /// Files on the disk and to the server.
+  private func transfer(_ id: UInt32, _ effect: String, _ bytes: Data) {
+    guard let op = try? JSON(text: effect) else {
+      return resolve(id, Self.failed("transfer: unreadable"))
+    }
+    Task { [self] in resolve(id, await transfers.carryOut(op, bytes)) }
   }
 
   static func request(_ effect: String, _ bytes: Data) -> ServerRequest? {
