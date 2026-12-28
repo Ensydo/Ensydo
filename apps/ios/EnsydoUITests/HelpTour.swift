@@ -20,8 +20,10 @@ nonisolated extension TourTests {
     app.launchArguments = ["-demo", "YES", "-tab", "today", "-settings", "help"]
     app.launch()
     let attempt = app.buttons["try swipe"]
-    XCTAssert(attempt.waitForExistence(timeout: 20), "Help has no tips")
-    for _ in 0..<4 where !attempt.isHittable { app.swipeUp() }
+    XCTAssert(app.buttons["take the tour"].waitForExistence(timeout: 20), "no Help")
+    // The list has only the rows near the screen.
+    for _ in 0..<6 where !(attempt.exists && attempt.isHittable) { app.swipeUp() }
+    XCTAssert(attempt.exists, "Help has no tips")
     attempt.tap()
     let says = app.staticTexts["tip says"]
     XCTAssert(says.waitForExistence(timeout: 10), "nothing points at a task")
