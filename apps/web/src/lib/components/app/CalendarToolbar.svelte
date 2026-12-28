@@ -39,17 +39,16 @@
       onclick={cal.goToday}>{m.day_today()}</Button
     >
     <Button
-      variant="muted"
+      variant="pager"
       size="icon"
-      class="hover:bg-accent hover:text-foreground"
       aria-label={m.calendar_previous()}
       {...tip(m.calendar_previous(), '←')}
       onclick={() => cal.go(-1)}><ChevronLeft class="size-4" /></Button
     >
     <Button
-      variant="muted"
+      variant="pager"
       size="icon"
-      class="hover:bg-accent hover:text-foreground me-2"
+      class="me-2"
       aria-label={m.calendar_next()}
       {...tip(m.calendar_next(), '→')}
       onclick={() => cal.go(1)}><ChevronRight class="size-4" /></Button
@@ -92,10 +91,7 @@
     {#if !cal.sidebarOut}
       <Popover.Root bind:open={cal.layersOpen}>
         <Popover.Trigger
-          class={cn(
-            'text-muted-foreground hover:bg-accent hover:text-foreground flex size-8 items-center justify-center rounded-control',
-            cal.layersOpen && 'bg-accent text-foreground',
-          )}
+          variant="icon"
           aria-label={m.calendar_layers()}
           data-testid="calendar-layers-button"
           {...tip(m.calendar_layers(), 'L')}

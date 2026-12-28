@@ -108,7 +108,7 @@
       "count": 1
     },
     "ensydo-style/primitive-looks": {
-      "count": 13
+      "count": 3
     }
   },
   "apps/web/src/lib/components/app/BoardView.svelte": {
@@ -141,9 +141,6 @@
     }
   },
   "apps/web/src/lib/components/app/CalendarMini.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 6
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -189,9 +186,6 @@
     }
   },
   "apps/web/src/lib/components/app/CalendarPlanPanel.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 9
-    },
     "svelte/no-restricted-html-elements": {
       "count": 3
     }
@@ -213,7 +207,7 @@
   },
   "apps/web/src/lib/components/app/CalendarToolbar.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 13
+      "count": 2
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -326,7 +320,7 @@
       "count": 3
     },
     "ensydo-style/primitive-looks": {
-      "count": 13
+      "count": 2
     },
     "svelte/no-restricted-html-elements": {
       "count": 17
@@ -527,9 +521,6 @@
   "apps/web/src/lib/components/app/ListEditor.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 2
     }
   },
   "apps/web/src/lib/components/app/ListHabitRow.svelte": {
@@ -543,11 +534,6 @@
   "apps/web/src/lib/components/app/ListPie.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/LoginScreen.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
     }
   },
   "apps/web/src/lib/components/app/MainApp.svelte": {
@@ -611,11 +597,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/Notices.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 9
-    }
-  },
   "apps/web/src/lib/components/app/PageHeader.svelte": {
     "ensydo-style/primitive-looks": {
       "count": 3
@@ -660,9 +641,6 @@
     }
   },
   "apps/web/src/lib/components/app/RecoveryCheckDialog.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 1
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -710,9 +688,6 @@
     }
   },
   "apps/web/src/lib/components/app/ResetPassword.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -757,7 +732,7 @@
       "count": 2
     },
     "ensydo-style/primitive-looks": {
-      "count": 16
+      "count": 2
     },
     "svelte/no-restricted-html-elements": {
       "count": 3
@@ -810,7 +785,7 @@
       "count": 2
     },
     "ensydo-style/primitive-looks": {
-      "count": 4
+      "count": 2
     },
     "svelte/no-restricted-html-elements": {
       "count": 5
@@ -891,11 +866,6 @@
   "apps/web/src/lib/components/app/TagFilterBar.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 2
-    }
-  },
-  "apps/web/src/lib/components/app/TagRenameDialog.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/TagSettings.svelte": {
@@ -985,11 +955,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/TrashView.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 3
-    }
-  },
   "apps/web/src/lib/components/app/UndoCard.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 3
@@ -1034,11 +999,6 @@
   "apps/web/src/lib/components/app/auth/QuietLink.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/auth/RecoveryKeyInput.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
     }
   },
   "apps/web/src/lib/components/app/feedback/FeedbackForm.svelte": {

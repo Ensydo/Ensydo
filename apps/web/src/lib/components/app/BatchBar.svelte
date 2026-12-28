@@ -127,8 +127,9 @@
    * icon in the 32 px button then sits level with them as it is (it went 1 px up at 17 px;
    * batch-bar-centred.spec).
    */
-  const labelled =
-    'text-foreground h-8 gap-1.5 px-2.5 text-sm [&_svg]:text-muted-foreground [&_svg]:size-4! [&>span]:[text-box:trim-both_cap_alphabetic]';
+  const shape =
+    'h-8 gap-1.5 px-2.5 text-sm [&_svg]:size-4! [&>span]:[text-box:trim-both_cap_alphabetic]';
+  const labelled = cn(shape, 'text-foreground [&_svg]:text-muted-foreground');
   /** Its label goes first in a narrow pane (Date, Tag, Priority)… */
   const early = { button: '@max-3xl:w-8 @max-3xl:px-0', text: '@max-3xl:hidden' };
   /** …and then in a very narrow one (Done, Move) */
@@ -153,7 +154,8 @@
   >
   <Separator
     orientation="vertical"
-    class="mx-1 h-5 shrink-0 data-vertical:self-center max-sm:h-7"
+    size="bar-touch"
+    class="mx-1 shrink-0 data-vertical:self-center"
   />
   {#if !phone.current}
     <Button
@@ -185,7 +187,7 @@
         <MoveToMenu {lists} current={listId} onpick={(l, s) => then(() => onmove(l, s))()} />
       </DropdownMenu.Content>
     </DropdownMenu.Root>
-    <Separator orientation="vertical" class="mx-1 h-5 shrink-0 self-auto" />
+    <Separator orientation="vertical" size="bar" class="mx-1 shrink-0 self-auto" />
   {/if}
   <DueEditor
     iconOnly
@@ -370,13 +372,10 @@
   {/if}
   {#if !phone.current}
     <!-- Delete last and on its own, a gap and a hairline away from ⋯ -->
-    <Separator orientation="vertical" class="mx-2 h-5 shrink-0 self-auto" />
+    <Separator orientation="vertical" size="bar" class="mx-2 shrink-0 self-auto" />
     <Button
-      variant="ghost"
-      class={cn(
-        labelled,
-        'text-destructive hover:bg-destructive-soft hover:text-destructive [&_svg]:text-destructive',
-      )}
+      variant="destructive-tint"
+      class={shape}
       {...tip(m.action_delete())}
       data-testid="batch-delete"
       onclick={ondelete}
@@ -386,7 +385,8 @@
   {/if}
   <Separator
     orientation="vertical"
-    class="mx-1 h-5 shrink-0 data-vertical:self-center max-sm:h-7"
+    size="bar-touch"
+    class="mx-1 shrink-0 data-vertical:self-center"
   />
   <!-- The phone's selection bar has its own big tiles (as `icon` above) -->
   <!-- eslint-disable ensydo-style/control-sizes -->

@@ -146,9 +146,8 @@
     <div class="flex items-center justify-between px-4 pt-3 pb-2">
       <h3 class="text-sm font-medium">{m.calendar_to_schedule()}</h3>
       <Button
-        variant="muted"
+        variant="pager"
         size="icon-sm"
-        class="hover:bg-accent hover:text-foreground"
         aria-label={m.settings_close()}
         data-testid="calendar-plan-close"
         onclick={() => (cal.plan.on = false)}><X class="size-4" /></Button
@@ -177,11 +176,8 @@
       </label>
       <Popover.Root bind:open={sched.filtersOpen}>
         <Popover.Trigger
-          class={cn(
-            'hover:bg-accent hover:text-foreground relative flex size-7 shrink-0 items-center justify-center rounded-md',
-            sched.filtersOn || sched.filtersOpen ? 'text-foreground' : 'text-muted-foreground',
-            sched.filtersOpen && 'bg-accent',
-          )}
+          variant={sched.filtersOn ? 'icon-sm-on' : 'icon-sm'}
+          class="relative shrink-0"
           aria-label={m.calendar_filters()}
           data-testid="tray-filters"
           {...tip(m.calendar_filters())}
