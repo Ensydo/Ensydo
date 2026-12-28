@@ -110,16 +110,16 @@ cli_sees "Task from the phone"
 cli_sees "Task from the CLI" --done
 
 # Step 5's reminder, set here so that its time comes nearer while steps 2 to 4 run: a task due in
-# three minutes by the phone's clock and zone, reminded then.
+# $2 seconds, at the full minute before that by the phone's clock and zone, reminded then.
 remind_soon() {
-  local now
-  now=$(adb shell date +%s | tr -d '\r')
-  due_s=$(((now + 180) / 60 * 60))
+  due_s=$((($(phone_time) + $2) / 60 * 60))
   TZ=${zone:-UTC} "${cli[@]}" add "$1" --start "$(TZ=${zone:-UTC} date -d "@$due_s" '+%Y-%m-%d %H:%M')" --remind 0
 }
+phone_time() { adb shell date +%s | tr -d '\r'; }
+reminder_shown() { adb shell dumpsys notification --noredact | grep -qF "android.title=String ($1)"; }
 zone=$(adb shell getprop persist.sys.timezone | tr -d '\r')
 reminder="Reminder from the CLI"
-remind_soon "$reminder"
+remind_soon "$reminder" 210
 
 # Rename the phone's task on its card; the CLI sees the new title.
 id=$(task_id "Task from the phone") || true
@@ -187,20 +187,31 @@ shot 05-polled
 # (9XB7nBy1). The CLI added its task in step 2; now that the app has it, the app goes to the
 # background and its process is killed (not force-stopped, which would cancel its alarms, as no
 # user does). When the steps before took so long that its time is near or past, it would fire with
-# the app still open: then a new one, waited for in full.
-if [ "$(adb shell date +%s | tr -d '\r')" -gt $((due_s - 30)) ]; then
-  echo "the reminder's time came before its step: another one"
-  reminder="Another reminder from the CLI"
-  remind_soon "$reminder"
-fi
+# the app still open: then a new one. The first is done by then, and gone from the shade, where two
+# reminders would be a group, folded and without their buttons.
 see "$reminder" 150
-adb shell input keyevent KEYCODE_HOME
-sleep 2
-adb shell am kill "$PKG"
+if [ "$(phone_time)" -gt $((due_s - 20)) ]; then
+  echo "the reminder's time came before its step: another one"
+  first=$reminder
+  "${cli[@]}" done "$("${cli[@]}" ls --json | python3 -c 'import json, sys
+print(next(t["id"] for t in json.load(sys.stdin) if t["title"] == sys.argv[1]))' "$first")"
+  reminder="Another reminder from the CLI"
+  remind_soon "$reminder" 300
+  see "$reminder" 150
+  for _ in $(seq 1 30); do
+    reminder_shown "$first" || break
+    sleep 1
+  done
+  if reminder_shown "$first"; then
+    echo "the reminder stayed after its task was done on another device" >&2
+    exit 1
+  fi
+fi
+kill_app
+[ "$(phone_time)" -lt "$due_s" ] || { echo "the reminder's time came before the app's process was gone" >&2; exit 1; }
 fired=
 for _ in $(seq 1 120); do
-  adb shell dumpsys notification --noredact | grep -qF "android.title=String ($reminder)" &&
-    fired=1 && break
+  reminder_shown "$reminder" && fired=1 && break
   sleep 3
 done
 [ -n "$fired" ] || { echo "the reminder never showed" >&2; exit 1; }
@@ -219,7 +230,7 @@ done
 adb shell input tap $done_at
 adb shell cmd statusbar collapse
 cli_sees "$reminder" --done
-if adb shell dumpsys notification --noredact | grep -qF "android.title=String ($reminder)"; then
+if reminder_shown "$reminder"; then
   echo "the reminder's notification stayed after Done" >&2
   exit 1
 fi

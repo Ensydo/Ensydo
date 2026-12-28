@@ -26,7 +26,8 @@ on:
   workflow_call:
     inputs:
       # ci.yml's `warm-native` on main's push: only `core` and `unit`, for the caches they save on
-      # main (the Rust one, the Gradle and Robolectric ones), which main's skipped pushes don't run.
+      # main (the bindings' Rust one, the Gradle and Robolectric ones), which main's skipped pushes
+      # don't run. The Android core's Rust cache is `apk`'s: only main's full runs save it.
       warm:
         type: boolean
         default: false
