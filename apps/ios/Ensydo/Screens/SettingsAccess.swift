@@ -9,6 +9,7 @@ struct AccessPage: View {
   @State private var access: ExternalAccess
   @State private var sheet: AccessSheet.Start?
   @State private var problem: String?
+  @State private var revoking: AccessKey?
   /// `Launch.agent`'s, opened by itself.
   @State private var opened: Agent?
 
@@ -20,7 +21,6 @@ struct AccessPage: View {
   var body: some View {
     List {
       SettingsGroup("Agents") {
-        if let problem { Problem(verbatim: problem) }
         if access.agentsFailed {
           Problem("Your agents couldn’t be loaded. Are you offline?")
         } else if access.agents?.isEmpty == true {
@@ -39,7 +39,7 @@ struct AccessPage: View {
         hint:
           "An API key logs in as you and opens all your lists: whoever has it can read and change everything. For an assistant, use an agent instead (only the lists you add it to). Revoking a key logs it out at once, but what it already downloaded stays with whoever had it."
       ) {
-        KeyRows(access: access, agent: nil, sheet: $sheet, problem: $problem)
+        KeyRows(access: access, agent: nil, problem: problem, sheet: $sheet, revoking: $revoking)
       }
     }
     .settingsList()
@@ -50,6 +50,7 @@ struct AccessPage: View {
       await launch()
     }
     .refreshable { await access.load() }
+    .revokes($revoking, of: nil, access: access, problem: $problem)
     .navigationDestination(item: $opened) { AgentPage($0, access: access, leave: leave) }
     .sheet(item: $sheet) { AccessSheet(start: $0, access: access).tint(Tone.primaryText) }
   }
@@ -90,7 +91,11 @@ private struct AgentPage: View {
   private let first: Agent
   @State private var name: String
   @State private var sheet: AccessSheet.Start?
-  @State private var problem: String?
+  /// What didn't work, said where it was tapped.
+  private enum Place { case machines, name, remove }
+  @State private var problem: (at: Place, words: String)?
+  @State private var keyProblem: String?
+  @State private var revoking: AccessKey?
   @State private var working = false
   @State private var removing = false
 
@@ -113,7 +118,7 @@ private struct AgentPage: View {
     let agent = agent
     List {
       SettingsGroup("Logged in on") {
-        if let problem { Problem(verbatim: problem) }
+        said(.machines)
         if agent.sessions.isEmpty {
           Text("Not connected").foregroundStyle(Tone.mutedForeground)
         }
@@ -121,13 +126,13 @@ private struct AgentPage: View {
           HStack(spacing: 12) {
             Text(verbatim: machine.said).foregroundStyle(Tone.foreground)
             Spacer(minLength: 0)
-            RowAction("Log out") { run { await access.logOutAgent(id, from: machine.id) } }
+            RowAction("Log out") { run(.machines) { await access.logOutAgent(id, from: machine.id) } }
               .accessibilityLabel("Log out \(Words.device(machine.name))")
           }
         }
         AccessWay("Connect", .add) { sheet = .connect(id) }
         if agent.sessions.count > 1 {
-          AccessWay("Log out everywhere", .logOut) { run { await access.logOutAgent(id) } }
+          AccessWay("Log out everywhere", .logOut) { run(.machines) { await access.logOutAgent(id) } }
         }
       }
       .disabled(working)
@@ -136,7 +141,7 @@ private struct AgentPage: View {
         hint:
           "A key lets a machine log in as \(agent.said), each machine with a login of its own, until you revoke the key: for cloud sessions and other machines that start fresh. It opens only this agent’s lists. Revoking a key logs out every machine that used it."
       ) {
-        KeyRows(access: access, agent: id, sheet: $sheet, problem: $problem)
+        KeyRows(access: access, agent: id, problem: keyProblem, sheet: $sheet, revoking: $revoking)
       }
       SettingsGroup(
         "Agent name", hint: "Lists you share show the new name once the agent connects again."
@@ -144,12 +149,14 @@ private struct AgentPage: View {
         FieldAndButton(
           "Agent name", $name, button: "Rename", ready: renaming, quiet: true, id: "agent name"
         ) {
-          run { await access.renameAgent(id, name) }
+          run(.name) { await access.renameAgent(id, name) }
         }
+        said(.name)
       }
       SettingsGroup {
         AccessWay("Remove agent", .trash, destructive: true) { removing = true }
           .accessibilityIdentifier("agent remove")
+        said(.remove)
       }
       .disabled(working)
     }
@@ -163,12 +170,13 @@ private struct AgentPage: View {
       await access.loadAgents()
       await access.loadKeys(of: id)
     }
+    .revokes($revoking, of: id, access: access, problem: $keyProblem)
     .onChange(of: gone) { if gone { dismiss() } }
     .onChange(of: name) {
       if name.count > AccessSheet.longest { name = String(name.prefix(AccessSheet.longest)) }
     }
     .alert("Remove \(agent.said)?", isPresented: $removing) {
-      Button("Remove", role: .destructive) { run { await access.removeAgent(id) } }
+      Button("Remove", role: .destructive) { run(.remove) { await access.removeAgent(id) } }
       Button("Cancel", role: .cancel) {}
     } message: {
       Text(
@@ -178,11 +186,15 @@ private struct AgentPage: View {
     .sheet(item: $sheet) { AccessSheet(start: $0, access: access).tint(Tone.primaryText) }
   }
 
-  private func run(_ work: @escaping () async -> String?) {
+  @ViewBuilder private func said(_ place: Place) -> some View {
+    if let problem, problem.at == place { Problem(verbatim: problem.words) }
+  }
+
+  private func run(_ place: Place, _ work: @escaping () async -> String?) {
     guard !working else { return }
     (working, problem) = (true, nil)
     Task {
-      problem = await work().map { accessWords($0) }
+      problem = await work().map { (place, accessWords($0)) }
       working = false
     }
   }
@@ -192,11 +204,9 @@ private struct AgentPage: View {
 private struct KeyRows: View {
   let access: ExternalAccess
   let agent: String?
+  let problem: String?
   @Binding var sheet: AccessSheet.Start?
-  @Binding var problem: String?
-  @State private var revoking: AccessKey?
-  @State private var asking = false
-  @State private var working = false
+  @Binding var revoking: AccessKey?
 
   private var keys: [AccessKey]? { agent.map { access.agentKeys[$0] } ?? access.keys }
   private var failed: Bool {
@@ -204,6 +214,7 @@ private struct KeyRows: View {
   }
 
   var body: some View {
+    if let problem { Problem(verbatim: problem) }
     if failed {
       Problem("The keys couldn’t be loaded. Are you offline?")
     } else if keys?.isEmpty == true {
@@ -219,32 +230,12 @@ private struct KeyRows: View {
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
         Spacer(minLength: 0)
-        RowAction("Revoke") {
-          revoking = key
-          asking = true
-        }
-        .accessibilityLabel("Revoke \(key.said)")
+        RowAction("Revoke") { revoking = key }
+          .accessibilityLabel("Revoke \(key.said)")
       }
-      .disabled(working)
     }
     AccessWay(agent == nil ? "New API key" : "Make a key", .add) { sheet = .key(agent) }
       .accessibilityIdentifier("new key")
-      // On the row that's always there: on all of them, each would have its own.
-      .alert("Revoke \(revoking?.said ?? "")?", isPresented: $asking, presenting: revoking) { key in
-        Button("Revoke", role: .destructive) { revoke(key) }
-        Button("Cancel", role: .cancel) {}
-      } message: { _ in
-        Text("Everything logged in with it is logged out at once, and it can’t log in again.")
-      }
-  }
-
-  private func revoke(_ key: AccessKey) {
-    guard !working else { return }
-    (working, problem) = (true, nil)
-    Task {
-      problem = await access.revokeKey(key.id, of: agent).map { accessWords($0) }
-      working = false
-    }
   }
 
   private static func when(_ key: AccessKey) -> String {
@@ -252,6 +243,30 @@ private struct KeyRows: View {
     return key.usedEver
       ? String(localized: "Created \(created) · last used \(Words.ago(key.used))")
       : String(localized: "Created \(created) · never used")
+  }
+}
+
+extension View {
+  /// Asks before a key is revoked. On the page: a row that's scrolled away shows nothing.
+  fileprivate func revokes(
+    _ key: Binding<AccessKey?>, of agent: String?, access: ExternalAccess,
+    problem: Binding<String?>
+  ) -> some View {
+    alert(
+      "Revoke \(key.wrappedValue?.said ?? "")?",
+      isPresented: Binding { key.wrappedValue != nil } set: { if !$0 { key.wrappedValue = nil } },
+      presenting: key.wrappedValue
+    ) { key in
+      Button("Revoke", role: .destructive) {
+        problem.wrappedValue = nil
+        Task {
+          problem.wrappedValue = await access.revokeKey(key.id, of: agent).map { accessWords($0) }
+        }
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: { _ in
+      Text("Everything logged in with it is logged out at once, and it can’t log in again.")
+    }
   }
 }
 
@@ -323,8 +338,16 @@ private struct AccessSheet: View {
     }
     // A key is shown only once: a stray swipe mustn't take it away.
     .interactiveDismissDisabled(!closes)
+    // Nor an ended login, that locks the app.
+    .unsaved(holds)
     .task { if case .connect = start { connect() } }
     .onChange(of: name) { if name.count > Self.longest { name = String(name.prefix(Self.longest)) } }
+  }
+
+  /// A key is here, or on its way.
+  private var holds: Bool {
+    if case .secret = step { return true }
+    return busy
   }
 
   private var closes: Bool {
