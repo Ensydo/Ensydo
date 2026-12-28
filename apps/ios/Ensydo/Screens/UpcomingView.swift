@@ -128,7 +128,7 @@ struct UpcomingView: View {
   }
 
   private func events(_ day: WeekEvents.Day) -> some View {
-    EventRows(date: day.date, chips: day.chips, rows: day.rows, today: day.days == 0)
+    EventRows(chips: day.chips, rows: day.rows, today: day.days == 0)
   }
 
   // MARK: - The week's days
