@@ -197,4 +197,22 @@ struct PeopleTests {
     #expect(!String(describing: link.link).contains("secret"))
     #expect(!String(reflecting: link).contains("secret"))
   }
+
+  // @feature:tasks.assign
+  @Test func aRowShowsItsPersonUnlessTheyLeftItsList() throws {
+    struct Page: Decodable, Sendable { let rows: [TaskRow] }
+    func row(_ list: String) -> String {
+      """
+      {"id":"t","listId":"\(list)","listName":"","kind":"task","title":"","done":false,"cancelled":false,
+      "hasNotes":false,"priority":0,"pinned":false,"overdue":false,"evening":false,"tags":[],"comments":0,
+      "unread":0,"attachments":0,"assignee":"u"}
+      """
+    }
+    let rows = "\"rows\":[\(row("L1")),\(row("L2"))]}"
+    let known = #"{"rowPeople":{"u":{"id":"u","name":"Mara","you":false,"avatar":{"picture":null,"color":"teal","letters":"M"}}},"rowGone":{"u":["L2"]},"#
+    let page = try #require(ScreenModel<Page>.parse(known + rows)?.model)
+    #expect(page.rows.map { $0.who?.name } == ["Mara", nil])
+    // The core doesn't know them yet.
+    #expect(ScreenModel<Page>.parse("{" + rows)?.model?.rows.map(\.who) == [nil, nil])
+  }
 }
