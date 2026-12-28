@@ -1,16 +1,22 @@
 #!/usr/bin/env node
-// The performance guard (DR-3, zQK6zDIE): compares the scale tests' measurements (JSON lines
-// that crates/dev/perf.rs appends to PERF_OUT: { key, us, bytes }) with crates/perf-baseline.json,
-// and fails when a time or the bytes crossing the bridge are more than `tolerance` (25 %) above
-// it. A time also gets `slackUs` on top: a change of a few µs is the runner's noise, not a
-// regression. A key of the baseline that wasn't measured fails too (a measurement went missing);
-// a new one is listed. It writes a short Markdown summary to GITHUB_STEP_SUMMARY (or stdout).
+// The performance guard (DR-3, zQK6zDIE): checks the scale tests' measurements (JSON lines that
+// crates/dev/perf.rs appends to PERF_OUT: { key, us, bytes }) and fails when a time, the bytes
+// crossing the bridge or the memory held are more than `tolerance` (25 %) above what they were.
 //
-//   node crates/dev/perf-check.mjs <measured.jsonl>           compare
-//   node crates/dev/perf-check.mjs <measured.jsonl> --write   write it as the new baseline
+// Bytes are compared with crates/perf-baseline.json. Times are compared with the same tests of
+// the baseline's commit (`timesOf`), measured alternately on the same machine (perf-run.sh):
+// GitHub's runners differ by more than the tolerance (0.78 to 1.33 times the baseline within a
+// week, xDzlhfj8), so a time of another run says little. A time also gets `slackUs` on top: a
+// change of a few µs is noise, not a regression. A key of the baseline that either side didn't
+// measure fails too (a measurement went missing); a new one is listed. It writes a short Markdown
+// summary to GITHUB_STEP_SUMMARY (or stdout).
+//
+//   node crates/dev/perf-check.mjs <measured.jsonl> <reference.jsonl>   compare
+//   node crates/dev/perf-check.mjs <measured.jsonl> --write             write it as the new baseline
 //
 // The nightly .github/workflows/perf.yml runs it; the baseline is refreshed from that run's
-// artifact (`perf-baseline.json`, written with --write), never by hand-picked numbers.
+// artifact (`perf-baseline.proposed.json`, written with --write), never by hand-picked numbers,
+// and `timesOf` with it: the commit on main that was measured.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,22 +38,21 @@ function measured(text) {
   return out;
 }
 
-/** What's over the baseline, what went missing and what's new. */
-function compare(baseline, now) {
+/** What's over the limit, what went missing and what's new. */
+function compare(baseline, now, reference) {
   const { tolerance, slackUs, entries } = baseline;
   const over = [];
   const missing = [];
-  for (const [key, base] of Object.entries(entries)) {
+  for (const [key, { bytes }] of Object.entries(entries)) {
     const m = now.get(key);
-    if (!m) {
-      missing.push(key);
-      continue;
-    }
-    const usLimit = base.us * (1 + tolerance) + slackUs;
-    const bytesLimit = Math.ceil(base.bytes * (1 + tolerance));
-    if (m.us > usLimit) over.push({ key, what: 'µs', base: base.us, now: m.us, limit: usLimit });
-    if (m.bytes > bytesLimit)
-      over.push({ key, what: 'bytes', base: base.bytes, now: m.bytes, limit: bytesLimit });
+    const ref = reference.get(key);
+    if (!m) missing.push(key);
+    if (!ref) missing.push(`${key} (reference)`);
+    if (!m || !ref) continue;
+    if (m.us > ref.us * (1 + tolerance) + slackUs)
+      over.push({ key, what: 'µs', base: ref.us, now: m.us });
+    if (m.bytes > Math.ceil(bytes * (1 + tolerance)))
+      over.push({ key, what: 'bytes', base: bytes, now: m.bytes });
   }
   const added = [...now.keys()].filter((k) => !(k in entries));
   return { over, missing, added };
@@ -57,12 +62,12 @@ const pct = (base, now) =>
   base > 0 ? `${now >= base ? '+' : ''}${Math.round((now / base - 1) * 100)} %` : 'new';
 
 /** The run's summary, in Markdown. */
-function summary(baseline, now, { over, missing, added }) {
+function summary(baseline, now, reference, { over, missing, added }) {
   const lines = ['## Performance guard', ''];
   const ok = !over.length && !missing.length;
   lines.push(
     ok
-      ? `All ${Object.keys(baseline.entries).length} measurements within +${baseline.tolerance * 100} % of the baseline.`
+      ? `All ${Object.keys(baseline.entries).length} measurements within +${baseline.tolerance * 100} % of the baseline (times: of ${baseline.timesOf.slice(0, 9)} on this machine).`
       : `**${over.length} over the baseline, ${missing.length} missing** (limit: +${baseline.tolerance * 100} %, times +${baseline.slackUs} µs).`,
   );
   if (over.length) {
@@ -74,8 +79,8 @@ function summary(baseline, now, { over, missing, added }) {
   if (added.length) lines.push('', `New (not in the baseline): ${added.length}`);
   // The largest moves either way, so a trend shows before it fails.
   const moves = Object.entries(baseline.entries)
-    .filter(([k]) => now.has(k))
-    .map(([k, b]) => ({ k, b: b.us, n: now.get(k).us }))
+    .filter(([k]) => now.has(k) && reference.has(k))
+    .map(([k]) => ({ k, b: reference.get(k).us, n: now.get(k).us }))
     .filter((m) => m.b >= 100)
     .sort((x, y) => Math.abs(y.n / y.b - 1) - Math.abs(x.n / x.b - 1))
     .slice(0, 8);
@@ -88,21 +93,22 @@ function summary(baseline, now, { over, missing, added }) {
   return lines.join('\n') + '\n';
 }
 
-function main([file, flag]) {
-  if (!file) {
-    console.error('usage: perf-check.mjs <measured.jsonl> [--write]');
+function main([file, other]) {
+  if (!file || !other) {
+    console.error('usage: perf-check.mjs <measured.jsonl> <reference.jsonl> | --write');
     return 2;
   }
   const now = measured(readFileSync(file, 'utf8'));
   const baseline = JSON.parse(readFileSync(BASELINE, 'utf8'));
-  if (flag === '--write') {
+  if (other === '--write') {
     const entries = Object.fromEntries([...now.entries()].sort(([a], [b]) => a.localeCompare(b)));
     writeFileSync(BASELINE, JSON.stringify({ ...baseline, entries }, null, 2) + '\n');
     console.log(`wrote ${now.size} measurements to ${BASELINE}`);
     return 0;
   }
-  const result = compare(baseline, now);
-  const text = summary(baseline, now, result);
+  const reference = measured(readFileSync(other, 'utf8'));
+  const result = compare(baseline, now, reference);
+  const text = summary(baseline, now, reference, result);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
   console.log(text);
   return result.over.length || result.missing.length ? 1 : 0;
