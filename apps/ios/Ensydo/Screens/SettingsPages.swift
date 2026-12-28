@@ -175,7 +175,7 @@ struct RegionPage: View {
 }
 
 /// Planning hours, a row for each day of the week.
-struct CalendarsPage: View {
+struct PlanningHours: View {
   let settings: Settings
   @Environment(Session.self) private var session
   private static let usual = Settings.PlanDay(from: "08:00", to: "21:00")
