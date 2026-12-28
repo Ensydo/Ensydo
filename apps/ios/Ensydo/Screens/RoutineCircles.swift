@@ -45,6 +45,8 @@ struct RoutineCircles: View {
     }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .onChange(of: routines, initial: true) { order = steady.map(\.id) }
+    // The names keep room for a second line: what follows stands as far off as after a task.
+    .padding(.bottom, -4)
     .pageRow()
   }
 
@@ -254,6 +256,7 @@ struct NoneDue: View {
             }
           }
           .padding(.leading, 8).padding(.trailing, 4)
+          .padding(.bottom, -6)
         }
       } else {
         // Something to run the task of.
