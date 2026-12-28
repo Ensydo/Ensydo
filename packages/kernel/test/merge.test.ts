@@ -358,7 +358,7 @@ describe('parsePayload', () => {
       ).toBe('# Shopping\nmilk (2)\nsoy milk\neggs\nbread');
     });
 
-    it('takes the changed side when only one changed it, unless the other wrote the old text later', () => {
+    it('takes the changed side when only one changed it, also when the other changed it back later', () => {
       expect(merge('# Shopping\nmilk\neggs\nbread', 'new').v).toBe('new');
       const m = mergePayloads(
         withBody('changed', at(3000, 'bb')),
@@ -366,13 +366,16 @@ describe('parsePayload', () => {
         base,
       );
       expect(m.fields.body).toBe('changed');
-      // Set back to the old text after the change elsewhere: that's the newer write.
+      // Typed and taken out again there, without having seen the change here: it changed nothing.
       const back = mergePayloads(
         withBody('changed', at(2000)),
         withBody(base.fields.body!, at(3000, 'bb')),
         base,
       );
-      expect(back.fields.body).toBe(base.fields.body);
+      expect({ v: back.fields.body, t: timeOf(back, 'body') }).toEqual({
+        v: 'changed',
+        t: at(3000, 'bb'),
+      });
     });
 
     it('an older version brought back (a replayed record) does not undo a newer one', () => {
@@ -392,7 +395,7 @@ describe('parsePayload', () => {
 
     it('a base says when the record was trashed or restored, if not last of all', () => {
       const deleted = setFields(base, { deletedAt: 5 }, () => at(2000));
-      expect(mergeBase(deleted)).not.toHaveProperty('ts');
+      expect(mergeBase(deleted)).not.toHaveProperty('ts.deletedAt');
       const edited = setFields(deleted, { title: 'Later' }, () => at(3000));
       expect(mergeBase(edited)).toMatchObject({ t: at(3000), ts: { deletedAt: at(2000) } });
     });

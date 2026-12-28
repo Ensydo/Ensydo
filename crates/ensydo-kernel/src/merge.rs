@@ -632,7 +632,7 @@ pub fn normalize(p: &Obj) -> Result<Obj, MergeError> {
 }
 
 /// A value with its time (`Timed`); `None` is `undefined`.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct Timed<'v> {
     value: Option<&'v Value>,
     time: String,
@@ -664,40 +664,49 @@ fn max<'v>(a: &Timed<'v>, b: &Timed<'v>) -> Timed<'v> {
     lww(a, b)
 }
 
-/// The side that changed where only one did (the other is the synced base), unless the base is
-/// newer: an old version the server brings back undoes nothing.
+/// The side that changed where only one did (the other has the synced base's value), unless its
+/// value is older than the base: an old version the server brings back undoes nothing. `since` is
+/// the base's time. A side that changed and went back changed nothing, however new that makes its
+/// time: what's written on the other meanwhile stays (AfgZ1ESQ), with the newer time, so it holds
+/// on a device that has the version gone back to as its base.
 fn only_changed<'v>(
     a: &Timed<'v>,
     b: &Timed<'v>,
+    since: &str,
     is_base: impl Fn(Option<&Value>) -> bool,
 ) -> Option<Timed<'v>> {
-    let (base, other) = if is_base(a.value) {
+    let (same, other) = if is_base(a.value) {
         (a, b)
     } else if is_base(b.value) {
         (b, a)
     } else {
         return None;
     };
-    Some(
-        if gt(&base.time, &other.time) {
-            base
-        } else {
-            other
-        }
-        .clone(),
-    )
+    // (A base from before those times were kept has only the record's newest.)
+    if gt(&same.time, &other.time) && gt(since, &other.time) {
+        return Some(same.clone());
+    }
+    let newer = if gt(&same.time, &other.time) {
+        same
+    } else {
+        other
+    };
+    Some(Timed {
+        value: other.value,
+        time: newer.time.clone(),
+    })
 }
 
 /// `text`: a three-way merge against the synced base.
-fn text<'v>(a: &Timed<'v>, b: &Timed<'v>, base: Option<&Value>) -> Won<'v> {
-    let Some(Value::String(base)) = base else {
+fn text<'v>(a: &Timed<'v>, b: &Timed<'v>, base: &Timed<'_>) -> Won<'v> {
+    let Some(Value::String(was)) = base.value else {
         return Won::Side(lww(a, b));
     };
     if strict_eq(a.value, b.value) {
         return Won::Side(lww(a, b));
     }
-    let is_base = |v: Option<&Value>| v.and_then(Value::as_str) == Some(base.as_str());
-    if let Some(side) = only_changed(a, b, is_base) {
+    let is_base = |v: Option<&Value>| v.and_then(Value::as_str) == Some(was.as_str());
+    if let Some(side) = only_changed(a, b, &base.time, is_base) {
         return Won::Side(side);
     }
     let (Some(Value::String(_)), Some(Value::String(_))) = (a.value, b.value) else {
@@ -711,25 +720,25 @@ fn text<'v>(a: &Timed<'v>, b: &Timed<'v>, base: Option<&Value>) -> Won<'v> {
     else {
         return Won::Side(newer);
     };
-    Won::Both(Value::String(merge_text(first, base, second)), newer.time)
+    Won::Both(Value::String(merge_text(first, was, second)), newer.time)
 }
 
 /// `set`: a three-way merge against the synced base; anything but lists as last-write-wins.
-fn set<'v>(a: &Timed<'v>, b: &Timed<'v>, base: Option<&Value>) -> Won<'v> {
+fn set<'v>(a: &Timed<'v>, b: &Timed<'v>, base: &Timed<'_>) -> Won<'v> {
     let (older, newer) = if lww_picks_a(a, b) { (b, a) } else { (a, b) };
-    let (Some(Value::Array(base)), Some(Value::Array(was)), Some(Value::Array(now))) =
-        (base, older.value, newer.value)
+    let (Some(Value::Array(first)), Some(Value::Array(was)), Some(Value::Array(now))) =
+        (base.value, older.value, newer.value)
     else {
         return Won::Side(newer.clone());
     };
     if was == now {
         return Won::Side(newer.clone());
     }
-    let is_base = |v: Option<&Value>| v.and_then(Value::as_array) == Some(base);
-    if let Some(side) = only_changed(a, b, is_base) {
+    let is_base = |v: Option<&Value>| v.and_then(Value::as_array) == Some(first);
+    if let Some(side) = only_changed(a, b, &base.time, is_base) {
         return Won::Side(side);
     }
-    Won::Both(Value::Array(merge_set(was, base, now)), newer.time.clone())
+    Won::Both(Value::Array(merge_set(was, first, now)), newer.time.clone())
 }
 
 /// Two versions of a list of values that both changed from `base`: the newer's order, without
@@ -848,18 +857,25 @@ fn merge_stamped(
         // A text missing from the synced base had its default, ''. A set missing from it is
         // unknown (a base kept by a version from before sets, `merge_base`): no base.
         let empty_text = Value::String(String::new());
-        let was = base.and_then(|base| match base.get(name) {
-            None | Some(Value::Null) => (strategy != Strategy::Set).then_some(&empty_text),
-            Some(v) => Some(v),
-        });
+        let was = match base.map(|b| (b, b.get("fields").and_then(|f| f.get(name)))) {
+            None => Timed::default(),
+            Some((_, None | Some(Value::Null))) => Timed {
+                value: (strategy != Strategy::Set).then_some(&empty_text),
+                time: String::new(),
+            },
+            Some((base, value)) => Timed {
+                value,
+                time: time_of(base, name),
+            },
+        };
         let won = if x.is_none() {
             Won::Side(ty)
         } else if y.is_none() {
             Won::Side(tx)
         } else {
             match strategy {
-                Strategy::Text => text(&tx, &ty, was),
-                Strategy::Set => set(&tx, &ty, was),
+                Strategy::Text => text(&tx, &ty, &was),
+                Strategy::Set => set(&tx, &ty, &was),
                 Strategy::Max => Won::Side(max(&tx, &ty)),
                 _ => Won::Side(lww(&tx, &ty)),
             }
@@ -947,11 +963,10 @@ pub fn merge_payloads(a: &Obj, b: &Obj, base: Option<&Obj>) -> Result<Obj, Merge
     if is_whole(a) {
         return Ok(if canonical_ge(&va, &vb) { a } else { b }.clone());
     }
-    let base_fields = base
-        .filter(|base| type_of(base) == type_of(a))
-        .and_then(|base| base.get("fields"))
-        .and_then(Value::as_object);
-    let mut merged = merge_stamped(a, b, strategies_of(type_of(a))?, base_fields)?;
+    let base = base.filter(|base| {
+        type_of(base) == type_of(a) && base.get("fields").is_some_and(Value::is_object)
+    });
+    let mut merged = merge_stamped(a, b, strategies_of(type_of(a))?, base)?;
     if type_of(a) == "contact" {
         merged = verified_with_key(merged, a, b)?;
     }
@@ -1180,8 +1195,10 @@ pub fn set_entry(
 
 /// `mergeBase`: what a record keeps of its last synced version (its `text` and `set` fields, `t` the
 /// newest time in it). A `set` field it doesn't have is kept as empty, so that one missing from a
-/// base says the base is from before sets. Of the fields' times it keeps the `deletedAt`'s, unless
-/// it's `t`: whether the record was trashed or restored since (`deleted_at_set_here`).
+/// base says the base is from before sets. Of the fields' times it keeps theirs and the
+/// `deletedAt`'s, unless it's `t`: which version of a text is older than the base
+/// (`only_changed`), and whether the record was trashed or restored since
+/// (`deleted_at_set_here`).
 ///
 /// # Errors
 /// An unknown record type or a malformed `entries` field.
@@ -1201,12 +1218,16 @@ pub fn merge_base(p: &Obj) -> Result<Obj, MergeError> {
             *set = Value::Array(Vec::new());
         }
     }
+    let newest = max_t(p)?;
+    let kept = fields.keys().map(String::as_str).chain(["deletedAt"]);
+    let ts: Obj = kept
+        .map(|name| (name.to_owned(), time_of(p, name)))
+        .filter(|(_, time)| !time.is_empty() && *time != newest)
+        .map(|(name, time)| (name, Value::String(time)))
+        .collect();
     let mut out = p.clone();
     out.shift_remove("ts");
-    let newest = max_t(p)?;
-    let deleted_at = time_of(p, "deletedAt");
-    if !deleted_at.is_empty() && deleted_at != newest {
-        let ts = Obj::from_iter([("deletedAt".to_owned(), Value::String(deleted_at))]);
+    if !ts.is_empty() {
         out.insert("ts".to_owned(), Value::Object(ts));
     }
     out.insert("t".to_owned(), Value::String(newest));
