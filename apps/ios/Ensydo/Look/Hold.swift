@@ -7,6 +7,8 @@ struct Hold: UIGestureRecognizerRepresentable {
   enum Phase { case began, moved, ended, cancelled }
   /// The coordinate space `at` is in.
   let space: String
+  /// How long until it's held; 0: at once, for a grip.
+  var after = 0.4
   /// `at` in that space, `own` in the view held.
   let act: (_ phase: Phase, _ at: CGPoint, _ own: CGPoint) -> Void
 
@@ -22,7 +24,7 @@ struct Hold: UIGestureRecognizerRepresentable {
   func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
     let hold = UILongPressGestureRecognizer()
     hold.delegate = context.coordinator
-    hold.minimumPressDuration = 0.4
+    hold.minimumPressDuration = after
     return hold
   }
 

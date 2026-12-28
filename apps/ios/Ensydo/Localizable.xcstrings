@@ -12551,6 +12551,16 @@
         }
       }
     },
+    "Reorder %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ verschieben"
+          }
+        }
+      }
+    },
     "Repeat": {
       "localizations": {
         "de": {

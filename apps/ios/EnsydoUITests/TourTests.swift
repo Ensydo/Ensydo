@@ -897,15 +897,41 @@ nonisolated final class TourTests: XCTestCase {
       return app.coordinate(withNormalizedOffset: .zero)
         .withOffset(CGVector(dx: frame.midX, dy: frame.midY))
     }
-    // Held at the end: a slow simulator gets the drag late, and let go by then it's put back.
-    middle(last).press(
-      forDuration: 1, thenDragTo: middle(before), withVelocity: .slow, thenHoldForDuration: 1.5)
+    middle(last).press(forDuration: 0.1, thenDragTo: middle(before))
     look(1)
     let now = (0..<grips.count).map { grips.element(boundBy: $0).label }
-    XCTAssertNotEqual(now, names, "the last list moved up")
-    XCTAssertEqual(now.sorted(), names.sorted())
+    XCTAssertEqual(now, names.dropLast(2) + [names[names.count - 1], names[names.count - 2]])
+    // And back down again.
+    middle(before).press(forDuration: 0.1, thenDragTo: middle(last))
+    look(1)
+    XCTAssertEqual((0..<grips.count).map { grips.element(boundBy: $0).label }, names)
     app.navigationBars.buttons["Done"].tap()
     XCTAssertTrue(app.navigationBars["Arrange lists"].waitForNonExistence(timeout: 5))
+  }
+
+  /// At the largest text not all lists fit: with a list held at the edge, the page scrolls along.
+  // @feature:views.phone-arrange
+  @MainActor func testArrangingScrollsAlong() {
+    let app = launch(
+      "-demo", "YES", "-tab", "lists", "-UIPreferredContentSizeCategoryName",
+      "UICTContentSizeCategoryAccessibilityXXXL")
+    let arrange = app.buttons["arrange"]
+    for _ in 0..<12 where !(arrange.exists && arrange.isHittable) { app.swipeUp() }
+    arrange.tap()
+    see(app.navigationBars["Arrange lists"], "the areas and their lists")
+    look(1)
+    let grips = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+    let first = grips.element(boundBy: 0)
+    let name = first.label
+    let names = (0..<grips.count).map { grips.element(boundBy: $0).label }
+    let last = app.buttons[names[names.count - 1]]
+    let was = last.frame.minY
+    first.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).press(
+      forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.9, dy: 0.985)),
+      withVelocity: .default, thenHoldForDuration: 3)
+    look(1)
+    if was > app.frame.maxY { XCTAssertLessThan(last.frame.minY, was, "the page scrolled along") }
+    XCTAssertEqual(grips.element(boundBy: grips.count - 1).label, name, "it's the last one now")
   }
 
   // @feature:areas.manage
