@@ -63,17 +63,25 @@ nonisolated final class AccountTests: XCTestCase {
     app.field("new task").enter("Added on the iPhone")
     app.field("new task").typeText("\n")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
-    XCTAssert(
-      app.buttons["check Added on the other device"].waitForExistence(timeout: 120),
-      "nothing came from the other device")
+    XCTAssert(scrolled(app, to: "check Added on the other device", 120), "nothing came from the other device")
 
     // Still logged in after a restart.
     app.terminate()
     app = XCUIApplication()
     app.launch()
-    XCTAssert(
-      app.buttons["check Added on the other device"].waitForExistence(timeout: 30),
-      "logged out by a restart")
+    XCTAssert(scrolled(app, to: "check Added on the other device", 30), "logged out by a restart")
+  }
+
+  /// Whether it comes within `seconds`. It may be further down than the screen shows, where a list
+  /// has no rows yet.
+  @MainActor private func scrolled(_ app: XCUIApplication, to id: String, _ seconds: Double) -> Bool {
+    let row = app.buttons[id]
+    let end = Date.now.addingTimeInterval(seconds)
+    while Date.now < end {
+      if row.waitForExistence(timeout: 3) { return true }
+      app.swipeUp()
+    }
+    return row.exists
   }
 
   // @feature:account.sign-up
@@ -118,11 +126,18 @@ nonisolated final class AccountTests: XCTestCase {
       secret.enter(password)
       app.buttons[button].tap()
     }
+    /// iOS asks to save the password up to seconds after the next page is there, and not every time:
+    /// it would lie over what's tapped next.
+    func answered() {
+      let no = app.buttons["Not Now"]
+      if no.waitForExistence(timeout: 10) { no.tap() }
+    }
     fill("sign up now")
 
     // Its recovery key: another one isn't taken.
     let shown = app.descendants(matching: .any)["key"].firstMatch
     see(shown, "the recovery key")
+    answered()
     let key = try XCTUnwrap(shown.value as? String)
     app.buttons["key saved"].tap()
     let typed = app.field("recovery key")
@@ -161,6 +176,7 @@ nonisolated final class AccountTests: XCTestCase {
     app.launch()
     fill("sign in now")
     see(app.buttons[kept], "the task on the new phone")
+    answered()
 
     // Settings › Privacy & security, and the account deleted there.
     account()
