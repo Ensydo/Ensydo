@@ -397,7 +397,10 @@ nonisolated final class TourTests: XCTestCase {
     XCUIDevice.shared.system.open(try page.start())
     let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
     let picture = safari.webViews.images["The leak"]
-    see(picture, "the page in Safari")
+    // Safari's first start in a new simulator takes its time.
+    if !picture.waitForExistence(timeout: 90) {
+      XCTFail("Safari never showed the page\n\(safari.debugDescription)")
+    }
     look(1)
 
     // The page, by Safari's own button: under "more" on newer iPhones.
