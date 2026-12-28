@@ -71,7 +71,7 @@ _Done when_ the owner has used it as their own app for two weeks without losing 
 
 ### 5. The App Store
 
-- The icon without transparency, screenshots, description and privacy answers in English and German, and a privacy manifest.
+- The icon without transparency, screenshots, description and privacy answers in English and German. The [privacy manifest](../apps/ios/Ensydo/PrivacyInfo.xcprivacy) is written, and every build checks it against the APIs the app uses; the owner still has to read what it says we collect, as the store's answers must say the same.
 - A demo account for Apple's reviewers, who need a server that's running ([guideline 2.1](https://developer.apple.com/app-store/review/guidelines/#app-completeness)).
 - Selling Sync, as decided below.
 - VoiceOver, large text and iPad checked on every screen.
