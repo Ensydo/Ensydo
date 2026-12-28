@@ -176,7 +176,11 @@ export class TabReminders {
           : null;
       const list =
         payload?.type === 'item'
-          ? listName((this.records.get(r.spaceId) ?? (await this.storage.get(r.spaceId)))?.payload)
+          ? await listName(
+              this.storage,
+              r.spaceId,
+              (this.records.get(r.spaceId) ?? (await this.storage.get(r.spaceId)))?.payload,
+            )
           : null;
       const streak = habit ? streakContext(this.records.values(), weekStartsOn()) : undefined;
       const shown = reminderNotification(msg, payload, habit, list, streak);

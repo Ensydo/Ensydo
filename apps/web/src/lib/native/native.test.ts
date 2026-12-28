@@ -333,9 +333,9 @@ describe('the snapshot', () => {
     // Shared with the user alone.
     const theirs = await createList(e, { name: 'Theirs', order: 'g' });
     const spaces = [
-      { id: work, role: 'owner', members: 2 },
-      { id: plans, role: 'owner', members: 2 },
-      { id: theirs, role: 'editor', members: 2 },
+      { id: work, kind: 'list', role: 'owner', members: 2 },
+      { id: plans, kind: 'list', role: 'owner', members: 2 },
+      { id: theirs, kind: 'list', role: 'editor', members: 2 },
     ] as SpaceInfo[];
 
     const s = buildSnapshot((await e.storage.all()) as LocalRecord[], { spaces });

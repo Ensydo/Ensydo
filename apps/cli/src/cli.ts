@@ -658,10 +658,11 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
       return withEngine(env, async (o) => {
         const view = await load(o);
         const records = await o.engine.storage.all();
+        const spaces = await o.engine.spaces();
         const settings = (await o.engine.personalRecord(await settingsRecordId(o.engine)))?.payload;
         const events = recentActivity(
           records,
-          projectView(records),
+          projectView(records, { spaces: () => spaces }),
           o.session.userId,
           activityPrefs(settings?.type === 'settings' ? settings.fields : undefined),
           sinceOf(flags.since),

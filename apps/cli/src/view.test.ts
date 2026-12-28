@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatList, formatTask, repeatText, type List, type Task, type View } from './view';
+import type { LocalRecord } from '@ensydo/kernel';
+import {
+  formatList,
+  formatTask,
+  project,
+  repeatText,
+  type List,
+  type Task,
+  type View,
+} from './view';
 
 const LIST = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
 const list: List = {
@@ -216,4 +225,32 @@ describe('show for an AI app (ensydo mcp)', () => {
     expect(shown(list)).not.toContain('untrusted');
     expect(shown(list)).not.toMatch(/^shared:/m);
   });
+});
+
+it("only the user's own list is their Inbox, others' keep their name", () => {
+  const rec = (id: string, name: string, order: string): LocalRecord => ({
+    id,
+    spaceId: id,
+    keyId: `${id}:1`,
+    payload: {
+      type: 'list',
+      t: '00000000100aa',
+      fields: { name, order, inbox: true },
+    } as unknown as LocalRecord['payload'],
+    seq: 1,
+    dirty: false,
+    rev: 1,
+    synced: null,
+    pending: null,
+  });
+  const own = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a01';
+  const { lists } = project(
+    [rec(LIST, 'Party', 'a0'), rec(own, 'Mine', 'a1')],
+    [
+      { id: LIST, kind: 'list', role: 'editor', members: 2 },
+      { id: own, kind: 'list', role: 'owner', members: 1 },
+    ],
+  );
+  expect(lists.filter((l) => l.inbox).map((l) => l.id)).toEqual([own]);
+  expect(lists.find((l) => l.id === LIST)?.name).toBe('Party');
 });

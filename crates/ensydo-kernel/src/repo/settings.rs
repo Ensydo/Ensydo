@@ -46,10 +46,29 @@ pub async fn update_settings<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// The engine's.
 pub async fn update_settings_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
+    changes: impl FnMut(&Obj) -> Obj,
+) -> Result<()> {
+    write_settings(engine, changes, engine.edit_clock()).await
+}
+
+/// [`update_settings`] stamped by `next` instead of the clock.
+///
+/// # Errors
+/// The engine's.
+pub(crate) async fn update_settings_at<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    changes: &Obj,
+    next: impl Fn(&str) -> String,
+) -> Result<()> {
+    write_settings(engine, |_| changes.clone(), next).await
+}
+
+async fn write_settings<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
     mut changes: impl FnMut(&Obj) -> Obj,
+    next: impl Fn(&str) -> String,
 ) -> Result<()> {
     let id = settings_record_id(engine).await?;
-    let next = engine.edit_clock();
     let r = RecordRef {
         space_id: engine.personal_space().to_owned(),
         id,

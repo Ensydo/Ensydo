@@ -58,6 +58,7 @@ export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strat
   section: { name: 'lww', order: 'lww', deletedAt: 'lww' },
   settings: {
     accent: 'lww',
+    inbox: 'lww',
     tagColors: 'lww',
     timeFormat: 'lww',
     dateFormat: 'lww',

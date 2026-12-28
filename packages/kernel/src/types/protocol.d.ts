@@ -296,6 +296,13 @@ export interface SpaceInfo {
    * expired: the header shows a mark, the share dialog says so.
    */
   link?: true;
+  /**
+   * Only in what a device stores, never on the wire, and only on the personal space: the ID of the
+   * list that is the user's Inbox (named by their settings, or made here and named soon); '': none
+   * is; '?': not known until the first sync is through. Not there: no sync by a version that names
+   * it yet.
+   */
+  inbox?: string;
 }
 /** Another user, as found by email (GET /api/users?email=) or as a member. */
 export interface UserInfo {

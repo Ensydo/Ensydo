@@ -8,7 +8,7 @@ use ensydo_kernel::export::{
     BOM, export_all, export_name, export_one_list, file_safe, list_tasks, repeat_text, to_csv,
     to_json,
 };
-use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::Value;
 
@@ -35,6 +35,7 @@ fn view_of(f: &Value, more: &[Value]) -> ViewData {
             inbox_name: f["inboxName"].as_str().unwrap(),
             me: None,
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     )
 }

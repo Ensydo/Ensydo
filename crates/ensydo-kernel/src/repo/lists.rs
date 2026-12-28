@@ -53,10 +53,18 @@ pub async fn create_list<St: StorageAdapter, T: Transport, Sh: Shell>(
             Ok(p)
         })
         .await?;
+    // Its owner is this user, by this device's word (members.ts): before the list itself,
+    // so whoever finds it knows.
+    let me = engine.personal_space().to_owned();
+    set_list_owner(engine, &space_id, &me, None, None).await?;
     let id_key =
         to_base64(list_id_key_for(engine.id_key().await?.as_slice(), &space_id)?.as_slice());
     let mut with_key = values.clone();
     with_key.insert("idKey".into(), Value::String(id_key));
+    // Before the list is there, so whoever reads it then finds it.
+    if truthy(values.get("inbox")) {
+        engine.inbox_made(&space_id).await?;
+    }
     let payload = list_payload(&with_key, &t);
     let r = RecordRef {
         space_id: space_id.clone(),
@@ -64,9 +72,6 @@ pub async fn create_list<St: StorageAdapter, T: Transport, Sh: Shell>(
         key_id: space_key_id(&space_id, 1),
     };
     engine.write(&r, |_| Ok(payload.clone())).await?;
-    // Its owner is this user, by this device's word (members.ts).
-    let me = engine.personal_space().to_owned();
-    set_list_owner(engine, &space_id, &me, None, None).await?;
     Ok(space_id)
 }
 

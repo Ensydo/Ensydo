@@ -2343,7 +2343,7 @@ async fn ensure_owner<S: Sharer>(
 }
 
 /// `hasMemberRecords`: whether a list has any member record.
-async fn has_member_records<St: StorageAdapter, T: Transport, Sh: Shell>(
+pub(crate) async fn has_member_records<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
 ) -> Result<bool, EngineError> {
@@ -2472,12 +2472,14 @@ async fn view_of<St: StorageAdapter, T: Transport, Sh: Shell>(
         payload: r.payload,
     });
     let watched = IndexMap::new();
+    let owners = engine.list_owners().await?;
     Ok(project(
         records,
         &ViewOptions {
             inbox_name: "Inbox",
             me: None,
             watched: &watched,
+            owners: &owners,
         },
     ))
 }
@@ -3290,6 +3292,7 @@ mod tests {
                 inbox_name: "Inbox",
                 me: None,
                 watched: &watched,
+                owners: &crate::view::ListOwners::default(),
             },
         )
     }

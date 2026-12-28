@@ -9,7 +9,8 @@ use serde_json::Value;
 
 use super::{
     EMPTY, ListOut, Obj, Record, ViewData, ViewOptions, attachments_of, by_order, checklist_items,
-    cmp_values, copy, key, lists_in_order, newest_first, or, or_null, str_of, trashed_tasks, val,
+    cmp_values, copy, inbox, key, lists_in_order, newest_first, or, or_null, str_of, trashed_tasks,
+    val,
 };
 use crate::habits::{HabitParts, resolve_habit};
 use crate::js::{cmp_utf16, to_number, truthy};
@@ -302,9 +303,19 @@ pub(super) fn build(records: &[&Record], options: &ViewOptions<'_>) -> ViewData 
 
     // Where each list shows: inside its shared parent, else where this user put it.
     let parents = list_parents(&parts);
+    let marked: Vec<inbox::Marked> = records
+        .iter()
+        .filter(|r| r.id == r.space_id)
+        .filter_map(|r| inbox::marked(&r.id, r.payload.as_ref()))
+        .collect();
+    let inboxes = inbox::counted(&marked, options.owners, |id| {
+        parts.list_meta.get(id).map(|m| truthy(m.get("deletedAt")))
+    });
     for (id, meta) in &parts.list_meta {
         let mut fields = meta.clone();
-        if truthy(meta.get("inbox")) {
+        let is_inbox = inboxes.contains(*id);
+        fields.insert("inbox".into(), is_inbox.into());
+        if is_inbox {
             fields.insert("name".into(), options.inbox_name.into());
         }
         fields.insert(

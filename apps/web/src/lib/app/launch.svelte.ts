@@ -96,7 +96,7 @@ export class Launch {
     this.inboxPromise ??= (async () => {
       const engine = this.engine()!;
       // The lists' records: every record was read here when the workspace had none (boJce3yp).
-      const existing = inboxIdOf(await engine.storage.listRecords());
+      const existing = inboxIdOf(await engine.storage.listRecords(), await engine.spaces());
       if (existing) return existing;
       const id = await createList(engine, {
         name: 'Inbox',
@@ -116,7 +116,9 @@ export class Launch {
    */
   async saveShared(early = false) {
     const engine = this.engine();
-    if (early && (!engine || !inboxIdOf(await engine.storage.listRecords()))) return;
+    const here = async (e: SyncEngine) =>
+      inboxIdOf(await e.storage.listRecords(), await e.spaces()) !== null;
+    if (early && (!engine || !(await here(engine)))) return;
     await this.saveSharedText();
   }
 

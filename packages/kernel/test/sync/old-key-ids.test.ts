@@ -68,7 +68,7 @@ describe('a fresh device and key records under earlier-generation IDs', () => {
     await b.sync();
 
     // What the app's housekeeping looks at right after this sync (launch.svelte.ts inboxId).
-    expect(inboxIdOf(await storage.all())).toBe(inbox);
+    expect(inboxIdOf(await storage.all(), null)).toBe(inbox);
     expect((await storage.pending()).length).toBe(0);
   });
 });
