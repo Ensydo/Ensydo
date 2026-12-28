@@ -104,3 +104,17 @@ test('every UI test of the iOS tour is one its workflow runs', () => {
   const runs = [...(/^tests="([^"]*)"/m.exec(shots)?.[1] ?? '').matchAll(/ (test\w+)/g)];
   expect(runs.map((m) => m[1]).sort()).toEqual(written.sort());
 });
+
+test('the iOS privacy manifest says it once each, with a purpose, and no tracking', () => {
+  const manifest = readFileSync(join(root, 'apps/ios/Ensydo/PrivacyInfo.xcprivacy'), 'utf8');
+  expect(manifest).toMatch(/<key>NSPrivacyTracking<\/key>\s*<false\/>/);
+  expect(manifest).not.toMatch(/Tracking<\/key>\s*<true\/>/);
+  const types = [
+    ...manifest.matchAll(
+      /<string>(NSPrivacy(?:CollectedDataType(?!Purpose)|AccessedAPICategory)\w+)</g,
+    ),
+  ].map(([, type]) => type);
+  expect(types.length).toBeGreaterThan(5);
+  expect(new Set(types).size).toBe(types.length);
+  expect(manifest).not.toMatch(/<array>\s*<\/array>\s*<\/dict>/);
+});
