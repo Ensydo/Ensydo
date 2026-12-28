@@ -44,6 +44,7 @@ struct ImportSourcePage: View {
     }
     .settingsList()
     .scrollDismissesKeyboard(.interactively)
+    .unsaved(source == .pasted && !session.importer.text.isEmpty)
   }
 }
 
