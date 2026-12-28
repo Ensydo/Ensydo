@@ -24,7 +24,7 @@ struct SyncPollTests {
 
   private func poll(_ server: Server, _ pauses: [Double] = SyncPoll.usual, random: Double = 0.5)
     -> SyncPoll
-  { SyncPoll(pauses: pauses, sync: server.sync, random: { random }) }
+  { SyncPoll(pauses: pauses, sync: server.sync, random: { random }, now: { 0 }) }
 
   private func until(_ what: () -> Bool) async throws {
     for _ in 0..<1000 where !what() { try await Task.sleep(for: .milliseconds(2)) }
@@ -167,6 +167,95 @@ struct SyncPollTests {
     #expect(time.reconnects == 1)
     #expect(!poll.live)
     try await until { server.syncs == 3 && poll.pause == 30 }
+    poll.stop()
+  }
+
+  // One failed sync while the stream stays up: the server's pings (every 25 s) come before every
+  // pause ends. A change waited on the phone until the next edit (8nq2R9Xq).
+  // @feature:sync.live
+  @Test func theStreamsPingsDontPutARetryOffHoweverLongThePause() async throws {
+    let (server, time) = (Server(), Time())
+    server.ok = false
+    // The longest pauses: 45 s, 90 s, 180 s.
+    let poll = live(server, time, random: 1)
+    poll.heard("ready")
+    var ping = time.now + 25
+    for (n, pause) in SyncPoll.usual.enumerated() {
+      try await until { server.syncs == n + 1 && poll.pause == pause * 1.5 }
+      let due = time.now + pause * 1.5
+      while ping < due {
+        time.now = ping
+        poll.heard("ping")
+        try #require(poll.pause == due - ping)
+        ping += 25
+      }
+      #expect(server.syncs == n + 1)
+      time.now = due
+      poll.heard("ping")
+    }
+    try await until { server.syncs == 4 && poll.pause == 180 }
+    poll.stop()
+  }
+
+  // Neither does what else asks for the timer anew: the stream dropping and coming back, whose
+  // catch-up may be later than the retry, and the app leaving the screen.
+  @Test func nothingElsePutsARetryOffEither() async throws {
+    let (server, time) = (Server(), Time())
+    server.ok = false
+    let poll = live(server, time)
+    poll.heard("ready")
+    try await until { server.syncs == 1 && poll.pause == 30 }
+    time.now += 20
+    poll.down()
+    #expect(poll.pause == 10)
+    poll.heard("ready")
+    #expect(poll.pause == 10)
+    poll.down()
+    poll.heard("ready")
+    #expect(poll.pause == 10)
+    poll.show(false)
+    #expect(poll.pause == 10)
+    time.now += 10
+    poll.heard("ping")
+    // It's the catch-up as well: none follows it.
+    try await until { server.syncs == 2 && poll.pause == 60 }
+    poll.stop()
+  }
+
+  // A catch-up that's due sooner doesn't wait for the retry.
+  @Test func aCatchUpBeforeTheRetryRunsFirst() async throws {
+    let (server, time) = (Server(), Time())
+    server.ok = false
+    let poll = live(server, time)
+    poll.heard("ready")
+    try await until { server.syncs == 1 && poll.pause == 30 }
+    poll.down()
+    time.now += 5
+    poll.heard("ready")
+    #expect(poll.pause == 15)
+    poll.stop()
+  }
+
+  // @feature:sync.live
+  @Test func backOnlineAFailedSyncIsSoonTriedAgainForAWhileThenWithTheUsualPauses() async throws {
+    let (server, time) = (Server(), Time())
+    let poll = live(server, time)
+    poll.heard("ready")
+    try await until { server.syncs == 1 && poll.pause == 60 }
+    server.ok = false
+    poll.online()
+    // Every 3 s, for 30 s.
+    for n in 2...11 {
+      try await until { server.syncs == n && poll.pause == 3 }
+      time.now += 3
+      poll.heard("ping")
+    }
+    // The server is down for long: no more of the quick ones.
+    try await until { server.syncs == 12 && poll.pause == 120 }
+    // Coming on screen isn't coming back online.
+    time.now += 5
+    poll.show(true)
+    try await until { server.syncs == 13 && poll.pause == 120 }
     poll.stop()
   }
 }
