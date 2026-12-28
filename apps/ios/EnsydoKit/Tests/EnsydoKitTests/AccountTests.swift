@@ -430,6 +430,17 @@ struct AccountTests {
     #expect(mine.crash == nil)
     await mine.tellCrash(ask: true, always: false)
     #expect(mine.undoable == nil)
+
+    // By itself: once, and the app forgets it before that, not after the toast.
+    var sent = 0
+    mine.crashSent = { sent += 1 }
+    mine.crashed(Crash(name: "EXC_CRASH SIGABRT", frames: [], at: crash.at, version: "0.1.0"))
+    await mine.tellCrash(ask: true, always: true)
+    #expect(sent == 1 && mine.undoable?.kind == "crashed" && mine.crashReport == nil)
+    // One task's own change says nothing, and doesn't silence it.
+    mine.undoable = Undoable(kind: "pinned")
+    await mine.tellCrash(ask: true, always: true)
+    #expect(sent == 1 && mine.undoable?.kind == "crashed")
     mine.close()
   }
 
