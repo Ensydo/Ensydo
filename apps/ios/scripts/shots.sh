@@ -132,7 +132,8 @@ holding testHoldingATask
 holding-add testHoldingAdd
 template testListFromATemplate
 notes testNotes
-upcoming-calendar testUpcomingAsCalendar"
+upcoming-calendar testUpcomingAsCalendar
+tip testTipFromHelp"
 
 recorder=
 stop_recording() {

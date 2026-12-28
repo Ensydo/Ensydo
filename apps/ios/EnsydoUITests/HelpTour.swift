@@ -14,4 +14,20 @@ nonisolated extension TourTests {
     XCTAssert(tour.waitForNonExistence(timeout: 20), "Settings stay open")
     XCTAssert(app.buttons["end tour"].waitForExistence(timeout: 10), "no tour's list is open")
   }
+  // @feature:onboarding.help-tips
+  @MainActor func testTipFromHelp() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-demo", "YES", "-tab", "today", "-settings", "help"]
+    app.launch()
+    let attempt = app.buttons["try swipe"]
+    XCTAssert(attempt.waitForExistence(timeout: 20), "Help has no tips")
+    for _ in 0..<4 where !attempt.isHittable { app.swipeUp() }
+    attempt.tap()
+    let says = app.staticTexts["tip says"]
+    XCTAssert(says.waitForExistence(timeout: 10), "nothing points at a task")
+    XCTAssert(says.label.contains("To the right"), says.label)
+    Thread.sleep(forTimeInterval: 1)
+    app.buttons["tip ok"].tap()
+    XCTAssert(says.waitForNonExistence(timeout: 5), "the bubble stays")
+  }
 }
