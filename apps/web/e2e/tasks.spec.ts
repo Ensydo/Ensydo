@@ -525,6 +525,8 @@ test('checklist mode: from the description, add, edit, reorder, check, delete wi
     await expect.poll(texts).toEqual(['milk', 'eggs']);
     await expect(detail.getByLabel('Description')).toHaveText('At the market');
     await expect(detail.getByTestId('checklist-done')).toHaveText('Done (1)');
+    // Its box can be unticked, for a screen reader too (it read as disabled, wfgdxuBA).
+    await expect(items.nth(1).getByRole('checkbox')).toBeEnabled();
     await detail.getByTestId('checklist-done').click();
     await expect.poll(texts).toEqual(['milk']);
     await detail.getByTestId('checklist-done').click();
