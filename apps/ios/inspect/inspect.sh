@@ -68,24 +68,38 @@ if [ "$status" != 0 ]; then
   xcrun simctl io "$sim" screenshot "$out/failed.png" 2>/dev/null || true
 fi
 
-# look <name> <arguments of Launch>
+# look <name> <arguments of Launch>: in light, then the open app turned dark.
 look() {
   local name=$1
   shift
   xcrun simctl launch --terminate-running-process "$sim" com.ensydo.ios "$@" >/dev/null
   sleep 5
-  xcrun simctl io "$sim" screenshot "$out/$name.png" 2>/dev/null
+  xcrun simctl io "$sim" screenshot "$out/$name-light.png" 2>/dev/null
+  xcrun simctl ui "$sim" appearance dark
+  sleep 2
+  xcrun simctl io "$sim" screenshot "$out/$name-dark.png" 2>/dev/null
+  xcrun simctl ui "$sim" appearance light
 }
-for theme in light dark; do
-  xcrun simctl ui "$sim" appearance "$theme"
+# screens <file>: every one it lists.
+screens() {
   while IFS='|' read -r name arguments; do
     case $name in '' | '#'*) continue ;; esac
     # The list's words, as a shell would split them.
     eval "words=($arguments)"
-    look "$name-$theme" "${words[@]+"${words[@]}"}" </dev/null
-  done <inspect/screens.txt
-done
+    look "$name" "${words[@]+"${words[@]}"}" </dev/null
+  done <"$1"
+}
 xcrun simctl ui "$sim" appearance light
+screens inspect/screens.txt
+echo "looked after $SECONDS s"
+# shellcheck source=people.sh
+. inspect/people.sh
+if (cd "$root" && people) >"$out/people.log" 2>&1; then
+  screens inspect/shared.txt
+else
+  tail -20 "$out/people.log" >&2
+  status=1
+fi
 
 # No server: a cold start shows the same Today.
 kill "$(cat "$server/server.pid")"
