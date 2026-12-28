@@ -5,6 +5,7 @@ import com.ensydo.nativeapp.core.rust
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
+import java.io.File
 
 /**
  * The real core on the JVM for the timing tests (`-PrustLib=crates/target/debug` after
@@ -12,13 +13,36 @@ import uniffi.ensydo_core_uniffi.Core
  * step makes, as the app's SQLite store would.
  */
 class RealCore(private val records: Map<String, JSONObject>) : AutoCloseable {
+    private val before = tasks()
     private val core = rust { Core() }
 
+    /**
+     * The thread the core works on: the one that came with it. It has the name of the thread that
+     * made it, as Rust gives it none; the JVM's own have theirs. Null where Linux doesn't list them.
+     */
+    private var coreThread: File? = null
+
+    /**
+     * What this thread and the core's have worked so far (ns): what the scale tests measure. By the
+     * clock, a busy machine (the tests run in several processes) makes one size wait and not the
+     * other, which read as growth. Without Linux it's the clock.
+     */
+    fun worked(): Long {
+        val thread = coreThread ?: return System.nanoTime()
+        // Its time is whole once it sleeps again, just after it answered.
+        while (thread.read("stat")?.substringAfterLast(") ")?.startsWith("R") == true) Thread.yield()
+        return ownWork() + requireNotNull(thread.read("schedstat")).substringBefore(' ').toLong()
+    }
+
     /** Starts the screens on 2026-12-15 at noon in Berlin, and loads [records]. */
-    fun start() = run(
-        screens("start").put("now", NOON).put("zone", "Europe/Berlin").put("me", "u1").put("inboxName", "Inbox")
-            .put("language", JSONObject().put("language", "en").put("dayFirst", true)),
-    )
+    fun start() {
+        run(
+            screens("start").put("now", NOON).put("zone", "Europe/Berlin").put("me", "u1").put("inboxName", "Inbox")
+                .put("language", JSONObject().put("language", "en").put("dayFirst", true)),
+        )
+        val mine = File("/proc/thread-self").read("comm")
+        coreThread = before?.let { old -> (tasks().orEmpty() - old).single { it.read("comm") == mine } }
+    }
 
     /** Sends [event] and answers the storage requests that follow until none is left. */
     fun run(event: JSONObject) {
@@ -63,6 +87,17 @@ class RealCore(private val records: Map<String, JSONObject>) : AutoCloseable {
          * test's first call beside a view model that still opens would wait forever ([CoreLibrary]).
          */
         val available: Boolean get() = (System.getProperty("jna.library.path") != null).also { if (it) CoreLibrary.load() }
+
+        /** What the calling thread worked (ns). By reflection: Android's library has no `java.lang.management`. */
+        private fun ownWork(): Long = threadTime.invoke(threads) as Long
+
+        private val threads = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
+        private val threadTime = Class.forName("java.lang.management.ThreadMXBean").getMethod("getCurrentThreadCpuTime")
+
+        /** This process's threads as Linux lists them; null where it doesn't (macOS). */
+        private fun tasks(): Set<File>? = File("/proc/self/task").listFiles()?.toSet()
+
+        private fun File.read(name: String): String? = runCatching { resolve(name).readText().trim() }.getOrNull()
 
         fun screens(event: String): JSONObject = JSONObject().put("feature", "screens").put("event", event)
 

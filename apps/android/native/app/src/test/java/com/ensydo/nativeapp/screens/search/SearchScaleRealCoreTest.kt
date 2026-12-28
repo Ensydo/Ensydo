@@ -47,11 +47,11 @@ class SearchScaleRealCoreTest {
                 var last: SearchModel? = null
                 for (i in 1..WORD.length) {
                     val q = WORD.take(i)
-                    val t0 = System.nanoTime()
+                    val t0 = core.worked()
                     core.run(RealCore.screens("show").put("key", JSONObject(key(q))))
                     last = SearchModel.parse(JSONObject(core.screen(key(q))))
                     core.run(RealCore.screens("hide").put("key", JSONObject(key(shown))))
-                    slowest = maxOf(slowest, (System.nanoTime() - t0) / 1e6)
+                    slowest = maxOf(slowest, (core.worked() - t0) / 1e6)
                     shown = q
                 }
                 // Back to nothing typed, for the next round.
