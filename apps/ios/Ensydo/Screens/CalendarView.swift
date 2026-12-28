@@ -50,6 +50,7 @@ struct CalendarView: View {
     .header(name, root: tabs != nil, tools: tools, staying: tabs) {
       Glyph(tabs == nil ? .calendar : .calendarRange, 30).foregroundStyle(Tone.red)
     }
+    .addButton(from: .calendar(date: day, minute: nil), over: true) { _ in }
     .task(id: month) { await page.run(.calendar(month: month)) }
     .task(id: page.shown?.nextDayAt) {
       guard let at = page.shown?.nextDayAt else { return }
@@ -59,19 +60,18 @@ struct CalendarView: View {
     }
   }
 
+  /// Where the plus adds: today in its month, else the month's first day.
+  private var day: String {
+    guard let shown = page.shown, shown.month != shown.thisMonth else { return Words.iso(.now) }
+    return shown.month + "-01"
+  }
+
   @ViewBuilder private var tools: some View {
     if let shown = page.shown {
       HStack(spacing: 0) {
-        if shown.month != shown.thisMonth {
-          Button("Today") {
-            turn = shown.month < shown.thisMonth ? 1 : -1
-            month = nil
-          }
-          .type(Typography.label).foregroundStyle(Tone.primaryText)
-          .buttonStyle(.plain)
-          .frame(minWidth: 44, minHeight: 44)
-          .padding(.horizontal, 4)
-          .accessibilityLabel("Go to today")
+        TodayButton(there: shown.month == shown.thisMonth) {
+          turn = shown.month < shown.thisMonth ? 1 : -1
+          month = nil
         }
         // Beside Upcoming's search there's room for the swipe only.
         if tabs == nil {
@@ -104,6 +104,29 @@ struct CalendarView: View {
       let on = (x < 0) == (direction == .leftToRight)
       go(to: on ? shown.next : shown.prev, shown, on ? 1 : -1)
     }
+  }
+}
+
+/// Back to today, whose date it shows; faint while today is there.
+struct TodayButton: View {
+  let there: Bool
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      Glyph(.calendarBlank, 22)
+        .overlay(alignment: .bottom) {
+          // Part of the icon: as large whatever the text size.
+          Text(Date.now, format: .dateTime.day())
+            .font(.system(size: Typography.todayIcon.size, weight: Typography.todayIcon.weight))
+            .padding(.bottom, 3.5)
+        }
+        .foregroundStyle(Tone.foreground)
+        .frame(width: 44, height: 44).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .disabled(there)
+    .accessibilityLabel("Go to today")
   }
 }
 
