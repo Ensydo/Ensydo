@@ -4,7 +4,7 @@ import SwiftUI
 /// A page of Settings, by the web's names for them (`/settings/<id>`). The core lists more: those
 /// this app has no page for yet are left out.
 enum SettingsPage: String, Hashable, CaseIterable {
-  case all, profile, appearance, notifications, general, calendars, tags, data, privacy, help, about
+  case all, profile, appearance, notifications, general, calendars, tags, templates, data, privacy, help, about
   /// Under About.
   case licenses
 
@@ -17,6 +17,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .general: String(localized: "Language & region")
     case .calendars: String(localized: "Calendars")
     case .tags: String(localized: "Tags")
+    case .templates: String(localized: "Templates")
     case .data: String(localized: "Backup & export")
     case .privacy: String(localized: "Privacy & security")
     case .help: String(localized: "Help")
@@ -34,6 +35,10 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .general: String(localized: "Language, time and the first day of the week.")
     case .calendars: String(localized: "The hours your days are planned in.")
     case .tags: String(localized: "Rename a tag or change its colour.")
+    case .templates:
+      String(
+        localized:
+          "A template keeps a list’s sections and open tasks. Dates shift to the day you use it.")
     case .data: String(localized: "Back up your tasks or export them.")
     case .privacy:
       String(
@@ -55,6 +60,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .general: .region
     case .calendars: .calendar
     case .tags: .tag
+    case .templates: .template
     case .data: .archive
     case .privacy: .shield
     case .help: .help
@@ -149,7 +155,7 @@ struct AccountView: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { Button("Done") { dismiss() } }
       .navigationDestination(for: SettingsPage.self) { page in
-        SettingsPageView(page: page).toolbar { Button("Done") { dismiss() } }
+        SettingsPageView(page: page) { dismiss() }.toolbar { Button("Done") { dismiss() } }
       }
       .confirmationDialog(
         "\(unsynced ?? 0) changes haven’t been synced yet",
@@ -290,7 +296,10 @@ extension View {
 
 private struct SettingsPageView: View {
   let page: SettingsPage
+  /// Out of the account and its settings.
+  let leave: () -> Void
   @Environment(Session.self) private var session
+  @Environment(Ways.self) private var ways
 
   var body: some View {
     Group {
@@ -300,6 +309,11 @@ private struct SettingsPageView: View {
         SecurityPage()
       } else if page == .data {
         BackupPage()
+      } else if page == .templates {
+        TemplatesPage(hub: session.hub) {
+          ways.open(.list($0))
+          leave()
+        }
       } else {
         List { rows }.settingsList()
       }
@@ -309,7 +323,7 @@ private struct SettingsPageView: View {
 
   @ViewBuilder private var rows: some View {
     switch page {
-    case .all, .privacy, .data: EmptyView()
+    case .all, .privacy, .data, .templates: EmptyView()
     case .appearance: AppearancePage()
     case .help: HelpPage()
     case .about: AboutPage()
