@@ -107,10 +107,8 @@ struct GatheredView: View {
 
   /// Made at once and opened: a note is written in its card.
   private func addNote() {
-    let day = Date.now.formatted(date: .numeric, time: .omitted)
     Task {
-      let title = String(localized: "New note \(day)")
-      guard let id = await session.add(title, from: .notes, note: true) else { return }
+      guard let id = await session.newNote(from: .notes) else { return }
       model.filter.keep(id)
       card.open(note: id)
     }
