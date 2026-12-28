@@ -243,7 +243,7 @@ class Phone:
         if not s or s.keys is None or node.top + (node.bottom - node.top - 1) * y < s.keys or s.windows[node.window][0] == 2:
             return node
         self.hide_keyboard()
-        self.look()
+        self.settle()
         found = next((n for n in self.last.nodes if "v" in n and n.tag == node.tag and n.words() == node.words()), None)
         if found is None:
             raise Missed(f"{node.tag or 'something'} under the keyboard")
@@ -265,6 +265,8 @@ class Phone:
     def keyboard_up(self):
         """Waits for the keyboard and for what it pushes up: a tap meanwhile would hit a key."""
         if not self.wait(lambda s: s.keyboard and s.focused, 6):
+            if self.last.keyboard:
+                self.keep("unseen-field")  # (typing where nobody sees it: worth a look)
             raise Missed("the keyboard")
         self.settle()
 
@@ -354,11 +356,14 @@ class Phone:
 
     def keep(self, name):
         """The screen and its tree, for whoever looks into it."""
-        with open(f"{OUT}/{name}.png", "wb") as f:
-            subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, stdin=subprocess.DEVNULL, timeout=30)
+        try:
+            with open(f"{OUT}/{name}.png", "wb") as f:
+                subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, stdin=subprocess.DEVNULL, timeout=30)
+        except subprocess.TimeoutExpired:
+            pass  # (a slow emulator: the tree below says enough)
         try:
             self.look()
-        except (RuntimeError, OSError):
+        except (RuntimeError, OSError, subprocess.TimeoutExpired):
             pass
         if self.last:
             with open(f"{OUT}/{name}.txt", "w", encoding="utf-8") as f:
