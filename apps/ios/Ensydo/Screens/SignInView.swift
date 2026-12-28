@@ -23,14 +23,9 @@ struct SignInView: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @State private var step: Step
-  @State private var server: String
-  @State private var email: String
-  @State private var password = ""
-  @State private var code = ""
+  @State private var form: SignInForm
   @State private var key = ""
   @State private var link = ""
-  /// The account is made with it.
-  @State private var invitation: Invitation?
   @State private var problem: String?
   /// Said quietly: why there's no sign-up here, that a new code is on its way.
   @State private var note: String?
@@ -43,9 +38,10 @@ struct SignInView: View {
   /// `again`: the account that was open here until its login ended.
   init(signUp: Bool = false, again: Session.Waiting? = nil) {
     _step = State(initialValue: signUp ? .signUp : Self.first(Launch.signIn))
-    _server = State(initialValue: again?.server.absoluteString ?? Self.firstServer)
-    _email = State(
-      initialValue: Launch.signIn == "mailed" ? "ana@example.com" : again?.email ?? "")
+    _form = State(
+      initialValue: SignInForm(
+        server: again?.server.absoluteString ?? Self.firstServer,
+        email: Launch.signIn == "mailed" ? "ana@example.com" : again?.email ?? ""))
   }
 
   /// The step the simulator's scripts ask for.
@@ -61,6 +57,12 @@ struct SignInView: View {
     default: .logIn
     }
   }
+
+  private var server: String { form.server }
+  private var email: String { form.email }
+  private var password: String { form.password }
+  private var code: String { form.code }
+  private var invitation: Invitation? { form.invitation }
 
   private var busy: Bool { working || session.signingIn }
 
@@ -127,7 +129,7 @@ struct SignInView: View {
 
   private func back(to next: Step) {
     Task { await session.cancelSignIn() }
-    code = ""
+    form.code = ""
     key = ""
     go(next)
   }
@@ -136,12 +138,12 @@ struct SignInView: View {
 
   private var serverCard: some View {
     FormCard {
-      FormField("Server", $server, .server, id: "server", focus: $focus)
+      FormField("Server", $form.server, .server, id: "server", focus: $focus)
     }
   }
 
   private var emailField: some View {
-    FormField("Email", $email, .email, id: "email", focus: $focus)
+    FormField("Email", $form.email, .email, id: "email", focus: $focus)
   }
 
   @ViewBuilder private var logIn: some View {
@@ -149,7 +151,7 @@ struct SignInView: View {
     FormCard {
       emailField.submitLabel(.next).onSubmit { focus = "password" }
       VStack(alignment: .trailing, spacing: 0) {
-        FormField("Password", $password, .password, id: "password", focus: $focus)
+        FormField("Password", $form.password, .password, id: "password", focus: $focus)
           .submitLabel(.go).onSubmit(sendLogIn)
         TextAction("Forgot password?") { go(.forgot) }.padding(.bottom, -12)
       }
@@ -181,7 +183,7 @@ struct SignInView: View {
     FormCard {
       emailField.submitLabel(.next).onSubmit { focus = "password" }
       VStack(alignment: .leading, spacing: 6) {
-        FormField("Password", $password, .newPassword, id: "password", focus: $focus)
+        FormField("Password", $form.password, .newPassword, id: "password", focus: $focus)
           .submitLabel(.go).onSubmit(sendSignUp)
         Text("At least 8 characters. It also unlocks your tasks, so keep it in a password manager.")
           .type(Typography.xs).foregroundStyle(Tone.mutedForeground)
@@ -193,7 +195,7 @@ struct SignInView: View {
       .accessibilityIdentifier("sign up now")
     VStack(spacing: 0) {
       TextAction(invitation == nil ? "Already have an account? Log in" : "I already have an account") {
-        invitation = nil
+        form.leaveInvitation()
         go(.logIn)
       }
       privacyLink
@@ -275,9 +277,7 @@ struct SignInView: View {
     Task {
       switch await session.invitation(link) {
       case .success(let found):
-        invitation = found
-        server = found.server.absoluteString
-        if !found.email.isEmpty { email = found.email }
+        form.take(found)
         link = ""
         go(.signUp)
       case .failure(let error): problem = words(error.code)
@@ -295,7 +295,7 @@ struct SignInView: View {
   @ViewBuilder private var mailed: some View {
     FormText("We sent a 6-digit code to \(email). Type it here to go on.")
     FormCard {
-      FormField("Code from the email", $code, .code, id: "code", focus: $focus)
+      FormField("Code from the email", $form.code, .code, id: "code", focus: $focus)
         .onSubmit(sendMailed)
       FormError(words: problem)
       quiet
@@ -303,7 +303,7 @@ struct SignInView: View {
     FormButton("Continue", busy: busy, action: sendMailed).disabled(code.isEmpty)
     HStack {
       TextAction("Send a new code") {
-        code = ""
+        form.code = ""
         sendSignUp()
       }
       Spacer(minLength: 0)
@@ -327,14 +327,14 @@ struct SignInView: View {
       FormText("Open your authenticator app and type the 6-digit code for Ensydo.")
     }
     FormCard {
-      FormField(backup ? "Backup code" : "Code", $code, .code, id: "code", focus: $focus)
+      FormField(backup ? "Backup code" : "Code", $form.code, .code, id: "code", focus: $focus)
         .onSubmit(sendCode)
       FormError(words: problem)
     }
     FormButton("Log in", busy: busy, action: sendCode).disabled(code.isEmpty)
       .onAppear { focus = "code" }
     TextAction(backup ? "Use the authenticator app" : "Lost your phone? Use a backup code") {
-      code = ""
+      form.code = ""
       go(.code(backup: !backup))
     }
     .frame(maxWidth: .infinity)
@@ -445,7 +445,7 @@ struct SignInView: View {
       if step == .mailed {
         note = String(localized: "A new code is on its way.")
       } else {
-        code = ""
+        form.code = ""
         go(.mailed)
       }
     case .needsRecoveryKey(let reset): go(.unlock(reset: reset))
@@ -456,10 +456,13 @@ struct SignInView: View {
         // The password has to be typed anew: the server forgot this sign-in.
         back(to: .logIn)
       case .link(let reset): go(.unlock(reset: reset))
-      case .signUp where why == "email_taken": go(.logIn)
+      case .signUp where why == "email_taken":
+        // The next sign-up may be on another server.
+        form.leaveInvitation()
+        go(.logIn)
       case .signUp where why == "invite_only", .signUp where why == "invalid_invite",
         .mailed where why == "invalid_invite":
-        invitation = nil
+        form.leaveInvitation()
         go(.invitation)
       default: break
       }
