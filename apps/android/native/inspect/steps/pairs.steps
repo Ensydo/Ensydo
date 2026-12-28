@@ -77,7 +77,7 @@ tap "row:Call the dentist"
 wait 1200
 tap detail-more
 wait 1200
-tap "Add tag"
+tap "Tag"
 wait 1200
 shot tags
 app stop
@@ -253,12 +253,15 @@ wait 900
 # An area's page, and a tag's.
 tap nav-browse
 wait 800
+reach "Home"
 tap "Home"
 wait 1200
 shot area
 back
 wait 900
-tap nav-search
+tap nav-browse
+wait 800
+tap browse-search
 wait 1000
 tap search-field
 type "paperwork"
