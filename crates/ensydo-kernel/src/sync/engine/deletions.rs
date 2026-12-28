@@ -508,7 +508,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         failed.map_or(Ok(()), Err)
     }
 
-    /// `dropSpace`: drops a space's records here. `keep`: it went elsewhere (deleted on another
+    /// `dropSpace`: drops a space's records here, and has those come in that had to give way to
+    /// them (`let_in`). `keep`: it went elsewhere (deleted on another
     /// device, or this user left or was removed), so what was changed in it here and never synced
     /// is kept (Rescued), as with a purge (70gVtpZq), and what was moved into it stays where it
     /// was (`stay_unmoved`).
@@ -528,7 +529,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 Ok(())
             }
         })
-        .await
+        .await?;
+        self.let_in(space_id).await
     }
 
     /// What a move here copied into a list that's gone before the copies got to the server (`going`:
