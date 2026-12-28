@@ -17,7 +17,7 @@ struct CalendarDaysView: View {
   @State private var turn = 1
   @State private var at: ScrollPosition
   @State private var spot: Spot?
-  @State private var event: CalendarView.DayID?
+  @Environment(OpenCard.self) private var card
   @ScaledMetric(relativeTo: .caption2) private var gutter = 46.0
   @ScaledMetric(relativeTo: .caption2) private var chip = 16.0
 
@@ -105,7 +105,6 @@ struct CalendarDaysView: View {
     .sheet(item: $spot) {
       AddSheet(from: .calendar(date: $0.date, minute: $0.minute), session: session) { _ in }
     }
-    .sheet(item: $event) { DaySheet(day: $0.id, hub: hub).says().tint(Tone.primaryText) }
   }
 
   /// Where the plus adds: today while it's shown, else the first day.
@@ -192,7 +191,7 @@ struct CalendarDaysView: View {
               .frame(height: chip - 1)
           }
           if day.untimed.count > fits {
-            Button { event = .init(id: day.date) } label: {
+            Button { card.day = .init(id: day.date) } label: {
               Text("+\(day.untimed.count - fits)").type(Typography.chip)
                 .foregroundStyle(Tone.mutedForeground)
                 .frame(maxWidth: .infinity, minHeight: chip - 1, alignment: .leading)
@@ -326,7 +325,7 @@ struct CalendarDaysView: View {
   private func opens(_ task: String?, on date: String, @ViewBuilder label: () -> some View)
     -> some View
   {
-    Opener(task: task, event: { event = .init(id: date) }, label: label())
+    Opener(task: task, event: { card.day = .init(id: date) }, label: label())
   }
 }
 
