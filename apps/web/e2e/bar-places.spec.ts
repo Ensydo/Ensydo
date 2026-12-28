@@ -21,9 +21,13 @@ type Point = { x: number; y: number };
 /** Raw touches with their own timestamps (CDP calls arrive tens of ms apart on a busy page) */
 function finger(cdp: CDPSession) {
   let t = Date.now() / 1000;
-  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', p?: Point, gap = 0.016) => {
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    p?: Point,
+    { gap = 0.016, clock = true } = {},
+  ) => {
     // (Never behind the clock: a hold that waited for its card is as long as it really was)
-    t = Math.max(t + gap, Date.now() / 1000);
+    t = clock ? Math.max(t + gap, Date.now() / 1000) : t + gap;
     return cdp.send('Input.dispatchTouchEvent', {
       type,
       touchPoints: p ? [{ x: p.x, y: p.y }] : [],
@@ -31,8 +35,11 @@ function finger(cdp: CDPSession) {
     });
   };
   return {
-    down: (p: Point) => send('touchStart', p, 0),
+    down: (p: Point) => send('touchStart', p, { gap: 0 }),
     move: (p: Point) => send('touchMove', p),
+    /** Right on after the last one, however long the page took for that: a real finger doesn't wait
+     * for the page, and its touch would be a hold (0eO9TSnX) */
+    moveOn: (p: Point) => send('touchMove', p, { clock: false }),
     up: () => send('touchEnd'),
   };
 }
@@ -249,7 +256,7 @@ async function pullDown(a: Page, f: ReturnType<typeof finger>, on?: Locator) {
   const main = (await (on ?? a.locator('[data-list-pane]')).boundingBox())!;
   const from = { x: main.x + main.width / 2, y: main.y + main.height / 2 };
   await f.down(from);
-  for (let i = 1; i <= 15; i++) await f.move({ x: from.x, y: from.y + i * 16 });
+  for (let i = 1; i <= 15; i++) await f.moveOn({ x: from.x, y: from.y + i * 16 });
   await f.up();
 }
 
