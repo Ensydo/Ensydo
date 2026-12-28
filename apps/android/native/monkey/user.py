@@ -476,8 +476,8 @@ class User:
                 return False
             if s.has("page-loading"):
                 return False
-            # (An open menu hides the page from the tree, and may have one entry.)
-            return bool(s.every("menu-")) or len([n for n in s.nodes if "v" in n and (n.text or n.desc)]) >= 3
+            # (An open menu hides the page from the tree, and may have one entry, or two buttons.)
+            return bool(s.every("menu-") or s.has("jump-menu")) or len([n for n in s.nodes if "v" in n and (n.text or n.desc)]) >= 3
         if not p.wait(right, 20, idle=100):
             s = p.last
             raise Broken("the screen is empty, still loading or not the app's after 20 s" + (f" (in front: {s.front})" if s.front != PKG else ""))
