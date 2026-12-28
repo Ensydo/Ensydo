@@ -140,6 +140,27 @@ describe('keptDrafts', () => {
     await db.delete();
   });
 
+  it('is dropped only if it was saved between two times, and says if it has files', async () => {
+    const db = (app.db = new EnsydoDb(`drafts-${n++}`));
+    await keptDrafts.load();
+    const saved = keptDrafts.savedIn(db);
+    const has = async () => !!(await sealed(db).drafts.get('new'));
+    expect(await saved.hasFiles(0, Infinity)).toBe(false);
+    const { at } = keptDrafts.keep(draft({ title: 'Call Ann' }), [new File(['x'], 'x.jpg')], 50)!;
+    expect(at).toBe(50);
+    await keptDrafts.written();
+    expect(await saved.hasFiles(40, 60)).toBe(true);
+    expect(await saved.hasFiles(51, 60)).toBe(false);
+    await saved.drop(0, 49);
+    expect(await has()).toBe(true);
+    keptDrafts.keep(draft({ title: 'Call Ann' }), [], 50);
+    await keptDrafts.written();
+    expect(await saved.hasFiles(40, 60)).toBe(false);
+    await saved.drop(50, 50);
+    expect(await has()).toBe(false);
+    await db.delete();
+  });
+
   it('writes files only when they change, in a row of their own', async () => {
     const db = (app.db = new EnsydoDb(`drafts-${n++}`));
     await keptDrafts.load();
