@@ -141,6 +141,14 @@ public struct ServerNote: Hashable, Sendable {
   }
 }
 
+/// How far moving the account to another address came.
+public enum EmailChange: Hashable, Sendable {
+  /// A code went to this address: the account moves once it's typed in.
+  case codeSent(String)
+  /// The account signs in with this address now.
+  case moved(String)
+}
+
 /// One page's calls about the account. Each answers with what it asked for, or the core's word for
 /// why not. Passwords, keys and codes go to the core and are kept nowhere here.
 extension Session {
@@ -184,7 +192,41 @@ extension Session {
   /// Whether the account's address is confirmed; nil when the server couldn't be asked.
   // @feature:account.email-confirm
   public func emailConfirmed() async -> Bool? {
-    try? await account("emailStatus").get()["verified"]?.bool
+    let asked = opened
+    guard let told = try? await account("emailStatus").get() else { return nil }
+    // Another address than this device's: a change whose answer got lost, or made elsewhere.
+    if asked == opened, let now = told["email"]?.string { readdress(now) }
+    return told["verified"]?.bool
+  }
+
+  /// Moves the account to another address. Without a code the password is checked and one mailed
+  /// there; a server that can't mail needs none, and moves it at once.
+  // @feature:account.change-email
+  public func changeEmail(to address: String, password: String, code: String? = nil) async
+    -> Result<EmailChange, AccountError>
+  {
+    let (asked, old) = (opened, email?.lowercased())
+    let to = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let end = await account(
+      "changeEmail",
+      [
+        "email": self.address, "to": .string(to), "password": .string(password),
+        "code": code.map { .string($0.filter { !$0.isWhitespace }) } ?? .null,
+        "locale": .string(Locality.current.language),
+      ])
+    switch end {
+    case .success(let told):
+      guard told["outcome"] == "emailChanged" else { return .success(.codeSent(to)) }
+      let now = told["email"]?.string ?? to
+      if asked == opened { readdress(now) }
+      return .success(.moved(now))
+    case .failure(let error):
+      // Its answer may be all that got lost: the server knows which address the account has.
+      if to != old, asked == opened, await emailConfirmed() != nil, email?.lowercased() == to {
+        return .success(.moved(to))
+      }
+      return .failure(error)
+    }
   }
 
   /// Mails a code to confirm the address with.
@@ -250,6 +292,38 @@ extension Session {
     let end = await problem("saveRecoveryKey", ["typed": .string(typed)])
     if end == nil { keptRecoveryKey() }
     return end
+  }
+
+  /// Whether what was typed opens the account's data: checked on this device, sent nowhere.
+  // @feature:backup.recovery-key-check
+  public func checkRecoveryKey(_ typed: String) async -> Result<Bool, AccountError> {
+    // One letter too few is as wrong as another key; the core calls that a failure of its own.
+    guard typed.count(where: { $0.isLetter || $0.isNumber }) == 32 else { return .success(false) }
+    let end = await account("checkRecoveryKey", ["typed": .string(typed)])
+      .map { $0["right"]?.bool == true }
+    if case .success(true) = end {
+      keptRecoveryKey()
+      recoveryCheckDue = false
+    }
+    return end
+  }
+
+  /// The user went to check it. Closed without an answer, it's asked at the next start.
+  public func recoveryCheckOpened() { recoveryCheckDue = false }
+
+  /// Not now, or it can't be found: asks again in a week.
+  public func checkRecoveryKeyLater() async {
+    recoveryCheckDue = false
+    _ = await account("recoveryCheckLater")
+  }
+
+  /// Once a start, after a sync: whether it's time to ask for the key again. One that was never
+  /// typed in at all is asked for by its own note.
+  func askRecoveryCheck() async {
+    guard !recoveryUnsaved else { return }
+    let asked = opened
+    let due = try? await account("recoveryCheckDue").get()["due"]?.bool
+    if asked == opened { recoveryCheckDue = due == true }
   }
 
   /// Whether what was typed is the key shown, whatever its case and dashes.
