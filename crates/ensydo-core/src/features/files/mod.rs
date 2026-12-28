@@ -58,6 +58,7 @@ use ensydo_kernel::repo::attachments::{
     AttachmentRef, delete_removed_files, record_attachment, restore_files_with,
     set_attachment_deleted, set_attachment_text,
 };
+use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{Moved, RandomIds, move_tree};
 use ensydo_kernel::sodium::secretstream::{ABYTES, HEADER_BYTES};
@@ -1643,7 +1644,15 @@ struct Upload {
 /// `addAttachment`, streamed: seals `source` into `"<transfer>.sealed"` piece by piece, uploads
 /// that file, discards it, records the attachment. Whatever happens, the temporary file is gone
 /// when this ends.
-async fn attach(engine: Rc<Engine>, io: Io, file: Upload, now: i64) -> Result<Outcome, Failure> {
+async fn attach(
+    engine: Rc<Engine>,
+    io: Io,
+    mut file: Upload,
+    now: i64,
+) -> Result<Outcome, Failure> {
+    file.item = id_here(&engine, &file.item)
+        .await
+        .map_err(|e| failure_of(&e))?;
     let sealed = format!("{}.sealed", io.live.transfer);
     let mut pace = Pace::new(file.size);
     let stored = match owner_space(&engine, &file.item).await {
