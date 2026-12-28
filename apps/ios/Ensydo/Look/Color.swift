@@ -17,6 +17,56 @@ extension UIColor {
   }
 }
 
+/// A colour the page can have, in light or in dark.
+struct PageColor {
+  let name: String
+  let fill: UInt32
+  let edge: UInt32
+  let ink: UInt32
+}
+
+/// The page's colour in light and in dark. It's synced; the copy kept here is for the first frame,
+/// before the settings are read. What shows a `Tone` that depends on it is drawn anew with it.
+@Observable
+final class Pages {
+  static let shared = Pages()
+
+  /// Which of `PageColor.light` and `.dark`.
+  private(set) var light: Int
+  private(set) var dark: Int
+
+  private init() {
+    light = Self.place(UserDefaults.standard.string(forKey: "lightBackground"), PageColor.light)
+    dark = Self.place(UserDefaults.standard.string(forKey: "darkBackground"), PageColor.dark)
+  }
+
+  /// A name this version doesn't know (a newer app's) is the default.
+  static func place(_ name: String?, _ colors: [PageColor]) -> Int {
+    colors.firstIndex { $0.name == name } ?? 0
+  }
+
+  func follow(light: String, dark: String) {
+    let (l, d) = (Self.place(light, PageColor.light), Self.place(dark, PageColor.dark))
+    if l != self.light { self.light = l }
+    if d != self.dark { self.dark = d }
+    // Not a throwaway profile's.
+    guard !Launch.demo, !Launch.fresh else { return }
+    UserDefaults.standard.set(light, forKey: "lightBackground")
+    UserDefaults.standard.set(dark, forKey: "darkBackground")
+  }
+}
+
+/// A colour that differs between pages.
+struct PageTones {
+  private let all: [[Color]]
+
+  init(light: [UInt32], dark: [UInt32]) {
+    all = light.map { l in dark.map { Color(light: l, dark: $0) } }
+  }
+
+  var now: Color { all[Pages.shared.light][Pages.shared.dark] }
+}
+
 extension Tints {
   /// The palette's names (the web's lib/colors.ts `PALETTE`).
   private static let palette: [String: (hue: Int, strength: String)] = [
@@ -51,9 +101,6 @@ extension Tints {
 }
 
 extension Tone {
-  /// Under groups of rows, which are a step lighter than it.
-  static let ground = Color(light: 0xFFF4F4F4, dark: 0xFF252528)
-
   /// The brand's gradient: the add button and what's done right after the first start.
   static let brand = LinearGradient(
     colors: [brandFrom, brandTo], startPoint: .topLeading, endPoint: .bottomTrailing)

@@ -397,6 +397,24 @@ struct SessionTests {
     running.cancel()
   }
 
+  // @feature:lists.progress
+  @Test func aListsProgressAndThePagesColoursAreRead() async throws {
+    let s = try await started()
+    await s.add("Water the plants", from: .other)
+    let before = try await screen(s, .settings, as: Settings.self)
+    #expect(!before.prefs.showProgress)
+    #expect(before.prefs.lightBackground == "white" && before.prefs.darkBackground == "ash")
+
+    s.set(["showProgress": true, "lightBackground": "ivory", "darkBackground": "graphite"])
+    let after = try await screen(s, .settings, as: Settings.self) { $0.prefs.showProgress }
+    #expect(after.prefs.lightBackground == "ivory" && after.prefs.darkBackground == "graphite")
+
+    let browse = try await screen(s, .browse, as: Browse.self)
+    let lists = browse.areas.flatMap(\.lists).map(\.id)
+    let progress = try await screen(s, .listProgress, as: ListProgress.self)
+    #expect(Set(progress.lists.keys) == Set(lists))
+  }
+
   @Test func theSettingsAndTheTagsChange() async throws {
     let s = try await started()
     await s.add("Call the plumber #home", from: .other)
