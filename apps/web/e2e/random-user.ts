@@ -92,6 +92,8 @@ export class RandomUser {
   #kept = false;
   /** Dragged, with its subtasks: where they are now is read from the core, the rest stayed */
   #moved: string[] = [];
+  /** Dragged in a view: sorted by priority, it takes its neighbour's (group-drop.ts) */
+  #takes: { title: string; priorities: number[] } | null = null;
   #words = 0;
   #offline = false;
   /** The page shown, as gone to; null: somewhere else (Back, a search) */
@@ -206,7 +208,7 @@ export class RandomUser {
 
   async #opened(can: (t: Known) => boolean = () => true): Promise<Known> {
     // (A card on its way out is none: the task just added, or deleted.)
-    await settled(this.page);
+    await this.#oneOpen();
     if (await this.#detail.count()) {
       const title = await this.#field.inputValue({ timeout: PRESS });
       const task = this.#tasks.get(title);
@@ -530,6 +532,10 @@ export class RandomUser {
     const below = b.y > a.y;
     this.#told('drag', what, below ? 'below' : 'above', onto);
     this.#moved = [what, ...this.#under(what)];
+    const place = await page.getByRole('heading', { level: 1 }).first().innerText();
+    const inList = this.#lists.includes(place);
+    if (!inList)
+      this.#takes = { title: what, priorities: rows.map((t) => this.#tasks.get(t)!.priority) };
     // The rows as they show just before it's let go, its gap among them
     let held: string[] = [];
     const letGo = async () => {
@@ -552,9 +558,8 @@ export class RandomUser {
     }
     this.#change(() => undefined, { kept: false });
     await settled(page);
-    // In a list it stays where it was let go. (Elsewhere the day or the sorting decides.)
-    const place = await page.getByRole('heading', { level: 1 }).first().innerText();
-    if (!this.#lists.includes(place)) return;
+    // In a list it stays where it was let go. (In a view the day or the sorting decides.)
+    if (!inList) return;
     await this.#here();
     const own = (titles: string[]) => titles.filter((t) => this.#tasks.get(t)?.parent === null);
     await this.#sees(`${what} where it was let go`, () =>
@@ -715,9 +720,17 @@ export class RandomUser {
     await this.#leaveDeleted();
   };
 
+  /** One task's details at most, once those before are gone (Back from one to another) */
+  async #oneOpen() {
+    await settled(this.page);
+    await this.#sees("one task's details at most", () =>
+      expect.poll(() => this.#detail.count(), { timeout: SHOWS }).toBeLessThan(2),
+    );
+  }
+
   /** On the address of a task deleted since its details are shown again, as its link would */
   async #leaveDeleted() {
-    await settled(this.page);
+    await this.#oneOpen();
     if (!(await this.#detail.count())) return;
     const title = await this.#field.inputValue({ timeout: PRESS });
     if (this.#trash.has(title)) await this.home();
@@ -890,7 +903,8 @@ export class RandomUser {
       };
       if (t.note !== task.note) wrong.push(`${title} is a ${t.note ? 'note' : 'task'}`);
       same('done');
-      same('priority');
+      if (this.#takes?.title !== title || !this.#takes.priorities.includes(t.priority))
+        same('priority');
       if (!this.#moved.includes(title))
         for (const what of ['list', 'section', 'parent'] as const) same(what);
       for (const w of task.notes)
@@ -923,12 +937,14 @@ export class RandomUser {
       const there = await read();
       const wrong = this.#differs(there);
       if (!wrong.length) {
-        for (const { title, list, section, parent } of there.tasks) {
+        for (const { title, list, section, parent, priority } of there.tasks) {
           const task = this.#tasks.get(title)!;
+          task.priority = priority;
           if (this.#moved.includes(title)) Object.assign(task, { list, section, parent });
           else if (task.section === undefined) task.section = section;
         }
         this.#moved = [];
+        this.#takes = null;
         return;
       }
       if (Date.now() > end)
