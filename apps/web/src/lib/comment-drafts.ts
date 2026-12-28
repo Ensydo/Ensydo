@@ -58,7 +58,8 @@ export interface CommentEdit {
   text: string;
 }
 const editsOf = (taskId: string) => `comment-edit:${taskId}:`;
-const editKey = (e: { taskId: string; id: string }) => editsOf(e.taskId) + e.id;
+/** Its row in `drafts` */
+export const editKey = (e: { taskId: string; id: string }) => editsOf(e.taskId) + e.id;
 
 export const keepCommentEdit = (db: EnsydoDb | null, e: CommentEdit): Promise<void> =>
   store(db, editKey(e), e.text === e.was ? null : e);
