@@ -43,7 +43,6 @@ const ORT_FILE = /\/ort-wasm-simd-threaded[.-][\w-]+\.wasm$/;
 const LATER_JSON: string = '__LATER_FILES__';
 const LATER: string[] = LATER_JSON.startsWith('[') ? (JSON.parse(LATER_JSON) as string[]) : [];
 const PRECACHE = [
-  SHELL,
   // The manifest's paths come without the leading slash, LATER's with it (XHNK3oSe: the
   // comparison never matched, and every install fetched the later files too).
   ...immutable
@@ -104,9 +103,21 @@ async function writePages(pages: Pages) {
   await (await caches.open(PAGES)).put(PAGES_KEY, Response.json(pages));
 }
 
-/** A page said which version it runs: noted, then older versions tidied up after. */
+/**
+ * Whether this version's cache still has its page. A version before LvfQ3dSJ may have deleted the
+ * cache while this one waited to take over, after `checkInstalled`: its `tidy`, on a page's start,
+ * takes the page every time (whatever else it leaves).
+ */
+const hasShell = async () => !!(await caches.match(SHELL, { cacheName: CACHE }));
+
+/**
+ * A page said which version it runs: noted, then what an older version's worker took from this
+ * one's cache is fetched again, then older versions tidied up after.
+ */
 async function started(client: string, version: string) {
   await writePages({ ...(await readPages()), [client]: version });
+  // (Offline, or another version on the server by now: again at the next start.)
+  if (!(await hasShell())) await checkInstalled().catch(() => {});
   await tidy();
 }
 
@@ -119,6 +130,12 @@ async function started(client: string, version: string) {
  * that hasn't got to it yet) keeps them all.
  */
 async function tidy() {
+  // Not while another version installs: its cache isn't an older one's, and no page runs it yet
+  // (LvfQ3dSJ). The next start of a page tidies up.
+  if (self.registration.installing || self.registration.waiting) return;
+  // Not while this version's own files are gone either: an older version's are what the app opens
+  // from until they're back (`started`).
+  if (!(await hasShell())) return;
   const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const pages = await readPages();
   const live: Pages = {};
@@ -231,6 +248,40 @@ async function addressRoutes(event: RouterInstallEvent) {
   );
 }
 
+/**
+ * This version's files into its cache, its page last. While a release replaces another, both may
+ * answer: the older one's page under this version's name would start that one until the next
+ * release, so then the install fails (LvfQ3dSJ). The browser tries again at the next look for a
+ * new version; until then the version before goes on.
+ */
+async function cacheFiles(files = PRECACHE) {
+  const cache = await caches.open(CACHE);
+  await cache.addAll(files);
+  const page = await fetch(SHELL, { cache: 'no-cache' });
+  if (!page.ok || !(await page.clone().text()).includes(version))
+    throw new Error("not this version's page");
+  await cache.put(SHELL, page);
+}
+
+/**
+ * Whether every file is still there: a version before this one may delete the cache, or files in
+ * it, while it fills (`tidy` before LvfQ3dSJ, on a page's start), and the app would no longer open
+ * offline. What's gone is fetched again, twice at most; then the install fails. Taken after this
+ * check, it's fetched again on a page's start (`started`).
+ */
+async function checkInstalled() {
+  for (let left = 2; ; left--) {
+    const cached = await (await caches.open(CACHE)).keys();
+    const have = new Set(cached.map((r) => new URL(r.url).pathname));
+    const gone = [SHELL, ...PRECACHE].filter(
+      (p) => !have.has(new URL(p, self.location.origin).pathname),
+    );
+    if (!gone.length) return;
+    if (!left) throw new Error('the cache is gone');
+    await cacheFiles(gone.filter((p) => p !== SHELL));
+  }
+}
+
 self.addEventListener('install', (event) => {
   const ev = event as RouterInstallEvent;
   const routes = ev.addRoutes?.(ROUTES).catch((err: unknown) => {
@@ -239,9 +290,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     Promise.all([
       routes,
-      caches
-        .open(CACHE)
-        .then((cache) => cache.addAll(PRECACHE))
+      cacheFiles()
         .then(() =>
           copyLater().catch((err: unknown) => {
             reportError('later copy', err);
@@ -253,6 +302,7 @@ self.addEventListener('install', (event) => {
             reportError('address routes', err);
           }),
         )
+        .then(checkInstalled)
         .then(() => self.skipWaiting()),
     ]),
   );
