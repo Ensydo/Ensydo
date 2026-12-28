@@ -25,7 +25,7 @@ extension Session {
   /// To the log-in, with everything kept for it. False when it couldn't be, and all is as it was.
   @discardableResult
   public func logInAgain() async -> Bool {
-    guard phase == .open, sessionEnded, let profile = kept, profile.server != nil else {
+    guard phase == .open, !lettingGo, sessionEnded, let profile = kept, profile.server != nil else {
       return false
     }
     return await letGo(profile)
@@ -34,6 +34,8 @@ extension Session {
   /// Lets go of a profile the server ended. The entry first: an app stopped anywhere from here on
   /// finds either the profile as it was, or the store with its key (`openKept`).
   func letGo(_ profile: Profile) async -> Bool {
+    lettingGo = true
+    defer { lettingGo = false }
     pauseSync()
     do { try keepEnded(profile) } catch {
       goOnSyncing()
@@ -41,6 +43,9 @@ extension Session {
     }
     let end = await account("endSession", ["userId": .string(profile.userId)])
     guard case .success(let result) = end, result["outcome"] == "signedOut" else {
+      // The session was closed meanwhile, and the core may have let go: the entry stays, for it has
+      // the store's key. The next start puts it right.
+      if case .failure(let why) = end, why.code == "closed" { return false }
       forgetEnded(profile.store)
       goOnSyncing()
       return false
@@ -54,7 +59,9 @@ extension Session {
   func toLogIn() {
     close()
     try? keys.delete(Self.profile)
+    try? keys.delete(Self.leaving)
     kept = nil
+    left = nil
     phase = .welcome
   }
 
@@ -99,7 +106,8 @@ extension Session {
 
   /// A server's address, however it was typed.
   static func name(of server: URL) -> String {
-    let port = server.port.map { ":\($0)" } ?? ""
+    let usual = ["https": 443, "http": 80][server.scheme?.lowercased() ?? ""]
+    let port = server.port.flatMap { $0 == usual ? nil : ":\($0)" } ?? ""
     let path = server.path.trimmingCharacters(in: ["/"])
     return "\(server.scheme?.lowercased() ?? "")://\(server.host()?.lowercased() ?? "")\(port)/\(path)"
   }
