@@ -13021,6 +13021,16 @@
         }
       }
     },
+    "That didn’t work. Everything is still on this phone, so try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das hat nicht geklappt. Alles ist noch auf diesem iPhone, versuch es noch einmal."
+          }
+        }
+      }
+    },
     "That didn’t work. They stay on this phone until you try again.": {
       "localizations": {
         "de": {

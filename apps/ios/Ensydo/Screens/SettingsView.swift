@@ -147,6 +147,9 @@ struct AccountView: View {
               } label: { SettingsLabel("Log in again", .logIn) }
                 .disabled(leaving)
                 .accessibilityIdentifier("log in again")
+              if let problem {
+                Text(verbatim: problem).type(Typography.meta).foregroundStyle(Tone.destructive)
+              }
             }
             if let waiting = session.localWaiting {
               Text(Self.words(waiting)).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
@@ -320,8 +323,12 @@ struct AccountView: View {
 
   private func logInAgain() {
     leaving = true
+    problem = nil
     Task {
-      _ = await session.logInAgain()
+      if await !session.logInAgain() {
+        problem = String(
+          localized: "That didn’t work. Everything is still on this phone, so try again.")
+      }
       leaving = false
     }
   }
