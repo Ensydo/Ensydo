@@ -11,14 +11,9 @@ struct UpcomingView: View {
 
   var body: some View {
     List {
-      PageTitle(
-        String(localized: "Upcoming"), about: String(localized: "What’s coming up, day by day"),
-        icon: .calendarRange, color: Tone.red,
-        tools: model.shown.model.map { _ in AnyView(ViewButton(page: model).pageTools()) })
       if let up = model.shown.model {
         // A day with only events comes as a group without rows; iOS draws no events yet.
         let groups = up.groups.filter { !$0.rows.isEmpty }
-        TagFilter(offers: up.filters, filter: $model.filter, open: $filtering)
         if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty, up.filters.chosen != nil {
           EmptyPage(title: "No tasks match this filter.")
         } else if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty {
@@ -44,7 +39,14 @@ struct UpcomingView: View {
     }
     .page()
     .animation(.snappy, value: model.shown.model)
-    .titled(String(localized: "Upcoming"), root: true)
+    .header(
+      String(localized: "Upcoming"), about: String(localized: "What’s coming up, day by day"),
+      root: true, heading: model.shown.model.map {
+        !$0.pinned.isEmpty || !$0.parts.isEmpty || $0.groups.contains { !$0.rows.isEmpty }
+      } ?? false,
+      tools: ViewButton(page: model),
+      below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
+    ) { Glyph(.calendarRange, 24).foregroundStyle(Tone.red) }
     .addButton(from: .upcoming) { model.filter.keep($0) }
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.

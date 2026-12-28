@@ -3381,6 +3381,16 @@
         }
       }
     },
+    "Hide": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausblenden"
+          }
+        }
+      }
+    },
     "High": {
       "localizations": {
         "de": {
@@ -3941,26 +3951,6 @@
         }
       }
     },
-    "Mark as done": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Als erledigt markieren"
-          }
-        }
-      }
-    },
-    "Mark as not done": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Als nicht erledigt markieren"
-          }
-        }
-      }
-    },
     "Mauve": {
       "localizations": {
         "de": {
@@ -4451,6 +4441,16 @@
         }
       }
     },
+    "Nothing due today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute nichts fällig"
+          }
+        }
+      }
+    },
     "Nothing marked won’t do.": {
       "localizations": {
         "de": {
@@ -4751,6 +4751,16 @@
         }
       }
     },
+    "Open details": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details öffnen"
+          }
+        }
+      }
+    },
     "Orange": {
       "localizations": {
         "de": {
@@ -4947,6 +4957,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lila"
+          }
+        }
+      }
+    },
+    "Read, stretch, take vitamins: small things you tick every day.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lesen, dehnen, Vitamine nehmen: Kleines, das du jeden Tag abhakst."
           }
         }
       }
@@ -7249,6 +7269,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Do"
+          }
+        }
+      }
+    },
+    "routine.new": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
           }
         }
       }

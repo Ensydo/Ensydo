@@ -14,19 +14,20 @@ struct TodayView: View {
   var body: some View {
     List {
       if let today = model.shown.model {
-        PageTitle(
-          String(localized: "Today"),
-          about: Words.date(today.today).formatted(.dateTime.weekday(.wide).day().month(.wide)),
-          icon: .calendarCheck, color: Tone.orange,
-          tools: AnyView(
-            ViewButton(page: model, open: Launch.view && Launch.list == nil).pageTools()))
-        TagFilter(offers: today.filters, filter: $model.filter, open: $filtering)
         content(today)
       }
     }
     .page()
     .animation(.snappy, value: model.shown.model)
-    .titled(String(localized: "Today"), root: true)
+    .header(
+      String(localized: "Today"),
+      about: model.shown.model.map {
+        Words.date($0.today).formatted(.dateTime.weekday(.wide).day().month(.wide))
+      },
+      root: true, heading: model.shown.model.map(startsWithHeading) ?? false,
+      tools: ViewButton(page: model, open: Launch.view && Launch.list == nil),
+      below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
+    ) { Glyph(.calendarCheck, 24).foregroundStyle(Tone.orange) }
     .addButton(from: .today) { model.filter.keep($0) }
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
@@ -58,14 +59,17 @@ struct TodayView: View {
     }
   }
 
+  /// The circles' too, but not the one that says there are none: it may stay away.
+  private func startsWithHeading(_ today: Today) -> Bool {
+    !today.pinned.isEmpty || (!today.options.overdueLast && !today.overdue.isEmpty)
+      || today.filters.chosen == nil && !today.routines.isEmpty
+      || today.groups.first.map { $0.list != nil || GroupHeading.shows($0.key) } ?? false
+  }
+
   @ViewBuilder private func content(_ today: Today) -> some View {
     let routines = today.filters.chosen == nil ? today.routines : []
     if today.open == 0, today.filters.chosen != nil {
       EmptyPage(title: "No tasks match this filter.")
-    } else if today.open == 0, routines.isEmpty {
-      EmptyPage(
-        title: today.done.isEmpty ? "Nothing planned for today." : "All done for today.",
-        text: "Tap + to add a task or note.")
     }
     if !today.pinned.isEmpty {
       PinnedHeading()
@@ -73,10 +77,14 @@ struct TodayView: View {
     }
     if !today.options.overdueLast { overdue(today) }
     if !routines.isEmpty {
-      Heading(
-        String(localized: "Routines"), icon: .routines, iconColor: Tone.mutedForeground,
-        color: Tone.foreground)
-      ForEach(routines) { RoutineRowView(routine: $0, today: today.today) }
+      RoutineCircles(routines: routines, today: today.today)
+    } else if today.filters.chosen == nil {
+      NoneDue(hub: session.hub, first: !startsWithHeading(today))
+    }
+    if today.open == 0, today.filters.chosen == nil {
+      EmptyPage(
+        title: today.done.isEmpty ? "Nothing planned for today." : "All done for today.",
+        text: "Tap + to add a task or note.")
     }
     ForEach(today.groups) { group in
       if let list = group.list {

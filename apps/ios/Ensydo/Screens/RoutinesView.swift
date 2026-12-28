@@ -23,10 +23,6 @@ struct RoutinesView: View {
   var body: some View {
     List {
       if let page = model.shown.model {
-        PageTitle(
-          title: String(localized: "Routines"), about: String(localized: "All your routines in one view"),
-          top: 0
-        ) { Glyph(.routines, 24).foregroundStyle(Tone.mutedForeground) }
         if page.groups.allSatisfy(\.routines.isEmpty) {
           EmptyPage(
             title: "No routines yet",
@@ -47,7 +43,10 @@ struct RoutinesView: View {
     .page()
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .animation(.snappy, value: model.shown.model)
-    .titled(String(localized: "Routines"))
+    .header(
+      String(localized: "Routines"), about: String(localized: "All your routines in one view"),
+      root: true
+    ) { Glyph(.routines, 24).foregroundStyle(Tone.mutedForeground) }
     .safeAreaInset(edge: .bottom, alignment: .trailing) {
       PlusButton("New routine") { adding = true }.accessibilityIdentifier("add routine")
     }
