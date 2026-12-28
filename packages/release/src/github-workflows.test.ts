@@ -669,6 +669,19 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
   });
 });
 
+describe("the native app's smoke run", () => {
+  // Its test files came with ffmpeg from apt: a mirror that stalled made the job red (5Pc6Ajlu).
+  it('installs nothing from apt: its test files are in the repo or made with Java', () => {
+    const smoke = new URL('../../../apps/android/native/smoke/', import.meta.url);
+    const scripts = readdirSync(smoke).filter((f) => f.endsWith('.sh'));
+    expect(scripts).toContain('attachments.sh');
+    for (const script of scripts) {
+      const code = readFileSync(new URL(script, smoke), 'utf8').replace(/^\s*#.*$/gm, '');
+      expect(code, script).not.toMatch(/\bapt(?:-get)?\b|\bffmpeg\b/);
+    }
+  });
+});
+
 describe('the nightly', () => {
   // A red night shows in Actions only; internal issues live in Ensydo (dnAEqMwU).
   it('opens no GitHub issues', () => {

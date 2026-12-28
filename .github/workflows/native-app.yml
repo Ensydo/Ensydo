@@ -432,8 +432,8 @@ jobs:
           retention-days: 14
 
   # smoke.sh's files on a card (smoke/attachments.sh) on an emulator of its own, beside `smoke`: the
-  # same sign-in, then only the recordings, the pasted pictures and the photos; its test files (ffmpeg from apt) are made while
-  # the emulator boots. A gate like `smoke`.
+  # same sign-in, then only the recordings, the pasted pictures and the photos; its test files
+  # (smoke/media/) are made before the emulator boots. A gate like `smoke`.
   smoke-attachments:
     needs: [apk, server]
     if: ${{ !inputs.warm && !inputs.parts }}
