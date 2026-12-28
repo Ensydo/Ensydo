@@ -4562,11 +4562,21 @@ fn a_title_typed_on_a_task_another_device_has_just_moved_is_its_title() {
     assert_eq!(b["section"], json!("s2"));
 }
 
-/// A move means the task as it was seen in its list: one that's elsewhere by now stays there.
+/// Of two moves of one task the later one is where it ends up, once, and Undo takes that one back.
 #[test]
-fn a_task_another_device_has_just_moved_is_not_moved_again() {
+fn a_task_another_device_has_just_moved_goes_where_it_is_moved_last() {
     let mut w = moved(&json!({}));
-    w.batch(move_to("l1", None, &["a"]));
+    let u = undoable(&w.batch(move_to("l1", None, &["a", "b"])));
+    let [there] = &in_list(&w, "l1")[..] else {
+        panic!("{:?}", in_list(&w, "l1"));
+    };
+    assert_eq!(there["title"], json!("moved"));
+    assert!(in_list(&w, "l2").is_empty());
+    done_well(&undo(&mut w, &u));
+    assert_eq!((in_list(&w, "l1").len(), in_list(&w, "l2").len()), (0, 1));
+    // Where it is already: nothing to do.
+    let mut w = moved(&json!({}));
+    w.batch(move_to("l2", Some("s2"), &["a"]));
     assert_eq!(w.records["b"].space_id, "l2");
     assert!(!w.records.contains_key("a"));
 }

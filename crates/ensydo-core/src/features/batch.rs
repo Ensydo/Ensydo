@@ -1161,8 +1161,8 @@ async fn set_tag_colors(
 }
 
 /// The tasks of an action that means them wherever they are: one that another device has just moved
-/// to another list gets it there. Not those about the list or the place it was in (a move, a drop,
-/// who it's for).
+/// to another list gets it there, and one moved after that goes on to the list picked last. Not
+/// those about the place it was in (a drop) or its list's people (who it's for).
 fn followed(event: &mut Event) -> Option<&mut Vec<String>> {
     match event {
         Event::Complete { ids, .. }
@@ -1175,6 +1175,7 @@ fn followed(event: &mut Event) -> Option<&mut Vec<String>> {
         | Event::Pin { ids, .. }
         | Event::Priority { ids, .. }
         | Event::Duplicate { ids, .. }
+        | Event::Move { ids, .. }
         | Event::Kind { ids, .. }
         | Event::When { ids, .. }
         | Event::Tag { ids, .. } => Some(ids),
