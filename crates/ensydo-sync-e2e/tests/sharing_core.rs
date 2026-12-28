@@ -1452,6 +1452,118 @@ fn a_handover_the_server_refuses_for_a_newer_key_tells_everyone_again() {
     assert_eq!(key_version(&bob, &list), held + 1);
 }
 
+/// Alice hands the list to Bob, and the server's answer doesn't reach her. Her app notes it with
+/// the next sync, so the key Bob makes when he takes Carol out is taken and she keeps reading.
+#[test]
+fn a_handover_whose_answer_was_lost_is_noted_later() {
+    noted_later(Fault::LoseAnswer);
+}
+
+/// The same when the request reached the server twice, and the answer is the second one's: Alice
+/// isn't the owner anymore.
+#[test]
+fn a_handover_sent_twice_is_noted_later() {
+    noted_later(Fault::Twice);
+}
+
+fn noted_later(fault: Fault) {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = shared(&server);
+    let carol = joined(&server, &mut alice, &list, "carol");
+    assert_eq!(alice.sync(&server), None);
+    assert_eq!(bob.sync(&server), None);
+
+    let event = ensydo_core::Event::Sharing(SharingEvent::MakeOwner {
+        now: alice.now(),
+        list: list.clone(),
+        user: bob.user_id.clone(),
+    });
+    let owner = format!("/spaces/{list}/owner");
+    let check = format!("{owner}?to=");
+    drive(&server, &mut alice, event, |phone, method, path| {
+        if method == "get" && path.starts_with(&check) {
+            phone.faults.push((owner.clone(), fault));
+        }
+    });
+    assert!(alice.faults.is_empty());
+    assert_eq!(
+        server.text(&format!(
+            "select user_id::text from space_members where space_id = '{list}' and role = 'owner'"
+        )),
+        bob.user_id
+    );
+
+    assert_eq!(bob.sync(&server), None);
+    let now = bob.now();
+    let out = bob.sharing(
+        &server,
+        &SharingEvent::Remove {
+            now,
+            list: list.clone(),
+            user: carol.user_id.clone(),
+        },
+    );
+    assert!(matches!(out, Outcome::Removed { .. }), "{out:?}");
+    let write = ensydo_core::features::sync::Event::Write {
+        now: bob.now(),
+        record: ensydo_kernel::sync::engine::RecordRef {
+            space_id: list.clone(),
+            id: task(9),
+            key_id: String::new(),
+        },
+        fields: obj(json!({ "title": "Bread", "order": "a1" })),
+    };
+    assert_eq!(bob.sync_call(&server, write), None);
+    assert_eq!(bob.sync(&server), None);
+    for _ in 0..2 {
+        assert_eq!(alice.sync(&server), None);
+        let now = alice.now();
+        alice.sharing(&server, &SharingEvent::Refresh { now });
+    }
+    assert_eq!(alice.sync(&server), None);
+    assert_eq!(key_version(&alice, &list), key_version(&bob, &list));
+    assert_eq!(alice.title(&task(9)), Some(json!("Bread")));
+}
+
+/// A handover that never reached the server stays noted, until its heir is taken out of the list.
+#[test]
+fn taking_someone_out_ends_a_handover_to_them() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, bob, list) = shared(&server);
+    assert_eq!(alice.sync(&server), None);
+    let event = ensydo_core::Event::Sharing(SharingEvent::MakeOwner {
+        now: alice.now(),
+        list: list.clone(),
+        user: bob.user_id.clone(),
+    });
+    let owner = format!("/spaces/{list}/owner");
+    let check = format!("{owner}?to=");
+    drive(&server, &mut alice, event, |phone, method, path| {
+        if method == "get" && path.starts_with(&check) {
+            phone.faults.push((owner.clone(), Fault::Unsent));
+        }
+    });
+    let heir = |phone: &Phone| {
+        let all = phone.store.all().unwrap().into_iter();
+        all.filter_map(|r| r.payload)
+            .find(|p| p["type"] == "owner" && p["fields"]["list"] == json!(list))
+            .map(|p| p["fields"]["next"].clone())
+    };
+    assert_eq!(heir(&alice), Some(json!(bob.user_id)));
+    let event = SharingEvent::Remove {
+        now: alice.now(),
+        list: list.clone(),
+        user: bob.user_id.clone(),
+    };
+    let out = alice.sharing(&server, &event);
+    assert!(matches!(out, Outcome::Removed { .. }), "{out:?}");
+    assert_ne!(heir(&alice), Some(json!(bob.user_id)));
+}
+
 /// The address of the server the links are on, as the app has it.
 const SITE: &str = "https://ensydo.example.test";
 
