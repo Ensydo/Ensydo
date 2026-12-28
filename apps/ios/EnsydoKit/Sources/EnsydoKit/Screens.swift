@@ -70,6 +70,7 @@ public enum ScreenKey: Hashable, Sendable {
   case search(String, opened: [String] = [])
   case archive
   case trash
+  case templates
   /// What was done, or what won't be; the days folded, sorted; the most rows, nil for the core's.
   case completed(wontdo: Bool = false, folded: [String] = [], limit: Int? = nil)
   /// How this device shows them is part of which screen it is.
@@ -135,6 +136,7 @@ public enum ScreenKey: Hashable, Sendable {
       Self.list("board", id, look)
     case .archive: ["screen": "archive"]
     case .trash: ["screen": "trash"]
+    case .templates: ["screen": "templates"]
     case .completed(let wontdo, let folded, let limit):
       // Nothing for what's not so, as the core writes the key.
       .object(
