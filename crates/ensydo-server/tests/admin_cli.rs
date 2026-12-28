@@ -293,6 +293,25 @@ with_db!(
         )
         .await
         .unwrap();
+        // Whoever knew the old password may have made these: an API key and a signed-in agent.
+        let agent: Uuid = db
+            .query_one(
+                "insert into users (role, owner_id) values ('user', $1) returning id",
+                &[&pat],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        create_session(&**db, agent, None, false, None, false)
+            .await
+            .unwrap();
+        db.execute(
+            "insert into api_keys (id, user_id, auth_hash, sealed, name)
+             values ($1, $1, 'h', '{}', '{}')",
+            &[&pat],
+        )
+        .await
+        .unwrap();
         let run = cli_with(
             &url,
             &["set-password", &pat_email],
@@ -305,7 +324,7 @@ with_db!(
         (
             0,
             format!(
-                "Password set for {pat_email}; their sessions were ended. They unlock their data once with their recovery key.\n"
+                "Password set for {pat_email}; their sessions were ended, 1 API key(s) revoked, 1 agent(s) signed out. They unlock their data once with their recovery key.\n"
             )
             .as_str(),
             ""
@@ -320,6 +339,12 @@ with_db!(
             .await,
             0
         );
+        for (sql, id) in [
+            ("select count(*) from sessions where user_id = $1", &agent),
+            ("select count(*) from api_keys where user_id = $1", &pat),
+        ] {
+            assert_eq!(count(&pool, sql, id).await, 0, "{sql}");
+        }
         // Passkeys stay.
         assert_eq!(
             count(
