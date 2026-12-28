@@ -400,6 +400,12 @@ mod tests {
         let under = copy(&[("parent", json!("goes"), LATE)]);
         let p = joined(&copy(&[]), &under, "goes", |id| id == "goes").unwrap();
         assert!(!truthy(fields_of(&p).get("parent")));
+        // Nor stays there, if it was the one that stays which was put under the other; and the
+        // rest of its place still comes along.
+        let placed = copy(&[("section", json!("s"), LATE)]);
+        let p = joined(&under, &placed, "goes", |id| id == "goes").unwrap();
+        assert!(!truthy(fields_of(&p).get("parent")));
+        assert_eq!(fields_of(&p)["section"], "s");
     }
 
     #[test]
