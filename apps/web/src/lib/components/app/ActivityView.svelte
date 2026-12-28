@@ -144,7 +144,7 @@
 </script>
 
 <div
-  class="flex-1 overflow-y-auto [scrollbar-gutter:stable] md:[scrollbar-gutter:stable_both-edges] px-2 pb-6 max-sm:pb-[var(--nav-room,7rem)] md:ps-[calc(var(--gs,var(--g,0rem))+1rem)] md:pe-[calc(var(--ge,var(--g,0rem))+1rem)]"
+  class="flex-1 overflow-y-auto scrollbar-gutter-stable md:scrollbar-gutter-both px-2 pb-6 max-sm:pb-nav-room md:ps-view-start md:pe-view-end"
   {@attach scrollFade}
   data-testid="activity-view"
 >
@@ -177,7 +177,7 @@
         <!-- One chip per filter, each opening its choices (a sheet on phones). A scroller clips
              on both axes: room above and below for a chip's ring (taken back outside). -->
         <div
-          class="flex gap-1.5 max-sm:-mx-2 max-sm:-my-1 max-sm:overflow-x-auto max-sm:px-2 max-sm:py-1 [scrollbar-width:none]"
+          class="flex gap-1.5 max-sm:-mx-2 max-sm:-my-1 max-sm:overflow-x-auto max-sm:px-2 max-sm:py-1 scrollbar-none"
           role="group"
         >
           {#if peopleIn.length > 1}

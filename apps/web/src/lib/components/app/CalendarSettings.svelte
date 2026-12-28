@@ -264,7 +264,7 @@
   >
     {#if shown}
       {#key shown.id}
-        <div class="px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
+        <div class="px-3 pt-2 pb-safe-5">
           <CalendarSettingsDetail calendar={shown} onremoved={() => (openId = null)} />
         </div>
       {/key}

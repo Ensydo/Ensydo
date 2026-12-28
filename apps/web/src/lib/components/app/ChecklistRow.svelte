@@ -104,7 +104,7 @@
     // isn't on its edge; the row pads it back, the box stays in line.
     'group/check relative -mx-1.5 touch-pan-y rounded-control',
     // Touch: holding the line drags it, never selects its text (nor shows iOS's callout).
-    'pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
+    'pointer-coarse:select-none pointer-coarse:touch-callout-none',
     sortable.isDragging && 'opacity-40',
   )}
   data-testid="checklist-item"

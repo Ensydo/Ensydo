@@ -236,7 +236,7 @@
         shell.phone ? '-ms-3' : '-ms-2.5',
         inline
           ? 'max-sm:ps-2 md:px-2 md:pt-2'
-          : 'px-2 max-sm:ps-4 md:ps-[calc(var(--gs,var(--g,0rem))+1rem+var(--sb,0px))] md:pe-[calc(var(--ge,var(--g,0rem))+1rem+var(--sb,0px)+var(--r,0px))]',
+          : 'px-2 max-sm:ps-4 md:ps-view-bar-start md:pe-view-bar-end-room',
       )}
       role="group"
       aria-label={m.tag_filter()}

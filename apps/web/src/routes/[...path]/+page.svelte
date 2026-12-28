@@ -322,7 +322,7 @@
     {/if}
   {:else}
     <div
-      class="flex min-h-dvh flex-col items-center justify-center gap-4 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-center"
+      class="flex min-h-dvh flex-col items-center justify-center gap-4 p-4 pt-safe-or-4 pb-safe-or-4 text-center"
       data-part-missing={partMissing ? '' : undefined}
     >
       <p class="text-sm">{app.message}</p>

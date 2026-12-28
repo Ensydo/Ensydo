@@ -113,7 +113,7 @@
     <div
       bind:this={els[c.key]}
       class={cn(
-        'relative z-10 snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'relative z-10 snap-y snap-mandatory overflow-y-auto overscroll-contain scrollbar-none [&::-webkit-scrollbar]:hidden',
         c.wide ? 'min-w-0 flex-1' : 'w-16 shrink-0',
       )}
       style:height="{ROW * (AROUND * 2 + 1)}px"

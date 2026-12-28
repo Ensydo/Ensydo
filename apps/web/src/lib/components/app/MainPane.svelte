@@ -220,13 +220,13 @@
       onValueChange={(v) => void showTab(v)}
       data-islands-tabs
       data-probe="view-tabs"
-      class="relative shrink-0 px-2 pb-3 max-md:px-4 md:ps-[calc(var(--gs,var(--g,0rem))+1rem+var(--sb,0px))] md:pe-[calc(var(--ge,var(--g,0rem))+1rem+var(--sb,0px))]"
+      class="relative shrink-0 px-2 pb-3 max-md:px-4 md:ps-view-bar-start md:pe-view-bar-end"
     >
       <!-- Phones: across the screen and thumb-sized, always with their icons (7MaZbgXO); where the labels are too long
            for that, as icons with the shown tab's label (6eVKxjJx). -->
       <Tabs.List
         bind:ref={tabList}
-        class="max-w-full justify-start overflow-x-auto [scrollbar-width:none] max-sm:w-full"
+        class="max-w-full justify-start overflow-x-auto scrollbar-none max-sm:w-full"
         data-testid="{tool}-tabs"
         {@attach segmentGlide}
         data-compact={compact || undefined}
@@ -269,22 +269,16 @@
   {/if}
   <!-- Invitations on top of every view until they're answered (vC9O7W9Q). -->
   {#if app.invitations.length && data.loaded}
-    <InvitationBanner
-      class="px-2 md:ps-[calc(var(--gs,var(--g,0rem))+1rem+var(--sb,0px))] md:pe-[calc(var(--ge,var(--g,0rem))+1rem+var(--sb,0px))]"
-    />
+    <InvitationBanner class="px-2 md:ps-view-bar-start md:pe-view-bar-end" />
   {/if}
   <!-- Share requests (no user discovery): asked in a sheet, then "Joining…" until the list comes. -->
   {#if app.shareRequests.length && data.loaded}
-    <ShareRequests
-      class="px-2 md:ps-[calc(var(--gs,var(--g,0rem))+1rem+var(--sb,0px))] md:pe-[calc(var(--ge,var(--g,0rem))+1rem+var(--sb,0px))]"
-    />
+    <ShareRequests class="px-2 md:ps-view-bar-start md:pe-view-bar-end" />
   {/if}
   <!-- Get started atop the Inbox or Today as a board while steps are open; the other views have it in
        their scrolled content (WgBVGppR). -->
   {#if getStarted.shown && (list?.inbox || current === 'today') && nav.board && data.loaded}
-    <GetStartedRow
-      class="px-2 md:ps-[calc(var(--gs,var(--g,0rem))+1rem+var(--sb,0px))] md:pe-[calc(var(--ge,var(--g,0rem))+1rem+var(--sb,0px))]"
-    />
+    <GetStartedRow class="px-2 md:ps-view-bar-start md:pe-view-bar-end" />
   {/if}
   {#if !data.loaded}
     <!-- Nothing until the local data is read: no empty state flashing before the tasks. -->
@@ -349,7 +343,7 @@
     </Lazy>
   {:else if current === 'trash'}
     <div
-      class="flex-1 overflow-y-auto [scrollbar-gutter:stable] md:[scrollbar-gutter:stable_both-edges] px-2 pb-6 max-sm:pb-[var(--nav-room,7rem)] md:ps-[calc(var(--gs,var(--g,0rem))+1rem)] md:pe-[calc(var(--ge,var(--g,0rem))+1rem)]"
+      class="flex-1 overflow-y-auto scrollbar-gutter-stable md:scrollbar-gutter-both px-2 pb-6 max-sm:pb-nav-room md:ps-view-start md:pe-view-end"
     >
       <Lazy part={trashViewPart} keys={VIEW_KEYS}>
         {#snippet children(TrashView)}
@@ -373,9 +367,7 @@
            and its words while it's empty. Today's habits are the board's first column (3CA8rO8T),
            above its words while it has no tasks. -->
       {#if current === 'today' || current === 'upcoming'}
-        <div
-          class="max-h-[30vh] shrink-0 overflow-y-auto px-2 md:ps-[calc(var(--gs,var(--g,0rem))+1rem)] md:pe-[calc(var(--ge,var(--g,0rem))+1rem)]"
-        >
+        <div class="max-h-[30vh] shrink-0 overflow-y-auto px-2 md:ps-view-start md:pe-view-end">
           <ScheduleBlock days={current === 'today' ? 1 : 7} />
         </div>
       {/if}

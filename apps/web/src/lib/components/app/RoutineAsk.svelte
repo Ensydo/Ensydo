@@ -188,7 +188,7 @@
   <BottomSheet
     bind:open={() => !!ui.ask, (o) => !o && close()}
     label={title}
-    class="px-4 pt-1 pb-[env(safe-area-inset-bottom)]"
+    class="px-4 pt-1 pb-safe-bottom"
     testid="routine-ask"
     onclosed={() => {
       if (!ui.ask) kept = null;

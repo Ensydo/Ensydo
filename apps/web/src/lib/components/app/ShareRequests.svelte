@@ -159,7 +159,7 @@
     label={showing ? m.share_request_title({ name: nameOf(showing) }) : ''}
     testid="share-request-sheet"
   >
-    <div class="px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div class="px-4 pt-1 pb-safe-or-4">
       {#if showing}{@render request(showing)}{/if}
     </div>
   </BottomSheet>

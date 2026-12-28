@@ -50,11 +50,7 @@
     }}
   >
     {#if sheetHabit}
-      <div
-        class="overflow-y-auto pt-2 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
-        data-sheet-scroll
-        {@attach scrollFade}
-      >
+      <div class="overflow-y-auto pt-2 pb-safe-6" data-sheet-scroll {@attach scrollFade}>
         <OpenHabit habit={sheetHabit} all={!habits.onPage} />
       </div>
     {/if}

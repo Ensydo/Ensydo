@@ -82,7 +82,7 @@
   {/if}
   <div
     class={cn(
-      '-mx-1 flex gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]',
+      '-mx-1 flex gap-1.5 overflow-x-auto px-1 scrollbar-none',
       bare && 'mx-0 grid grid-cols-5 gap-2 overflow-visible px-0',
     )}
     data-sheet-no-drag

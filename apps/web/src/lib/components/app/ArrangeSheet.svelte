@@ -157,7 +157,7 @@
     >
   </div>
   <div
-    class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-2 pb-safe-or-3"
     data-sheet-scroll
   >
     <DragDropProvider

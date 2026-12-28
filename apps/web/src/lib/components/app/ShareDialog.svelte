@@ -769,7 +769,7 @@
     onclosed={() => void tick().then(releaseKeyboard)}
   >
     <div
-      class="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      class="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-safe-or-4"
       data-sheet-scroll
       {@attach scrollFade}
     >

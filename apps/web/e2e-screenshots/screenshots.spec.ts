@@ -51,6 +51,7 @@ import {
 } from '../e2e/helpers';
 import { writeContactSheet, type Shot } from './contact-sheet';
 import { axe, checks } from './axe';
+import { INSETS, LOOK, lookOf } from './look';
 import { report } from '../dev/axe-report';
 
 const OUT = resolve(process.env.SCREENSHOTS_DIR ?? 'screenshots');
@@ -100,11 +101,13 @@ async function snap(page: Page, layout: Layout, area: string, name: string) {
     const file = `${area.toLowerCase().replace(/\W+/g, '-')}/${name}.${layout}.${theme}.png`;
     mkdirSync(dirname(join(OUT, file)), { recursive: true });
     await page.screenshot({ path: join(OUT, file) });
+    if (LOOK) writeFileSync(join(OUT, `${file}.look.json`), await lookOf(page));
     // Every rule in the first theme; in the second only contrast, the one the theme changes.
     const t0 = Date.now();
-    const found = checks(area, name)
-      ? await axe(page, theme === 'light' ? undefined : 'color-contrast')
-      : [];
+    const found =
+      !LOOK && checks(area, name)
+        ? await axe(page, theme === 'light' ? undefined : 'color-contrast')
+        : [];
     axeMs += Date.now() - t0;
     shots.push({
       area,
@@ -799,6 +802,10 @@ async function phone(browser: Browser, user: string) {
   const L = 'phone';
   const ctx = await newContext(browser, L);
   const b = await ctx.newPage();
+  if (LOOK)
+    await (
+      await ctx.newCDPSession(b)
+    ).send('Emulation.setSafeAreaInsetsOverride' as never, { insets: INSETS } as never);
   const heading = b.getByRole('heading', { level: 1 });
 
   await b.goto('/');
@@ -1081,7 +1088,8 @@ test('screenshots of every screen: desktop and phone, light and dark', async ({ 
   const started = Date.now();
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });
-  const user = `shots-${Date.now()}`;
+  // (Its name is on some screens: the same in every run whose pictures are compared.)
+  const user = LOOK ? 'shots-look' : `shots-${Date.now()}`;
 
   await desktop(browser, user);
   await phone(browser, user);

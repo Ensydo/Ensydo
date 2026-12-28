@@ -21,7 +21,7 @@
 {#if phone.current}
   <BottomSheet bind:open detents label={m.privacy_title()} testid="privacy-dialog">
     <div
-      class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-safe-or-4"
       data-sheet-scroll
       {@attach scrollFade}
     >

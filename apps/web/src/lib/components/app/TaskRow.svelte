@@ -470,7 +470,7 @@
       // Cards scroll the board sideways and are dragged as a whole; rows swipe sideways.
       'group relative rounded-md',
       // Touch: a long press selects the task or starts a drag, never the text (nor iOS's callout).
-      'pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]',
+      'pointer-coarse:select-none pointer-coarse:touch-callout-none',
       !card && 'touch-pan-y',
       card
         ? // Plain rows like the list's (no edges); the column's heading line keeps columns apart.
@@ -679,7 +679,7 @@
             'empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]',
             // A long title keeps the row's lines and scrolls inside them, so the rows below
             // don't move while it's typed (RHudcbpZ).
-            'in-data-clamped:block in-data-clamped:max-h-[calc(var(--title-lines)*1lh)] in-data-clamped:overflow-y-auto in-data-clamped:[scrollbar-width:none]',
+            'in-data-clamped:block in-data-clamped:max-h-[calc(var(--title-lines)*1lh)] in-data-clamped:overflow-y-auto in-data-clamped:scrollbar-none',
             (task.completedAt || checking.has(task.id)) && 'text-muted-foreground',
             task.cancelled && WONTDO_TITLE,
           )}
@@ -1209,7 +1209,7 @@
     {/if}
     {#if flashing.has(task.id)}
       <span
-        class="row-flash bg-state/12 dark:bg-state/18 pointer-events-none absolute inset-0 rounded-[inherit]"
+        class="row-flash bg-state/12 dark:bg-state/18 pointer-events-none absolute inset-0 rounded-inherit"
         data-testid="row-flash"
         data-lit={flashLit.has(task.id) || undefined}
         aria-hidden="true"

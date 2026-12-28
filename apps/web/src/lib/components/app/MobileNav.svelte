@@ -955,7 +955,7 @@
   }
 
   const fab =
-    'pointer-events-auto flex touch-none items-center justify-center select-none [-webkit-touch-callout:none]';
+    'pointer-events-auto flex touch-none items-center justify-center select-none touch-callout-none';
 </script>
 
 {#snippet badge(n: number)}
@@ -976,7 +976,7 @@
   <button
     type="button"
     class={cn(
-      'pill-side relative flex touch-none flex-col items-center justify-center select-none [-webkit-touch-callout:none]',
+      'pill-side relative flex touch-none flex-col items-center justify-center select-none touch-callout-none',
       'transition-[opacity,background-color] duration-(--motion-move) ease-(--ease-out)',
       menuMs,
       // (Open, it looks like the place you're in, the grey gliding to it)
@@ -1031,7 +1031,7 @@
   <button
     type="button"
     class={cn(
-      'pill-side relative flex touch-none flex-col items-center justify-center select-none [-webkit-touch-callout:none]',
+      'pill-side relative flex touch-none flex-col items-center justify-center select-none touch-callout-none',
       'transition-[opacity,background-color] duration-(--motion-move) ease-(--ease-out)',
       menuMs,
       picking && 'bg-accent',
@@ -1084,7 +1084,7 @@
     bind:this={goEl}
     type="button"
     class={cn(
-      'pill-side relative flex touch-none flex-col items-center justify-center select-none [-webkit-touch-callout:none]',
+      'pill-side relative flex touch-none flex-col items-center justify-center select-none touch-callout-none',
       'transition-[opacity,background-color] duration-(--motion-move) ease-(--ease-out)',
       menuMs,
       // (Open, it looks like the place you're in, the grey gliding to it)
