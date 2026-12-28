@@ -6,6 +6,7 @@ use indexmap::IndexSet;
 use serde_json::{Value, json};
 
 use super::attachments::file_entry;
+use super::gone::item_here;
 use super::write::{fresh, key_id_for, update_fields};
 use super::{Result, fail, fields_of, iso_string, parse_date, str_field, type_of};
 use crate::files::encrypt_file;
@@ -77,12 +78,8 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
     progress: Option<Progress>,
     now: &str,
 ) -> Result<String> {
-    let item = engine
-        .storage
-        .get(item_id)
-        .await?
-        .filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "item"))
-        .ok_or_else(|| fail(format!("No item {item_id}")))?;
+    let item = item_here(engine, item_id).await?;
+    let item_id = item.id.as_str();
     let id = match values.id {
         Some(id) => id,
         None => new_id(&mut ShellRandom(&engine.shell)),

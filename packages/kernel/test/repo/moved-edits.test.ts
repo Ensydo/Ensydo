@@ -1,0 +1,126 @@
+// xPVCgqqw: a task ticked (or changed) just as another device's move of it to another list came:
+// the edit named the record the move had taken away, failed with "No item …" and was lost. It goes
+// to the task where it is now.
+import { describe, expect, it } from 'vitest';
+import {
+  completeItem,
+  createComment,
+  createItem,
+  createList,
+  generateKey,
+  MemoryStorage,
+  moveTree,
+  purgeItems,
+  SyncEngine,
+  updateItem,
+  updateItems,
+} from '@ensydo/kernel';
+import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
+
+async function moved(values: Partial<Parameters<typeof createItem>[2]> = {}) {
+  const server = new FakeServer();
+  const masterKey = await generateKey();
+  const device = () =>
+    SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId: FAKE_USER_ID,
+      masterKey,
+      historyHoldMs: 0,
+    });
+  const [a, b] = [await device(), await device()];
+  const from = await createList(a, { name: 'From', order: 'a0' });
+  const to = await createList(a, { name: 'To', order: 'a1' });
+  const x = await createItem(a, from, { title: 'x', order: 'a0', ...values });
+  await a.sync();
+  await b.sync();
+  await moveTree(b, x, to);
+  await b.sync();
+  await a.sync();
+  expect((await a.storage.get(x))?.payload ?? null).toBeNull();
+  const items = async () =>
+    (await a.storage.all()).flatMap((r) =>
+      r.payload?.type === 'item' ? [{ id: r.id, spaceId: r.spaceId, ...r.payload.fields }] : [],
+    );
+  return { a, x, to, items };
+}
+
+describe('an edit of a task another device has just moved', () => {
+  it('ticks it where it is now', async () => {
+    const { a, x, to, items } = await moved();
+    await completeItem(a, x);
+    expect(await items()).toMatchObject([{ spaceId: to, completedAt: expect.any(String) }]);
+  });
+
+  it('moves a repeating one on, once, with its done copy beside it', async () => {
+    const { a, x, to, items } = await moved({
+      start: { date: '2026-01-01', time: null },
+      repeat: { freq: 'daily', interval: 1 },
+    });
+    const copy = await completeItem(a, x, new Date('2026-01-01T12:00:00Z'));
+    const all = await items();
+    expect(all).toHaveLength(2);
+    expect(all.every((i) => i.spaceId === to)).toBe(true);
+    expect(all.find((i) => i.id === copy)).toMatchObject({ start: { date: '2026-01-01' } });
+    expect(all.find((i) => i.id !== copy)).toMatchObject({ start: { date: '2026-01-02' } });
+  });
+
+  it('keeps what was typed, alone and among others', async () => {
+    const { a, x, to, items } = await moved();
+    await updateItem(a, x, { title: 'typed' });
+    expect(await items()).toMatchObject([{ spaceId: to, title: 'typed' }]);
+    const y = await createItem(a, to, { title: 'y', order: 'a1' });
+    await updateItems(a, [
+      { id: x, changes: { priority: 1 } },
+      { id: y, changes: { priority: 2 } },
+    ]);
+    const by = Object.fromEntries((await items()).map((i) => [i.title, i.priority]));
+    expect(by).toEqual({ typed: 1, y: 2 });
+  });
+
+  it('puts a comment on it', async () => {
+    const { a, x, to, items } = await moved();
+    const c = await createComment(a, x, { body: 'hello', author: FAKE_USER_ID });
+    const [task] = await items();
+    expect(await a.storage.get(c)).toMatchObject({
+      spaceId: to,
+      payload: { fields: { item: task!.id } },
+    });
+  });
+
+  it("still fails for one that's deleted for good", async () => {
+    const { a, x, items } = await moved();
+    await purgeItems(a, [(await items())[0]!.id]);
+    await expect(completeItem(a, x)).rejects.toThrow(/No item/);
+  });
+});
+
+describe("whose task it is, when a list's task claims to have been this one", () => {
+  async function claimed(role: 'editor' | 'viewer') {
+    const { a, to } = await moved();
+    const mine = await createList(a, { name: 'Mine', order: 'a2' });
+    // As the server says it of a list somebody else is in too.
+    const spaces = JSON.parse((await a.storage.getMeta('spaces'))!) as { id: string }[];
+    const shared = spaces.map((s) => (s.id === to ? { ...s, role, members: 2 } : s));
+    await a.storage.setMeta('spaces', JSON.stringify(shared));
+    const claim = (list: string) =>
+      createItem(a, list, { title: 'x', order: 'a0', formerIds: ['gone'] });
+    const theirs = await Promise.all([1, 2, 3, 4, 5].map(() => claim(to)));
+    const body = async (id: string) =>
+      ((await a.storage.get(id))!.payload!.fields as { body?: string }).body;
+    return { a, mine, claim, theirs, body };
+  }
+
+  it('one in a list only this user is in comes before those of a shared list', async () => {
+    const { a, mine, claim, theirs, body } = await claimed('editor');
+    const own = await claim(mine);
+    await updateItem(a, 'gone', { body: 'private' });
+    expect(await body(own)).toBe('private');
+    for (const id of theirs) expect(await body(id)).not.toBe('private');
+  });
+
+  it("never one the user can't write", async () => {
+    const { a } = await claimed('viewer');
+    await expect(updateItem(a, 'gone', { body: 'private' })).rejects.toThrow(/No item/);
+  });
+});
