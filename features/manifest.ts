@@ -293,7 +293,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.get-apps', title: 'Apps & devices: get the Android app, extension, install, see connected devices', web: 'done', android: 'done' },
   { id: 'settings.help', title: 'Help section: tour, tips, guide', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.language', title: 'Choose language: system, English, Deutsch', web: 'done', android: 'done', ios: 'done' },
-  { id: 'settings.licenses', title: 'See licenses of open-source packages', web: 'done', android: 'done' },
+  { id: 'settings.licenses', title: 'See licenses of open-source packages', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.local-delete', title: 'Delete everything on this device', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.notes-view', title: 'Show or hide the Notes view', web: 'done', android: 'done' },
   { id: 'settings.notifications', title: 'Notification preferences: this device, test, default reminder, overdue digest, streak, shared activity, own devices', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },

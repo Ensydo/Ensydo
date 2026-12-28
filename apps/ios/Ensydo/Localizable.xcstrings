@@ -5543,6 +5543,16 @@
         }
       }
     },
+    "Every open-source package in Ensydo, with its license.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Open-Source-Paket in Ensydo, mit seiner Lizenz."
+          }
+        }
+      }
+    },
     "Every week": {
       "localizations": {
         "de": {
@@ -8611,6 +8621,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Öffne deine Authenticator-App und gib den 6-stelligen Code für Ensydo ein."
+          }
+        }
+      }
+    },
+    "Open-source licenses": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open-Source-Lizenzen"
           }
         }
       }

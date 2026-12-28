@@ -105,6 +105,7 @@ enum Icon: String, CaseIterable {
   case about = "info"
   case guide = "book-open"
   case code = "code"
+  case licenses = "scale"
   case devices = "monitor-smartphone"
   case shield = "shield"
   case safe = "shield-check"
