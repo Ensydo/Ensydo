@@ -33,6 +33,8 @@
   import EyeOff from '@lucide/svelte/icons/eye-off';
   import AlignLeft from '@lucide/svelte/icons/align-left';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { PanelButton } from '#lib/components/ui/panel-button/index.js';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { Slider } from '#lib/components/ui/slider/index.js';
   import { MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH } from '#lib/board-column-width.js';
@@ -229,8 +231,7 @@
         >
           {#if o.icon}<o.icon class="size-3.5 shrink-0" />{/if}
           <span class="truncate">{o.label}</span>
-          {#if o.kbd && keys}<Kbd class="h-4 min-w-4 px-1 text-tiny" aria-hidden="true">{o.kbd}</Kbd
-            >{/if}
+          {#if o.kbd && keys}<Kbd variant="segment" aria-hidden="true">{o.kbd}</Kbd>{/if}
         </Segment>
       {/each}
     </div>
@@ -246,12 +247,7 @@
 )}
   {@const shown = options.find((o) => o.value === value)}
   <Select.Root type="single" {value} onValueChange={(v) => onpick(v as T)}>
-    <Select.Trigger
-      class={cn(
-        'bg-fill-quiet hover:bg-accent w-full min-w-0 border-0 text-sm shadow-none data-[size=default]:h-9',
-      )}
-      aria-label={text}
-    >
+    <Select.Trigger variant="panel" aria-label={text}>
       <span class="flex min-w-0 items-center gap-2">
         {#if shown}<shown.icon class="text-muted-foreground size-4 shrink-0" />{/if}
         <span class="truncate">{shown?.label}</span>
@@ -351,11 +347,8 @@
           )}
           {#if config.sort !== 'manual'}
             {@const dir = config.dir}
-            <button
-              type="button"
-              class={cn(
-                'bg-fill-quiet hover:bg-accent flex h-9 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-xs',
-              )}
+            <PanelButton
+              look="side"
               onclick={() => onconfig({ dir: dir === 'asc' ? 'desc' : 'asc' })}
               aria-label="{m.view_order()}: {directionLabel(config.sort, dir)}"
               data-testid="view-order"
@@ -364,7 +357,7 @@
                   class="size-4"
                 />{/if}
               {directionLabel(config.sort, dir)}
-            </button>
+            </PanelButton>
           {/if}
         </div>
       </div>
@@ -426,16 +419,16 @@
           </div>
         </div>
       {/if}
-      <button
-        type="button"
-        class="text-muted-foreground hover:text-foreground flex items-center gap-1 self-start px-0.5 text-xs font-medium"
+      <TextButton
+        variant="more"
+        class="flex items-center gap-1 self-start px-0.5"
         onclick={() => (more = !more)}
         aria-expanded={more}
         data-testid="view-more"
       >
         {m.more()}
         <ChevronDown class={cn('size-3.5 transition-transform', more && 'rotate-180')} />
-      </button>
+      </TextButton>
       {#if more}
         {#if align && onalign}
           {@render seg(
@@ -500,21 +493,16 @@
             >
               {#each CARD_PARTS as o (o.value)}
                 {@const on = shows.includes(o.value)}
-                <button
-                  type="button"
+                <PanelButton
+                  look="part"
+                  {on}
                   aria-pressed={on}
-                  class={cn(
-                    'flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-md px-1 text-xs',
-                    on
-                      ? 'bg-background text-foreground font-medium shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
                   onclick={() =>
                     oncardshows(on ? shows.filter((x) => x !== o.value) : [...shows, o.value])}
                 >
                   <o.icon class="size-3.5 shrink-0" />
                   <span class="truncate">{o.label()}</span>
-                </button>
+                </PanelButton>
               {/each}
             </div>
           </div>
@@ -538,23 +526,17 @@
         <p class="min-w-0 flex-1 truncate">
           {m.view_changed({ items: defaults.changed.join(', ') })}
         </p>
-        <button
-          type="button"
-          class={cn(
-            'text-foreground hover:bg-accent shrink-0 rounded-sm px-1.5 py-0.5 font-medium',
-            inline && 'py-2',
-          )}
+        <TextButton
+          variant="action"
+          class={cn('shrink-0', inline && 'py-2')}
           onclick={defaults.onreset}
-          data-testid="view-reset">{m.view_reset()}</button
+          data-testid="view-reset">{m.view_reset()}</TextButton
         >
-        <button
-          type="button"
-          class={cn(
-            'text-primary-text hover:bg-accent shrink-0 rounded-sm px-1.5 py-0.5 font-medium',
-            inline && 'py-2',
-          )}
+        <TextButton
+          variant="action-accent"
+          class={cn('shrink-0', inline && 'py-2')}
           onclick={defaults.onuse}
-          data-testid="view-use-for-new">{m.view_use_for_new()}</button
+          data-testid="view-use-for-new">{m.view_use_for_new()}</TextButton
         >
       {/if}
     </div>

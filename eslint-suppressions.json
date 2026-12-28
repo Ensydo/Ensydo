@@ -353,14 +353,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/FilterEditor.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 10
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/FirstSync.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 3
@@ -452,11 +444,6 @@
     }
   },
   "apps/web/src/lib/components/app/HistoryTimeline.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/IconPickButton.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -705,17 +692,6 @@
       "count": 2
     }
   },
-  "apps/web/src/lib/components/app/SectionHeader.svelte": {
-    "ensydo-style/arbitrary-values": {
-      "count": 1
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 6
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 2
-    }
-  },
   "apps/web/src/lib/components/app/SectionOutline.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 2
@@ -776,17 +752,6 @@
   "apps/web/src/lib/components/app/Sidebar.svelte": {
     "ensydo-style/primitive-looks": {
       "count": 2
-    }
-  },
-  "apps/web/src/lib/components/app/SidebarColumn.svelte": {
-    "ensydo-style/arbitrary-values": {
-      "count": 5
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 11
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/SidebarHead.svelte": {
@@ -902,14 +867,6 @@
     },
     "svelte/no-restricted-html-elements": {
       "count": 4
-    }
-  },
-  "apps/web/src/lib/components/app/ViewOptions.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 8
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 5
     }
   },
   "apps/web/src/lib/components/app/auth/AuthButton.svelte": {

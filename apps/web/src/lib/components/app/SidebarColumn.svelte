@@ -277,8 +277,9 @@
 {#snippet count(c: Due, menu: boolean, pie = false)}
   {#if (c.late || c.today) && app.synced.showCounts.current}
     <Sidebar.MenuBadge
+      quiet
       class={cn(
-        'text-muted-foreground gap-1.5 font-normal',
+        'gap-1.5',
         // Left of the progress pie.
         pie && 'right-6',
         menu &&
@@ -314,7 +315,8 @@
   {#snippet row(props: Record<string, unknown>)}
     <Sidebar.MenuItem
       {...props}
-      class={cn(isDragging && 'opacity-40', markVars(list.color ?? (list.inbox ? 'blue' : null)))}
+      dragging={isDragging}
+      class={cn(markVars(list.color ?? (list.inbox ? 'blue' : null)))}
       data-testid="list"
       data-inbox={list.inbox || undefined}
       data-list-id={list.id}
@@ -341,7 +343,7 @@
               class={cn(
                 'min-w-0 flex-1 truncate',
                 cut &&
-                  'pointer-fine:group-focus-within/menu-item:[mask-image:linear-gradient(to_left,transparent_var(--cut),#000_calc(var(--cut)+0.75rem))] pointer-fine:group-hover/menu-item:[mask-image:linear-gradient(to_left,transparent_var(--cut),#000_calc(var(--cut)+0.75rem))] pointer-fine:group-data-menu-open/menu-item:[mask-image:linear-gradient(to_left,transparent_var(--cut),#000_calc(var(--cut)+0.75rem))]',
+                  'pointer-fine:group-focus-within/menu-item:fade-cut pointer-fine:group-hover/menu-item:fade-cut pointer-fine:group-data-menu-open/menu-item:fade-cut',
               )}
               data-testid="list-name">{shownName || list.name || m.untitled()}</span
             >
@@ -464,7 +466,8 @@
       <Sidebar.MenuButton
         isActive={current === a.id}
         aria-current={current === a.id ? 'page' : undefined}
-        class={cn('pr-14! font-semibold', colorVars(a.color))}
+        variant="heading"
+        class={cn('pr-14!', colorVars(a.color))}
       >
         {#snippet child({ props })}
           <a {...props} {...linkTo(a.id)} title={name} data-testid="area-name">
@@ -514,25 +517,17 @@
         {#if late}<span class="text-destructive font-semibold">{late}</span>{/if}
       </div>
     {/if}
-    <button
-      type="button"
-      class={cn(
-        'text-muted-foreground hover:text-foreground absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm',
-        touch
-          ? 'hover:bg-sidebar-hover right-1 size-6 rounded-md'
-          : cn(
-              // (Desktop: no icon to stand in for; at the heading's end, before its + and ⋯)
-              gLook ? (a ? 'right-15' : 'right-1.5') : a ? 'left-2' : 'left-1.5',
-              'opacity-0 transition-opacity group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 group-data-menu-open/menu-item:opacity-100',
-            ),
-      )}
+    <!-- (Desktop: no icon to stand in for; at the heading's end, before its + and ⋯) -->
+    <Sidebar.FoldButton
+      {touch}
+      class={touch ? 'right-1' : gLook ? (a ? 'right-15' : 'right-1.5') : a ? 'left-2' : 'left-1.5'}
       aria-label={m.toggle_section({ name })}
       aria-expanded={!folded}
       data-testid="fold-area"
       onclick={() => toggleFold(g.key)}
     >
       <ChevronRight class="motion-chevron size-4 {folded ? '' : 'rotate-90'}" />
-    </button>
+    </Sidebar.FoldButton>
     {#if a && !touch}
       <!-- New list in this area, as the area menu's New list here; left of the ⋯ -->
       <Sidebar.MenuAction
@@ -657,16 +652,12 @@
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
         {#snippet child({ props })}
-          <Sidebar.MenuButton
-            {...props}
-            class="data-[state=open]:bg-sidebar-accent"
-            data-testid="sidebar-new"
-          >
+          <Sidebar.MenuButton {...props} opensMenu data-testid="sidebar-new">
             <span
               class="-mx-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm brand-mark"
               aria-hidden="true"
             >
-              <Plus class="size-3.5! [stroke-width:2.6]" />
+              <Plus class="size-3.5!" strokeWidth={2.6} />
             </span>
             <span>{m.sidebar_new()}</span>
             <ChevronDown class="text-muted-foreground size-3.5! -ms-1" aria-hidden="true" />
@@ -674,7 +665,7 @@
         {/snippet}
       </DropdownMenu.Trigger>
       <!-- (Its icons and marks in the words' colour, 2026-12-02) -->
-      <DropdownMenu.Content side="bottom" align="start" class="min-w-48 [&_svg]:text-foreground">
+      <DropdownMenu.Content side="bottom" align="start" inkIcons class="min-w-48">
         <DropdownMenu.Item data-testid="sidebar-new-task" onclick={newRow.add}>
           <TaskCheckbox
             mark
@@ -722,11 +713,11 @@
         class="-mx-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm brand-mark"
         aria-hidden="true"
       >
-        <Plus class="size-3.5! [stroke-width:2.6]" />
+        <Plus class="size-3.5!" strokeWidth={2.6} />
       </span>
       <span class="flex-1">{newRow.label}</span>
     </Sidebar.MenuButton>
-    <Sidebar.MenuBadge class="text-muted-foreground font-normal">
+    <Sidebar.MenuBadge quiet>
       <!-- A key cap: a bare capital I read as a text cursor (JzEIUm07) -->
       <Kbd>{newRow.key}</Kbd>
     </Sidebar.MenuBadge>
@@ -854,26 +845,24 @@
             class="group/filters relative"
             data-open-filters={view.filters.some((f) => current === `filter:${f.id}`) || undefined}
           >
-            <button
-              type="button"
-              class="text-sidebar-foreground/70 hover:bg-sidebar-hover hover:text-sidebar-accent-foreground focus-ring-inset flex h-8 w-full items-center gap-1 rounded-md px-2 text-xs font-medium outline-hidden"
+            <Sidebar.GroupButton
+              look="fold"
               aria-expanded={open}
               data-testid="filters-fold"
               onclick={() => toggleFold(FILTERS)}
             >
               <ChevronRight class="motion-chevron size-3.5 shrink-0 {open ? 'rotate-90' : ''}" />
               {m.view_filters()}
-            </button>
-            <button
-              type="button"
-              class="text-sidebar-foreground/70 hover:bg-sidebar-hover hover:text-sidebar-accent-foreground focus-ring-inset absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-md opacity-0 outline-hidden group-focus-within/filters:opacity-100 group-hover/filters:opacity-100 pointer-coarse:opacity-100"
+            </Sidebar.GroupButton>
+            <Sidebar.GroupButton
+              look="add"
               aria-label={m.new_filter()}
               {...tip(m.new_filter())}
               data-testid="filters-new"
               onclick={createFilter}
             >
               <Plus class="size-4" />
-            </button>
+            </Sidebar.GroupButton>
           </div>
           {#if open}
             <div in:foldBlock out:foldBlock>
@@ -963,7 +952,7 @@
         <Sidebar.MenuItem>
           {#if onnew}
             <Sidebar.MenuButton
-              class="text-muted-foreground"
+              variant="quiet"
               aria-haspopup="dialog"
               data-testid={footNewId}
               onclick={onnew}
@@ -975,11 +964,7 @@
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
                 {#snippet child({ props })}
-                  <Sidebar.MenuButton
-                    {...props}
-                    class="text-muted-foreground data-[state=open]:bg-sidebar-accent"
-                    data-testid={footNewId}
-                  >
+                  <Sidebar.MenuButton {...props} variant="quiet" opensMenu data-testid={footNewId}>
                     <Plus />
                     <span>{m.sidebar_new()}</span>
                   </Sidebar.MenuButton>

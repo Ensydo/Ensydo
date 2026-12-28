@@ -459,6 +459,16 @@ html[data-font-scale] {
     pointer-events: none;
   }
 }
+/* A list's background to both sides of it: over what scrolls by a sticky heading, wider than it. */
+@utility cover-sides {
+  box-shadow:
+    -1rem 0 var(--background),
+    1rem 0 var(--background);
+}
+/* Fades out towards its end, by `--cut`: a name that runs under the row's own buttons. */
+@utility fade-cut {
+  mask-image: linear-gradient(to left, transparent var(--cut), #000 calc(var(--cut) + 0.75rem));
+}
 @utility segmented-lg {
   & > * {
     height: var(--control-lg);

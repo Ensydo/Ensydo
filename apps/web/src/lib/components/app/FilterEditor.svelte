@@ -8,12 +8,12 @@
   import { Chip } from '#lib/components/ui/chip/index.js';
   import { Segment } from '#lib/components/ui/segment/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
-  import Pencil from '@lucide/svelte/icons/pencil';
   import Flag from '@lucide/svelte/icons/flag';
   import { tick } from 'svelte';
   import { cyclePick, formatAssignees, parseAssignees } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
+  import { IconTile } from '#lib/components/ui/icon-tile/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';
   import { m } from '#lib/i18n.js';
@@ -288,27 +288,12 @@
 {/snippet}
 
 {#snippet iconButton(props: Record<string, unknown>)}
-  <button
-    {...props}
-    type="button"
-    class={cn(
-      'bg-muted hover:bg-accent focus-ring relative flex shrink-0 items-center justify-center rounded-xl border',
-      phone ? 'size-12' : 'size-10',
-    )}
-    aria-label={m.icon()}
-    data-testid="filter-icon-button"
-  >
+  <IconTile {...props} large={phone} aria-label={m.icon()} data-testid="filter-icon-button">
     <ListIcon
       list={{ icon: icon ?? 'lucide:list-filter', color: null, inbox: false }}
       class={phone ? 'size-6 text-xl' : 'size-5 text-lg'}
     />
-    <span
-      class="bg-background text-muted-foreground absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full border shadow-sm"
-      aria-hidden="true"
-    >
-      <Pencil class="size-2.5" />
-    </span>
-  </button>
+  </IconTile>
 {/snippet}
 
 {#snippet fields()}
@@ -332,11 +317,8 @@
     <Input
       bind:ref={nameInput}
       bind:value={name}
-      class={cn(
-        'border-foreground flex-1 rounded-none border-0 border-b-2 bg-transparent px-0.5 font-semibold shadow-none [--focus-color:transparent] dark:bg-transparent',
-        'h-auto',
-        phone ? 'py-2 text-xl' : 'py-1.5 text-lg',
-      )}
+      variant={phone ? 'underlined-lg' : 'underlined'}
+      class="flex-1"
       placeholder={m.filter_name_placeholder()}
       aria-label={m.name()}
       data-testid="filter-name"

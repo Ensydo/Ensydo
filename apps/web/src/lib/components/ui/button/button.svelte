@@ -102,6 +102,12 @@
         /** A link inside a sentence (`variant="link"`): no box, the surrounding text's size */
         inline: 'h-auto rounded-sm p-0 text-[length:inherit] leading-[inherit]',
       },
+      /** Shown while its section (`group/section`) is under the pointer: its ⋯ (from `md` up, and
+       * while its menu is open) and its + (with the focus on it too) */
+      reveal: {
+        menu: 'data-[state=open]:opacity-100 md:opacity-0 md:group-hover/section:opacity-100',
+        add: 'opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100',
+      },
     },
     defaultVariants: {
       variant: 'default',
@@ -116,6 +122,7 @@
     WithElementRef<HTMLAnchorAttributes> & {
       variant?: ButtonVariant;
       size?: ButtonSize;
+      reveal?: VariantProps<typeof buttonVariants>['reveal'];
     };
 </script>
 
@@ -124,6 +131,7 @@
     class: className,
     variant = 'default',
     size = 'default',
+    reveal = undefined,
     ref = $bindable(null),
     href = undefined,
     type = 'button',
@@ -139,7 +147,7 @@
     data-slot="button"
     data-size={size}
     data-variant={variant}
-    class={cn(buttonVariants({ variant, size }), className)}
+    class={cn(buttonVariants({ variant, size, reveal }), className)}
     href={disabled ? undefined : href}
     aria-disabled={disabled}
     role={disabled ? 'link' : undefined}
@@ -154,7 +162,7 @@
     data-slot="button"
     data-size={size}
     data-variant={variant}
-    class={cn(buttonVariants({ variant, size }), className)}
+    class={cn(buttonVariants({ variant, size, reveal }), className)}
     {type}
     {disabled}
     {...restProps}

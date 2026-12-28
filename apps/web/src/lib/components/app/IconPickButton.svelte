@@ -1,8 +1,7 @@
 <script lang="ts">
   import { m } from '#lib/i18n.js';
-  import Pencil from '@lucide/svelte/icons/pencil';
   import type { HTMLButtonAttributes } from 'svelte/elements';
-  import { cn } from '#lib/utils.js';
+  import { IconTile } from '#lib/components/ui/icon-tile/index.js';
   import AreaIcon from './AreaIcon.svelte';
   import ListIcon from './ListIcon.svelte';
 
@@ -27,17 +26,7 @@
   } = $props();
 </script>
 
-<button
-  {...rest}
-  type="button"
-  class={cn(
-    'hover:bg-accent focus-ring relative flex shrink-0 items-center justify-center',
-    'bg-muted rounded-surface border',
-    phone ? 'size-12' : 'size-10',
-  )}
-  aria-label={m.icon_and_colour()}
-  data-testid={testid}
->
+<IconTile {...rest} large={phone} {pen} aria-label={m.icon_and_colour()} data-testid={testid}>
   {#if area}
     <AreaIcon area={icon} size={phone ? 'lg' : 'md'} />
   {:else}
@@ -46,11 +35,4 @@
       class={phone ? 'size-6 text-xl' : 'size-5 text-lg'}
     />
   {/if}
-  {#if pen}<span
-      class="bg-background text-muted-foreground absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full border shadow-sm"
-      aria-hidden="true"
-      data-testid="{testid}-pen"
-    >
-      <Pencil class="size-2.5" />
-    </span>{/if}
-</button>
+</IconTile>

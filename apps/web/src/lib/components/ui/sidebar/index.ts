@@ -1,6 +1,8 @@
 import Content from './sidebar-content.svelte';
+import FoldButton from './sidebar-fold-button.svelte';
 import Footer from './sidebar-footer.svelte';
 import GroupAction from './sidebar-group-action.svelte';
+import GroupButton from './sidebar-group-button.svelte';
 import GroupContent from './sidebar-group-content.svelte';
 import GroupLabel from './sidebar-group-label.svelte';
 import Group from './sidebar-group.svelte';
@@ -27,9 +29,11 @@ import { useSidebar } from './context.svelte.js';
 
 export {
   Content,
+  FoldButton,
   Footer,
   Group,
   GroupAction,
+  GroupButton,
   GroupContent,
   GroupLabel,
   Header,

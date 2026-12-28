@@ -4,17 +4,21 @@
 
   let {
     ref = $bindable(null),
+    dragging = false,
     class: className,
     children,
     ...restProps
-  }: WithElementRef<HTMLAttributes<HTMLLIElement>, HTMLLIElement> = $props();
+  }: WithElementRef<HTMLAttributes<HTMLLIElement>, HTMLLIElement> & {
+    /** Being dragged: its place, faint */
+    dragging?: boolean;
+  } = $props();
 </script>
 
 <li
   bind:this={ref}
   data-slot="sidebar-menu-item"
   data-sidebar="menu-item"
-  class={cn('group/menu-item relative', className)}
+  class={cn('group/menu-item relative', dragging && 'opacity-40', className)}
   {...restProps}
 >
   {@render children?.()}

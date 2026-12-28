@@ -12,6 +12,8 @@
   import Plus from '@lucide/svelte/icons/plus';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { SectionToggle } from '#lib/components/ui/heading-button/index.js';
+  import { Input } from '#lib/components/ui/input/index.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
   import type { List, Section } from '#lib/tasks.js';
   import { tick, untrack, type Component, type Snippet } from 'svelte';
@@ -268,7 +270,7 @@
       'pointer-fine:before:bg-background pointer-fine:before:absolute pointer-fine:before:inset-y-0 pointer-fine:before:-left-4 pointer-fine:before:w-4',
     // And beside it on both sides: a task open in place under it is wider (to the screen's edges
     // on phones) and showed at its ends.
-    ontoggle && !unstuck && 'shadow-[-1rem_0_var(--background),1rem_0_var(--background)]',
+    ontoggle && !unstuck && 'cover-sides',
   ]}
   data-sticky-heading={ontoggle && !unstuck ? '' : undefined}
   data-section-heading
@@ -278,10 +280,11 @@
   {@attach drop}
 >
   {#if renaming}
-    <input
-      bind:this={input}
+    <Input
+      bind:ref={input}
       bind:value={draft}
-      class="border-input focus-ring h-7 min-w-0 flex-1 rounded-md border bg-transparent px-2 text-sm font-semibold"
+      variant="heading"
+      class="min-w-0 flex-1"
       aria-label={labels?.name ?? m.section_name()}
       enterkeyhint="done"
       onblur={() => finish(true)}
@@ -311,17 +314,10 @@
     {:else}
       <!-- The name's button takes the row; ⋯ and + after it. -->
       <h2 class="flex min-w-0 flex-1">
-        <button
-          type="button"
-          class={[
-            'relative flex min-w-0 flex-1 items-baseline gap-1.5 text-left',
-            ghost
-              ? 'text-muted-foreground in-data-over:text-foreground text-sm font-medium'
-              : 'text-base font-semibold',
-            // A coloured heading keeps its colour on hover (it turned black, which looked off).
-            ghost ? '' : colour ? `${colour} hover:opacity-80` : 'hover:text-foreground',
-            warn && 'text-destructive hover:text-destructive',
-          ]}
+        <SectionToggle
+          {ghost}
+          {warn}
+          tone={colour}
           aria-expanded={!collapsed}
           aria-label={m.toggle_section({ name: label })}
           data-section-toggle
@@ -356,7 +352,7 @@
           {#if collapsed && !ghost}<ChevronRight
               class="text-muted-foreground size-section-mark shrink-0 self-center pointer-fine:hidden"
             />{/if}
-        </button>
+        </SectionToggle>
       </h2>
     {/if}
     {#if ontoggle && !phone}
@@ -410,7 +406,7 @@
             {...props}
             variant="ghost"
             size="icon-xs"
-            class="data-[state=open]:opacity-100 md:opacity-0 md:group-hover/section:opacity-100"
+            reveal="menu"
             aria-label={labels?.menu ?? m.section_menu()}
           >
             <Ellipsis class="size-section-mark" />
@@ -449,7 +445,7 @@
     <Button
       variant="ghost"
       size="icon-xs"
-      class="opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100"
+      reveal="add"
       aria-label={labels?.add(label) ?? m.add_to_section({ name: label })}
       data-testid="section-add"
       onclick={onadd}
