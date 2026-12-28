@@ -47,6 +47,8 @@ Built from the tokens (`LocalColors.current`, `Type`, `EnsydoTokens`):
   it's cut. The largest size is a switch in Settings › Developer
 - a page header's button: `HeaderAction` (`ui/ListHeader.kt`), 44 dp with a 20 dp icon, on a stock
   `FilledTonalIconButton`; several in a group: `Buttons`
+- a page's own search in its header: `HeadSearch` (`ui/HeadSearch.kt`), the header's search button turns
+  into the field; a page has it under `LocalHeadSearch`, Settings' pages through `SearchedPage`
 - a place's views under its header (`ui/ViewTabs.kt`; Upcoming's, Routines'): words on the header, the chosen
   one on a pill that slides to the next. What's chosen on a header, a view or a filter chip, has the
   same ground, `HeaderTones.chosen`, which shows on any header

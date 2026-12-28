@@ -63,9 +63,7 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.SwitchRow
@@ -169,9 +167,9 @@ fun CalendarsContent(
 ) {
     val synced = LocalSynced.current
     val model = (state as? ScreenState.Ready)?.model
-    SettingsFrame { Page(sectionHead("calendars"), ui, rememberLazyListState(), Modifier.testTag(Route.Calendars.tag), more = false) {
+    SearchedPage(sectionHead("calendars"), ui, rememberLazyListState(), Route.Calendars.tag, LocalSettingsSearch.current, "calendars") {
         backToSettings(onBack)
-        if (model == null) return@Page
+        if (model == null) return@SearchedPage
         item(key = "direct", contentType = "note") { DirectNote() }
         item(key = "calendars", contentType = "group") {
             val c = LocalColors.current
@@ -190,7 +188,7 @@ fun CalendarsContent(
         }
         // @feature:calendar.plan-hours
         item(key = "plan-hours", contentType = "plan-hours") { PlanHoursGroup(synced.planHours, synced.weekStart, onPlanHours) }
-    } }
+    }
 }
 
 /** This app fetches calendars itself, not through the server (the web's `calendars_direct` banner). */

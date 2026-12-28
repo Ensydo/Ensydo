@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -46,9 +47,9 @@ class GroupsScreenshotTest {
         }
     }
 
-    private fun list(name: String) = capture(name) { GroupsContent(ScreenState.Ready(model), GroupsUi(), none, {}, {}) }
+    private fun list(name: String) = capture(name) { GroupsContent(ScreenState.Ready(model), GroupsUi(), none, Chrome(), {}, {}) }
 
-    private fun page(name: String, i: Int) = capture(name) { GroupContent(ScreenState.Ready(model), model.groups[i].id, GroupsUi(), none, null) {} }
+    private fun page(name: String, i: Int) = capture(name) { GroupContent(ScreenState.Ready(model), model.groups[i].id, GroupsUi(), none, Chrome(), null) {} }
 
     // @feature:groups.manage
     @Test
