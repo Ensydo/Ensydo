@@ -53,9 +53,23 @@ struct PeopleTests {
     s.ends = [["outcome": "ownerMade"], ["outcome": "removed"], ["outcome": "roleSet"], ["outcome": "left"]]
     #expect(await s.sharing.makeOwner("L1", "u2"))
     #expect(s.sent.last?["user"] == "u2")
-    #expect(await s.sharing.remove("L1", "u2"))
+    #expect(await s.sharing.remove("L1", "u2") == [])
     #expect(await s.sharing.setRole("L1", "u2", viewer: true))
     #expect(await s.sharing.leave("L1"))
+  }
+
+  // @feature:share.members
+  @Test func theListsSomeoneTakenOutIsStillInAreSaid() async {
+    let s = Stand()
+    s.ends = [
+      [
+        "outcome": "removed", "wasMember": true,
+        "stillIn": [["id": "L2", "name": "Trip", "ownerId": "u3", "owner": "Mara"]],
+      ],
+      ["outcome": "failed", "code": "unreachable"],
+    ]
+    #expect(await s.sharing.remove("L1", "u2") == [.init(name: "Trip", owner: "Mara")])
+    #expect(await s.sharing.remove("L1", "u2") == nil)
   }
 
   // @feature:share.invite
@@ -238,7 +252,7 @@ struct PeopleTests {
     s.sharing.ended(
       "sharing", ["call": "remove", "list": "L1", "user": "u1"],
       ["outcome": "removed", "wasMember": true])
-    #expect(await one.value)
+    #expect(await one.value == [])
     #expect(await link.value)
 
     // Signed out meanwhile.
