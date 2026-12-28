@@ -3152,11 +3152,11 @@ describe('SyncEngine', () => {
         const r = await engine.storage.get(id);
         const f = r?.payload?.type === 'item' ? r.payload.fields : null;
         bodies.add(f?.body);
-        // The clashing lines (1–2) keep both versions, the older edit's first; on equal clocks the
-        // order is decided by device, the same on both.
+        // The clashing line (2) keeps both versions, the older edit's first; on equal clocks the
+        // order is decided by device, the same on both. Line 1, which only one changed, is its.
         expect([
-          'passport\nphone charger\nID card\nlaptop charger\nsocks\ntoothbrush',
-          'ID card\nlaptop charger\npassport\nphone charger\nsocks\ntoothbrush',
+          'ID card\nphone charger\nlaptop charger\nsocks\ntoothbrush',
+          'ID card\nlaptop charger\nphone charger\nsocks\ntoothbrush',
         ]).toContain(f?.body);
         expect(r?.dirty).toBe(false);
       }
