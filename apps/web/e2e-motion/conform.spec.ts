@@ -643,12 +643,19 @@ test('motionIn/motionOut: comes in from its preset, leaves frozen in place, remo
       start(_el: HTMLElement, ctx: any) {
         (window as any).__mr.show(true);
         ctx.done = new Promise<void>((r) => {
+          let cancelled = false;
           const wait = () => {
             const el = document.querySelector('[data-box=pop]');
             if (!el) return requestAnimationFrame(wait);
             // (Mounted in this frame's task: what this frame paints.)
             if (!ctx.mounted) [ctx.mounted] = [true, ctx.read('mounted')];
-            void Promise.all(el.getAnimations().map((a) => a.finished)).then(() => r());
+            const anims = el.getAnimations();
+            // (One cancelled rejects: then the one that takes its place is waited for.)
+            if (cancelled && !anims.length) return requestAnimationFrame(wait);
+            void Promise.all(anims.map((a) => a.finished)).then(
+              () => r(),
+              () => ((cancelled = true), wait()),
+            );
           };
           // (Svelte mounts it in its next flush.)
           queueMicrotask(wait);
