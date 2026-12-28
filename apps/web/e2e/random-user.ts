@@ -1,0 +1,876 @@
+import {
+  errors as pw,
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from '@playwright/test';
+import { createItem, orderBetween, type SyncEngine } from '@ensydo/kernel';
+import { held, heldIn, type Held, type HeldTask } from './held';
+import {
+  aimDrag,
+  headerAdd,
+  inNewList,
+  layers,
+  phoneTool,
+  phoneView,
+  settled,
+  tasks,
+} from './helpers';
+
+/**
+ * A random user (wfgdxuBA): does what a person does in the real app, seeded, and keeps its own
+ * account of it. After every step the app must have no error, something on its screen, nothing
+ * stuck, and its core must hold what was done; now and then another device of the account too.
+ * Taken over from the native Android app's (apps/android/native/monkey).
+ */
+
+/** The app is wrong. Anything else a step throws is a `Missed`, or the test's own fault. */
+export class Broken extends Error {}
+/** The screen had nothing for this step (no row to tick); not an error, another step is taken */
+class Missed extends Error {}
+
+/** mulberry32: the same seed makes the same choices while the screens are the same */
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+type Known = Omit<HeldTask, 'notes' | 'comments' | 'section'> & {
+  /** undefined: wherever the app put it (then read from the core) */
+  section: string | null | undefined;
+  /** The words written into its description */
+  notes: string[];
+};
+
+/** How long a press may wait for its button */
+const PRESS = 4000;
+/** How long the screen and the core have to show what was done */
+const SHOWS = 10_000;
+const OPEN =
+  '[role=dialog]:visible, [data-slot=popover-content]:visible, [role=menu]:visible, [role=listbox]:visible, [data-testid=task-detail]:visible, ' +
+  '[data-testid=new-task-card]:visible, [data-testid=nav-menu-places]:visible, [data-testid=nav-menu-go]:visible';
+
+export interface Setting {
+  page: Page;
+  seed: number;
+  /** A finger and a phone's width, else a mouse and keys */
+  phone: boolean;
+  /** Another device of the account */
+  other: SyncEngine;
+}
+
+export class RandomUser {
+  page: Page;
+  readonly #ctx: BrowserContext;
+  readonly #phone: boolean;
+  readonly #other: SyncEngine;
+  readonly #random: () => number;
+  /** By title: no two tasks have the same */
+  #tasks = new Map<string, Known>();
+  #trash = new Set<string>();
+  #lists: string[] = [];
+  #sections: string[] = [];
+  /** As it was before the last change, when Undo takes that back */
+  #before: { tasks: Map<string, Known>; trash: Set<string> } | null = null;
+  /** The Undo that showed before the last change (its entry), so not that change's */
+  #undoWas: string | null = null;
+  /** The last change is one a page going away keeps (kept-edits.ts) */
+  #kept = false;
+  /** Where a drag drops a task is read from the core; the rest must stay as it was */
+  #moved = false;
+  #words = 0;
+  #offline = false;
+  /** The page shown, as gone to; null: somewhere else (Back, a search) */
+  #at: string | null = null;
+  readonly did: string[] = [];
+  #step = 0;
+  #missed = 0;
+  readonly #errors: string[] = [];
+
+  constructor({ page, seed, phone, other }: Setting) {
+    this.page = page;
+    this.#ctx = page.context();
+    this.#phone = phone;
+    this.#other = other;
+    this.#random = seeded(seed);
+    this.#listen(page);
+  }
+
+  #listen(page: Page) {
+    page.on('pageerror', (e) => this.#errors.push(`${e.message}\n${e.stack ?? ''}`));
+    page.on('crash', () => this.#errors.push('the tab crashed'));
+  }
+
+  // --- choices and words
+
+  #chance = (p: number) => this.#random() < p;
+  #one = <T>(of: readonly T[], what = 'something'): T => {
+    if (!of.length) throw new Missed(what);
+    return of[Math.floor(this.#random() * of.length)]!;
+  };
+  /** A word nobody else has, and nothing in it the app would take out of a title */
+  #word() {
+    let n = ++this.#words;
+    let letters = '';
+    do {
+      letters += 'bdfgklmnprstvz'[n % 14]! + 'aeiou'[Math.floor(n / 14) % 5]!;
+      n = Math.floor(n / 70);
+    } while (n);
+    return `Qu${letters}x`;
+  }
+  #told(...words: string[]) {
+    this.did.push(`${this.#step}: ${words.join(' ')}`);
+    console.log(`  ${this.did.at(-1)!}`);
+  }
+
+  /** The model changes: `undo`: the app offers one for it */
+  #change(change: () => void, { undo = false, kept = true } = {}) {
+    this.#before = undo
+      ? { tasks: structuredClone(this.#tasks), trash: new Set(this.#trash) }
+      : null;
+    change();
+    this.#kept = kept;
+  }
+
+  #new(title: string, of: Partial<Known> = {}) {
+    this.#tasks.set(title, {
+      title,
+      list: 'Inbox',
+      section: null,
+      parent: null,
+      done: false,
+      priority: 0,
+      checklist: [],
+      notes: [],
+      ...of,
+    });
+  }
+
+  // --- where it is
+
+  get #detail() {
+    return this.page.getByTestId('task-detail').filter({ visible: true });
+  }
+  get #field() {
+    return this.#detail.getByLabel('Title', { exact: true });
+  }
+  #row = (title: string) => tasks(this.page).filter({ hasText: title }).first();
+  #press = (el: Locator) =>
+    this.#phone ? el.tap({ timeout: PRESS }) : el.click({ timeout: PRESS });
+
+  /** The titles of the rows shown */
+  #shown = () =>
+    tasks(this.page).evaluateAll((rows) =>
+      rows.flatMap((r) => {
+        const title = r.querySelector('[data-testid=task-title]');
+        const box = r.getBoundingClientRect();
+        return title && box.width && box.height ? [title.textContent.trim()] : [];
+      }),
+    );
+
+  async #closed() {
+    if (await this.page.locator(OPEN).count()) await this.home();
+  }
+
+  /** What's pressed next offers an Undo: which one shows before it */
+  async #offersUndo() {
+    // (A phone shows the last one again once a sheet is gone.)
+    await settled(this.page);
+    this.#undoWas = await this.page
+      .getByTestId('undo-dock')
+      .evaluateAll((all) => all.at(-1)?.getAttribute('data-entry') ?? null);
+  }
+
+  /** The task that's open; opens one when none is */
+  async #opened(): Promise<Known> {
+    if (await this.#detail.count()) {
+      const title = await this.#field.inputValue({ timeout: PRESS });
+      const task = this.#tasks.get(title);
+      if (task) return task;
+      if (title) throw new Broken(`the open task's title is ${JSON.stringify(title)}`);
+    }
+    return this.#open();
+  }
+
+  async #open(): Promise<Known> {
+    await this.#closed();
+    const title = this.#one(await this.#rows(), 'a row');
+    this.#told('open', title);
+    await this.#press(this.#row(title).getByTestId('task-title'));
+    await this.#sees(`${title}'s details open`, () =>
+      expect(this.#field).toHaveValue(title, { timeout: SHOWS }),
+    );
+    return this.#tasks.get(title)!;
+  }
+
+  #rows = async () => (await this.#shown()).filter((t) => this.#tasks.has(t)).sort();
+
+  /** Something the app must show; `Broken` when it doesn't */
+  async #sees(what: string, look: () => Promise<unknown>) {
+    try {
+      await look();
+    } catch (e) {
+      throw new Broken(`expected: ${what}\n${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  /**
+   * Leaves everything open, with Back or Escape as a person does: something that doesn't go away
+   * with it is stuck.
+   */
+  async home() {
+    const { page } = this;
+    for (let i = 0; i < 12; i++) {
+      if (!(await page.locator(OPEN).count())) return;
+      if (this.#phone && (await layers(page)) > 0) await page.goBack({ timeout: PRESS });
+      else await page.keyboard.press('Escape');
+      await expect(page.locator(OPEN))
+        .toHaveCount(0, { timeout: 500 })
+        .catch(() => undefined);
+    }
+    const open = await page
+      .locator(OPEN)
+      .evaluateAll((all) =>
+        all.map((e) => e.getAttribute('data-testid') ?? e.getAttribute('role')),
+      );
+    throw new Broken(`stuck: ${open.join(', ')} doesn't go away with Escape or Back`);
+  }
+
+  // --- what a person does; each throws Missed when the screen has nothing for it
+
+  async #goTo(place: string) {
+    await this.#closed();
+    this.#told('go to', place);
+    if (this.#phone) await phoneView(this.page, place);
+    else {
+      // (The calendar and the routines have a sidebar of their own.)
+      if (this.#at === null) await this.#press(this.page.getByTestId('tool-tasks').first());
+      await this.page
+        .locator('[data-sidebar=sidebar]')
+        .getByRole('link', { name: new RegExp(`^${place}`) })
+        .first()
+        .click({ timeout: PRESS });
+    }
+    await this.#sees(`the page ${place}`, () =>
+      expect(this.page.getByRole('heading', { level: 1 }).first()).toHaveText(place, {
+        timeout: SHOWS,
+      }),
+    );
+    this.#at = place;
+  }
+
+  go = () => this.#goTo(this.#one(['Inbox', 'Today', 'Upcoming', ...this.#lists, ...this.#lists]));
+
+  add = async () => {
+    const { page } = this;
+    await this.#closed();
+    // (The calendar and the routines add things of their own.)
+    if (this.#at === null) await this.go();
+    const title = `${this.#word()} ${this.#word()}`;
+    const abandoned = this.#chance(0.1);
+    this.#told(abandoned ? 'type a new task and leave it' : 'add', title);
+    // (A phone shows it as a card or, where the card doesn't fit, as a sheet.)
+    const card = page.locator('[data-testid=new-task-card], [data-testid=new-task-sheet]');
+    if (this.#phone) await this.#press(page.getByTestId('fab-add'));
+    else await page.keyboard.press('t');
+    await this.#sees("the new task's card", () => expect(card).toBeVisible({ timeout: SHOWS }));
+    const field = card.getByLabel('Title');
+    await field.fill(title, { timeout: PRESS });
+    if (abandoned) return this.home();
+    await field.press('Enter');
+    const list = this.#lists.includes(this.#at!) ? this.#at! : 'Inbox';
+    // (A phone's + adds to the section in sight, `t` to the one worked in last.)
+    this.#change(() => this.#new(title, { list, section: undefined }));
+  };
+
+  open = async () => void (await this.#open());
+
+  rename = async () => {
+    const task = await this.#opened();
+    const word = this.#word();
+    const was = task.title;
+    this.#told('rename', was, 'to', `${was} ${word}`);
+    await this.#press(this.#field);
+    await this.page.keyboard.press('End');
+    await this.page.keyboard.type(` ${word}`);
+    this.#change(() => {
+      this.#tasks.delete(was);
+      task.title = `${was} ${word}`;
+      this.#tasks.set(task.title, task);
+      for (const t of this.#tasks.values()) if (t.parent === was) t.parent = task.title;
+    });
+  };
+
+  notes = async () => {
+    const task = await this.#opened();
+    const word = this.#word();
+    this.#told('write in the description of', task.title, word);
+    await this.#press(this.#detail.getByLabel('Description', { exact: true }));
+    await this.page.keyboard.press('Control+End');
+    await this.page.keyboard.type(` ${word}`);
+    this.#change(() => task.notes.push(word));
+  };
+
+  checklist = async () => {
+    const task = await this.#opened();
+    const add = this.#detail.getByTestId('checklist-add');
+    if (!(await add.count())) await this.#press(this.#detail.getByTestId('checklist-toggle'));
+    const word = this.#word();
+    this.#told('add the line', word, 'to the checklist of', task.title);
+    await add.fill(word, { timeout: PRESS });
+    await add.press('Enter');
+    this.#change(() => task.checklist.push(`[ ] ${word}`));
+  };
+
+  tickLine = async () => {
+    const task = await this.#opened();
+    const line = this.#one(task.checklist, 'a checklist line');
+    const word = line.slice(4);
+    const item = this.#detail.getByTestId('checklist-item');
+    const at = (
+      await item.evaluateAll((all) =>
+        all.map(
+          (e) =>
+            e.textContent +
+            [...e.querySelectorAll('input,textarea')]
+              .map((f) => (f as HTMLInputElement).value)
+              .join(),
+        ),
+      )
+    ).findIndex((t) => t.includes(word));
+    if (at < 0) throw new Broken(`the checklist of ${task.title} doesn't show ${word}`);
+    this.#told('tick the line', word, 'of', task.title);
+    await this.#press(item.nth(at).getByRole('checkbox'));
+    const now = line.startsWith('[x]') ? `[ ] ${word}` : `[x] ${word}`;
+    this.#change(() => (task.checklist = task.checklist.map((l) => (l === line ? now : l))));
+  };
+
+  subtask = async () => {
+    const task = await this.#opened();
+    if (task.parent !== null || task.done) throw new Missed('a task to add one to');
+    const add = this.#detail.getByLabel('Add a subtask');
+    if (!(await add.count())) {
+      await this.#press(this.#detail.getByTestId('detail-more'));
+      await this.#press(this.page.getByTestId('menu-subtask'));
+    }
+    const title = `${this.#word()} ${this.#word()}`;
+    this.#told('add the subtask', title, 'to', task.title);
+    await add.fill(title, { timeout: PRESS });
+    await add.press('Enter');
+    const { list, section } = task;
+    this.#change(() => this.#new(title, { list, section, parent: task.title }));
+  };
+
+  /** Those with subtasks or an open checklist may ask first: not this user's business. */
+  #free = (t: Known) =>
+    !t.checklist.some((l) => l.startsWith('[ ]')) &&
+    ![...this.#tasks.values()].some((o) => o.parent === t.title);
+
+  tick = async () => {
+    await this.#closed();
+    const title = this.#one(
+      (await this.#rows()).filter((t) => this.#free(this.#tasks.get(t)!)),
+      'a row to tick',
+    );
+    const task = this.#tasks.get(title)!;
+    this.#told(task.done ? 'untick' : 'tick', title);
+    await this.#offersUndo();
+    await this.#press(this.#row(title).getByRole('checkbox').first());
+    this.#change(() => (task.done = !task.done), { undo: !task.done });
+    if (task.done && this.#chance(0.35)) await this.undo();
+  };
+
+  priority = async () => {
+    const task = await this.#opened();
+    const [name, value] = this.#one([
+      ['No priority', 0],
+      ['Low', 1],
+      ['Medium', 2],
+      ['High', 3],
+    ] as const);
+    this.#told('priority', name, 'for', task.title);
+    await this.#press(this.#detail.getByTestId('detail-more'));
+    await this.#press(
+      this.page.getByTestId('menu-priorities').getByRole('menuitemradio', { name }).first(),
+    );
+    this.#change(() => (task.priority = value));
+  };
+
+  #under = (title: string): string[] => [
+    title,
+    ...[...this.#tasks.values()]
+      .filter((t) => t.parent === title)
+      .flatMap((t) => this.#under(t.title)),
+  ];
+
+  remove = async () => {
+    const task = await this.#opened();
+    this.#told('delete', task.title);
+    await this.#press(this.#detail.getByTestId('detail-more'));
+    await this.#offersUndo();
+    await this.#press(this.page.getByTestId('detail-delete'));
+    this.#change(
+      () => {
+        for (const t of this.#under(task.title)) {
+          this.#tasks.delete(t);
+          this.#trash.add(t);
+        }
+      },
+      { undo: true },
+    );
+    if (this.#chance(0.6)) await this.undo();
+  };
+
+  move = async () => {
+    const task = await this.#opened();
+    if (task.parent !== null) throw new Missed('a task to move');
+    const to = this.#one(this.#lists.filter((l) => l !== task.list));
+    this.#told('move', task.title, 'to', to);
+    await this.#press(this.#detail.getByTestId('detail-more'));
+    await this.#offersUndo();
+    await this.#press(this.page.getByTestId('more-move'));
+    await this.#press(this.page.getByTestId('move-target').filter({ hasText: to }).first());
+    this.#change(
+      () => {
+        for (const t of this.#under(task.title))
+          Object.assign(this.#tasks.get(t)!, { list: to, section: null });
+      },
+      { undo: true, kept: false },
+    );
+    if (this.#chance(0.4)) await this.undo();
+  };
+
+  undo = async () => {
+    if (!this.#before) throw new Missed('something to undo');
+    // (A phone shows it once the task's sheet is gone. The one from before is there until then, and
+    // would undo that.)
+    if (this.#phone) await this.#closed();
+    const button = this.page
+      .locator(`[data-testid=undo-dock]:not([data-entry="${this.#undoWas}"])`)
+      .filter({ visible: true })
+      .getByTestId('undo');
+    await this.#sees('an Undo', () => expect(button).toBeVisible({ timeout: SHOWS }));
+    this.#told('undo');
+    if (!this.#phone && this.#chance(0.5)) {
+      // (In a field it takes back what was typed there, as everywhere.)
+      await this.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await this.page.keyboard.press('Control+z');
+    } else await this.#press(button);
+    const { tasks, trash } = this.#before;
+    this.#change(() => ([this.#tasks, this.#trash] = [tasks, trash]), { kept: false });
+  };
+
+  drag = async () => {
+    await this.#closed();
+    const rows = (await this.#rows()).filter((t) => !this.#tasks.get(t)!.done);
+    const what = this.#one(rows, 'a row');
+    const onto = this.#one(
+      rows.filter((t) => t !== what),
+      'a second row',
+    );
+    const { page } = this;
+    await settled(page);
+    const [a, b] = await Promise.all([
+      this.#row(what).boundingBox(),
+      this.#row(onto).boundingBox(),
+    ]);
+    const high = page.viewportSize()!.height;
+    if (!a || !b || [a, b].some((r) => r.y < 80 || r.y + r.height > high - 120))
+      throw new Missed('two rows on the screen');
+    const below = b.y > a.y;
+    this.#told('drag', what, below ? 'below' : 'above', onto);
+    this.#moved = true;
+    if (this.#phone) await this.#fingerDrag(a, b);
+    else {
+      await page.mouse.move(a.x + 60, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(a.x + 60, a.y + a.height / 2 + (below ? 12 : -12), { steps: 4 });
+      try {
+        if (this.#chance(0.5)) await aimDrag(page, what, onto, below);
+        else await page.mouse.move(b.x + 60, b.y + b.height / 2, { steps: 8 });
+      } finally {
+        await page.mouse.up();
+      }
+    }
+    this.#change(() => undefined, { kept: false });
+    await settled(page);
+  };
+
+  /** Held until the row lifts, then moved */
+  async #fingerDrag(a: { x: number; y: number; height: number }, b: { y: number; height: number }) {
+    const cdp = await this.#ctx.newCDPSession(this.page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: y === undefined ? [] : [{ x: a.x + 120, y }],
+      });
+    const [from, to] = [a.y + a.height / 2, b.y + b.height / 2];
+    await send('touchStart', from);
+    await this.page.waitForTimeout(500);
+    for (let i = 1; i <= 12; i++) {
+      await send('touchMove', from + ((to - from) * i) / 12);
+      await this.page.waitForTimeout(25);
+    }
+    await this.page.waitForTimeout(200);
+    await send('touchEnd');
+    await cdp.detach();
+  }
+
+  search = async () => {
+    const { page } = this;
+    await this.#closed();
+    const title = this.#one([...this.#tasks.values()].filter((t) => !t.done).map((t) => t.title));
+    const word = title.split(' ')[0]!;
+    this.#told('search for', word);
+    if (this.#phone) await phoneTool(page, 'search');
+    else await page.keyboard.press(this.#chance(0.5) ? '/' : 'Control+k');
+    const input = page.locator(
+      '[data-testid=search-input]:visible, [data-testid=fs-input]:visible',
+    );
+    await input.first().fill(word, { timeout: PRESS });
+    const hit = page
+      .locator('[data-testid=search-task]:visible, [data-testid=fs-result]:visible')
+      .filter({ hasText: title })
+      .first();
+    await this.#sees(`${title} found by ${word}`, () =>
+      expect(hit).toBeVisible({ timeout: SHOWS }),
+    );
+    if (this.#chance(0.5)) return this.home();
+    this.#told('open it from the search');
+    await this.#press(hit);
+    this.#at = null;
+    await this.#sees(`${title}'s details open`, () =>
+      expect(this.#field).toHaveValue(title, { timeout: SHOWS }),
+    );
+  };
+
+  tool = async () => {
+    const tool = this.#one(['calendar', 'habits', 'history'] as const);
+    await this.#closed();
+    this.#told('open', tool);
+    if (this.#phone) await phoneTool(this.page, tool);
+    else
+      await this.#press(
+        this.page.getByTestId(tool === 'history' ? 'sidebar-history' : `tool-${tool}`).first(),
+      );
+    this.#at = null;
+  };
+
+  layout = async () => {
+    await this.#closed();
+    if (this.#at === null || !this.#lists.includes(this.#at)) throw new Missed('a list');
+    this.#told('the other layout');
+    const { page } = this;
+    await this.#press(page.getByTestId('view-options'));
+    const layout = page.getByRole('radiogroup', { name: 'Layout' });
+    await this.#press(layout.getByRole('radio', { checked: false }).first());
+    await this.home();
+  };
+
+  list = async () => {
+    if (this.#lists.length > 5) throw new Missed('room for another list');
+    await this.#closed();
+    const name = this.#word();
+    this.#told('make the list', name);
+    await inNewList(this.page, name);
+    this.#at = name;
+    this.#change(() => this.#lists.push(name), { kept: false });
+  };
+
+  section = async () => {
+    const list = this.#at;
+    if (list === null || list === 'Inbox' || !this.#lists.includes(list))
+      throw new Missed('a list');
+    if (this.#sections.length > 8) throw new Missed('room for another section');
+    await this.#closed();
+    const name = this.#word();
+    this.#told('make the section', name, 'in', list);
+    await headerAdd(this.page, 'section');
+    const field = this.page.getByLabel('Section name');
+    await field.fill(name, { timeout: PRESS });
+    await field.press('Enter');
+    this.#change(() => this.#sections.push(`${list} / ${name}`), { kept: false });
+    await this.page.keyboard.press('Escape');
+  };
+
+  back = async () => {
+    const on = this.#chance(0.7);
+    // (Not past the app's first page, to the empty tab before it.)
+    if (
+      !(await this.page.evaluate((on) => (on ? navigation.canGoBack : navigation.canGoForward), on))
+    )
+      throw new Missed(on ? 'a page to go back to' : 'a page to go forward to');
+    this.#told(on ? 'Back' : 'Forward');
+    this.#at = null;
+    await (on ? this.page.goBack({ timeout: SHOWS }) : this.page.goForward({ timeout: SHOWS }));
+  };
+
+  keys = async () => {
+    if (this.#phone) throw new Missed('a keyboard');
+    await this.#closed();
+    const key = this.#one(['?', 'l', 'b', 'i', 'h', 'f', 'g', 'j', 'k', 'ArrowDown', 'ArrowUp']);
+    this.#told('press', key);
+    await this.page.keyboard.press(key);
+    this.#at = null;
+  };
+
+  network = async () => {
+    this.#offline = !this.#offline;
+    this.#told(this.#offline ? 'no connection' : 'the connection is back');
+    await this.#ctx.setOffline(this.#offline);
+  };
+
+  reload = async () => {
+    this.#told('reload');
+    await expect(this.page.locator('html[data-saving]')).toHaveCount(0, { timeout: SHOWS });
+    await this.#again();
+  };
+
+  async #again() {
+    await this.page.reload();
+    this.#before = null;
+  }
+
+  /** The account's other device adds a task: it must come in here */
+  elsewhere = async () => {
+    if (this.#offline) throw new Missed('a connection');
+    const title = `${this.#word()} ${this.#word()}`;
+    const list = this.#one(this.#lists);
+    await this.#other.sync();
+    const all = await this.#other.storage.all();
+    const of = all.find((r) => r.payload?.type === 'list' && r.payload.fields.name === list);
+    if (!of) throw new Missed('that list there yet');
+    this.#told('on the other device, add', title, 'to', list);
+    const last = all
+      .flatMap((r) =>
+        r.payload?.type === 'item' && r.spaceId === of.spaceId ? [r.payload.fields.order] : [],
+      )
+      .sort()
+      .at(-1);
+    const order = orderBetween(last ?? null, null);
+    await createItem(this.#other, of.spaceId, { title, order });
+    await this.#other.sync();
+    this.#new(title, { list });
+    this.#kept = false;
+  };
+
+  static readonly STEPS: [keyof RandomUser, number][] = [
+    ['add', 12],
+    ['open', 6],
+    ['rename', 7],
+    ['notes', 7],
+    ['checklist', 6],
+    ['tickLine', 4],
+    ['subtask', 4],
+    ['tick', 10],
+    ['priority', 4],
+    ['remove', 4],
+    ['move', 4],
+    ['drag', 7],
+    ['search', 4],
+    ['go', 12],
+    ['tool', 3],
+    ['layout', 3],
+    ['list', 1],
+    ['section', 2],
+    ['back', 7],
+    ['keys', 3],
+    ['network', 3],
+    ['reload', 3],
+    ['elsewhere', 3],
+  ];
+
+  // --- the checks
+
+  /** After every step: no error, and something on the screen that's right */
+  async #look() {
+    const { page } = this;
+    if (this.#errors.length) throw new Broken(`an error in the app: ${this.#errors.join('\n')}`);
+    await this.#sees('a page with something on it', async () => {
+      await expect(page.getByRole('main').first()).toBeVisible({ timeout: SHOWS });
+      await expect
+        .poll(() => page.locator('body').innerText(), { timeout: SHOWS })
+        .toMatch(/\S{2}/);
+      await expect(page.locator('[data-testid=crash-toast], [data-testid=error-page]')).toHaveCount(
+        0,
+      );
+    });
+    await this.#sees('only rows of tasks there are', () =>
+      expect
+        .poll(async () => (await this.#shown()).filter((t) => !this.#tasks.has(t)), {
+          timeout: SHOWS,
+        })
+        .toEqual([]),
+    );
+    // A list shows all its open tasks.
+    if (this.#at !== null && this.#lists.includes(this.#at)) {
+      if (await page.locator(OPEN).count()) return;
+      const open = [...this.#tasks.values()]
+        .filter((t) => t.list === this.#at && !t.done && t.parent === null)
+        .map((t) => t.title);
+      await this.#sees(`every open task of ${this.#at}`, () =>
+        expect
+          .poll(
+            async () => {
+              const shown = await this.#shown();
+              return open.filter((t) => !shown.includes(t));
+            },
+            { timeout: SHOWS },
+          )
+          .toEqual([]),
+      );
+    }
+  }
+
+  /** What of `there` isn't as it was done */
+  #differs(there: Held): string[] {
+    const wrong: string[] = [];
+    const seen = new Map<string, HeldTask>();
+    for (const t of there.tasks) {
+      if (seen.has(t.title)) wrong.push(`${t.title} is there twice`);
+      seen.set(t.title, t);
+      if (!this.#tasks.has(t.title)) wrong.push(`${t.title} is there, and shouldn't be`);
+    }
+    for (const [title, task] of this.#tasks) {
+      const t = seen.get(title);
+      if (!t) {
+        wrong.push(`${title} isn't there`);
+        continue;
+      }
+      const same = (what: 'done' | 'priority' | 'list' | 'section' | 'parent') => {
+        if (task[what] !== undefined && t[what] !== task[what])
+          wrong.push(`${title}: ${what} is ${t[what]}, not ${task[what]}`);
+      };
+      same('done');
+      same('priority');
+      if (!this.#moved) for (const what of ['list', 'section', 'parent'] as const) same(what);
+      for (const w of task.notes)
+        if (t.notes.split(w).length !== 2)
+          wrong.push(`${title}: ${w} is ${t.notes.split(w).length - 1} times in its description`);
+      const lines = [...task.checklist].sort().join();
+      if (t.checklist.join() !== lines)
+        wrong.push(`${title}: its checklist is ${t.checklist.join()}, not ${lines}`);
+    }
+    for (const l of this.#lists)
+      if (there.lists.filter((o) => o === l).length !== 1)
+        wrong.push(`the list ${l} isn't there once`);
+    for (const s of this.#sections)
+      if (there.sections.filter((o) => o === s).length !== 1)
+        wrong.push(`the section ${s} isn't there once`);
+    return wrong;
+  }
+
+  /** The core must come to hold what was done, and `where` it's read from says so */
+  async #compare(where: string, read: () => Promise<Held>, ms: number) {
+    const end = Date.now() + ms;
+    for (;;) {
+      const there = await read();
+      const wrong = this.#differs(there);
+      if (!wrong.length) {
+        for (const { title, list, section, parent } of there.tasks) {
+          const task = this.#tasks.get(title)!;
+          if (this.#moved) Object.assign(task, { list, section, parent });
+          else if (task.section === undefined) task.section = section;
+        }
+        this.#moved = false;
+        return;
+      }
+      if (Date.now() > end)
+        throw new Broken(
+          `${where} doesn't hold what was done:\n  ${wrong.slice(0, 12).join('\n  ')}`,
+        );
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+
+  async #here() {
+    // Written, or what was there before the change could be read as right.
+    await this.#sees('everything saved', () =>
+      expect(this.page.locator('html[data-saving]')).toHaveCount(0, { timeout: SHOWS }),
+    );
+    await this.#compare("the app's core", () => held(this.page), SHOWS * 2);
+  }
+  /** The account's other device, once it has synced */
+  #there = () =>
+    this.#compare(
+      'the other device',
+      async () => {
+        await this.#other.sync();
+        return heldIn(await this.#other.storage.all());
+      },
+      45_000,
+    );
+
+  // --- the run
+
+  async #do() {
+    const total = RandomUser.STEPS.reduce((n, [, w]) => n + w, 0);
+    for (let tries = 0; tries < 40; tries++) {
+      let at = this.#random() * total;
+      const [name] = RandomUser.STEPS.find(([, w]) => (at -= w) < 0)!;
+      const told = this.did.length;
+      this.#kept = false;
+      try {
+        await (this[name] as () => Promise<unknown>)();
+        return;
+      } catch (e) {
+        if (!(e instanceof Missed) && !(e instanceof pw.TimeoutError)) throw e;
+        if (e instanceof Missed && this.did.length === told) continue;
+        // Begun, then its button wasn't there: told, so a run that only misses is seen.
+        this.#missed++;
+        this.#told(`(${name}: missed: ${e.message.split('\n').slice(0, 8).join(' | ')})`);
+        await this.home();
+        return;
+      }
+    }
+    await this.#goTo('Inbox');
+  }
+
+  /** Until `until` (ms since the epoch) or `steps` are done */
+  async run({ until, steps }: { until: number; steps: number }) {
+    const start = await held(this.page);
+    this.#lists = [...start.lists];
+    this.#sections = [...start.sections];
+    for (const { notes: _, comments: __, ...t } of start.tasks) this.#new(t.title, t);
+    await this.#goTo('Inbox');
+    let unsynced = 0;
+    let offline = 0;
+    while (Date.now() < until && this.#step < steps) {
+      this.#step++;
+      await this.#do();
+      if (this.#kept && this.#chance(0.12)) {
+        this.#told('reload at once');
+        await this.#again();
+      }
+      // (First what's stored: then a red says whether something is lost or just not shown.)
+      await this.#here();
+      await this.#look();
+      // Nothing may stay open for good.
+      if (this.#step % 10 === 0) await this.home();
+      // The connection gone for a while, never for the rest of the run
+      offline = this.#offline ? offline + 1 : 0;
+      if (offline > 8) await this.network();
+      if (!this.#offline && ++unsynced >= 8) {
+        await this.#there();
+        unsynced = 0;
+      }
+    }
+    if (this.#offline) await this.network();
+    await this.home();
+    await this.#look();
+    await this.#here();
+    await this.#there();
+    // Then the test doesn't do what it says any more (a renamed button).
+    if (this.#missed > Math.max(4, this.#step / 5))
+      throw new Error(`${this.#missed} of ${this.#step} steps found no button`);
+    console.log(
+      `${this.#step} steps (${this.#missed} missed), ${this.#tasks.size} tasks, nothing broken`,
+    );
+  }
+}

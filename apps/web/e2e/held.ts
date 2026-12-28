@@ -49,7 +49,8 @@ export function heldIn(records: Pick<LocalRecord, 'id' | 'spaceId' | 'payload'>[
         : [],
     );
   const live = (r: { fields: Fields }) => !r.fields.deletedAt;
-  const lists = of('list').filter(live);
+  // (An area is a list record too.)
+  const lists = of('list').filter((r) => live(r) && r.fields.kind !== 'area');
   const sections = of('section').filter(live);
   const items = of('item');
   const comments = of('comment').filter(live);
