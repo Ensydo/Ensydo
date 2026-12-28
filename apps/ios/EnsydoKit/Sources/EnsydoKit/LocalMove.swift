@@ -60,6 +60,8 @@ enum Settled: Equatable, Sendable {
   case done
   /// It goes on by itself, once the server is reached.
   case waiting
+  /// Added, and still on its way to the server: goes on after the very next sync.
+  case unsent
   case failed(String)
 }
 
@@ -254,7 +256,7 @@ extension Session {
     let end = await task.value
     if mine == opened {
       settling = nil
-      settled = files ? .now : nil
+      settled = files && end != .unsent ? .now : nil
     }
     return end
   }
@@ -279,7 +281,7 @@ extension Session {
       if end == nil { end = try await add(aside, join: join, mine) }
       guard mine == opened, let end else { return .waiting }
       if let skipped = end["skipped"]?.int, skipped > 0 { return .failed("skipped") }
-      guard end["synced"]?.bool == true else { return .waiting }
+      guard end["synced"]?.bool == true else { return .unsent }
       if !names.isEmpty {
         guard files else { return .waiting }
         let moved = await self.files.run(
