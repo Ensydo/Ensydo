@@ -1,5 +1,5 @@
-# Nightly runs of the fuzz (property) tests, the sync simulation and the Flatpak checks, on main's
-# newest commit (tasks 2u0dGGQX, bCYc3fwG). They gate nothing; a red run shows in Actions only
+# Nightly runs of the fuzz (property) tests, the sync simulation, a random user of the native Android
+# app and the Flatpak checks, on main's newest commit (tasks 2u0dGGQX, bCYc3fwG, 8nq2R9Xq). They gate nothing; a red run shows in Actions only
 # (no GitHub issue: internal issues live in Ensydo, dnAEqMwU). The nightly parts that need the
 # app's image (the whole e2e suite, all of motion:check, a11y on every screen, the perf budgets,
 # the coverage map, the emulator) are ci.yml's schedule.
@@ -22,6 +22,9 @@ name: Nightly
 # backups: random accounts through a backup and its restore (apps/web's
 # backup-roundtrip.property.test.ts, zrVb0iBW), also into the native apps' core, which CI's run
 # leaves out. A red run names the account's seed: replay it with `ACCOUNT=<seed>`, see the test's header.
+# native-user: the native Android app on the emulator (apps/android/native/monkey, its README): two
+# random users with a fresh seed each, and the app ended at any moment. A red run names its seed:
+# replay it with native-inspect.yml, what `monkey`, monkey `user <seed>`.
 permissions:
   contents: read
 
@@ -257,6 +260,57 @@ jobs:
           export ENSYDO_E2E_SEED_BASE
           echo "seeds from $ENSYDO_E2E_SEED_BASE"
           cargo test --locked -p ensydo-sync-e2e --test convergence
+
+  # The native app, the server and the CLI the random users need.
+  native-parts:
+    uses: ./.github/workflows/native-app.yml
+    with:
+      parts: true
+
+  native-user:
+    needs: native-parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [killed, user, user-too]
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the APK
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ensydo-native-apk
+          path: ${{ runner.temp }}
+
+      - name: The Rust server and the CLI
+        timeout-minutes: 15
+        uses: ./.github/actions/native-server
+
+      - name: Use the app
+        timeout-minutes: 40
+        env:
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_HOST_SERVER: http://127.0.0.1:8080
+          SMOKE_APP_SERVER: http://10.0.2.2:8080
+          MONKEY: ${{ matrix.part == 'killed' && 'killed' || 'user' }}
+        run: apps/android/native/monkey/run.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/monkey"
+
+      # The account is a throwaway one: nothing private in its screens.
+      - name: Upload what it saw
+        timeout-minutes: 5
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-user-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/monkey
+            !${{ runner.temp }}/monkey/cli-home
+          retention-days: 14
 
   # The Flatpak bundle (apps/desktop/flatpak): built from this commit, installed over the newest
   # release's bundle in GNOME's and KDE's runtimes (test.sh), and Flathub's linter. Without a
