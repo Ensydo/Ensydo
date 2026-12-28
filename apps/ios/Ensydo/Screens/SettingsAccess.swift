@@ -521,7 +521,7 @@ private struct AccessWay: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 12) {
-        Glyph(icon, 18).frame(width: 22)
+        Glyph(icon, 18).frame(minWidth: 22)
         Text(name)
       }
       .foregroundStyle(destructive ? Tone.destructive : Tone.primaryText)

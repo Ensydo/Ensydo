@@ -493,12 +493,18 @@ private struct UndoToast: View {
   @Environment(Session.self) private var session
   @Environment(Ways.self) private var ways: Ways?
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+  @Environment(\.dynamicTypeSize) private var size
   @State private var drag = CGSize.zero
 
   var body: some View {
+    // In large text the words have the width to themselves.
+    let large = size.isAccessibilitySize
+    let layout =
+      large
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 16))
     ZStack {
       if let done = session.undoable, let words = Words.undone(done) {
-        HStack(spacing: 16) {
+        layout {
           Text(words).foregroundStyle(Tone.stateForeground)
             // A crash's words are ours and end with what matters: nothing was lost.
             .lineLimit(done.kind == "crashed" ? nil : done.draft == nil ? 2 : 3)
@@ -547,7 +553,7 @@ private struct UndoToast: View {
         .font(.subheadline)
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
-        .background(Tone.state, in: .capsule)
+        .background(Tone.state, in: .rect(cornerRadius: large ? 24 : 100, style: .continuous))
         .offset(drag)
         // @feature:updates.card-swipe-away
         .gesture(
