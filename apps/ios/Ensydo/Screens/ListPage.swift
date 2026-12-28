@@ -64,7 +64,9 @@ struct ListPage: View {
         icon: list?.icon ?? place.icon,
         color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? root), size: 30)
     }
-    .addButton(from: from) { model.filter.keep($0) }
+    .addButton(
+      from: from, section: model.shown.model.flatMap { $0.canAddSection ? $0.id : nil }
+    ) { model.filter.keep($0) }
     .sheet(isPresented: $filtering) {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }
