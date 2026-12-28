@@ -356,6 +356,18 @@ object DevSwitches {
         "rOhEQvBu",
     )
 
+    /**
+     * Ask's model and Suggest steps (bVpLkmST; the web's flags `ask` and `assistant`): the model
+     * picked in Settings › Assist & search, the question before the first request to it, "What was
+     * sent", and Suggest steps in a task's ⋯ menu. Off until it's done on this app.
+     */
+    val Ask = DevSwitch(
+        "ask",
+        "Ask: a model of your own, and Suggest steps",
+        "Choose a model in Settings › Assist & search (your own key, or a computer on your network), then Suggest steps in a task's ⋯ menu. Asks before anything is sent. Not yet: Ask itself.",
+        "bVpLkmST",
+    )
+
     /** How lists, islands and glass look: a group of its own in Settings, with [LookPreset]s and one reset. */
     val looks: List<DevSwitch> = listOf(
         ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint, HeaderButtonDay, HeaderButtonNight, HeaderTitle,
@@ -363,7 +375,7 @@ object DevSwitches {
         Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
     )
 
-    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, BrowseHeight, Sheets, PredictiveBack, BackgroundSync, Meaning) + listOf(
+    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, BrowseHeight, Sheets, PredictiveBack, BackgroundSync, Meaning, Ask) + listOf(
         BackPages, BackPageSide, BackPageFar, BackPageFade, BackPageReach,
     ) + backPagesSlide + listOf(
         BackSheets, BackSheetFar, BackSheetFade, BackSheetReach,

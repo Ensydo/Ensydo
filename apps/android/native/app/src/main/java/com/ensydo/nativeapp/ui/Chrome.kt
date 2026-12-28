@@ -91,6 +91,13 @@ class Chrome {
 
     /** The task whose row is hidden while its card is out (the card stands in for it). */
     var cardTaskId by mutableStateOf<String?>(null)
+
+    /** The card goes at once, with no ride home: its task's row shows again. */
+    fun dropCard() {
+        card = null
+        cardTaskId = null
+    }
+
     var headerMenu by mutableStateOf<HeaderMenu?>(null)
 
     /** The bar's place tapped while its page shows ([rememberPlaceAgain]); null: nothing more happens. */

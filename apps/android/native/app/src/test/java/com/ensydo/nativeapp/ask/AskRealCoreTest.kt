@@ -1,0 +1,154 @@
+package com.ensydo.nativeapp.ask
+
+import android.app.Application
+import android.os.Looper
+import androidx.lifecycle.ViewModelStore
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.screens.RealCore
+import com.ensydo.nativeapp.tips.Tips
+import com.ensydo.shared.Vault
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.CopyOnWriteArrayList
+import javax.crypto.spec.SecretKeySpec
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** Ask through the app and the real core (`-PrustLib`, skipped without it) to a fake model server on this machine. */
+@RunWith(RobolectricTestRunner::class)
+class AskRealCoreTest {
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val store = ViewModelStore()
+    private val asked = CopyOnWriteArrayList<String>()
+    private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    private val base = "http://127.0.0.1:${server.localPort}/v1"
+
+    @Before
+    fun setUp() {
+        Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        Thread {
+            while (!server.isClosed) {
+                val s = try { server.accept() } catch (_: Exception) { return@Thread }
+                runCatching {
+                    val input = s.getInputStream()
+                    val head = StringBuilder()
+                    while (!head.endsWith("\r\n\r\n")) head.append(input.read().also { check(it >= 0) }.toChar())
+                    val length = Regex("content-length: (\\d+)", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)?.toInt() ?: 0
+                    asked += head.toString() + String(input.readNBytes(length))
+                    val body = if (head.startsWith("GET")) """{"data":[{"id":"fake"}]}""" else answer()
+                    s.getOutputStream().write("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${body.toByteArray().size}\r\nconnection: close\r\n\r\n$body".toByteArray())
+                }
+                s.close()
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    private fun answer(): String = JSONObject().put(
+        "choices",
+        JSONArray().put(
+            JSONObject().put("finish_reason", "stop")
+                .put("message", JSONObject().put("role", "assistant").put("content", """{"steps":["Find the passport","Book the train"]}""")),
+        ),
+    ).toString()
+
+    @After
+    fun done() {
+        server.close()
+        store.clear()
+        Tips.detach()
+        Guide.detach()
+        Ask.detach()
+        shadowOf(Looper.getMainLooper()).idle()
+        Vault.testKey = null
+    }
+
+    private fun until(what: String, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 20_000
+        while (!done()) {
+            check(System.currentTimeMillis() < end) { "never: $what (${Ask.status}, ${Ask.drafts}, ${asked.size} asked)" }
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+    }
+
+    // @feature:tasks.suggest-steps
+    // @feature:ask.consent @feature:ask.sent-log
+    @Test
+    fun stepsGoOutOnlyAfterTheYesAndAreInWhatWasSent() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = AppViewModel(app).also { store.put("app", it) }
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("ready") { vm.states.value.phase == Phase.Ready && vm.states.value.browse?.inbox != null }
+        until("Ask's setup") { Ask.setup != null }
+        val before = vm.addEnds.newest
+        vm.addTask("Trip to Rome", inbox = true)
+        until("the task") { vm.addEnds.newest != before }
+        val task = vm.addEnds.newest!!
+
+        // No model: the setup, nothing sent.
+        Ask.suggest(task)
+        until("the setup") { Ask.needsSetup }
+
+        Ask.pick(AskProvider.Ollama)
+        Ask.address(base)
+        Ask.form.key = "fake-token"
+        Ask.loadModels()
+        until("the list") { Ask.models == listOf("fake") }
+        Ask.save()
+        until("saved") { Ask.status is AskStatus.Saved }
+        assertTrue(Ask.keyKept)
+        assertEquals(1, asked.size)
+        assertFalse("the list needs no task", asked[0].contains("Rome"))
+
+        Ask.suggest(task)
+        until("the question") { Ask.drafts[task] is StepDraft.Asks }
+        assertEquals("nothing before the yes", 1, asked.size)
+        assertEquals("this", (Ask.drafts[task] as StepDraft.Asks).consent.home)
+        Ask.agree(task)
+        until("the steps") { Ask.drafts[task] is StepDraft.Steps }
+        assertEquals(listOf("Find the passport", "Book the train"), (Ask.drafts[task] as StepDraft.Steps).steps)
+        assertEquals(2, asked.size)
+        assertTrue(asked[1].contains("Bearer fake-token"))
+        assertTrue(asked[1].contains("Trip to Rome"))
+
+        Ask.loadSent()
+        until("what was sent") { Ask.sent?.size == 1 }
+        Ask.open(Ask.sent!!.single())
+        until("its text") { Ask.opened?.second != null }
+        assertTrue(Ask.opened!!.second!!.contains("Trip to Rome"))
+        assertFalse(Ask.opened!!.second!!.contains("fake-token"))
+
+        // The yes is kept: no question again. Removing the model takes it and the key along.
+        Ask.drop(task)
+        Ask.suggest(task)
+        until("steps again") { Ask.drafts[task] is StepDraft.Steps }
+        Ask.remove()
+        until("removed") { Ask.setup?.choice == null }
+        Ask.pick(AskProvider.Ollama)
+        Ask.address(base)
+        Ask.form.model = "fake"
+        Ask.save()
+        until("saved again") { Ask.setup?.choice != null }
+        assertFalse(Ask.setup!!.key)
+        Ask.drop(task)
+        Ask.suggest(task)
+        until("asked again") { Ask.drafts[task] is StepDraft.Asks }
+        assertEquals(3, asked.size)
+    }
+}

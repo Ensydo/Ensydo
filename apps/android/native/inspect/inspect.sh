@@ -59,6 +59,7 @@ measuring=  # the name of the stretch `frames` measures
 profiling=  # and of the one `profile` records
 guest_cli=() # the guest's own CLI, after `guest released`
 editing=    # the process of `guest busy`
+model=      # and of `model on`
 
 set_theme() { device cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" > /dev/null; }
 set_font() { device settings put system font_scale "$1"; }
@@ -440,6 +441,9 @@ step() {
         *) (as_guest && on_cli "$@") ;;
       esac ;;
     outside) outside "$1" ;;
+    model) # a model for Ask, on the runner (the phone's http://10.0.2.2:8099/v1)
+      echo "$1" > "$OUT/model.txt"
+      [ -n "$model" ] || { python3 "$INSPECT/model.py" 8099 "$OUT/model.txt" > "$OUT/model.log" 2>&1 & model=$!; } ;;
     offline) # no network at all, and back; airplane mode leaves adb's tunnel (sign_in), so that goes too
       if [ "$1" = on ]; then
         tunnel_off=1 # (lib.sh would set it again)
@@ -468,6 +472,7 @@ finish() {
   local code=$?
   [ -z "$recording" ] || record stop || true
   [ -z "$editing" ] || kill "$editing" 2> /dev/null || true
+  [ -z "$model" ] || kill "$model" 2> /dev/null || true
   adb logcat -d -b main,system,crash > "$OUT/logcat.txt" 2> /dev/null || true
   if [ "$code" -ne 0 ]; then
     shot zz-last 2> /dev/null || true
