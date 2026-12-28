@@ -867,6 +867,31 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:tasks.templates
+  // @feature:settings.templates
+  @MainActor func testListFromATemplate() {
+    let app = launch("-demo", "YES", "-tab", "lists")
+    see(app.buttons["list Groceries"], "the demo's lists")
+    app.buttons["list Groceries"].tap()
+    see(app.buttons["list menu"], "the list")
+    app.buttons["list menu"].tap()
+    app.buttons["Save as template"].tap()
+    see(app.staticTexts["Saved Groceries as a template"], "that it was saved")
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+
+    see(app.buttons["new list"], "Browse")
+    app.buttons["new list"].tap()
+    see(app.buttons["list template"], "what it can be made from")
+    XCTAssertFalse(app.buttons["save list"].isEnabled, "an empty list without a name")
+    app.buttons["list template"].tap()
+    app.buttons["Groceries"].tap()
+    look(0.8)
+    XCTAssertTrue(app.buttons["save list"].isEnabled, "it takes the template's name")
+    app.buttons["save list"].tap()
+    see(app.buttons["list menu"], "the list made")
+    look(1)
+  }
+
   // @feature:habits.create
   // @feature:habits.kinds
   // @feature:habits.goals
