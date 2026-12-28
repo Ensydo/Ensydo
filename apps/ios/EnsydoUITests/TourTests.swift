@@ -410,11 +410,14 @@ nonisolated final class TourTests: XCTestCase {
     // The page, by Safari's own button: under "more" on newer iPhones.
     let share = safari.buttons["ShareButton"].firstMatch
     if !share.waitForExistence(timeout: 3) {
-      let more = safari.buttons.matching(
-        NSPredicate(format: "identifier == 'MoreMenuButton' OR label IN {'More', 'Page Menu'}")).firstMatch
+      let more = safari.buttons["More"].firstMatch
       seeIn(safari, more, "Safari's menu")
-      more.tap()
       let entry = safari.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share'")).firstMatch
+      // A tip of Safari's over the page takes the first tap.
+      for _ in 0..<3 {
+        more.tap()
+        if entry.waitForExistence(timeout: 5) { break }
+      }
       seeIn(safari, entry, "Share in Safari's menu")
       entry.tap()
     } else {
