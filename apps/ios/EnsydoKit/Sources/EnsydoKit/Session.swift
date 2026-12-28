@@ -846,6 +846,16 @@ public final class Session {
   // @feature:onboarding.usage-stats-offer
   public internal(set) var usageOffered = false
 
+  /// The account's plan, once the core said; nil without a server that has them.
+  // @feature:billing.plan
+  public internal(set) var plan: Plan?
+  // @feature:billing.trial
+  public internal(set) var trialStart = TrialStart.idle
+  /// The day the server's copy goes, before which this device has every file (`holdFiles`).
+  @ObservationIgnored var filesHeld: String?
+  @ObservationIgnored var holdAgain = Date.distantPast
+  @ObservationIgnored var filesGoAgain = false
+
   /// Signs in and brings the account's data to this device. The password goes to the core and
   /// nowhere else; the server gets keys derived from it.
   public func signIn(server: URL, email: String, password: String) async -> SignIn {
@@ -1140,7 +1150,7 @@ public final class Session {
   static let leaving = "leaving"
   private static let sessionGone: Set = ["unauthenticated", "http_401"]
   private static let quiet: Set = ["sync", "import", "feedback", "feedbackThreads", "guide", "tips", "usage",
-    "report",
+    "report", "plan",
   ]
   private static let codeAgain: Set = ["wrong_code", "unreachable"]
 
@@ -1618,6 +1628,8 @@ public final class Session {
     recoveryCheckDue = false
     recoveryAsked = false
     usageOffered = false
+    (plan, trialStart) = (nil, .idle)
+    (filesHeld, holdAgain) = (nil, .distantPast)
     (crashReport, crashAsk) = (nil, nil)
     sessionEnded = false
     locker?.cancel()
@@ -2258,7 +2270,11 @@ public final class Session {
         // What it left out was told before.
         if error == nil, !leftOut { syncLimit = nil }
         leftOut = false
-        if error == nil { usageSynced() }
+        if error == nil {
+          filesAgain()
+          usageSynced()
+          planSynced()
+        }
       }
       if let error, let list = call["unshare"]?.string {
         stillShared = .init(list: list, inside: error == "still_in_lists")
@@ -2276,6 +2292,8 @@ public final class Session {
         tips.answer(call)
       } else if name == "usage" {
         if call["ask"]?.bool == true { usageOffered = true }
+      } else if name == "plan" {
+        planned(call)
       } else if name == "feedbackThreads" {
         feedback.told(call)
       } else if let end = CheckinEnd(call: call) {
