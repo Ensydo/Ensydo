@@ -195,6 +195,23 @@ pub(crate) async fn note_out<St: StorageAdapter, T: Transport, Sh: Shell>(
     note(engine, who, "goneAt", |t| now.max(t.invited)).await
 }
 
+/// Whether someone was taken out of the list, or left it, at `at` or later, and not invited
+/// again after that.
+///
+/// # Errors
+/// The engine's.
+pub(crate) async fn out_since<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user: &UserInfo,
+    at: f64,
+) -> Result<bool> {
+    let r = place(engine, list_id, &user.id, &user.public_key).await?;
+    let t = times(engine, &r).await?;
+    // (An invitation that did its job is noted as gone at its own time: [`invitation_done`].)
+    Ok(t.gone >= at && t.gone > t.invited)
+}
+
 /// Whether the owner invited someone again after they were gone, with this public key. Only where
 /// both are noted: gone in an app from before this record says nothing of when.
 ///
