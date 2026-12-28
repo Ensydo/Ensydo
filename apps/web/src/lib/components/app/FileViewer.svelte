@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+  import { MediaButton } from '#lib/components/ui/media-button/index.js';
   import { Dialog as DialogPrimitive } from 'bits-ui';
   import Download from '@lucide/svelte/icons/download';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -93,10 +94,6 @@
     };
   });
 
-  /** Like the pictures' viewer's buttons (lib/viewer.css `.viewer-button`: size, icon, stroke) */
-  const button =
-    'viewer-button flex shrink-0 items-center justify-center rounded-full opacity-85 hover:bg-white/10 hover:opacity-100 focus-ring-inset [--focus-color:white] disabled:pointer-events-none disabled:opacity-35';
-
   /* A photo viewer is black, not a scrim, only slightly see-through (lib/viewer.ts
      VIEWER_BG_OPACITY, ai1LgnJx): no token for that */
   // eslint-disable-next-line ensydo-style/tokens -- black at PhotoSwipe's viewer's opacity
@@ -111,9 +108,6 @@
 
   /** On a touch screen the actions are a row at the bottom, in the thumb's reach */
   const bottom = $derived(touchOnly());
-  /** The row's buttons, each with its name under its icon (lib/viewer.css `.viewer-action`) */
-  const big = 'viewer-action';
-
   /**
    * A swipe up or down closes it, like the pictures' viewer: what's shown follows the finger;
    * let go, a flick or a third of the way closes it, else it glides back. Not while a PDF's pages
@@ -215,45 +209,42 @@
   );
 </script>
 
-{#snippet actions(cls: string, row: boolean)}
+{#snippet actions(row: boolean)}
   <!-- (On the bottom row in this order; at the top Remove comes first.) -->
-  {#if onremove && !row}{@render remove(cls)}{/if}
+  {#if onremove && !row}{@render remove()}{/if}
   {#if onshare}
-    <button
-      type="button"
-      class={cls}
+    <MediaButton
+      look={row ? 'action' : 'viewer'}
       aria-label={m.attachment_share()}
       {...tip(m.attachment_share())}
       onclick={onshare}
-      ><Share2 />{#if row}{@render label(m.attachment_share())}{/if}</button
+      ><Share2 />{#if row}{@render label(m.attachment_share())}{/if}</MediaButton
     >
   {/if}
-  <button
-    type="button"
-    class={cls}
+  <MediaButton
+    look={row ? 'action' : 'viewer'}
     aria-label={m.attachment_download()}
     {...tip(m.attachment_download())}
     onclick={ondownload}
-    ><Download />{#if row}{@render label(m.attachment_download())}{/if}</button
+    ><Download />{#if row}{@render label(m.attachment_download())}{/if}</MediaButton
   >
-  {#if onremove && row}{@render remove(cls, true)}{/if}
+  {#if onremove && row}{@render remove(true)}{/if}
 {/snippet}
 
 {#snippet label(text: string)}
   <span class="viewer-action-label" aria-hidden="true">{text}</span>
 {/snippet}
 
-{#snippet remove(cls: string, row = false)}
-  <button
-    type="button"
-    class={cls}
+{#snippet remove(row = false)}
+  <MediaButton
+    look={row ? 'action' : 'viewer'}
     aria-label={m.attachment_remove()}
     {...tip(m.attachment_remove())}
     onclick={() => {
       close();
       onremove?.();
     }}
-    ><Trash2 />{#if row}{@render label(m.viewer_label_remove())}{/if}</button
+    ><Trash2 />{#if row}{@render label(m.viewer_label_remove())}{/if}</MediaButton
   >
 {/snippet}
 
@@ -280,26 +271,28 @@
                     class="shrink-0 px-1 text-xs tabular-nums opacity-75"
                     data-testid="pdf-page-count">{m.viewer_page({ page, pages })}</span
                   >
-                  <button
-                    type="button"
-                    class={[button, 'max-sm:hidden']}
+                  <MediaButton
+                    look="viewer"
+                    class="max-sm:hidden"
                     aria-label={m.viewer_zoom_out()}
                     {...tip(m.viewer_zoom_out())}
                     disabled={zoom <= 0.5}
-                    onclick={() => pdf?.zoomBy(1 / 1.25)}><ZoomOut /></button
+                    onclick={() => pdf?.zoomBy(1 / 1.25)}><ZoomOut /></MediaButton
                   >
-                  <button
-                    type="button"
-                    class={[button, 'max-sm:hidden']}
+                  <MediaButton
+                    look="viewer"
+                    class="max-sm:hidden"
                     aria-label={m.viewer_zoom_in()}
                     {...tip(m.viewer_zoom_in())}
                     disabled={zoom >= 5}
-                    onclick={() => pdf?.zoomBy(1.25)}><ZoomIn /></button
+                    onclick={() => pdf?.zoomBy(1.25)}><ZoomIn /></MediaButton
                   >
                 {/if}
-                {#if !bottom}{@render actions(button, false)}{/if}
-                <DialogPrimitive.Close class={button} aria-label={m.viewer_close()}>
-                  <X />
+                {#if !bottom}{@render actions(false)}{/if}
+                <DialogPrimitive.Close aria-label={m.viewer_close()}>
+                  {#snippet child({ props })}
+                    <MediaButton look="viewer" {...props}><X /></MediaButton>
+                  {/snippet}
                 </DialogPrimitive.Close>
               </div>
               <div
@@ -315,10 +308,8 @@
                     class="flex size-full flex-col items-center justify-center gap-3 p-6 text-center"
                   >
                     <p class="text-sm opacity-80">{m.attachment_load_failed()}</p>
-                    <button
-                      type="button"
-                      class="rounded-md border border-white/30 px-3 py-1.5 text-sm hover:bg-white/10"
-                      onclick={ondownload}>{m.attachment_download()}</button
+                    <MediaButton look="outline" onclick={ondownload}
+                      >{m.attachment_download()}</MediaButton
                     >
                   </div>
                 {:else if blob === null || (textFile && text === null)}
@@ -358,7 +349,7 @@
                   class="flex shrink-0 justify-evenly px-[max(env(safe-area-inset-left),0.5rem)] pt-2 pb-safe-or-3"
                   data-testid="viewer-actions"
                 >
-                  {@render actions(big, true)}
+                  {@render actions(true)}
                 </div>
               {/if}
             </div>

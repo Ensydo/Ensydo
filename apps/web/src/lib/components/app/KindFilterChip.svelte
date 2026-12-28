@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Chip } from '#lib/components/ui/chip/index.js';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Eye from '@lucide/svelte/icons/eye';
   import EyeOff from '@lucide/svelte/icons/eye-off';
@@ -7,7 +8,6 @@
   import Shapes from '@lucide/svelte/icons/shapes';
   import SquareCheck from '@lucide/svelte/icons/square-check';
   import Repeat from '@lucide/svelte/icons/repeat';
-  import { chip } from '#lib/chip.js';
   import { m } from '#lib/i18n.js';
   import { tip } from '#lib/tip.js';
   import { cn } from '#lib/utils.js';
@@ -56,13 +56,6 @@
           : m.filter_not({ name: hidden.map(name).join(', ') }),
   );
 
-  const chipClass = $derived(
-    cn(
-      chip(phone),
-      'focus-ring cursor-pointer',
-      on ? 'bg-accent text-foreground' : 'text-muted-foreground bg-transparent',
-    ),
-  );
   const iconButton = $derived(
     cn(
       'focus-ring text-muted-foreground hover:text-foreground hover:bg-accent flex shrink-0 items-center justify-center rounded-md',
@@ -134,23 +127,27 @@
 {/snippet}
 
 {#if phone}
-  <button
-    type="button"
-    class={chipClass}
+  <Chip
+    touch={phone}
+    {on}
     aria-haspopup="dialog"
     data-testid="kind-filter"
     data-on={on || undefined}
     onclick={() => (sheetOpen = true)}
   >
     {@render chipFace()}
-  </button>
+  </Chip>
   <SheetMenu bind:open={sheetOpen} title={m.filter_types()} testid="kind-filter-sheet">
     {@render rows()}
   </SheetMenu>
 {:else}
   <Popover.Root>
-    <Popover.Trigger class={chipClass} data-testid="kind-filter" data-on={on || undefined}>
-      {@render chipFace()}
+    <Popover.Trigger>
+      {#snippet child({ props })}
+        <Chip touch={phone} {on} {...props} data-testid="kind-filter" data-on={on || undefined}>
+          {@render chipFace()}
+        </Chip>
+      {/snippet}
     </Popover.Trigger>
     <Popover.Content class="w-60 gap-0 p-1" align="start" data-testid="kind-filter-menu">
       {@render rows()}

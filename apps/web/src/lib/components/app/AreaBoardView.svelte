@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { HeadingButton } from '#lib/components/ui/heading-button/index.js';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { DragDropProvider } from '@dnd-kit/svelte';
   import { sectionGroups } from '@ensydo/kernel';
@@ -58,9 +59,8 @@
           data-column-list={sub.id}
         >
           <h2 class="flex h-9 shrink-0 items-center px-1.5">
-            <button
-              type="button"
-              class="hover:text-foreground flex min-w-0 items-center gap-1.5 text-sm font-semibold"
+            <HeadingButton
+              class="min-w-0"
               aria-label={m.sublist_open({ name })}
               data-testid="area-column-open"
               onclick={() => nav.show(sub.id)}
@@ -69,7 +69,7 @@
               <span class="truncate">{name}</span>
               <span class="text-muted-foreground text-xs font-normal">{count || ''}</span>
               <ChevronRight class="text-muted-foreground size-3.5 shrink-0" />
-            </button>
+            </HeadingButton>
           </h2>
           <!-- Room around the cards inside the scroller, as in BoardColumn, so their outline and
                the open one's ring aren't cut off. -->

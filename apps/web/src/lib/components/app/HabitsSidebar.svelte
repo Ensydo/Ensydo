@@ -29,9 +29,7 @@
          (SidebarColumn). -->
     <Sidebar.Menu aria-label={m.view_habits()}>
       <li>
-        <button
-          type="button"
-          class="text-muted-foreground hover:text-foreground bg-fill-quiet focus-ring w-full rounded-control px-3 py-3 text-center text-xs"
+        <Sidebar.MenuHint
           onclick={() => habits.create(habits.pageList)}
           data-testid="habits-sidebar-empty"
         >
@@ -42,7 +40,7 @@
             <Plus class="inline size-3 align-[-2px]" />
             {m.habits_sidebar_empty_after()}
           {/if}
-        </button>
+        </Sidebar.MenuHint>
       </li>
     </Sidebar.Menu>
   {/if}
