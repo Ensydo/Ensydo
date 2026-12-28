@@ -134,6 +134,11 @@ object Start {
         }
     }
 
+    /** The frame with the list has left the render thread (bench/ waits for this line) */
+    fun frameOut() {
+        Log.i(TAG, "the list's frame is out")
+    }
+
     fun mark(name: String) {
         synchronized(times) { times[name] = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime() }
     }
