@@ -260,13 +260,15 @@ it happened in**, in e2e (`test` from `e2e/helpers.ts`) and e2e-motion (`test` f
 **The scale budget** watches rule 2 by time: `first-frame.spec`'s `SCALE` interactions are measured
 on an account of 300 and of 20,000 tasks in one test, alternating, three rounds each, at 4× CPU. On
 the fastest rounds, the 20,000 side's script (what the page's thread worked, V8's collections
-included, `lib/motion-lab/script-time.ts`) may be at most 1.5× the 300 side's + 30 ms, and no
+during a script included, `lib/motion-lab/script-time.ts`) may be at most 1.5× the 300 side's + 30 ms, and no
 function (by the clock, with what it called) may take more than 1.5× its time at 300 + 5 ms in every round: a
 walk over every task shows there long before it moves the whole tap. The browser runs without V8's
 inlining there (a function inlined into its caller vanished from the profile in some rounds only),
 and V8's JS↔WASM wrappers count as one function (their names change with how hot a call is,
-`wasmWrapper`). Part of the `motion` gate; a
-new interaction that touches tasks gets a line in `SCALE`.
+`wasmWrapper`). Each tap starts from a heap just collected. That leaves out a real cost on purpose:
+with a big account's heap full, the same DOM insertions take longer, which users do feel, but it
+isn't a walk and its size changes from run to run. Part of the `motion` gate; a new interaction
+that touches tasks gets a line in `SCALE`.
 
 **Measuring a tap's script:** the first-frame survey (`e2e-motion/first-frame.spec.ts`) gives each
 interaction's own script time from the input to its first frame, and the functions it went to, on an
@@ -279,6 +281,9 @@ account of 300 and of 20,000 tasks (the stage's `bulk` option, `lib/motion-lab/b
 `MINIFY=0` keeps our functions' names in the profile; `MOTION_ONLY=<scenarios>` and
 `FIRST_FRAME_TASKS=<n,n>` narrow it; `FIRST_FRAME_OUT=<dir>` keeps the JSON of each. The CPU profile
 slows script down a little, so compare the survey's ms with each other, not with other measurements.
+Each line gives `script` without the style and layout it forced and without V8's collections, then
+those two apart; the scale budget compares `script` and the collections together. Here too each tap
+starts from a heap just collected.
 What grows from 300 to 20,000 tasks breaks rule 2.
 
 ## Developer flags
