@@ -30,6 +30,9 @@ struct EnsydoApp: App {
           NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
         ) { _ in session.tick() }
         .task { Crashes.begin(session) }
+        .onChange(of: session.phase, initial: true) {
+          if session.phase == .open, let plan = Launch.plan { session.samplePlan(plan) }
+        }
         .onChange(of: session.crash) { if session.crash == nil { Crashes.told() } }
         .task {
           // Back online: what waited goes out at once.
@@ -130,6 +133,8 @@ enum Launch {
   static let settingsSearch = UserDefaults.standard.string(forKey: "settingssearch")
   /// `-usageoffer YES`: the question about usage statistics.
   static let usageOffer = UserDefaults.standard.bool(forKey: "usageoffer")
+  /// `-plan trial`, `offer` or `paused`: a made-up plan of that kind.
+  static let plan = UserDefaults.standard.string(forKey: "plan")
   /// `-crash YES`: as after a crash, with one made up and its report offered;
   /// `-crash sheet`: with that open.
   static let crash = UserDefaults.standard.string(forKey: "crash") != nil
