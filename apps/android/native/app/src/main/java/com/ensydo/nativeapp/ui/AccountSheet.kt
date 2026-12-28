@@ -19,9 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +28,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -39,7 +36,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -444,7 +440,7 @@ fun LogoutAskDialog(onLogout: () -> Unit, onCancel: () -> Unit, onlyInOldCopy: O
     title = stringResource(R.string.logout_ask_title),
     // Always said: the core's sync doesn't send these, and its count of unsynced changes leaves them
     // out (comments typed before the last start are only in its store).
-    text = listOfNotNull(stringResource(R.string.logout_ask_text), stringResource(R.string.logout_ask_only_here), onlyInOldCopy.text).joinToString("\n\n"),
+    text = listOfNotNull(stringResource(R.string.logout_ask_only_here), stringResource(R.string.logout_ask_text), onlyInOldCopy.text).joinToString("\n\n"),
     onLogout = onLogout,
     onCancel = onCancel,
     ready = onlyInOldCopy.known,
@@ -462,32 +458,9 @@ fun LogoutDialog(count: Int, onLogout: () -> Unit, onCancel: () -> Unit) = Logou
 )
 
 /** A log-out's question; Back, a tap beside it and Cancel leave everything as it is. [ready]: [text] is all there is to say. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun LogoutAlert(tag: String, title: String, text: String, onLogout: () -> Unit, onCancel: () -> Unit, ready: Boolean = true) {
-    val c = LocalColors.current
-    AlertDialog(
-        onDismissRequest = onCancel,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it (the smoke run finds
-        // its buttons by tag).
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("$tag-dialog"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(title) },
-        text = { DialogText(text) },
-        dismissButton = {
-            TextButton(onClick = onCancel, modifier = Modifier.testTag("$tag-cancel")) {
-                Text(stringResource(R.string.action_cancel), color = c.foreground)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onLogout, modifier = Modifier.testTag("$tag-confirm"), enabled = ready) {
-                Text(stringResource(R.string.action_logout), color = c.destructive)
-            }
-        },
-    )
+    ConfirmSheet(tag, title, text, stringResource(R.string.action_logout), onConfirm = onLogout, onCancel = onCancel, ready = ready)
 }
 
 internal val previewAccount = AccountView("ada@example.com", "app.ensydo.com", SyncShown.Synced, ThemeChoice.SYSTEM)

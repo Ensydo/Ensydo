@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -24,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -33,7 +31,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -51,6 +48,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.WordsAndEnd
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.lucide.Bot
@@ -435,13 +433,11 @@ fun PersonDetails(p: SharePerson, onBack: () -> Unit, modifier: Modifier = Modif
 }
 
 /**
- * The people part's questions (stock M3 dialogs, as the web's AlertDialogs): remove someone,
+ * The people part's questions (the web's AlertDialogs): remove someone,
  * hand the list over, leave it. [area]: an area's words. [name]: the list's.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PeopleAskDialog(ask: PeopleAsk, people: SharePeople, name: String, area: Boolean, onYes: () -> Unit, onNo: () -> Unit) {
-    val c = LocalColors.current
     val list = name.ifEmpty { stringResource(R.string.untitled) }
     val (title, text, yes) = when (ask) {
         is PeopleAsk.Remove -> Triple(
@@ -462,20 +458,16 @@ fun PeopleAskDialog(ask: PeopleAsk, people: SharePeople, name: String, area: Boo
             stringResource(if (people.watching) R.string.routine_unwatch else R.string.share_leave),
         )
     }
-    val destructive = ask !is PeopleAsk.MakeOwner
-    AlertDialog(
-        onDismissRequest = onNo,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("share-people-ask"),
-        title = { Text(title) },
-        text = { Text(text) },
-        dismissButton = {
-            TextButton(onClick = onNo, modifier = Modifier.testTag("share-people-ask-no")) { Text(stringResource(R.string.action_cancel), color = LocalColors.current.foreground) }
-        },
-        confirmButton = {
-            TextButton(onClick = onYes, modifier = Modifier.testTag("share-people-ask-yes")) {
-                Text(yes, color = if (destructive) c.destructive else c.primaryText)
-            }
-        },
+    ConfirmSheet(
+        tag = "share-people-ask",
+        title = title,
+        text = text,
+        action = yes,
+        yes = "share-people-ask-yes",
+        no = "share-people-ask-no",
+        dialog = "share-people-ask",
+        destructive = ask !is PeopleAsk.MakeOwner,
+        onConfirm = onYes,
+        onCancel = onNo,
     )
 }

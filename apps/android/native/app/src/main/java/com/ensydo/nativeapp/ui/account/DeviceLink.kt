@@ -13,10 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.contentDescription
-import com.ensydo.nativeapp.ui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -34,7 +31,6 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -45,6 +41,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import kotlinx.coroutines.launch
@@ -117,50 +114,28 @@ data class LinkShown(val phase: LinkPhase = LinkPhase.Asking, val url: String? =
 // @feature:account.unlock-other-device
 @Composable
 internal fun DeviceLinkAskDialog(ask: DeviceLinkAsk, onApprove: () -> Unit, onDone: () -> Unit) {
-    val c = LocalColors.current
     val result = ask.result
-    AlertDialog(
-        onDismissRequest = { if (!ask.busy) onDone() },
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("device-link-ask"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = if (result == null) ({ Text(stringResource(R.string.link_ask_title)) }) else null,
-        text = {
-            Text(
-                when (result) {
-                    // Said plainly: which server the code is for (an App Link is always the default one's).
-                    LinkResult.Wrong -> stringResource(R.string.link_other_server_short, ask.server.substringAfter("://"))
-                    else -> stringResource(
-                        when (result) {
-                            null -> R.string.link_ask_desc
-                            LinkResult.Done -> R.string.link_done
-                            LinkResult.Gone -> R.string.link_gone
-                            LinkResult.Locked -> R.string.link_locked
-                            else -> R.string.settings_offline
-                        },
-                    )
-                },
-                modifier = Modifier.testTag("device-link-text"),
-            )
+    ConfirmSheet(
+        tag = "device-link",
+        title = if (result == null) stringResource(R.string.link_ask_title) else null,
+        text = when (result) {
+            null -> stringResource(R.string.link_ask_desc)
+            // Said plainly: which server the code is for (an App Link is always the default one's).
+            LinkResult.Wrong -> stringResource(R.string.link_other_server_short, ask.server.substringAfter("://"))
+            LinkResult.Done -> stringResource(R.string.link_done)
+            LinkResult.Gone -> stringResource(R.string.link_gone)
+            LinkResult.Locked -> stringResource(R.string.link_locked)
+            else -> stringResource(R.string.settings_offline)
         },
-        confirmButton = {
-            if (result == null) {
-                TextButton(onClick = onApprove, enabled = !ask.busy, modifier = Modifier.testTag("device-link-ok")) {
-                    Text(stringResource(R.string.link_ask_ok), color = c.foreground)
-                }
-            } else {
-                TextButton(onClick = onDone, modifier = Modifier.testTag("device-link-done")) {
-                    Text(stringResource(R.string.action_done), color = c.foreground)
-                }
-            }
-        },
-        dismissButton = if (result == null) ({
-            TextButton(onClick = onDone, enabled = !ask.busy, modifier = Modifier.testTag("device-link-cancel")) {
-                Text(stringResource(R.string.action_cancel), color = c.mutedForeground)
-            }
-        }) else null,
+        action = if (result == null) stringResource(R.string.link_ask_ok) else null,
+        yes = "device-link-ok",
+        destructive = false,
+        cancel = stringResource(if (result == null) R.string.action_cancel else R.string.action_done),
+        no = if (result == null) "device-link-cancel" else "device-link-done",
+        dialog = "device-link-ask",
+        busy = ask.busy,
+        onConfirm = onApprove,
+        onCancel = onDone,
     )
 }
 
