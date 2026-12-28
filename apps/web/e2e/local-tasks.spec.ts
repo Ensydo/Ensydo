@@ -406,6 +406,40 @@ test('sync flow: an Add cut short goes on by itself at the next start, without a
 });
 
 // @feature:sync.local-tasks-choice
+test('sync flow: logged out before the added tasks were sent, the next login goes on with the Add (xDzlhfj8)', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const user = `e2e-local-unsent-${Date.now()}`;
+  await accountWithTasks(browser, user);
+  const ctx = await browser.newContext({ acceptDownloads: true });
+  const a = await ctx.newPage();
+  const localId = await localTasks(a);
+  await startSyncingInto(a, user);
+  await asked(a);
+  // The account's own data comes, but nothing gets to the server.
+  let refused = 0;
+  await a.route('**/api/sync/push', (route) => (refused++, route.abort()));
+  await a.getByTestId('local-tasks-add').click();
+  await expect(a.getByTestId('undo-dock')).toContainText('Added to your account');
+  await expect.poll(() => refused).toBeGreaterThan(0);
+  await account(a, 'Log out');
+  await a.getByRole('alertdialog').getByRole('button', { name: 'Log out' }).click();
+  await expect(a.getByTestId('sidebar-account')).toHaveCount(0);
+  await a.unrouteAll();
+  // (The account's data on this device is gone, the local profile isn't.)
+  expect(await databases(a)).toContain(`ensydo-${localId}`);
+  await loginAndUnlock(a, user);
+  await expect(a.getByTestId('undo-dock')).toContainText('Added to your account', {
+    timeout: 30_000,
+  });
+  await allIn(a);
+  await expect.poll(() => databases(a), { timeout: 30_000 }).not.toContain(`ensydo-${localId}`);
+  await addedElsewhere(browser, user);
+  await ctx.close();
+});
+
+// @feature:sync.local-tasks-choice
 test('sync flow: added again after an Add cut short and a log-out, every list is there once (NTAfPqfC)', async ({
   browser,
 }) => {

@@ -489,7 +489,9 @@ export class LocalMode {
       // left are uploaded from the backup after a sync (finishMove).
       this.finishingMove = false;
       this.app.moving = false;
-      if (done.synced && !done.failedFiles) await forgetMove(true);
+      // (As in addLocalTasks: a sync may leave records out.)
+      if (done.synced && !done.failedFiles && (await this.app.unsynced()) === 0)
+        await forgetMove(true);
       else moveFilesLeft(this.app.me!.id);
     }
     if (done.failedFiles)
@@ -547,6 +549,8 @@ export class LocalMode {
       if (failed) return void (this.moveFilesFailed = Date.now());
       // Records the server hasn't got yet (paused, full, VF8OYsDA): the local copy stays too.
       if ((await this.app.unsynced()) > 0) return;
+      // Logged out of meanwhile: what was counted isn't this account's data any more.
+      if (this.app.engine !== engine || this.app.db !== db) return;
       if (pendingMove()?.filesInto === into) await forgetMove(true);
       // Its "not uploaded yet" (restoreNew) is over.
       feedback.clear('restore-files');
