@@ -271,6 +271,60 @@ test("a task ticked while the app's own reload waits for a restarting server is 
   await ctx.close();
 });
 
+for (const [what, sent] of [
+  ['a task added', true],
+  ["a new task's half title typed", false],
+] as const)
+  // @feature:platform.update
+  test(`${what} while the app's own reload waits for a restarting server is still there after it (LvfQ3dSJ)`, async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    await setUp(
+      page,
+      `e2e-reload-add-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      (s) => s.tasks(s.inbox, ['Here before']),
+    );
+    const row = (title: string) => tasks(page).filter({ hasText: title });
+    await expect(row('Here before')).toBeVisible();
+    let up = false;
+    let asked = 0;
+    await page.route('**/*', (route) => {
+      if (route.request().method() !== 'HEAD') return route.fallback();
+      asked++;
+      return up ? route.fallback() : route.fulfill({ status: 502 });
+    });
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event('vite:preloadError', { cancelable: true })),
+    );
+    await expect.poll(() => asked).toBeGreaterThan(0);
+    const letGo = await holdWrites(page);
+    await page.keyboard.press('t');
+    const title = page.getByTestId('new-task-card').getByLabel('Title');
+    await title.fill('Oat milk');
+    if (sent) {
+      await title.press('Enter');
+      // Asked for, and not stored yet.
+      await expect(page.locator('html[data-saving]')).toHaveCount(1);
+    }
+    const reloaded = page.waitForEvent('load');
+    const answered = page.waitForResponse((r) => r.request().method() === 'HEAD' && r.ok());
+    up = true;
+    await answered;
+    await page.waitForTimeout(500);
+    await letGo();
+    await reloaded;
+    await expect(row('Here before')).toBeVisible();
+    if (sent) {
+      await expect(row('Oat milk')).toHaveCount(1);
+    } else {
+      await page.keyboard.press('t');
+      await expect(title).toHaveValue('Oat milk');
+    }
+    await ctx.close();
+  });
+
 /** How often the page was asked for: a file may come before or after `domcontentloaded` */
 function asks(page: Page) {
   const asked = { times: 0 };
