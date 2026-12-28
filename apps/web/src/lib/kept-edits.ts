@@ -1,22 +1,13 @@
 import {
-  changeChecklist,
-  completeItem,
-  createItem,
-  mergeText,
-  orderAtEnd,
   randomUuid,
-  RecordTooLargeError,
   timeOf,
-  trashTree,
-  updateChecklist,
-  updateItem,
   type ChecklistChange,
   type Due,
   type ItemValues,
   type SyncEngine,
+  type updateChecklist,
 } from '@ensydo/kernel';
-import { getSealedItem, setSealedItem } from './sealed-local';
-import { hotListFromStorage } from './tasks';
+import { setSealedItem } from './sealed-local';
 import { onGoing } from './unsaved';
 
 /**
@@ -25,7 +16,7 @@ import { onGoing } from './unsaved';
  * turns (the edit queue, the kernel, IndexedDB), and a page reloaded or closed gets none: the
  * last words typed were lost. So what's still being written then goes to localStorage, which is
  * written in the same turn, sealed like the database (sealed-local.ts), and the next start of
- * the app writes it (`restore`). Gone again as soon as its write is done.
+ * the app writes it (`restore`, kept-restore.ts). Gone again as soon as its write is done.
  *
  * So are the ticks, new tasks, checklist lines, field changes and deletes still under way (`Act`,
  * wfgdxuBA): a tick is stored only after its pause (the box shows it for ~0.3 s before the row
@@ -33,7 +24,7 @@ import { onGoing } from './unsaved';
  */
 
 type TextField = 'title' | 'body';
-interface TextEdit {
+export interface TextEdit {
   id: string;
   field: TextField;
   /** What the task had when this was typed */
@@ -52,7 +43,7 @@ export type Act = Doing & {
   own?: Left[];
 };
 /** What an act left in its task: a field with its value, or whatever it has now */
-type Left = [field: string, value?: unknown];
+export type Left = [field: string, value?: unknown];
 type Doing =
   /** Ticked off; `start`: its day then. A repeating task that moved on has another one. */
   | { id: string; op: 'done'; start: Due | null; at: string }
@@ -78,21 +69,15 @@ type Doing =
   | { id: string; op: 'trash' };
 type NewValues = Partial<ItemValues> & { title: string };
 type NewLines = Parameters<typeof updateChecklist>[2];
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 type Drafted = [from: number, to: number];
 /** What new tasks were saved as while they were written, between two times (kept-draft.svelte.ts) */
 export interface SavedDrafts {
   hasFiles(from: number, to: number): Promise<boolean>;
   drop(from: number, to: number): Promise<unknown>;
 }
-type Stamps = Record<string, string>;
+export type Stamps = Record<string, string>;
 type LineChange = Extract<ChecklistChange, { op: 'add' | 'edit' | 'tick' }>;
-
-const sameDay = (a: Due | null | undefined, b: Due | null) =>
-  a?.date === b?.date && (a?.time ?? null) === (b?.time ?? null);
-
-/** Two values as they're stored (plain JSON; no value is null) */
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** When each of `fields` was last changed in a stored task */
 export const stampsOf = (stored: Parameters<typeof timeOf>[0], fields: readonly string[]): Stamps =>
@@ -110,7 +95,7 @@ const TICKED: Left[] = [
 ];
 
 /** What an act leaves in the task (a checklist line's text by its ID) */
-function leaves(act: Act): Left[] {
+export function leaves(act: Act): Left[] {
   if (act.op === 'set') return Object.entries(act.to);
   if (act.op === 'new') return Object.entries(act.values);
   if (act.op === 'done') return TICKED;
@@ -122,7 +107,7 @@ function leaves(act: Act): Left[] {
 }
 
 const PREFIX = 'ensydo:typed:';
-const ACTS = 'ensydo:acted:';
+export const ACTS = 'ensydo:acted:';
 
 function keysOf(db: string, prefix: string): string[] {
   try {
@@ -316,188 +301,17 @@ export class KeptEdits {
    * waited for: a tab that's asleep would hold up the screen).
    */
   async restore(db: string, engine: SyncEngine, drafts?: SavedDrafts): Promise<void> {
-    const all = () => this.#restoreAll(db, engine, drafts);
+    const keys = () =>
+      [ACTS, PREFIX].flatMap((p) => keysOf(db, p).filter((key) => key !== this.#key(db, p)));
+    if (!keys().length) return;
+    // (Rarely anything: its code isn't in what every start loads.)
+    const { restoreKept } = await import('./kept-restore');
+    const all = () => restoreKept(keys(), engine, drafts);
     const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-    if (!locks || !keysOf(db, ACTS).concat(keysOf(db, PREFIX)).length) return all();
+    if (!locks) return all();
     await locks.request(`ensydo:kept:${db}`, { ifAvailable: true }, (lock) =>
       lock ? all() : undefined,
     );
-  }
-
-  async #restoreAll(db: string, engine: SyncEngine, drafts?: SavedDrafts) {
-    let failed: unknown;
-    /** Tasks with an act that failed: what was done to them after it waits for it */
-    const waiting = new Set<string>();
-    // Acts first: a new task's text may have been typed over since.
-    for (const [prefix, restore] of [
-      [ACTS, this.#restoreActs],
-      [PREFIX, this.#restoreKey],
-    ] as const)
-      for (const key of keysOf(db, prefix)) {
-        if (key === this.#key(db, prefix)) continue;
-        try {
-          await restore.call(this, key, engine, waiting, drafts);
-        } catch (err) {
-          // Stays for the next start; the other pages' are written all the same.
-          failed ??= err;
-        }
-      }
-    if (failed) throw failed;
-  }
-
-  /** Does the kept acts that weren't stored: each at most once, however often */
-  async #restoreActs(key: string, engine: SyncEngine, waiting: Set<string>, drafts?: SavedDrafts) {
-    const kept = getSealedItem(key);
-    if (kept === null) return;
-    /** By task: what the acts before left in it (two quick ones, one lost) */
-    const passed = new Map<string, Left[]>();
-    /**
-     * Only these stay for the next start (with the later ones to the same task): the others may
-     * be undone or changed until then
-     */
-    const left: Act[] = [];
-    let failed: unknown;
-    for (const act of JSON.parse(kept) as Act[]) {
-      const own = [...(passed.get(act.id) ?? []), ...(act.own ?? [])];
-      if (waiting.has(act.id)) {
-        left.push({ ...act, own });
-        continue;
-      }
-      try {
-        const saved = act.op === 'new' && act.drafted;
-        const there = async () => !!(await engine.storage.get(act.id));
-        // Its files are only in what was saved of it: that opens as the next new task, whole.
-        if (saved && act.files && (await drafts?.hasFiles(...saved)) && !(await there())) continue;
-        passed.set(act.id, [...own, ...(await this.#redo(act, engine, own))]);
-        // (Not added, its list gone: what was saved is all there is of it.)
-        if (saved && !act.files && (await there())) await drafts?.drop(...saved);
-      } catch (err) {
-        failed ??= err;
-        // (One too large never fits: not tried again at every start.)
-        if (err instanceof RecordTooLargeError) continue;
-        left.push({ ...act, own });
-        waiting.add(act.id);
-      }
-    }
-    setSealedItem(key, left.length ? JSON.stringify(left) : null);
-    if (failed) throw failed;
-  }
-
-  /**
-   * `own`: what the acts before it left in the task. Returns what this one left there, now or
-   * before the page went (nothing where it was changed since).
-   */
-  async #redo(act: Act, engine: SyncEngine, own: readonly Left[]): Promise<Left[]> {
-    const record = await engine.storage.get(act.id);
-    const payload = record?.payload;
-    if (act.op === 'new' && !record) {
-      await this.#addKept(act, engine);
-      return leaves(act);
-    }
-    if (payload?.type !== 'item') return [];
-    const now = payload.fields;
-    /** Whether a field is as it was before the act, or as one before it left it */
-    const untouched = (field: string) => {
-      const value = (now as Fields)[field];
-      if (own.some(([f, ...v]) => f === field && (!v.length || same(v[0], value)))) return true;
-      return !act.since || stampsOf(payload, [field])[field] === act.since[field];
-    };
-    // In the trash: only an Undo that brings it back.
-    if (now.deletedAt && !(act.op === 'set' && 'deletedAt' in act.to))
-      return act.op === 'trash' ? leaves(act) : [];
-    if (act.op === 'new') {
-      // Added, but not all of its checklist yet: that's a write of its own.
-      const missing = Object.entries(act.checklist ?? {}).filter(([l]) => !now.checklist?.[l]);
-      if (missing.length) await updateChecklist(engine, act.id, Object.fromEntries(missing));
-      return leaves(act);
-    }
-    if (act.op === 'trash') {
-      if (!untouched('deletedAt')) return [];
-      await trashTree(engine, act.id);
-      return leaves(act);
-    }
-    if (act.op === 'done') {
-      // Done already, or a repeating one that has moved on: stored after all.
-      if (now.completedAt || (now.repeat && !sameDay(now.start, act.start))) return leaves(act);
-      if (!untouched('completedAt') || (now.repeat && !untouched('start'))) return [];
-      await completeItem(engine, act.id, new Date(act.at));
-      return leaves(act);
-    }
-    if (act.op === 'set') {
-      const is = (field: string, to: unknown) => same((now as Fields)[field], to);
-      const left = Object.entries(act.to).filter(([f, to]) => is(f, to) || untouched(f));
-      const changes = left.filter(([f, to]) => !is(f, to));
-      if (changes.length) await updateItem(engine, act.id, Object.fromEntries(changes));
-      return left;
-    }
-    const { change, was } = act;
-    const entry = now.checklist?.[change.line!];
-    const line = entry?.fields;
-    if (change.op === 'add' && line) return leaves(act);
-    if (change.op !== 'add' && (!line || line.deletedAt)) return [];
-    // Edited since (another device): that text stays, as a title does.
-    const mine = own.flatMap(([f, text]) => (f === `line ${change.line!}` ? [text] : []));
-    if (change.op === 'edit' && was !== undefined && ![was, ...mine].includes(line!.text))
-      return line!.text === change.text ? leaves(act) : [];
-    if (change.op === 'tick') {
-      if (!!line!.done === change.done) return leaves(act);
-      const known = own.some(([f]) => f === `done ${change.line!}` || f === 'checklist');
-      if (!known && act.since && stampsOf(entry!, ['done']).done !== act.since.done) return [];
-    }
-    await changeChecklist(engine, act.id, change);
-    return leaves(act);
-  }
-
-  async #restoreKey(key: string, engine: SyncEngine, waiting: Set<string>) {
-    const kept = getSealedItem(key);
-    // Can't be opened now: left for a start that can, never dropped
-    if (kept === null) return;
-    const byField = new Map<string, TextEdit[]>();
-    for (const e of JSON.parse(kept) as TextEdit[]) {
-      const of = `${e.id}:${e.field}`;
-      byField.set(of, [...(byField.get(of) ?? []), e]);
-    }
-    for (const [of, edits] of byField) {
-      const { id, field } = edits[0]!;
-      const payload = (await engine.storage.get(id))?.payload;
-      if (payload?.type !== 'item') {
-        // Not added yet, that failed: its text goes in after it.
-        if (!waiting.has(id)) byField.delete(of);
-        continue;
-      }
-      const now = payload.fields[field] ?? '';
-      const at = edits.findLastIndex((e) => e.to === now || e.from === now);
-      // None matches: from the last text they were typed over on, not from a failed edit before it.
-      const run = edits.findLastIndex((e, i) => i === 0 || e.from !== edits[i - 1]!.to);
-      const left = edits.slice(at < 0 ? run : edits[at]!.to === now ? at + 1 : at);
-      if (!left.length) {
-        byField.delete(of);
-        continue;
-      }
-      const from = left[0]!.from;
-      const to = left.at(-1)!.to;
-      const text = now === from ? to : field === 'body' ? mergeText(now, from, to) : now;
-      if (text === now) {
-        byField.delete(of);
-        continue;
-      }
-      // Noted as what it's about to become: a start cut off here doesn't merge it in again.
-      byField.set(of, [{ id, field, from: now, to: text }]);
-      setSealedItem(key, JSON.stringify([...byField.values()].flat()));
-      await updateItem(engine, id, { [field]: text });
-      byField.delete(of);
-    }
-    const rest = [...byField.values()].flat();
-    setSealedItem(key, rest.length ? JSON.stringify(rest) : null);
-  }
-
-  async #addKept(act: Extract<Act, { op: 'new' }>, engine: SyncEngine) {
-    const list = await hotListFromStorage(engine.storage, act.list);
-    // (Gone meanwhile, on another device: nowhere to put it.)
-    if (!list) return;
-    const order = act.values.order ?? orderAtEnd(list, act.values.section ?? null);
-    await createItem(engine, act.list, { ...act.values, order }, act.id);
-    if (act.checklist) await updateChecklist(engine, act.id, act.checklist);
   }
 
   /** The database is deleted (a logout): what's kept for it goes too. */
