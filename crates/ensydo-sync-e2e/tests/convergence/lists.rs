@@ -117,13 +117,13 @@ pub struct Run {
     /// The lists deleted for good, and the tasks that go with them if the server agrees: by
     /// their IDs, their keys.
     lists_purged: Vec<(String, BTreeMap<String, String>)>,
-    /// The tasks the server had in a list deleted for good when last looked at before it went,
-    /// also those a device had moved out of it (by the list, their keys).
+    /// The tasks and comments the server had in a list deleted for good when last looked at before
+    /// it went, also those a device had moved out of it (by the list, their keys).
     left_there: BTreeMap<String, BTreeSet<String>>,
     /// The tasks moved into a list deleted for good on the same device before the server heard of
     /// the move (by the list, their keys): the originals go too, with what others wrote there.
     moved_in: BTreeMap<String, BTreeSet<String>>,
-    /// The key of every task a device has held, by its ID.
+    /// The key of every task and comment a device has held, by its ID.
     keys: BTreeMap<String, String>,
     /// What [`Run::watch`] logged last, by device.
     watched: BTreeMap<usize, String>,
@@ -470,6 +470,12 @@ impl Run {
         self.shut_out.extend(lost.iter().cloned());
         self.watch(&records);
         for (d, held) in self.devices.iter().zip(&records) {
+            let comments = held.iter().filter_map(|(id, r)| {
+                let p = r.payload.as_ref().filter(|p| is(p, "comment"))?;
+                let body = fields(p).get("body")?.as_str().map(comment_key)?;
+                Some((id.clone(), body))
+            });
+            self.keys.extend(comments);
             let held = items(held);
             let keys = held.iter().map(|(id, i)| (id.clone(), i.key.clone()));
             self.keys.extend(keys);
@@ -1557,13 +1563,19 @@ impl Run {
             // there, but needn't. In both after a move cut off, or as the server hadn't heard of
             // the move out of it.
             let split = t.cut || went.contains(key);
-            let there = |edits: &[Edit]| -> Vec<Edit> {
+            let there = |edits: &[Edit], comment: Option<&str>| -> Vec<Edit> {
                 let went = |e: &Edit| {
                     let own = BTreeSet::from([e.space.clone()]);
                     let held = if e.held.is_empty() { &own } else { &e.held };
                     let there =
                         |l: &String| self.left_there.get(l).is_some_and(|k| k.contains(key));
-                    held.iter().all(|l| gone.contains(l)) && (split || held.iter().any(there))
+                    // A comment that got there on its own, after its task had left.
+                    let alone = |l: &String| {
+                        let there = self.left_there.get(l);
+                        e.pushed && there.is_some_and(|k| comment.is_some_and(|c| k.contains(c)))
+                    };
+                    held.iter().all(|l| gone.contains(l))
+                        && (split || held.iter().any(|l| there(l) || alone(l)))
                 };
                 // An earlier one may have given way to it before it went.
                 let last = edits.iter().filter(|e| went(e)).map(|e| &e.stamp).max();
@@ -1640,7 +1652,7 @@ impl Run {
                 if !key.contains('@') && !edits.is_empty() && !edits.iter().any(any) {
                     problems.push(format!("{key}: nobody gave it the {field} it has"));
                 }
-                let edits: Vec<Edit> = there(edits)
+                let edits: Vec<Edit> = there(edits, None)
                     .iter()
                     .filter(|e| *field != "start" || on.is_none_or(|on| e.occurrence >= on))
                     .cloned()
@@ -1667,7 +1679,15 @@ impl Run {
                                 })
                         })
                 };
-                missing(&mut problems, key, name, &there(edits), 1, &has, &kept);
+                missing(
+                    &mut problems,
+                    key,
+                    name,
+                    &there(edits, Some(comment)),
+                    1,
+                    &has,
+                    &kept,
+                );
             }
             for (name, edits) in &t.lines {
                 let has = |v: &Value| {
@@ -1686,7 +1706,15 @@ impl Run {
                             .is_some_and(|c| c.values().any(|l| l["fields"]["text"] == *v))
                     })
                 };
-                missing(&mut problems, key, name, &there(edits), 1, &has, &kept);
+                missing(
+                    &mut problems,
+                    key,
+                    name,
+                    &there(edits, None),
+                    1,
+                    &has,
+                    &kept,
+                );
             }
             if problems.len() > before {
                 for (id, r) in &everything {
