@@ -137,21 +137,7 @@ struct TaskRowView: View {
     // Any change of it: a repeating task isn't done, it moves on to its next date.
     .onChange(of: task) { ticked = false }
     .onChange(of: session.problem) { if session.problem != nil { ticked = false } }
-    .swipeActions(edge: .trailing) {
-      if !selecting {
-        Button("Delete", systemImage: "trash", role: .destructive) { session.trash([task.id]) }
-        if let picking {
-          Button("Select", systemImage: "checkmark.circle") { picking.start(task.id) }
-            .tint(Tone.state)
-        }
-      }
-    }
-    .swipeActions(edge: .leading, allowsFullSwipe: true) {
-      if !task.isNote, !selecting {
-        Button(done ? "Reopen" : "Complete", systemImage: done ? "arrow.uturn.left" : "checkmark", action: toggle)
-          .tint(Tone.success)
-      }
-    }
+    .modifier(TaskSwipes(task: task, done: done, toggle: toggle))
     .modifier(Holding(task: selecting || !menu ? nil : task))
     .pageRow()
   }
