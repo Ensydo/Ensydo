@@ -6,7 +6,7 @@ import SwiftUI
 // @feature:settings.privacy-security
 struct SecurityPage: View {
   private enum Sheet: String, Identifiable {
-    case email, password, twoStep, recoveryKey, unlock, delete
+    case email, changeEmail, password, twoStep, recoveryKey, unlock, delete
     var id: String { rawValue }
   }
 
@@ -72,6 +72,11 @@ struct SecurityPage: View {
           confirmed = true
           done = String(localized: "Your email is confirmed. People can share lists with you now.")
         }
+      case .changeEmail:
+        ChangeEmailSheet { now in
+          done = String(localized: "Done: you log in with \(now) now.")
+          Task { confirmed = await session.emailConfirmed() }
+        }
       case .password:
         ChangePasswordSheet {
           done = String(localized: "Password changed. Your other devices were logged out.")
@@ -125,6 +130,10 @@ struct SecurityPage: View {
       if confirmed == false {
         line("Not confirmed yet: people can share lists with you once it is.")
       }
+      Button { sheet = .changeEmail } label: {
+        Text("Change email").foregroundStyle(Tone.foreground)
+      }
+      .accessibilityIdentifier("change email")
       Button { sheet = .password } label: { row("Password", nil, action: "Change") }
         .accessibilityIdentifier("change password")
       Button { sheet = .twoStep } label: {
@@ -289,6 +298,8 @@ private func accountWords(_ code: String) -> String {
     String(localized: "This server can’t send email, so there’s no code to confirm with.")
   case "wrong_code":
     String(localized: "That code doesn’t match. Check the newest email from Ensydo.")
+  case "email_taken": String(localized: "Another account logs in with that address.")
+  case "same_email": String(localized: "That’s the address you have now.")
   case "expired_code": String(localized: "That code has run out. Send a new one.")
   case "too_many_attempts":
     String(localized: "Too many attempts. Wait 15 minutes, then try again.")
@@ -451,6 +462,144 @@ private struct ConfirmEmailSheet: View {
     problem = nil
     Task {
       problem = await call().map(accountWords)
+      busy = false
+    }
+  }
+}
+
+/// The new address and the password, then the code mailed to that address.
+// @feature:account.change-email
+private struct ChangeEmailSheet: View {
+  let changed: (String) -> Void
+  @Environment(Session.self) private var session
+  @Environment(\.dismiss) private var dismiss
+  @State private var address = ""
+  @State private var password = ""
+  @State private var code = ""
+  /// Where the code went.
+  @State private var sentTo: String?
+  @State private var problem: String?
+  @State private var busy = false
+  @FocusState private var focus: String?
+
+  var body: some View {
+    SheetForm("Change email", close: busy ? nil : { dismiss() }) {
+      Group {
+        if let sentTo {
+          FormText("We sent a 6-digit code to \(sentTo). It works for 15 minutes.")
+          FormCard {
+            FormField("Code from the email", $code, .code, id: "code", focus: $focus)
+              .onSubmit { move(to: sentTo, code: code) }
+            FormError(words: problem)
+          }
+          FormButton("Change email", busy: busy) { move(to: sentTo, code: code) }
+            .disabled(code.isEmpty)
+            .onAppear { focus = "code" }
+          HStack(spacing: 24) {
+            TextAction("Send a new code") { move(to: sentTo) }
+            TextAction("Another address", action: another)
+          }
+          .frame(maxWidth: .infinity)
+        } else {
+          FormText("We send a code to the new address. Your account moves once you type it here.")
+          FormCard {
+            FormField("New email", $address, .email, id: "new email", focus: $focus)
+              .submitLabel(.next).onSubmit { focus = "password" }
+            FormField("Password", $password, .password, id: "password", focus: $focus)
+              .submitLabel(.go).onSubmit { move(to: address) }
+            FormError(words: problem)
+          }
+          FormButton("Send code", busy: busy) { move(to: address) }
+            .disabled(address.isEmpty || password.isEmpty)
+            .onAppear { focus = "new email" }
+        }
+      }
+      .disabled(busy)
+    }
+    .interactiveDismissDisabled(busy)
+  }
+
+  private func another() {
+    code = ""
+    problem = nil
+    sentTo = nil
+  }
+
+  private func move(to: String, code: String? = nil) {
+    guard !busy, !to.isEmpty, !password.isEmpty, code?.isEmpty != true else { return }
+    busy = true
+    problem = nil
+    Task {
+      switch await session.changeEmail(to: to, password: password, code: code) {
+      case .success(.codeSent(let to)):
+        self.code = ""
+        sentTo = to
+      case .success(.moved(let now)):
+        password = ""
+        changed(now)
+        dismiss()
+      case .failure(let error):
+        self.code = ""
+        // Changed on another device meanwhile: typed again.
+        if ["invalid_credentials", "wrong_password"].contains(error.code) {
+          password = ""
+          sentTo = nil
+          problem = String(localized: "That’s not your password.")
+        } else {
+          problem = accountWords(error.code)
+        }
+      }
+      busy = false
+    }
+  }
+}
+
+/// The recovery key typed or pasted, checked on this device: nothing changes.
+// @feature:backup.recovery-key-check
+struct CheckRecoveryKeySheet: View {
+  @Environment(Session.self) private var session
+  @Environment(\.dismiss) private var dismiss
+  @State private var typed = ""
+  @State private var right = false
+  @State private var problem: String?
+  @State private var busy = false
+  @FocusState private var focus: String?
+
+  var body: some View {
+    SheetForm("Check your recovery key", close: busy || right ? nil : { dismiss() }) {
+      if right {
+        FormText("That’s your recovery key. Keep it somewhere safe.")
+        FormButton("Done") { dismiss() }
+      } else {
+        FormText("Paste or type it. It’s checked on this iPhone and isn’t sent anywhere.")
+        FormCard {
+          FormField("Recovery key", $typed, .key, id: "recovery key", focus: $focus)
+            .onSubmit(check)
+          FormError(words: problem)
+        }
+        FormButton("Check", busy: busy, action: check).disabled(typed.isEmpty)
+          .onAppear { focus = "recovery key" }
+      }
+    }
+    .interactiveDismissDisabled(busy)
+  }
+
+  private func check() {
+    guard !busy, !typed.isEmpty else { return }
+    busy = true
+    problem = nil
+    Task {
+      switch await session.checkRecoveryKey(typed) {
+      case .success(true):
+        typed = ""
+        right = true
+      case .success(false):
+        problem = String(
+          localized:
+            "That’s not your recovery key. Check it and try again, or make a new one in Settings › Privacy & security.")
+      case .failure:
+        problem = String(localized: "Couldn’t check it just now. Try again later.")
+      }
       busy = false
     }
   }
@@ -753,7 +902,7 @@ private struct TwoStepSheet: View {
 
 /// A new recovery key in place of the old one: the password, the key, the key typed in again.
 // @feature:backup.recovery-key-new
-private struct RecoveryKeySheet: View {
+struct RecoveryKeySheet: View {
   let saved: () -> Void
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
