@@ -691,6 +691,16 @@
         }
       }
     },
+    "%lld of %lld today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld von %2$lld heute"
+          }
+        }
+      }
+    },
     "%lld open tasks": {
       "localizations": {
         "de": {
@@ -1717,6 +1727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alles erledigt für heute."
+          }
+        }
+      }
+    },
+    "All done today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles erledigt"
           }
         }
       }
@@ -2781,6 +2801,16 @@
         }
       }
     },
+    "Due by %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fällig bis %@"
+          }
+        }
+      }
+    },
     "Due in %lld days": {
       "localizations": {
         "de": {
@@ -3797,16 +3827,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "Lists": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listen"
           }
         }
       }
@@ -4971,16 +4991,6 @@
         }
       }
     },
-    "Recent tasks": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zuletzt geöffnete Aufgaben"
-          }
-        }
-      }
-    },
     "Red": {
       "localizations": {
         "de": {
@@ -5747,6 +5757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Startzeit"
+          }
+        }
+      }
+    },
+    "Start your first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leg die erste an"
           }
         }
       }
