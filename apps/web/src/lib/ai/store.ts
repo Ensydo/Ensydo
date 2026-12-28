@@ -93,6 +93,11 @@ export class AiStore {
     await this.db.secrets.put({ id, s: c.sealJson(k, SECRETS, id, { key }) });
   }
 
+  /** Forgets the key of every place */
+  async forgetKeys(): Promise<void> {
+    await this.db.secrets.clear();
+  }
+
   /** Keeps what a request sent (and drops what's past KEEP_MS) */
   async logSent(entry: Omit<SentEntry, 'id'>): Promise<string> {
     const id = `${entry.at.toString(36)}-${randomUuid()}`;

@@ -2,7 +2,7 @@
   import { aiStore } from '#lib/ai/ask.svelte.js';
   import { AiError, findLocal, listModels } from '#lib/ai/client.js';
   import { hostOf, offered, provider, reachable, type ProviderId } from '#lib/ai/providers.js';
-  import { aiConsent, consentKey, modelChoice } from '#lib/ai/setting.js';
+  import { aiConsent, modelChoice } from '#lib/ai/setting.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
@@ -122,14 +122,10 @@
   }
 
   async function remove() {
-    const was = modelChoice.current;
-    if (was) {
-      // Set up again later, it asks again before sending
-      const { [consentKey(was.provider, was.base)]: _gone, ...rest } = aiConsent.current;
-      aiConsent.current = rest;
-      // (The saved model's key, whatever is picked above by now)
-      await (await aiStore())?.setKey(was.provider, was.base, null);
-    }
+    // Every place's, not only the saved model's: nothing here would show the others are still kept.
+    // Set up again later, it asks again before sending
+    aiConsent.current = {};
+    await (await aiStore())?.forgetKeys();
     modelChoice.current = null;
     pick = NONE;
     key = '';
