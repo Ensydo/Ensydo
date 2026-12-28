@@ -357,6 +357,10 @@ enum Words {
     case "guideDone": String(localized: "That’s the basics. Get started has the rest.")
     case "guideDoneAway":
       String(localized: "That’s the basics. Get started, in your Inbox, has the rest.")
+    case "usageThanks":
+      String(localized: "Thank you. Settings › Privacy & security turns it off.")
+    case "usageClosed":
+      String(localized: "Nothing is shared. Settings › Privacy & security can change that.")
     case "guideSkipped":
       String(localized: "First steps skipped. Settings › Help starts them again.")
     default: nil
