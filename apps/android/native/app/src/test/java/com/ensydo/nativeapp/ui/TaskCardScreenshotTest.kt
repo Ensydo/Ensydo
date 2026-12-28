@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.awaitNotes
 import com.ensydo.nativeapp.testing.composeRule
+import com.ensydo.nativeapp.testing.setContentStillCaret
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.emptyCard
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -146,7 +147,7 @@ class TaskCardScreenshotTest {
 
     /** A new task's band at its fullest on a narrow phone: every button its size, the list's long name cut off. */
     private fun captureNew(name: String, title: String) {
-        compose.setContent {
+        compose.setContentStillCaret {
             EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     TaskCardOverlay(
