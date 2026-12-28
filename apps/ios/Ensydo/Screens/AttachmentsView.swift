@@ -19,9 +19,9 @@ struct AttachmentsView: View {
     VStack(alignment: .leading, spacing: 8) {
       Text("Attachments").type(Typography.label).foregroundStyle(Tone.mutedForeground)
         .accessibilityAddTraits(.isHeader)
-      FilesView(files: card.attachments, item: card.id) { file in
-        session.files.remove(file.id, from: card.id)
-      }
+      FilesView(
+        files: card.attachments, item: card.id,
+        remove: card.viewOnly == true ? nil : { session.files.remove($0.id, from: card.id) })
       ForEach(uploads) { UploadRow(upload: $0) }
     }
     .animation(.snappy, value: uploads.map(\.id))
@@ -97,6 +97,7 @@ struct FilesView: View {
   var remove: ((Attachment) -> Void)?
   @Environment(Session.self) private var session
   @State private var opened: OpenedFile?
+  @State private var opening: Task<Void, Never>?
 
   private func tiled(_ file: Attachment) -> Bool { file.group == .media || file.group == .page }
 
@@ -107,14 +108,17 @@ struct FilesView: View {
       if !media.isEmpty { grid(media) }
       if !pages.isEmpty { grid(pages) }
       ForEach(files.filter { !tiled($0) }) { file in
-        button(file) { FileRow(file: file, opening: opening(file)) }
+        button(file) { FileRow(file: file, opening: isOpening(file)) }
       }
       if let problem = session.files.problems[item] {
         Problem(verbatim: Words.file(problem: problem, opening: true))
       }
     }
     .quickLookPreview(.init(get: { opened?.url }, set: { if $0 == nil { close() } }))
-    .onDisappear(perform: close)
+    .onDisappear {
+      opening?.cancel()
+      close()
+    }
   }
 
   private func grid(_ files: [Attachment]) -> some View {
@@ -123,12 +127,12 @@ struct FilesView: View {
       alignment: .leading, spacing: 8
     ) {
       ForEach(files) { file in
-        button(file) { FileTile(file: file, item: item, opening: opening(file)) }
+        button(file) { FileTile(file: file, item: item, opening: isOpening(file)) }
       }
     }
   }
 
-  private func opening(_ file: Attachment) -> Bool { session.files.opening.contains(file.id) }
+  private func isOpening(_ file: Attachment) -> Bool { session.files.opening.contains(file.id) }
 
   private func button(_ file: Attachment, @ViewBuilder label: () -> some View) -> some View {
     Button { open(file) } label: { label() }
@@ -147,8 +151,10 @@ struct FilesView: View {
   }
 
   private func open(_ file: Attachment) {
-    Task {
-      let got = await session.files.open(file, of: item)
+    opening?.cancel()
+    opening = Task {
+      // Nil too when the card went meanwhile: then nothing is left of it.
+      guard let got = await session.files.open(file, of: item) else { return }
       close()
       opened = got
     }

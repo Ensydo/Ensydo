@@ -36,6 +36,26 @@ struct EnsydoApp: App {
   }
 }
 
+/// Files being sent go on for a while after the app is left, or the phone locked: iOS gives the
+/// time it has, about half a minute. What isn't through by then is offered again.
+@MainActor private final class Finishing {
+  private var task = UIBackgroundTaskIdentifier.invalid
+
+  func transfers(_ busy: Bool) {
+    end()
+    guard busy else { return }
+    task = UIApplication.shared.beginBackgroundTask(withName: "files") { [weak self] in
+      MainActor.assumeIsolated { self?.end() }
+    }
+  }
+
+  private func end() {
+    guard task != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(task)
+    task = .invalid
+  }
+}
+
 /// How the app was started: the simulator's scripts and UI tests pass arguments
 /// (scripts/shots.sh); a phone's home screen passes none.
 enum Launch {
@@ -145,6 +165,7 @@ enum Launch {
     let notices = Notices()
     let session = make(notices)
     notices.session = session
+    session.onTransfers = Finishing().transfers
     // iOS holds its delegate weakly.
     kept = notices
     return session
