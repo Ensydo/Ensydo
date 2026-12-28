@@ -63,7 +63,9 @@ data class AskConsent(val provider: AskProvider, val base: String, val host: Str
 
 /** A list a suggested task goes into (the core's `InList`); [shared]: others see what's in it. */
 @Immutable
-data class AskInList(val id: String, val name: String, val shared: Boolean)
+data class AskInList(val id: String, val name: String, val shared: Boolean) {
+    fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("shared", shared)
+}
 
 /** A task the answer is about (the core's `AboutTask`). */
 @Immutable
@@ -74,9 +76,66 @@ data class AskAbout(val id: String, val title: String, val list: String)
 data class AskMade(val title: String, val list: AskInList?, val date: String?, val note: String?) {
     fun json(): JSONObject = JSONObject()
         .put("title", title)
-        .put("list", list?.let { JSONObject().put("id", it.id).put("name", it.name).put("shared", it.shared) } ?: JSONObject.NULL)
+        .put("list", list?.json() ?: JSONObject.NULL)
         .put("date", date ?: JSONObject.NULL)
         .put("note", note ?: JSONObject.NULL)
+}
+
+/** A date, maybe with a time (the core's `Due`): `YYYY-MM-DD`, `HH:MM`. */
+@Immutable
+data class AskDue(val date: String, val time: String?)
+
+/** A field of a task with what it holds (the core's `Held`); [id] as the core names the field. */
+@Immutable
+sealed class AskHeld(val id: String) {
+    data class Title(val title: String) : AskHeld("title")
+
+    data class Done(val done: Boolean) : AskHeld("done")
+
+    data class Start(val due: AskDue?) : AskHeld("start")
+
+    data class Deadline(val due: AskDue?) : AskHeld("deadline")
+
+    data class Priority(val priority: Int) : AskHeld("priority")
+
+    data class Tags(val tags: List<String>) : AskHeld("tags")
+
+    data class InList(val list: AskInList) : AskHeld("list")
+
+    fun json(): JSONObject = JSONObject().put("field", id).put(
+        "value",
+        when (this) {
+            is Title -> title
+            is Done -> done
+            is Start -> due.json()
+            is Deadline -> due.json()
+            is Priority -> priority
+            is Tags -> JSONArray(tags)
+            is InList -> list.json()
+        },
+    )
+
+    private fun AskDue?.json(): Any = this?.let { JSONObject().put("date", it.date).put("time", it.time ?: JSONObject.NULL) } ?: JSONObject.NULL
+}
+
+/** One field, [before] → [after] (the core's `FieldChange`), ticked or not ([on]); [why]: what's special about it, with [along] subtasks going along in a move. */
+@Immutable
+data class AskFieldChange(val before: AskHeld, val after: AskHeld, val on: Boolean, val why: String?, val along: Int) {
+    fun json(): JSONObject = JSONObject()
+        .put("before", before.json()).put("after", after.json()).put("on", on).put("why", why ?: JSONObject.NULL).put("along", along)
+}
+
+/** A field the model asked for that isn't offered, and why (the core's `Left`). */
+@Immutable
+data class AskLeft(val field: String, val why: String)
+
+/** A task with what would change (the core's `TaskChange`), the [list] it's in (null: it's gone) and the others who see it. */
+@Immutable
+data class AskTaskChange(val id: String, val title: String, val list: AskInList?, val people: List<String>, val fields: List<AskFieldChange>, val left: List<AskLeft>) {
+    /** With only what's ticked, as the core writes it. */
+    fun json(): JSONObject = JSONObject()
+        .put("id", id).put("title", title).put("list", list?.json() ?: JSONObject.NULL).put("people", JSONArray(people))
+        .put("fields", JSONArray(fields.filter { it.on }.map { it.json() }))
 }
 
 /** How a request ended (the core's `Outcome`). */
@@ -87,9 +146,25 @@ sealed interface AskOutcome {
     @Immutable
     data class Steps(val steps: List<String>) : AskOutcome
 
-    /** The answer in plain text, the tasks it's about and those to [make], once picked. */
+    /** The answer in plain text, the tasks it's about, those to [make] and the ones to [change], once picked, and how many [more] it wanted to change. */
     @Immutable
-    data class Answer(val text: String, val tasks: List<AskAbout>, val make: List<AskMade>) : AskOutcome
+    data class Answer(val text: String, val tasks: List<AskAbout>, val make: List<AskMade>, val change: List<AskTaskChange>, val more: Int) : AskOutcome
+
+    /** The ticked changes are written, but for [left] moves. */
+    @Immutable
+    data class Changed(val left: Int) : AskOutcome
+
+    /** Nothing was written: these [tasks] aren't as they were shown any more. */
+    @Immutable
+    data class Stale(val tasks: List<AskTaskChange>) : AskOutcome
+
+    /** The last change, made [at] (ms), as undoing it would put it back; no [tasks]: nothing to undo. */
+    @Immutable
+    data class Last(val at: Long, val tasks: List<AskTaskChange>) : AskOutcome
+
+    /** The last change is undone, but for [left] moves. */
+    @Immutable
+    data class Undone(val left: Int) : AskOutcome
 
     /** The first [count] of the picked tasks were made: fewer than picked when writing one failed. */
     @Immutable
@@ -158,7 +233,7 @@ sealed interface AskNote {
 
         /** How [event] ends when the core isn't given it (a profile leaving its store): as when its store failed. */
         fun refused(event: JSONObject): AskNote? = when (event.optString("event")) {
-            "models", "steps", "question", "make" -> Ended(event.getInt("call"), null)
+            "models", "steps", "question", "make", "change", "lastChange", "undoChange" -> Ended(event.getInt("call"), null)
             "sent", "clearSent" -> Sent(emptyList(), true)
             "sentRequest" -> Request(event.getLong("slot"), event.getLong("at"), null)
             "open", "choose", "remove", "agree" -> Setup(AskSetup(null, false), null, true)
@@ -173,10 +248,43 @@ sealed interface AskNote {
 
         private fun made(o: JSONObject) = AskMade(
             o.getString("title"),
-            o.optJSONObject("list")?.let { AskInList(it.getString("id"), it.getString("name"), it.optBoolean("shared")) },
+            o.optJSONObject("list")?.let(::inList),
             if (o.isNull("date")) null else o.getString("date"),
             if (o.isNull("note")) null else o.getString("note"),
         )
+
+        private fun inList(o: JSONObject) = AskInList(o.getString("id"), o.getString("name"), o.optBoolean("shared"))
+
+        private fun change(o: JSONObject) = AskTaskChange(
+            o.getString("id"),
+            o.getString("title"),
+            o.optJSONObject("list")?.let(::inList),
+            o.optJSONArray("people").orEmpty { getString(it) },
+            o.optJSONArray("fields").orEmpty { getJSONObject(it) }.mapNotNull(::field),
+            o.optJSONArray("left").orEmpty { getJSONObject(it) }.map { AskLeft(it.getString("field"), it.getString("why")) },
+        )
+
+        private fun field(o: JSONObject): AskFieldChange? {
+            val before = held(o.getJSONObject("before")) ?: return null
+            val after = held(o.getJSONObject("after")) ?: return null
+            return AskFieldChange(before, after, o.getBoolean("on"), if (o.isNull("why")) null else o.getString("why"), o.optInt("along"))
+        }
+
+        private fun held(o: JSONObject): AskHeld? = when (o.getString("field")) {
+            "title" -> AskHeld.Title(o.getString("value"))
+            "done" -> AskHeld.Done(o.getBoolean("value"))
+            "start" -> AskHeld.Start(due(o))
+            "deadline" -> AskHeld.Deadline(due(o))
+            "priority" -> AskHeld.Priority(o.getInt("value"))
+            "tags" -> AskHeld.Tags(o.getJSONArray("value").orEmpty { getString(it) })
+            "list" -> AskHeld.InList(inList(o.getJSONObject("value")))
+            else -> null
+        }
+
+        private fun due(o: JSONObject): AskDue? =
+            o.optJSONObject("value")?.let { AskDue(it.getString("date"), if (it.isNull("time")) null else it.getString("time")) }
+
+        private fun changes(o: JSONObject, key: String) = o.optJSONArray(key).orEmpty { getJSONObject(it) }.map(::change)
 
         private fun choice(o: JSONObject): AskChoice? =
             AskProvider.of(o.getString("provider"))?.let { AskChoice(it, o.getString("base"), o.getString("model")) }
@@ -191,7 +299,13 @@ sealed interface AskNote {
                 o.getString("text"),
                 o.optJSONArray("tasks").orEmpty { getJSONObject(it) }.map { AskAbout(it.getString("id"), it.getString("title"), it.getString("list")) },
                 o.optJSONArray("make").orEmpty { getJSONObject(it) }.map(::made),
+                changes(o, "change"),
+                o.optInt("more"),
             )
+            "changed" -> AskOutcome.Changed(o.optInt("left"))
+            "stale" -> AskOutcome.Stale(changes(o, "tasks"))
+            "last" -> AskOutcome.Last(o.getLong("at"), changes(o, "tasks"))
+            "undone" -> AskOutcome.Undone(o.optInt("left"))
             "made" -> AskOutcome.Made(o.getJSONArray("ids").length())
             "nowShared" -> AskOutcome.NowShared(o.getJSONArray("lists").orEmpty { getString(it) })
             "noModel" -> AskOutcome.NoModel

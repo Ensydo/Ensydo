@@ -20,6 +20,56 @@
     <string name="ask_list_shared">shared list</string>
     <string name="ask_now_shared">A list was shared in the meantime. Nothing was added yet: please check what’s ticked.</string>
     <string name="ask_make_none">Pick tasks to add</string>
+    <plurals name="ask_changes_apply">
+        <item quantity="one">Change %d task</item>
+        <item quantity="other">Change %d tasks</item>
+    </plurals>
+    <plurals name="ask_changes_applied">
+        <item quantity="one">Changed %d task</item>
+        <item quantity="other">Changed %d tasks</item>
+    </plurals>
+    <plurals name="ask_changes_more">
+        <item quantity="one">%d more not shown: at most 50 at a time. Ask again for the rest.</item>
+        <item quantity="other">%d more not shown: at most 50 at a time. Ask again for the rest.</item>
+    </plurals>
+    <string name="ask_change_title">Title</string>
+    <string name="ask_change_done">Done</string>
+    <string name="ask_change_start">Start</string>
+    <string name="ask_change_deadline">Deadline</string>
+    <string name="ask_change_priority">Priority</string>
+    <string name="ask_change_tags">Tags</string>
+    <string name="ask_change_list">List</string>
+    <string name="ask_change_none">None</string>
+    <string name="ask_change_open">Open</string>
+    <string name="ask_change_checked">Done</string>
+    <string name="ask_why_series">Repeats: the whole series moves</string>
+    <plurals name="ask_why_along">
+        <item quantity="one">Its subtask goes along</item>
+        <item quantity="other">Its %d subtasks go along</item>
+    </plurals>
+    <string name="ask_why_sharing">Into a list other people see: tick it to move</string>
+    <string name="ask_why_changed">Changed since: ticked, that change is overwritten</string>
+    <string name="ask_why_repeats">Repeats: check it off yourself</string>
+    <string name="ask_why_note">A note has no checkbox</string>
+    <string name="ask_why_subtask">A subtask moves with its task</string>
+    <string name="ask_why_gone">It’s gone</string>
+    <string name="ask_shared_with">Shared with %1$s</string>
+    <string name="ask_undo_last">Undo last Ask change</string>
+    <string name="ask_undo_title">Undo the change of %1$s</string>
+    <plurals name="ask_undo_apply">
+        <item quantity="one">Undo for %d task</item>
+        <item quantity="other">Undo for %d tasks</item>
+    </plurals>
+    <string name="ask_undo_cancel">Cancel</string>
+    <string name="ask_undo_nothing">Nothing to undo: these tasks are as they were, or gone.</string>
+    <plurals name="ask_undone">
+        <item quantity="one">Undid the change to %d task</item>
+        <item quantity="other">Undid the change to %d tasks</item>
+    </plurals>
+    <!-- The app's own. -->
+    <string name="ask_changes_stale">Something changed in the meantime. Nothing was written yet: please check what’s ticked.</string>
+    <string name="ask_changes_partly">Not everything could be saved.</string>
+    <string name="ask_changes_apply_none">Pick what to change</string>
     <string name="ask_setup_title">Choose a model first</string>
     <string name="ask_setup_text">Ask answers with a model you choose: Ollama or LM Studio on your computer, or a cloud API with your own key. Ensydo never runs one.</string>
     <string name="ask_setup_open">Set up in Settings › Assist</string>
