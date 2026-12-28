@@ -60,6 +60,11 @@ struct InvitationCard: View {
     }
   }
 
+  private var raised: some View {
+    RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(Tone.card)
+      .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+  }
+
   // @feature:share.admin-invite
   @ViewBuilder private func request(_ one: Invitations.Request) -> some View {
     let who = one.said
