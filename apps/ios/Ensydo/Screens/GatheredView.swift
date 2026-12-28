@@ -95,17 +95,17 @@ struct GatheredView: View {
 
   @ViewBuilder private var mark: some View {
     switch what {
-    case .assigned: Glyph(.assigned, 24).foregroundStyle(Tone.pin)
-    case .anytime: Glyph(.area, 24).foregroundStyle(Tone.anytime)
-    case .someday: Glyph(.someday, 24).foregroundStyle(Tone.someday)
+    case .assigned: Glyph(.assigned, 30).foregroundStyle(Tone.pin)
+    case .anytime: Glyph(.area, 30).foregroundStyle(Tone.anytime)
+    case .someday: Glyph(.someday, 30).foregroundStyle(Tone.someday)
     case .tag:
-      Glyph(.tag, 24).foregroundStyle(
+      Glyph(.tag, 30).foregroundStyle(
         model.shown.model?.tagColor.map { Tints.color($0.color) } ?? Tone.mutedForeground)
     case .filter:
       if let icon = filter?.icon {
-        ListIconView(icon: icon, color: Tone.mutedForeground, size: 24)
+        ListIconView(icon: icon, color: Tone.mutedForeground, size: 30)
       } else {
-        Glyph(.filter, 24).foregroundStyle(Tone.mutedForeground)
+        Glyph(.filter, 30).foregroundStyle(Tone.mutedForeground)
       }
     }
   }
