@@ -15,6 +15,8 @@ struct ShareSheet: View {
   @State private var typed = ""
   @State private var working = false
   @State private var failed = false
+  /// Someone just taken out is still in lists inside this one.
+  @State private var stillIn: String?
   @State private var asked: Ask?
   @State private var asking = false
 
@@ -73,7 +75,7 @@ struct ShareSheet: View {
     .alert(title, isPresented: $asking, presenting: asked) { ask in
       switch ask {
       case .remove(let who):
-        Button("Remove", role: .destructive) { run { await session.sharing.remove(list, who.id) } }
+        Button("Remove", role: .destructive) { run { await remove(who) } }
       case .owner(let who):
         Button("Make owner") { run { await session.sharing.makeOwner(list, who.id) } }
       case .leave:
@@ -116,11 +118,24 @@ struct ShareSheet: View {
 
   private func run(_ work: @escaping () async -> Bool) {
     guard !working else { return }
-    (working, failed) = (true, false)
+    (working, failed, stillIn) = (true, false, nil)
     Task {
       failed = !(await work())
       working = false
     }
+  }
+
+  private func remove(_ who: Members.Person) async -> Bool {
+    guard let lists = await session.sharing.remove(list, who.id) else { return false }
+    if !lists.isEmpty {
+      let all = lists.map { String(localized: "“\($0.name)” (owner: \($0.owner))") }
+        .formatted(.list(type: .and).locale(Formats.shared.locale))
+      let words = String(
+        localized: "\(who.said) is still in \(all). Only a list’s owner can remove people from it.")
+      stillIn = words
+      AccessibilityNotification.Announcement(words).post()
+    }
+    return true
   }
 
   @ViewBuilder private func people(_ shown: Members) -> some View {
@@ -129,6 +144,7 @@ struct ShareSheet: View {
         Problem("Couldn’t load who’s in it. Check your connection.")
       }
       if failed { Problem("That didn’t work. Check your connection and try again.") }
+      if let stillIn { Problem(verbatim: stillIn) }
       ForEach(shown.people) { person($0) }
       ForEach(shown.pending) { pending($0) }
       if shown.fetch == .ready || shown.fetch == .refreshing, shown.people.count <= 1, shown.pending.isEmpty {
@@ -182,7 +198,7 @@ struct ShareSheet: View {
       .accessibilityElement(children: .combine)
       .accessibilityHint("Security code")
       if who.invited, who.canRemove {
-        withdraw(who.said) { await session.sharing.remove(list, who.id) }
+        withdraw(who.said) { await remove(who) }
       } else if who.canRemove || who.canMakeOwner {
         Menu {
           if who.canMakeOwner {
