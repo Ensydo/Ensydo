@@ -59,7 +59,15 @@
   import MarkdownEditor from './LazyMarkdownEditor.svelte';
   import MemberAvatar from './MemberAvatar.svelte';
   import { notePreview } from '#lib/notes.js';
-  import { commentDraft, keepCommentDraft } from '#lib/comment-drafts.js';
+  import {
+    commentDraft,
+    commentEdits,
+    dropCommentEdit,
+    editedComment,
+    keepCommentDraft,
+    keepCommentEdit,
+    type CommentEdit,
+  } from '#lib/comment-drafts.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { offsetHeight } from '#lib/observed-size.js';
 
@@ -335,6 +343,7 @@
     if (switched) {
       draft = '';
       pending = [];
+      editingId = null;
       // Quietly: its update event was saved as the new task's draft, deleting the one kept there.
       fieldEditor?.commands.clearContent(false);
     }
@@ -343,6 +352,7 @@
       draft = kept;
       started = true;
     });
+    void openKeptEdit(id);
   });
 
   function addFiles(files: File[]) {
@@ -419,10 +429,51 @@
 
   let editingId = $state<string | null>(null);
   let editDraft = $state('');
-  // Editing a comment: the cursor at its end.
+  /** The edit kept on this device (#lib/comment-drafts), under the IDs it was begun with */
+  let edit: CommentEdit | null = null;
+  // Editing a comment: the cursor at its end. (Not one that was left open: it would bring up a
+  // phone's keyboard as the task opens.)
+  let focusEdit = $state(false);
   $effect(() => {
-    if (editingId && editEditor) editEditor.commands.focus('end');
+    if (editingId && editEditor && focusEdit) editEditor.commands.focus('end');
   });
+  const mine = () => task.comments.filter((c) => c.author === me);
+  const keptEdits = () => commentEdits(app.db, [task.id, ...task.formerIds]);
+
+  /** An edit that was never saved opens with its task again. */
+  async function openKeptEdit(id: string) {
+    const kept = await keptEdits();
+    if (task.id !== id || editingId) return;
+    for (const e of kept) {
+      const c = editedComment(e, task.id, mine());
+      if (c) {
+        // (Saved after all, or the same on another device.)
+        if (c.body === e.text) void dropCommentEdit(app.db, e);
+        else return showEdit(c.id, e, false);
+      }
+    }
+  }
+  async function startEdit(c: { id: string; body: string }) {
+    const fresh = { taskId: task.id, id: c.id, was: c.body, text: c.body };
+    const kept = (await keptEdits()).find((e) => editedComment(e, task.id, mine())?.id === c.id);
+    showEdit(c.id, kept ?? fresh, true);
+  }
+  function showEdit(id: string, e: CommentEdit, focus: boolean) {
+    edit = e;
+    editDraft = e.text;
+    focusEdit = focus;
+    editingId = id;
+  }
+  function editTyped(md: string) {
+    editDraft = md;
+    if (!edit) return;
+    edit = { ...edit, text: md };
+    void keepCommentEdit(app.db, edit);
+  }
+  function cancelEdit() {
+    editingId = null;
+    if (edit) void dropCommentEdit(app.db, edit);
+  }
 
   /** What scrolls around the field (open in place, that's the list) */
   function fieldScroller() {
@@ -574,13 +625,29 @@
 
   async function saveEdit(id: string) {
     const body = editDraft.trim();
-    editingId = null;
+    const was = edit;
     const old = task.comments.find((c) => c.id === id);
-    if (!body || !old || body === old.body || !data) return;
+    if (!body || !old || body === old.body) return cancelEdit();
+    if (!data) return;
+    editingId = null;
     const editedAt = new Date().toISOString();
-    await data.edit(() => editComment(data.engine(), id, body, editedAt), {
-      shows: [{ id, fields: { body, editedAt } }],
-    });
+    const saved = await data
+      .edit(
+        async () => {
+          await editComment(data.engine(), id, body, editedAt);
+          return true;
+        },
+        { shows: [{ id, fields: { body, editedAt } }] },
+      )
+      .catch((err: unknown) => {
+        reportError('comment edit', err);
+        problem = m.comment_save_failed();
+        return false;
+      });
+    if (!was) return;
+    if (saved) await dropCommentEdit(app.db, was);
+    // Not stored: the text is still there to save again.
+    else if (!editingId && task.comments.some((c) => c.id === id)) showEdit(id, was, false);
   }
 
   /** A picture of comment `id` edited (from the viewer); the edited copy takes its place. */
@@ -766,12 +833,7 @@
                   {/snippet}
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Content align="end">
-                  <DropdownMenu.Item
-                    onSelect={() => {
-                      editDraft = c.body;
-                      editingId = c.id;
-                    }}
-                  >
+                  <DropdownMenu.Item onSelect={() => void startEdit(c)}>
                     <Pencil />
                     {m.comment_edit()}
                   </DropdownMenu.Item>
@@ -793,15 +855,13 @@
                 value={editDraft}
                 label={m.comment_edit()}
                 class="max-h-60 min-h-10 overflow-y-auto px-3 py-2"
-                onchange={(md) => (editDraft = md)}
+                onchange={editTyped}
                 onsubmit={() => void saveEdit(c.id)}
-                oncancel={() => (editingId = null)}
+                oncancel={cancelEdit}
               />
             </div>
             <div class="mt-1 flex justify-end gap-1">
-              <Button variant="ghost" size="sm" onclick={() => (editingId = null)}
-                >{m.action_cancel()}</Button
-              >
+              <Button variant="ghost" size="sm" onclick={cancelEdit}>{m.action_cancel()}</Button>
               <Button size="sm" onclick={() => void saveEdit(c.id)}>{m.action_save()}</Button>
             </div>
           {:else}
