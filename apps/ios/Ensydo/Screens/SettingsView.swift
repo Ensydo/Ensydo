@@ -442,13 +442,13 @@ private struct SettingsPageView: View {
   }
 }
 
-/// A page's name with its icon and what it's about; the first page has its search there instead.
+/// A page's name with its icon and what it's about. The first page has its own, with its search.
 private struct SettingsHead: ViewModifier {
   let page: SettingsPage
 
   func body(content: Content) -> some View {
     if page == .all {
-      content.navigationTitle(Text(verbatim: page.name)).navigationBarTitleDisplayMode(.inline)
+      content
     } else {
       content.header(page.name, about: page.words, finds: false) {
         Glyph(page.icon, 30).foregroundStyle(Tone.mutedForeground)
@@ -463,7 +463,9 @@ private struct AllSettings: View {
   @Environment(Session.self) private var session
   @AppStorage(Theme.key) private var theme = Theme.system
   @State private var finder: SettingsFinder
-  @State private var query = ""
+  /// Nil until the search in the head is opened.
+  @State private var looking = Launch.settingsSearch
+  private var query: String { looking ?? "" }
 
   init(settings: Settings?, hub: ScreenHub) {
     self.settings = settings
@@ -500,9 +502,11 @@ private struct AllSettings: View {
           .multilineTextAlignment(.center).padding(24)
       }
     }
-    .searchable(
-      text: $query, placement: .navigationBarDrawer(displayMode: .always),
-      prompt: Text("Search settings"))
+    .scrollDismissesKeyboard(.immediately)
+    // The owner's: no bar below the name, the button turns into it.
+    .header(SettingsPage.all.name, looking: $looking) {
+      Glyph(SettingsPage.all.icon, 30).foregroundStyle(Tone.mutedForeground)
+    }
     .task(id: query) { await finder.run(query, words) }
   }
 
@@ -529,20 +533,22 @@ private struct AllSettings: View {
         meCard(String(localized: "Only on this device"), nil)
       } else {
         NavigationLink(value: SettingsPage.profile) {
-          meCard(settings?.profile?.name ?? "", session.email)
+          meCard(settings?.profile?.name, session.email)
         }
         .accessibilityIdentifier("settings profile")
       }
     }
   }
 
-  private func meCard(_ name: String, _ email: String?) -> some View {
-    HStack(spacing: 12) {
+  private func meCard(_ name: String?, _ email: String?) -> some View {
+    // Without a name of their own, the row still says what it is.
+    let name = name.flatMap { $0.isEmpty ? nil : $0 } ?? SettingsPage.profile.name
+    return HStack(spacing: 12) {
       OwnFace(avatar: settings?.profile?.avatar, size: 44)
       VStack(alignment: .leading, spacing: 0) {
-        Text(verbatim: name.isEmpty ? email ?? "" : name)
+        Text(verbatim: name)
           .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
-        if let email, !name.isEmpty {
+        if let email {
           Text(verbatim: email).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
             .lineLimit(1)
         }
