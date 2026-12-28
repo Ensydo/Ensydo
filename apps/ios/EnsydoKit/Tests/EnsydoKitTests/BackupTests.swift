@@ -105,16 +105,33 @@ struct BackupTests {
     one.close()
 
     let device = Device()
-    let two = await device.session()
+    var two = await device.session()
     try #require(await two.signIn(server: server, email: email, password: password) == .signedIn)
     try #require(await two.sync())
+    two.close()
+    /// Started with its account at this address, then told that the server's copy goes.
+    func told(_ address: String) async throws -> Session {
+      let data = try #require(device.keys.read("profile"))
+      var profile = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+      profile["server"] = address
+      try device.keys.write("profile", JSONSerialization.data(withJSONObject: profile))
+      let s = await device.session()
+      s.planned(["view": ["notices": [], "deletes": "2027-01-04T00:00:00.000Z"]])
+      #expect(s.holding)
+      for _ in 0..<1000 where s.holding { try await Task.sleep(for: .milliseconds(10)) }
+      return s
+    }
     func kept() -> [String] {
       let all = FileManager.default.enumerator(atPath: device.folder.path)?.allObjects ?? []
       return all.compactMap { $0 as? String }.filter { $0.hasSuffix(".kept") }
     }
     #expect(kept().isEmpty)
-    two.planned(["view": ["notices": [], "deletes": "2027-01-04T00:00:00.000Z"]])
-    for _ in 0..<1000 where two.filesHeld == nil { try await Task.sleep(for: .milliseconds(10)) }
+    // Nothing answers there: tried again later.
+    two = try await told("http://127.0.0.1:9")
+    #expect(two.filesHeld == nil && !two.holding && kept().isEmpty)
+    two.close()
+
+    two = try await told(server.absoluteString)
     #expect(two.filesHeld == "2027-01-04T00:00:00.000Z")
     #expect(kept().count == 1)
     two.close()
