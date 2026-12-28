@@ -107,6 +107,8 @@ export class RandomUser {
 
   constructor({ page, seed, phone, other }: Setting) {
     this.page = page;
+    // (The test itself has no time limit in the nightly: a click on what isn't there says so.)
+    page.setDefaultTimeout(60_000);
     this.#ctx = page.context();
     this.#phone = phone;
     this.#other = other;
@@ -648,6 +650,8 @@ export class RandomUser {
     await this.#closed();
     const name = this.#word();
     this.#told('make the list', name);
+    if (!this.#phone && this.#at === null)
+      await this.#press(this.page.getByTestId('tool-tasks').first());
     await inNewList(this.page, name);
     this.#at = name;
     this.#change(() => this.#lists.push(name), { kept: false });
