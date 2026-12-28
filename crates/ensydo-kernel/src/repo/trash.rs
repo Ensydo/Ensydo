@@ -13,7 +13,7 @@ use super::write::TRASH_DAYS;
 use super::{DAY_MS, Result, fields_of, parse_date, type_of};
 use crate::js::{num_value, stringify, to_number};
 use crate::merge::Obj;
-use crate::sync::engine::SyncEngine;
+use crate::sync::engine::{QueuedPurge, SyncEngine, meta};
 use crate::sync::shell::Shell;
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
@@ -62,6 +62,74 @@ pub async fn purge_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
 ) -> Result<()> {
     engine.delete_space(id).await
+}
+
+/// Finishes the deletions the app was closed in the middle of before this start: queued for the
+/// server, with what they delete still here. Left so, it would still be in the trash, could be
+/// restored and worked with, and would go for good with the next sync, with what was put in it since
+/// (AfgZ1ESQ). A list that's out of the trash was restored that way: it stays.
+///
+/// # Errors
+/// The engine's.
+pub(crate) async fn finish_cut_deletions<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+) -> Result<()> {
+    for id in engine.queue::<String>(meta::SPACE_DELETES).await? {
+        let list = engine.storage.get(&id).await?;
+        let restored = list
+            .and_then(|l| l.payload)
+            .is_some_and(|p| type_of(&p) == "list" && deleted_at(&p).is_empty());
+        if restored {
+            engine
+                .update_queue::<String>(meta::SPACE_DELETES, |mut queue| {
+                    queue.retain(|q| *q != id);
+                    queue
+                })
+                .await?;
+        } else if !engine.storage.by_space(&id).await?.is_empty() {
+            engine.delete_space(&id).await?;
+        }
+    }
+    // Not a move's: `finish_cut_moves` decides those. And only what's in the trash: other records
+    // (a day's check-in) can be here again under the ID of a purged one.
+    let queued: Vec<String> = engine
+        .queue::<QueuedPurge>(meta::PURGES)
+        .await?
+        .into_iter()
+        .filter(|q| q.copies.is_none())
+        .map(|q| q.purge.id)
+        .collect();
+    if queued.is_empty() {
+        return Ok(());
+    }
+    let mut ids: Vec<String> = Vec::new();
+    let mut habits: Vec<String> = Vec::new();
+    for r in engine
+        .storage
+        .get_many(&queued)
+        .await?
+        .into_iter()
+        .flatten()
+    {
+        let Some(p) = r.payload.as_ref() else {
+            continue;
+        };
+        let kind = type_of(p);
+        if !PURGED.contains(&kind) || deleted_at(p).is_empty() {
+            continue;
+        }
+        if kind == "habit" {
+            habits.push(r.id.clone());
+        }
+        ids.push(r.id);
+    }
+    if !habits.is_empty() {
+        ids.extend(habit_records_of(engine, &habits, None).await?);
+    }
+    if ids.is_empty() {
+        return Ok(());
+    }
+    purge_items(engine, &ids).await
 }
 
 /// `parseSeen`: the saved `trashSeen`, `{}` when it's missing or not an object.
