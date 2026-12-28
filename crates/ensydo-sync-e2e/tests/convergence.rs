@@ -351,6 +351,14 @@ fn random_use_of_shared_lists_loses_nothing() {
     }
 }
 
+/// A run of [`random_use_of_shared_lists_loses_nothing`] that once lost the date of a task whose
+/// move the app's end had cut off. A change to what the simulation does makes another run of it,
+/// which may not get there any more.
+#[test]
+fn a_seed_that_lost_a_date_once_loses_nothing() {
+    run_lists(16063, 100);
+}
+
 /// The same with three devices each, offline for long and killed often ([`lists::Run::wide`]).
 #[test]
 fn many_devices_long_offline_lose_nothing() {
