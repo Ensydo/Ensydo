@@ -127,12 +127,11 @@ async function part(page: Page, label: string, fn: () => Promise<unknown>) {
     errors.push(
       `${page.viewportSize()!.width > 800 ? 'desktop' : 'phone'} / ${label}: ${(e as Error).message.split('\n').slice(0, 6).join('\n')}`,
     );
-    // What the screen looked like, for finding out why.
+    // What the screen looked like, for finding out why: in test-results, which CI keeps and a
+    // retry doesn't clear (it does clear OUT).
     const name = label.replace(/\W+/g, '-').toLowerCase();
-    mkdirSync(join(OUT, '_failed'), { recursive: true });
-    await page
-      .screenshot({ path: join(OUT, '_failed', `${page.viewportSize()!.width}-${name}.png`) })
-      .catch(() => {});
+    const file = `${page.viewportSize()!.width}-${name}.png`;
+    await page.screenshot({ path: test.info().outputPath('failed', file) }).catch(() => {});
     for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
   }
 }
