@@ -1,5 +1,6 @@
 package com.ensydo.startspike
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.ReportDrawnWhen
@@ -38,9 +39,16 @@ class MainActivity : ComponentActivity() {
 
     override fun reportFullyDrawn() {
         super.reportFullyDrawn()
-        // A frame after the report, which Macrobenchmark's TTFD looks for (a start whose list
-        // was composed in its first frame draws none of its own otherwise).
-        window.decorView.postInvalidate()
+        // The report's own frame, or one asked for here (a start whose list was composed in its
+        // first frame draws none of its own otherwise): Macrobenchmark's TTFD ends with it, and
+        // bench/ records until it's out.
+        val root = window.decorView
+        if (Build.VERSION.SDK_INT >= 29) {
+            root.viewTreeObserver.registerFrameCommitCallback { Start.frameOut() }
+        } else {
+            root.postDelayed({ Start.frameOut() }, 1000)
+        }
+        root.postInvalidate()
         Start.mark("drawn")
         Start.report()
     }

@@ -1,5 +1,6 @@
 package com.ensydo.startspike.bench
 
+import android.os.SystemClock
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.ExperimentalMetricApi
 import androidx.benchmark.macro.StartupMode
@@ -11,6 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+import java.util.Locale
 
 /**
  * Cold starts of the spike's release build to its list on screen (TTFD: reportFullyDrawn), per
@@ -48,7 +50,17 @@ class StartupBenchmark(private val mode: String, private val compilation: String
             pressHome()
         },
     ) {
+        // Epoch seconds: only this start's log is read, not all 16 MB of it
+        val since = "%.3f".format(Locale.ROOT, System.currentTimeMillis() / 1000.0)
         startActivityAndWait()
+        // That waits for the first frame only, and the recording ends with this block. A list that
+        // came later was cut off: Macrobenchmark found no frame for its report and failed, or left
+        // the start out of TTFD when the report was missing too.
+        val end = SystemClock.elapsedRealtime() + 60_000
+        while (!device.executeShellCommand("logcat -d -T $since -s StartSpike:I").contains("the list's frame is out")) {
+            check(SystemClock.elapsedRealtime() < end) { "the list wasn't on screen 60 s after the start (logcat -s StartSpike)" }
+            Thread.sleep(250)
+        }
     }
 
     companion object {
@@ -59,8 +71,7 @@ class StartupBenchmark(private val mode: String, private val compilation: String
         @JvmStatic
         @Parameterized.Parameters(name = "{0}-{1}")
         fun params(): List<Array<String>> {
-            // Not `all` by default: Macrobenchmark finds no frame after its late reportFullyDrawn on
-            // the emulator (IllegalStateException), so its times come from a run with -e modes all.
+            // Not `all` by default: the app never reads a whole account at its start (-e modes … all).
             val modes = args.getString("modes")?.split(",") ?: listOf("none", "load", "list500", "jni500", "snapshot")
             return modes.flatMap { listOf(arrayOf(it, "none"), arrayOf(it, "full")) }
         }
