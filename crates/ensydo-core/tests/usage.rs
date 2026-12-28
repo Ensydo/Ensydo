@@ -390,8 +390,16 @@ fn a_no_forgets_the_id_and_the_days_and_is_never_asked_again() {
 
 #[test]
 fn a_no_while_a_report_is_on_its_way_stays_a_no() {
+    // Whether the report then gets there or not.
+    for status in [204, 503] {
+        no_while_reporting(status);
+    }
+}
+
+fn no_while_reporting(status: u16) {
     let mut w = World::new(true);
     w.choose(NOON, true);
+    w.status = status;
     // The next day's report waits for the server's answer.
     w.hold = vec!["/usage"];
     w.now = NOON + DAY;
