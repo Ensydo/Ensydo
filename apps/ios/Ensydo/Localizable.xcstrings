@@ -1957,6 +1957,16 @@
         }
       }
     },
+    "Activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivität"
+          }
+        }
+      }
+    },
     "Add": {
       "localizations": {
         "de": {
@@ -2699,6 +2709,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zuweisen"
+          }
+        }
+      }
+    },
+    "Assigned": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugewiesen"
           }
         }
       }
@@ -3499,6 +3519,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entfernen"
+          }
+        }
+      }
+    },
+    "Clear filters": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter zurücksetzen"
           }
         }
       }
@@ -4323,6 +4353,16 @@
         }
       }
     },
+    "Deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelöscht"
+          }
+        }
+      }
+    },
     "Deleted for everyone in it": {
       "localizations": {
         "de": {
@@ -4819,6 +4859,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tag bearbeiten"
+          }
+        }
+      }
+    },
+    "Edited": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeitet"
           }
         }
       }
@@ -6585,6 +6635,16 @@
         }
       }
     },
+    "Lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen"
+          }
+        }
+      }
+    },
     "Lists and sharing": {
       "localizations": {
         "de": {
@@ -7061,6 +7121,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nach oben"
+          }
+        }
+      }
+    },
+    "Moved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschoben"
           }
         }
       }
@@ -7695,6 +7765,26 @@
         }
       }
     },
+    "Nothing has happened in your lists yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In deinen Listen ist noch nichts passiert."
+          }
+        }
+      }
+    },
+    "Nothing has happened to this task yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit dieser Aufgabe ist noch nichts passiert."
+          }
+        }
+      }
+    },
     "Nothing in your account is changed or replaced": {
       "localizations": {
         "de": {
@@ -7711,6 +7801,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nichts als nicht gemacht markiert."
+          }
+        }
+      }
+    },
+    "Nothing matches these filters.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts passt zu diesen Filtern."
           }
         }
       }
@@ -8341,6 +8441,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pausieren"
+          }
+        }
+      }
+    },
+    "People": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personen"
           }
         }
       }
@@ -9361,6 +9471,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einstellungen durchsuchen"
+          }
+        }
+      }
+    },
+    "Search tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben suchen"
           }
         }
       }
@@ -12061,6 +12181,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wir schicken dir einen Link per E-Mail, mit dem du ein neues Passwort festlegst."
+          }
+        }
+      }
+    },
+    "What happened": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was passiert ist"
           }
         }
       }

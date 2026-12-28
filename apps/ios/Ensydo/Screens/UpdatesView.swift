@@ -119,34 +119,10 @@ private struct UpdatesView: View {
       }
       ForEach(updates.missed) { MissedRow(missed: $0) }
     }
-    ForEach(Array(updates.cards.enumerated()), id: \.element.id) { at, card in
-      if card.firstOfDay {
-        Text(Words.day(card.day)).type(Typography.label).foregroundStyle(Tone.mutedForeground)
-          .padding(.horizontal, 16).padding(.top, at == 0 && updates.missed.isEmpty ? 8 : 24)
-          .padding(.bottom, 8)
-          .accessibilityAddTraits(.isHeader)
-          .pageRow()
-      }
-      if updates.seenAt == at, at > 0 {
-        HStack(spacing: 8) {
-          Circle().frame(width: 6, height: 6)
-          Text("Seen up to here").type(Typography.xs)
-        }
-        .foregroundStyle(Tone.mutedForeground)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .accessibilityElement(children: .combine)
-        .pageRow()
-      }
-      FeedCard(card: card, open: open)
-    }
-    if updates.more {
-      Button("Show more") { limit = (limit ?? Updates.step) + Updates.step }
-        .type(Typography.rowMedium).foregroundStyle(Tone.primaryText)
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .pageRow()
-    }
+    FeedCards(
+      cards: updates.cards, top: updates.missed.isEmpty, seenAt: updates.seenAt, news: true,
+      open: open)
+    if updates.more { ShowMore { limit = (limit ?? Updates.step) + Updates.step } }
     Color.clear.frame(height: 24).pageRow().accessibilityHidden(true)
   }
 
@@ -258,9 +234,57 @@ private struct MissedRow: View {
   }
 }
 
+/// What happened, newest first, under each day.
+struct FeedCards: View {
+  let cards: [Updates.Card]
+  /// Nothing stands above them.
+  let top: Bool
+  var seenAt: Int?
+  /// What was seen before stands back.
+  var news = false
+  let open: (Updates.List) -> Void
+
+  var body: some View {
+    ForEach(Array(cards.enumerated()), id: \.element.id) { at, card in
+      if card.firstOfDay {
+        Text(Words.day(card.day)).type(Typography.label).foregroundStyle(Tone.mutedForeground)
+          .padding(.horizontal, 16).padding(.top, at == 0 && top ? 8 : 24)
+          .padding(.bottom, 8)
+          .accessibilityAddTraits(.isHeader)
+          .pageRow()
+      }
+      if seenAt == at, at > 0 {
+        HStack(spacing: 8) {
+          Circle().frame(width: 6, height: 6)
+          Text("Seen up to here").type(Typography.xs)
+        }
+        .foregroundStyle(Tone.mutedForeground)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+        .pageRow()
+      }
+      FeedCard(card: card, quiet: news && card.fresh == 0, open: open)
+    }
+  }
+}
+
+struct ShowMore: View {
+  let more: () -> Void
+
+  var body: some View {
+    Button("Show more", action: more)
+      .type(Typography.rowMedium).foregroundStyle(Tone.primaryText)
+      .buttonStyle(.plain)
+      .frame(maxWidth: .infinity, minHeight: 44)
+      .pageRow()
+  }
+}
+
 /// What happened to one task or list on a day: it, and under it who did what.
 private struct FeedCard: View {
   let card: Updates.Card
+  let quiet: Bool
   let open: (Updates.List) -> Void
   @State private var unfolded = false
 
@@ -291,7 +315,7 @@ private struct FeedCard: View {
     .padding(.top, 4)
     .background(
       Tone.fillQuiet.opacity(0.6), in: .rect(cornerRadius: Corner.card, style: .continuous))
-    .opacity(card.fresh == 0 ? 0.8 : 1)
+    .opacity(quiet ? 0.8 : 1)
     .padding(.horizontal, 8)
     .padding(.bottom, 8)
     .pageRow()
@@ -331,7 +355,7 @@ private struct FeedCard: View {
 }
 
 /// Who did what, and when.
-private struct FeedLine: View {
+struct FeedLine: View {
   let line: Updates.Line
 
   var body: some View {
