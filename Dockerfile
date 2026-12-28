@@ -77,8 +77,15 @@ COPY packages/client/package.json packages/client/
 COPY packages/kernel/package.json packages/kernel/
 COPY packages/test-support/package.json packages/test-support/
 RUN pnpm install --frozen-lockfile
+# The big files the build takes out of node_modules as they are, compressed here for the last step
+# below: half of its work, and only new dependencies change them (dev/precompress.ts).
+COPY dev/precompress.ts dev/
+RUN cd apps/web/node_modules && node /app/dev/precompress.ts --ahead /precompressed \
+    onnxruntime-web/dist/ort-wasm-simd-threaded.wasm \
+    tesseract.js-core/tesseract-core-simd-lstm.wasm.js \
+    pdfjs-dist/legacy/build/pdf.worker.min.mjs
 COPY tsconfig.base.json ./
-COPY dev/heavy dev/precompress.ts dev/
+COPY dev/heavy dev/
 COPY --exclude=**/*.test.ts packages/client packages/client/
 COPY --exclude=**/*.test.ts packages/kernel packages/kernel/
 COPY --exclude=**/*.test.ts --exclude=e2e* --exclude=playwright*.config.ts apps/web apps/web/
@@ -95,7 +102,7 @@ RUN VERSION=$VERSION SOURCEMAP=$SOURCEMAP START_BUDGET=enforce pnpm --filter @en
 # Brotli and gzip copies of the web app's files, which the server sends to browsers that take
 # them (~4 MB of scripts and the WASM on the first load → ~2.5 MB). Here, not in `pnpm build`: the
 # Android app and the extension bundle the same build and would only carry the copies along.
-RUN node dev/precompress.ts apps/web/build
+RUN node dev/precompress.ts apps/web/build --store /precompressed
 
 # What the image takes from the server's and the web app's builds, alone. CI builds each on a
 # runner of its own and hands them to the image's build as named contexts (ci.yml `image-server`,
