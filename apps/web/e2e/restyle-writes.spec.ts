@@ -53,6 +53,9 @@ async function restyledBy(browser: Browser, page: Page, script: string): Promise
   await page.waitForTimeout(300);
   await browser.startTracing(page, { categories: ['devtools.timeline', 'blink.console'] });
   await page.evaluate((s) => {
+    // What something else left to restyle (a view still settling on a busy machine) isn't the
+    // write's: done before it, or the first write measured was counted with it (xDzlhfj8)
+    void document.body.offsetHeight;
     console.timeStamp('write');
     (0, eval)(s);
     void document.body.offsetHeight;
