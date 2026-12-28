@@ -127,10 +127,9 @@ private struct MainPage: View {
     .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
     .accessibilityLabel("Type a date")
     .accessibilityIdentifier("when-type")
-    .task(id: typed) {
-      let text = typed
-      let reading = await session.reading(text)
-      if !Task.isCancelled { read = (text, reading) }
+    .task(id: typed) { [typed] in
+      let reading = await session.reading(typed)
+      if !Task.isCancelled { read = (typed, reading) }
     }
     if typed.trimmingCharacters(in: .whitespaces).isEmpty { quick } else { reading }
     // Without a start none is marked: today is only what a time would go with.
@@ -672,9 +671,11 @@ private struct OtherPart: View {
         Color.clear.frame(height: 212)
       }
     }
-    .task(id: ask) {
-      let asked = ask
-      guard let other = await session.reminder(asked.wheel, before: due, set: asked.set),
+    // What it's started for: read again in there, the wheels can still be where they were before,
+    // and nothing would ask for where they stand now.
+    .task(id: ask) { [asked = ask] in
+      guard
+        let other = await session.reminder(asked.wheel, before: asked.due, set: asked.set),
         !Task.isCancelled
       else { return }
       answer = (asked, other)

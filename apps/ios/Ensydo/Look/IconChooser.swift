@@ -62,7 +62,9 @@ struct IconChooser: View {
       }
     }
     .task { groups = await LucideSet.shared.groups() }
-    .task(id: typed) { found = typed.isEmpty ? nil : await LucideSet.shared.search(typed) }
+    .task(id: typed) { [typed] in
+      found = typed.isEmpty ? nil : await LucideSet.shared.search(typed)
+    }
   }
 
   private func grid(_ icons: [ListIcon]) -> some View {
