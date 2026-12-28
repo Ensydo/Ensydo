@@ -18,6 +18,7 @@ enum Icon: String, CaseIterable {
   case ban = "ban"
   case bell = "bell"
   case calendar = "calendar-days"
+  case calendarBlank = "calendar"
   case calendarCheck = "calendar-check"
   case calendarClock = "calendar-clock"
   case calendarRange = "calendar-range"
