@@ -652,9 +652,12 @@ private struct OtherPart: View {
   @Environment(Session.self) private var session
   @State private var own = OwnReminder()
 
-  private var ask: OwnReminder.Ask {
-    .init(due: due, wheel: own.wheel, set: set.map(\.minutes))
+  private struct Given: Hashable {
+    let due: DateFact
+    let set: [Double]
   }
+
+  private var given: Given { .init(due: due, set: set.map(\.minutes)) }
 
   var body: some View {
     VStack(spacing: 10) {
@@ -666,10 +669,10 @@ private struct OtherPart: View {
         Color.clear.frame(height: 212)
       }
     }
-    // What it's started for: read again in there, the wheels can still be where they were before,
-    // and nothing would ask for where they stand now.
-    .task(id: ask) { [ask] in
-      await own.run(ask) { await session.reminder($0.wheel, before: $0.due, set: $0.set) }
+    .task(id: given) { [given] in
+      await own.run(before: given.due, set: given.set) {
+        await session.reminder($0.wheel, before: $0.due, set: $0.set)
+      }
     }
   }
 
@@ -725,7 +728,7 @@ private struct OtherPart: View {
         edit(.reminder(minutes: Double(now.minutes), on: true, ofDeadline: deadline))
         done()
       }
-      .disabled(!own.canAdd(ask))
+      .disabled(!own.canAdd(before: given.due, set: given.set))
     }
   }
 }
