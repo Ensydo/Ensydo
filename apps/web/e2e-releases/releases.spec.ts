@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { errors, expect, type Browser, type Page } from '@playwright/test';
 import {
   addTask,
@@ -20,12 +22,28 @@ import { deploy, fileOf, start, stop } from './server';
 
 test.afterEach(stop);
 
+const oldRelease = /(\d+)\.(\d+)\.(\d+)$/.exec(process.env.RELEASE_OLD ?? '')?.slice(1);
 /**
- * The old release is 0.`last` or before, whose own code has a bug nothing here can mend any more: by
- * its directory's name (dev/releases-e2e.sh). One without a version is held to everything.
+ * The old release is 0.`minor`.`patch` or before (without a patch: any of 0.`minor`), whose own code
+ * has a bug nothing here can mend any more: by its directory's name (dev/releases-e2e.sh). One
+ * without a version is held to everything.
  */
-const [, major, minor] = /(\d+)\.(\d+)\.\d+$/.exec(process.env.RELEASE_OLD ?? '') ?? [];
-const oldUpTo = (last: number) => major === '0' && Number(minor) <= last;
+function oldUpTo(minor: number, patch = Infinity) {
+  if (!oldRelease) return false;
+  const [x, y, z] = oldRelease.map(Number) as [number, number, number];
+  return x === 0 && (y < minor || (y === minor && z <= patch));
+}
+
+/** The last release without the fix for new tasks (wfgdxuBA): a fact about it, so it never moves on */
+const LAST_WITHOUT_NEW_TASK_FIX = [729, 1] as const;
+
+/** Whether a release's web app has that fix: it notes a new task (kept-edits.ts, `op: 'new'`) */
+function keepsNewTasks(release: string) {
+  const code = join(release, 'public/_app/immutable');
+  return readdirSync(code, { recursive: true, encoding: 'utf8' }).some(
+    (f) => f.endsWith('.js') && /\bop:\s*[`'"]new[`'"]/.test(readFileSync(join(code, f), 'utf8')),
+  );
+}
 
 /**
  * The version the page runs, as its build names itself in the page. (Not by a file's name: two
@@ -254,6 +272,12 @@ const noteTyped = () =>
 test('a release arriving while two devices write and sync: each change is there once, on both (LvfQ3dSJ)', async ({
   browser,
 }) => {
+  if (oldUpTo(...LAST_WITHOUT_NEW_TASK_FIX)) {
+    expect(keepsNewTasks(process.env.RELEASE_OLD!), 'a release with the fix is held to it').toBe(
+      false,
+    );
+    expect(keepsNewTasks(process.env.RELEASE_NEW!), 'the fix is found where it is').toBe(true);
+  }
   await start('old');
   const user = `rel-sync-${Date.now()}`;
   const a = await onOld(browser, user, 'allow');
@@ -295,10 +319,9 @@ test('a release arriving while two devices write and sync: each change is there 
     await page.keyboard.press('t');
     const field = page.getByTestId('new-task-card').getByLabel('Title');
     const kept = expect(field).toHaveValue(title, { timeout: 5000 });
-    // Releases up to 0.729 may lose what's typed or sent right as they reload themselves: that one
-    // has no fix for new tasks yet (its code lost a title in 2 of 72 runs of this). Every later one
-    // keeps it.
-    if (by !== oldVersion || !oldUpTo(729)) await kept;
+    // Only a release without the fix for new tasks may lose what's typed or sent right as it reloads
+    // itself (0.729's code lost a title in 2 of 72 runs of this). Every later one keeps it.
+    if (by !== oldVersion || !oldUpTo(...LAST_WITHOUT_NEW_TASK_FIX)) await kept;
     else
       await kept.catch(async () => {
         lost.push(title);
