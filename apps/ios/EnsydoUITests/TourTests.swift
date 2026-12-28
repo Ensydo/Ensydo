@@ -420,6 +420,18 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:tasks.add-hold-menu
+  @MainActor func testHoldingAdd() {
+    let app = launch("-demo", "YES", "-list", "Groceries")
+    see(app.buttons["add"], "the plus")
+    app.buttons["add"].press(forDuration: 1)
+    see(app.buttons["Section"], "what can be added")
+    look(1)
+    app.buttons["Note"].tap()
+    see(app.field("title"), "the new note's card")
+    XCTAssertFalse(app.buttons["Complete"].exists, "a note can't be ticked")
+  }
+
   // @feature:board.columns
   // @feature:board.phone-swipe-columns
   // @feature:board.add-card
