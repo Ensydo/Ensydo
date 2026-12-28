@@ -554,6 +554,7 @@ private struct AllSettings: View {
     return SettingsWords(
       settings: [
         "settings_language": String(localized: "Language"),
+        "settings_date_format": String(localized: "Date format"),
         "settings_time_format": String(localized: "Time format"),
         "settings_week_start": String(localized: "Week starts on"),
         "settings_theme": String(localized: "Theme"),
