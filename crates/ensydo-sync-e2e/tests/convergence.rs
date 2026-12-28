@@ -395,6 +395,15 @@ fn full_devices_lose_nothing_saved() {
     }
 }
 
+/// Runs of [`full_devices_lose_nothing_saved`] that once left a task in two lists: neither its move
+/// nor taking that back had room. As above, a changed simulation may not get there any more.
+#[test]
+fn seeds_that_left_a_task_in_two_lists_once_have_it_once() {
+    for seed in [153, 166] {
+        run_full(seed, 100);
+    }
+}
+
 /// The same with routines moved in, out and between lists ([`routines`]).
 #[test]
 fn random_moves_of_routines_lose_no_check_in() {

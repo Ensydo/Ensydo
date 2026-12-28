@@ -5174,6 +5174,315 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     expect(server.records.has(`${list}/${list}`)).toBe(true);
   });
 
+  /** Takes `left` more writes, refuses the next, takes `then` more and none after them. */
+  class Full extends MemoryStorage {
+    left = Infinity;
+    then = 0;
+    /** What another tab, which has room, does just before a failed move is marked as taken back. */
+    otherTab?: () => Promise<unknown>;
+    private async write<T>(done: () => Promise<T>): Promise<T> {
+      if (this.left > 0) this.left--;
+      else if (this.left === 0) {
+        this.left = -1;
+        throw new Error('database or disk is full');
+      } else if (this.then-- <= 0) throw new Error('database or disk is full');
+      return done();
+    }
+    override modify(...args: Parameters<MemoryStorage['modify']>) {
+      return this.write(() => super.modify(...args));
+    }
+    override remove(...args: Parameters<MemoryStorage['remove']>) {
+      return this.write(() => super.remove(...args));
+    }
+    override removeUnchanged(...args: Parameters<MemoryStorage['removeUnchanged']>) {
+      return this.write(() => super.removeUnchanged(...args));
+    }
+    override setMeta(...args: Parameters<MemoryStorage['setMeta']>) {
+      return this.write(() => super.setMeta(...args));
+    }
+    override async updateMeta(...args: Parameters<MemoryStorage['updateMeta']>) {
+      const tab = this.left < 0 && args[0] === 'cutMoves' ? this.otherTab : undefined;
+      if (tab) {
+        this.otherTab = undefined;
+        this.left = Infinity;
+        await tab();
+        this.left = -1;
+      }
+      return this.write(() => super.updateMeta(...args));
+    }
+  }
+
+  it('a move a full device could not make, nor take back, leaves the task in one list (zrVb0iBW)', async () => {
+    const wrong: string[] = [];
+    for (const [synced, goesOn] of [
+      [true, true],
+      [true, false],
+      [false, true],
+      [false, false],
+    ] as const) {
+      for (let then = 0; then < 8; then++) {
+        // (A write refused may not fail the move, so not only up to the first that didn't.)
+        for (let left = 0; left < 20; left++) {
+          const server = new FakeServer();
+          const masterKey = await generateKey();
+          const storage = new Full();
+          const start = () =>
+            SyncEngine.create({
+              storage,
+              transport: server.transport(),
+              userId,
+              masterKey,
+              historyHoldMs: 0,
+            });
+          const a = await start();
+          const from = await createList(a, { name: 'From', order: 'a0' });
+          const to = await createList(a, { name: 'To', order: 'a1' });
+          const x = await createItem(a, from, { title: 'x', order: 'a0' });
+          await createComment(a, x, { body: 'on x', author: userId });
+          if (synced) await a.sync();
+
+          storage.left = left;
+          storage.then = then;
+          const refused = await moveTree(a, x, to).then(
+            () => false,
+            () => true,
+          );
+          if (left === 19 && refused) wrong.push('left has to go further');
+          // Room again: the app goes on, or starts anew, or both.
+          storage.left = Infinity;
+          if (goesOn) await a.sync();
+          const b = await start();
+          await b.sync();
+          const other = await SyncEngine.create({
+            storage: new MemoryStorage(),
+            transport: server.transport(),
+            userId,
+            masterKey,
+          });
+          await other.sync();
+          for (const [name, engine] of Object.entries(goesOn ? { a, b, other } : { b, other })) {
+            const all = (await contents(engine)) as unknown[][];
+            const here = `${[from, to].map((list) => all.filter((r) => r[1] === list).length)}`;
+            if (here !== '2,0' && here !== '0,2')
+              wrong.push(`${name}, ${synced ? 'synced' : 'new'}: ${left}, then ${then}: ${here}`);
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  }, 60_000);
+
+  it.each([
+    ['edited', (e: SyncEngine, _: string, copy: string) => updateItem(e, copy, { body: 'more' })],
+    [
+      'commented on',
+      (e: SyncEngine, _: string, copy: string) =>
+        createComment(e, copy, { body: 'later', author: userId }),
+    ],
+    [
+      'kept, the original deleted,',
+      (e: SyncEngine, x: string) => updateItem(e, x, { deletedAt: new Date().toISOString() }),
+    ],
+    ['the only one left', (e: SyncEngine, x: string) => e.purge([x])],
+  ])('a copy a failed move left behind stays when it was %s since (zrVb0iBW)', async (_, since) => {
+    let leftBehind = 0;
+    let queued = 0;
+    for (let n = 0; n < 2 * 6 * 8; n++) {
+      const pushed = n % 2 === 0;
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      const storage = new Full();
+      const start = () =>
+        SyncEngine.create({
+          storage,
+          transport: server.transport(),
+          userId,
+          masterKey,
+          historyHoldMs: 0,
+        });
+      const a = await start();
+      const from = await createList(a, { name: 'From', order: 'a0' });
+      const to = await createList(a, { name: 'To', order: 'a1' });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await a.sync();
+      const tab = await start();
+      if (pushed) storage.otherTab = () => tab.sync();
+      storage.left = Math.floor(n / 2) % 6;
+      storage.then = 1 + Math.floor(n / 12);
+      await moveTree(a, x, to).catch(() => {});
+      storage.left = Infinity;
+      const copy = (await storage.all()).find(
+        (r) => r.spaceId === to && r.payload?.type === 'item',
+      )?.id;
+      // Only where taking the move back failed, before the copy's purge was queued or after.
+      const undoing = (await storage.getMeta('cutMoves'))?.includes('"undoing"');
+      if (!copy || !undoing) continue;
+      if ((await storage.getMeta('purges'))?.includes(copy)) queued++;
+      leftBehind++;
+      await since(a, x, copy);
+      const b = await start();
+      await b.sync();
+      await b.sync();
+      expect(await b.storage.get(copy), `run ${n}`).toBeTruthy();
+      expect(server.records.get(`${to}/${copy}`)?.ciphertext, `run ${n}`).toBeTruthy();
+    }
+    expect(queued).toBeGreaterThan(0);
+    expect(leftBehind).toBeGreaterThan(queued);
+  });
+
+  it.each([
+    ['edited it', (e: SyncEngine, copy: string) => updateItem(e, copy, { body: 'more' }), 'more'],
+    [
+      'commented on it',
+      (e: SyncEngine, copy: string) => createComment(e, copy, { body: 'more', author: userId }),
+      'more',
+    ],
+    [
+      'deleted it',
+      (e: SyncEngine, copy: string) =>
+        updateItem(e, copy, { deletedAt: '2026-12-28T00:00:00.000Z' }),
+      '2026-12-28T00:00:00.000Z',
+    ],
+  ])(
+    'a copy a failed move left behind stays when another device %s (zrVb0iBW)',
+    async (_, change, text) => {
+      let changed = 0;
+      for (let n = 0; n < 6 * 8; n++) {
+        const server = new FakeServer();
+        const masterKey = await generateKey();
+        const storage = new Full();
+        const start = (on: MemoryStorage) =>
+          SyncEngine.create({
+            storage: on,
+            transport: server.transport(),
+            userId,
+            masterKey,
+            historyHoldMs: 0,
+          });
+        const a = await start(storage);
+        const from = await createList(a, { name: 'From', order: 'a0' });
+        const to = await createList(a, { name: 'To', order: 'a1' });
+        const x = await createItem(a, from, { title: 'x', order: 'a0' });
+        await a.sync();
+        storage.left = n % 6;
+        storage.then = 1 + Math.floor(n / 6);
+        await moveTree(a, x, to).catch(() => {});
+        storage.left = Infinity;
+        const copy = (await storage.all()).find(
+          (r) => r.spaceId === to && r.payload?.type === 'item',
+        )?.id;
+        if (!copy || !(await storage.getMeta('cutMoves'))?.includes('"undoing"')) continue;
+        if ((await storage.getMeta('purges'))?.includes(copy)) continue;
+        // Taking it back fails once more, and the sync goes on to push the copy.
+        const failing = vi
+          .spyOn(storage, 'childrenOf')
+          .mockRejectedValue(new Error('database or disk is full'));
+        await a.sync();
+        failing.mockRestore();
+        const other = await start(new MemoryStorage());
+        await other.sync();
+        if (!(await other.storage.get(copy))) continue;
+        changed++;
+        await change(other, copy);
+        await other.sync();
+        const b = await start(storage);
+        await b.sync();
+        await b.sync();
+        expect(await b.storage.get(copy), `run ${n}`).toBeTruthy();
+        expect(await b.storage.get(x), `run ${n}`).toBeTruthy();
+        const inTo = (await b.storage.all()).filter((r) => r.spaceId === to);
+        expect(JSON.stringify(inTo.map((r) => r.payload)), `run ${n}`).toContain(`"${text}"`);
+      }
+      expect(changed).toBeGreaterThan(0);
+    },
+  );
+
+  it('a failed move another tab finishes meanwhile is not taken back (zrVb0iBW)', async () => {
+    let finished = 0;
+    for (let left = 0; left < 20; left++) {
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      const storage = new Full();
+      const start = () =>
+        SyncEngine.create({
+          storage,
+          transport: server.transport(),
+          userId,
+          masterKey,
+          historyHoldMs: 0,
+        });
+      const a = await start();
+      const from = await createList(a, { name: 'From', order: 'a0' });
+      const to = await createList(a, { name: 'To', order: 'a1' });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await a.sync();
+      storage.left = left;
+      storage.then = Infinity;
+      let gone = false;
+      storage.otherTab = async () => {
+        const tab = await start();
+        await tab.sync();
+        gone = !(await storage.get(x));
+      };
+      const refused = await moveTree(a, x, to).then(
+        () => false,
+        () => true,
+      );
+      storage.left = Infinity;
+      if (refused && gone) finished++;
+      const items = async () =>
+        (await storage.all()).filter((r) => r.payload?.type === 'item').length;
+      expect(await items(), `run ${left}`).toBeGreaterThan(0);
+      const b = await start();
+      await b.sync();
+      expect(await items(), `run ${left}, later`).toBe(1);
+    }
+    expect(finished).toBeGreaterThan(0);
+  });
+
+  it('a move being taken back is not finished when an older tab dropped its mark (zrVb0iBW)', async () => {
+    let dropped = 0;
+    for (let n = 0; n < 6 * 8; n++) {
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      const storage = new Full();
+      const start = () =>
+        SyncEngine.create({
+          storage,
+          transport: server.transport(),
+          userId,
+          masterKey,
+          historyHoldMs: 0,
+        });
+      const a = await start();
+      const from = await createList(a, { name: 'From', order: 'a0' });
+      const to = await createList(a, { name: 'To', order: 'a1' });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await a.sync();
+      storage.left = n % 6;
+      storage.then = 1 + Math.floor(n / 6);
+      await moveTree(a, x, to).catch(() => {});
+      storage.left = Infinity;
+      const notes = await storage.getMeta('cutMoves');
+      const copy = (await storage.all()).find(
+        (r) => r.spaceId === to && r.payload?.type === 'item',
+      )?.id;
+      if (!copy || !notes?.includes('"undoing"')) continue;
+      if (!(await storage.getMeta('purges'))?.includes(copy)) continue;
+      dropped++;
+      const old = (JSON.parse(notes) as { undoing?: unknown }[]).map((m) => ({
+        ...m,
+        undoing: undefined,
+      }));
+      await storage.setMeta('cutMoves', JSON.stringify(old));
+      const b = await start();
+      await b.sync();
+      await b.sync();
+      expect(await storage.get(x), `run ${n}`).toBeTruthy();
+    }
+    expect(dropped).toBeGreaterThan(0);
+  });
+
   it('a move the app is closed in the middle of leaves the task in one list, whole (mpSMH99I)', async () => {
     let cuts = 0;
     for (let n = 0, writes = 0; n < 2; writes++) {
