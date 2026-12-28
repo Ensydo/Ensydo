@@ -167,7 +167,10 @@ struct ShareSheet: View {
                   .accessibilityHidden(false).accessibilityLabel("Their key changed")
               }
             }
-            if let email = who.email, email != who.name {
+            if who.invited {
+              Text("Invited · waiting for them to join").type(Typography.xs)
+                .foregroundStyle(Tone.mutedForeground).lineLimit(1)
+            } else if let email = who.email, email != who.name {
               Text(email).type(Typography.xs).foregroundStyle(Tone.mutedForeground).lineLimit(1)
             }
           }
