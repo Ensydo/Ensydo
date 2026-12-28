@@ -54,6 +54,7 @@ enum Icon: String, CaseIterable {
   case move = "folder-input"
   case nextWeek = "calendar-arrow-right"
   case hash = "hash"
+  case nobody = "user-round-x"
   case none = "minus"
   case notes = "text-align-start"
   case overdue = "clock-alert"

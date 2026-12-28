@@ -74,12 +74,15 @@ public final class NewTask {
     case when(WhenEdit)
     case tag(String, add: Bool)
     case priority(Int)
+    /// Nil: to nobody.
+    case assignee(String?)
 
     var json: JSON {
       switch self {
       case .when(let edit): .object(edit.fields.merging(["pick": "when"]) { $1 })
       case .tag(let tag, let add): ["pick": "tag", "tag": .string(tag), "add": .bool(add)]
       case .priority(let level): ["pick": "priority", "priority": .int(Int64(level))]
+      case .assignee(let user): ["pick": "assignee", "assignee": JSON(user)]
       }
     }
   }

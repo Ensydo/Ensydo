@@ -79,6 +79,9 @@ struct AddSheet: View {
   @State private var gone = false
   @State private var dating: WhenPage?
   @State private var tagging = false
+  @State private var assigning = false
+  /// Whom the new task can be given to.
+  @State private var others: Assignees
   @State private var content: CGFloat = 110
   @State private var foot: CGFloat = 60
   @FocusState private var focus: Field?
@@ -89,6 +92,7 @@ struct AddSheet: View {
     self.from = from
     self.onAdd = onAdd
     _new = State(initialValue: NewTask(from: from, session))
+    _others = State(initialValue: Assignees(session.hub))
   }
 
   private var blank: Bool { text.allSatisfy(\.isWhitespace) }
@@ -141,6 +145,12 @@ struct AddSheet: View {
     .sheet(isPresented: $tagging, onDismiss: { focus = .title }) {
       TagSheet(draft: new.card?.row.tags ?? [], hub: session.hub) { new.pick(.tag($0, add: $1)) }
     }
+    .sheet(isPresented: $assigning, onDismiss: { focus = .title }) {
+      AssignSheet(people: others.people, current: new.card?.assignee?.id) {
+        new.pick(.assignee($0))
+      }
+    }
+    .task(id: place?.id) { await others.run(place?.id) }
   }
 
   private var card: some View {
@@ -224,9 +234,14 @@ struct AddSheet: View {
         .padding(.horizontal, 12)
         .padding(.bottom, 10)
     }
-    if let card = new.card, card.when.chip != nil || card.row.priority > 0 || !card.row.tags.isEmpty {
+    if let card = new.card, card.when.chip != nil || card.row.priority > 0 || !card.row.tags.isEmpty
+      || card.assignee != nil
+    {
       Flow(spacing: 6) {
-        FactChips(card: card, plan: plan, prioritise: { new.pick(.priority($0)) }) {
+        FactChips(
+          card: card, plan: plan, prioritise: { new.pick(.priority($0)) },
+          assign: others.people.isEmpty ? nil : { assigning = true }
+        ) {
           tagging = true
         }
       }
@@ -256,6 +271,9 @@ struct AddSheet: View {
         .accessibilityIdentifier("new checklist")
         Menu {
           Button("Tags", systemImage: "tag") { tagging = true }
+          if !others.people.isEmpty {
+            Button("Assign", systemImage: "person") { assigning = true }
+          }
           Menu("Priority", systemImage: "flag") {
             Priorities(on: card.row.priority) { new.pick(.priority($0)) }
           }

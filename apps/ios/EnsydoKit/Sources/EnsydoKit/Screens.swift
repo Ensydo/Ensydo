@@ -250,7 +250,9 @@ public final class ScreenModel<Model: Decodable & Sendable> {
     case #""missing""#: return .missing
     default:
       do {
-        return .model(try JSONDecoder().decode(Model.self, from: Data(text.utf8)))
+        let decoder = JSONDecoder()
+        if let named = try RowPerson.Named(text) { decoder.userInfo[RowPerson.Named.key] = named }
+        return .model(try decoder.decode(Model.self, from: Data(text.utf8)))
       } catch {
         assertionFailure("a screen didn't decode: \(error)")
         return nil

@@ -109,6 +109,8 @@ struct FactChips: View {
   let plan: (WhenPage) -> Void
   let prioritise: (Int) -> Void
   var unpin: () -> Void = {}
+  /// Nil where the task can't be given to anyone else.
+  var assign: (() -> Void)?
   let tag: () -> Void
 
   var body: some View {
@@ -130,6 +132,21 @@ struct FactChips: View {
       } label: {
         CardChip.priority(card.row.priority)
       }
+    }
+    if let who = card.assignee {
+      Button { assign?() } label: {
+        HStack(spacing: 6) {
+          Face(avatar: who.avatar, size: 20)
+          // Without a shared profile there's only their face.
+          if !who.name.isEmpty {
+            Text(who.name).type(Typography.body).lineLimit(1).foregroundStyle(Tone.foreground)
+          }
+        }
+        .chip()
+      }
+      .disabled(assign == nil)
+      .accessibilityLabel(Words.assigned(who))
+      .accessibilityIdentifier("assignee")
     }
     // One each: which ones a task has is seen by their colours.
     ForEach(card.row.tags, id: \.self) { one in
