@@ -17,7 +17,7 @@ use super::restored::{
 };
 use super::{EngineError, FileCheck, MoveBase, QueuedPurge, Result, SyncEngine, meta};
 use crate::keys::{record_ids, revived_id};
-use crate::merge::{Obj, merge_payloads};
+use crate::merge::{Obj, merge_restored};
 use crate::moved::live_files;
 use crate::sorted::CollectSorted as _;
 use crate::sync::shell::Shell;
@@ -611,7 +611,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 // Two that go on as one (the original and what it came back as before, both
                 // restored): what each has counts.
                 if let Some((_, other)) = copies.get(to) {
-                    p = merge_payloads(other, &p, None)?;
+                    p = merge_restored(other, &p, None)?;
                     for was in former_ids(other) {
                         note_former(&mut p, was);
                     }

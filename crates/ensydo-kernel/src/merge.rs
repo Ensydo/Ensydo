@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
-use crate::diff3::{Block, diff3_merge};
+use crate::diff3::{Block, common_lines, diff3_merge};
 use crate::js::{ByValue, canonical_ge, canonical_json, cmp_utf16, distinct, js_order, truthy};
 
 /// JSON object.
@@ -941,6 +941,56 @@ pub fn merge_payloads(a: &Obj, b: &Obj, base: Option<&Obj>) -> Result<Obj, Merge
         b
     };
     normalize(&with_stamped(top, merged))
+}
+
+/// [`merge_payloads`] of what's `here` and a `backup`'s version of it.
+///
+/// A text or a set that two devices changed merges into one with the newer change's time, so the
+/// backup of a device that hadn't heard of the other's change has another value of the same time.
+/// Neither came after the other: what's in only one of them stays (zrVb0iBW).
+///
+/// # Errors
+/// As [`merge_payloads`].
+pub fn merge_restored(here: &Obj, backup: &Obj, base: Option<&Obj>) -> Result<Obj, MergeError> {
+    let mut merged = merge_payloads(here, backup, base)?;
+    if is_whole(here) {
+        return Ok(merged);
+    }
+    let strategies = strategies_of(type_of(here))?;
+    for (name, strategy) in strategies {
+        let (Some(x), Some(y)) = (here.get("fields"), backup.get("fields")) else {
+            break;
+        };
+        let (Some(x), Some(y)) = (x.get(name), y.get(name)) else {
+            continue;
+        };
+        let (a, b) = (time_of(here, name), time_of(backup, name));
+        if a != b || x == y {
+            continue;
+        }
+        // The same order whichever of the two is here.
+        let (first, second) = if canonical_ge(x, y) { (y, x) } else { (x, y) };
+        let both = match (strategy, first, second) {
+            (Strategy::Text, Value::String(first), Value::String(second)) => {
+                let (f, s): (Vec<&str>, Vec<&str>) =
+                    (first.split('\n').collect(), second.split('\n').collect());
+                Value::String(merge_text(first, &common_lines(&f, &s).join("\n"), second))
+            }
+            (Strategy::Set, Value::Array(first), Value::Array(second)) => {
+                let shared: Vec<Value> = first
+                    .iter()
+                    .filter(|v| second.contains(v))
+                    .cloned()
+                    .collect();
+                Value::Array(merge_set(first, &shared, second))
+            }
+            _ => continue,
+        };
+        if let Some(Value::Object(fields)) = merged.get_mut("fields") {
+            fields.insert((*name).to_owned(), both);
+        }
+    }
+    Ok(merged)
 }
 
 /// `verifiedWithKey`: a contact's `verified` comes from the side whose key won.

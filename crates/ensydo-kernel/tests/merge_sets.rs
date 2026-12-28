@@ -1,7 +1,7 @@
 //! Settings that are sets of values (`Strategy::Set`): what two devices hid at once (kSGRERfk).
 #![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 
-use ensydo_kernel::merge::{Obj, merge_base, merge_payloads, merge_set};
+use ensydo_kernel::merge::{Obj, merge_base, merge_payloads, merge_restored, merge_set};
 use serde_json::{Value, json};
 
 fn settings(hidden: &Value, time: &str) -> Obj {
@@ -93,4 +93,44 @@ fn a_value_is_there_once() {
         merge_set(&[v("x")], &[], &[v("x"), v("y"), v("y")]),
         [v("x"), v("y")]
     );
+}
+
+/// Two devices changed it at once and one of them merged both: a backup of the other one has only
+/// its own change, of the same time (zrVb0iBW).
+#[test]
+fn a_restore_keeps_what_was_merged_since_the_backup() {
+    let both = settings(&json!(["y", "x"]), "3");
+    let backup = settings(&json!(["y"]), "3");
+    for base in [Some(&both), Some(&backup), None] {
+        for (here, from) in [(&both, &backup), (&backup, &both)] {
+            let merged = merge_restored(here, from, base).unwrap();
+            assert_eq!(hidden(&merged), &json!(["y", "x"]));
+        }
+    }
+}
+
+#[test]
+fn a_restore_keeps_the_lines_merged_since_the_backup() {
+    let item = |body: &str, time: &str| {
+        let v = json!({
+            "type": "item", "schema": 4, "t": "1", "ts": { "body": time },
+            "fields": { "title": "Shopping", "body": body },
+        });
+        v.as_object().unwrap().clone()
+    };
+    let body = |p: &Obj| p["fields"]["body"].clone();
+    let both = item("milk\nbread\neggs", "3");
+    let backup = item("milk\neggs", "3");
+    let base = both["fields"].as_object().unwrap();
+    for base in [Some(base), None] {
+        for (here, from) in [(&both, &backup), (&backup, &both)] {
+            let merged = merge_restored(here, from, base).unwrap();
+            assert_eq!(body(&merged), json!("milk\nbread\neggs"));
+        }
+    }
+    // Written since, or before: the newer one counts, as ever.
+    let newer = item("milk", "4");
+    let base = newer["fields"].as_object().unwrap();
+    let merged = merge_restored(&newer, &backup, Some(base)).unwrap();
+    assert_eq!(body(&merged), json!("milk"));
 }
