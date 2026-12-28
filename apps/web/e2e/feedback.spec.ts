@@ -171,7 +171,7 @@ test('a picture picked with Add screenshot reaches the admin with the feedback',
   await setUp(admin, adminName);
   cli('set-role', emailOf(adminName), 'admin');
 
-  const ctxS = await browser.newContext();
+  const ctxS = await browser.newContext(ownAddress());
   const sender = await ctxS.newPage();
   await sender.goto('/');
   await sender.getByRole('button', { name: 'Get started' }).click();

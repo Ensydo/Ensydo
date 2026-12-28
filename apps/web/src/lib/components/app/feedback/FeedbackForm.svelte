@@ -137,19 +137,23 @@
   }
 
   function attach(s: Awaited<ReturnType<typeof feedbackScreenshot>>, draft: Draft) {
-    if (gone) return URL.revokeObjectURL(s.url);
+    // Closed meanwhile: nothing shows it, but a Send that waited for it still takes it along.
+    if (gone) URL.revokeObjectURL(s.url);
     if (shot) URL.revokeObjectURL(shot.url);
     shot = { type: s.type, data: s.data, url: s.url, ...draft };
   }
+
+  /** The picked picture is being read (a big one is made smaller first): Send waits for it */
+  let reading: Promise<void> | undefined;
 
   function picked(files: File[]) {
     const file = files.find((f) => f.type.startsWith('image/')) ?? files[0];
     if (!file) return;
     shotFailed = takeFailed = false;
     // Black parts out later starts from what fits, not the picked file (it may be huge).
-    void feedbackScreenshot(file).then(
+    reading = feedbackScreenshot(file).then(
       (s) => attach(s, { source: s.blob, boxes: [] }),
-      () => (shotFailed = true),
+      () => void (shotFailed = true),
     );
   }
 
@@ -209,6 +213,12 @@
     refused = false;
     let result: Awaited<ReturnType<typeof sendFeedback.send>>;
     try {
+      if (reading) {
+        await reading;
+        reading = undefined;
+        // It couldn't be read: the form says so, and Send again goes without it.
+        if (shotFailed && !gone) return;
+      }
       result = await sendFeedback.send({
         text: text.trim(),
         ...(error ? { error } : {}),
