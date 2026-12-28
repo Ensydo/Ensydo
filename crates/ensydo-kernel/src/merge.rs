@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
-use crate::diff3::{Block, apply_change, common_lines, diff3_merge};
+use crate::diff3::{apply_change, common_lines};
 use crate::js::{ByValue, canonical_ge, canonical_json, cmp_utf16, distinct, js_order, truthy};
 
 /// JSON object.
@@ -768,7 +768,8 @@ fn lww_picks_a(a: &Timed<'_>, b: &Timed<'_>) -> bool {
 }
 
 /// `mergeText`: two versions of a text that both changed from `base`, merged line by line
-/// (node-diff3, [`crate::diff3`]); where both changed the same lines, the older's come first.
+/// ([`apply_change`]): what either wrote stays and what either took out is gone, also in lines
+/// right beside each other; where both changed the same lines, the older's come first.
 #[must_use]
 pub fn merge_text(older: &str, base: &str, newer: &str) -> String {
     if older == newer || older == base {
@@ -777,19 +778,7 @@ pub fn merge_text(older: &str, base: &str, newer: &str) -> String {
     if newer == base {
         return older.to_owned();
     }
-    let a: Vec<&str> = older.split('\n').collect();
-    let o: Vec<&str> = base.split('\n').collect();
-    let b: Vec<&str> = newer.split('\n').collect();
-    let mut lines: Vec<&str> = Vec::new();
-    for block in diff3_merge(&a, &o, &b) {
-        match block {
-            Block::Ok(ok) => lines.extend(ok),
-            Block::Conflict { a, b, .. } => {
-                lines.extend(a);
-                lines.extend(b);
-            }
-        }
-    }
+    let (lines, _) = apply_change(&lines_of(older), &lines_of(base), &lines_of(newer));
     lines.join("\n")
 }
 
