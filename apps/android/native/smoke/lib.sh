@@ -100,15 +100,19 @@ new_account() {
 
 # The emulator and its system image: a download of over 1 GB that sometimes breaks off ("Premature
 # EOF"), so it gets three tries with a pause (SMOKE_SDK_PAUSE seconds, times the try) between them.
+# One at a time: install-ahead.sh may have started it already, then this waits for it and finds it there.
 install_emulator() {
-  local try log="$OUT/sdkmanager.log"
-  for try in 1 2 3; do
-    ! sdkmanager --install "$IMAGE" emulator platform-tools > "$log" 2>&1 < <(yes 2> /dev/null) || return 0
-    echo "sdkmanager failed (try $try of 3), its last lines:" >&2
-    tr '\r' '\n' < "$log" | tail -20 >&2
-    [ "$try" = 3 ] || sleep $((try * ${SMOKE_SDK_PAUSE:-15}))
-  done
-  return 1
+  local try log="$OUT/sdkmanager.log" lock="${TMPDIR:-/tmp}/ensydo-emulator-install.lock"
+  (
+    ! command -v flock > /dev/null || flock 9
+    for try in 1 2 3; do
+      ! sdkmanager --install "$IMAGE" emulator platform-tools > "$log" 2>&1 < <(yes 2> /dev/null) || exit 0
+      echo "sdkmanager failed (try $try of 3), its last lines:" >&2
+      tr '\r' '\n' < "$log" | tail -20 >&2
+      [ "$try" = 3 ] || sleep $((try * ${SMOKE_SDK_PAUSE:-15}))
+    done
+    exit 1
+  ) 9> "$lock"
 }
 
 boot_emulator() {

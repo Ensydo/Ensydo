@@ -1,7 +1,7 @@
 /**
  * What the native Android app's jobs (native-app.yml: `core`, `unit`, `apk`, `smoke`,
- * `smoke-attachments`) build from, derived from the build graphs rather than written by hand
- * (VZbYkqFI), so the pull-request plan (pr-gates.ts NATIVE_SEES) skips them only when nothing they
+ * `smoke-attachments`, `smoke-words`) build from, derived from the build graphs rather than written
+ * by hand (VZbYkqFI), so the pull-request plan (pr-gates.ts NATIVE_SEES) skips them only when nothing they
  * build changed:
  *
  * - the Rust crates: the closure of ROOT_CRATES over their normal and build dependencies in
