@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::comments::comments_of;
-use super::gone::{changes_here, item_here};
+use super::gone::{changes_here, id_here, item_here};
 use super::write::{
     fresh, key_id_for, list_there, pruned, update_entries_and, update_fields, update_fields_many,
 };
@@ -1180,8 +1180,10 @@ pub async fn trash_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     now: f64,
 ) -> Result<Vec<String>> {
-    let mut ids = vec![id.to_owned()];
-    ids.extend(descendant_ids(engine, id).await?);
+    // Where it is now, before its subtasks are looked for: they moved with it.
+    let id = id_here(engine, id).await?;
+    let mut ids = vec![id.clone()];
+    ids.extend(descendant_ids(engine, &id).await?);
     let deleted_at = iso_string(now)?;
     let updates = ids
         .iter()
