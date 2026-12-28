@@ -12,6 +12,7 @@
   import { tip } from '#lib/tip.js';
   import { cn } from '#lib/utils.js';
   import * as Popover from '#lib/components/ui/popover/index.js';
+  import { RowIconButton } from '#lib/components/ui/row-icon-button/index.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import type { ItemKind } from '#lib/workspace/filter.svelte.js';
   import SheetMenu from './SheetMenu.svelte';
@@ -55,13 +56,6 @@
           ? m.filter_kind_none()
           : m.filter_not({ name: hidden.map(name).join(', ') }),
   );
-
-  const iconButton = $derived(
-    cn(
-      'focus-ring text-muted-foreground hover:text-foreground hover:bg-accent flex shrink-0 items-center justify-center rounded-md',
-      phone ? 'size-10 [&_svg]:size-5' : 'size-7 [&_svg]:size-4',
-    ),
-  );
 </script>
 
 {#snippet chipFace()}
@@ -100,9 +94,10 @@
         )}
         data-testid="kind-filter-count">{o.count}</span
       >
-      <button
-        type="button"
-        class={cn(iconButton, only && 'bg-accent text-foreground')}
+      <RowIconButton
+        look="menu"
+        touch={phone}
+        on={only}
         aria-pressed={only}
         aria-label={m.filter_kind_focus({ name: label })}
         {...tip(only ? m.filter_kind_all() : m.filter_kind_focus({ name: label }))}
@@ -110,10 +105,11 @@
         onclick={() => filter.focusKind(o.kind, present)}
       >
         <Focus aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        class={cn(iconButton, off && 'text-foreground')}
+      </RowIconButton>
+      <RowIconButton
+        look="menu"
+        touch={phone}
+        ink={off}
         aria-pressed={off}
         aria-label={m.filter_kind_hide({ name: label })}
         {...tip(off ? m.filter_kind_show({ name: label }) : m.filter_kind_hide({ name: label }))}
@@ -121,7 +117,7 @@
         onclick={() => filter.toggleKind(o.kind)}
       >
         {#if off}<EyeOff aria-hidden="true" />{:else}<Eye aria-hidden="true" />{/if}
-      </button>
+      </RowIconButton>
     </div>
   {/each}
 {/snippet}

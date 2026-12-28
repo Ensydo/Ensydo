@@ -8,7 +8,8 @@
    * ("+3 more", "Reset"); `link`: underlined, in a sentence and its size; `link-quiet`: the same,
    * small and muted; `more`: quiet in medium type, opens the rest of a panel; `action`
    * (`-accent`): the line's own size in medium, a fill under the pointer; `strong`: semibold in the
-   * surrounding text's colour, on a coloured bar; `opens` (`-meta`): in the accent with a chevron
+   * surrounding text's colour, on a coloured bar; `side` (`-accent`): in the sidebar's own lines;
+   * `fold`: quiet, with a chevron after it; `load`: the next part of a long list; `opens` (`-meta`): in the accent with a chevron
    * after it, opens something more
    */
   type Variant =
@@ -19,6 +20,10 @@
     | 'action'
     | 'action-accent'
     | 'strong'
+    | 'side'
+    | 'side-accent'
+    | 'fold'
+    | 'load'
     | 'opens'
     | 'opens-meta';
   let {
@@ -31,6 +36,7 @@
   const QUIET = 'text-muted-foreground hover:text-foreground text-xs';
   const UNDERLINED = 'underline underline-offset-2';
   const ACTION = 'hover:bg-accent rounded-sm px-1.5 py-0.5 font-medium';
+  const SIDE = 'hover:bg-sidebar-hover focus-ring rounded px-1.5 py-0.5 font-medium';
   const OPENS = 'text-primary-text focus-ring flex items-center gap-1 rounded-md font-medium';
   const LOOKS: Record<Variant, string> = {
     quiet: QUIET,
@@ -40,6 +46,10 @@
     action: `text-foreground ${ACTION}`,
     'action-accent': `text-primary-text ${ACTION}`,
     strong: 'font-semibold',
+    side: `${SIDE} hover:text-foreground`,
+    'side-accent': `${SIDE} text-primary-text`,
+    fold: `${QUIET} focus-ring flex items-center gap-0.5 rounded-sm px-1 py-0.5`,
+    load: 'text-primary-text hover:bg-accent rounded-md px-2 py-1 text-sm font-medium',
     opens: `${OPENS} text-sm`,
     'opens-meta': `${OPENS} text-meta`,
   };

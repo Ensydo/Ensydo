@@ -8,13 +8,14 @@
   import { ROW_CHECKBOX, TASK_CHECKBOX } from '#lib/checkbox.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+  import { SwipeButton } from '#lib/components/ui/swipe-button/index.js';
+  import { RowButton } from '#lib/components/ui/row-button/index.js';
   import { dayLabel, localDate, weekdayShort } from '#lib/dates.js';
   import { m } from '#lib/i18n.js';
   import { priority } from '#lib/priority.js';
   import { SNOOZE_MINUTES } from '#lib/reminder-notification.js';
   import {
     openReminder,
-    reminderRowButton,
     reminderSubject,
     reminderTime,
     reminderTimeCol,
@@ -224,22 +225,17 @@
         data-testid="reminder-swipe-actions"
       >
         {#if canSeen}
-          <button
-            type="button"
-            class="bg-secondary text-secondary-foreground focus-ring flex flex-col items-center justify-center gap-0.5 rounded-lg px-3 text-xs font-medium"
-            data-testid="reminder-swipe-seen"
-            onclick={seenNow}
-            ><Eye class="size-4" aria-hidden="true" />{m.reminders_mark_seen()}</button
+          <SwipeButton data-testid="reminder-swipe-seen" onclick={seenNow}
+            ><Eye class="size-4" aria-hidden="true" />{m.reminders_mark_seen()}</SwipeButton
           >
         {/if}
         {#if task}
-          <button
-            type="button"
-            class="bg-primary text-primary-foreground focus-ring flex flex-col items-center justify-center gap-0.5 rounded-lg px-3 text-xs font-medium"
+          <SwipeButton
+            main
             data-testid="reminder-swipe-snooze"
             title={m.notif_snooze({ minutes: SNOOZE_MINUTES })}
             onclick={snooze}
-            ><AlarmClock class="size-4" aria-hidden="true" />{m.reminders_snooze()}</button
+            ><AlarmClock class="size-4" aria-hidden="true" />{m.reminders_snooze()}</SwipeButton
           >
         {/if}
       </div>
@@ -303,9 +299,9 @@
           ></span>
         {/if}
       </span>
-      <button
-        type="button"
-        class={cn(reminderRowButton, 'ms-0')}
+      <RowButton
+        look="reminder"
+        class="flex-1"
         onclick={() => (open ? (open = false) : openReminder(ws, e))}
         data-testid="reminder-open"
       >
@@ -345,7 +341,7 @@
             class="text-subtle-foreground size-4 shrink-0"
             aria-hidden="true"
           />{/if}
-      </button>
+      </RowButton>
       <!-- (Nothing but Open in it: the row opens it already) -->
       {#if missed && hasActions()}{@render more()}{/if}
     </div>

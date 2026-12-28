@@ -104,7 +104,8 @@
       oninput={() => (done = null)}
       placeholder={m.import_pasted_placeholder()}
       aria-label={m.import_pasted()}
-      class="max-h-72 min-h-24 font-mono text-sm md:text-meta"
+      code
+      class="max-h-72"
       data-testid="import-pasted-text"
     />
   </SettingsRow>

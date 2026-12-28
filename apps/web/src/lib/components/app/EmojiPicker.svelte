@@ -125,9 +125,9 @@
           <Button
             {...props}
             variant="outline"
-            size="icon-lg"
+            size="emoji-lg"
             aria-label={m.skin_tone()}
-            class="shrink-0 text-lg"
+            class="shrink-0"
           >
             {nativeOf(emojis['wave']!, skin.current)}
           </Button>
@@ -137,8 +137,7 @@
         {#each [0, 1, 2, 3, 4, 5] as const as tone (tone)}
           <Button
             variant={skin.current === tone ? 'secondary' : 'ghost'}
-            size="icon"
-            class="text-lg"
+            size="emoji"
             aria-label={m.skin_tone_n({ n: tone + 1 })}
             onclick={() => {
               skin.current = tone;

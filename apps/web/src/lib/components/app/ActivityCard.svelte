@@ -16,6 +16,7 @@
   import TimeLeft from './TimeLeft.svelte';
   import { swipeAway } from '#lib/swipe-away.js';
   import MemberAvatar from './MemberAvatar.svelte';
+  import { RowIconButton } from '#lib/components/ui/row-icon-button/index.js';
 
   /**
    * What others just did, while the app is in view (lib/activity-card.svelte.ts): a card in the
@@ -267,19 +268,17 @@
         {/key}
       {/if}
       <!-- (The capsule goes by a swipe, Escape or its time: no × in one line.) -->
-      <button
-        type="button"
+      <RowIconButton
         hidden={capsule}
-        class={cn(
-          'text-muted-foreground hover:bg-accent hover:text-foreground absolute flex items-center justify-center rounded-full transition-colors',
-          phone ? 'top-1.5 right-1.5 size-10' : 'top-1.5 right-1.5 size-7',
-        )}
+        look="close"
+        touch={phone}
+        class="absolute top-1.5 right-1.5"
         aria-label={m.notice_close()}
         onclick={() => activityCards.dismiss()}
         data-testid="activity-close"
       >
         <X class="size-4" />
-      </button>
+      </RowIconButton>
     </div>
   </div>
 {/if}

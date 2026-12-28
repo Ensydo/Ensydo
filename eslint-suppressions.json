@@ -14,14 +14,11 @@
   },
   "apps/web/src/lib/components/app/ActivityCard.svelte": {
     "svelte/no-restricted-html-elements": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/web/src/lib/components/app/ActivityCards.svelte": {
     "ensydo-style/arbitrary-values": {
-      "count": 3
-    },
-    "svelte/no-restricted-html-elements": {
       "count": 3
     }
   },
@@ -66,11 +63,6 @@
       "count": 2
     }
   },
-  "apps/web/src/lib/components/app/AssigneePicker.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 3
-    }
-  },
   "apps/web/src/lib/components/app/AttachSourceSheet.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -79,9 +71,6 @@
   "apps/web/src/lib/components/app/BatchBar.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/BoardView.svelte": {
@@ -141,11 +130,6 @@
   "apps/web/src/lib/components/app/CalendarPhone.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/CalendarPlanPanel.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/CalendarSettings.svelte": {
@@ -244,9 +228,6 @@
     }
   },
   "apps/web/src/lib/components/app/EmojiPicker.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -254,9 +235,6 @@
   "apps/web/src/lib/components/app/EmptyGuide.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/EncryptionLink.svelte": {
@@ -294,16 +272,6 @@
       "count": 2
     }
   },
-  "apps/web/src/lib/components/app/GetStartedRow.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 2
-    }
-  },
-  "apps/web/src/lib/components/app/GuideBubble.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 3
-    }
-  },
   "apps/web/src/lib/components/app/HabitCard.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 3
@@ -338,12 +306,6 @@
   "apps/web/src/lib/components/app/HabitMoveDialog.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 3
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/HabitPeople.svelte": {
@@ -384,11 +346,6 @@
   "apps/web/src/lib/components/app/JumpMenu.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 3
-    }
-  },
-  "apps/web/src/lib/components/app/KindFilterChip.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 2
     }
   },
   "apps/web/src/lib/components/app/ListColumn.svelte": {
@@ -455,11 +412,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/PastedImport.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 4
-    }
-  },
   "apps/web/src/lib/components/app/PlanCards.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -501,9 +453,6 @@
   "apps/web/src/lib/components/app/ReminderRow.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 2
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/RepeatPanel.svelte": {
@@ -600,16 +549,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/ShowRow.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 3
-    }
-  },
-  "apps/web/src/lib/components/app/ShowStatus.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 3
-    }
-  },
   "apps/web/src/lib/components/app/ShowcaseBanner.svelte": {
     "ensydo-style/primitive-looks": {
       "count": 1
@@ -694,11 +633,6 @@
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/TipBubble.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 2
     }
   },
   "apps/web/src/lib/components/app/ToTop.svelte": {

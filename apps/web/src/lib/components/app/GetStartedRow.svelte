@@ -2,6 +2,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { RowButton } from '#lib/components/ui/row-button/index.js';
   import { getStarted } from '#lib/get-started.svelte.js';
   import { m } from '#lib/i18n.js';
   import GetStartedSteps from './GetStartedSteps.svelte';
@@ -30,9 +31,9 @@
   >
     {#if card}
       <div class="flex flex-col gap-1.5 px-3.5 pt-2 pb-3.5">
-        <button
-          type="button"
-          class="text-muted-foreground hover:text-foreground focus-ring -mx-1.5 flex min-h-9 items-center gap-2 rounded-md px-1.5 text-xs"
+        <RowButton
+          look="start-head"
+          class="-mx-1.5"
           aria-label={m.start_fold()}
           onclick={() => (getStarted.folded = true)}
           data-testid="start-fold"
@@ -42,13 +43,12 @@
             >{progress}</span
           >
           <ChevronUp class="size-4" />
-        </button>
+        </RowButton>
         <GetStartedSteps mode="card" />
       </div>
     {:else}
-      <button
-        type="button"
-        class="focus-ring flex min-h-control items-center gap-2.5 rounded-sheet px-3 py-2 text-start text-row font-medium sm:text-sm"
+      <RowButton
+        look="start"
         aria-expanded={getStarted.expanded}
         onclick={() => (getStarted.expanded = !getStarted.expanded)}
         data-testid="start-toggle"
@@ -61,7 +61,7 @@
         {#if getStarted.expanded}<ChevronUp
             class="text-subtle-foreground size-4"
           />{:else}<ChevronDown class="text-subtle-foreground size-4" />{/if}
-      </button>
+      </RowButton>
       {#if getStarted.expanded}
         <div class="flex flex-col gap-3 px-3.5 pt-1 pb-3">
           <GetStartedSteps mode="list" />

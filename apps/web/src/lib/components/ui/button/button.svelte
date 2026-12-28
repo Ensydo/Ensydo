@@ -12,6 +12,9 @@
           'bg-primary text-primary-foreground hover:bg-primary-hover font-(weight:--primary-label-weight)',
         outline:
           'border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+        /** Outlined, see-through in the light too: on a page's own ground (the empty list's examples) */
+        'outline-clear':
+          'border-border hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground bg-transparent',
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
         ghost:
@@ -97,6 +100,16 @@
         'quick-touch':
           "size-control rounded-[min(var(--radius-md),12px)] [&_svg:not([class*='size-'])]:size-[22px]",
         'quick-more': "size-control [&_svg:not([class*='size-'])]:size-[22px]",
+        /** The multi-select bar's × on phones, one of its big tiles */
+        tile: 'h-14 w-12 rounded-2xl [&_svg]:size-6!',
+        /** An emoji for its label; -lg beside a form's field */
+        emoji: 'size-control text-lg',
+        'emoji-lg': 'size-control-lg text-lg',
+        /** Across a panel, no edge of its own; -round in a phone's sheet */
+        flush:
+          'h-control gap-1.5 border-0 px-2.5 shadow-none has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
+        'flush-round':
+          'h-control gap-1.5 rounded-xl border-0 px-2.5 shadow-none has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
         /** The round ↑ that adds what's written, grey until there is something */
         send: 'size-control-lg rounded-full shadow-sm disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none',
         /** An open task's Save; -touch on phones */
@@ -134,6 +147,8 @@
       },
       /** Its label in the text's colour where the line around it is muted */
       ink: { true: 'text-foreground' },
+      /** Its label in plain weight: words to put in, not an action */
+      plain: { true: 'font-normal' },
       /** Lies over what's around it */
       raised: { true: 'shadow-sm' },
     },
@@ -152,6 +167,7 @@
       size?: ButtonSize;
       reveal?: VariantProps<typeof buttonVariants>['reveal'];
       ink?: boolean;
+      plain?: boolean;
       raised?: boolean;
     };
 </script>
@@ -163,6 +179,7 @@
     size = 'default',
     reveal = undefined,
     ink = false,
+    plain = false,
     raised = false,
     ref = $bindable(null),
     href = undefined,
@@ -179,7 +196,7 @@
     data-slot="button"
     data-size={size}
     data-variant={variant}
-    class={cn(buttonVariants({ variant, size, reveal, ink, raised }), className)}
+    class={cn(buttonVariants({ variant, size, reveal, ink, plain, raised }), className)}
     href={disabled ? undefined : href}
     aria-disabled={disabled}
     role={disabled ? 'link' : undefined}
@@ -194,7 +211,7 @@
     data-slot="button"
     data-size={size}
     data-variant={variant}
-    class={cn(buttonVariants({ variant, size, reveal, ink, raised }), className)}
+    class={cn(buttonVariants({ variant, size, reveal, ink, plain, raised }), className)}
     {type}
     {disabled}
     {...restProps}

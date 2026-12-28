@@ -12,6 +12,8 @@
   import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';
   import { TextButton } from '#lib/components/ui/text-button/index.js';
+  import { Chip, ChipRemove } from '#lib/components/ui/chip/index.js';
+  import { RowButton } from '#lib/components/ui/row-button/index.js';
   import { dayLabel } from '#lib/dates.js';
   import { m } from '#lib/i18n.js';
   import { tip } from '#lib/tip.js';
@@ -282,11 +284,8 @@
     class="bg-accent text-foreground inline-flex max-w-full items-center gap-0.5 rounded-pill py-0.5 ps-2 pe-0.5 text-micro"
   >
     <span class="truncate">{label}</span>
-    <button
-      type="button"
-      class="text-muted-foreground hover:text-foreground hover:bg-background flex size-4 shrink-0 items-center justify-center rounded-full"
-      aria-label={m.calendar_remove_filter({ name: label })}
-      onclick={remove}><X class="size-3" /></button
+    <ChipRemove aria-label={m.calendar_remove_filter({ name: label })} onclick={remove}
+      ><X class="size-3" /></ChipRemove
     >
   </span>
 {/snippet}
@@ -316,11 +315,10 @@
     >
     {#each cal.layers.lists as l (l.id)}
       {@const on = f.lists.includes(l.id)}
-      <button
-        type="button"
+      <RowButton
         role="checkbox"
         aria-checked={on}
-        class="hover:bg-accent active:bg-accent flex min-h-7 items-center gap-2.5 rounded-md px-1.5 text-left text-meta"
+        look="filter"
         data-testid="tray-filter-list"
         onclick={() => sched.toggleIn('lists', l.id)}
       >
@@ -334,7 +332,7 @@
         >
         <ListIcon list={l} class={cn('-mx-0.5 size-3.5', l.inbox && !l.color && 'text-inbox')} />
         <span class="truncate">{l.inbox ? m.list_inbox() : l.name || m.untitled()}</span>
-      </button>
+      </RowButton>
     {/each}
   </div>
   {#if cal.model.tagNames.length}
@@ -343,16 +341,8 @@
       <div class="flex flex-wrap gap-1 px-1">
         {#each cal.model.tagNames as tag (tag)}
           {@const on = f.tags.includes(tag)}
-          <button
-            type="button"
-            aria-pressed={on}
-            class={cn(
-              'rounded-pill px-2 py-0.5 text-xs',
-              on
-                ? 'bg-state text-state-foreground'
-                : 'bg-fill-quiet text-muted-foreground hover:text-foreground',
-            )}
-            onclick={() => sched.toggleIn('tags', tag)}>#{tag}</button
+          <Chip aria-pressed={on} look="tag" {on} onclick={() => sched.toggleIn('tags', tag)}
+            >#{tag}</Chip
           >
         {/each}
       </div>

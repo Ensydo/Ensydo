@@ -28,13 +28,17 @@
   import * as Avatar from '#lib/components/ui/avatar/index.js';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { CardRow } from '#lib/components/ui/card-row/index.js';
-  import { Chip, ChipClear } from '#lib/components/ui/chip/index.js';
+  import { Chip, ChipClear, ChipRemove } from '#lib/components/ui/chip/index.js';
   import {
     HeadingButton,
     PageTitleButton,
     SectionToggle,
   } from '#lib/components/ui/heading-button/index.js';
   import { IconTile } from '#lib/components/ui/icon-tile/index.js';
+  import { BubbleButton } from '#lib/components/ui/bubble-button/index.js';
+  import { RowButton } from '#lib/components/ui/row-button/index.js';
+  import { RowIconButton } from '#lib/components/ui/row-icon-button/index.js';
+  import { SwipeButton } from '#lib/components/ui/swipe-button/index.js';
   import { PanelButton } from '#lib/components/ui/panel-button/index.js';
   import { MediaButton } from '#lib/components/ui/media-button/index.js';
   import { TouchRow } from '#lib/components/ui/touch-row/index.js';
@@ -59,7 +63,17 @@
   // (The file viewer's own buttons, two of MediaButton's looks)
   import '#lib/viewer.css';
   import { touchOnly } from '#lib/pointer.js';
-  import { Plus, Search, Settings, Trash2, Inbox, ChevronRight } from '@lucide/svelte';
+  import {
+    Check,
+    ChevronDown,
+    ChevronRight,
+    Inbox,
+    Plus,
+    Search,
+    Settings,
+    Trash2,
+    X,
+  } from '@lucide/svelte';
 
   /**
    * Every ui component (src/lib/components/ui) and its variants, light and dark side by side, with
@@ -90,6 +104,7 @@
     'default',
     'secondary',
     'outline',
+    'outline-clear',
     'ghost',
     'quiet',
     'muted',
@@ -138,6 +153,8 @@
     'notice-quiet',
     'confirm',
     'confirm-lg',
+    'flush',
+    'flush-round',
   ] as const;
   const iconSizes = [
     'icon-xs',
@@ -234,6 +251,7 @@
     </InputGroup.Root>
     <Textarea placeholder="Textarea" />
     <Textarea tall placeholder="Textarea tall" />
+    <Textarea code placeholder="Textarea code" />
     <SearchWell.Root>
       <SearchWell.Field
         ><Search /><span>SearchWell: the sidebar head's search</span></SearchWell.Field
@@ -374,18 +392,25 @@
     </label>
     <p class="text-muted-foreground flex gap-3 text-xs">
       <TextButton>TextButton</TextButton>
+      <span class="bg-accent inline-flex items-center gap-0.5 rounded-pill ps-2 pe-0.5 text-micro"
+        >ChipRemove<ChipRemove aria-label="ChipRemove"><X class="size-3" /></ChipRemove></span
+      >
       <TextButton variant="link">link</TextButton>
       <TextButton variant="link-quiet">link-quiet</TextButton>
       <TextButton variant="more">more</TextButton>
       <TextButton variant="action">action</TextButton>
       <TextButton variant="action-accent">action-accent</TextButton>
       <TextButton variant="strong">strong</TextButton>
+      <TextButton variant="side">side</TextButton>
+      <TextButton variant="side-accent">side-accent</TextButton>
+      <TextButton variant="fold">fold<ChevronDown class="size-3.5" /></TextButton>
+      <TextButton variant="load">load</TextButton>
       <TextButton variant="opens">opens<ChevronRight class="size-4" /></TextButton>
       <TextButton variant="opens-meta">opens-meta<ChevronRight class="size-4" /></TextButton>
     </p>
     {#each [false, true] as touch (touch)}
       <div class="flex flex-wrap items-center gap-1.5">
-        {#each ['plain', 'fill', 'ring', 'set', 'token'] as const as look (look)}
+        {#each ['plain', 'fill', 'ring', 'set', 'token', 'tag', 'person', 'person-off'] as const as look (look)}
           <Chip {look} {touch}><Inbox />Chip {look}</Chip>
           <Chip {look} {touch} on>on</Chip>
         {/each}
@@ -474,7 +499,16 @@
       ><Inbox class="size-6" /></PageTitleButton
     >
     <div class="text-muted-foreground flex gap-1">
-      <Button variant="ghost" ink>Button ink</Button><Button variant="outline" ink>ink</Button>
+      <Button variant="ghost" ink>Button ink</Button><Button variant="outline" ink>ink</Button
+      ><Button variant="secondary" size="sm" plain>plain</Button><Button
+        variant="ghost"
+        size="emoji"
+        aria-label="Button emoji">👋</Button
+      ><Button variant="outline" size="emoji-lg" aria-label="Button emoji-lg">👋</Button><Button
+        variant="ghost"
+        size="tile"
+        aria-label="Button tile"><X /></Button
+      >
     </div>
     <div class="group/check flex w-full items-start">
       <Checkbox size="line" aria-label="Checkbox line" class="mt-2" />
@@ -493,6 +527,46 @@
       <AddButton look="first"><Plus /><span class="ms-2">AddButton first</span></AddButton>
       <AddButton look="kind">kind</AddButton>
     </div>
+    <RowButton look="reminder" class="w-full"><Inbox class="size-4" />RowButton reminder</RowButton>
+    <RowButton look="list"><Inbox class="size-4" />RowButton list</RowButton>
+    <RowButton look="filter"><Check class="size-3.5" />RowButton filter</RowButton>
+    <RowButton look="place"><Inbox class="size-4.5" />RowButton place</RowButton>
+    <RowButton look="start">RowButton start</RowButton>
+    <RowButton look="start-head">RowButton start-head</RowButton>
+    <RowButton look="show"><Inbox />RowButton show</RowButton>
+    <RowButton look="show-touch"><Inbox />RowButton show-touch</RowButton>
+    <div class="flex items-center gap-2">
+      {#each [false, true] as touch (touch)}
+        <RowIconButton look="menu" {touch} aria-label="RowIconButton menu {touch}"
+          ><Settings /></RowIconButton
+        >
+        <RowIconButton look="menu" {touch} on aria-label="RowIconButton menu on {touch}"
+          ><Settings /></RowIconButton
+        >
+        <RowIconButton look="show" {touch} aria-label="RowIconButton show {touch}"
+          ><Settings /></RowIconButton
+        >
+        <RowIconButton look="show" {touch} on aria-label="RowIconButton show on {touch}"
+          ><Settings /></RowIconButton
+        >
+        <RowIconButton look="close" {touch} aria-label="RowIconButton close {touch}"
+          ><X class="size-4" /></RowIconButton
+        >
+      {/each}
+    </div>
+    <div class="flex h-14 gap-1">
+      <SwipeButton><Check class="size-4" />SwipeButton</SwipeButton>
+      <SwipeButton main><Check class="size-4" />main</SwipeButton>
+    </div>
+    {#each ['primary', 'ink'] as const as ground (ground)}
+      <div
+        class={['flex gap-1 rounded-lg p-2', ground === 'primary' ? 'bg-primary' : 'bg-foreground']}
+      >
+        <BubbleButton {ground}>BubbleButton {ground}</BubbleButton>
+        <BubbleButton {ground} look="word">word</BubbleButton>
+        <BubbleButton {ground} look="go">go</BubbleButton>
+      </div>
+    {/each}
     <AddButton look="row"><Plus class="size-4" />AddButton row</AddButton>
     <div class="flex w-full flex-col">
       <SearchButton><Search class="size-5" />SearchButton row</SearchButton>
