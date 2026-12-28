@@ -232,7 +232,12 @@ jobs:
       - name: The Swift driver's tests
         env:
           ENSYDO_TEST_SERVER: http://127.0.0.1:8080
+          DATABASE_URL: postgres://ensydo:test@localhost:5432/ensydo
         run: |
           swift --version
           ../apps/ios/scripts/core.sh host
-          swift test --package-path ../apps/ios/EnsydoKit
+          # In two halves: together they sign up more often than a server takes from one address in an
+          # hour (20), so its count starts anew between them.
+          swift test --package-path ../apps/ios/EnsydoKit --skip AccountTests
+          psql "$DATABASE_URL" -c 'truncate rate_limits'
+          swift test --package-path ../apps/ios/EnsydoKit --filter AccountTests
