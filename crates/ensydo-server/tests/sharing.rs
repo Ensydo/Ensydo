@@ -3983,3 +3983,62 @@ with_db!(
         assert_eq!(w.shares(&bob).await.len(), 1);
     }
 );
+
+with_db!(
+    whoever_leaves_a_list_takes_along_what_their_agent_sent_and_nothing_else,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let (trip, shop, bots) = (w.list(&ann).await, w.list(&ann).await, new_id());
+        let (bot, second) = (new_id(), new_id());
+        let mut sql = format!(
+            "insert into users (id, owner_id) values ('{bot}', '{b}'), ('{second}', '{b}');
+             insert into spaces (id, kind) values ('{bots}', 'list');
+             insert into space_members (space_id, user_id, role)
+               values ('{bots}', '{bot}', 'owner'), ('{bots}', '{b}', 'editor'),
+                 ('{bots}', '{second}', 'editor');",
+            b = bob.id,
+        );
+        for list in [trip, shop] {
+            sql += &format!(
+                "insert into space_members (space_id, user_id, role)
+                   values ('{list}', '{b}', 'editor'), ('{list}', '{bot}', 'editor');
+                 insert into space_shares (space_id, from_user, to_user, kind, sealed)
+                   values ('{list}', '{bot}', '{c}', 'invite', '{SEALED}'),
+                     ('{list}', '{a}', '{second}', 'invite', '{SEALED}');",
+                a = ann.id,
+                b = bob.id,
+                c = cy.id,
+            );
+        }
+        w.sql(&sql).await;
+        let left = async |list: Uuid| -> Vec<Uuid> {
+            let db = w.pool.get().await.unwrap();
+            let rows = db
+                .query(
+                    "select user_id from space_members where space_id = $1
+                     union all select to_user from space_shares where space_id = $1",
+                    &[&list],
+                )
+                .await
+                .unwrap();
+            let mut ids: Vec<Uuid> = rows.iter().map(|r| r.get(0)).collect();
+            ids.sort();
+            ids
+        };
+        let sorted = |mut ids: Vec<Uuid>| {
+            ids.sort();
+            ids
+        };
+
+        // Out of the trip: his agents too, and nobody joins on their word any more.
+        w.ok(&ann, "DELETE", &member_path(trip, bob.id), None).await;
+        assert_eq!(left(trip).await, [ann.id]);
+        let all = sorted(vec![ann.id, bob.id, bot, cy.id, second]);
+        assert_eq!(left(shop).await, all);
+
+        // Out of his own agent's list: a list keeps its owner.
+        w.ok(&bob, "DELETE", &member_path(bots, bob.id), None).await;
+        assert_eq!(left(bots).await, [bot]);
+    }
+);
