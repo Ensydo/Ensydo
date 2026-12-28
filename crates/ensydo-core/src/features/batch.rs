@@ -705,12 +705,12 @@ enum Back {
 
 /// A task moved to another list with its subtasks: where it was, and each copy with the
 /// fields it had there.
-#[derive(Debug, Clone)]
-struct Tree {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Tree {
     /// The top copy.
-    copy: String,
+    pub(crate) copy: String,
     /// The list it was in.
-    list: String,
+    pub(crate) list: String,
     /// Its parent there.
     parent: Option<String>,
     /// Each copy, with its `section` (and `kind` when it became a note, its `assignee` and
@@ -1085,7 +1085,7 @@ async fn fields(engine: &Engine, id: &str) -> Result<Option<Obj>, String> {
 }
 
 /// A task's list and fields as stored, when it is one and not in the trash.
-async fn stored(engine: &Engine, id: &str) -> Result<Option<(String, Obj)>, String> {
+pub(crate) async fn stored(engine: &Engine, id: &str) -> Result<Option<(String, Obj)>, String> {
     let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
     Ok(record.and_then(|r| {
         let fields = r
@@ -2085,9 +2085,9 @@ fn day_changes(t: &Obj, date: Option<&str>) -> Obj {
 }
 
 /// What a Move needs to take its target list's members itself ([`sharing::move_members`]).
-struct People<'a>(
-    &'a RefCell<BTreeMap<String, sharing::Outcome>>,
-    &'a Rc<Bridge>,
+pub(crate) struct People<'a>(
+    pub(crate) &'a RefCell<BTreeMap<String, sharing::Outcome>>,
+    pub(crate) &'a Rc<Bridge>,
 );
 
 /// The engine task; `wrote` gets the ids of the records written, also those written before a
@@ -2415,65 +2415,16 @@ async fn run(
                         count += 1;
                         return Ok(());
                     }
-                    // What the Undo puts back on each copy: read before the originals are gone.
-                    let mut was = BTreeMap::new();
-                    for one in std::iter::once(id.clone()).chain(
-                        descendant_ids(engine, &id)
-                            .await
-                            .map_err(|e| e.to_string())?,
-                    ) {
-                        if let Some(f) = fields(engine, &one).await? {
-                            was.insert(one, as_was(&f, MOVE_BACK.iter()));
-                        }
-                    }
-                    let mut moved = Pairs(Vec::new());
-                    let copy = move_tree(
-                        engine,
-                        &id,
-                        &list_id,
-                        None,
-                        &mut moved,
-                        members.as_deref(),
-                        &mut RandomIds(&engine.shell),
-                    )
-                    .await
-                    .map_err(|e| e.to_string())?;
-                    wrote.extend(moved.0.iter().cloned());
-                    // (Kept before what follows: if that fails, it has moved all the same.)
-                    count += 1;
-                    trees.push(Tree {
-                        copy: copy.clone(),
-                        list,
-                        parent: text(&f, "parent").map(str::to_owned),
-                        was: moved
-                            .0
-                            .chunks(2)
-                            .filter_map(|p| match p {
-                                [from, to] => Some((to.clone(), was.remove(from)?)),
-                                _ => None,
-                            })
-                            .collect(),
-                    });
-                    // (1Gbh2nbZ) Into a notebook a task becomes a note.
-                    if notebook {
-                        let mut notes = Vec::new();
-                        for to in moved.0.iter().skip(1).step_by(2) {
-                            let task = fields(engine, to).await?;
-                            if task.is_some_and(|f| text(&f, "kind") != Some("note")) {
-                                let mut c = Obj::new();
-                                c.insert("kind".into(), Value::from("note"));
-                                notes.push((to.clone(), c));
-                            }
-                        }
-                        if !notes.is_empty() {
-                            update_items(engine, notes, false)
-                                .await
-                                .map_err(|e| e.to_string())?;
-                        }
-                    }
-                    update_items(engine, vec![(copy, put)], true)
-                        .await
-                        .map_err(|e| e.to_string())?;
+                    // (Kept before a failure that follows: it has moved all the same.)
+                    let before = trees.len();
+                    let to = MoveTo {
+                        list: &list_id,
+                        members: members.as_deref(),
+                        notebook,
+                    };
+                    let moved = move_to(engine, (&id, list, &f), &to, put, &mut trees, wrote).await;
+                    count += trees.len() - before;
+                    moved?;
                     Ok(())
                 };
                 if let Err(e) = done.await {
@@ -3187,7 +3138,10 @@ fn was_of(tasks: &[(String, Obj)], key: &str) -> Vec<(String, Obj)> {
 }
 
 /// `task`'s `keys` as they are (missing: null), to be written back.
-fn as_was<'k>(task: &Obj, keys: impl Iterator<Item = &'k (impl AsRef<str> + 'k + ?Sized)>) -> Obj {
+pub(crate) fn as_was<'k>(
+    task: &Obj,
+    keys: impl Iterator<Item = &'k (impl AsRef<str> + 'k + ?Sized)>,
+) -> Obj {
     keys.map(|k| {
         let k = k.as_ref();
         (k.to_owned(), task.get(k).cloned().unwrap_or(Value::Null))
@@ -3309,10 +3263,87 @@ async fn put_back(
     Ok(())
 }
 
+/// Where [`move_to`] moves a task.
+pub(crate) struct MoveTo<'a> {
+    /// The list.
+    pub(crate) list: &'a str,
+    /// Its members, whom a task may stay assigned to.
+    pub(crate) members: Option<&'a [String]>,
+    /// It's a notebook: a task becomes a note there (1Gbh2nbZ).
+    pub(crate) notebook: bool,
+}
+
+/// Moves task `id` of list `list` (its fields: `f`) to another list with its subtasks, then
+/// writes `put` on the copy. `trees` gets what its Undo needs as soon as it has moved, also when
+/// what follows fails.
+pub(crate) async fn move_to(
+    engine: &Engine,
+    (id, list, f): (&str, String, &Obj),
+    to: &MoveTo<'_>,
+    put: Obj,
+    trees: &mut Vec<Tree>,
+    wrote: &mut Vec<String>,
+) -> Result<(), String> {
+    // What the Undo puts back on each copy: read before the originals are gone.
+    let mut was = BTreeMap::new();
+    let along = descendant_ids(engine, id).await;
+    for one in std::iter::once(id.to_owned()).chain(along.map_err(|e| e.to_string())?) {
+        if let Some(f) = fields(engine, &one).await? {
+            was.insert(one, as_was(&f, MOVE_BACK.iter()));
+        }
+    }
+    let mut moved = Pairs(Vec::new());
+    let copy = move_tree(
+        engine,
+        id,
+        to.list,
+        None,
+        &mut moved,
+        to.members,
+        &mut RandomIds(&engine.shell),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    wrote.extend(moved.0.iter().cloned());
+    trees.push(Tree {
+        copy: copy.clone(),
+        list,
+        parent: text(f, "parent").map(str::to_owned),
+        was: moved
+            .0
+            .chunks(2)
+            .filter_map(|p| match p {
+                [from, to] => Some((to.clone(), was.remove(from)?)),
+                _ => None,
+            })
+            .collect(),
+    });
+    if to.notebook {
+        let mut notes = Vec::new();
+        for to in moved.0.iter().skip(1).step_by(2) {
+            let task = fields(engine, to).await?;
+            if task.is_some_and(|f| text(&f, "kind") != Some("note")) {
+                notes.push((to.clone(), one("kind", Value::from("note"))));
+            }
+        }
+        if !notes.is_empty() {
+            update_items(engine, notes, false)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    if put.is_empty() {
+        return Ok(());
+    }
+    update_items(engine, vec![(copy, put)], true)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// A move to another list's Undo, as the web's `move` does it: each tree moved back (`moveTree`
 /// to its list, under its parent), then each copy's section and note-ness as they were, and an
 /// assignee dropped on the way given back when they're a member there (`#unassigned`).
-async fn move_back(
+pub(crate) async fn move_back(
     engine: &Engine,
     trees: Vec<Tree>,
     people: &People<'_>,
