@@ -127,7 +127,7 @@ pub fn field_defaults(kind: &str) -> Option<Obj> {
         "habit" => json!({
             "description": "", "icon": null, "color": null, "reminders": [],
             "archivedAt": null, "deletedAt": null, "checkins": {}, "category": null,
-            "mode": "together", "joined": {},
+            "mode": "together", "joined": {}, "formerIds": [],
         }),
         "habitLog" => json!({ "days": {} }),
         "habitPrefs" => json!({ "reminders": [], "category": null, "archivedAt": null }),

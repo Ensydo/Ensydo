@@ -415,6 +415,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// isn't.
     pub(crate) async fn check_moves(&self, received: &[Received]) -> Result<()> {
         let mut refs: IndexSet<String> = IndexSet::new();
+        let mut logs: IndexMap<String, String> = IndexMap::new();
         for Received {
             space_id,
             id,
@@ -423,6 +424,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             ..
         } in received
         {
+            // A moved routine by its own ID too: check-ins left behind are found from it
+            // (`may_have_left_behind`). Its habitPrefs may be here before they say it was moved.
+            if matches!(kind(p), "habit" | "habitPrefs") {
+                let known = before.as_ref().map(former).unwrap_or_default();
+                let mut new = former(p);
+                new.retain(|id| !known.contains(id));
+                if !new.is_empty() {
+                    self.st().moves_to_check.insert(id.clone());
+                    let new = new.iter().filter_map(Value::as_str).map(str::to_owned);
+                    self.st().moves_to_check.extend(new);
+                }
+            }
             if let Some(before) = before {
                 let mut lost = former(before);
                 lost.retain(|id| !former(p).contains(id));
@@ -438,6 +451,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     self.st().moves_to_check.insert(id.to_owned());
                 }
             }
+            // Check-ins, which may be of a routine that isn't here (below).
+            if kind(p) == "habitLog"
+                && let Some(habit) = truthy_str(field(p, "habit"))
+            {
+                logs.insert(id.clone(), habit.to_owned());
+            }
             let reference = match kind(p) {
                 "comment" => truthy_str(field(p, "item")),
                 "item" => truthy_str(field(p, "parent")),
@@ -447,6 +466,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 && !self.st().moves_to_check.contains(reference)
             {
                 refs.insert(reference.to_owned());
+            }
+        }
+        if !logs.is_empty() {
+            let habits: Vec<String> = logs.values().cloned().collect();
+            let found = self.storage.get_many(&habits).await?;
+            for (id, habit) in logs.into_keys().zip(found) {
+                if habit.is_none() {
+                    self.st().moves_to_check.insert(id);
+                }
             }
         }
         if refs.is_empty() {

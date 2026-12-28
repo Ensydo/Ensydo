@@ -232,6 +232,14 @@ export const ChecklistEntrySchema = stamped({
  */
 export const BroughtEntrySchema = stamped({ at: v.string() });
 
+/** How many former IDs a moved task or routine keeps (the oldest go first) */
+export const MAX_FORMER_IDS = 50;
+
+const FormerIdsSchema = v.pipe(
+  v.array(v.pipe(v.string(), v.maxLength(64))),
+  v.maxLength(MAX_FORMER_IDS),
+);
+
 /**
  * A file attached to an item. The encrypted file lives on the server at
  * /api/spaces/<list>/files/<entry ID>; its key and metadata stay here. Merged entry by entry.
@@ -1099,6 +1107,13 @@ export const HabitFieldsSchema = v.object({
    * Files a routine its creator made in someone else's list as theirs, not "Shared with me".
    */
   createdBy: v.optional(v.nullable(v.pipe(v.string(), v.maxLength(64)))),
+  /**
+   * The IDs it had before it was moved to another space (a move makes a copy), oldest first: what
+   * another device did to the old one meanwhile finds it by them
+   */
+  formerIds: v.optional(FormerIdsSchema),
+  /** When values were written that were brought over to this moved routine, by field */
+  broughtAt: v.optional(v.record(v.string(), BroughtEntrySchema)),
 });
 
 export const HabitPayloadSchema = v.object({
@@ -1150,6 +1165,12 @@ export const HabitPrefsFieldsSchema = v.object({
   category: v.optional(v.nullable(v.string())),
   /** ISO timestamp: archived (stopped, history kept), or null */
   archivedAt: v.optional(v.nullable(v.string())),
+  /**
+   * The IDs the routine had before this user moved it. Unlike the routine's own `formerIds`, which
+   * everyone in its list can write, only this user can: they're what lets their check-ins follow
+   * out of the personal space
+   */
+  formerIds: v.optional(FormerIdsSchema),
 });
 
 export const HabitPrefsPayloadSchema = v.object({
@@ -1286,9 +1307,6 @@ export const FilterPayloadSchema = v.object({
   fields: FilterFieldsSchema,
 });
 
-/** How many former IDs an item keeps (the oldest go first) */
-export const MAX_FORMER_IDS = 50;
-
 /** An item lives in its list's space; the space is its list. */
 export const ItemFieldsSchema = v.object({
   kind: v.optional(v.picklist(['task', 'note'])),
@@ -1410,9 +1428,7 @@ export const ItemFieldsSchema = v.object({
    * The IDs it had before it was moved to another list (a move makes a copy),
    * oldest first, so links to it still open it (LinkIndex)
    */
-  formerIds: v.optional(
-    v.pipe(v.array(v.pipe(v.string(), v.maxLength(64))), v.maxLength(MAX_FORMER_IDS)),
-  ),
+  formerIds: v.optional(FormerIdsSchema),
   /** When values were written that were brought over to this moved task, by field */
   broughtAt: v.optional(v.record(v.string(), BroughtEntrySchema)),
 });

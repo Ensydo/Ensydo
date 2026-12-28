@@ -333,6 +333,23 @@ pub struct HabitFields {
         with = "crate::js::nullable"
     )]
     pub created_by: Option<Option<String>>,
+    /// The IDs it had before it was moved to another space, oldest first.
+    #[serde(
+        default,
+        rename = "formerIds",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
+    pub former_ids: Option<Vec<String>>,
+    /// When values were written that were brought over to this moved routine, by field
+    /// (`BroughtEntrySchema`).
+    #[serde(
+        default,
+        rename = "broughtAt",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
+    pub brought_at: Option<Record<Stamped<Extra>>>,
     /// Fields from newer clients.
     #[serde(flatten)]
     pub extra: Extra,
@@ -393,6 +410,14 @@ pub struct HabitPrefsFields {
         with = "crate::js::nullable"
     )]
     pub archived_at: Option<Option<String>>,
+    /// The IDs the routine had before this user moved it.
+    #[serde(
+        default,
+        rename = "formerIds",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
+    pub former_ids: Option<Vec<String>>,
     /// Fields from newer clients.
     #[serde(flatten)]
     pub extra: Extra,
