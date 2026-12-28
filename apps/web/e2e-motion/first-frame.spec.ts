@@ -193,9 +193,9 @@ const BUDGETS: Budget[] = [
 /**
  * The scale budget (qG079enN): nothing a tap does before its first frame may grow with the account
  * (docs/development.md#a-tap-does-only-its-first-frame, rule 2). Each interaction here is measured
- * on an account of SMALL and of BIG tasks in the same test, alternating, ROUNDS times each, at 4×
- * CPU: a ratio within one run, so a slow or busy runner slows both sides. Two checks on the
- * fastest rounds (a busy box only adds time):
+ * on an account of SMALL and of BIG tasks in the same test, alternating, ROUNDS times each (twice
+ * as many when that's over budget), at 4× CPU: a ratio within one run, so a slow or busy runner
+ * slows both sides. Two checks on the fastest rounds (a busy box only adds time):
  * - our whole script before the first frame: BIG's at most SCALE_FACTOR × SMALL's + SCALE_SLACK;
  * - each function's time (with what it called): BIG's in every round at most FN_FACTOR × its most
  *   at SMALL + FN_SLACK ms. A walk over every task shows here long before it moves the whole tap
@@ -215,6 +215,13 @@ const SCALE: { scenario: string; action: MotionAction; why: string }[] = [
 const SMALL = 300;
 const BIG = 20_000;
 const ROUNDS = 3;
+/**
+ * Over budget after those, as many again, and the verdict is over all of them: a runner busy for
+ * a while (its script took 2 to 3 times as long) slowed all three rounds of one size, and what
+ * was named had nothing to do with the account (xDzlhfj8). Load only ever adds time, so work
+ * that does grow with the account is still there in the quietest of six.
+ */
+const MOST_ROUNDS = 2 * ROUNDS;
 const SCALE_FACTOR = 1.5;
 /** ms of our script at 4× CPU */
 const SCALE_SLACK = 30;
@@ -350,9 +357,14 @@ if (TAP_SURVEY) {
         ],
       });
       const runs: Record<number, FirstFrame[]> = { [SMALL]: [], [BIG]: [] };
+      const verdict = () =>
+        scaleVerdict(runs[SMALL]!, runs[BIG]!, { fnFactor: FN_FACTOR, fnSlack: FN_SLACK });
+      const budget = (v: ReturnType<typeof verdict>) => SCALE_FACTOR * v.small + SCALE_SLACK;
+      const within = (v: ReturnType<typeof verdict>) => !v.grown.length && v.big <= budget(v);
       // (Closed however the rounds end: skipped, failed or timed out)
       try {
-        for (let round = 0; round < ROUNDS; round++)
+        for (let round = 0; round < MOST_ROUNDS; round++) {
+          if (round === ROUNDS && within(verdict())) break;
           // (Alternating which goes first: a runner getting busier hits both.)
           for (const size of round % 2 ? [BIG, SMALL] : [SMALL, BIG]) {
             // (The same rest at both sizes: late timers, the search's warm-up, land in neither tap.)
@@ -372,18 +384,18 @@ if (TAP_SURVEY) {
             runs[size].push(r);
             await context.close();
           }
+        }
       } finally {
         await browser.close();
       }
-      const v = scaleVerdict(runs[SMALL], runs[BIG], { fnFactor: FN_FACTOR, fnSlack: FN_SLACK });
+      const v = verdict();
       console.log(
         `scale ${c.scenario} ${c.action}: script ${v.small.toFixed(0)} → ${v.big.toFixed(0)} ms` +
+          (runs[BIG]!.length > ROUNDS ? ` (${runs[BIG]!.length} rounds)` : '') +
           (v.grown.length ? `\n    grown: ${v.grown.join(', ')}` : ''),
       );
       expect(v.grown, 'functions that grow with the account (rule 2)').toEqual([]);
-      expect(v.big, `script at ${BIG} tasks, ms`).toBeLessThanOrEqual(
-        SCALE_FACTOR * v.small + SCALE_SLACK,
-      );
+      expect(v.big, `script at ${BIG} tasks, ms`).toBeLessThanOrEqual(budget(v));
     });
 
   for (const b of BUDGETS.filter((b) => !ONLY || ONLY.split(',').includes(b.scenario)))
