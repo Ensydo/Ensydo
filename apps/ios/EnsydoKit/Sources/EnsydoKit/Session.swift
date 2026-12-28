@@ -192,6 +192,8 @@ public enum WhenEdit: Hashable, Sendable {
   /// All day, and no length.
   case clearTime
   case someday
+  /// No start and not Someday; the deadline stays.
+  case noStart
   /// Every date taken away.
   case clear
   case `repeat`(RepeatEdit)
@@ -216,6 +218,7 @@ public enum WhenEdit: Hashable, Sendable {
     case .lengthTyped(let text): ["edit": "lengthTyped", "text": .string(text)]
     case .clearTime: ["edit": "clearTime"]
     case .someday: ["edit": "someday"]
+    case .noStart: ["edit": "noStart"]
     case .clear: ["edit": "clear"]
     case .repeat(let change): ["edit": "repeat", "change": .object(change.fields)]
     case .reminder(let minutes, let on, let ofDeadline):
@@ -234,6 +237,8 @@ public enum WhenEdit: Hashable, Sendable {
 public enum RepeatEdit: Hashable, Sendable {
   /// Nil: it doesn't repeat.
   case unit(RepeatFacts.Unit?)
+  /// Every one of the unit, or every weekday, and nothing of the rule before it.
+  case plain(RepeatFacts.Unit, workdays: Bool)
   /// Every day, or Monday to Friday.
   case daily(workdays: Bool)
   /// A weekday on or off, 0 Sunday … 6 Saturday.
@@ -251,6 +256,8 @@ public enum RepeatEdit: Hashable, Sendable {
   var fields: [String: JSON] {
     switch self {
     case .unit(let unit): ["edit": "unit", "unit": .string(unit?.rawValue ?? "none")]
+    case .plain(let unit, let workdays):
+      ["edit": "plain", "unit": .string(unit.rawValue), "workdays": .bool(workdays)]
     case .daily(let workdays): ["edit": "daily", "workdays": .bool(workdays)]
     case .day(let day): ["edit": "day", "day": .int(Int64(day))]
     case .last(let on): ["edit": "last", "on": .bool(on)]
