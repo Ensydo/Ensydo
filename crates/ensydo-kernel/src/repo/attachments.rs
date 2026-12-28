@@ -17,6 +17,7 @@ use crate::files::{decrypt_file, encrypt_file};
 use crate::hlc::parse_hlc;
 use crate::ids::new_id;
 use crate::merge::Obj;
+use crate::moved::copy_files;
 use crate::quickadd::text::{is_space, trim, trim_end};
 use crate::sync::engine::{EngineError, FILE_WAIT_MS, FileCheck, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
@@ -145,6 +146,7 @@ pub async fn add_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
         .await?;
     record_attachment(
         engine,
+        &record.space_id,
         item_id,
         &id,
         file.name,
@@ -161,15 +163,18 @@ pub async fn add_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// The record write of `addAttachment`: the entry for the uploaded file `id` (its `size` in
 /// plaintext bytes and its `key`) on the item or comment `item_id`. [`add_attachment`] calls it
 /// after its upload; a shell that streams the file up in chunks calls it once the file is stored.
+/// `space`: the list it was stored for. If the task was moved to another one while the file went
+/// up, the file is copied there, as the move does with the files it finds.
 ///
 /// # Errors
-/// `No item <id>`; the engine's.
+/// `No item <id>`; the engine's; a file copy's other than a 404.
 #[expect(
     clippy::too_many_arguments,
     reason = "addAttachment's own values, one per entry field"
 )]
 pub async fn record_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
+    space: &str,
     item_id: &str,
     id: &str,
     name: &str,
@@ -179,23 +184,25 @@ pub async fn record_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
     added_at: Option<String>,
     now: f64,
 ) -> Result<()> {
+    let id_of = id.to_owned();
     let record = engine.storage.get(item_id).await?;
-    if record
-        .filter(|r| r.payload.as_ref().is_some_and(is_item_or_comment))
-        .is_none()
-    {
-        // Moved while the file went up: it's put on the task where that is now.
-        item_here(engine, item_id).await?;
-    }
+    let item_id = match record.filter(|r| r.payload.as_ref().is_some_and(is_item_or_comment)) {
+        Some(record) => record.id,
+        None => {
+            let here = item_here(engine, item_id).await?;
+            copy_files(engine, space, &here.space_id, &here.id, [&id_of]).await?;
+            here.id
+        }
+    };
     let added_at = match added_at {
         Some(at) => at,
         None => iso_string(now)?,
     };
     let entry = file_entry(name, kind, size, key, &added_at);
-    let changes = IndexMap::from([(id.to_owned(), entry.clone())]);
+    let changes = IndexMap::from([(id_of, entry.clone())]);
     update_entries(
         engine,
-        item_id,
+        &item_id,
         "attachments",
         &changes,
         &|_| Some(entry.clone()),
