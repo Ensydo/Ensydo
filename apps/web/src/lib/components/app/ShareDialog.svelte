@@ -1,6 +1,6 @@
 <script lang="ts">
   import { noteUsage } from '#lib/usage-note.js';
-  import { m } from '#lib/i18n.js';
+  import { getLocale, m } from '#lib/i18n.js';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -26,7 +26,7 @@
   import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
   import * as Dialog from '#lib/components/ui/dialog/index.js';
   import type { List, View } from '#lib/tasks.js';
-  import { inviteToList, makeOwner, removeFromList } from '#lib/nesting.js';
+  import { inviteToList, makeOwner, removeFromList, stillInLists } from '#lib/nesting.js';
   import { removedHere } from '#lib/activity.js';
   import { agents } from '#lib/agents.svelte.js';
   import Bot from '@lucide/svelte/icons/bot';
@@ -338,12 +338,25 @@
       removedHere.set(p.id, Date.now());
       await removeFromList(view, list!, p.id);
       if (details?.id === p.id) details = null;
+      const still = area ? await stillInLists(view, list!, p.id) : [];
       await load();
+      if (still.length) error = stillIn(nameOf(p), still);
     } catch {
       error = m.settings_offline();
     } finally {
       busy = false;
     }
+  }
+
+  /** An area's lists that others own keep the person removed from it: said, with whom to ask. */
+  function stillIn(name: string, still: Awaited<ReturnType<typeof stillInLists>>) {
+    const lists = still.map((l) =>
+      m.share_still_in_list({ list: l.name, owner: app.nameOf(l.owner.id, l.owner.email) }),
+    );
+    return m.share_still_in({
+      name,
+      lists: new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(lists),
+    });
   }
 
   /** Hands the list over: this user stays as an editor; the roles change with the sync. */

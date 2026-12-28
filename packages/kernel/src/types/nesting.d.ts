@@ -135,6 +135,16 @@ export declare function removeFromList(
   userId: string,
 ): Promise<boolean>;
 /**
+ * The lists shared inside `list` that someone just removed from it (`removeFromList`) is still in,
+ * or invited to: those someone else owns, who alone can take them out.
+ */
+export declare function stillInLists(
+  s: Sharer,
+  lists: NestedList[],
+  list: Pick<List, 'id'>,
+  userId: string,
+): Promise<{ list: string; owner: Pick<UserInfo, 'id' | 'email'> }[]>;
+/**
  * A new key version for a list this user owns, sent to the members who stay (those the list
  * vouches for), as when someone is removed: after its read-only link was turned off or expired
  * (view-links.ts), so the old link reads nothing written from now on. Re-encrypting what's older

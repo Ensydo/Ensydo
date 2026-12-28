@@ -18,6 +18,7 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -99,6 +100,21 @@ class SharePeopleComposeTest : NotesComposeTest() {
         val e = events(screens, "remove").single()
         assertEquals("l1", e.getString("list"))
         assertEquals("u2", e.getString("user"))
+    }
+
+    // @feature:share.members
+    @Test
+    fun lists_the_person_is_still_in_are_named_with_their_owner() {
+        val still = JSONArray().put(JSONObject().put("id", "l9").put("name", "Trip").put("ownerId", "u9").put("owner", "Cy"))
+            .put(JSONObject().put("id", "l8").put("name", "Home").put("ownerId", "u8").put("owner", "Dee"))
+        open(Fake(SharePeopleFixtures.owner()) { JSONObject().put("outcome", "removed").put("wasMember", true).put("stillIn", still) })
+        await { count("share-member-role") == 2 }
+        rule.onAllNodesWithTag("share-member-role")[0].performClick()
+        rule.onNodeWithTag("share-remove").performClick()
+        rule.onNodeWithTag("share-people-ask-yes").performClick()
+        await { count("share-still-in") == 1 }
+        rule.onNodeWithTag("share-still-in").assertTextContains("“Trip” (owner: Cy) and “Home” (owner: Dee). Only", substring = true)
+        assertEquals(0, count("share-people-error"))
     }
 
     // @feature:share.members

@@ -9,6 +9,8 @@
     <string name="share_remove_title">%1$s aus „%2$s“ entfernen?</string>
     <string name="share_remove_desc">Die Person verliert die Aufgaben der Liste. Du kannst sie wieder einladen.</string>
     <string name="share_area_remove_desc">Die Person verliert die Listen des Bereichs und ihre Aufgaben. Du kannst sie wieder einladen.</string>
+    <string name="share_still_in">%1$s ist noch in %2$s. Nur der Besitzer einer Liste kann Leute daraus entfernen.</string>
+    <string name="share_still_in_list">„%1$s“ (Besitzer: %2$s)</string>
     <string name="share_remove_confirm">Entfernen</string>
     <string name="share_only_you">Bisher nur du.</string>
     <string name="share_leave">Liste verlassen</string>

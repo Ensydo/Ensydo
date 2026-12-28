@@ -1205,6 +1205,8 @@
   "share_remove_title": "{email} aus „{name}“ entfernen?",
   "share_remove_desc": "Die Person verliert die Aufgaben der Liste. Du kannst sie wieder einladen.",
   "share_area_remove_desc": "Die Person verliert die Listen des Bereichs und ihre Aufgaben. Du kannst sie wieder einladen.",
+  "share_still_in": "{name} ist noch in {lists}. Nur der Besitzer einer Liste kann Leute daraus entfernen.",
+  "share_still_in_list": "„{list}“ (Besitzer: {owner})",
   "share_remove_confirm": "Entfernen",
   "share_only_you": "Bisher nur du.",
   "share_leave": "Liste verlassen",

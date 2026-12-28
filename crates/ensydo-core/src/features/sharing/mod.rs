@@ -87,7 +87,7 @@ use ensydo_kernel::nesting::{
     NestedList, NestingState, RemoveError, Sharer as _, complete_pending_invites,
     confirm_key_versions, ensure_owners, every_nested_list_of, invite_to_list, invited_done,
     leave_list, make_owner, nested_lists_of, note_invited, reencrypt_lists, rekey_lists,
-    remove_from_list, resend_invites, set_role, take_new_keys,
+    remove_from_list, resend_invites, set_role, still_in_lists, take_new_keys,
 };
 use ensydo_kernel::sharing::{
     KeyStatus, SharingError, check_key, list_contacts, peek_key, trust_contact, update_profile,
@@ -701,6 +701,20 @@ pub struct Request {
     pub accepted: bool,
 }
 
+/// A list inside another one that someone removed from that one is still in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StillInList {
+    /// The list's id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Its owner's id.
+    pub owner_id: String,
+    /// Its owner's name: their profile's, else their address's.
+    pub owner: String,
+}
+
 /// How a sharing flow ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
@@ -772,6 +786,9 @@ pub enum Outcome {
     Removed {
         /// Whether they were a member of the list itself.
         was_member: bool,
+        /// The lists inside it they're still in: only those lists' owners can take them out.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        still_in: Vec<StillInList>,
     },
     /// The list is theirs.
     OwnerMade {
@@ -888,7 +905,7 @@ pub struct State {
     /// This user's profile space and whom its key went to ([`Event::SyncProfile`]).
     profile: Rc<RefCell<profile::Sent>>,
     /// The names of this user's contacts by id, as the profiles had them when the last
-    /// [`Event::Contacts`] was sent ([`State::set_names`]).
+    /// [`Event::Contacts`] or [`Event::Remove`] was sent ([`State::set_names`]).
     names: Rc<RefCell<BTreeMap<String, String>>>,
 }
 
@@ -913,7 +930,8 @@ impl State {
         self.members.borrow().get(list).cloned()
     }
 
-    /// The profile names (by user id) [`Event::Contacts`] names the contacts with; an empty or
+    /// The profile names (by user id) [`Event::Contacts`] names the contacts with, and
+    /// [`Event::Remove`] the owners of the lists someone is still in; an empty or
     /// missing one is their address's name.
     pub(crate) fn set_names(&self, names: BTreeMap<String, String>) {
         *self.names.borrow_mut() = names;
@@ -1204,13 +1222,22 @@ impl Flows {
         done
     }
 
-    /// [`Outcome::Contacts`] with each contact's name.
+    /// [`Outcome::Contacts`] with each contact's name, [`Outcome::Removed`] with the owners'.
     fn named(&self, mut result: Outcome) -> Outcome {
-        if let Outcome::Contacts { contacts, .. } = &mut result {
-            let names = self.names.borrow();
-            for c in contacts {
-                c.name = contact_name(names.get(&c.user_id).map(String::as_str), &c.email);
+        let names = self.names.borrow();
+        let name = |id: &str, email: &str| contact_name(names.get(id).map(String::as_str), email);
+        match &mut result {
+            Outcome::Contacts { contacts, .. } => {
+                for c in contacts {
+                    c.name = name(&c.user_id, &c.email);
+                }
             }
+            Outcome::Removed { still_in, .. } => {
+                for l in still_in {
+                    l.owner = name(&l.owner_id, &l.owner);
+                }
+            }
+            _ => {}
         }
         result
     }
@@ -1362,7 +1389,26 @@ async fn run(
         Event::Remove { list, user, .. } => {
             let lists = every_list_of(s).await?;
             match remove_from_list(s, &lists, &list, &user).await {
-                Ok(was_member) => Ok(Outcome::Removed { was_member }),
+                Ok(was_member) => {
+                    let still = still_in_lists(s, &lists, &list, &user)
+                        .await
+                        .map_err(|e| sharing_failure(&e))?;
+                    let named = |id: &str| lists.iter().find(|l| l.id == id);
+                    let still_in = still
+                        .into_iter()
+                        .map(|x| StillInList {
+                            name: named(&x.list).map_or_else(String::new, |l| l.name.clone()),
+                            id: x.list,
+                            owner_id: x.owner.id,
+                            // The address, until `named` puts the name there.
+                            owner: x.owner.email.unwrap_or_default(),
+                        })
+                        .collect();
+                    Ok(Outcome::Removed {
+                        was_member,
+                        still_in,
+                    })
+                }
                 Err(RemoveError::StillInLists { lists, cause }) => Err(Failure {
                     message: Some(lists.join(",")),
                     status: Failure::status_of_sharing(&cause),
