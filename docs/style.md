@@ -152,6 +152,9 @@ exception: `<!-- eslint-disable ensydo-style/control-sizes -->` with a comment w
   `aria-checked` / `aria-current` / `aria-selected` / `data-state=active` / `data-on`), plus
   `segmented-lg` where the switch leads a page (Appearance, sign-in). Lay the track out yourself
   (`grid grid-cols-3` or flex).
+- **Edges**: `cover-sides` paints the page to both sides of a sticky heading, over what scrolls by it;
+  `fade-cut` fades a name out before a row's own buttons (`--cut`: their width).
+- **A drawing's picture in dark**: `dark:drawing-invert`, Excalidraw's own dark mode.
 - **Rows in menus**: `MenuRow` (`ui/menu-row`): `h-control`, `text-meta`, 16 px icons;
   in the phone's date sheet (`large`) 48 px, `text-row`, `size-4.5` icons. Phone sheet rows:
   `text-row`, `size-4.5` icons, `min-h-control` or `h-12`.

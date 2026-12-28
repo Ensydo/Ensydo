@@ -1,6 +1,8 @@
 <script lang="ts">
   import Settings2 from '@lucide/svelte/icons/settings-2';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { CalendarButton, CalendarDayCell } from '#lib/components/ui/calendar-button/index.js';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import { viewSheet } from '#lib/mobile-nav/menu.svelte.js';
   import { phoneRange } from '#lib/calendar-range.svelte.js';
   import CalendarClock from '@lucide/svelte/icons/calendar-clock';
@@ -110,9 +112,9 @@
     class="relative z-10 flex items-center gap-1.5 px-3 pt-2.5 pb-2.5 max-[400px]:gap-0.5 max-[400px]:px-2"
     data-testid="calendar-toolbar"
   >
-    <button
-      type="button"
-      class="mr-auto flex min-w-0 items-center gap-1 ps-2 pe-1 text-2xl font-title title-xl max-[380px]:text-xl max-[380px]:title-lg"
+    <CalendarButton
+      look="title"
+      class="mr-auto ps-2 pe-1"
       aria-expanded={cal.phoneMenu}
       data-testid="calendar-menu"
       onclick={() => (cal.phoneMenu = !cal.phoneMenu)}
@@ -126,7 +128,7 @@
           cal.phoneMenu && 'rotate-180',
         )}
       />
-    </button>
+    </CalendarButton>
     <!-- Today: a calendar with today's date (vIohy5ee), as big as the icons beside it -->
     <Button
       variant="ghost"
@@ -157,10 +159,8 @@
     >
     <!-- Plan in sight, a button as the app's others in the brand's colour (vIohy5ee) -->
     <Button
-      class={cn(
-        'ms-1 shrink-0 max-[380px]:px-3 max-[380px]:[&>svg]:hidden',
-        cal.plan.on && 'bg-primary/15 text-primary-text hover:bg-primary/20 font-medium',
-      )}
+      variant={cal.plan.on ? 'tinted' : 'default'}
+      class="ms-1 shrink-0 max-[380px]:px-3 max-[380px]:[&>svg]:hidden"
       aria-pressed={cal.plan.on}
       data-testid="calendar-plan"
       onclick={() => (cal.plan.on = !cal.plan.on)}
@@ -231,14 +231,10 @@
             {@const room = Math.max(0, FIT - own)}
             {@const shown = items.length > room ? Math.max(0, room - 1) : room}
             {@const more = items.length - shown + hiddenBars}
-            <button
-              type="button"
-              class={cn(
-                'flex min-h-0 min-w-0 flex-col gap-px overflow-hidden px-px text-left',
-                i > 0 && 'border-l border-(--cal-line)',
-                day.slice(0, 7) !== anchor.slice(0, 7) && 'bg-muted/40',
-                place.plusAt?.day === day && 'bg-selection ring-state ring-2 ring-inset',
-              )}
+            <CalendarDayCell
+              first={i === 0}
+              outside={day.slice(0, 7) !== anchor.slice(0, 7)}
+              target={place.plusAt?.day === day}
               data-plus={place.plusAt?.day === day || undefined}
               style="grid-row: 1 / -1; grid-column: {i +
                 1}; padding-top: calc(1.375rem + {own} * 1rem)"
@@ -288,7 +284,7 @@
               {#if more > 0}
                 <span class="text-muted-foreground px-0.5 text-tiny leading-none">+{more}</span>
               {/if}
-            </button>
+            </CalendarDayCell>
             <span
               class="pointer-events-none flex justify-center pt-0.5"
               style="grid-row: 1; grid-column: {i + 1}"
@@ -385,11 +381,10 @@
     <span class="min-w-0 flex-1"
       >{m.calendar_place({ title: place.placing.title || m.untitled() })}</span
     >
-    <button
-      type="button"
-      class="font-semibold"
+    <TextButton
+      variant="strong"
       data-testid="calendar-place-cancel"
-      onclick={() => (place.placing = null)}>{m.action_cancel()}</button
+      onclick={() => (place.placing = null)}>{m.action_cancel()}</TextButton
     >
   </div>
 {:else if cal.plan.on}
@@ -406,17 +401,15 @@
         count: sched.toSchedule,
       })}</span
     >
-    <button
-      type="button"
-      class="font-semibold"
+    <TextButton
+      variant="strong"
       data-testid="calendar-plan-open"
-      onclick={() => (place.planSheet = true)}>{m.calendar_open_plan()}</button
+      onclick={() => (place.planSheet = true)}>{m.calendar_open_plan()}</TextButton
     >
-    <button
-      type="button"
-      class="font-semibold"
+    <TextButton
+      variant="strong"
       data-testid="calendar-plan-done"
-      onclick={() => (cal.plan.on = false)}>{m.action_done()}</button
+      onclick={() => (cal.plan.on = false)}>{m.action_done()}</TextButton
     >
   </div>
 {/if}
