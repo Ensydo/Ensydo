@@ -11,8 +11,8 @@
  *   node packages/release/src/cli.ts pr-gates <base> <head> [--map <file>] [--full] [--push | --next]
  *
  * Writes its outputs (`e2e`, `e2e_specs`, `e2e_shards`, `screenshots`, `motion`, `motion_scope`,
- * `motion_surfaces`, `motion_specs`, `android`, `native`, `kernel_tests`, `rust`, `tokens`,
- * `next`) to $GITHUB_OUTPUT and why to $GITHUB_STEP_SUMMARY.
+ * `motion_surfaces`, `motion_specs`, `motion_shards`, `android`, `native`, `kernel_tests`, `rust`,
+ * `tokens`, `next`) to $GITHUB_OUTPUT and why to $GITHUB_STEP_SUMMARY.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { readMap, type CoverageMap, type Selection } from './affected.ts';
@@ -116,6 +116,15 @@ export interface Plan {
 export function shardsFor(e2e: Plan['e2e'], specs: number): number[] {
   const n =
     e2e === 'none' ? 0 : e2e === 'all' || specs > 32 ? 8 : specs > 16 ? 4 : specs > 6 ? 2 : 1;
+  return Array.from({ length: n }, (_, i) => i + 1);
+}
+
+/**
+ * motion:check's shards: all of it in 4, what a change reaches in 2. In 2, all of it took 20–24 min
+ * and was a full run's last job; on a runner four times as slow it ran out of its 35 min (xDzlhfj8).
+ */
+export function motionShardsFor(motion: Pick<Plan['motion'], 'run' | 'scope'>): number[] {
+  const n = !motion.run ? 0 : motion.scope === 'all' ? 4 : 2;
   return Array.from({ length: n }, (_, i) => i + 1);
 }
 
@@ -392,6 +401,7 @@ export function verdictMain(env: NodeJS.ProcessEnv = process.env): number {
 
 /** The plan's outputs, as the workflow reads them. */
 export function outputs(p: Plan): Record<string, string> {
+  const motionShards = motionShardsFor(p.motion);
   return {
     e2e: p.e2e,
     e2e_specs: p.e2eSpecs.join(' '),
@@ -402,6 +412,8 @@ export function outputs(p: Plan): Record<string, string> {
     motion_scope: p.motion.scope,
     motion_surfaces: p.motion.surfaces,
     motion_specs: p.motion.specs,
+    motion_shards: JSON.stringify(motionShards),
+    motion_shard_count: String(motionShards.length),
     android: String(p.android),
     native: String(p.native),
     kernel_tests: String(p.kernel_tests),
