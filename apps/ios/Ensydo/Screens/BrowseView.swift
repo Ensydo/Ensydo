@@ -8,6 +8,12 @@ private struct AreaAsk {
   let delete: Bool
 }
 
+/// The account's sheet, or right on a page of its settings.
+private struct AccountSheet: Identifiable {
+  let page: SettingsPage?
+  var id: String { page?.rawValue ?? "" }
+}
+
 /// Every place there is: the account, the pages and the lists in their areas.
 struct BrowseView: View {
   @Environment(Session.self) private var session
@@ -17,14 +23,18 @@ struct BrowseView: View {
   /// Whether an area's lists go along: asked before it's archived or deleted.
   @State private var asked: AreaAsk?
   @State private var asking = false
-  @State private var account = Launch.settings != nil
+  @State private var account = Launch.settings.map { AccountSheet(page: SettingsPage(rawValue: $0)) }
+  @State private var tiles: ScreenModel<Tiles>
   @Environment(Ways.self) private var ways
+
+  init(hub: ScreenHub) { _tiles = State(initialValue: ScreenModel(.tiles, hub)) }
 
   var body: some View {
     List {
       if let browse = session.browse.shown.model {
         head(browse)
         search
+        routines
         if let inbox = browse.inbox {
           row(inbox.name, count: inbox.count) {
             ListIconView(icon: inbox.icon, color: Tone.inbox, size: 20)
@@ -53,13 +63,6 @@ struct BrowseView: View {
           .accessibilityIdentifier("assigned")
           .pageRow()
         }
-        row(String(localized: "Routines")) {
-          Glyph(.routines, 20).foregroundStyle(Tone.mutedForeground)
-        } action: {
-          ways.tab = .routines
-        }
-        .accessibilityIdentifier("routines")
-        .pageRow()
         if !browse.filters.isEmpty { filters(browse.filters) }
         ForEach(Array(browse.areas.enumerated()), id: \.offset) { _, area in
           let named = browse.headings || area.shared
@@ -89,7 +92,8 @@ struct BrowseView: View {
     .page()
     .animation(.snappy, value: session.browse.shown.model)
     .titled(String(localized: "Browse"))
-    .sheet(isPresented: $account) { AccountView().says() }
+    .sheet(item: $account) { AccountView(page: $0.page).says() }
+    .task { await tiles.run() }
     .sheet(isPresented: $adding) {
       ListForm(new: session.browse.shown.model?.freshColor) { ways.open(.list($0)) }.says()
     }
@@ -147,11 +151,11 @@ struct BrowseView: View {
   private func head(_ browse: Browse) -> some View {
     HStack(spacing: 0) {
       Button {
-        account = true
+        account = .init(page: nil)
       } label: {
         HStack(spacing: 10) {
           Face(avatar: browse.me, size: 28)
-          Text(session.server == nil ? String(localized: "On this phone only") : session.email ?? String(localized: "Account"))
+          Text(name)
             .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
           Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground)
           Spacer(minLength: 0)
@@ -168,12 +172,61 @@ struct BrowseView: View {
       }
       .accessibilityLabel("Reminders")
       .accessibilityIdentifier("reminders")
+      Button {
+        account = .init(page: .all)
+      } label: {
+        Glyph(.settings, 20).foregroundStyle(Tone.mutedForeground)
+          .frame(width: 44, height: 48).contentShape(.rect)
+      }
+      .accessibilityLabel("Settings")
+      .accessibilityIdentifier("open settings")
     }
     .buttonStyle(.plain)
     .padding(.leading, 16)
     .padding(.trailing, 4)
     .padding(.top, 12)
     .pageRow()
+  }
+
+  /// An address without its server.
+  private var name: String {
+    if session.server == nil { return String(localized: "On this phone only") }
+    return session.email?.split(separator: "@").first.map(String.init) ?? String(localized: "Account")
+  }
+
+  /// The way to them, with how today's are going.
+  private var routines: some View {
+    Button { ways.tab = .routines } label: {
+      HStack(spacing: 10) {
+        Glyph(.routines, 22).foregroundStyle(Tone.foreground)
+        VStack(alignment: .leading, spacing: 0) {
+          Text("Routines").type(Typography.rowMedium).foregroundStyle(Tone.foreground)
+          // Its room is there before the core has answered.
+          Text(tiles.shown.model.map(Self.today) ?? " ").type(Typography.meta)
+            .foregroundStyle(Tone.mutedForeground).lineLimit(1)
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 12)
+      .padding(.vertical, 6)
+      .frame(minHeight: 54)
+      .background(
+        Color(light: 0xFFF6F6F6, dark: 0x0FEBEBED),
+        in: .rect(cornerRadius: Corner.control, style: .continuous))
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("routines")
+    .padding(.horizontal, 10)
+    .padding(.top, 8)
+    .pageRow()
+  }
+
+  private static func today(_ tiles: Tiles) -> String {
+    if tiles.routines == 0 { return String(localized: "Start your first") }
+    if tiles.due == 0 { return String(localized: "Nothing due today") }
+    if tiles.done >= tiles.due { return String(localized: "All done today") }
+    return String(localized: "\(tiles.done) of \(tiles.due) today")
   }
 
   /// Looks like a field and opens the page that has it.
@@ -192,7 +245,7 @@ struct BrowseView: View {
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("search")
-    .padding(.horizontal, 12)
+    .padding(.horizontal, 10)
     .padding(.top, 4)
     .pageRow()
   }
