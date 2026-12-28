@@ -28,6 +28,7 @@ import {
   EnsydoDb,
   onHotRead,
   slowRead,
+  spacesIn,
   type HotRead,
 } from './storage';
 
@@ -78,6 +79,14 @@ describe('keysOf', () => {
     ]);
     expect(keysOf(new RangeSet())).toEqual([]);
     expect(keysOf(new RangeSet('a', 'z'))).toBeNull();
+  });
+  it('says whether the stored spaces are in it', () => {
+    const at = (part: RangeSet) => spacesIn({ 'idb://me/meta/': part }, 'me');
+    expect(at(new RangeSet().addKeys(['cursors', 'spaces']))).toBe(true);
+    expect(at(new RangeSet('a', 'z'))).toBe(true);
+    expect(at(new RangeSet().addKeys(['cursors']))).toBe(false);
+    expect(spacesIn({ 'idb://me/records/': new RangeSet().addKeys(['spaces']) }, 'me')).toBe(false);
+    expect(spacesIn({ 'idb://other/meta/': new RangeSet().addKeys(['spaces']) }, 'me')).toBe(false);
   });
 });
 

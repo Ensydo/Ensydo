@@ -35,6 +35,9 @@ export function useLocalSealer(s: Sealer | null) {
   for (const f of listeners) f();
 }
 
+/** Whether the key is loaded, so what is sealed now is stored now */
+export const localSealed = () => sealer !== null;
+
 /** Calls `f` when the key is loaded (now, if it is), so what a sealed value shows is read again. */
 export function onLocalSealer(f: () => void): () => void {
   listeners.add(f);

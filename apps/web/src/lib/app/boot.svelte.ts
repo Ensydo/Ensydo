@@ -18,7 +18,7 @@ import type { JoinAsk } from '../join-link';
 import { isMotionStage } from '../motion-lab/stage-env';
 import { isBundled, isExtension, reloadPage, token } from '../native/platform';
 import { loadToken } from '../native/vault';
-import { dbName, DexieStorage, startCutoff, EnsydoDb } from '../storage';
+import { dbName, DexieStorage, spacesIn, startCutoff, EnsydoDb } from '../storage';
 import { syncTelemetry } from '../telemetry';
 import type { Account, Screen } from './account.svelte';
 import type { Launch } from './launch.svelte';
@@ -382,7 +382,8 @@ export class Boot {
       mk.catch(() => {}); // startOnDevice awaits it and says why it failed
       this.earlyUnlock = { userId: id, mk };
       const changed = (parts: Record<string, unknown>) => {
-        if (!Object.keys(parts).some((k) => k.startsWith(`idb://${db.name}/records/`))) return;
+        const records = Object.keys(parts).some((k) => k.startsWith(`idb://${db.name}/records/`));
+        if (!records && !spacesIn(parts, db.name)) return;
         early.read = null;
         early.stop();
       };

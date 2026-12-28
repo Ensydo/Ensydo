@@ -4,7 +4,6 @@ import {
   createItem,
   defaultReminder,
   createList,
-  inboxIdOf,
   LockedError,
   orderAtEnd,
   orderBetween,
@@ -21,7 +20,7 @@ import { localDate } from '../dates';
 import { parseMarks, parseQuickAdd, silentReading } from '../quickadd';
 import { reportError } from '../report';
 import { withLink } from '../share';
-import { hotListFromStorage } from '../tasks';
+import { hotListFromStorage, inboxFor } from '../tasks';
 import { native, type QueueEntry } from './bridge';
 
 /** The queue's entries already applied (IDs), in case the ack didn't make it. */
@@ -43,10 +42,12 @@ const permanent = (err: unknown) =>
  * Applies what the user did outside the app (bridge.ts's queue), in order, and acknowledges each
  * entry. Works locked (offline): the edits are saved locally and go up with the next sync.
  * One at a time across the app and the background page (a Web Lock), so nothing is applied twice.
- * Returns how many entries were applied. `lists`: the lists' records (`listRecords`), for adds.
+ * Returns how many entries were applied. `local`: there is no account; `lists`: the lists' records
+ * (`listRecords`), for adds.
  */
 export async function applyQueue(
   engine: SyncEngine,
+  local: boolean,
   lists: () => Promise<LocalRecord[]> = () => engine.storage.listRecords(),
 ): Promise<number> {
   if (!native.available) return 0;
@@ -60,7 +61,7 @@ export async function applyQueue(
       if (!applied.has(e.qid)) {
         let result: 'done' | 'wait';
         try {
-          result = await apply(engine, e, lists);
+          result = await apply(engine, local, e, lists);
         } catch (err) {
           // An app updated but not unlocked since: derived IDs need its ID key (keys.ts), which
           // comes with the next unlock. Not a try: kept, and the entries after it wait too.
@@ -77,7 +78,8 @@ export async function applyQueue(
           reportError(`native queue ${e.type}`, err);
           result = 'done';
         }
-        if (result === 'wait' && Date.now() - e.at < WAIT_MS) continue;
+        // (What was typed is never dropped.)
+        if (result === 'wait' && (e.type === 'add' || Date.now() - e.at < WAIT_MS)) continue;
         applied.add(e.qid);
         await engine.storage.setMeta(APPLIED, JSON.stringify([...applied].slice(-KEEP_APPLIED)));
         if (e.qid in tries) {
@@ -94,12 +96,12 @@ export async function applyQueue(
 
 async function apply(
   engine: SyncEngine,
+  local: boolean,
   e: QueueEntry,
   lists: () => Promise<LocalRecord[]>,
 ): Promise<'done' | 'wait'> {
   if (e.type === 'add') {
-    await add(engine, e, await lists());
-    return 'done';
+    return add(engine, local, e, await lists());
   }
   const record = await engine.storage.get(e.itemId);
   const p = record?.payload;
@@ -139,14 +141,17 @@ function dueOf(s: string): Due {
 }
 
 /**
- * The Inbox's ID from the lists' records (or all records); created if this device has none (as
- * Launch.inboxId does).
+ * The Inbox's ID from the lists' records (or all records); created if there is none (as
+ * Launch.inboxId does). Null while it may still be on its way (`inboxFor`).
  */
-export async function ensureInbox(engine: SyncEngine, records: LocalRecord[]): Promise<string> {
-  return (
-    inboxIdOf(records, await engine.spaces()) ??
-    (await createList(engine, { name: 'Inbox', order: orderBetween(null, null), inbox: true }))
-  );
+async function ensureInbox(
+  engine: SyncEngine,
+  local: boolean,
+  records: LocalRecord[],
+): Promise<string | null> {
+  const inbox = await inboxFor(engine, local, records);
+  if (inbox.id || inbox.wait) return inbox.id;
+  return createList(engine, { name: 'Inbox', order: orderBetween(null, null), inbox: true });
 }
 
 /**
@@ -154,12 +159,14 @@ export async function ensureInbox(engine: SyncEngine, records: LocalRecord[]): P
  * the desktop app's quick-add window's (desktop-quick-add.ts), which writes without the queue.
  * `records`: the lists' records (`StorageAdapter.listRecords`); other records are passed over.
  * Reads no list's done tasks, comments or history (boJce3yp): only its open tasks, for the end.
+ * 'wait': it's for the Inbox, which may still be on its way; nothing was written.
  */
 export async function add(
   engine: SyncEngine,
+  local: boolean,
   e: Extract<QueueEntry, { type: 'add' }>,
   records: LocalRecord[],
-) {
+): Promise<'done' | 'wait'> {
   // The lists a task can go into: never an area (it holds lists, no tasks), so "~Home" is the
   // list Home where an area has that name too.
   const lists = records.flatMap((r) =>
@@ -186,12 +193,13 @@ export async function add(
     : parseQuickAdd(title, new Date(e.at), silentReading(), lists);
   const known = (id: string | null | undefined) =>
     id && lists.some((l) => l.id === id) ? id : null;
-  const listId = known(e.list) ?? known(q.listId) ?? (await ensureInbox(engine, records));
+  const listId = known(e.list) ?? known(q.listId) ?? (await ensureInbox(engine, local, records));
+  if (!listId) return 'wait';
   const inList = await hotListFromStorage(engine.storage, listId);
   const queued = queuedStart(e);
   const start = queued ? dueOf(queued) : q.when;
   // Added once only, also if the queue's ack got lost after a crash mid-way
-  if (e.id && (await engine.storage.get(e.id))) return;
+  if (e.id && (await engine.storage.get(e.id))) return 'done';
   const values = {
     // A date picked in the dialog wins, and the date words stay then, as in the app.
     ...withLink(
@@ -214,4 +222,5 @@ export async function add(
     withDefaultReminder(null, values, await defaultReminder(engine)),
     e.id,
   );
+  return 'done';
 }
