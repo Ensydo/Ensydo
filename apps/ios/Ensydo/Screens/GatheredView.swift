@@ -9,6 +9,7 @@ struct GatheredView: View {
   private let filter: Browse.Filter?
   @State private var model: Listing<Gathered>
   @State private var picking = Picking()
+  @State private var finding = false
   @State private var filtering = false
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
@@ -45,7 +46,7 @@ struct GatheredView: View {
 
   private var nothing: LocalizedStringResource {
     switch what {
-    case _ where model.shown.model?.filters.chosen != nil: "No tasks match this filter."
+    case _ where model.narrowed: "No tasks match this filter."
     case .notes: "Notes from all your lists show here."
     case .assigned: "Nothing assigned to you."
     case .anytime, .someday: "No open tasks."
@@ -69,16 +70,19 @@ struct GatheredView: View {
       if case .missing = model.shown {
         EmptyPage(title: "This filter is gone", text: "It was deleted, here or on another device.")
       } else if let page = model.shown.model {
+        PageEdge(Jump.top)
         let done = page.options.doneMode == "section" ? page.done : []
         if page.groups.allSatisfy(\.rows.isEmpty), done.isEmpty { EmptyPage(title: nothing) }
         ForEach(page.groups) { part in
           GroupHeading(part.key, list: part.listName, mark: part.rows.first?.listMark)
+            .id(part.key.place)
           rows(part.rows, page)
         }
         if !done.isEmpty {
-          Heading(String(localized: "Completed"))
+          Heading(String(localized: "Completed")).id("done")
           rows(done, page, showList: true)
         }
+        PageEdge(Jump.bottom)
       }
     }
     .page()
@@ -86,10 +90,17 @@ struct GatheredView: View {
     .header(
       name, about: about,
       heading: model.shown.model?.groups.first.map { GroupHeading.shows($0.key) } ?? false,
-      tools: model.shown.model.map { _ in ViewButton(page: model) },
-      below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
+      tools: model.shown.model.map { page in
+        HStack(spacing: 0) {
+          ViewButton(page: model)
+          PageMenu(finding: $finding, selects: page.groups.contains { !$0.rows.isEmpty })
+        }
+      },
+      below: PageFilter.below(
+        model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { mark }
     .modifier(Plus(from: from, note: what == .notes ? { addNote() } : nil) { model.filter.keep($0) })
+    .jumps(model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
@@ -103,6 +114,17 @@ struct GatheredView: View {
       try? await Task.sleep(for: .seconds(max(1, Double(at) / 1000 - Date.now.timeIntervalSince1970)))
       if !Task.isCancelled { session.tick() }
     }
+  }
+
+  /// The page's headings, from top to bottom.
+  private func headings(_ page: Gathered) -> [Jump] {
+    var all: [Jump] = page.groups.compactMap { part -> Jump? in
+      GroupHeading.title(part.key, list: part.listName).map { Jump(part.key.place, $0, part.rows) }
+    }
+    if page.options.doneMode == "section", !page.done.isEmpty {
+      all.append(Jump("done", String(localized: "Completed"), page.done))
+    }
+    return all
   }
 
   /// Made at once and opened: a note is written in its card.
