@@ -576,7 +576,9 @@
           }),
         { long: true },
       );
-      if (sent) {
+      // (Another task opened while it went up: its field, files and draft stay.)
+      if (sent && draftFor !== taskId) void keepCommentDraft(app.db, taskId, '');
+      else if (sent) {
         clearField();
         pending = [];
         void showSent(before, from, top);
