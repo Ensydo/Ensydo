@@ -48,11 +48,11 @@ on:
     - cron: '17 2 * * *'
   workflow_dispatch:
 
-# A checkout whose connection goes silent hung until its step's time limit (run 52223773360): git
-# gives up on it after 40 s, and actions/checkout asks again (three tries, inside its 5 minutes).
+# Git gives up on a checkout whose connection goes silent or crawls, and actions/checkout asks
+# again (three tries, inside its 5 minutes; ci.yml).
 env:
-  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
-  GIT_HTTP_LOW_SPEED_TIME: '40'
+  GIT_HTTP_LOW_SPEED_LIMIT: '500000'
+  GIT_HTTP_LOW_SPEED_TIME: '30'
 
 jobs:
   api:

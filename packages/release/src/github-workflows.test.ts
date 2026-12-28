@@ -302,7 +302,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       'api.yml',
     ]) {
       const code = read(f);
-      expect(code, f).toMatch(/^env:\n {2}GIT_HTTP_LOW_SPEED_LIMIT: '1000'$/m);
+      expect(code, f).toMatch(/^env:\n {2}GIT_HTTP_LOW_SPEED_LIMIT: '500000'$/m);
       const seconds = Number(/^ {2}GIT_HTTP_LOW_SPEED_TIME: '(\d+)'$/m.exec(code)?.[1]);
       // actions/checkout waits 10 to 20 s between its three tries.
       expect(3 * seconds + 2 * 20, f).toBeLessThan(5 * 60);
