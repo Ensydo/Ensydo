@@ -3,7 +3,8 @@
 # the app in to a small account, runs both and leaves what they saw in <out>.
 #   apps/android/native/monkey/run.sh <apk> <out dir>
 # Env: smoke.sh's (SMOKE_CLI, SMOKE_HOST_SERVER, SMOKE_APP_SERVER), and
-#   MONKEY   "killed [<case> ...]" (killed.py), "together [<case> ...]" (together.py, only when asked for), "user [<seed> [<minutes>]]" (user.py), or empty for both,
+#   MONKEY   "killed [<case> ...]" (killed.py), "together [<case> ...]" (together.py, only when asked for),
+#            "user [<seed> [<minutes>]]" (user.py), or empty for killed.py and user.py,
 #            the user with a new seed (printed) for 20 minutes
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
