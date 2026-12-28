@@ -1,9 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.RecoverAsk
 import com.ensydo.nativeapp.UiState
@@ -21,7 +17,7 @@ class RecoveryUnlockScreenshotTest {
     private val state = UiState(phase = Phase.SignedOut)
 
     private fun capture(name: String, state: UiState, ask: RecoverAsk) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { RecoveryUnlockBody(state, ask, {}, {}) } }
+        EnsydoTheme { SheetSurface { RecoveryUnlockBody(state, ask, {}, {}) } }
     }
 
     // @feature:account.unlock-recovery-key

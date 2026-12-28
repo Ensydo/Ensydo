@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.ui.account
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,9 +11,9 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalRipples
 import com.ensydo.nativeapp.ui.SettingsFrame
+import com.ensydo.nativeapp.ui.SheetSurface
 import com.ensydo.nativeapp.ui.SignInBody
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
@@ -35,7 +34,7 @@ class PasskeysScreenshotTest {
             // The page itself, or a sheet of it.
             if (!sheet) SettingsFrame { Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), content = body) }
             else CompositionLocalProvider(LocalRipples provides !name.startsWith("passkey-signin")) {
-                Column(Modifier.fillMaxWidth().background(LocalColors.current.popover).padding(vertical = 8.dp), content = body)
+                SheetSurface(body)
             }
         }
     }
