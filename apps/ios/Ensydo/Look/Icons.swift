@@ -8,6 +8,7 @@ enum Icon: String, CaseIterable {
   case allSeen = "check-check"
   case alphabet = "arrow-down-a-z"
   case archive = "archive"
+  case arrange = "arrow-up-down"
   case arrowUp = "arrow-up"
   case area = "layers"
   case ascending = "arrow-up-narrow-wide"
