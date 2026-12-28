@@ -33,6 +33,8 @@ public struct Undoable: Hashable, Sendable {
   public let call: String
   /// `done`, `trashed`, `moved`, …
   public let kind: String
+  /// Get started's only say something.
+  public var canUndo: Bool { kind != "startDone" && kind != "startLater" }
   public let count: Int
   /// A repeating task that went on to its next date.
   public let movedOn: Bool
@@ -73,7 +75,7 @@ public struct Undoable: Hashable, Sendable {
     self.lost = lost
   }
 
-  private init(kind: String) {
+  init(kind: String) {
     self.kind = kind
     undo = 0
     call = "card"
@@ -353,6 +355,11 @@ public final class Session {
     self?.sent($0, $1) ?? false
   }
   @ObservationIgnored public private(set) lazy var answering = Answering(sharing)
+  @ObservationIgnored public private(set) lazy var first = FirstSteps(
+    hub,
+    allowed: reminders.map { reminders in { @MainActor in await reminders.allowed(asking: $0) } },
+    toast: { [weak self] in self?.say($0) },
+    send: { [weak self] in self?.send("settings", $0, $1) })
   /// The places, on show for as long as the session: the core adds a task to a list it has read.
   public let browse: ScreenModel<Browse>
   @ObservationIgnored private var browsing: Task<Void, Never>?
@@ -941,6 +948,7 @@ public final class Session {
   @discardableResult
   public func sync() async -> Bool {
     if case .done(_, nil) = await run(["feature": "sync", "event": "sync", "now": now], call: "sync") {
+      first.synced()
       return true
     }
     return false
@@ -951,6 +959,7 @@ public final class Session {
     if shown {
       tick()
       reminders?.again()
+      first.check()
     }
     onScreen = shown
     // Off screen the stream closes: no radio kept awake for a screen nobody sees.
@@ -979,6 +988,7 @@ public final class Session {
 
   private func remove(_ profile: Profile) {
     try? FileManager.default.removeItem(at: files(of: profile))
+    try? FileManager.default.removeItem(at: steps(of: profile))
     // SQLite's own files beside it too.
     for end in ["", "-wal", "-shm", "-journal"] {
       try? FileManager.default.removeItem(atPath: store(profile).path + end)
@@ -988,6 +998,11 @@ public final class Session {
   /// The attachments' files of a profile, sealed ones and what's being picked and opened.
   private func files(of profile: Profile) -> URL {
     folder.appendingPathComponent("\(profile.store).files")
+  }
+
+  /// What Get started keeps for a profile.
+  private func steps(of profile: Profile) -> URL {
+    folder.appendingPathComponent("\(profile.store).steps")
   }
 
   private func makeTransfers(_ profile: Profile, _ transport: any Transport) -> Transfers {
@@ -1079,6 +1094,9 @@ public final class Session {
       ["feature": "sync", "event": "open", "now": now, "userId": .string(profile.userId)],
       call: "open")
     try await filling?()
+    first.begin(
+      steps(of: profile), local: profile.server == nil,
+      began: profile.server == nil && !profile.begun ? now.int : nil)
     if profile.server != nil {
       // The account's Inbox comes with a sync; made only once one went through, so there aren't two.
       if firstSync, await sync() { await ensureInbox() }
@@ -1167,6 +1185,7 @@ public final class Session {
 
   func close() {
     stopSync()
+    first.end()
     http = nil
     browsing?.cancel()
     setting?.cancel()
@@ -1357,6 +1376,7 @@ public final class Session {
     if let purge = done.purge { purging.remove(purge.id) }
     if undoable == done { undoable = nil }
     if done.purge != nil { return }
+    if done.kind == "startHidden" { return first.show() }
     switch done.lost {
     case .comment(let id): return restoreComment(id)
     case .file(let id, let item): return files.restore(id, to: item)
@@ -1528,6 +1548,21 @@ public final class Session {
   public func moveArea(_ id: String, to place: Int) {
     send("lists", "moveArea", ["id": .string(id), "to": .int(Int64(place))])
   }
+
+  /// The tour's area with its sample lists; the list to begin with. `personal`: as `createArea`'s.
+  // @feature:onboarding.tour
+  public func takeTour(personal: String) async -> String? {
+    let end = await run(
+      [
+        "feature": "lists", "event": "takeTour", "now": now, "locale": .string(locality().language),
+        "personalName": .string(personal),
+      ], call: "lists", fits: Self.madeList)
+    guard case .done(let call, nil) = end, let made = call["made"]?.string else { return nil }
+    await shown { $0.areas.contains { $0.lists.contains { $0.id == made } } }
+    return made
+  }
+  /// The tour's lists go to the trash, with an Undo; `id`: its first one.
+  public func endTour(_ id: String) { send("lists", "endTour", ["id": .string(id)]) }
 
   private static func madeList(_ end: JSON) -> Bool {
     end["made"]?.string != nil && end["madeInbox"]?.bool != true

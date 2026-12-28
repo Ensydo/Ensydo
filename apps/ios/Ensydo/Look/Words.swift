@@ -269,6 +269,10 @@ enum Words {
         String(localized: "Priority: \(priority(done.level))")
       }
     case "listTrashed": String(localized: "“\(listName(done))” moved to the trash")
+    case "tourEnded": String(localized: "Tour ended")
+    case "startHidden": String(localized: "Get started hidden. It’s in your account now.")
+    case "startLater": String(localized: "Okay. I’ll ask again after a few more tasks.")
+    case "startDone": String(localized: "All set up.")
     default: nil
     }
   }

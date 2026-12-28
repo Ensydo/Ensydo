@@ -235,9 +235,9 @@ export const FEATURES: Feature[] = [
   { id: 'offline.queue', title: 'Edits made offline sync later without loss', web: 'done', android: 'done' },
   { id: 'offline.sealed-data', title: 'Local data is sealed at rest on the device', web: 'done', android: 'done' },
   { id: 'offline.use', title: 'Use everything offline, with cold starts opening unlocked', web: 'done', android: 'done' },
-  { id: 'onboarding.empty-states', title: 'Empty Inbox, Today and lists offer what to start with', web: 'done', android: 'done' },
+  { id: 'onboarding.empty-states', title: 'Empty Inbox, Today and lists offer what to start with', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Android: first task, tour, reminders, date, import, and a local profile's backup and Other devices steps; the apps' steps are the web's only
-  { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'done' },
+  { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Android: the seven first steps, and the first week's offers (calendar, routine, board, lists)
   { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'done' },
   // Android: the phone's cards with Try it, without the web's looping demo on each card
@@ -250,7 +250,7 @@ export const FEATURES: Feature[] = [
   { id: 'onboarding.support-offer', title: 'One-time request to support Ensydo, and a Support row in the sidebar', web: 'done', android: 'n/a:this app is the Play build, where the web never asks for support either (support.ts: no links to pay there)' },
   // Android: the bubbles at the faster way's button and Show all tips again; the quick-add tip comes only from its Help card, a board's jump menu isn't a tip's anchor, and nest-drag's bubble points at the computer's sidebar, which the phone doesn't have
   { id: 'onboarding.tips', title: 'Occasional tips about faster ways, with a demo; reset all tips', web: 'done', android: 'done' },
-  { id: 'onboarding.tour', title: 'Take the tour: sample lists to try every feature', web: 'done', android: 'done' },
+  { id: 'onboarding.tour', title: 'Take the tour: sample lists to try every feature', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'onboarding.usage-stats-offer', title: 'Asked once whether to share anonymous usage statistics', web: 'done', android: 'done' },
   { id: 'platform.android-download', title: 'Download page for the Android app', web: 'done', android: 'n/a:web page for getting the app' },
   { id: 'platform.extension-page', title: 'Page to get the browser extension', web: 'done', android: 'n/a:web page for getting the extension' },

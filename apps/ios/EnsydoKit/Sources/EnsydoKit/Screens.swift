@@ -67,6 +67,8 @@ public enum ScreenKey: Hashable, Sendable {
   case settingsSearch(String, SettingsWords)
   /// Delete account, with what's picked for the lists.
   case deleteAccount([DeleteAccount.Handover])
+  /// Get started, for what this phone is and has.
+  case start([String: JSON])
   /// People, what's new and the calendar.
   case page(PageKey)
 
@@ -96,6 +98,7 @@ public enum ScreenKey: Hashable, Sendable {
             RemindersPage.Kind.allCases.filter(kinds.contains).map { .string($0.rawValue) }),
         ]
     case .settings: ["screen": "settings"]
+    case .start(let device): .object(device.merging(["screen": "start"]) { $1 })
     case .task(let id): ["screen": "task", "id": .string(id)]
     case .list(let id, let look):
       ["screen": "list", "id": .string(id), "look": look.listed]

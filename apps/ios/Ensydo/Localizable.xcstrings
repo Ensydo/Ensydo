@@ -241,16 +241,6 @@
         }
       }
     },
-    "%@. Undo": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@. Rückgängig"
-          }
-        }
-      }
-    },
     "%@: due %lld days ago": {
       "localizations": {
         "de": {
@@ -767,6 +757,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld"
           }
         }
       }
@@ -1761,6 +1761,16 @@
         }
       }
     },
+    "Add your first task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lege deine erste Aufgabe an"
+          }
+        }
+      }
+    },
     "Add “%@”": {
       "localizations": {
         "de": {
@@ -1941,6 +1951,16 @@
         }
       }
     },
+    "All set up.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles eingerichtet."
+          }
+        }
+      }
+    },
     "All your data as a JSON file": {
       "localizations": {
         "de": {
@@ -1957,6 +1977,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle deine Routinen in einer Ansicht"
+          }
+        }
+      }
+    },
+    "Allow notifications": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benachrichtigungen erlauben"
           }
         }
       }
@@ -2611,12 +2641,32 @@
         }
       }
     },
+    "Buy milk #shopping": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Milch kaufen #einkaufen"
+          }
+        }
+      }
+    },
     "Calendars": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Kalender"
+          }
+        }
+      }
+    },
+    "Call Anna tomorrow 5pm": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anna anrufen morgen 17 Uhr"
           }
         }
       }
@@ -2807,6 +2857,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einklappen"
+          }
+        }
+      }
+    },
+    "Collapse Get started": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erste Schritte einklappen"
           }
         }
       }
@@ -3207,6 +3267,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Datum entfernt"
+          }
+        }
+      }
+    },
+    "Dated tasks show up in Today on their day.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben mit Datum stehen an ihrem Tag in Heute."
           }
         }
       }
@@ -3751,6 +3821,16 @@
         }
       }
     },
+    "Due tasks reach you, even with Ensydo closed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fällige Aufgaben erreichen dich, auch wenn Ensydo zu ist."
+          }
+        }
+      }
+    },
     "Due today": {
       "localizations": {
         "de": {
@@ -3927,6 +4007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auf deinem Gerät verschlüsselt. Datenschutz"
+          }
+        }
+      }
+    },
+    "End the tour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rundgang beenden"
           }
         }
       }
@@ -4431,12 +4521,48 @@
         }
       }
     },
+    "Get started (steps)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erste Schritte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get started"
+          }
+        }
+      }
+    },
+    "Get started hidden. It’s in your account now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erste Schritte ausgeblendet. Du findest sie jetzt in deinem Konto."
+          }
+        }
+      }
+    },
     "Get the apps": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Apps holen"
+          }
+        }
+      }
+    },
+    "Give a task a date": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib einer Aufgabe ein Datum"
           }
         }
       }
@@ -4517,6 +4643,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ausblenden"
+          }
+        }
+      }
+    },
+    "Hide Get started": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erste Schritte ausblenden"
           }
         }
       }
@@ -4897,6 +5033,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bewahre diese Ersatzcodes sicher auf, getrennt vom Handy. Jeder funktioniert einmal statt eines Codes, falls du das Handy verlierst. Sie werden nur jetzt gezeigt."
+          }
+        }
+      }
+    },
+    "Keep your tasks safe": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichere deine Aufgaben"
           }
         }
       }
@@ -5363,6 +5509,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Magenta"
+          }
+        }
+      }
+    },
+    "Make a backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup erstellen"
           }
         }
       }
@@ -6157,6 +6313,16 @@
         }
       }
     },
+    "Okay. I’ll ask again after a few more tasks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okay. Nach ein paar Aufgaben frage ich wieder."
+          }
+        }
+      }
+    },
     "Oldest first": {
       "localizations": {
         "de": {
@@ -6437,6 +6603,16 @@
         }
       }
     },
+    "Or tap + and write your own.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oder tippe auf + und schreib deine eigene."
+          }
+        }
+      }
+    },
     "Or type this key into it:": {
       "localizations": {
         "de": {
@@ -6593,6 +6769,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle eine Sicherungsdatei (ensydo-backup-….zip, aus Einstellungen › Sicherung & Export) und gib ihren Wiederherstellungsschlüssel ein. Ihre Aufgaben werden auf diesem Gerät eingerichtet, ohne Konto."
+          }
+        }
+      }
+    },
+    "Pick a date": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum wählen"
           }
         }
       }
@@ -7237,6 +7423,16 @@
         }
       }
     },
+    "Sample lists to try every feature on. End the tour with one tap.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispiellisten, um alles auszuprobieren. Mit einem Tipp wieder weg."
+          }
+        }
+      }
+    },
     "Sand": {
       "localizations": {
         "de": {
@@ -7657,6 +7853,16 @@
         }
       }
     },
+    "Skip": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überspringen"
+          }
+        }
+      }
+    },
     "Skip just this one (it moves on to the next) or stop the whole series?": {
       "localizations": {
         "de": {
@@ -7693,6 +7899,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heute aussetzen"
+          }
+        }
+      }
+    },
+    "Skipped": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersprungen"
           }
         }
       }
@@ -7843,6 +8059,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu beginnen"
+          }
+        }
+      }
+    },
+    "Start the tour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rundgang starten"
           }
         }
       }
@@ -8163,6 +8389,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aus dem Archiv holen"
+          }
+        }
+      }
+    },
+    "Take the tour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rundgang starten"
           }
         }
       }
@@ -8587,6 +8823,16 @@
         }
       }
     },
+    "They’re only on this phone. Save an encrypted copy somewhere else, too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie sind nur auf diesem iPhone. Speichere auch anderswo eine verschlüsselte Kopie."
+          }
+        }
+      }
+    },
     "They’re still on this phone. (%@)": {
       "localizations": {
         "de": {
@@ -8653,6 +8899,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diesen Filter gibt es nicht mehr"
+          }
+        }
+      }
+    },
+    "This is the tour. Done trying things out?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist der Rundgang. Fertig mit Ausprobieren?"
           }
         }
       }
@@ -8947,6 +9203,16 @@
         }
       }
     },
+    "Tour ended": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rundgang beendet"
+          }
+        }
+      }
+    },
     "Trash": {
       "localizations": {
         "de": {
@@ -8993,6 +9259,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einschalten"
+          }
+        }
+      }
+    },
+    "Turn on reminders": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schalte Erinnerungen ein"
           }
         }
       }
@@ -9063,6 +9339,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In den Titel schreiben"
+          }
+        }
+      }
+    },
+    "Type it the way you’d say it, or try one:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreib sie, wie du sie sagen würdest, oder nimm ein Beispiel:"
           }
         }
       }
@@ -9253,6 +9539,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Violett"
+          }
+        }
+      }
+    },
+    "Water the plants every Sunday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pflanzen gießen jeden Sonntag"
           }
         }
       }

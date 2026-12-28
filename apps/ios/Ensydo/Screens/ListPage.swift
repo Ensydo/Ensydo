@@ -34,6 +34,8 @@ struct ListPage: View {
   var body: some View {
     List {
       let list = model.shown.model
+      if root { GetStarted() }
+      if list?.tour == true { TourEnd(list: place.id) }
       if case .missing = model.shown {
         EmptyPage(title: "This list is gone", text: "It was deleted, here or on another device.")
       } else if let list {
@@ -47,6 +49,8 @@ struct ListPage: View {
         } else if area {
           // Its lists' names are there even while they have no tasks.
           if list.parts.allSatisfy({ $0.rows.isEmpty && $0.head == nil }) { EmptyPage(title: "No lists yet") }
+        } else if empty, list.inbox, session.first.screen?.begun == false {
+          FirstTask(inbox: list.id)
         } else if empty {
           EmptyPage(
             title: list.inbox ? "What’s up next?" : "No tasks or notes yet",
@@ -70,7 +74,8 @@ struct ListPage: View {
     .animation(.snappy, value: model.shown.model)
     .animation(.snappy, value: model.folded)
     .header(
-      name, about: model.shown.model?.description, root: root, heading: startsWithHeading,
+      name, about: model.shown.model?.description, root: root,
+      heading: startsWithHeading && !(root && session.first.shows) && model.shown.model?.tour != true,
       tools: model.shown.model.map {
         ListTools(page: model, list: $0, close: { leaving = true }) { ways.open(.list($0)) }
       },

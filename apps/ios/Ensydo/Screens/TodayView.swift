@@ -13,6 +13,7 @@ struct TodayView: View {
 
   var body: some View {
     List {
+      GetStarted()
       if let today = model.shown.model {
         content(today)
       }
@@ -24,7 +25,8 @@ struct TodayView: View {
       about: model.shown.model.map {
         Words.date($0.today).formatted(.dateTime.weekday(.wide).day().month(.wide))
       },
-      root: true, heading: model.shown.model.map(startsWithHeading) ?? false,
+      root: true,
+      heading: !session.first.shows && model.shown.model.map(startsWithHeading) ?? false,
       tools: ViewButton(page: model, open: Launch.view && Launch.list == nil),
       below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
     ) { Glyph(.calendarCheck, 24).foregroundStyle(Tone.orange) }
