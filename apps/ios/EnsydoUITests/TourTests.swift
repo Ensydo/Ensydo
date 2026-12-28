@@ -205,6 +205,84 @@ nonisolated final class TourTests: XCTestCase {
     look(1.5)
   }
 
+  // @feature:comments.add
+  // @feature:comments.draft
+  // @feature:comments.reply-edit-delete
+  @MainActor func testComments() {
+    let app = launch("-demo", "YES", "-list", "Moving to the new flat")
+    let row = app.any("open Order internet for the new flat")
+    see(row, "the list")
+    row.tap()
+    let field = app.field("add comment")
+    see(field, "the comment field")
+    field.tap()
+    field.enter("They come on Monday")
+    look(1)
+    app.buttons["send comment"].tap()
+    see(app.any("comment They come on Monday"), "the comment")
+
+    // Changed, then deleted.
+    app.any("comment They come on Monday").buttons["comment menu"].tap()
+    see(app.buttons["Edit comment"], "its menu")
+    app.buttons["Edit comment"].tap()
+    let words = app.field("edit comment")
+    see(words, "its words")
+    words.typeText(" at nine")
+    look(1)
+    app.buttons["Save"].tap()
+    let changed = app.any("comment They come on Monday at nine")
+    see(changed, "the changed comment")
+    changed.buttons["comment menu"].tap()
+    see(app.buttons["Delete comment"], "its menu")
+    app.buttons["Delete comment"].tap()
+    XCTAssert(changed.waitForNonExistence(timeout: 10), "still there")
+
+    // One not sent waits on the card, closed and opened again.
+    field.tap()
+    field.enter("Ask for the")
+    look(2)
+    app.buttons["close card"].tap()
+    XCTAssert(field.waitForNonExistence(timeout: 10), "the card is still open")
+    row.tap()
+    see(field, "the comment field")
+    XCTAssert(
+      field.wait(for: \.stringValue, toEqual: "Ask for the", timeout: 10),
+      "the unsent comment is gone")
+  }
+
+  // @feature:calendar.go-to-date
+  // @feature:calendar.swipe-pages
+  // @feature:calendar.views
+  // @feature:updates.for-you
+  @MainActor func testCalendarAndUpdates() {
+    let app = launch("-demo", "YES")
+    app.tabBars.buttons["Browse"].tap()
+    see(app.buttons["calendar"], "Calendar in Browse")
+    app.buttons["calendar"].tap()
+    let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'day '"))
+    see(days.firstMatch, "the month")
+    XCTAssert(app.buttons["Next month"].exists)
+    look(1.5)
+    app.swipeLeft()
+    see(app.buttons["Go to today"], "another month")
+    look(1)
+    app.buttons["Go to today"].tap()
+    XCTAssert(app.buttons["Go to today"].waitForNonExistence(timeout: 10), "not this month")
+    let today = days.matching(NSPredicate(format: "selected == YES")).firstMatch
+    see(today, "today")
+    today.tap()
+    see(app.buttons["Next day"], "the day")
+    look(1.5)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+    XCTAssert(app.buttons["Next day"].waitForNonExistence(timeout: 10), "the day is still open")
+
+    app.navigationBars.buttons.firstMatch.tap()
+    see(app.buttons["updates"], "the bell")
+    app.buttons["updates"].tap()
+    see(app.any("updates part"), "Updates")
+    look(1.5)
+  }
+
   // @feature:tasks.drag-reorder
   // @feature:sections.manage
   @MainActor func testDragging() {
