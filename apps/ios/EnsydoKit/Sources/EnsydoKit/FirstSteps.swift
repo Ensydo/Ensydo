@@ -4,7 +4,7 @@ import Observation
 /// The core's Get started: the first steps, how far they are and which comes next.
 public struct StartScreen: Hashable, Sendable, Decodable {
   public struct Step: Hashable, Sendable, Decodable, Identifiable {
-    /// `task`, `showcase`, `reminders`, `date`, `backup`, `import`
+    /// `task`, `showcase`, `reminders`, `date`, `devices`, `backup`, `import`
     public let id: String
     /// `done`, `skipped`, `open`
     public let state: String
@@ -141,7 +141,7 @@ public final class FirstSteps {
   private var device: ScreenKey {
     var offers = ["showcase", "date", "import"]
     if allowed != nil { offers.append("reminders") }
-    if local { offers.append("backup") }
+    if local { offers += ["backup", "devices"] }
     // Every field, as the core writes the key back: it names the screens that changed by it.
     return .start([
       "native": true, "local": .bool(local), "notifications": .bool(allowed != nil),
@@ -149,7 +149,7 @@ public final class FirstSteps {
       "notificationsOn": .bool(notifying), "backups": .bool(kept.backedUp == true),
       "netShown": .bool(kept.netShown == true), "firstSession": .bool(first),
       "laterAt": kept.laterAt.map(JSON.int) ?? .null, "since": kept.since.map(JSON.int) ?? .null,
-      "desktop": false, "extension": false, "mobile": .null, "sync": false, "blocked": false,
+      "desktop": false, "extension": false, "mobile": .null, "sync": .bool(local), "blocked": false,
       "homeScreen": false,
     ])
   }
@@ -179,6 +179,9 @@ public final class FirstSteps {
   // MARK: What the user does
 
   public func skip(_ step: String) { send("startSkip", ["id": .string(step)]) }
+
+  /// Just this device: the step about other devices is answered.
+  public func onlyHere() { send("startDone", ["ids": .array([.string("devices")])]) }
 
   /// The backup asks again after a few more tasks.
   public func later() {

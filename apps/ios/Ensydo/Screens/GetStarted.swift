@@ -11,7 +11,9 @@ struct GetStarted: View {
   @Environment(Ways.self) private var ways
   @Environment(OpenCard.self) private var card
   @Environment(\.openURL) private var openURL
-  @State private var touring = false
+  /// The tour or the way to an account is on its way.
+  @State private var busy = false
+  @State private var problem: String?
 
   private var first: FirstSteps { session.first }
 
@@ -128,6 +130,7 @@ struct GetStarted: View {
         HStack(spacing: 8) { both(step, name, main) }
         VStack(alignment: .leading, spacing: 8) { both(step, name, main) }
       }
+      if step == "devices", let problem { Problem(verbatim: problem) }
     }
   }
 
@@ -135,9 +138,12 @@ struct GetStarted: View {
     -> some View
   {
     WideButton(name, quiet: !main, narrow: true) { go(step) }
-      .disabled(touring)
+      .disabled(busy)
       .accessibilityIdentifier("start \(step)")
-    if step != "backup" {
+    if step == "devices" {
+      TextAction("Just this device", quiet: true) { withAnimation(.snappy) { first.onlyHere() } }
+        .accessibilityIdentifier("start only here").padding(.horizontal, 16)
+    } else if step != "backup" {
       TextAction("Skip", quiet: true) { withAnimation(.snappy) { first.skip(step) } }
         .accessibilityIdentifier("start skip").padding(.horizontal, 16)
     } else if main {
@@ -161,17 +167,28 @@ struct GetStarted: View {
         }
       }
     case "date": if let id = first.screen?.dateTask { card.task = .init(id: id) }
+    case "devices": startSyncing()
     case "backup": ways.start = .settings(.data)
     case "import": ways.start = .settings(.importing)
     default: break
     }
   }
 
+  // @feature:sync.start
+  private func startSyncing() {
+    busy = true
+    problem = nil
+    Task {
+      problem = await session.startSyncing().map(Words.notSyncing)
+      busy = false
+    }
+  }
+
   // @feature:onboarding.tour
   private func tour() {
-    touring = true
+    busy = true
     Task {
-      defer { touring = false }
+      defer { busy = false }
       _ = await ways.tour(session)
     }
   }
@@ -188,6 +205,10 @@ struct GetStarted: View {
         title = "Take the tour"
         about = "Sample lists to try every feature on. End the tour with one tap."
         go = "Start the tour"
+      case "devices":
+        title = "Use Ensydo on your computer too?"
+        about = "Your tasks are only on this phone. Syncing brings them to your computer."
+        go = "Sync my devices"
       case "reminders":
         title = "Turn on reminders"
         about = "Due tasks reach you, even with Ensydo closed."
