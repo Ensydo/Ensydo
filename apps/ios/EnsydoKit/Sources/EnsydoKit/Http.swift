@@ -64,6 +64,36 @@ public final class Http: Transport {
     session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
   }
 
+  /// https to any server; plain http only to this phone or its own network, a self-hosted server at
+  /// home: over the internet anyone on the way could read the login (Android's `serverConnection`).
+  /// iOS looks names up by itself, so of names only those count that aren't the internet's.
+  public static func allowed(_ server: URL) -> Bool {
+    if server.scheme?.lowercased() == "https" { return true }
+    guard server.scheme?.lowercased() == "http",
+      let host = server.host(percentEncoded: false)?.lowercased()
+        .trimmingCharacters(in: ["[", "]"]), !host.isEmpty
+    else { return false }
+    if let a = bytes(host, AF_INET, 4) {
+      return switch (a[0], a[1]) {
+      case (127, _), (10, _), (172, 16...31), (192, 168), (169, 254), (100, 64...127): true
+      default: false
+      }
+    }
+    // fe80::1%en0: the link it's on isn't part of the address.
+    if let a = bytes(String(host.prefix { $0 != "%" }), AF_INET6, 16) {
+      return a[0] & 0xfe == 0xfc || (a[0] == 0xfe && a[1] & 0xc0 == 0x80)
+        || a == [UInt8](repeating: 0, count: 15) + [1]
+    }
+    if host.hasSuffix(".local") { return true }
+    // One word is a name of the own network. A number isn't one: 134744072 is 8.8.8.8 too.
+    return !host.contains(".") && !host.contains(":") && host.first?.isLetter == true
+  }
+
+  private static func bytes(_ host: String, _ family: Int32, _ count: Int) -> [UInt8]? {
+    var out = [UInt8](repeating: 0, count: count)
+    return inet_pton(family, host, &out) == 1 ? out : nil
+  }
+
   public func send(_ request: ServerRequest) async throws -> (status: Int, body: Data) {
     var r = try prepared(request)
     if request.method != "GET" { r.httpBody = request.body }
@@ -73,7 +103,9 @@ public final class Http: Transport {
   }
 
   private func prepared(_ request: ServerRequest) throws -> URLRequest {
-    guard let url = URL(string: base + request.path) else { throw URLError(.badURL) }
+    guard let url = URL(string: base + request.path), Self.allowed(url) else {
+      throw URLError(.badURL)
+    }
     var r = URLRequest(url: url)
     r.setValue(Self.app, forHTTPHeaderField: "User-Agent")
     r.httpMethod = request.method
@@ -91,7 +123,7 @@ public final class Http: Transport {
     let url = URL(string: base + "/sync/events")
     let token = token
     return AsyncThrowingStream { out in
-      guard let url else { return out.finish(throwing: URLError(.badURL)) }
+      guard let url, Self.allowed(url) else { return out.finish(throwing: URLError(.badURL)) }
       var r = URLRequest(url: url)
       r.timeoutInterval = Self.quiet
       r.setValue("text/event-stream", forHTTPHeaderField: "Accept")
