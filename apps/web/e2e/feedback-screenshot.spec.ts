@@ -242,6 +242,33 @@ for (const closed of [false, true])
     await expect.poll(() => sent.map((s) => s.screenshot?.type)).toEqual(['image/png']);
   });
 
+// @feature:feedback.send
+test('a picture that can’t be read doesn’t hold up Send, and the form opened again stays open', async ({
+  page,
+}) => {
+  await page.setExtraHTTPHeaders(ownAddress().extraHTTPHeaders);
+  const sheet = await openFeedback(page);
+  await sheet.getByTestId('feedback-text').fill('Without the picture');
+  const chooser = page.waitForEvent('filechooser');
+  await sheet.getByTestId('feedback-add-screenshot').click();
+  await (
+    await chooser
+  ).setFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not a picture') });
+  await expect(sheet.getByText('Couldn’t read the picture')).toBeVisible();
+  // The first tap sends it.
+  await sheet.getByTestId('feedback-submit').click();
+  await expect(sheet.getByTestId('feedback-sent')).toBeVisible();
+
+  // Closed by hand and opened again before the sent one would have closed by itself.
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await page.getByTestId('sidebar-account').click();
+  await page.getByTestId('menu-feedback').click();
+  await sheet.getByTestId('feedback-text').fill('Something else');
+  await page.waitForTimeout(2000);
+  await expect(sheet.getByTestId('feedback-text')).toHaveValue('Something else');
+});
+
 /** What a camera writes into a JPEG: turned on its side (orientation 6), and taken in WHERE */
 function withExif(jpeg: Buffer, where: string): Buffer {
   const text = Buffer.from(`${where}\0`);
