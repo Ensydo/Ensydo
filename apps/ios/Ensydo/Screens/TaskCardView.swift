@@ -73,6 +73,8 @@ struct TaskCardView: View {
   @Environment(\.dynamicTypeSize) private var textSize
 
   private enum Field: Hashable { case title, notes, newLine, subtask }
+  /// The title or notes as they were when the typing in them began.
+  @State private var before = ""
 
   init(id: String, hub: ScreenHub) {
     self.id = id
@@ -153,8 +155,10 @@ struct TaskCardView: View {
     .onChange(of: others.people.isEmpty) { if Launch.assign, !others.people.isEmpty { assigning = true } }
     // Deleted, here or on another device.
     .onChange(of: gone, initial: true) { if gone { dismiss() } }
-    .onChange(of: focus) { was, _ in
+    .onChange(of: focus) { was, now in
       save(was)
+      link(was)
+      before = now == .title ? title.text : now == .notes ? notes.text : ""
       // A task keeps its title.
       if was == .title, title.text.allSatisfy(\.isWhitespace), let card = model.shown.model {
         title = Typed(card.row.title)
@@ -163,6 +167,7 @@ struct TaskCardView: View {
     .onDisappear {
       session.guide.closed(id)
       save(focus)
+      link(focus)
       addLine()
       addSubtask()
     }
@@ -242,6 +247,16 @@ struct TaskCardView: View {
     switch field {
     case .title: if let new = title.take() { session.retitle(card.row, new) }
     case .notes: if turning == nil, let new = notes.take() { session.note(card.row, new) }
+    case .newLine, .subtask, nil: break
+    }
+  }
+
+  /// Links typed in what was just left get their pages' titles.
+  private func link(_ field: Field?) {
+    guard !gone, turning == nil else { return }
+    switch field {
+    case .title: session.titleLinks(in: id, title.text, before: before)
+    case .notes: session.titleLinks(in: id, notes.text, before: before)
     case .newLine, .subtask, nil: break
     }
   }
