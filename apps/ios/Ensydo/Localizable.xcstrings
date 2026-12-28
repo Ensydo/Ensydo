@@ -5503,16 +5503,6 @@
         }
       }
     },
-    "Drag a task": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aufgabe ziehen"
-          }
-        }
-      }
-    },
     "Drag over anything private to black it out. Only this copy is sent.": {
       "localizations": {
         "de": {
@@ -6849,12 +6839,42 @@
         }
       }
     },
-    "Hold it until it lifts, then drag it to where it belongs.": {
+    "Hold +": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Halte sie gedrückt, bis sie sich abhebt, und zieh sie dann an ihren Platz."
+            "value": "+ gedrückt halten"
+          }
+        }
+      }
+    },
+    "Hold + to choose what to add: a task, a note, a routine and more.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halte + gedrückt und wähle, was dazukommt: eine Aufgabe, eine Notiz, eine Routine und mehr."
+          }
+        }
+      }
+    },
+    "Hold a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgabe gedrückt halten"
+          }
+        }
+      }
+    },
+    "Hold a task and tap Select, then tap more. The bar at the bottom changes them all at once.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halte eine Aufgabe gedrückt und tippe auf „Auswählen“, dann auf weitere. Die Leiste unten ändert alle auf einmal."
           }
         }
       }
@@ -7321,6 +7341,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Punkt"
+          }
+        }
+      }
+    },
+    "Its menu has the date, priority, list, tags and more. Move your finger instead to drag the task to where it belongs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihr Menü hat Datum, Priorität, Liste, Tags und mehr. Bewegst du stattdessen den Finger, ziehst du die Aufgabe dorthin, wo sie hingehört."
           }
         }
       }
@@ -12381,16 +12411,6 @@
         }
       }
     },
-    "Swipe a task to the left, tap Select, then tap more. The bar at the bottom changes them all at once.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wische eine Aufgabe nach links, tippe auf Auswählen und dann weitere an. Die Leiste unten ändert alle auf einmal."
-          }
-        }
-      }
-    },
     "Swipe left": {
       "localizations": {
         "de": {
@@ -14021,12 +14041,12 @@
         }
       }
     },
-    "To the right ticks it off. To the left selects or deletes it.": {
+    "To the right: %@. To the left: %@. Settings › Appearance sets what they do.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach rechts hakst du sie ab. Nach links wählst du sie aus oder löschst sie."
+            "value": "Nach rechts: %1$@. Nach links: %2$@. Unter Einstellungen › Darstellung stellst du ein, was sie tun."
           }
         }
       }
@@ -14157,6 +14177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nochmal versuchen"
+          }
+        }
+      }
+    },
+    "Try it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausprobieren"
           }
         }
       }
