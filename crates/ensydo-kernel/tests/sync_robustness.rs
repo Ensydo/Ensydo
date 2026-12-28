@@ -15,10 +15,11 @@ use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::keys::moved_record_id;
 use ensydo_kernel::record_crypto::{RecordAddress, decrypt_json, encrypt_json};
 use ensydo_kernel::repo::comments::{CommentValues, create_comment};
-use ensydo_kernel::repo::drafts::{self, restore_draft};
+use ensydo_kernel::repo::drafts::{self, let_go_draft, restore_draft};
 use ensydo_kernel::repo::items::{create_item, move_item, update_item};
 use ensydo_kernel::repo::lists::create_list;
 use ensydo_kernel::repo::typed_edits::{TYPED_EDITS, restore};
+use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sync::engine::{Options, RecordRef, Rescued, SyncEngine, space_key_id};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
@@ -237,6 +238,8 @@ struct Srv {
     copies_none: bool,
     /// Copies this many more, then none.
     copies: Option<u32>,
+    /// What happens on this device while the next file is copied.
+    meanwhile: Option<Box<dyn FnOnce()>>,
     pulls: u64,
     pushes: u64,
 }
@@ -279,6 +282,10 @@ impl FileTransport for Net {
     ) -> Result<(), TransportError> {
         if self.srv.borrow().copies_none {
             return Err(TransportError::Other("no copies now".into()));
+        }
+        let meanwhile = self.srv.borrow_mut().meanwhile.take();
+        if let Some(happens) = meanwhile {
+            happens();
         }
         match &mut self.srv.borrow_mut().copies {
             Some(0) => return Err(TransportError::Other("no more copies".into())),
@@ -1164,6 +1171,114 @@ fn a_draft_whose_files_cannot_be_copied_now_is_not_half_restored() {
     assert_eq!(files("parent", &again), ["f2"]);
     assert_eq!(files("item", &again), ["f3"]);
     settle_first(&srv, &a);
+}
+
+/// A draft of task `t` with a file, whose comment `c`, with one too, is still in its list `l`; and
+/// another list to restore it to.
+fn draft_with_files(srv: &Rc<RefCell<Srv>>, a: &Eng) -> (String, String, String, String) {
+    let (l, _, t) = one_task(srv, a);
+    let (inbox, _) = list(a, "Inbox");
+    let file = |id: &str| {
+        let mut files = json!({});
+        files[id] = json!({"t": a.now(),
+            "fields": {"name": id, "size": 1, "type": "text/plain", "key": "AA==", "deletedAt": null}});
+        files
+    };
+    let c = comment(a, &t, "with a file");
+    let mut held = local(a, &c);
+    held.payload.as_mut().unwrap()["fields"]["attachments"] = file("f2");
+    a.storage.r.borrow_mut().insert(c.clone(), held);
+    sync(a);
+    edit(a, &t, json!({"title": "mine", "attachments": file("f1")}));
+    srv.borrow_mut().put(&l, &t, "", None);
+    sync(a);
+    assert_eq!(shown(a), std::slice::from_ref(&t));
+    (l, inbox, t, c)
+}
+
+/// The tasks called "mine" here.
+fn mine(a: &Eng) -> usize {
+    let all = a.storage.r.borrow();
+    let title = |r: &&LocalRecord| {
+        let p = r.payload.as_ref();
+        p.is_some_and(|p| p.get("fields").is_some_and(|f| f["title"] == "mine"))
+    };
+    all.values().filter(title).count()
+}
+
+/// Its list is in the trash, so it goes to the Inbox, and the comment left in the list comes along
+/// with its file: also copied before anything is written (K5EMCfye).
+#[test]
+fn a_draft_restored_to_another_list_waits_for_its_comments_files_too() {
+    let (srv, a) = setup();
+    let (l, inbox, t, _) = draft_with_files(&srv, &a);
+    let gone = json!({"deletedAt": "2025-12-23T10:00:00.000Z"});
+    run(update_fields(&a, "list", &l, obj(gone))).unwrap();
+    let restore = || run(restore_draft(&a, &t, &inbox, "2025-12-23T10:00:00.000Z"));
+    for copied in [0, 1] {
+        srv.borrow_mut().copies = Some(copied);
+        assert!(restore().is_err());
+        assert_eq!(mine(&a), 0, "after {copied} files");
+        assert_eq!(shown(&a), std::slice::from_ref(&t));
+    }
+    // Both files, and not one more: none is copied once the task is there.
+    srv.borrow_mut().copies = Some(2);
+    let again = restore().unwrap();
+    assert!(drafts(&a).is_empty());
+    assert_eq!((mine(&a), local(&a, &again).space_id), (1, inbox));
+    let all = a.storage.r.borrow();
+    let on = |r: &&LocalRecord| {
+        let p = r.payload.as_ref();
+        p.is_some_and(|p| p.get("fields").is_some_and(|f| f["item"] == json!(again)))
+    };
+    let comments: Vec<_> = all.values().filter(on).collect();
+    assert_eq!(comments.len(), 1);
+    let files = &comments[0].payload.as_ref().unwrap()["fields"]["attachments"];
+    assert!(files.get("f2").is_some(), "{files}");
+    drop(all);
+    settle_first(&srv, &a);
+}
+
+/// Copying files takes a while: what changed meanwhile doesn't leave a task beside its draft
+/// (K5EMCfye).
+#[test]
+fn a_draft_is_looked_at_again_once_its_files_are_copied() {
+    let setup = || {
+        let (srv, a) = setup();
+        let a = Rc::new(a);
+        let (l, inbox, t, c) = draft_with_files(&srv, &a);
+        (srv, a, l, inbox, t, c)
+    };
+    let restore =
+        |a: &Eng, t: &str, inbox: &str| run(restore_draft(a, t, inbox, "2025-12-23T10:00:00.000Z"));
+
+    // The comment left in the list was deleted.
+    let (srv, a, _, inbox, t, c) = setup();
+    let b = a.clone();
+    srv.borrow_mut().meanwhile = Some(Box::new(move || {
+        run(b.purge(&[c], &[], &[])).unwrap();
+    }));
+    restore(&a, &t, &inbox).unwrap();
+    assert_eq!((mine(&a), drafts(&a).len()), (1, 0));
+
+    // The list went to the trash: it goes to the Inbox instead.
+    let (srv, a, l, inbox, t, _) = setup();
+    let b = a.clone();
+    srv.borrow_mut().meanwhile = Some(Box::new(move || {
+        let gone = json!({"deletedAt": "2025-12-23T10:00:00.000Z"});
+        run(update_fields(&b, "list", &l, obj(gone))).unwrap();
+    }));
+    let task = restore(&a, &t, &inbox).unwrap();
+    assert_eq!((mine(&a), local(&a, &task).space_id), (1, inbox));
+
+    // It was let go: it doesn't come back as a task.
+    let (srv, a, _, inbox, t, _) = setup();
+    let (b, id) = (a.clone(), t.clone());
+    srv.borrow_mut().meanwhile = Some(Box::new(move || {
+        run(let_go_draft(&b, &id)).unwrap();
+    }));
+    assert!(restore(&a, &t, &inbox).is_err());
+    assert_eq!((mine(&a), drafts(&a).len()), (0, 0));
 }
 
 /// Sends what's left to send, then nothing more is written.
