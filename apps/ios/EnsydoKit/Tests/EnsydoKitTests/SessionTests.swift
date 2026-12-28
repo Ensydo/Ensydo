@@ -1422,6 +1422,18 @@ struct SessionTests {
     #expect(up.groups.map(\.kind) == [.day, .later])
     #expect(up.groups.first?.days == 1)
     #expect(up.groups.first?.rows.count == 2)
+
+    // The week over it counts them, tomorrow's wherever the week ends.
+    let tomorrow = try #require(up.groups.first?.date)
+    let week = try await screen(s, .week(tomorrow), as: Week.self)
+    #expect(week.days.count == 7)
+    #expect(week.days.first?.date == week.from)
+    let day = try #require(week.days.first { $0.date == tomorrow })
+    #expect(day.planned == 2)
+    #expect(day.listed)
+    #expect(!day.today)
+    let now = try await screen(s, .week(nil), as: Week.self)
+    #expect(now.days.first(where: \.today)?.planned == 0)
   }
 }
 

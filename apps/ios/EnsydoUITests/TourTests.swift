@@ -70,6 +70,10 @@ nonisolated final class TourTests: XCTestCase {
     // Moved to tomorrow, so it's on Upcoming.
     app.tabBars.buttons["Upcoming"].tap()
     see(app.buttons["check Water the tomatoes"], "the task on Upcoming")
+    // The week over it: today is the day it's at, until another is tapped.
+    let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'day '"))
+    see(days.firstMatch, "the week")
+    XCTAssertEqual(days.matching(NSPredicate(format: "selected == true")).count, 1)
     look(1.5)
 
     // The lists, and one of them.
