@@ -4,7 +4,7 @@ import SwiftUI
 /// A page of Settings, by the web's names for them (`/settings/<id>`). The core lists more: those
 /// this app has no page for yet are left out.
 enum SettingsPage: String, Hashable, CaseIterable {
-  case all, profile, appearance, notifications, general, calendars, tags, templates, importing = "import", data, privacy, groups, agents, help, about
+  case all, profile, appearance, notifications, general, calendars, tags, templates, importing = "import", data, privacy, plan, groups, agents, help, about
   case feedback = "yourfeedback"
   /// Under About.
   case licenses
@@ -24,6 +24,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .importing: String(localized: "Import")
     case .data: String(localized: "Backup & export")
     case .privacy: String(localized: "Privacy & security")
+    case .plan: String(localized: "Plan")
     case .groups: String(localized: "Groups")
     case .agents: String(localized: "API keys & agents")
     case .help: String(localized: "Help")
@@ -61,6 +62,9 @@ enum SettingsPage: String, Hashable, CaseIterable {
         localized:
           "How you sign in and unlock, the devices signed in, and what the server can and can’t see."
       )
+    case .plan:
+      String(
+        localized: "Sync between your devices, a copy on the server, shared lists and agents.")
     case .groups:
       String(
         localized:
@@ -114,6 +118,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .templates: .template
     case .data: .archive
     case .privacy: .shield
+    case .plan: .card
     case .groups: .people
     case .agents: .robot
     case .help: .help
@@ -418,6 +423,8 @@ private struct SettingsPageView: View {
         LicensesPage()
       } else if page == .feedback {
         FeedbackPage(feedback: session.feedback)
+      } else if page == .plan {
+        PlanPage()
       } else if page == .groups {
         GroupsPage(hub: session.hub)
       } else if page == .agents {
@@ -440,7 +447,7 @@ private struct SettingsPageView: View {
 
   @ViewBuilder private var rows: some View {
     switch page {
-    case .all, .privacy, .data, .calendars, .licenses, .feedback, .templates, .groups, .agents,
+    case .all, .privacy, .data, .calendars, .licenses, .feedback, .templates, .groups, .agents, .plan,
       .ticktick, .google, .todoist, .ics, .pasted:
       EmptyView()
     case .importing: ImportPage()
@@ -595,6 +602,7 @@ private struct AllSettings: View {
     (settings?.sections ?? []).filter {
       SettingsPage(rawValue: $0.id) != nil
         && (session.server != nil || !["profile", "groups", "agents"].contains($0.id))
+        && ($0.id != "plan" || session.plan?.page != nil)
     }
   }
 
