@@ -120,16 +120,11 @@ struct CalendarDaysView: View {
   }
 
   @ViewBuilder private var tools: some View {
-    if let shown = page.shown, !shown.days.contains(where: \.today) {
-      Button("Today") {
+    if let shown = page.shown {
+      TodayButton(there: shown.days.contains(where: \.today)) {
         turn = shown.from < shown.today ? 1 : -1
         from = nil
       }
-      .type(Typography.label).foregroundStyle(Tone.primaryText)
-      .buttonStyle(.plain)
-      .frame(minWidth: 44, minHeight: 44)
-      .padding(.horizontal, 4)
-      .accessibilityLabel("Go to today")
     }
   }
 
