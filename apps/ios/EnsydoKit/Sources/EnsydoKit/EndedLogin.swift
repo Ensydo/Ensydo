@@ -12,6 +12,11 @@ extension Session {
   public struct Waiting: Hashable, Sendable {
     public let server: URL
     public let email: String
+
+    public init(server: URL, email: String) {
+      self.server = server
+      self.email = email
+    }
   }
   public var loginEnded: Waiting? {
     guard let last = ended.last, let server = last.server else { return nil }
