@@ -595,7 +595,8 @@ nonisolated final class TourTests: XCTestCase {
     let names = (0..<grips.count).map { grips.element(boundBy: $0).label }
     let last = grips.element(boundBy: names.count - 1)
     let before = grips.element(boundBy: names.count - 2)
-    last.press(forDuration: 0.6, thenDragTo: before, withVelocity: .slow, thenHoldForDuration: 0.4)
+    // Held at the end: a slow simulator gets the drag late, and let go by then it's put back.
+    last.press(forDuration: 1, thenDragTo: before, withVelocity: .slow, thenHoldForDuration: 1.5)
     look(1)
     let now = (0..<grips.count).map { grips.element(boundBy: $0).label }
     XCTAssertNotEqual(now, names, "the last list moved up")
