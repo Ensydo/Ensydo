@@ -357,6 +357,11 @@ public final class Session {
   /// The synced settings, on show for as long as the session: every page tells times by them.
   public let settings: ScreenModel<Settings>
   @ObservationIgnored private var setting: Task<Void, Never>?
+  /// The lists others offer, on show for as long as an account is: meanwhile the core keeps the
+  /// account's side of sharing going (its public key on the server, without which nobody can invite
+  /// it, and the keys of its lists).
+  public let invitations: ScreenModel<Invitations>
+  @ObservationIgnored private var inviting: Task<Void, Never>?
   /// The reminders to come, on show for as long as the session too.
   @ObservationIgnored private let alarms: ScreenModel<Alarms>
   @ObservationIgnored private var alarming: Task<Void, Never>?
@@ -442,6 +447,7 @@ public final class Session {
     files = Files(folder: folder.appendingPathComponent("none"), clock: clock) { _ in false }
     browse = ScreenModel(.browse, hub)
     settings = ScreenModel(.settings, hub)
+    invitations = ScreenModel(.page(.invitations), hub)
     alarms = ScreenModel(.alarms, hub)
     reminders = notices.map { 
       Reminders(
@@ -818,6 +824,7 @@ public final class Session {
     hub.attach(driver)
     browsing = Task { [browse] in await browse.run() }
     setting = Task { [settings] in await settings.run() }
+    if profile.server != nil { inviting = Task { [invitations] in await invitations.run() } }
     if reminders != nil { alarming = Task { [alarms] in await alarms.run() } }
   }
 
@@ -931,6 +938,7 @@ public final class Session {
     http = nil
     browsing?.cancel()
     setting?.cancel()
+    inviting?.cancel()
     alarming?.cancel()
     // One on its way out for good stays: its Undo can't be pressed any more.
     purging = []
