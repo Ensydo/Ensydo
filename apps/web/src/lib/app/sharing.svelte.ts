@@ -250,7 +250,7 @@ export class Sharing {
     // Sent soon, whatever fails below: nothing else may sync for a long while.
     if (await ensureOwners(sharer)) this.host.changed();
     // After the identity reset: the new keys of the people in shared lists, as they come.
-    await takeNewKeys(sharer);
+    if (await takeNewKeys(sharer)) this.host.changed();
     // Someone who held a key went (left, an invitation declined, an account deleted, a removal
     // whose app stopped): new keys for the lists this user owns that they were in.
     const rekeyed = await rekeyLists(sharer);
