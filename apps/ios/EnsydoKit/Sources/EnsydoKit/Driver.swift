@@ -15,6 +15,8 @@ public enum Note: Sendable {
   case received
   /// Something was written that a sync should push soon.
   case pushSoon
+  /// An import brought in so many of its tasks.
+  case imported(Int, of: Int)
   /// An account call ended: its `outcome` and what came with it. Holds tokens: never logged.
   case account(call: String, result: JSON)
   /// A call of `files`, `sharing` or `viewLinks` ended: its `outcome` and what came with it, which
@@ -80,6 +82,14 @@ public final class Driver: @unchecked Sendable {
   func routineEditor(_ input: JSON) -> String? { try? core.routineEditor(input: input.text) }
   func whenText(_ input: JSON) -> String? { try? core.whenText(input: input.text) }
   func reminderOther(_ input: JSON) -> String? { try? core.reminderOther(input: input.text) }
+
+  func read(_ reader: Importer.Reader, _ input: JSON) -> String? {
+    switch reader {
+    case .file: try? core.importFile(input: input.text)
+    case .pasted: try? core.importPasted(input: input.text)
+    case .todoist: try? core.importTodoist(input: input.text)
+    }
+  }
 
   /// Stops: what the server or a computation still answers is dropped. A write under way is
   /// finished: it's a read and then a write, so its answers go in until the store has none open.
@@ -158,6 +168,8 @@ public final class Driver: @unchecked Sendable {
     case ("sync", "leftOut"): onNote(.leftOut(op["code"]?.string ?? ""))
     case ("sync", "received"): onNote(.received)
     case ("sync", "pushSoon"): onNote(.pushSoon)
+    case ("sync", "importProgress"):
+      onNote(.imported(Int(op["count"]?.int ?? 0), of: Int(op["total"]?.int ?? 0)))
     case ("account", "done"):
       onNote(
         .account(call: op["call"]?["call"]?.string ?? "", result: op["result"] ?? .null))
