@@ -1420,7 +1420,7 @@ const made = new Set<string>();
  * addresses), else, or when it's there already, logged in to. Each request comes from an address
  * of its own (anAddress): the server counts sign-ups, code mails and failed logins per address.
  */
-async function apiAccount(req: APIRequestContext, user: string) {
+export async function apiAccount(req: APIRequestContext, user: string) {
   const email = emailOf(user);
   if (!made.has(email)) {
     const ip = anAddress();
