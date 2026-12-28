@@ -471,7 +471,8 @@ struct SessionTests {
     #expect(SyncLimit.next(.writes, status: "syncing", code: nil) == .writes)
     #expect(SyncLimit.next(.writes, status: "offline", code: nil) == .writes)
     #expect(SyncLimit.next(.writes, status: "error", code: "http_500") == .writes)
-    #expect(SyncLimit.next(.writes, status: "idle", code: nil) == nil)
+    // What it left out again is told only after its status.
+    #expect(SyncLimit.next(.writes, status: "idle", code: nil) == .writes)
   }
 
   /// Over the internet, anyone on the way could read a login.
