@@ -7,6 +7,8 @@ public enum AddedFrom: Hashable, Sendable {
   case today
   case upcoming
   case list(String)
+  /// The end of a section of a list.
+  case section(String, list: String)
   /// A tag's page: with the tag.
   case tag(String)
   /// Into the Inbox; Someday's put off.
@@ -24,6 +26,8 @@ public enum AddedFrom: Hashable, Sendable {
     case .today: ["from": "today"]
     case .upcoming: ["from": "upcoming"]
     case .list(let id): ["from": "list", "id": .string(id)]
+    case .section(let section, let list):
+      ["from": "list", "id": .string(list), "place": ["section": .string(section)]]
     case .tag(let tag): ["from": "tag", "tag": .string(tag)]
     case .anytime: ["from": "anytime"]
     case .someday: ["from": "someday"]
@@ -1673,6 +1677,11 @@ public final class Session {
   /// With its tasks to the trash.
   public func trashList(_ id: String, withLists: Bool = false) {
     send("lists", "trash", ["id": .string(id), "withLists": .bool(withLists)])
+  }
+
+  /// `list` or `board`: the user's own choice, on all their devices.
+  public func setLayout(_ list: String, to layout: String) {
+    send("lists", "setListLayout", ["id": .string(list), "layout": .string(layout)])
   }
 
   /// At the list's end; not for the Inbox or an area.
