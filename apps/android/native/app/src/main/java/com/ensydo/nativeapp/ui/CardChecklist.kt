@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -76,7 +77,11 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ensydo.nativeapp.CardChecklist
+import com.ensydo.nativeapp.CardLines
 import com.ensydo.nativeapp.CheckLine
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.tips.Tips
@@ -88,6 +93,8 @@ import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /** A line's height: a finger's room for its box and its grip (NpTdkIHp). */
 private val LINE = 48.dp
@@ -175,8 +182,15 @@ fun CardChecklistSection(
     val open = checklist.open
     val done = checklist.done
     var doneOpen by rememberSaveable { mutableStateOf(true) }
-    // Not saved across a rotation: the blur as the old screen goes has added it already.
-    val line = remember { AddLine() }
+    // The line typed below is added on Enter and when the field loses the focus, as the web's
+    // `addTyped` on blur: the card's ✓, Back or the veil clear the focus first, so it's kept.
+    fun addTyped(line: AddLine) {
+        val t = line.take().trim()
+        if (t.isNotEmpty()) onTap(ChecklistTap.Add(t))
+    }
+    val line = rememberAddLine(CardLines.CHECKLIST, ::addTyped)
+    var addFocused by remember { mutableStateOf(false) }
+    val owner = LocalLifecycleOwner.current
     SideEffect { line.drawn() }
     val addFocus = remember { FocusRequester() }
     LaunchedEffect(focusAdd) {
@@ -184,12 +198,6 @@ fun CardChecklistSection(
             runCatching { addFocus.requestFocus() }
             onFocused()
         }
-    }
-    // The line typed below is added on Enter and when the field loses the focus, as the web's
-    // `addTyped` on blur: the card's ✓, Back or the veil clear the focus first, so it's kept.
-    fun addTyped() {
-        val t = line.take().trim()
-        if (t.isNotEmpty()) onTap(ChecklistTap.Add(t))
     }
     Column(modifier.fillMaxWidth().testTag("checklist")) {
         BasicText(
@@ -216,13 +224,17 @@ fun CardChecklistSection(
                 textStyle = Type.row.copy(color = c.foreground),
                 cursorBrush = SolidColor(c.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = { addTyped() }),
+                keyboardActions = KeyboardActions(onNext = { addTyped(line) }),
                 modifier = Modifier
                     .weight(1f)
                     .padding(vertical = linePad())
                     .focusRequester(addFocus)
-                    .onFocusChanged { if (!it.isFocused) addTyped() }
-                    .onEnterKey { addTyped() }
+                    .onFocusChanged {
+                        // (Not as it's first drawn: a line back from an ended app is still being typed.)
+                        if (addFocused && !it.isFocused && owner.blurAdds()) addTyped(line)
+                        addFocused = it.isFocused
+                    }
+                    .onEnterKey { addTyped(line) }
                     .tabLeaves()
                     .testTag("checklist-add")
                     // (Once something is typed that is read, not this in its place.)
@@ -410,15 +422,6 @@ private fun stepActions(step: (up: Boolean) -> (() -> Unit)?): List<CustomAccess
     )
 }
 
-/** Keeps a line's text as typed: emptied, the line is deleted; changed, it's the core's Edit. */
-private fun keep(line: CheckLine, typed: String, onTap: (ChecklistTap) -> Unit) {
-    val t = typed.trim()
-    when {
-        t.isEmpty() -> onTap(ChecklistTap.Delete(line.id))
-        t != line.text -> onTap(ChecklistTap.Edit(line.id, t))
-    }
-}
-
 /**
  * A line: its box, its text to edit in place, an open line's grip ([grip]); a swipe to the left
  * deletes it (stock Material 3 swipe, the card's own row), past 110 dp or 35 % of its width as on
@@ -441,9 +444,38 @@ private fun Line(
     val more = stepActions(step) + CustomAccessibilityAction(deleteLabel) { onTap(ChecklistTap.Delete(line.id)); true }
     val focus: FocusManager = LocalFocusManager.current
     var typed by remember(line.id) { mutableStateOf(line.text) }
+    // The text the typing started from, or was last kept as: only a change of it is kept.
+    var was by remember(line.id) { mutableStateOf(line.text) }
     var focused by remember { mutableStateOf(false) }
+    val owner = LocalLifecycleOwner.current
     // Another device's edit shows, unless this line is being typed in.
-    LaunchedEffect(line.text) { if (!focused) typed = line.text }
+    LaunchedEffect(line.text) {
+        if (!focused) {
+            typed = line.text
+            was = line.text
+        }
+    }
+    /** Keeps the text as typed; untouched, another device's edit since shows. */
+    fun keep() {
+        val t = typed.trim()
+        if (t == was) {
+            typed = line.text
+            was = line.text
+        } else {
+            was = t
+            onTap(ChecklistTap.Edit(line.id, t))
+        }
+    }
+    // The app left while it's typed in: Android may end it before the field is left. (Emptied, it's only deleted when that is.)
+    val keepTyped by rememberUpdatedState { if (focused && typed.isNotBlank() && typed.trim() != was) keep() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { keepTyped() }
+    // And after a pause in typing, as the title is.
+    LaunchedEffect(line.id) {
+        snapshotFlow { typed }.collectLatest {
+            delay(TITLE_SAVE_MS)
+            keepTyped()
+        }
+    }
     val most = with(LocalDensity.current) { 110.dp.toPx() }
     val swipe = rememberSwipeToDismissBoxState(positionalThreshold = { width -> minOf(most, width * 0.35f) })
     val tap by rememberUpdatedState(onTap)
@@ -505,7 +537,9 @@ private fun Line(
                     .weight(1f)
                     .padding(vertical = linePad())
                     .onFocusChanged {
-                        if (focused && !it.isFocused) keep(line, typed, onTap)
+                        if (focused && !it.isFocused) {
+                            if (typed.isNotBlank()) keep() else if (owner.blurAdds()) onTap(ChecklistTap.Delete(line.id))
+                        }
                         focused = it.isFocused
                     }
                     .onEnterKey { focus.clearFocus() }

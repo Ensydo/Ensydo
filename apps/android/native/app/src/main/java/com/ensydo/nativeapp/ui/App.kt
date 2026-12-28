@@ -141,6 +141,7 @@ import com.ensydo.nativeapp.screens.share.SyncNeededHost
 import com.ensydo.nativeapp.screens.share.PeopleDone
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.lucide.Inbox
@@ -194,6 +195,7 @@ fun EnsydoApp(vm: AppViewModel) {
             LocalCardKey provides vm.cardKey,
             LocalPageFocus provides rememberPageFocus(),
             LocalAddSubtask provides vm::addSubtask,
+            LocalCardLines provides vm.cardLines,
             LocalInvitations provides invitations,
             LocalUploads provides vm.files.uploads,
             LocalShareRequests provides shareRequests,
@@ -349,9 +351,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.cardTaskId = if (onScreen) task.id else null
         ui.card = CardRequest(task, if (onScreen) CardOrigin.Row(rect) else CardOrigin.None, more = more)
     }
-    // An activity made anew (another text size or language) keeps the open card.
-    val openCard: OpenCard = viewModel { OpenCard() }
-    KeepCardOpen(ui, openCard)
+    // An activity made anew (another text size or language), or the app after Android ended it, keeps the open card.
+    val openCard: OpenCard = viewModel { OpenCard(createSavedStateHandle()) }
+    KeepCardOpen(ui, openCard, reopen = !signedOut)
     // A task opened here takes its notification away (updates.shared-notices), after the card's frame.
     val openedTask = ui.card?.task?.id
     LaunchedEffect(openedTask) { openedTask?.let { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ActivityNotices.cancel(appContext, id) } } }
@@ -862,7 +864,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // @feature:tasks.move
                 // Moved to another list it's another task there: the card goes on with that one.
                 val follow = remember { CardFollow(vm, ui, req.nonce) }
-                val card = follow.held(rememberCard(vm, req.task?.id) { if (follow.moving) follow.lost = true else gone = true })
+                val first = remember { req.task?.id }
+                val card = follow.held(rememberCard(vm, req.task?.id, had = req.back && req.task?.id == first) { if (follow.moving) follow.lost = true else gone = true })
                 if (follow.lost && !follow.moving) LaunchedEffect(Unit) { gone = true }
                 // @feature:attachments.text-search
                 req.task?.let { task ->
@@ -919,7 +922,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 }
                 // @feature:attachments.add
                 // What's pasted or dropped on the card goes where picked files do.
-                CardPasteArea(req.task?.id ?: stage, { item, uris, done -> vm.attachments.pasted(item, uris, System.currentTimeMillis(), done) }) {
+                // (Back after Android ended the app, it's drawn once the core has named its task.)
+                if (!namedAgain(ui, req, card)) { if (gone) LaunchedEffect(Unit) { ui.card = null } } else CardPasteArea(req.task?.id ?: stage, { item, uris, done -> vm.attachments.pasted(item, uris, System.currentTimeMillis(), done) }) {
                 TaskCardOverlay(
                     req = req,
                     kept = kept,
@@ -1608,24 +1612,24 @@ internal fun openInBrowser(context: android.content.Context, url: String) {
 /**
  * The task whose card is open, from the core's task screen (watched while the card is on screen:
  * its own view model store, cleared with the card): its notes and the tasks they link to; null
- * until the core has them. [onGone]: it was there and isn't any more ([WhenGone]).
+ * until the core has them. [onGone]: it was there ([had]: before Android ended the app) and isn't any more ([WhenGone]).
  */
 @Composable
-private fun rememberCard(vm: AppViewModel, taskId: String?, onGone: () -> Unit): CardModel? {
+private fun rememberCard(vm: AppViewModel, taskId: String?, had: Boolean = false, onGone: () -> Unit): CardModel? {
     if (taskId == null) return null
     val store = remember(taskId) { ViewModelStore() }
     DisposableEffect(store) { onDispose { store.clear() } }
     val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
     val card = viewModel(owner) { CardViewModel(vm.screens, Route.Card(taskId)) }
     val s by card.state.collectAsState()
-    key(taskId) { WhenGone(s, onGone) }
+    key(taskId) { WhenGone(s, had, onGone) }
     return (s as? ScreenState.Ready)?.model
 }
 
-/** Says when what [state] showed is gone (a task deleted for good, or with its list, on another device). Not while it isn't there yet: a new task's card may open before the core has it. */
+/** Says when what [state] showed is gone (a task deleted for good, or with its list, on another device). Not while it isn't there yet, unless the core [had] it: a new task's card may open before the core has it. */
 @Composable
-internal fun WhenGone(state: ScreenState<*>, onGone: () -> Unit) {
-    var shown by remember { mutableStateOf(false) }
+internal fun WhenGone(state: ScreenState<*>, had: Boolean = false, onGone: () -> Unit) {
+    var shown by remember { mutableStateOf(had) }
     val now by rememberUpdatedState(onGone)
     LaunchedEffect(state is ScreenState.Ready, state == ScreenState.Missing) {
         if (state is ScreenState.Ready) shown = true else if (shown && state == ScreenState.Missing) now()

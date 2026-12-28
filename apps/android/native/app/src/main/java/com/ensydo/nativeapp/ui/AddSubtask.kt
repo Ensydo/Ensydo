@@ -13,11 +13,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -36,6 +38,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ensydo.nativeapp.CardLines
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.tips.Tips
@@ -53,9 +57,9 @@ import org.json.JSONObject
  * places it after the open subtasks and writes it.
  */
 @Stable
-class SubtaskAdd(val taskId: String, private val send: (parent: String, text: String) -> Unit) {
+class SubtaskAdd(val taskId: String, open: MutableState<Boolean> = mutableStateOf(false), private val send: (parent: String, text: String) -> Unit) {
     /** Shown though the task has no subtasks yet (the web's `addingSubtask`). */
-    var open by mutableStateOf(false)
+    var open by open
 
     /** The field is to take the focus once it's on screen (the ⋯ sheet's Subtask). */
     var focus by mutableStateOf(false)
@@ -80,7 +84,15 @@ val LocalAddSubtask = staticCompositionLocalOf<((parent: String, text: String) -
 fun rememberSubtaskAdd(task: TaskRow?, send: ((parent: String, text: String) -> Unit)?): SubtaskAdd? {
     val id = task?.takeIf { it.kind != "note" }?.id ?: return null
     if (send == null) return null
-    return remember(id) { SubtaskAdd(id, send) }
+    // The card's: its task moved to another list has another id.
+    val open = rememberSaveable { mutableStateOf(false) }
+    // A line typed before the app was ended ([rememberAddLine]) shows again.
+    val lines = LocalCardLines.current
+    LaunchedEffect(lines, id) {
+        lines?.value?.first { CardLines.key(CardLines.SUBTASK, id) in it } ?: return@LaunchedEffect
+        open.value = true
+    }
+    return remember(id) { SubtaskAdd(id, open, send) }
 }
 
 /** The core's `add` `subtask` event for [text] typed under task [parent] at [now] (ms). */
@@ -103,10 +115,16 @@ fun subtaskMenuEntry(add: SubtaskAdd): CardMenuEntry =
 internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
     val c = LocalColors.current
     val label = stringResource(R.string.add_subtask)
-    // Not saved across a rotation: the blur as the old screen goes has added it already.
-    val line = remember(add) { AddLine() }
+    /** Sends what's typed and empties the field; what it sent. */
+    fun addTyped(line: AddLine): String {
+        val text = line.take()
+        add.add(text)
+        return text
+    }
+    val line = rememberAddLine(CardLines.SUBTASK) { addTyped(it) }
+    val owner = LocalLifecycleOwner.current
     SideEffect { line.drawn() }
-    var focused by remember(add) { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val window = LocalWindowInfo.current
@@ -130,12 +148,6 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
         sight.bringIntoView()
     }
     AfterWindowChange { if (focused) sight.bringIntoView() }
-    /** Sends what's typed and empties the field; what it sent. */
-    fun addTyped(): String {
-        val text = line.take()
-        add.add(text)
-        return text
-    }
     // As far in as the rows' titles: the + in the boxes' place (SubtaskRow's 26), 36 high as the checklist's add field.
     Row(Modifier.bringIntoViewRequester(sight).fillMaxWidth().tipAnchor(Tips.SUBTASK).heightIn(min = 36.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(width = 26.dp, height = 36.dp), contentAlignment = Alignment.CenterStart) {
@@ -148,7 +160,7 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
             cursorBrush = SolidColor(c.primary),
             // Enter adds it and the field stays, empty, for the next one.
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { addTyped() }),
+            keyboardActions = KeyboardActions(onNext = { addTyped(line) }),
             modifier = Modifier
                 .weight(1f)
                 .padding(vertical = 8.dp)
@@ -156,10 +168,10 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
                 .onFocusChanged {
                     // Left: what's typed is added; left empty on a task without subtasks, the field
                     // closes (with something sent it stays, as the new subtask's section comes).
-                    if (focused && !it.isFocused && addTyped().isBlank() && subtasks == 0) add.open = false
+                    if (focused && !it.isFocused && owner.blurAdds() && addTyped(line).isBlank() && subtasks == 0) add.open = false
                     focused = it.isFocused
                 }
-                .onEnterKey { addTyped() }
+                .onEnterKey { addTyped(line) }
                 .tabLeaves()
                 .testTag("subtask-add")
                 .semantics { contentDescription = label },
