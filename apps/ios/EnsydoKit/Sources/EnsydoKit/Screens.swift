@@ -33,6 +33,8 @@ public enum ScreenKey: Hashable, Sendable {
   /// Today or Upcoming (`today`, `upcoming`), as this device shows it.
   case view(String, ListLook)
   case gathered(Gathering, ListLook = .init())
+  /// The week with a day in it; nil: today's.
+  case week(String?)
   case browse
   /// What Browse says about today's routines.
   case tiles
@@ -73,6 +75,9 @@ public enum ScreenKey: Hashable, Sendable {
     case .gathered(let what, let look):
       look.json.map { ["screen": "view", "view": what.json, "look": $0] }
         ?? ["screen": "view", "view": what.json]
+    case .week(let day):
+      day.map { ["screen": "calendarDays", "from": .string($0), "count": 7] }
+        ?? ["screen": "calendarDays", "count": 7]
     case .browse: ["screen": "browse"]
     case .tiles: ["screen": "tiles"]
     case .alarms: ["screen": "alarms"]
