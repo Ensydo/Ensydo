@@ -3234,6 +3234,7 @@
   "backup_restored": "Restored: {n} new or newer than here.",
   "backup_restored_skipped": "Left out (unreadable, or lists you can't edit): {n}.",
   "backup_restored_files_failed": "Attachments that couldn't be uploaded: {n}. Restore again once you're online.",
+  "local_restore_files_failed": "Attachments that couldn't be restored: {n}. Keep the backup, and restore it again to try them once more.",
   "backup_restore_failed": "Couldn't restore the backup.",
   "start_tagline": "Clear your head. Ensydo keeps the list.",
   "start_continue": "Continue",

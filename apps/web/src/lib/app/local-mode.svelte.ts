@@ -153,8 +153,14 @@ export class LocalMode {
     // The records, then the attachments, all before the app opens: a file opened in the restored
     // list at once wasn't on the device yet, and local mode has no server to fetch it from
     // (jk4yfafM: "Open" did nothing).
-    await restoreFrom(file, engine, this.app.db, async () => {});
+    const { failedFiles } = await restoreFrom(file, engine, this.app.db, async () => {});
     await this.app.start(masterKey);
+    // The backup has the only copy of these: said, so nobody drops it unaware (zrVb0iBW).
+    if (failedFiles)
+      feedback.warn({
+        key: 'restore-files',
+        message: m.local_restore_files_failed({ n: failedFiles }),
+      });
   }
 
   private async newLocalProfile(from?: {

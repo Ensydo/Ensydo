@@ -3234,6 +3234,7 @@
   "backup_restored": "Wiederhergestellt: {n} neu oder neuer als hier.",
   "backup_restored_skipped": "Ausgelassen (nicht lesbar, oder Listen, die du nicht bearbeiten kannst): {n}.",
   "backup_restored_files_failed": "Anhänge, die nicht hochgeladen werden konnten: {n}. Stell die Sicherung noch einmal wieder her, sobald du online bist.",
+  "local_restore_files_failed": "Anhänge, die nicht wiederhergestellt werden konnten: {n}. Behalte die Sicherung und stell sie noch einmal wieder her, um es erneut zu versuchen.",
   "backup_restore_failed": "Die Wiederherstellung hat nicht geklappt.",
   "start_tagline": "Kopf frei. Ensydo behält die Liste.",
   "start_continue": "Weiter",
