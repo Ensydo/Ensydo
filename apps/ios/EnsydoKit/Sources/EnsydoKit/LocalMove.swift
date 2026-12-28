@@ -245,7 +245,7 @@ extension Session {
     guard mine == opened else { return }
     switch end {
     case .done: break
-    case .waiting: goOnSettling()
+    case .waiting, .unsent: goOnSettling()
     case .failed(let code):
       guard let aside else { return }
       localTasks = LocalTasks(
