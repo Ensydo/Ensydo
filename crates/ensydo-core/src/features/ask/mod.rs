@@ -1,5 +1,5 @@
 //! Ask's model, the native apps' (the web's `lib/ai/`): the model the person picked, their yes
-//! before anything goes to it, "What was sent", and Suggest steps. The device sends straight to
+//! before anything goes to it, "What was sent", questions and Suggest steps. The device sends straight to
 //! the model ([`Effect::Model`]), never through an Ensydo server.
 //!
 //! What holds for every request with something of the person's in it ([`send`], the only way one
@@ -35,17 +35,20 @@ use serde_json::Value;
 use crate::boundary::{Answer, Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::account::Sensitive;
+use crate::features::add::{self, Adds};
 use crate::features::sync::host::{Bridge, Expects};
 use crate::features::sync::turns::Turns;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
 
 pub mod place;
+pub mod question;
 pub mod request;
 pub mod steps;
 
 use place::{Choice, Consent, Named, Place, Provider, needs_consent};
-use request::{Failure, FailureKind, ModelOp, Prompt};
+use question::{AboutTask, MadeTask};
+use request::{Exchange, Failure, FailureKind, ModelOp, Prompt};
 
 /// The meta key of the model picked.
 pub const MODEL: &str = "askModel";
@@ -171,6 +174,29 @@ pub enum Event {
         /// The task.
         task: String,
     },
+    /// A question about the person's tasks; ends in [`Outcome::Answer`].
+    Question {
+        /// The time (ms).
+        now: i64,
+        /// As [`Event::Models`]'s.
+        call: u32,
+        /// It.
+        question: Sensitive,
+        /// The conversation so far, the first question first. The shell keeps it: none of it is
+        /// stored here but as part of what was sent.
+        #[serde(default)]
+        earlier: Vec<Exchange>,
+    },
+    /// Makes the tasks picked of an answer's, in this order; ends in [`Outcome::Made`]. Nothing
+    /// goes to a model, and [`Event::Stop`] doesn't stop it.
+    Make {
+        /// The time (ms).
+        now: i64,
+        /// Its number, for the answer.
+        call: u32,
+        /// They, as the answer had them.
+        tasks: Vec<MadeTask>,
+    },
 }
 
 /// Why a model wasn't saved, or its models not asked for.
@@ -202,6 +228,21 @@ pub enum Outcome {
     Steps {
         /// They.
         steps: Vec<Sensitive>,
+    },
+    /// The answer to a question: at least one of the three holds something.
+    Answer {
+        /// What the model says.
+        text: Sensitive,
+        /// The tasks it's about, the most relevant first.
+        tasks: Vec<AboutTask>,
+        /// The tasks it suggests making: none is written until the person picked it.
+        make: Vec<MadeTask>,
+    },
+    /// The tasks made, by id: the first ones of [`Event::Make`]'s, fewer than it had when
+    /// writing one failed.
+    Made {
+        /// They.
+        ids: Vec<String>,
     },
     /// No model is picked: nothing was sent.
     NoModel,
@@ -523,6 +564,7 @@ fn key_for(
 pub fn update(
     ask: &Ask,
     screens: &Screens,
+    adds: &Adds,
     host: &mut sync::Host,
     event: Event,
     fx: &mut Effects<'_>,
@@ -550,6 +592,42 @@ pub fn update(
                     None => Ok(Some(Outcome::Gone)),
                 };
                 running.end(ended)
+            });
+        }
+        Event::Question {
+            now,
+            call,
+            question,
+            earlier,
+        } => {
+            let Some(running) = ask.start(call) else {
+                return;
+            };
+            let cx = screens.cx_at(now);
+            let asked = question::ask(screens.view(), &cx, question.expose().trim(), earlier);
+            let (ask, bridge) = (ask.clone(), host.bridge());
+            host.run_task(now, fx, move |engine| async move {
+                let ended = answer(&ask, engine, &bridge, &running, now, asked).await;
+                running.end(ended)
+            });
+        }
+        Event::Make { now, call, tasks } => {
+            let batch = add::batch(adds, screens, now, &tasks);
+            host.run_task(now, fx, move |engine| async move {
+                let (ids, error) = batch.write(engine).await;
+                match error {
+                    Some(e) if ids.is_empty() => vec![done(
+                        Call::Ask {
+                            asked: call,
+                            outcome: None,
+                        },
+                        Some(e),
+                    )],
+                    _ => vec![
+                        told(call, Outcome::Made { ids }),
+                        Effect::Sync(SyncOp::PushSoon),
+                    ],
+                }
             });
         }
         Event::Models {
@@ -607,7 +685,9 @@ impl Event {
             | Self::SentRequest { now, .. }
             | Self::ClearSent { now }
             | Self::Stop { now, .. }
-            | Self::Steps { now, .. } => *now,
+            | Self::Steps { now, .. }
+            | Self::Question { now, .. }
+            | Self::Make { now, .. } => *now,
         }
     }
 
@@ -622,12 +702,14 @@ impl Event {
                 at: *at,
                 prompt: None,
             },
-            Self::Models { call, .. } | Self::Stop { call, .. } | Self::Steps { call, .. } => {
-                Call::Ask {
-                    asked: *call,
-                    outcome: None,
-                }
-            }
+            Self::Models { call, .. }
+            | Self::Stop { call, .. }
+            | Self::Steps { call, .. }
+            | Self::Question { call, .. }
+            | Self::Make { call, .. } => Call::Ask {
+                asked: *call,
+                outcome: None,
+            },
             Self::Open { .. } | Self::Choose { .. } | Self::Remove { .. } | Self::Agree { .. } => {
                 Call::AskSetup {
                     choice: None,
@@ -700,7 +782,11 @@ async fn rows(rows: &Rows<'_>, event: Event) -> Result<Call, String> {
             rows.setup(None).await
         }
         // They have a task of their own ([`update`]).
-        Event::Models { .. } | Event::Stop { .. } | Event::Steps { .. } => Ok(event.failed()),
+        Event::Models { .. }
+        | Event::Stop { .. }
+        | Event::Steps { .. }
+        | Event::Question { .. }
+        | Event::Make { .. } => Ok(event.failed()),
     }
 }
 
@@ -762,6 +848,37 @@ async fn suggest(
                 Outcome::Steps { steps }
             })
         }
+        Sent::Ended(outcome) => Some(outcome),
+        Sent::Over => None,
+    })
+}
+
+/// A question, from the check to the answer read.
+async fn answer(
+    ask: &Ask,
+    engine: Option<Rc<Engine>>,
+    bridge: &Rc<Bridge>,
+    running: &Running,
+    now: i64,
+    asked: question::Asked,
+) -> Result<Option<Outcome>, String> {
+    let engine = engine.ok_or_else(not_open)?;
+    let sent = send(
+        ask,
+        engine,
+        bridge,
+        running,
+        now,
+        &asked.prompt,
+        &asked.lists,
+        &question::schema(),
+    )
+    .await?;
+    Ok(match sent {
+        Sent::Answer(answer) => Some(
+            question::read(&answer, &asked.refs)
+                .unwrap_or_else(|| Outcome::Failed(Failure::new(FailureKind::Answer))),
+        ),
         Sent::Ended(outcome) => Some(outcome),
         Sent::Over => None,
     })

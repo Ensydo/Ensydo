@@ -55,8 +55,20 @@ pub enum ModelOp {
 pub struct Prompt {
     /// The instructions.
     pub system: Sensitive,
-    /// The person's tasks and what's wanted.
+    /// The questions before this one and their answers, the first first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier: Vec<Exchange>,
+    /// What's wanted.
     pub user: Sensitive,
+}
+
+/// A question of the conversation so far, with its answer's text (`AskExchange`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Exchange {
+    /// The question.
+    pub question: Sensitive,
+    /// What the model said.
+    pub answer: Sensitive,
 }
 
 /// Why no answer came of a request (`AiErrorKind`).
@@ -146,13 +158,19 @@ pub(super) fn models(request: u64, place: &Place, key: Option<&Sensitive>) -> Mo
 /// The body for `prompt`, answered in `schema` (`requestBody`).
 #[must_use]
 pub fn body(provider: Provider, model: &str, prompt: &Prompt, schema: &Value) -> Value {
-    let user = json!({"role": "user", "content": prompt.user.expose()});
+    let turn = |role: &str, said: &Sensitive| json!({"role": role, "content": said.expose()});
+    let mut messages: Vec<Value> = prompt
+        .earlier
+        .iter()
+        .flat_map(|e| [turn("user", &e.question), turn("assistant", &e.answer)])
+        .collect();
+    messages.push(turn("user", &prompt.user));
     if provider == Provider::Anthropic {
         return json!({
             "model": model,
             "max_tokens": MAX_TOKENS,
             "system": prompt.system.expose(),
-            "messages": [user],
+            "messages": messages,
             "output_config": {"format": {"type": "json_schema", "schema": schema}},
         });
     }
@@ -162,10 +180,11 @@ pub fn body(provider: Provider, model: &str, prompt: &Prompt, schema: &Value) ->
     } else {
         "max_tokens"
     };
+    messages.insert(0, turn("system", &prompt.system));
     json!({
         "model": model,
         room: MAX_TOKENS,
-        "messages": [{"role": "system", "content": prompt.system.expose()}, user],
+        "messages": messages,
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "answer", "strict": true, "schema": schema},
