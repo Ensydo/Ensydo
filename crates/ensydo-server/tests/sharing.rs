@@ -3771,6 +3771,9 @@ with_db!(
         assert_eq!(shown(&ann).await, ids(&[&ann, &bob, &cy]));
         assert_eq!(shown(&bob).await, ids(&[&ann, &bob]));
         assert_eq!(shown(&cy).await, ids(&[&ann, &cy]));
+        let mut bobs = w.members(&bob, profile).await;
+        bobs.as_object_mut().unwrap().remove("members");
+        assert_eq!(bobs, json!({ "invited": [], "pending": [] }));
         // In a list everyone sees everyone.
         w.sql(&format!(
             "update spaces set kind = 'list' where id = '{profile}'"
@@ -3850,5 +3853,79 @@ with_db!(
         assert_eq!(of_cy().await, (ann.id, Some(cy.id), true, true));
         ask(&bob, &path, &cy.email).await;
         assert_eq!(of_cy().await, (bob.id, None, false, false));
+    }
+);
+
+with_db!(
+    a_list_says_who_is_in_it_why_and_their_keys,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let (dan, eve) = (w.user("dan").await, w.user("eve").await);
+        let (trip, shop) = (w.list(&ann).await, w.list(&ann).await);
+        // Bob is in the trip through both groups, Cy through one. The other list is only Bob's
+        // and Cy's through the second group.
+        let home = w.group(&ann, &[&bob, &cy]).await;
+        let work = w.group(&ann, &[&bob, &cy]).await;
+        w.share_with_group(&ann, trip, home, &[&bob, &cy]).await;
+        w.share_with_group(&ann, shop, work, &[&bob, &cy]).await;
+        w.sql(&format!(
+            "insert into space_groups (space_id, group_id, added_by)
+               values ('{trip}', '{work}', '{ann}');
+             insert into space_member_groups (space_id, user_id, group_id)
+               values ('{trip}', '{bob}', '{work}') on conflict do nothing;
+             delete from space_member_groups
+               where space_id = '{trip}' and user_id = '{cy}' and group_id = '{work}'",
+            ann = ann.id,
+            bob = bob.id,
+            cy = cy.id,
+        ))
+        .await;
+        // Dan and his agent are invited; Eve's new key isn't an invitation.
+        let agent = new_id();
+        w.invite(&ann, trip, &dan, None).await;
+        w.sql(&format!(
+            "insert into users (id, owner_id) values ('{agent}', '{dan}');
+             insert into user_keys (user_id, public_key, kem_public_key)
+               values ('{agent}', 'agent key', 'agent kem');
+             insert into space_shares (space_id, from_user, to_user, kind, sealed, created_at) values
+               ('{trip}', '{ann}', '{agent}', 'invite', '{SEALED}', now() + interval '1 minute'),
+               ('{trip}', '{ann}', '{eve}', 'key', '{SEALED}', now())",
+            ann = ann.id,
+            dan = dan.id,
+            eve = eve.id,
+        ))
+        .await;
+        let shown = w.members(&ann, trip).await;
+        let member = |of: &User, role: &str, groups: &[Uuid]| {
+            let mut groups: Vec<_> = groups.iter().map(ToString::to_string).collect();
+            groups.sort();
+            json!({
+                "id": of.sid, "email": of.email, "publicKey": of.public_key,
+                "kemPublicKey": kem(of), "role": role, "agentOf": null,
+                "direct": groups.is_empty(), "groups": groups,
+            })
+        };
+        assert_eq!(
+            shown["members"],
+            json!([
+                member(&ann, "owner", &[]),
+                member(&bob, "editor", &[home, work]),
+                member(&cy, "editor", &[home]),
+            ])
+        );
+        assert_eq!(shown["groups"], json!([home.to_string(), work.to_string()]));
+        assert_eq!(
+            shown["invited"],
+            json!([
+                { "id": dan.sid, "email": dan.email, "publicKey": dan.public_key,
+                  "kemPublicKey": kem(&dan), "agentOf": null, "invitedBy": ann.sid },
+                { "id": agent.to_string(), "email": null, "publicKey": "agent key",
+                  "kemPublicKey": "agent kem", "agentOf": dan.sid, "invitedBy": ann.sid },
+            ])
+        );
+        // In no group, it says nothing about any.
+        let own = w.list(&ann).await;
+        assert!(w.members(&ann, own).await.get("groups").is_none());
     }
 );
