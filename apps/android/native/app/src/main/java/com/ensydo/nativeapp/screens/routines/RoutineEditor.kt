@@ -477,9 +477,6 @@ private fun Reminders(model: RoutineEditorModel, change: (EditorChange) -> Unit,
 /** A line under a group, its words over the rows'. */
 private val HINT = Modifier.padding(horizontal = 16.dp)
 
-/** A label over chips or a choice, as the fields' labels sit. */
-private val LABEL = Modifier.padding(start = 4.dp)
-
 /** How often: the presets (a check on the picked one), Custom, and Custom's panel. */
 @Composable
 private fun Often(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
@@ -506,7 +503,7 @@ private fun Custom(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
                 change(EditorChanges.unit(it))
             }
             if (model.fromChoice) {
-                Txt(stringResource(R.string.repeat_mode), Type.label, c.mutedForeground, LABEL)
+                Txt(stringResource(R.string.repeat_mode), Type.meta, c.mutedForeground)
                 Choice(listOf("schedule", "done"), d.from, "routine-editor-from", label = {
                     stringResource(if (it == "done") R.string.often_after_done else R.string.repeat_on_schedule)
                 }) { change(EditorChanges.from(it)) }
@@ -521,7 +518,7 @@ private fun Custom(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
                 "routine-editor-count",
             ) { change(EditorChanges.count(it)) }
             if (model.shape == "days") {
-                Txt(stringResource(R.string.repeat_on_these_days), Type.label, c.mutedForeground, LABEL)
+                Txt(stringResource(R.string.repeat_on_these_days), Type.meta, c.mutedForeground)
                 Days(model.days) { change(EditorChanges.day(it)) }
             } else {
                 Select(stringResource(R.string.often_per), listOf("day", "week", "month"), d.per, "routine-editor-per", { perLabel(it) }) {
@@ -538,7 +535,7 @@ private fun Amount(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
     val c = LocalColors.current
     val d = model.draft
     Field(stringResource(R.string.amount_target), d.target, 1, model.maxTarget, "routine-editor-target") { change(EditorChanges.target(it)) }
-    Txt(stringResource(R.string.amount_unit), Type.label, c.mutedForeground, LABEL)
+    Txt(stringResource(R.string.amount_unit), Type.meta, c.mutedForeground)
     // (No gap between the rows: a chip's touch target already leaves 12 dp.)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         model.units.forEach { u ->

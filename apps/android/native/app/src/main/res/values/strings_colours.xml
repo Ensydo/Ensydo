@@ -2,6 +2,7 @@
 <resources>
     <string name="colour">Colour</string>
     <string name="no_colour">No colour</string>
+    <string name="colour_auto">Automatic</string>
     <string name="color_red">Red</string>
     <string name="color_orange">Orange</string>
     <string name="color_amber">Amber</string>

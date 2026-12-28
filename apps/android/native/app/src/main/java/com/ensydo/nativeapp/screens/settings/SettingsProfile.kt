@@ -3,18 +3,12 @@ package com.ensydo.nativeapp.screens.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -24,16 +18,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -41,17 +30,18 @@ import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Choice
 import com.ensydo.nativeapp.ui.Group
-import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
-import com.ensydo.nativeapp.ui.colorName
-import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.ColorPanel
+import com.ensydo.nativeapp.ui.ColorPick
+import com.ensydo.nativeapp.ui.ColorSwatches
+import com.ensydo.nativeapp.ui.NoneSwatch
+import com.ensydo.nativeapp.ui.SwatchPick
 import com.ensydo.nativeapp.ui.tokens.TextSizes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -216,51 +206,24 @@ fun ProfileSettings(profile: OwnProfile?, onChange: (ProfileChange) -> Unit, mod
                 inset = 12.dp,
                 placeholder = profile.avatar.letters.takeIf { profile.initials.isEmpty() },
             )
-            Txt(stringResource(R.string.profile_letters_desc), Type.meta, c.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), maxLines = Int.MAX_VALUE)
-            ProfileColors(profile, onChange)
+            Txt(stringResource(R.string.profile_letters_desc), Type.meta, c.mutedForeground, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), maxLines = Int.MAX_VALUE)
+            LettersColour(profile, onChange)
         }
     }
 }
 
-/** The letters' colour: Default, then the palette; the one picked ticked. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The letters' colour: Default, then the palette. */
 @Composable
-private fun ProfileColors(profile: OwnProfile, onChange: (ProfileChange) -> Unit) {
+private fun LettersColour(profile: OwnProfile, onChange: (ProfileChange) -> Unit) {
     val c = LocalColors.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Txt(stringResource(R.string.profile_color), Type.rowSemibold, c.foreground)
-        FlowRow(
-            Modifier.fillMaxWidth().testTag("profile-colors"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ColorDot(stringResource(R.string.profile_color_default), profile.color.isEmpty(), "profile-color-default", c.primary.copy(alpha = 0.15f), c.primary) {
-                if (profile.color.isNotEmpty()) onChange(ProfileChange("color", null))
-            }
-            profile.colors.forEach { color ->
-                val tone = c.tintTone(color)
-                ColorDot(colorName(color), profile.color == color, "profile-color-$color", tone.fill, tone.on) {
-                    if (profile.color != color) onChange(ProfileChange("color", color))
-                }
-            }
+    Box(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        ColorSwatches(
+            ColorPanel(none = profile.color.isEmpty(), swatches = profile.colors.map { SwatchPick(it, it == profile.color) }, custom = null),
+            none = NoneSwatch(stringResource(R.string.profile_color_default), c.primary.copy(alpha = 0.15f), c.primary),
+            customHue = false,
+        ) { pick ->
+            val color = (pick as? ColorPick.Swatch)?.color
+            if (color.orEmpty() != profile.color) onChange(ProfileChange("color", color))
         }
     }
-}
-
-/** A colour's round button, ticked when [on]. */
-@Composable
-private fun ColorDot(label: String, on: Boolean, tag: String, fill: Color, ink: Color, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(fill, CircleShape)
-            .clickable(onClick = onClick)
-            .testTag(tag)
-            .semantics {
-                contentDescription = label
-                selected = on
-            },
-        contentAlignment = Alignment.Center,
-    ) { if (on) Ico(LucidePaths.Check, ink, 16.dp) }
 }

@@ -78,9 +78,9 @@ class SettingsProfileTest : NotesComposeTest() {
         show()
         rule.onNodeWithTag("profile-avatar").assertIsDisplayed()
         rule.onNodeWithTag("profile-shows-letters").assertIsSelected()
-        rule.onNodeWithTag("profile-color-default").assertIsSelected()
+        rule.onNodeWithTag("color-none").assertIsSelected()
         rule.onRoot().captureRoboImage("screenshots/settings-profile-light.png")
-        rule.onNodeWithTag("profile-color-teal").performScrollTo().performClick()
+        rule.onNodeWithTag("color-teal").performScrollTo().performClick()
         rule.onNodeWithTag("profile-letters").performTextReplacement("al")
         rule.onNodeWithTag("profile-letters").performImeAction()
         rule.runOnIdle {
@@ -103,7 +103,7 @@ class SettingsProfileTest : NotesComposeTest() {
         show(profile = null)
         rule.onNodeWithTag("profile-name").assertIsNotEnabled()
         rule.onNodeWithTag("profile-shows").assertDoesNotExist()
-        rule.onNodeWithTag("profile-colors").assertDoesNotExist()
+        rule.onNodeWithTag("color-swatches").assertDoesNotExist()
     }
 
     // @feature:account.profile
