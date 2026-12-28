@@ -84,6 +84,8 @@ struct Task {
     left: BTreeSet<(String, String)>,
     /// One of several copies was deleted for good.
     fewer: bool,
+    /// The lists the other copies were in then, on any device; none once it has a new copy.
+    others: BTreeSet<String>,
     /// A move of it was cut off by the app's end.
     cut: bool,
     purged: bool,
@@ -790,7 +792,19 @@ impl Run {
             |of: &BTreeMap<String, Item>, key: &str| of.values().filter(|i| i.key == key).count();
         for key in still {
             if count(&new, key) < count(&old, key) {
-                self.tasks.entry(key.clone()).or_default().fewer = true;
+                let all = self.devices.iter().map(|d| items(&d.records()));
+                let others = all.flatten().filter(|(id, i)| {
+                    i.key == *key && (new.contains_key(id) || !old.contains_key(id))
+                });
+                let others = others.map(|(_, i)| i.space).collect();
+                let t = self.tasks.entry(key.clone()).or_default();
+                t.fewer = true;
+                t.others = others;
+            } else if new
+                .iter()
+                .any(|(id, i)| i.key == *key && !old.contains_key(id))
+            {
+                self.tasks.entry(key.clone()).or_default().others.clear();
             }
         }
     }
@@ -1733,6 +1747,11 @@ impl Run {
             let copies: Vec<&Item> = live.values().filter(|i| i.key == *key).collect();
             if went.contains(key) && copies.is_empty() {
                 counted.push("went with its list");
+                continue;
+            }
+            // One copy deleted for good, and the others went with their lists.
+            if copies.is_empty() && !t.others.is_empty() && t.others.is_subset(&gone) {
+                counted.push("its copies deleted for good and gone with their lists");
                 continue;
             }
             // One in two lists loses what was written in the list that went: it may still be
