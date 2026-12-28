@@ -1786,6 +1786,70 @@ mod tests {
     }
 
     #[test]
+    fn a_line_two_people_rewrote_stays_in_both_versions_the_older_first() {
+        let synced = payload(json!({ "body": "call" }), "t0", json!({}));
+        let kept = |at: &str| payload(json!({ "body": "call Ann" }), "t0", json!({ "body": at }));
+        let copy = payload(
+            json!({ "body": "call Bob", "formerIds": ["old"] }),
+            "t3",
+            json!({ "body": "t4" }),
+        );
+        let body = |at: &str| {
+            let merged = merge_into_moved(&copy, &kept(at), Some(&synced), &mut clock()).unwrap();
+            field(&merged.unwrap(), "body").cloned()
+        };
+        assert_eq!(body("t2"), Some(json!("call Ann\ncall Bob")));
+        assert_eq!(body("t5"), Some(json!("call Bob\ncall Ann")));
+    }
+
+    #[test]
+    fn what_was_synced_before_the_move_does_not_come_back_over_the_copy() {
+        // An old app stamped every value of the copy when it moved the task: the title there may
+        // be of any time. The one from here is from before the last sync, so the copy knew it.
+        let synced = payload(json!({ "title": "first" }), "t2", json!({}));
+        let kept = payload(json!({ "title": "first" }), "t2", json!({ "title": "t1" }));
+        let copy = payload(
+            json!({ "title": "renamed", "formerIds": ["old"] }),
+            "t4",
+            json!({}),
+        );
+        assert_eq!(
+            merge_into_moved(&copy, &kept, Some(&synced), &mut clock()).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn the_copy_learns_which_other_copies_the_task_took_in() {
+        // Two copies were joined in the old list after this one was made: what is still changed
+        // under the other one's ID finds the task by it, or it would be lost.
+        let synced = payload(json!({ "title": "a" }), "t0", json!({}));
+        let brought = |had: &Value, there: &Value| {
+            let kept = payload(
+                json!({ "title": "a", "formerIds": had }),
+                "t0",
+                json!({ "formerIds": "t1" }),
+            );
+            let copy = payload(json!({ "title": "a", "formerIds": there }), "t3", json!({}));
+            merge_into_moved(&copy, &kept, Some(&synced), &mut clock())
+                .unwrap()
+                .map(|p| p["fields"]["formerIds"].clone())
+        };
+        // The last one stays what it was copied from.
+        assert_eq!(
+            brought(&json!(["joined", "first"]), &json!(["first", "old"])),
+            Some(json!(["joined", "first", "old"]))
+        );
+        // Known already: nothing to write.
+        assert_eq!(brought(&json!(["first"]), &json!(["first", "old"])), None);
+        // Up to as many as a task keeps.
+        let many = |n: usize| json!((0..n).map(|i| format!("id{i}")).collect::<Vec<_>>());
+        let full = brought(&many(MAX_FORMER_IDS - 1), &json!(["old"]));
+        assert_eq!(full.unwrap().as_array().unwrap().len(), MAX_FORMER_IDS);
+        assert_eq!(brought(&many(MAX_FORMER_IDS), &json!(["old"])), None);
+    }
+
+    #[test]
     fn merge_into_moved_leaves_out_what_the_move_set() {
         let synced = payload(json!({ "title": "a" }), "t0", json!({}));
         let kept = payload(

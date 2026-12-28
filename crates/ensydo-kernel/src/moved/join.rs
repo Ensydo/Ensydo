@@ -396,6 +396,66 @@ mod tests {
     }
 
     #[test]
+    fn of_two_places_the_user_set_the_later_one_holds() {
+        let first = copy(&[("section", json!("first"), EARLY)]);
+        let last = copy(&[("section", json!("last"), LATE)]);
+        for (stays, goes) in [(&first, &last), (&last, &first)] {
+            assert_eq!(fields_of(&join(stays, goes))["section"], "last");
+        }
+    }
+
+    #[test]
+    fn stays_where_the_move_put_it_if_the_user_set_no_place() {
+        let here = copy(&[("section", json!("here"), MOVED)]);
+        let there = copy(&[("section", json!("there"), MOVED)]);
+        for goes in [&there, &copy(&[])] {
+            assert_eq!(fields_of(&join(&here, goes))["section"], "here");
+        }
+    }
+
+    #[test]
+    fn the_newer_title_holds_however_old_both_are() {
+        // Written before the move, one on a device the other copy's hadn't heard of.
+        let old = copy(&[("title", json!("old"), "0000000010000aaaa")]);
+        let new = copy(&[("title", json!("new"), "0000000030000bbbb")]);
+        for (stays, goes) in [(&old, &new), (&new, &old)] {
+            assert_eq!(fields_of(&join(stays, goes))["title"], "new");
+        }
+    }
+
+    #[test]
+    fn a_task_knows_what_it_is_under() {
+        let record = |id: &str, payload: Value| LocalRecord {
+            id: id.to_owned(),
+            space_id: "s".to_owned(),
+            key_id: "k".to_owned(),
+            payload: payload.as_object().cloned(),
+            seq: 1,
+            dirty: false,
+            rev: 1,
+            synced: None,
+            pending: None,
+        };
+        let task = |id: &str, parent: Option<&str>| {
+            record(
+                id,
+                json!({ "type": "item", "fields": { "parent": parent } }),
+            )
+        };
+        let comment = json!({ "type": "comment", "fields": { "item": "a" } });
+        let tree = Tree::new(&[
+            task("a", None),
+            task("sub", Some("a")),
+            task("subsub", Some("sub")),
+            record("comment", comment),
+        ]);
+        // Else joining two copies could put a task under its own subtask, where nobody sees it.
+        assert!(tree.under("subsub", "a", "b"));
+        assert!(!tree.under("a", "sub", "b"));
+        assert!(!tree.under("comment", "a", "b"));
+    }
+
+    #[test]
     fn never_goes_under_itself() {
         let under = copy(&[("parent", json!("goes"), LATE)]);
         let p = joined(&copy(&[]), &under, "goes", |id| id == "goes").unwrap();

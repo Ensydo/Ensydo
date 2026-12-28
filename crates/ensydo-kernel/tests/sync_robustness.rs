@@ -1568,6 +1568,171 @@ fn a_comment_edited_after_another_device_moved_it_keeps_that_edit() {
     settle_first(&srv, &a);
 }
 
+/// Every record's ID and version on the server: what a sync must leave as it is.
+fn all_rows(srv: &Rc<RefCell<Srv>>) -> Vec<(String, u64)> {
+    let s = srv.borrow();
+    s.rows.iter().map(|(k, r)| (k.1.clone(), r.seq)).collect()
+}
+
+#[test]
+fn what_a_moved_task_left_behind_stays_where_one_of_the_lists_can_only_be_viewed() {
+    for viewed in ["where it was", "where it went"] {
+        let (srv, a) = setup();
+        let (l, _, t) = one_task(&srv, &a);
+        let (l2, k2) = list(&a, "L2");
+        let c = comment(&a, &t, "first");
+        let sub = task(&a, &l, json!({"title": "sub", "parent": t, "order": "a0"}));
+        sync(&a);
+        // Someone else moves the task on, with neither its comment nor its subtask.
+        let only_view = if viewed == "where it was" { &l } else { &l2 };
+        set_role(&srv, only_view, SpaceRole::Viewer);
+        let there = json!({"title": "v1", "order": "a0", "formerIds": [t]});
+        put(&srv, &l2, &uuid(0xc1), &k2, &record(&a, "item", there));
+        srv.borrow_mut().put(&l, &t, "", None);
+        let before = all_rows(&srv);
+        for _ in 0..3 {
+            sync(&a);
+        }
+        // Not this user's to take out of the one or to put into the other.
+        assert_eq!(all_rows(&srv), before, "{viewed}");
+        for id in [&c, &sub] {
+            let r = local(&a, id);
+            assert_eq!((&r.space_id, r.dirty), (&l, false), "{viewed}");
+        }
+        assert!(drafts(&a).is_empty(), "{viewed}");
+    }
+}
+
+#[test]
+fn tasks_moved_under_each_other_are_left_alone_in_a_list_that_can_only_be_viewed() {
+    let (srv, a) = setup();
+    let (l, k) = list(&a, "L");
+    let (l2, k2) = list(&a, "L2");
+    sync(&a);
+    // Each under what the other one was before its move.
+    let nested = |under: u32, was: u32| {
+        let f =
+            json!({"title": "t", "order": "a0", "parent": uuid(under), "formerIds": [uuid(was)]});
+        record(&a, "item", f)
+    };
+    set_role(&srv, &l, SpaceRole::Viewer);
+    put(&srv, &l, &uuid(1), &k, &nested(0x92, 0x91));
+    put(&srv, &l2, &uuid(2), &k2, &nested(0x91, 0x92));
+    let before = all_rows(&srv);
+    for _ in 0..3 {
+        sync(&a);
+    }
+    assert_eq!(all_rows(&srv), before);
+    assert!(!local(&a, &uuid(1)).dirty && !local(&a, &uuid(2)).dirty);
+    // Once it can be changed too, they're put right: the first at the top, the other under it, as
+    // is a third one.
+    set_role(&srv, &l, SpaceRole::Owner);
+    let third = record(
+        &a,
+        "item",
+        json!({"title": "below", "order": "a0", "parent": uuid(0x91)}),
+    );
+    put(&srv, &l2, &uuid(3), &k2, &third);
+    sync(&a);
+    settle_first(&srv, &a);
+    assert!(value(&a, &uuid(1), "parent").is_null());
+    let live = run(a.storage.all()).unwrap();
+    let under_first = live
+        .iter()
+        .filter_map(|r| r.payload.as_ref())
+        .filter(|p| p["type"] == "item" && p["fields"]["parent"] == json!(uuid(1)));
+    let mut titles: Vec<&Value> = under_first.map(|p| &p["fields"]["title"]).collect();
+    titles.sort_by_key(ToString::to_string);
+    assert_eq!(titles, ["below", "t"]);
+}
+
+#[test]
+fn a_subtask_another_device_brought_over_already_is_not_brought_again() {
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    let (l2, k2) = list(&a, "L2");
+    let sub = task(&a, &l, json!({"title": "sub", "parent": t, "order": "a0"}));
+    sync(&a);
+    let there = json!({"title": "v1", "order": "a0", "formerIds": [t]});
+    put(&srv, &l2, &uuid(0xc1), &k2, &record(&a, "item", there));
+    srv.borrow_mut().put(&l, &t, "", None);
+    // Its copy is there, renamed since; the purge of this one is still to come.
+    let copy = moved_record_id(&sub, &uuid(0xc1)).unwrap();
+    let mut p = payload(&a, &sub).unwrap();
+    p["fields"]["parent"] = json!(uuid(0xc1));
+    p["fields"]["formerIds"] = json!([sub]);
+    change(&a, &mut p, "title", "renamed there");
+    put(&srv, &l2, &copy, &k2, &p);
+    sync(&a);
+    assert_eq!(value(&a, &copy, "title"), "renamed there");
+    // Left to the device that is moving it: that one may still be bringing over what's under it.
+    assert!(srv.borrow().rows[&(l.clone(), sub.clone())].data.is_some());
+    settled(&srv, &[&a]);
+    // And when it's done, only the copy is left.
+    srv.borrow_mut().put(&l, &sub, "", None);
+    sync(&a);
+    assert!(payload(&a, &sub).is_none());
+    assert_eq!(value(&a, &copy, "title"), "renamed there");
+    settle_first(&srv, &a);
+}
+
+#[test]
+fn a_comment_follows_its_task_though_the_task_went_a_sync_after_its_copy_came() {
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    let (l2, k2) = list(&a, "L2");
+    let c = comment(&a, &t, "first");
+    sync(&a);
+    let there = json!({"title": "v1", "order": "a0", "formerIds": [t]});
+    put(&srv, &l2, &uuid(0xc1), &k2, &record(&a, "item", there));
+    sync(&a);
+    // The task is still here, so its comment stays with it.
+    assert!(payload(&a, &c).is_some());
+    srv.borrow_mut().put(&l, &t, "", None);
+    sync(&a);
+    let copy = moved_record_id(&c, &uuid(0xc1)).unwrap();
+    assert_eq!(value(&a, &copy, "body"), "first");
+    assert!(payload(&a, &c).is_none());
+    settle_first(&srv, &a);
+}
+
+#[test]
+fn a_task_moved_in_two_tabs_is_one_task_though_the_first_move_was_synced() {
+    let (srv, a) = setup();
+    let (_, _, t) = one_task(&srv, &a);
+    let (l2, _) = list(&a, "L2");
+    sync(&a);
+    let was = local(&a, &t);
+    let first = run(move_item(&a, &t, &l2, None)).unwrap();
+    sync(&a);
+    // The other tab had read the task before that, and ends its own move only now.
+    let copy = RecordRef {
+        space_id: l2.clone(),
+        id: uuid(0xc2),
+        key_id: key_id(&l2),
+    };
+    let mut p = was.payload.clone().unwrap();
+    change(&a, &mut p, "title", "v1");
+    let stamp = a.now();
+    p["fields"]["formerIds"] = json!([t]);
+    p["ts"]["formerIds"] = json!(stamp);
+    run(a.write(&copy, |_| Ok(p.clone()))).unwrap();
+    run(a.purge(
+        std::slice::from_ref(&t),
+        std::slice::from_ref(&was),
+        std::slice::from_ref(&copy.id),
+    ))
+    .unwrap();
+    sync(&a);
+    settle_first(&srv, &a);
+    let tasks = run(a.storage.by_space(&l2)).unwrap();
+    let tasks = tasks
+        .iter()
+        .filter(|r| r.payload.as_ref().is_some_and(|p| p["type"] == "item"));
+    let ids: Vec<&String> = tasks.map(|r| &r.id).collect();
+    assert_eq!(ids, [&first]);
+}
+
 #[test]
 fn a_purge_that_always_finds_a_newer_version_waits_for_the_next_sync() {
     let (srv, a) = setup();
