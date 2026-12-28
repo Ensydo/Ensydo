@@ -49,6 +49,7 @@ import {
   deleteList,
   moveItem,
   moveTree,
+  PAYLOAD_SCHEMA,
   changeItem,
   trashTree,
   purgeExpired,
@@ -6040,6 +6041,20 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
           if (joined !== undefined) return;
           // Between the join and its push.
           joined = !(await joins.storage.get(goes));
+          // A comment started on the copy that went, whose files took a while to upload.
+          const t = joins.now();
+          const keyId = (await joins.currentKeyId(to))!;
+          await joins.write({ spaceId: to, id: crypto.randomUUID(), keyId }, () => ({
+            type: 'comment',
+            schema: PAYLOAD_SCHEMA,
+            t,
+            fields: {
+              item: goes,
+              body: 'late',
+              author: userId,
+              createdAt: new Date().toISOString(),
+            },
+          }));
           await tick();
           await updateItem(edits, stays, { body: 'one\ntwo' });
           await edits.sync();
@@ -6053,7 +6068,9 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       await settle(engines);
       for (const e of engines) {
         expect(await itemsIn(e, to)).toEqual([]);
-        expect(await itemsIn(e, last)).toMatchObject([{ body: 'one\ntwo', priority: 2 }]);
+        const items = await itemsIn(e, last);
+        expect(items).toMatchObject([{ body: 'one\ntwo', priority: 2 }]);
+        expect(await commentsIn(e, last)).toMatchObject([{ body: 'late', item: items[0]!.id }]);
       }
     });
 
