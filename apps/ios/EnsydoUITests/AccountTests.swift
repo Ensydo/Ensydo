@@ -87,7 +87,9 @@ nonisolated final class AccountTests: XCTestCase {
       throw XCTSkip("no server")
     }
     let app = XCUIApplication()
-    app.launchArguments = ["-fresh", "YES", "-signin", "signup", "-server", server]
+    app.launchArguments = [
+      "-fresh", "YES", "-signin", "signup", "-server", server, "-typedpassword", "YES",
+    ]
     app.launch()
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     /// Waits for it, past what iOS asks meanwhile (save the password, notifications).
