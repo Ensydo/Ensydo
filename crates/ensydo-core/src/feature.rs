@@ -9,6 +9,7 @@ use crate::Waiting;
 use crate::boundary::{Effect, Request, RequestId};
 
 /// The app this core is in, as the server counts trials, usage and crashes.
+#[cfg(feature = "screens")]
 pub(crate) const PLATFORM: &str = if cfg!(target_os = "ios") {
     "ios"
 } else {
