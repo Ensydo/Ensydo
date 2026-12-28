@@ -25,6 +25,7 @@ import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -117,7 +118,28 @@ class PageEdgeTest : NotesComposeTest() {
 
     // @feature:views.phone-bar
     @Test
-    fun theHeadersStayAsTheyAreWhileSignalFades() = staysAtTheEdges(BackShift.PICK, listOf(1, 411), solid = true)
+    fun theHeadersStayAsTheyAreWhileSignalFades() = staysAtTheEdges(BackShift.PICK, listOf(411), solid = true)
+
+    /** The page on top has a soft shadow at its left edge, on the previous one, and what's left of that is in its own colours. */
+    // @feature:views.phone-bar
+    @Test
+    fun signalsPageOnTopHasASoftEdge() {
+        show(BackShift.PICK)
+        val rest = shot()
+        val event = { p: Float -> BackEventCompat(p * 300f, 400f, p, BackEventCompat.EDGE_LEFT) }
+        rule.runOnUiThread { activity.onBackPressedDispatcher.dispatchOnBackStarted(event(0f)) }
+        step()
+        rule.runOnUiThread { activity.onBackPressedDispatcher.dispatchOnBackProgressed(event(0.4f)) }
+        step()
+        val edge = (BackShift.top(0.4f).x * 412).roundToInt()
+        val now = shot()
+        val darker = { x: Int, y: Int -> (rest[MIDDLE, y] and 0xFF) - (now[x, y] and 0xFF) }
+        for (y in listOf(50, 200)) {
+            assertTrue("beside it at $y: ${darker(edge - 2, y)}", darker(edge - 2, y) in 3..28)
+            assertTrue("softer further out", darker(edge - 14, y) in 0 until darker(edge - 2, y))
+            assertTrue("none on it: ${darker(edge + 2, y)}", abs(darker(edge + 2, y)) <= 2)
+        }
+    }
 
     private companion object {
         const val MIDDLE = 206

@@ -265,11 +265,11 @@ object DevSwitches {
         "A: slides aside and turns transparent while the previous page slides in. B: slides off whole, the previous one follows more slowly from behind. " +
             "C: today's preview, stronger. D: shrinks and fades, the previous one settles into place. E: one fades into the other. F: two cards side by side. " +
             "Slide: both move to the right from either edge, the previous one solid underneath. " +
-            "Signal: as Signal does it, both move 48 dp to the right while one fades into the other; no sliders.",
+            "Signal: as Signal does it, both move 12 % of the width to the right while one fades into the other; no sliders.",
         TRY_BACK,
         options = listOf("A", "B", "C", "D", "E", "F", BackSlide.PICK, BackShift.PICK),
         group = BACK,
-        usualPick = BackSlide.PICK,
+        usualPick = BackShift.PICK,
     )
     val BackPageSide = DevSwitch(
         "back-pages-side",
@@ -429,6 +429,13 @@ data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()
     /** Whether Settings lists [switch] now ([DevSwitch.listed]). */
     fun lists(switch: DevSwitch) = switch.listed?.invoke(this) ?: true
 
+    /**
+     * As it was read, with what was the usual one before Signal (7L1Metih): Slide set to one's own numbers was picked,
+     * though a usual one isn't kept. Once per device, as they stay set when Signal is picked later.
+     */
+    internal fun withSlideKept(): DevState =
+        if (on.none { it.startsWith("${DevSwitches.BackPages.name}=") } && DevSwitches.backPagesSlide.any { value(it) != null }) with(DevSwitches.BackPages, BackSlide.PICK) else this
+
     /** What's set of [switches] to something other than usual. */
     fun of(switches: List<DevSwitch>): Set<String> = stored(switches) - switches.mapNotNull { s -> s.usualPick?.let { "${s.name}=$it" } }.toSet()
 
@@ -529,7 +536,9 @@ class DevStore(private val prefs: () -> SharedPreferences) {
                 prefs().let { p ->
                     quick = QuickPlace(p.getBoolean(QUICK_LEFT, quick.left), p.getFloat(QUICK_DOWN, quick.down))
                     developerAt = p.getInt(AT_ITEM, 0) to p.getInt(AT_OFFSET, 0)
-                    DevState(p.getBoolean(SHOWN, false), p.getStringSet(ON, null).orEmpty().toSet())
+                    val kept = DevState(p.getBoolean(SHOWN, false), p.getStringSet(ON, null).orEmpty().toSet())
+                    if (p.getBoolean(SIGNAL, false)) kept
+                    else kept.withSlideKept().also { p.edit().putBoolean(SIGNAL, true).putStringSet(ON, it.on).commit() }
                 }
             }.getOrDefault(DevState())
             _state.compareAndSet(null, read)
@@ -558,6 +567,9 @@ class DevStore(private val prefs: () -> SharedPreferences) {
         const val PREFS = "developer"
         const val SHOWN = "shown"
         const val ON = "on"
+
+        /** Read since Signal is the usual one for pages ([DevState.withSlideKept]). */
+        const val SIGNAL = "back-signal"
         private const val QUICK_LEFT = "quick-left"
         private const val QUICK_DOWN = "quick-down"
         private const val AT_ITEM = "at-item"

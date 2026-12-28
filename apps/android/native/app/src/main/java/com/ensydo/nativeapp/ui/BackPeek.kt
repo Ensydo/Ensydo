@@ -98,7 +98,7 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
                 val back = Momentum(value, 0f, speed.at(SystemClock.uptimeMillis()), ms.toFloat())
                 animate(0f, 1f, animationSpec = Motion().tween(back.ms, easing = LinearEasing)) { t, _ -> value = back.at(t) }
             } else if (style?.shifts == true) {
-                animate(value, 0f, animationSpec = Motion().tween((BackShift.MS * value).toInt(), easing = LinearEasing)) { v, _ -> value = v }
+                animate(value, 0f, animationSpec = Motion().tween(BackShift.BACK_MS, easing = BackShift.Back)) { v, _ -> value = v }
             } else {
                 animate(value, 0f, animationSpec = Motion().tween(ms, easing = Ease.Out)) { v, _ -> value = v }
             }
@@ -267,7 +267,7 @@ internal fun Modifier.posed(fill: Color, on: () -> Boolean, way: () -> Float, po
     alpha = (if (on()) pose() else null)?.alpha?.coerceIn(0f, 1f) ?: 1f
 }.graphicsLayer {
     val p = (if (on()) pose() else null) ?: return@graphicsLayer
-    val x = way() * (p.x * size.width + p.shift.toPx())
+    val x = way() * p.x * size.width
     // (On whole pixels: between two, what's under a header's ground shows through at the page's edge.)
     translationX = if (p.scale == 1f) round(x) else x
     scaleX = p.scale
