@@ -11,7 +11,7 @@ node scripts/glyphs.ts
 xcodebuild build-for-testing -project Ensydo.xcodeproj -scheme Ensydo -configuration Debug \
   -destination "id=$sim" -derivedDataPath build/dd -showBuildTimingSummary \
   CODE_SIGN_IDENTITY=- COMPILER_INDEX_STORE_ENABLE=NO >build/build.log 2>&1 || {
-  grep -E "error:|warning: unre|BUILD|failed" build/build.log | sort -u | head -80 || true
+  grep -E "error:|warning: unre|BUILD|failed|Stack dump|While (evaluating|emitting|type-checking)" build/build.log | sort -u | head -80 || true
   tail -40 build/build.log
   exit 1
 }

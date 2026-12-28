@@ -173,6 +173,46 @@ wait 1200
 shot settings-tags
 back
 wait 900
+swipe 50%,30% 50%,80%
+wait 700
+reach settings-section-profile
+tap settings-section-profile
+wait 1200
+shot settings-profile
+back
+wait 900
+swipe 50%,30% 50%,80%
+wait 700
+reach settings-section-calendars
+tap settings-section-calendars
+wait 1200
+shot settings-calendars
+back
+wait 900
+swipe 50%,30% 50%,80%
+wait 700
+reach settings-section-privacy
+tap settings-section-privacy
+wait 1200
+shot settings-privacy
+back
+wait 900
+swipe 50%,30% 50%,80%
+wait 700
+reach settings-section-help
+tap settings-section-help
+wait 1200
+shot settings-help
+back
+wait 900
+swipe 50%,30% 50%,80%
+wait 700
+reach settings-section-about
+tap settings-section-about
+wait 1200
+shot settings-about
+back
+wait 900
 app stop
 app start
 wait 6000
