@@ -4,10 +4,34 @@ import SwiftUI
 struct AppearancePage: View {
   @Environment(Session.self) private var session
   @AppStorage(Theme.key) private var theme = Theme.system
+  @AppStorage(Density.key) private var density = Density.normal
+  @AppStorage(NotesPlace.key) private var notes = true
 
   var body: some View {
     SettingsGroup("Theme", hint: "Text size and animations follow your iPhone’s settings.") {
       ThemePicker(theme: $theme)
+    }
+    if let settings = session.settings.shown.model {
+      // @feature:settings.theme
+      SettingsGroup("Background") {
+        PageRow(name: "Light", colors: PageColor.light, on: settings.prefs.lightBackground) {
+          session.set(["lightBackground": .string($0)])
+        }
+        PageRow(name: "Dark", colors: PageColor.dark, on: settings.prefs.darkBackground) {
+          session.set(["darkBackground": .string($0)])
+        }
+      }
+    }
+    // @feature:settings.density
+    SettingsGroup("Density") {
+      Picker("Density", selection: $density) {
+        Text("Compact").tag(Density.compact)
+        Text("Normal").tag(Density.normal)
+        Text("Roomy").tag(Density.roomy)
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      .accessibilityIdentifier("density")
     }
     if let settings = session.settings.shown.model {
       SettingsGroup("Browse") {
@@ -15,6 +39,15 @@ struct AppearancePage: View {
           "Show task counts in Browse",
           isOn: Binding { settings.prefs.showCounts } set: { session.set(["showCounts": .bool($0)]) })
           .tint(Tone.primary)
+        // @feature:settings.sidebar-counts
+        Toggle(
+          "Show list progress in Browse",
+          isOn: Binding { settings.prefs.showProgress } set: { session.set(["showProgress": .bool($0)]) })
+          .tint(Tone.primary)
+          .accessibilityIdentifier("show progress")
+        // @feature:settings.notes-view
+        Toggle("Notes view", isOn: $notes).tint(Tone.primary)
+          .accessibilityIdentifier("notes view")
       }
       // @feature:settings.swipe-actions
       SettingsGroup("Gestures", hint: "What swiping a task all the way does.") {
@@ -31,6 +64,53 @@ struct AppearancePage: View {
       ForEach(options, id: \.self) { Text(verbatim: TaskSwipe($0).name).tag($0) }
     }
     .accessibilityIdentifier(key)
+  }
+}
+
+/// The colours a page can have in light or in dark, each as a dot of itself, the one picked ticked.
+private struct PageRow: View {
+  let name: LocalizedStringKey
+  let colors: [PageColor]
+  let on: String
+  let pick: (String) -> Void
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Text(name).frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(true)
+      ForEach(Array(colors.enumerated()), id: \.element.name) { at, color in
+        let picked = at == Pages.place(on, colors)
+        Button {
+          if !picked { pick(color.name) }
+        } label: {
+          Circle().fill(Color(light: color.fill, dark: color.fill))
+            // White on white and dark on dark still show.
+            .overlay { Circle().strokeBorder(Color(light: color.edge, dark: color.edge)) }
+            .overlay {
+              if picked {
+                Glyph(.check, 16).foregroundStyle(Color(light: color.ink, dark: color.ink))
+              }
+            }
+            .frame(width: ControlSize.control, height: ControlSize.control)
+            .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(name) + Text(verbatim: ": ") + Text(words(color.name)))
+        .accessibilityAddTraits(picked ? .isSelected : [])
+        .accessibilityIdentifier("background \(color.name)")
+      }
+    }
+  }
+
+  private func words(_ name: String) -> LocalizedStringKey {
+    switch name {
+    case "white": "White (page)"
+    case "paper": "Paper"
+    case "ivory": "Ivory"
+    case "graphite": "Graphite"
+    case "charcoal": "Charcoal"
+    case "ash": "Ash"
+    default: LocalizedStringKey(name)
+    }
   }
 }
 
