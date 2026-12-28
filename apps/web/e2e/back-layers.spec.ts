@@ -179,3 +179,35 @@ test('phone: Back goes from the licenses to About, from a group to Groups, and f
   await expect(a.getByTestId('server-account').first()).toBeVisible();
   await ctx.close();
 });
+
+// (wfgdxuBA) Forward comes to the entry of a sheet closed before. The next page never got its
+// address there: a reload brought the page before back.
+// @feature:views.jump-menu
+test('phone: after Forward to where a sheet was open, the page chosen next has its address, and a reload stays on it', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 800 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-back-forward-${Date.now()}`);
+  await phoneView(a, 'Today');
+  await a.getByTestId('fab-add').tap();
+  // Open as long as a person has it open: closed within ~0.3 s, the address did follow.
+  await a.waitForTimeout(600);
+  await expect.poll(() => layers(a)).toBe(1);
+  await a.goBack();
+  await expect.poll(() => layers(a)).toBe(0);
+  await expect(a.getByLabel('Title', { exact: true })).toHaveCount(0);
+  await a.goForward();
+  await expect.poll(() => layers(a)).toBe(1);
+
+  await phoneView(a, 'Upcoming');
+  await expect(heading(a)).toHaveText('Upcoming');
+  await expect(a).toHaveURL(/\/upcoming$/);
+  await a.reload();
+  await expect(heading(a)).toHaveText('Upcoming');
+  await ctx.close();
+});
