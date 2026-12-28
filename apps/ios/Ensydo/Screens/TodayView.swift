@@ -4,6 +4,7 @@ import SwiftUI
 struct TodayView: View {
   @State private var model: Listing<Today>
   @State private var picking = Picking()
+  @State private var finding = false
   @State private var filtering = Launch.filter
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
@@ -13,9 +14,11 @@ struct TodayView: View {
 
   var body: some View {
     List {
+      PageEdge(Jump.top)
       GetStarted()
       if let today = model.shown.model {
         content(today)
+        PageEdge(Jump.bottom)
       }
     }
     .page()
@@ -27,10 +30,15 @@ struct TodayView: View {
       },
       root: true,
       heading: !session.first.shows && model.shown.model.map(startsWithHeading) ?? false,
-      tools: ViewButton(page: model, open: Launch.view && Launch.list == nil),
-      below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
+      tools: HStack(spacing: 0) {
+        ViewButton(page: model, open: Launch.view && Launch.list == nil)
+        PageMenu(finding: $finding, selects: (model.shown.model?.open ?? 0) > 0)
+      },
+      below: PageFilter.below(
+        model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { Glyph(.calendarCheck, 30).foregroundStyle(Tints.color("amber")) }
     .addButton(from: .today) { model.filter.keep($0) }
+    .jumps(model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
@@ -71,10 +79,37 @@ struct TodayView: View {
     }
   }
 
+  /// The page's headings, from top to bottom.
+  private func headings(_ today: Today) -> [Jump] {
+    var all: [Jump] = []
+    func add(_ id: String, _ name: String, _ tasks: [TaskRow]) {
+      if !tasks.isEmpty { all.append(Jump(id, name, tasks)) }
+    }
+    func overdue(_ at: OverduePlace) {
+      if today.options.overdue == at {
+        add("overdue", String(localized: "Overdue"), today.overdue)
+      }
+    }
+    if !today.events.isEmpty { all.append(Jump("schedule", String(localized: "Schedule"))) }
+    add("pinned", String(localized: "Pinned"), today.pinned)
+    overdue(.top)
+    overdue(.default)
+    for group in today.groups {
+      let name = GroupHeading.title(group.key, list: group.list?.name)
+      if let name { add(group.key.place, name, group.rows) }
+    }
+    add("evening", String(localized: "This Evening"), today.evening)
+    overdue(.bottom)
+    if today.options.doneMode == "section" {
+      add("done", String(localized: "Completed"), today.done)
+    }
+    return all
+  }
+
   /// The circles' too, but not the one that says there are none: it may stay away.
   private func startsWithHeading(_ today: Today) -> Bool {
     startsAbove(today)
-      || today.filters.chosen == nil && !today.routines.isEmpty
+      || !model.narrowed && !today.routines.isEmpty
       || (today.options.overdue == .default && !today.overdue.isEmpty)
       || today.groups.first.map { $0.list != nil || GroupHeading.shows($0.key) } ?? false
   }
@@ -86,27 +121,27 @@ struct TodayView: View {
   }
 
   @ViewBuilder private func content(_ today: Today) -> some View {
-    let routines = today.filters.chosen == nil ? today.routines : []
-    if today.open == 0, today.filters.chosen != nil {
+    let routines = !model.narrowed ? today.routines : []
+    if today.open == 0, model.narrowed {
       EmptyPage(title: "No tasks match this filter.")
     }
     if !today.events.isEmpty {
-      ScheduleHeading()
+      ScheduleHeading().id("schedule")
       EventRows(
         chips: today.events.chips, rows: today.events.rows, today: true)
     }
     if !today.pinned.isEmpty {
-      PinnedHeading()
+      PinnedHeading().id("pinned")
       rows(today.pinned, today)
     }
     if today.options.overdue == .top { overdue(today) }
     if !routines.isEmpty {
       RoutineCircles(routines: routines, today: today.today)
-    } else if today.filters.chosen == nil {
+    } else if !model.narrowed {
       NoneDue(hub: session.hub, first: !startsAbove(today))
     }
     if today.options.overdue == .default { overdue(today) }
-    if today.open == 0, today.filters.chosen == nil {
+    if today.open == 0, !model.narrowed {
       EmptyPage(
         title: today.done.isEmpty ? "Nothing planned for today." : "All done for today.",
         text: "Tap + to add a task or note.")
@@ -114,20 +149,22 @@ struct TodayView: View {
     ForEach(today.groups) { group in
       if let list = group.list {
         Heading(list: list.name, icon: list.icon, color: Tone.list(list.color, inbox: list.inbox))
+          .id(group.key.place)
       } else {
-        GroupHeading(group.key)
+        GroupHeading(group.key).id(group.key.place)
       }
       rows(group.rows, today)
     }
     if !today.evening.isEmpty {
       Heading(
         String(localized: "This Evening"), icon: .moon, iconColor: Tone.mutedForeground,
-        color: Tone.foreground)
+        color: Tone.foreground
+      ).id("evening")
       rows(today.evening, today)
     }
     if today.options.overdue == .bottom { overdue(today) }
     if today.options.doneMode == "section", !today.done.isEmpty {
-      Heading(String(localized: "Completed"))
+      Heading(String(localized: "Completed")).id("done")
       rows(today.done, today, showList: true)
     }
   }
@@ -138,8 +175,9 @@ struct TodayView: View {
         Glyph(.overdue, 18).foregroundStyle(Tone.destructive)
       } end: {
         // It moves every overdue task, so not while the filter hides some.
-        if today.reschedule > 0, today.filters.chosen == nil { reschedule }
+        if today.reschedule > 0, !model.narrowed { reschedule }
       }
+      .id("overdue")
       rows(today.overdue, today)
     }
   }

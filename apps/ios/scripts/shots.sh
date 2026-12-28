@@ -127,6 +127,7 @@ routine-new testNewRoutine
 list-new testNewList
 dragging testDragging
 selecting testSelecting
+finding testFindingAndJumping
 history testHistory
 settings-search testSettingsSearch
 areas testAreas
