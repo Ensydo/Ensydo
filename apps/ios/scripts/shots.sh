@@ -63,7 +63,6 @@ both() {
   xcrun simctl ui "$sim" appearance light
 }
 xcrun simctl ui "$sim" appearance light
-both calendar-layers -demo YES -tab calendar -layers YES
 xcrun simctl terminate "$sim" com.ensydo.ios || true
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`.

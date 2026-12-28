@@ -458,6 +458,8 @@ nonisolated final class TourTests: XCTestCase {
     if !filled.waitForExistence(timeout: 90) {
       XCTFail("the share sheet stayed empty\n\(other.debugDescription)")
     }
+    look(3)
+    print("SHEET\n\(other.otherElements["ActivityListView"].debugDescription)\nSHEET END")
     seeIn(other, ours, "Ensydo in the share sheet")
     look(1)
     ours.tap()
