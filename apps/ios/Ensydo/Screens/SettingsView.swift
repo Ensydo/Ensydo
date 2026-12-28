@@ -633,7 +633,8 @@ extension View {
       .contentMargins(.horizontal, 8, for: .scrollContent)
       .listSectionSpacing(24)
       .environment(\.defaultMinListRowHeight, ControlSize.control)
-      .background(Tone.ground)
+      // Also behind the head, whose room is the list's safe area.
+      .background(Tone.ground.ignoresSafeArea())
       .type(Typography.row)
   }
 }
