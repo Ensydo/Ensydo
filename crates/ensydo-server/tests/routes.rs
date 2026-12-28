@@ -1912,6 +1912,97 @@ with_db!(an_admin_mails_a_join_invitation, async |url: String| {
     w.mails_to("new@example.com", 1).await;
 });
 
+with_db!(
+    a_borrowed_browser_makes_no_admin_and_blocks_nobody,
+    async |url: String| {
+        let w = world(&url, &[]);
+        let admin = account(&w).await;
+        let db = w.pool.get().await.unwrap();
+        let key = &w.state.data_key;
+        let pat = ensydo_server::auth::create_password_user(
+            &**db,
+            key,
+            "pat@example.com",
+            "hash",
+            None,
+            true,
+            None,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        db.execute("update users set role = 'admin' where id = $1", &[&admin])
+            .await
+            .unwrap();
+        for (just_signed_in, status) in [
+            (false, StatusCode::FORBIDDEN),
+            (true, StatusCode::NO_CONTENT),
+        ] {
+            let token = ensydo_server::auth::create_session(
+                &**db,
+                admin,
+                None,
+                false,
+                None,
+                just_signed_in,
+            )
+            .await
+            .unwrap();
+            let session = [("authorization", format!("Bearer {token}"))];
+            for body in [json!({ "admin": true }), json!({ "blocked": true })] {
+                let path = format!("/api/admin/users/{pat}");
+                let a = w.call("PUT", &path, Some(body.clone()), &session).await;
+                assert_eq!(a.status, status, "{body}: {}", a.body);
+            }
+            let changed: bool = db
+                .query_one(
+                    "select role = 'admin' or blocked_at is not null from users where id = $1",
+                    &[&pat],
+                )
+                .await
+                .unwrap()
+                .get(0);
+            assert_eq!(changed, just_signed_in);
+        }
+    }
+);
+
+// As while a release takes over from the one before: a change made through one process shows on
+// the devices connected to the other, and a session that's gone hears nothing more from either.
+with_db!(two_server_processes_tell_each_other, async |url: String| {
+    use ensydo_server::feed::FeedEvent;
+    let (here, there) = (world(&url, &[]), world(&url, &[]));
+    let ann = account(&here).await;
+    let (_, session) = signed_in(&here, ann).await;
+    for w in [&here, &there] {
+        let database = db::Database::new(&url, None).unwrap();
+        w.state.feed.listen(database, w.pool.clone());
+    }
+    let device = there.state.feed.subscribe(&ann.to_string(), Some(session));
+    let heard = async {
+        loop {
+            // Again until both listen, which takes them a moment.
+            here.state.feed.notify(&[ann.to_string()], None);
+            if let Ok(event) =
+                tokio::time::timeout(Duration::from_millis(50), device.events.next()).await
+            {
+                break event;
+            }
+        }
+    };
+    let event = tokio::time::timeout(Duration::from_secs(20), heard).await;
+    assert_eq!(event.unwrap(), FeedEvent::Sync);
+
+    let db = here.pool.get().await.unwrap();
+    db.execute("delete from sessions where id = $1", &[&session])
+        .await
+        .unwrap();
+    let ended = async { while device.events.next().await != FeedEvent::Ended {} };
+    tokio::time::timeout(Duration::from_secs(20), ended)
+        .await
+        .expect("the other process ends the stream");
+});
+
 /// The bytes of a two-step secret as the app shows it.
 fn unbase32(secret: &str) -> Vec<u8> {
     let (mut bits, mut value, mut out) = (0u32, 0u32, Vec::new());
