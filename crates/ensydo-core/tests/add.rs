@@ -154,16 +154,26 @@ impl World {
             } else {
                 self.open.remove(0)
             };
-            let answer = match &r.effect {
-                Effect::Storage(op) => self.store(op),
-                other => panic!("not a storage request: {other:?}"),
-            };
-            let requests = self
-                .core
-                .resolve_at(r.id.unwrap(), self.now, answer)
-                .unwrap();
-            self.take(requests);
+            self.answer(&r);
         }
+    }
+
+    /// Answers only the first of what's asked.
+    fn answer_next(&mut self) {
+        let r = self.open.remove(0);
+        self.answer(&r);
+    }
+
+    fn answer(&mut self, r: &Request) {
+        let answer = match &r.effect {
+            Effect::Storage(op) => self.store(op),
+            other => panic!("not a storage request: {other:?}"),
+        };
+        let requests = self
+            .core
+            .resolve_at(r.id.unwrap(), self.now, answer)
+            .unwrap();
+        self.take(requests);
     }
 
     /// The store: each op in one transaction.
@@ -1454,6 +1464,49 @@ fn a_new_tasks_links_take_their_pages_titles() {
     w.settle();
     let notes = std::mem::take(&mut w.notes);
     assert!(!notes.contains(&SyncOp::PushSoon), "{notes:?}");
+}
+
+/// What's typed while the titles are put in stays, whichever step of it the typing comes before.
+// @feature:tasks.link-titles
+#[test]
+fn words_typed_while_a_link_gets_its_title_stay() {
+    let mut raced = 0;
+    for before in 0.. {
+        let (mut w, c) = world_of("one-after-another");
+        let now = c["now"].as_i64().unwrap();
+        let id = quick(&mut w, now, "Read https://example.com/on", &json!({}))
+            .unwrap()
+            .id;
+        w.notes.clear();
+        w.event(Event::Add(AddEvent::LinkTitles {
+            now: now + 1000,
+            id: id.clone(),
+            titles: BTreeMap::from([("https://example.com/on".to_owned(), "Page on".to_owned())]),
+        }));
+        for _ in 0..before {
+            if w.open.is_empty() {
+                break;
+            }
+            w.answer_next();
+        }
+        if w.open.is_empty() {
+            break;
+        }
+        // Another write of the same device, or a pull: the text now has more in it.
+        let r = w.records.get_mut(&id).unwrap();
+        let title = r.payload.as_ref().unwrap()["fields"]["title"].clone();
+        r.payload.as_mut().unwrap()["fields"]["title"] =
+            json!(format!("{} and tell Anna", title.as_str().unwrap()));
+        r.rev += 1;
+        w.settle();
+        assert_eq!(
+            w.records[&id].payload.as_ref().unwrap()["fields"]["title"],
+            "Read [Page on](https://example.com/on) and tell Anna",
+            "typed before step {before}"
+        );
+        raced += 1;
+    }
+    assert!(raced > 3, "the read, the key and the write: {raced}");
 }
 
 const QUICK: &str = "99999999-0000-4000-8000-000000000001";
