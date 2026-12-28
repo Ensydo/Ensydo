@@ -1881,6 +1881,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     private fun accountInbox() {
         val session = state.session
+        // (It's here: one that's gone later is asked for again.)
+        if (state.browse?.inbox != null) inboxAsked = false
         if (inboxAsked || session?.local != false || state.browse?.inbox != null) return
         if (localMove.busy || localMove.unreadable && !localMove.broken) return
         if (localMove.pending?.let { it.join == false && it.into == session.userId } == true) return

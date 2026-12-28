@@ -3,12 +3,13 @@
 
 use crate::sorted::{CollectSorted as _, sort_shared};
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
+pub use self::inbox::{ListOwners, inbox_id_of, inbox_unsure};
 use crate::file_types::type_by_name;
 use crate::habits::{HabitParts, resolve_habit};
 use crate::js::{cmp_text, cmp_utf16, to_number, truthy};
@@ -139,6 +140,8 @@ pub struct ViewOptions<'a> {
     /// `watched()`: the lists this user only watches, with whose track an Each-of-us habit there
     /// shows.
     pub watched: &'a IndexMap<String, Option<String>>,
+    /// Whose each list is: which of those marked as the Inbox is the user's.
+    pub owners: &'a ListOwners,
 }
 
 /// A list as shown: its object without the tasks (`fields`, with `parent` and `sections`), and
@@ -436,6 +439,7 @@ fn task_of(
     Some(t)
 }
 
+pub(crate) mod inbox;
 mod index;
 mod patch;
 #[cfg(test)]
@@ -785,16 +789,31 @@ impl ViewBuilder {
         )
     }
 
-    /// A list as shown, but its tasks: its own fields, the Inbox's name, its parent and sections.
+    /// The lists that show as the Inbox ([`inbox::counted`]).
+    fn inboxes(&self, owners: &ListOwners) -> BTreeSet<String> {
+        let marked: Vec<inbox::Marked> = self
+            .records(in_order(Some(&self.index.lists)))
+            .filter_map(|r| inbox::marked(&r.id, r.payload.as_ref()))
+            .collect();
+        inbox::counted(&marked, owners, |id| {
+            self.is(id, &Part::List)
+                .then(|| inbox::trashed(self.get(id).and_then(|r| r.payload.as_ref())))
+                .flatten()
+        })
+    }
+
+    /// A list as shown, but its tasks: its own fields, the Inbox's name (`inbox`: it counts as
+    /// it), its parent and sections.
     fn list_fields(
         &self,
         id: &str,
         mut fields: Obj,
         parent: Option<String>,
-        inbox_name: &str,
+        inbox: Option<&str>,
     ) -> Obj {
-        if truthy(fields.get("inbox")) {
-            fields.insert("name".into(), inbox_name.into());
+        fields.insert("inbox".into(), inbox.is_some().into());
+        if let Some(name) = inbox {
+            fields.insert("name".into(), name.into());
         }
         fields.insert("parent".into(), parent.map_or(Value::Null, Value::String));
         fields.insert("sections".into(), self.sections(id));
@@ -846,9 +865,11 @@ impl ViewBuilder {
             .filter_map(|id| Some((id.as_str(), self.list_meta(id)?)))
             .collect();
         let parents = self.list_parents(&metas);
+        let inboxes = self.inboxes(options.owners);
         for (id, meta) in &metas {
             let parent = parents.get(*id).cloned().flatten();
-            let fields = self.list_fields(id, meta.clone(), parent, options.inbox_name);
+            let inbox = inboxes.contains(*id).then_some(options.inbox_name);
+            let fields = self.list_fields(id, meta.clone(), parent, inbox);
             let tasks = under(&self.index.tasks_of, id).filter_map(|t| out.tasks.get(t));
             let (open, done, trashed) = buckets(tasks);
             out.all_lists.insert(
@@ -1251,36 +1272,6 @@ pub fn project(records: impl IntoIterator<Item = Record>, options: &ViewOptions<
     })
 }
 
-/// `view.ts` `inboxIdOf`: the Inbox's ID as `project` finds it (the first by order), or `None`.
-#[must_use]
-pub fn inbox_id_of<'a>(records: impl IntoIterator<Item = &'a Record>) -> Option<String> {
-    let mut best: Option<Obj> = None;
-    for r in records {
-        let Some(f) = r
-            .payload
-            .as_ref()
-            .filter(|_| r.kind() == Some("list") && r.id == r.space_id)
-            .and_then(|p| p.get("fields"))
-            .and_then(Value::as_object)
-        else {
-            continue;
-        };
-        if !truthy(f.get("inbox")) || truthy(f.get("deletedAt")) {
-            continue;
-        }
-        let mut l = Obj::new();
-        l.insert("id".into(), r.id.clone().into());
-        copy(&mut l, f, "order");
-        if best
-            .as_ref()
-            .is_none_or(|b| by_order(&l, b) == Ordering::Less)
-        {
-            best = Some(l);
-        }
-    }
-    best.map(|b| str_of(&b, "id").to_owned())
-}
-
 #[cfg(test)]
 mod unit {
     use serde_json::json;
@@ -1320,6 +1311,7 @@ mod unit {
             inbox_name: "Eingang",
             me: None,
             watched: &watched,
+            owners: &ListOwners::default(),
         };
         let view = project(
             [
@@ -1342,7 +1334,10 @@ mod unit {
         let t3 = view.tasks.get("t3").map(whole_task);
         assert_eq!(t3.and_then(|t| t.get("parent").cloned()), Some(Value::Null));
         assert_eq!(
-            inbox_id_of(&[list("b", "a1", false), list("a", "a0", true)]),
+            inbox_id_of(
+                &[list("b", "a1", false), list("a", "a0", true)],
+                &ListOwners::default()
+            ),
             Some("a".into())
         );
     }
@@ -1362,6 +1357,7 @@ mod unit {
             inbox_name: "Inbox",
             me: None,
             watched: &watched,
+            owners: &ListOwners::default(),
         };
         let view = project([task], &options);
         let tags = view.tasks.get("t").and_then(|t| t.get("tags"));
@@ -1382,6 +1378,7 @@ mod unit {
             inbox_name: "Inbox",
             me: None,
             watched: &watched,
+            owners: &ListOwners::default(),
         };
         let view = project([note], &options);
         let n = view.tasks.get("n");

@@ -152,10 +152,12 @@ fn start_on(server: Option<&str>) -> Event {
     })
 }
 
+/// The read of records asked for (the stored spaces are read next to it).
 fn asked(requests: &[Request]) -> (u32, StorageOp) {
     requests
         .iter()
         .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(StorageOp::GetMeta { .. }), _) => None,
             (Effect::Storage(op), Some(id)) => Some((id, op.clone())),
             _ => None,
         })

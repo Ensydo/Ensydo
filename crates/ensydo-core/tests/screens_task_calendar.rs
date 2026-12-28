@@ -4,7 +4,7 @@
 #![expect(clippy::unwrap_used, reason = "a test: a panic fails it")]
 
 use ensydo_core::screens::{self, Language, task_calendar};
-use ensydo_core::{Answer, Core, Effect, Event, Request};
+use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
 
@@ -24,6 +24,17 @@ fn record(id: &str, space: &str, kind: &str, fields: &Value) -> LocalRecord {
         synced: None,
         pending: None,
     }
+}
+
+/// The read of every record among `requests` (asked after the spaces' own).
+fn asked_all(requests: &[Request]) -> u32 {
+    requests
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(StorageOp::All), Some(id)) => Some(id),
+            _ => None,
+        })
+        .unwrap()
 }
 
 fn asked(requests: &[Request]) -> u32 {
@@ -52,7 +63,7 @@ fn loaded() -> Core {
         email: None,
     }));
     let meta = asked(&out);
-    let id = asked(&core.resolve(meta, Answer::Meta { value: None }).unwrap());
+    let id = asked_all(&core.resolve(meta, Answer::Meta { value: None }).unwrap());
     core.resolve(
         id,
         Answer::Records {

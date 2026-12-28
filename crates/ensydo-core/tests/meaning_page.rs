@@ -41,6 +41,15 @@ fn task(id: &str, fields: &Value) -> LocalRecord {
     record(id, "list0", "item", &f)
 }
 
+/// The first read of records among `requests` (asked after the spaces' own).
+fn asked_records(requests: &[Request]) -> Option<u32> {
+    requests.iter().find_map(|r| match (&r.effect, r.id) {
+        (Effect::Storage(StorageOp::GetMeta { .. }), _) => None,
+        (Effect::Storage(_), Some(id)) => Some(id),
+        _ => None,
+    })
+}
+
 fn asked(requests: &[Request]) -> Option<(u32, StorageOp)> {
     requests.iter().find_map(|r| match (&r.effect, r.id) {
         (Effect::Storage(op), Some(id)) => Some((id, op.clone())),
@@ -64,7 +73,7 @@ fn started() -> (Core, Vec<Request>) {
         email: None,
     }));
     let (meta, _) = asked(&out).unwrap();
-    let (id, _) = asked(&core.resolve(meta, Answer::Meta { value: None }).unwrap()).unwrap();
+    let id = asked_records(&core.resolve(meta, Answer::Meta { value: None }).unwrap()).unwrap();
     let records = vec![
         record(
             "list0",
@@ -123,10 +132,10 @@ fn a_page_says_whether_every_record_was_read() {
                 limit: 9
             })
             .loaded
-            || asked(&out).is_none()
+            || asked_records(&out).is_none()
     );
     // Answer the reads still asked (the cold records) with nothing.
-    while let Some((id, _)) = asked(&out) {
+    while let Some(id) = asked_records(&out) {
         out = core
             .resolve(id, Answer::Records { records: vec![] })
             .unwrap();

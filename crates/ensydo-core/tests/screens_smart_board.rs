@@ -19,7 +19,7 @@ use ensydo_core::screens::{self, Cx, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, StorageOp};
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::tags::tag_key;
-use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -45,6 +45,7 @@ fn view(f: &Value) -> ViewData {
             inbox_name: "Inbox",
             me: Some("u1"),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     )
 }
@@ -578,6 +579,7 @@ fn the_native_apps_sample_is_the_cores_today_board() {
             inbox_name: "Inbox",
             me: Some("u1"),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     );
     let board =

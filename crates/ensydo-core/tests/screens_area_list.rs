@@ -91,7 +91,7 @@ fn showing(key: &ScreenKey, records: Vec<LocalRecord>) -> Core {
         panic!("{out:?}")
     };
     let out = core.resolve(meta, Answer::Meta { value: None }).unwrap();
-    let [(all, StorageOp::All)] = asked(&out)[..] else {
+    let [(_, StorageOp::GetMeta { .. }), (all, StorageOp::All)] = asked(&out)[..] else {
         panic!("{out:?}")
     };
     core.update(Event::Screens(screens::Event::Show { key: key.clone() }));

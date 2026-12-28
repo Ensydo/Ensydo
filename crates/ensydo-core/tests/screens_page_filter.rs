@@ -10,7 +10,7 @@ use ensydo_core::screens::list_filter::{FilterPick, ListFilter, ListFilters, Pag
 use ensydo_core::screens::views::{self, ViewKind};
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, ScreenKey, notes, smart_board, today, upcoming};
-use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -40,6 +40,7 @@ fn view(records: Vec<Record>) -> ViewData {
             inbox_name: "Inbox",
             me: Some("u1"),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     )
 }

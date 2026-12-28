@@ -12,7 +12,7 @@ use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
 use ensydo_kernel::habits::HabitRecord;
 use ensydo_kernel::reminders::concerns_reminders;
-use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -41,6 +41,7 @@ fn view(fx: &Value, records: &[Record]) -> ViewData {
             inbox_name: "Inbox",
             me: fx["me"].as_str(),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     )
 }

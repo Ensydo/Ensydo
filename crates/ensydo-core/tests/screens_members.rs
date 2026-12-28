@@ -496,9 +496,10 @@ fn pulled(s: &mut Shell, members: u32, tag: &str) {
 // @feature:share.live
 #[test]
 fn a_pull_that_says_the_people_changed_asks_again_and_one_that_does_not_asks_nothing() {
-    let mut s = Shell::started();
+    let mut s = Shell::new();
     s.members = (200, alice_owns());
     pulled(&mut s, 4, "a");
+    let mut s = s.start();
     s.show();
     assert_eq!(s.asked, 1);
     // Syncs that bring no change to who's in it (the server's "sync" for a task): not asked.

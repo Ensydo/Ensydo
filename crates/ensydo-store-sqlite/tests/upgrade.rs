@@ -553,6 +553,36 @@ fn decrypted(r: &PushRecord, keys: &BTreeMap<String, Vec<u8>>) -> Value {
     }
 }
 
+/// The one thing today's core adds by itself: the settings name the user's Inbox, one of the
+/// lists marked as it. Takes that out again (`payload` reads as `was` then) and says whether it
+/// was there.
+fn named_inbox(
+    payload: &mut serde_json::Map<String, Value>,
+    was: &LocalRecord,
+    before: &[LocalRecord],
+) -> bool {
+    if type_of(was) != "settings" || field(was, "inbox").is_some() {
+        return false;
+    }
+    let Some(named) = payload
+        .get_mut("fields")
+        .and_then(|f| f.as_object_mut()?.remove("inbox"))
+    else {
+        return false;
+    };
+    let list = before.iter().find(|r| named == *r.id).unwrap();
+    assert_eq!((type_of(list), &list.space_id), ("list", &list.id));
+    assert_eq!(field(list, "inbox"), Some(&Value::Bool(true)));
+    // Each field keeps its time: as `ts`, now that the record's own is the Inbox's.
+    let was = was.payload.as_ref().unwrap();
+    if !was.contains_key("ts") {
+        let ts = payload.remove("ts").unwrap();
+        assert!(ts.as_object().unwrap().values().all(|t| *t == was["t"]));
+    }
+    payload.insert("t".into(), was["t"].clone());
+    true
+}
+
 #[test]
 fn todays_core_sends_what_waited_and_keeps_the_rest() {
     for tag in TAGS {
@@ -613,8 +643,10 @@ fn todays_core_sends_what_waited_and_keeps_the_rest() {
                 "{tag}: {}",
                 r.id
             );
+            let mut got = decrypted(sent, &keys);
+            named_inbox(got.as_object_mut().unwrap(), r, &before);
             assert_eq!(
-                decrypted(sent, &keys),
+                got,
                 Value::Object(r.payload.clone().unwrap()),
                 "{tag}: {} ({})",
                 r.id,
@@ -647,8 +679,10 @@ fn todays_core_sends_what_waited_and_keeps_the_rest() {
             let now = after
                 .get(&r.id)
                 .unwrap_or_else(|| panic!("{tag}: {} ({}) is gone", r.id, type_of(r)));
-            assert_eq!(now.payload, r.payload, "{tag}: {}", r.id);
-            if r.dirty {
+            let mut payload = now.payload.clone();
+            let named = (payload.as_mut()).is_some_and(|p| named_inbox(p, r, &before));
+            assert_eq!(payload, r.payload, "{tag}: {}", r.id);
+            if r.dirty || named {
                 assert!(now.seq > 1000, "{tag}: {} seq {}", r.id, now.seq);
             } else {
                 assert_eq!(now.seq, r.seq, "{tag}: {}", r.id);

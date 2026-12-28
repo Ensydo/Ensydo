@@ -144,7 +144,7 @@ function dueOf(s: string): Due {
  */
 export async function ensureInbox(engine: SyncEngine, records: LocalRecord[]): Promise<string> {
   return (
-    inboxIdOf(records) ??
+    inboxIdOf(records, await engine.spaces()) ??
     (await createList(engine, { name: 'Inbox', order: orderBetween(null, null), inbox: true }))
   );
 }
