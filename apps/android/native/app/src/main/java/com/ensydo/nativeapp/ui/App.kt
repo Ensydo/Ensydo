@@ -423,7 +423,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
         again?.tap()
     }
-    val search: SearchViewModel = viewModel { SearchViewModel(vm.screens, SearchStore.prefs(appContext), com.ensydo.nativeapp.meaning.MeaningHub) }
+    val search: SearchViewModel = viewModel { SearchViewModel(vm.screens, SearchStore.prefs(appContext), com.ensydo.nativeapp.meaning.MeaningHub, createSavedStateHandle()) }
+    KeepSearchOpen(ui, search, signedOut)
     // The trial's search, from a page's header and Browse's field: a new one each time, as the bar's Search starts it.
     val startSearch = remember(ui, search) {
         {
@@ -436,8 +437,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val pageSearch = startSearch.takeIf { trial && ready && picked == null }
     // A phone's list pulled down from its top: the search the bar's Search opens (ui/PullSearch.kt).
     val pullSearch = remember(ui, trial, startSearch) { { if (trial) startSearch() else { ui.barCard = null; ui.searchLifted = true } } }.takeIf { ready && picked == null }
-    // Signed out: what this account searched for goes with it.
-    LaunchedEffect(state.phase) { if (state.phase == com.ensydo.nativeapp.Phase.SignedOut) search.forget() }
     // (A lambda: a reference to the local function equals the first one, whatever it captured.)
     val openRecent by rememberUpdatedState<(BarChoice) -> Unit> { openSlot(it) }
     val goTo by rememberUpdatedState<(BarChoice) -> Unit> { openSlot(it, cycle = false) }
