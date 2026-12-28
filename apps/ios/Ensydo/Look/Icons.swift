@@ -58,7 +58,6 @@ enum Icon: String, CaseIterable {
   case nobody = "user-round-x"
   case none = "minus"
   case notes = "text-align-start"
-  case notebook = "notebook-text"
   case overdue = "clock-alert"
   case person = "user"
   case picture = "image"
@@ -110,6 +109,9 @@ enum Icon: String, CaseIterable {
   case computer = "monitor"
   case key = "key-round"
   case leaves = "external-link"
+
+  /// The same shape: a case of its own can't have it.
+  static let notebook = Icon.description
 
   /// Its shapes, on a 24 × 24 field.
   @MainActor var path: Path { Self.paths[rawValue] ?? Path() }
