@@ -117,7 +117,24 @@ public struct Invitations: Hashable, Sendable, Decodable {
     public let opensRoutines: Bool
     public var id: String { shareId }
   }
+  /// Somebody wants to share a list, on a server that doesn't look people up: the invitation comes
+  /// after a yes.
+  public struct Request: Hashable, Sendable, Decodable, Identifiable {
+    public let requestId: String
+    public let spaceId: String
+    public let fromId: String
+    public let name: String
+    public let email: String?
+    public let avatar: Avatar
+    /// Empty: it can't be accepted yet, as nobody could compare it.
+    public let fingerprint: String
+    public let keyChanged: Bool
+    /// Said yes: their invitation is on its way.
+    public let accepted: Bool
+    public var id: String { requestId }
+  }
   public let invitations: [Invitation]
+  public let requests: [Request]
   /// The profile has no name yet: Accept asks for one first, starting from `nameGuess`.
   public let askName: Bool
   public let nameGuess: String
@@ -401,10 +418,12 @@ public struct Invitations: Hashable, Sendable, Decodable {
     public let list: String
     public let routines: Bool
   }
-  /// The invitation being answered: its buttons wait.
+  /// The invitation or request being answered: its buttons wait.
   public private(set) var under: String?
-  /// The last answer didn't get through.
-  public private(set) var failed = false
+  /// The one whose last answer didn't get through.
+  public private(set) var failed: String?
+  /// The request whose sender or key wasn't the one shown any more: it has to be looked at again.
+  public private(set) var changed: String?
 
   @ObservationIgnored private let sharing: Sharing
 
@@ -416,7 +435,7 @@ public struct Invitations: Hashable, Sendable, Decodable {
   public func accept(_ one: Invitations.Invitation, name: String? = nil) async -> Joined? {
     guard under == nil, one.canAccept else { return nil }
     under = one.id
-    failed = false
+    (failed, changed) = (nil, nil)
     defer { under = nil }
     if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
       _ = await sharing.ask("updateProfile", [:], ["changes": ["name": .string(name)]])
@@ -425,7 +444,7 @@ public struct Invitations: Hashable, Sendable, Decodable {
       "accept", ["shareId": .string(one.shareId)],
       ["expectedFingerprint": .string(one.fingerprint), "spaceId": .string(one.spaceId)])
     guard end["outcome"] == "joined" else {
-      failed = end["code"] != "cancelled"
+      if end["code"] != "cancelled" { failed = one.id }
       return nil
     }
     return Joined(list: end["spaceId"]?.string ?? one.spaceId, routines: one.opensRoutines)
@@ -434,11 +453,35 @@ public struct Invitations: Hashable, Sendable, Decodable {
   public func decline(_ one: Invitations.Invitation) async {
     guard under == nil else { return }
     under = one.id
-    failed = false
+    (failed, changed) = (nil, nil)
     defer { under = nil }
     let end = await sharing.ask("decline", ["shareId": .string(one.shareId)])
-    failed = end["outcome"] != "declined" && end["code"] != "cancelled"
+    if end["outcome"] != "declined", end["code"] != "cancelled" { failed = one.id }
   }
 
-  public func dismiss() { failed = false }
+  /// The person, the list and the key trusted are the ones shown: the core refuses others.
+  public func accept(_ one: Invitations.Request) async {
+    guard !one.fingerprint.isEmpty else { return }
+    var shown: [String: JSON] = [
+      "expectedFingerprint": .string(one.fingerprint), "from": .string(one.fromId),
+      "spaceId": .string(one.spaceId), "keyChanged": .bool(one.keyChanged),
+    ]
+    if let email = one.email { shown["email"] = .string(email) }
+    await answer("acceptRequest", one, shown)
+  }
+
+  public func decline(_ one: Invitations.Request) async { await answer("declineRequest", one, [:]) }
+
+  private func answer(_ event: String, _ one: Invitations.Request, _ shown: [String: JSON]) async {
+    guard under == nil else { return }
+    under = one.id
+    (failed, changed) = (nil, nil)
+    defer { under = nil }
+    let end = await sharing.ask(event, ["requestId": .string(one.requestId)], shown)
+    // One that's gone (answered elsewhere, withdrawn) is off the screen: that's an end too.
+    guard end["outcome"] == "failed", end["code"] != "cancelled" else { return }
+    if end["code"] == "key_changed" { changed = one.id } else { failed = one.id }
+  }
+
+  public func dismiss() { (failed, changed) = (nil, nil) }
 }
