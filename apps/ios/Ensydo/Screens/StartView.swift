@@ -35,7 +35,13 @@ struct StartView: View {
         .multilineTextAlignment(.center)
         .padding(.bottom, 12)
       }
-      if session.startingSync { syncing } else { beginning }
+      if session.startingSync {
+        syncing
+      } else if let waiting = session.loginEnded {
+        again(waiting)
+      } else {
+        beginning
+      }
     }
     // A log-in just given up is still being put away, for a few seconds at most.
     .disabled(session.signingIn && !signingIn && !restoring)
@@ -47,7 +53,10 @@ struct StartView: View {
       Engraving().frame(width: 240, height: 240).offset(x: 64, y: -40).ignoresSafeArea()
     }
     .background(Tone.background.ignoresSafeArea())
-    .sheet(isPresented: $signingIn) { SignInView(signUp: session.startingSync) }
+    .sheet(isPresented: $signingIn) { 
+      SignInView(
+        signUp: session.startingSync && session.loginEnded == nil, again: session.loginEnded)
+    }
     .sheet(isPresented: $restoring) { RestoreSheet(merge: false) }
     .task {
       guard let url = SignInView.url(SignInView.firstServer) else { return }
@@ -76,6 +85,19 @@ struct StartView: View {
       Task { await session.resumeLocal() }
     }
     .padding(.top, 16)
+  }
+
+  /// The server ended the login of the account that was open: what it has here waits for the next.
+  // @feature:sync.session-ended
+  @ViewBuilder private func again(_ waiting: Session.Waiting) -> some View {
+    WideButton("Log in again") { signingIn = true }
+      .accessibilityIdentifier("sign in")
+    aside(.safe, "Your changes are still on this phone and sync after that")
+    quiet("Use without an account", Tone.foreground, id: "get started") {
+      Task { await session.startLocal() }
+    }
+    .padding(.top, 16)
+    quiet("Restore from backup", Tone.mutedForeground, id: "restore") { restoring = true }
   }
 
   private func aside(_ icon: Icon, _ words: LocalizedStringKey) -> some View {
