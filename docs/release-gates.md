@@ -119,7 +119,9 @@ same key skips the tests, once main has their Gradle and pnpm caches.
   scheduled one: for the coverage map, `dev/affected-specs` and `NIGHTLY_HOLDS` (which therefore
   names only workflows that run nothing but nights).
 - `nightly.yml`: the fuzz (property) tests with thousands of cases, the sync simulation with many
-  seeds, and the Flatpak's check in GNOME and KDE
+  seeds, a random user of the native Android app and the app killed at any moment
+  ([apps/android/native/monkey/README.md](../apps/android/native/monkey/README.md)), and the
+  Flatpak's check in GNOME and KDE
   ([apps/desktop/flatpak/README.md](../apps/desktop/flatpak/README.md)). A red run shows in
   Actions only; it opens no GitHub issue.
 - A red nightly is a release blocker found early: fix it first. A red night (scheduled, or

@@ -44,12 +44,15 @@ on:
         description: ID of an earlier run of this workflow whose APK and server to use (empty builds them)
         default: ''
       what:
-        description: Run the steps, time cold starts (inspect/start.sh), record the baseline profile, update released Capacitor apps to this one (move/move.sh), or run the watch app (apps/android/android/wear/dev/check.sh)
+        description: Run the steps, time cold starts (inspect/start.sh), record the baseline profile, update released Capacitor apps to this one (move/move.sh), let a random user loose on the app and end it at any moment (monkey/run.sh), or run the watch app (apps/android/android/wear/dev/check.sh)
         type: choice
-        options: [steps, start, record, move, watch]
+        options: [steps, start, record, move, monkey, watch]
         default: steps
       compare:
         description: With start, the ID of an earlier run whose APK is timed beside this one's, as "before". With move, the phones, one job each, as Android's API levels, e.g. ["26","28-small","37.2"] (empty is ["36"])
+        default: ''
+      monkey:
+        description: With monkey, "killed" and the cases to run (none is all), or "user <seed> <minutes>" (empty is all of both)
         default: ''
       label:
         description: What this run is for, shown in its name
@@ -168,6 +171,16 @@ jobs:
           MOVE_CASES: ${{ inputs.steps }}
           MOVE_ANDROID: ${{ matrix.android }}
         run: apps/android/native/move/move.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/inspect" "$RUNNER_TEMP/v0.718.0.apk" "$RUNNER_TEMP/v0.690.0.apk"
+
+      - name: A random user, and the app killed at any moment
+        if: ${{ inputs.what == 'monkey' }}
+        timeout-minutes: 40
+        env:
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_HOST_SERVER: http://127.0.0.1:8080
+          SMOKE_APP_SERVER: http://10.0.2.2:8080
+          MONKEY: ${{ inputs.monkey }}
+        run: apps/android/native/monkey/run.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/inspect"
 
       - name: Cold starts
         if: ${{ inputs.what == 'start' || inputs.what == 'record' }}
