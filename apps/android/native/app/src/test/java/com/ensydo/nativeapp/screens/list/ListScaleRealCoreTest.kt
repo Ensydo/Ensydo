@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.list
 
+import com.ensydo.nativeapp.screens.RealCore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -8,7 +9,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import uniffi.ensydo_core_uniffi.Core
 
 /**
  * A change to a long list costs the app the same at 2,000 tasks as at 20,000 (iwSTm6K1), end to end
@@ -20,60 +20,27 @@ import uniffi.ensydo_core_uniffi.Core
  */
 @RunWith(RobolectricTestRunner::class)
 class ListScaleRealCoreTest {
-    private fun record(id: String, fields: JSONObject, type: String = "item", rev: Long = 1) = JSONObject()
-        .put("id", id).put("spaceId", "l").put("keyId", "l:1")
-        .put("payload", JSONObject().put("type", type).put("schema", 4).put("t", "0000000070000dev1").put("fields", fields))
-        .put("seq", 1).put("dirty", false).put("rev", rev).put("synced", JSONObject.NULL).put("pending", JSONObject.NULL)
-
     private fun task(n: Int, title: String = "Task $n", rev: Long = 1) =
-        record("t$n", JSONObject().put("kind", "task").put("title", title).put("order", "b%06d".format(n)), rev = rev)
-
-    /** Sends [event] and answers the storage requests that follow until none is left. */
-    private fun run(core: Core, records: Map<String, JSONObject>, event: JSONObject) {
-        var queue = JSONArray(core.update(event.toString(), ByteArray(0)).json)
-        while (queue.length() > 0) {
-            val next = JSONArray()
-            for (i in 0 until queue.length()) {
-                val req = queue.getJSONObject(i)
-                if (req.isNull("id")) continue
-                val effect = req.getJSONObject("effect")
-                val answer = when (if (effect.getString("effect") == "storage") effect.getString("op") else "") {
-                    "getMeta" -> JSONObject().put("answer", "meta").put("value", JSONObject.NULL)
-                    "all" -> JSONObject().put("answer", "records").put("records", JSONArray(records.values))
-                    "getMany" -> JSONObject().put("answer", "many")
-                        .put("records", JSONArray(effect.getJSONArray("ids").let { ids -> (0 until ids.length()).map { records[ids.getString(it)] ?: JSONObject.NULL } }))
-                    else -> JSONObject().put("answer", "failed").put("message", "not here")
-                }
-                val more = JSONArray(core.resolve(req.getInt("id").toUInt(), answer.toString(), ByteArray(0)).json)
-                for (j in 0 until more.length()) next.put(more.get(j))
-            }
-            queue = next
-        }
-    }
-
-    private fun screens(event: String) = JSONObject().put("feature", "screens").put("event", event)
+        RealCore.record("t$n", JSONObject().put("kind", "task").put("title", title).put("order", "b%06d".format(n)), rev = rev)
 
     /** A list of [tasks] on a core of its own, read by windows or whole; [best] is the fastest change so far (ms). */
     private inner class Shown(private val tasks: Int, private val windowed: Boolean) : AutoCloseable {
         private val key = listKey("l", ListLook())
         private val records = LinkedHashMap<String, JSONObject>()
-        private val core = Core()
+        private val core: RealCore
         private var model: ListModel
         private var round = 0
         var best = Double.MAX_VALUE
             private set
 
         init {
-            records["l"] = record("l", JSONObject().put("name", "Work").put("order", "a0"), type = "list")
+            records["l"] = RealCore.record("l", JSONObject().put("name", "Work").put("order", "a0"), type = "list")
             for (n in 0 until tasks) records["t$n"] = task(n)
-            run(
-                core, records,
-                screens("start").put("now", 1797332400000L).put("zone", "Europe/Berlin").put("me", "u1").put("inboxName", "Inbox")
-                    .put("language", JSONObject().put("language", "en").put("dayFirst", true)),
-            )
-            if (windowed) run(core, records, screens("window").put("key", JSONObject(key)).put("from", 0).put("to", 60))
-            run(core, records, screens("show").put("key", JSONObject(key)))
-            model = ListModel.parse(JSONObject(core.screen(key)!!))
+            core = RealCore(records)
+            core.start()
+            if (windowed) core.run(RealCore.screens("window").put("key", JSONObject(key)).put("from", 0).put("to", 60))
+            core.run(RealCore.screens("show").put("key", JSONObject(key)))
+            model = ListModel.parse(JSONObject(core.screen(key)))
             assertEquals(windowed, model.windowed)
             assertEquals(tasks, model.parts.sumOf { it.rows.size })
         }
@@ -83,11 +50,11 @@ class ListScaleRealCoreTest {
             round++
             // A task near the top, as one in view.
             records["t20"] = task(20, "Changed $round", rev = 1L + round)
-            val t0 = System.nanoTime()
-            run(core, records, screens("changed").put("ids", JSONArray().put("t20")))
-            val next = ListModel.parse(JSONObject(core.screen(key)!!))
+            val t0 = core.worked()
+            core.run(RealCore.screens("changed").put("ids", JSONArray().put("t20")))
+            val next = ListModel.parse(JSONObject(core.screen(key)))
             val same = next == model
-            val ms = (System.nanoTime() - t0) / 1e6
+            val ms = (core.worked() - t0) / 1e6
             assertTrue("the change reached the model", !same)
             assertEquals("Changed $round", next.parts.first().rows[20].task.title)
             model = next
@@ -114,7 +81,7 @@ class ListScaleRealCoreTest {
 
     @Test
     fun aChangeToAListCostsTheSameAt2kAnd20kTasks() {
-        assumeTrue("the Rust core is on the JVM only with -PrustLib", System.getProperty("jna.library.path") != null)
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
         val (small, large) = times(windowed = true, ROUNDS)
         val (smallWhole, largeWhole) = times(windowed = false, WHOLE_ROUNDS)
         println(
