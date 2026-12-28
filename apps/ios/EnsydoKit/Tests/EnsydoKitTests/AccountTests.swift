@@ -47,12 +47,16 @@ struct AccountTests {
     return parts.dropFirst().joined(separator: "\r\n\r\n").utf8.count >= length
   }
 
-  /// Answers whatever it's asked with this.
+  /// Answers whatever it's asked with this; only how to make a password's keys it doesn't know (404,
+  /// as an older server), so that a sign-up gets to its own request.
   private func answering(_ status: Int, _ body: String) throws -> (URL, Told) {
     let (url, s) = try listening()
     let asked = Told()
-    let answer = Array(
-      "HTTP/1.1 \(status) No\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8)
+    func made(_ status: Int, _ body: String) -> [UInt8] {
+      Array(
+        "HTTP/1.1 \(status) No\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8)
+    }
+    let (told, unknown) = (made(status, body), made(404, "{}"))
     Thread.detachNewThread {
       while true {
         let one = accept(s, nil, nil)
@@ -67,6 +71,8 @@ struct AccountTests {
           request += bytes.prefix(n)
         }
         asked.bytes += request
+        let keys = String(decoding: request, as: UTF8.self).hasPrefix("POST /api/auth/password/params")
+        let answer = keys ? unknown : told
         _ = send(one, answer, answer.count, 0)
         #if canImport(Glibc)
           shutdown(one, Int32(SHUT_WR))
@@ -157,6 +163,56 @@ struct AccountTests {
         invitation: Invitation(server: server, from: nil, email: email, token: token))
         == .failed("invalid_invite"))
     #expect(s.phase == .welcome)
+  }
+
+  /// The mail reached the invited address, so the server wants no code for it.
+  // @feature:account.sign-up-invite-only
+  @Test func theInvitedAddressNeedsNoCode() async throws {
+    let token = String(repeating: "a", count: 43)
+    let s = await Device().session()
+    let (host, asked) = try answering(403, #"{"error":"invalid_invite"}"#)
+    let invitation = Invitation(server: host, from: "Ann", email: "ben@example.com", token: token)
+    #expect(
+      await s.signUp(server: host, email: "Ben@example.com", password: password, invitation: invitation)
+        == .failed("invalid_invite"))
+    #expect(asked.text.contains("/api/auth/password/signup"))
+    #expect(!asked.text.contains("/api/auth/signup/code"))
+
+    // Another address has to prove itself.
+    let (second, others) = try answering(403, #"{"error":"invalid_invite"}"#)
+    _ = await s.signUp(
+      server: second, email: email, password: password,
+      invitation: Invitation(server: second, from: "Ann", email: "ben@example.com", token: token))
+    #expect(others.text.contains("/api/auth/signup/code"))
+
+    // An older server may want the code all the same.
+    let (third, last) = try answering(403, #"{"error":"code_required"}"#)
+    _ = await s.signUp(
+      server: third, email: "ben@example.com", password: password,
+      invitation: Invitation(server: third, from: "Ann", email: "ben@example.com", token: token))
+    #expect(last.text.contains("/api/auth/password/signup") && last.text.contains("/api/auth/signup/code"))
+  }
+
+  /// A password typed for one server isn't left in the form for another.
+  // @feature:account.sign-up-invite-only
+  @Test func anInvitationClearsThePassword() throws {
+    let other = try #require(URL(string: "https://tasks.example.com"))
+    var form = SignInForm(server: "https://app.ensydo.com", email: "ana@example.com")
+    form.password = password
+    form.code = "123456"
+    form.leaveInvitation()
+    #expect(form.password == password, "there was none")
+
+    form.take(Invitation(server: other, from: nil, email: "", token: "t"))
+    #expect(form.server == "https://tasks.example.com" && form.email == "ana@example.com")
+    #expect(form.password.isEmpty && form.code.isEmpty)
+
+    form.password = "for the other one"
+    form.leaveInvitation()
+    #expect(form.password.isEmpty && form.invitation == nil)
+
+    form.take(Invitation(server: other, from: nil, email: "ben@example.com", token: "t"))
+    #expect(form.email == "ben@example.com")
   }
 
   @Test func twoDevicesOfAnAccountSeeEachOthersChanges() async throws {
