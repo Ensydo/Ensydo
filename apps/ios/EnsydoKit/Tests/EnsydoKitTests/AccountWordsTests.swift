@@ -16,11 +16,12 @@ import Testing
   // @feature:account.privacy-note
   @Test func aServerSaysWhoRunsIt() throws {
     let told = try JSON(
-      text: #"{"operator":{"name":"Ada","email":""},"telemetry":"none","email":false}"#)
+      text: #"{"operator":{"name":"Ada","email":""},"telemetry":"none","email":false,"usageStats":true}"#)
     #expect(
       ServerNote.read(told)
         == ServerNote(
-          operatorName: "Ada", operatorEmail: nil, diagnostics: .none, sendsEmail: false))
+          operatorName: "Ada", operatorEmail: nil, diagnostics: .none, sendsEmail: false,
+          usageStats: true))
     // An older server says less.
     #expect(
       ServerNote.read(try JSON(text: "{}"))
