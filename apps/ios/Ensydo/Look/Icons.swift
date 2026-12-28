@@ -100,6 +100,7 @@ enum Icon: String, CaseIterable {
   case region = "sliders-horizontal"
   case synced = "cloud"
   case logOut = "log-out"
+  case logIn = "log-in"
   case help = "circle-question-mark"
   case about = "info"
   case guide = "book-open"
