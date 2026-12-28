@@ -3,6 +3,7 @@
   import { weekStartsOn } from '#lib/format.svelte.js';
   import { parseDate } from '@internationalized/date';
   import { Calendar as CalendarPrimitive } from 'bits-ui';
+  import { WhenButton } from '#lib/components/ui/when/index.js';
   import * as Calendar from '#lib/components/ui/calendar/index.js';
   import { addDays } from '#lib/dates.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -175,36 +176,21 @@
     {#each months as month (month)}
       {@const busy = busyDays(month.weeks)}
       <div class="flex items-center justify-between">
-        <Calendar.Heading
-          class={cn('px-0 ps-1 font-semibold tabular-nums', large && 'text-base')}
-        />
+        <Calendar.Heading size={large ? 'lg' : 'sm'} />
         <div class="flex items-center">
-          <Calendar.PrevButton
-            class={cn(
-              'text-muted-foreground size-8 rounded-pill [&_svg]:size-4',
-              large && 'size-9 [&_svg]:size-4.5',
-            )}
-          />
+          <Calendar.PrevButton size={large ? 'lg' : 'sm'} />
           <!-- Back to today's month -->
-          <button
-            type="button"
-            class={cn(
-              'hover:bg-accent focus-ring text-muted-foreground flex size-8 items-center justify-center rounded-pill transition-opacity',
-              large && 'size-9',
-              onTodayMonth && 'opacity-40',
-            )}
+          <WhenButton
+            look="today"
+            size={large ? 'touch' : 'mouse'}
+            class={onTodayMonth ? 'opacity-40' : undefined}
             aria-label={m.calendar_go_today()}
             data-testid="calendar-today"
             onclick={() => void toMonth(parseDate(todayIso))}
           >
             <span class="size-2.5 rounded-full border-mark border-current"></span>
-          </button>
-          <Calendar.NextButton
-            class={cn(
-              'text-muted-foreground size-8 rounded-pill [&_svg]:size-4',
-              large && 'size-9 [&_svg]:size-4.5',
-            )}
-          />
+          </WhenButton>
+          <Calendar.NextButton size={large ? 'lg' : 'sm'} />
         </div>
       </div>
       <!-- Swiped sideways for another month; up and down still move the sheet -->
@@ -221,12 +207,7 @@
           <Calendar.GridHead>
             <Calendar.GridRow class="grid grid-cols-7 select-none">
               {#each weekdays as weekday, i (i)}
-                <Calendar.HeadCell
-                  class={cn(
-                    'flex h-6 w-auto items-center justify-center text-micro',
-                    large && 'text-xs',
-                  )}
-                >
+                <Calendar.HeadCell size={large ? 'lg' : 'sm'}>
                   {weekday.slice(0, 2)}
                 </Calendar.HeadCell>
               {/each}

@@ -29,6 +29,7 @@
   // The two files, not the sidebar's index: that would split the whole sidebar off the app's start
   import SidebarIconButton from '#lib/components/ui/sidebar/sidebar-icon-button.svelte';
   import SidebarMenuHint from '#lib/components/ui/sidebar/sidebar-menu-hint.svelte';
+  import { WhenButton, WhenField } from '#lib/components/ui/when/index.js';
   import * as SearchWell from '#lib/components/ui/search-well/index.js';
   // (The file viewer's own buttons, two of MediaButton's looks)
   import '#lib/viewer.css';
@@ -74,6 +75,30 @@
     'destructive-tint',
     'destructive-solid',
     'link',
+  ] as const;
+  const whenLooks = [
+    'tile',
+    'day',
+    'chip',
+    'row',
+    'clear',
+    'reading',
+    'length',
+    'pill',
+    'time',
+    'time-tile',
+    'today',
+    'choice',
+    'other',
+    'add',
+    'remove',
+    'segment',
+    'weekday',
+    'step',
+    'line',
+    'back',
+    'wipe',
+    'cancel',
   ] as const;
   const sizes = ['xs', 'sm', 'default', 'lg'] as const;
   const moreSizes = [
@@ -344,6 +369,29 @@
       {#each ['tool', 'choice', 'tab', 'swatch'] as const as look (look)}
         <MediaButton {look} on>on</MediaButton>
       {/each}
+    </div>
+    {#each ['mouse', 'touch', 'dense'] as const as size (size)}
+      <div class="bg-popover rounded-surface flex flex-wrap items-center gap-1.5 p-2">
+        <span class="w-full text-xs">WhenButton {size}</span>
+        {#each whenLooks as look (look)}
+          <WhenButton {look} {size}>{look}</WhenButton>
+        {/each}
+        {#each ['tile', 'day', 'chip', 'row', 'length', 'pill', 'time', 'time-tile', 'choice', 'other', 'weekday'] as const as look (look)}
+          <WhenButton {look} {size} on>on</WhenButton>
+        {/each}
+        <WhenButton look="segment" {size} role="radio" aria-checked="true">picked</WhenButton>
+        <WhenButton look="chip" {size} on tone="red">red</WhenButton>
+        <WhenButton look="chip" {size} on tone="late">late</WhenButton>
+        <WhenButton look="choice" {size} on tone="red">red</WhenButton>
+        <WhenButton look="add" {size} tone="red">red</WhenButton>
+      </div>
+    {/each}
+    {#each ['time', 'length', 'pill'] as const as look (look)}
+      <WhenField {look} placeholder="WhenField {look}" aria-label="WhenField {look}" />
+    {/each}
+    <WhenField look="length" dense placeholder="WhenField dense" aria-label="WhenField dense" />
+    <div class="flex gap-3">
+      <Label variant="plain">Label plain</Label><Label variant="quiet">Label quiet</Label>
     </div>
     <div class="bg-sidebar rounded-surface flex items-center gap-2 p-2">
       {#each ['foot', 'head', 'head-touch', 'close'] as const as size (size)}
