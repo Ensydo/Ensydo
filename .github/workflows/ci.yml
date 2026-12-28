@@ -335,8 +335,8 @@ jobs:
           path: warm-site.txt
           key: ${{ needs.warm-missing.outputs.site_key }}
 
-  # native-app.yml's caches (Gradle's, Robolectric's android-all jars, the Rust one), which only main
-  # saves and only its `core` (Rust) and `unit` (Gradle, Robolectric) jobs write: main's pushes skip
+  # native-app.yml's caches (Gradle's, Robolectric's android-all jars, the bindings' Rust one), which only
+  # main saves and only its `core` (Rust) and `unit` (Gradle, Robolectric) jobs write: main's pushes skip
   # `native` (the queue passed the commit), so without this the Robolectric cache was never saved
   # and every run fetched the jars from Maven Central, which answered 429 (VaultTest and AlarmsTest
   # red in the queue). Only `core` and `unit`.
