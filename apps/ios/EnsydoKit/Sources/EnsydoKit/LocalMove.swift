@@ -111,6 +111,7 @@ extension Session {
       try keys.delete(Self.profile)
     } catch {
       forgetAside()
+      offerShares()
       return Self.name(error)
     }
     close()
