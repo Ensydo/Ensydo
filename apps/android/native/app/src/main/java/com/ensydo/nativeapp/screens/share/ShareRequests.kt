@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Banner
 import com.ensydo.nativeapp.ui.Button
+import com.ensydo.nativeapp.ui.ButtonRow
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
@@ -110,8 +111,8 @@ fun ShareRequestContent(row: ShareRequestRow, busy: Boolean, failed: Boolean, on
         // Refused: who asks or their key isn't what was shown; the core asks again, and the row shows what it is now.
         if (refused) Txt(stringResource(R.string.share_request_changed), Type.xs, c.destructive, Modifier.announced().testTag("share-request-refused"), maxLines = 3)
         if (failed) Txt(stringResource(R.string.settings_offline), Type.xs, c.destructive, Modifier.announced().testTag("share-request-failed"), maxLines = 3)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onDecline, enabled = !busy, modifier = Modifier.weight(1f).testTag("share-request-decline")) {
+        ButtonRow(Modifier.fillMaxWidth()) {
+            TextButton(onClick = onDecline, enabled = !busy, modifier = Modifier.testTag("share-request-decline")) {
                 Text(stringResource(R.string.invite_decline), color = c.foreground)
             }
             // No Accept before the code is on screen: it would trust a key unseen.
@@ -119,7 +120,7 @@ fun ShareRequestContent(row: ShareRequestRow, busy: Boolean, failed: Boolean, on
                 onClick = onAccept,
                 enabled = !busy && row.fingerprint.isNotEmpty(),
                 colors = if (row.keyChanged) ButtonDefaults.buttonColors(containerColor = c.destructive) else ButtonDefaults.buttonColors(),
-                modifier = Modifier.weight(1f).testTag("share-request-accept"),
+                modifier = Modifier.testTag("share-request-accept"),
             ) { Text(stringResource(R.string.invite_accept)) }
         }
     }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.ButtonRow
 import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.OutlinedButton
 import com.ensydo.nativeapp.ui.OutlinedIconButton
@@ -214,11 +216,11 @@ private fun Amount(d: RoutineDayModel, onTap: (Tap) -> Unit) {
             OutlinedIconButton(LucidePaths.Plus, more, { onTap(Taps.by(d.step)) }, enabled = d.more)
         }
         if (d.field) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ButtonRow(Modifier.fillMaxWidth(), gap = 4.dp) {
                 for (n in d.steps) {
                     OutlinedButton(
                         { onTap(Taps.by(n)) },
-                        Modifier.weight(1f).testTag("routine-add-step"),
+                        Modifier.testTag("routine-add-step"),
                         enabled = d.more,
                     ) { Text("+" + num(n)) }
                 }
@@ -226,15 +228,15 @@ private fun Amount(d: RoutineDayModel, onTap: (Tap) -> Unit) {
             AmountField(d, onTap)
         }
         if (d.canAll) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ButtonRow(Modifier.fillMaxWidth(), gap = 4.dp) {
                 if (d.canSkipDay) {
-                    TextButton({ onTap(Taps.skipDay()) }, Modifier.weight(1f)) {
+                    TextButton({ onTap(Taps.skipDay()) }) {
                         Text(stringResource(if (d.skipped) R.string.habit_unskip_day else R.string.habit_skip_day), color = c.mutedForeground)
                     }
                 }
                 TextButton(
                     { onTap(Taps.all()) },
-                    Modifier.weight(1f).testTag("routine-add-all"),
+                    Modifier.testTag("routine-add-all"),
                     enabled = d.all,
                     colors = ButtonDefaults.textButtonColors(contentColor = c.foreground),
                 ) {
