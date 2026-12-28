@@ -154,6 +154,8 @@ fn run_on(
                     meta.insert(key.clone(), value.clone());
                     Answer::Done
                 }
+                // The device has no tasks, so nothing unsynced either.
+                Effect::Storage(StorageOp::Dirty) => Answer::Records { records: vec![] },
                 Effect::Compute(op) => ensydo_core::compute(op.clone()),
                 _ => continue,
             };
