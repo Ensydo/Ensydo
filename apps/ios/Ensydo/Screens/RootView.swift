@@ -243,6 +243,12 @@ private struct Tabs: View {
     }
     .overlay { TipHost(covered: covered) }
     .onChange(of: ways.tab) { if ways.tab == .routines { session.guide.went() } }
+    // What another app shared is a task now. It opens, unless something else is open already.
+    .onChange(of: session.sharedIn, initial: true) {
+      guard let id = session.sharedIn else { return }
+      session.sharedIn = nil
+      if !covered, stack.open.count <= 1 { card.task = .init(id: id) }
+    }
     .onChange(of: ways.pages[ways.tab]?.last) { _, place in
       if place == .calendar { session.guide.went() }
     }

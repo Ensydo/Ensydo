@@ -26,12 +26,17 @@ import PackageDescription
 let package = Package(
   name: "EnsydoKit",
   platforms: [.iOS(.v18), .macOS(.v15)],
-  products: [.library(name: "EnsydoKit", targets: ["EnsydoKit"])],
+  products: [
+    .library(name: "EnsydoKit", targets: ["EnsydoKit"]),
+    // All the share extension links: no core, no keys.
+    .library(name: "EnsydoShares", targets: ["EnsydoShares"]),
+  ],
   targets: core + [
     .target(
       name: "EnsydoCore", dependencies: ["ensydo_core_uniffiFFI"],
       swiftSettings: [.swiftLanguageMode(.v5)], linkerSettings: link),
-    .target(name: "EnsydoKit", dependencies: ["EnsydoCore"]),
-    .testTarget(name: "EnsydoKitTests", dependencies: ["EnsydoKit"]),
+    .target(name: "EnsydoShares"),
+    .target(name: "EnsydoKit", dependencies: ["EnsydoCore", "EnsydoShares"]),
+    .testTarget(name: "EnsydoKitTests", dependencies: ["EnsydoKit", "EnsydoShares"]),
   ]
 )
