@@ -21,6 +21,13 @@ import { deploy, fileOf, start, stop } from './server';
 test.afterEach(stop);
 
 /**
+ * The old release is 0.`last` or before, whose own code has a bug nothing here can mend any more: by
+ * its directory's name (dev/releases-e2e.sh). One without a version is held to everything.
+ */
+const [, major, minor] = /(\d+)\.(\d+)\.\d+$/.exec(process.env.RELEASE_OLD ?? '') ?? [];
+const oldUpTo = (last: number) => major === '0' && Number(minor) <= last;
+
+/**
  * The version the page runs, as its build names itself in the page. (Not by a file's name: two
  * releases may have the same start file.)
  */
@@ -70,13 +77,51 @@ async function onOld(browser: Browser, user: string, serviceWorkers: 'allow' | '
     s.open(await s.list('Home', { tasks: [{ title: 'Kept', body: 'As it was' }, 'Second'] }));
   });
   if (serviceWorkers === 'allow') {
+    await noLongWait(page);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {
       timeout: 60_000,
     });
     await page.reload();
     await expect(row(page, 'Kept')).toBeVisible();
+    // Up to 0.728 the page loads again when the connection goes right after its first sync
+    // (wfgdxuBA). (Not without a worker: by then it has the parts whose files are to be gone.)
+    if (oldUpTo(728)) await page.waitForTimeout(5000);
   }
   return page;
+}
+
+/**
+ * Chromium gives a worker that's still busy five minutes before the next version's takes over, though
+ * that one called skipWaiting (kMaxLameDuckTime in
+ * https://github.com/chromium/chromium/blob/main/content/browser/service_worker/service_worker_registration.cc):
+ * longer than a test has. The old one is stopped after 15 s here, and the run says so. A version
+ * that never asks to take over still doesn't.
+ */
+async function noLongWait(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const versions = new Map<string, string>();
+  const waits = new Map<string, NodeJS.Timeout>();
+  cdp.on('ServiceWorker.workerVersionUpdated', (e) => {
+    for (const { versionId, status } of e.versions) {
+      versions.set(versionId, status);
+      if (status !== 'installed') {
+        clearTimeout(waits.get(versionId));
+        waits.delete(versionId);
+      } else if (!waits.has(versionId)) waits.set(versionId, setTimeout(stopOld, 15_000));
+    }
+  });
+  const stopOld = () => {
+    for (const [versionId, status] of versions) {
+      if (status !== 'activated') continue;
+      const said = 'the old worker was still busy after 15 s and was stopped';
+      console.log(said);
+      test.info().annotations.push({ type: 'busy worker', description: said });
+      // (The page may be closed by now.)
+      cdp.send('ServiceWorker.stopWorker', { versionId }).catch(() => {});
+    }
+  };
+  page.on('close', () => waits.forEach((t) => clearTimeout(t)));
+  await cdp.send('ServiceWorker.enable');
 }
 
 /** The page looks for a new version, as it does every half hour, and its worker takes over */
@@ -176,8 +221,12 @@ test('a release arriving on a page without its worker: a part whose file is gone
   await reloaded;
   await appShown(page);
   expect(await running(page)).not.toBe(before);
-  // (Wherever it was: the calendar's sidebar has no lists.)
+  // (It opens where it was last, and the calendar's sidebar has no lists.)
   await page.goto('/');
+  await page
+    .getByRole('navigation', { name: 'Tools' })
+    .getByRole('link', { name: 'Lists' })
+    .click();
   await goTo(page, 'Home');
   await expect((await openCard(page, 'Kept')).getByLabel('Description')).toHaveText(
     'As it was and typed on the way',
@@ -209,6 +258,7 @@ test('a release arriving while two devices write and sync: each change is there 
   const user = `rel-sync-${Date.now()}`;
   const a = await onOld(browser, user, 'allow');
   const b = await (await browser.newContext()).newPage();
+  await noLongWait(b);
   await anotherDevice(b, user, { synced: 15_000 });
   await goTo(b, 'Home');
   const titles = ['Kept', 'Second'];
@@ -226,9 +276,6 @@ test('a release arriving while two devices write and sync: each change is there 
     page.evaluate(
       () => JSON.parse(sessionStorage.getItem('e2e:typed') ?? '[]') as [string?, string?],
     );
-  // By its directory's name (dev/releases-e2e.sh); one without a version is held to it too.
-  const [, major, minor] = /(\d+)\.(\d+)\.\d+$/.exec(process.env.RELEASE_OLD!) ?? [];
-  const oldLoses = major === '0' && Number(minor) <= 728;
   const oldVersion = /version: "([^"]+)"/.exec(fileOf('old', 'index.html'))![1];
   const add = async (page: Page, title: string): Promise<void> => {
     const start = await started(page).catch(() => 0); // 0: it's loading again right now
@@ -248,9 +295,10 @@ test('a release arriving while two devices write and sync: each change is there 
     await page.keyboard.press('t');
     const field = page.getByTestId('new-task-card').getByLabel('Title');
     const kept = expect(field).toHaveValue(title, { timeout: 5000 });
-    // Releases up to 0.728 may lose what's typed or sent right as they reload themselves (their own
-    // code: nothing here can mend it any more). Every later one keeps it.
-    if (by !== oldVersion || !oldLoses) await kept;
+    // Releases up to 0.729 may lose what's typed or sent right as they reload themselves: that one
+    // has no fix for new tasks yet (its code lost a title in 2 of 72 runs of this). Every later one
+    // keeps it.
+    if (by !== oldVersion || !oldUpTo(729)) await kept;
     else
       await kept.catch(async () => {
         lost.push(title);
@@ -372,6 +420,7 @@ test('back to the release before, after this one has written: it opens the same 
   await start('new');
   const user = `rel-back-${Date.now()}`;
   const page = await (await browser.newContext()).newPage();
+  await noLongWait(page);
   const friend = await (await browser.newContext()).newPage();
   await setUp(friend, `rel-back-friend-${Date.now()}`);
   await setUp(page, user, async (s) => {
