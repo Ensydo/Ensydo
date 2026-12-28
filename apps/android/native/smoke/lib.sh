@@ -57,7 +57,8 @@ adb() {
       break
     fi
     echo "adb: $why, asking again (adb $1)" >&2
-    timeout 60 adb wait-for-device || true
+    # Not back within a minute: the emulator is gone, not its connection.
+    timeout 60 adb wait-for-device || break
     tunnel_again || true
   done
   cat "$err" >&2

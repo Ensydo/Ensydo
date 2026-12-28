@@ -166,6 +166,9 @@ plays_and_seeks() {
   look
   grep -qF "content-desc=\"Play $file\"" "$OUT/ui.xml" ||
     { echo "$name: Play didn't pause it" >&2; shot "audio-$n-pause"; return 1; }
+  # Paused, not played to its end meanwhile (Play again too, at 0:10).
+  s=$(nth audio-time "$n" | cut -f2 | awk -F: 'NF == 2 { print $1 * 60 + $2 }')
+  [ -n "$s" ] && [ "$s" -lt 10 ] || { echo "$name: it had ended (${s:-no time}), not paused" >&2; shot "audio-$n-pause"; return 1; }
   box=$(nth audio-wave "$n" | cut -f1)
   read -r x1 y1 x2 y2 <<< "$box"
   adb shell input tap $((x1 + (x2 - x1) * 8 / 10)) $(((y1 + y2) / 2))
