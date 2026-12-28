@@ -1,8 +1,9 @@
 import XCTest
 
-/// A login the server ends while a new task is half typed, and once more under a task's open card.
-/// inspect/inspect.sh gives the account and ends its login once a task "End this login" is there,
-/// then once one ends in "End it again". Without them: skipped.
+/// A login the server ends while a new task is half typed, under a task's open card, and while a
+/// calendar is being added. inspect/inspect.sh gives the account and ends its login once a task
+/// "End this login" is there, then once one ends in "End it again", then once a file `end` is in
+/// the folder it names. Without them: skipped.
 nonisolated final class LockTests: XCTestCase {
   override func setUp() { continueAfterFailure = false }
 
@@ -11,7 +12,7 @@ nonisolated final class LockTests: XCTestCase {
   @MainActor func testAnEndedLoginLocksAndLosesNothing() throws {
     let env = ProcessInfo.processInfo.environment
     guard let server = env["ENSYDO_SERVER"], let email = env["ENSYDO_ENDED_EMAIL"],
-      let password = env["ENSYDO_PASSWORD"]
+      let password = env["ENSYDO_PASSWORD"], let signals = env["ENSYDO_SIGNALS"]
     else { throw XCTSkip("no server") }
     let app = XCUIApplication()
     app.launchArguments = [
@@ -89,5 +90,27 @@ nonisolated final class LockTests: XCTestCase {
     see(app.any("open Half a thou End it again"), "the task with its new title")
     app.any("open Half a thou End it again").tap()
     see(app.any("Take the blue folder"), "the note typed before the lock")
+    app.buttons["close card"].tap()
+
+    // A calendar's link is nowhere else until it's added: the lock waits.
+    see(app.tabBars.buttons["Browse"], "the tabs")
+    app.tabBars.buttons["Browse"].tap()
+    for way in ["open settings", "settings", "settings calendars", "add calendar"] {
+      let row = app.any(way)
+      _ = row.waitForExistence(timeout: 15)
+      for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+      see(row, way)
+      row.tap()
+    }
+    let link = app.any("calendar link")
+    see(link, "the calendar's link")
+    link.tap()
+    link.enter("https://example.com/half")
+    try Data().write(to: URL(filePath: signals).appending(path: "end"))
+    Thread.sleep(forTimeInterval: 25)
+    XCTAssert(link.exists, "locked over a calendar being added")
+    XCTAssertEqual(link.stringValue, "https://example.com/half")
+    app.buttons["Cancel"].firstMatch.tap()
+    see(app.buttons["remove ended"], "the start screen, once the calendar is given up")
   }
 }
