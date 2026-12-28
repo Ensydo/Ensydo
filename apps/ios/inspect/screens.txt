@@ -36,8 +36,6 @@ routine-new|-demo YES -tab routines -newroutine YES
 routine-details|-demo YES -routines YES -routine Stretch
 area|-list Home
 tag|-tag paperwork
-tag-demo|-demo YES -tag family
-assigned|-tab assigned
 reminders|-tab reminders
 completed|-tab completed
 archive|-tab archive
