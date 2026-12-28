@@ -66,6 +66,7 @@ class User:
         self.drafts = set()  # texts left behind on a card that wasn't added
         self.draft = ""  # the one the next new task's card has
         self.unchecked = 0
+        self.pluses = 0  # taps of +: after the third, it shows once that it can be dragged
 
     # --- words
 
@@ -145,6 +146,10 @@ class User:
 
     # --- what a person does; each raises Missed when the screen has nothing for it
 
+    def plus(self, node):
+        self.pluses += 1
+        self.phone.tap(node)
+
     def left_there(self):
         """What was typed for a new task and left is on the next one's card, and nothing else: the next words go after it."""
         if not self.phone.wait(lambda s: s.text("new-task-input") == self.draft):
@@ -153,7 +158,7 @@ class User:
 
     def add(self):
         p = self.phone
-        p.tap(p.need("new-task", 1))
+        self.plus(p.need("new-task", 1))
         p.need("new-task-input")
         kept = self.left_there()
         for more in range(self.random.choice([1, 1, 1, 2, 3])):
@@ -181,7 +186,7 @@ class User:
     def abandon(self):
         """A new task typed and left: it's kept as a draft, never added by itself."""
         p = self.phone
-        p.tap(p.need("new-task", 1))
+        self.plus(p.need("new-task", 1))
         p.need("new-task-input")
         kept = self.left_there()
         words = f"{self.word()} {self.word()}"
@@ -209,11 +214,14 @@ class User:
         # (Its title's first line: the count of its subtasks beside or below it folds them instead.)
         self.phone.tap(next(n for n in rows[title].all() if title in (n.text, n.desc)), 0.5, 0.2)
         if not self.phone.wait(lambda s: s.find("card-title")):
-            # (+ shows once, after the third task added, that it can be dragged: the rows part for it, and a touch
-            # closes them again under the finger.)
             now = self.rows(self.phone.settle()).get(title)
             if now and now.top != rows[title].top:
                 raise Missed(f"card, {title!r} moved from {rows[title].top} to {now.top} under the finger")
+            # (+ shows once, after its third tap, that it can be dragged: the rows part for it, and a touch closes them
+            # again under the finger.)
+            if self.pluses >= 3:
+                self.pluses = float("-inf")
+                raise Missed(f"card, + showed that it can be dragged over {title!r}")
             raise Broken(f"tapped {title!r} at {rows[title].top}: its card never opened")
         if self.card() != title:
             raise Broken(f"tapped {title!r}: the card has {self.card()!r}")
@@ -735,7 +743,7 @@ class User:
         p.tap("nav-slot-0")
         p.wait(lambda s: s.text("list-title") == "Inbox")
         p.settle()
-        p.tap("new-task")
+        self.plus("new-task")
         p.need("new-task-input")
         self.draft = p.wait(lambda s: s.text("new-task-input"), 3) or ""
         self.drafts |= {self.draft} - {""}
