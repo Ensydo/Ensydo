@@ -64,14 +64,14 @@ export async function suggestSteps(ws: Workspace, task: Task): Promise<void> {
   }
 }
 
-/** Makes steps of `task`'s draft its subtasks, in order (`at`: just that one, else all) */
+/** Makes steps of `task`'s draft its subtasks, word for word, in order (`at`: just that one, else all) */
 export async function keepSteps(ws: Workspace, task: Task, at?: number): Promise<void> {
   const draft = stepDrafts[task.id];
   if (!draft || draft.adding) return;
   const steps = at === undefined ? [...draft.steps] : draft.steps.slice(at, at + 1);
   draft.adding = true;
   try {
-    for (const s of steps) await ws.act.addSubtask(task, s);
+    for (const s of steps) await ws.act.addSubtask(task, s, { asWritten: true });
   } finally {
     draft.adding = false;
   }

@@ -908,7 +908,8 @@ again. Fixtures: `ensydo-core/fixtures/add.fixture.json`, from the real `addTask
 A task card's "Add a subtask" is the same feature's `subtask` event:
 `{"feature":"add","event":"subtask","now":…,"parent":<task id>,"text":…}`. It is the web's
 `TaskActions.addSubtask`: the text is read as quick add reads it, silently and with no lists (its
-dates, repeat, deadline, tags and priority), and the new task goes under `parent`, in its list and
+dates, repeat, deadline, tags and priority; with `"asWritten":true`, a suggested step that's kept,
+nothing: it's the title word for word), and the new task goes under `parent`, in its list and
 section, after its open subtasks (done ones don't count), with the automatic reminder. A parent
 that isn't in the screens' view (gone, in the trash) or is a note, or a text that leaves no title,
 adds nothing: `Done { call: batch, ids: [] }` at once. Otherwise it runs in the adds' queue; one

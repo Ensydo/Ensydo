@@ -388,6 +388,38 @@
       ]
     },
     {
+      "name": "as-written",
+      "parent": "00000000-0000-4000-8000-000000000064",
+      "defaultReminder": -15,
+      "adds": ["Call Anna tomorrow 3pm #trip !high {fri}", "  Water plants every monday ", " "],
+      "asWritten": true,
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000b",
+          "order": "a4",
+          "fields": {
+            "title": "Call Anna tomorrow 3pm #trip !high {fri}",
+            "order": "a4",
+            "section": "00000000-0000-4000-8000-000000000014",
+            "parent": "00000000-0000-4000-8000-000000000064",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        {
+          "listId": "00000000-0000-4000-8000-00000000000b",
+          "order": "a5",
+          "fields": {
+            "title": "Water plants every monday",
+            "order": "a5",
+            "section": "00000000-0000-4000-8000-000000000014",
+            "parent": "00000000-0000-4000-8000-000000000064",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        null
+      ]
+    },
+    {
       "name": "nothing-typed",
       "parent": "00000000-0000-4000-8000-00000000006e",
       "defaultReminder": "unset",

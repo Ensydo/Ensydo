@@ -140,7 +140,7 @@ test('Suggest steps in a task’s ⋯ menu: faded drafts under it, kept as subta
 }, info) => {
   test.skip(info.project.name !== 'chromium', 'desktop: the side panel');
   const sent = await withModel(page, () => ({
-    steps: ['Pick a date', 'Invite friends', 'Book a venue'],
+    steps: ['Pick a date', 'Invite friends', 'Book a venue tomorrow #party'],
   }));
   await setUp(page, `e2e-ask-steps-${Date.now()}`, (s) =>
     s.tasks(s.inbox, [{ title: 'Plan party', body: 'For Ana’s 30th' }]),
@@ -154,7 +154,7 @@ test('Suggest steps in a task’s ⋯ menu: faded drafts under it, kept as subta
   await expect(drafts.getByTestId('step-draft')).toHaveText([
     'Pick a date',
     'Invite friends',
-    'Book a venue',
+    'Book a venue tomorrow #party',
   ]);
   expect(sent[0]).toContain('Task: Plan party');
   expect(sent[0]).toContain('For Ana’s 30th');
@@ -171,12 +171,13 @@ test('Suggest steps in a task’s ⋯ menu: faded drafts under it, kept as subta
     .getByTestId('step-keep')
     .click();
   await expect(detail.getByTestId('detail-subtasks')).toContainText('Pick a date');
-  await expect(drafts.getByTestId('step-draft')).toHaveText(['Book a venue']);
+  await expect(drafts.getByTestId('step-draft')).toHaveText(['Book a venue tomorrow #party']);
   await drafts.getByTestId('steps-add-all').click();
   await expect(drafts).toHaveCount(0);
   await expect(detail.getByTestId('detail-subtasks').locator('li')).toHaveText([
     /Pick a date/,
-    /Book a venue/,
+    // Word for word: no date or tag is read from a step (d2t8UDG3)
+    /Book a venue tomorrow #party/,
   ]);
 });
 
