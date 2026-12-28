@@ -6,7 +6,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { createItem, orderBetween, type SyncEngine } from '@ensydo/kernel';
-import { held, heldIn, type Held, type HeldTask } from './held';
+import { held, heldIn, placesOn, type Held, type HeldTask } from './held';
 import {
   aimDrag,
   allLists,
@@ -530,7 +530,13 @@ export class RandomUser {
     const below = b.y > a.y;
     this.#told('drag', what, below ? 'below' : 'above', onto);
     this.#moved = [what, ...this.#under(what)];
-    if (this.#phone) await this.#fingerDrag(a, b);
+    // The rows as they show just before it's let go, its gap among them
+    let held: string[] = [];
+    const letGo = async () => {
+      await settled(page);
+      held = await this.#shown();
+    };
+    if (this.#phone) await this.#fingerDrag(a, b, letGo);
     else {
       await page.mouse.move(a.x + 60, a.y + a.height / 2);
       await page.mouse.down();
@@ -539,16 +545,29 @@ export class RandomUser {
         // (Where it can't go, it's dropped where it is: nothing may be lost by that either.)
         if (this.#chance(0.5)) await aimDrag(page, what, onto, below, SHOWS).catch(() => undefined);
         else await page.mouse.move(b.x + 60, b.y + b.height / 2, { steps: 8 });
+        await letGo();
       } finally {
         await page.mouse.up();
       }
     }
     this.#change(() => undefined, { kept: false });
     await settled(page);
+    // In a list it stays where it was let go. (Elsewhere the day or the sorting decides.)
+    const place = await page.getByRole('heading', { level: 1 }).first().innerText();
+    if (!this.#lists.includes(place)) return;
+    await this.#here();
+    const own = (titles: string[]) => titles.filter((t) => this.#tasks.get(t)?.parent === null);
+    await this.#sees(`${what} where it was let go`, () =>
+      expect.poll(async () => own(await this.#shown()), { timeout: SHOWS }).toEqual(own(held)),
+    );
   };
 
   /** Held until the row lifts, then moved */
-  async #fingerDrag(a: { x: number; y: number; height: number }, b: { y: number; height: number }) {
+  async #fingerDrag(
+    a: { x: number; y: number; height: number },
+    b: { y: number; height: number },
+    letGo: () => Promise<void>,
+  ) {
     const cdp = await this.#ctx.newCDPSession(this.page);
     const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
       cdp.send('Input.dispatchTouchEvent', {
@@ -563,6 +582,7 @@ export class RandomUser {
       await this.page.waitForTimeout(25);
     }
     await this.page.waitForTimeout(200);
+    await letGo();
     await send('touchEnd');
     await cdp.detach();
   }
@@ -828,7 +848,25 @@ export class RandomUser {
           )
           .toEqual([]),
       );
+      // A row dragged stays where it was dropped only if the core has it there too.
+      await this.#sees(`${this.#at} in the order the core has`, () =>
+        expect.poll(() => this.#misplaced(), { timeout: SHOWS }).toEqual([]),
+      );
     }
+  }
+
+  /** The rows shown below one the core has after them, in the same section */
+  async #misplaced(): Promise<string[]> {
+    const shown = await this.#shown();
+    const places = await placesOn(this.page);
+    const last = new Map<string, { title: string; order: string }>();
+    return shown.flatMap((title) => {
+      const place = places.get(title);
+      if (!place) return [];
+      const above = last.get(place.among);
+      last.set(place.among, { title, order: place.order });
+      return above && above.order > place.order ? [`${title} below ${above.title}`] : [];
+    });
   }
 
   /** What of `there` isn't as it was done */

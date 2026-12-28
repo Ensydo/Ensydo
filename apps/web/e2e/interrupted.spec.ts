@@ -10,7 +10,7 @@ import { nodeDevice, type Seeder } from './seed';
  */
 
 // With motion, as people have it: a tick is stored only after the pause that shows it.
-test.use(withMotion);
+test.beforeEach(({ page }) => page.emulateMedia(withMotion));
 
 const cut = {
   /** F5 */
