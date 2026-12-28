@@ -1,0 +1,363 @@
+import EnsydoKit
+import SwiftUI
+
+/// Where what the guide points at is on screen.
+@Observable
+final class GuideMarks {
+  static let shared = GuideMarks()
+  private(set) var frames: [Guide.Mark: CGRect] = [:]
+  @ObservationIgnored private var owners: [Guide.Mark: UUID] = [:]
+
+  func place(_ mark: Guide.Mark, _ who: UUID, _ frame: CGRect) {
+    owners[mark] = who
+    if frames[mark] != frame { frames[mark] = frame }
+  }
+
+  func forget(_ mark: Guide.Mark, _ who: UUID) {
+    guard owners[mark] == who else { return }
+    owners[mark] = nil
+    frames[mark] = nil
+  }
+}
+
+extension View {
+  /// Something the guide points at; a task's own only for the one it's about. `beside` is air
+  /// around it that isn't part of it.
+  func guideMark(_ mark: Guide.Mark, task: String? = nil, beside: EdgeInsets = .init()) -> some View {
+    modifier(GuideMarked(mark: mark, task: task, beside: beside))
+  }
+}
+
+private struct GuideMarked: ViewModifier {
+  let mark: Guide.Mark
+  let task: String?
+  let beside: EdgeInsets
+  @Environment(Session.self) private var session
+
+  /// Measured only while the guide runs.
+  private var on: Bool {
+    session.guide.running && (task == nil || task == session.guide.taskId)
+  }
+
+  func body(content: Content) -> some View {
+    content.background { if on { Spot(mark: mark).padding(beside) } }
+  }
+
+  private struct Spot: View {
+    let mark: Guide.Mark
+    @State private var who = UUID()
+    @State private var frame: CGRect?
+    /// A page under another keeps its views: only the one on screen counts.
+    @State private var onScreen = false
+
+    var body: some View {
+      Color.clear
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+          frame = $0
+          if onScreen { GuideMarks.shared.place(mark, who, $0) }
+        }
+        .onAppear {
+          onScreen = true
+          if let frame { GuideMarks.shared.place(mark, who, frame) }
+        }
+        .onDisappear {
+          onScreen = false
+          GuideMarks.shared.forget(mark, who)
+        }
+        .allowsHitTesting(false)
+    }
+  }
+}
+
+/// The guide's bubble over a page or a card: at what the step asks for, once that's in sight and
+/// still, and gone as soon as it's done.
+// @feature:onboarding.guide
+struct GuideHost: View {
+  /// The open card's task; nil: over the pages and their bar.
+  var card: String?
+  /// Something lies over the pages.
+  var covered = false
+  var browsing = false
+  /// Told apart, what's out of sight on one page may be in sight on the next.
+  var page = 0
+  /// Leads to the task.
+  var show: () -> Void = {}
+  @Environment(Session.self) private var session
+  @Environment(\.horizontalSizeClass) private var width
+  /// The bubble that's up, by its key.
+  @State private var up: String?
+  @State private var last: Guide.Beat?
+  @State private var missing = Guide.Missing.no
+
+  private var guide: Guide { session.guide }
+
+  var body: some View {
+    if guide.running {
+      GeometryReader { space in
+        let marks = inSight(space)
+        let want = bubble(marks, missing)
+        let lost = !covered && bubble(marks, .no) == nil
+        ZStack {
+          if let want, up == want.key {
+            let origin = space.frame(in: .global).origin
+            AtMark(at: want.mark.flatMap { marks[$0] }?.offsetBy(dx: -origin.x, dy: -origin.y)) {
+              RoundedRectangle(cornerRadius: 2).fill(Tone.primary)
+                .frame(width: 12, height: 12).rotationEffect(.degrees(45))
+                .opacity(want.mark == nil ? 0 : 1).accessibilityHidden(true)
+              GuideBubble(bubble: want, show: show)
+            }
+            .transition(.opacity)
+          }
+        }
+        .animation(.easeOut(duration: 0.2), value: up)
+        .task(id: want?.key) { await raise(want) }
+        .task(id: "\(guide.beat?.rawValue ?? "") \(page) \(lost)") {
+          missing = .no
+          guard lost else { return }
+          try? await Task.sleep(for: .milliseconds(1200))
+          guard !Task.isCancelled else { return }
+          missing = .away
+          try? await Task.sleep(for: .milliseconds(4800))
+          if !Task.isCancelled { missing = .lost }
+        }
+      }
+    }
+  }
+
+  private func bubble(_ marks: [Guide.Mark: CGRect], _ missing: Guide.Missing) -> Guide.Bubble? {
+    if covered { return nil }
+    let seen = Set(marks.keys)
+    return if let card {
+      guide.bubble(card: card, seen, missing: missing)
+    } else {
+      guide.bubble(seen, missing: missing, browsing: browsing)
+    }
+  }
+
+  /// A moment after the step before, once what it points at keeps still.
+  private func raise(_ want: Guide.Bubble?) async {
+    guard let want else { return up = nil }
+    guard up != want.key else { return }
+    up = nil
+    if let last, last != want.beat {
+      // Ticked off, the tick is seen first.
+      try? await Task.sleep(for: .milliseconds(want.beat == .routines ? 1400 : 700))
+    }
+    var at: CGRect?
+    repeat {
+      at = want.mark.flatMap { GuideMarks.shared.frames[$0] }
+      try? await Task.sleep(for: .milliseconds(450))
+      if Task.isCancelled { return }
+    } while at != want.mark.flatMap { GuideMarks.shared.frames[$0] }
+    last = want.beat
+    up = want.key
+    if want.mark == .when { guide.showedWhen() }
+  }
+
+  /// What's in sight, and where.
+  private func inSight(_ space: GeometryProxy) -> [Guide.Mark: CGRect] {
+    let room = space.frame(in: .global)
+    let bottom = room.maxY + space.safeAreaInsets.bottom
+    var seen = GuideMarks.shared.frames.filter { mark, at in
+      guard at.width >= 1, at.height >= 1, at.minX >= room.minX - 1, at.maxX <= room.maxX + 1
+      else { return false }
+      // A row under the page's title or its bar isn't seen.
+      let row = mark == .row || mark == .check
+      return at.minY >= room.minY + (row ? 60 : 0) && at.maxY <= (row ? bottom - 96 : bottom)
+    }
+    // iOS doesn't say where a tab stands; wide, its bar is at the top.
+    if card == nil, width != .regular {
+      seen[.routines] = tab(3, of: 5, room, bottom, space.safeAreaInsets.bottom)
+      seen[.browse] = tab(4, of: 5, room, bottom, space.safeAreaInsets.bottom)
+    }
+    return seen
+  }
+
+  private func tab(_ n: CGFloat, of all: CGFloat, _ room: CGRect, _ bottom: CGFloat, _ safe: CGFloat)
+    -> CGRect
+  {
+    if #available(iOS 26, *) {
+      // The bar floats: its first and last place this far from the screen's edges.
+      let x = room.minX + 62 + (room.width - 124) * n / (all - 1)
+      return CGRect(x: x - 34, y: bottom - 83, width: 68, height: 62)
+    }
+    let place = room.width / all
+    return CGRect(x: room.minX + place * n, y: bottom - safe - 49, width: place, height: 49)
+  }
+}
+
+/// Puts a bubble over what it points at, or under it where there's no room, with its arrow; without
+/// a place it's low in the middle.
+private struct AtMark: Layout {
+  let at: CGRect?
+  nonisolated func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ())
+    -> CGSize
+  {
+    proposal.replacingUnspecifiedDimensions()
+  }
+
+  nonisolated func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    let margin: CGFloat = 12, gap: CGFloat = 10
+    let most = min(290, bounds.width - 2 * margin)
+    let size = subviews[1].sizeThatFits(.init(width: most, height: nil))
+    let target = at ?? CGRect(x: bounds.width / 2, y: bounds.height * 0.7 + size.height / 2, width: 0, height: 0)
+    let left = min(max(target.midX - size.width / 2, margin), bounds.width - size.width - margin)
+    let over = target.minY - gap - size.height
+    let under = over < 0
+    let top = under ? min(target.maxY + gap, bounds.height - size.height) : over
+    subviews[1].place(
+      at: CGPoint(x: bounds.minX + left, y: bounds.minY + max(top, 0)), proposal: .init(size))
+    let x = min(max(target.midX, left + 22), left + size.width - 22)
+    subviews[0].place(
+      at: CGPoint(x: bounds.minX + x, y: bounds.minY + (under ? top : top + size.height)),
+      anchor: .center, proposal: .unspecified)
+  }
+}
+
+private struct GuideBubble: View {
+  let bubble: Guide.Bubble
+  let show: () -> Void
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(words).type(Typography.row).foregroundStyle(Tone.primaryForeground)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("guide says")
+      GuideFoot(beat: bubble.beat) {
+        switch bubble.button {
+        case .ok: main("Got it") { session.guide.ok(bubble.beat) }
+        case .notYet: main("Not yet") { session.guide.ok(bubble.beat) }
+        case .show: main("Show it", show)
+        case .none: EmptyView()
+        }
+      }
+    }
+    .padding(.horizontal, 16).padding(.vertical, 12)
+    .background(Tone.primary, in: .rect(cornerRadius: Corner.card, style: .continuous))
+    .onAppear { AccessibilityNotification.Announcement(words).post() }
+  }
+
+  private func main(_ name: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Text(name).type(Typography.label).foregroundStyle(Tone.primary)
+        .padding(.horizontal, 14).frame(minHeight: 34)
+        .background(Tone.primaryForeground, in: .rect(cornerRadius: Corner.control, style: .continuous))
+        .padding(.vertical, 5).contentShape(.rect).padding(.vertical, -5)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("guide ok")
+  }
+
+  private var words: String {
+    switch bubble.says {
+    case .welcome: String(localized: "Welcome! What’s on your mind? Write it down here.")
+    case .add: String(localized: "Write down what’s on your mind here.")
+    case .open: String(localized: "Tap your task to open it.")
+    case .when: String(localized: "Change its date, time, repeat or reminder here.")
+    case .whenUndated:
+      String(localized: "Set a date here, and a time, repeat or reminder if you like.")
+    case .more:
+      String(
+        localized:
+          "More is in here: move it to a list, set a deadline or priority, or delete it.")
+    case .finish: String(localized: "Done? Tick the box.")
+    case .finishRepeating: String(localized: "Done? Tick the box. The next one shows on its day.")
+    case .routines:
+      String(localized: "Want to keep up a routine, like reading every day? Try Routines.")
+    case .calendar: String(localized: "Or see your tasks on a calendar.")
+    case .browse:
+      String(localized: "Your lists, a calendar and more are all in Browse. Tap it to have a look.")
+    case .lost:
+      String(
+        localized: "Your task is in \(session.guide.task?.listName ?? String(localized: "Inbox")).")
+    }
+  }
+}
+
+/// How far the guide is, and out of it.
+private struct GuideFoot<Main: View>: View {
+  let beat: Guide.Beat
+  @ViewBuilder let main: Main
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Text("\(beat.number) of \(Guide.Beat.allCases.count)").type(Typography.xs).monospacedDigit()
+        .foregroundStyle(Tone.primaryForeground.opacity(0.8))
+        .padding(.trailing, 20)
+      Spacer(minLength: 0)
+      Button { session.guide.skip() } label: {
+        Text("Skip").type(Typography.label).foregroundStyle(Tone.primaryForeground)
+          .padding(.horizontal, 12).frame(minHeight: 44).contentShape(.rect)
+          .padding(.vertical, -5)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("guide skip")
+      main
+    }
+    .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
+/// The guide's words while the first task is typed: on the sheet itself, as a bubble would lie over
+/// the keyboard or the text.
+struct GuideTyping: View {
+  @Binding var text: String
+  /// What its date is, read from the text or picked.
+  let when: TaskCard.WhenChip?
+  /// Typing rests.
+  @State private var rests = false
+
+  private var blank: Bool { text.allSatisfy(\.isWhitespace) }
+
+  private var words: String {
+    if blank { return String(localized: "Add a date too, if it has one.") }
+    return if when?.repeat == true {
+      String(localized: "It repeats: once you tick it off, the next one shows.")
+    } else if when != nil {
+      String(localized: "It has a date, so it shows in Today on that day.")
+    } else {
+      String(localized: "No date, so it stays here in the Inbox. Add one?")
+    }
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(blank || !rests ? words : words + " " + String(localized: "Then save it with the button below on the right."))
+        .type(Typography.row).foregroundStyle(Tone.primaryForeground)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("guide says")
+      if !blank, when == nil {
+        Flow(spacing: 6) {
+          word(String(localized: "tomorrow"))
+          word(String(localized: "fri 5pm"))
+          word(String(localized: "every day"))
+        }
+      }
+      GuideFoot(beat: .add) {}
+    }
+    .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Tone.primary, in: .rect(cornerRadius: Corner.card, style: .continuous))
+    .padding(.horizontal, 12).padding(.bottom, 10)
+    .task(id: text) {
+      rests = false
+      try? await Task.sleep(for: .milliseconds(600))
+      if !Task.isCancelled { rests = true }
+    }
+  }
+
+  private func word(_ word: String) -> some View {
+    Button { text = text.trimmingCharacters(in: .whitespaces) + " " + word } label: {
+      Text(verbatim: word).type(Typography.label).foregroundStyle(Tone.primary)
+        .padding(.horizontal, 12).frame(minHeight: 34)
+        .background(Tone.primaryForeground, in: .rect(cornerRadius: Corner.control, style: .continuous))
+        .padding(.vertical, 5).contentShape(.rect).padding(.vertical, -5)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("guide \(word)")
+  }
+}
