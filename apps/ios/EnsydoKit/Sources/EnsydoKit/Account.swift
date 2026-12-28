@@ -1,3 +1,4 @@
+import EnsydoCore
 import Foundation
 
 /// The core's word for an account call that didn't work: `unreachable`, `wrong_password`, …
@@ -86,6 +87,41 @@ public struct DeleteAccount: Decodable, Hashable, Sendable {
   public let fetch: String
   /// Everybody who could keep a list is known: it can go.
   public let ready: Bool
+}
+
+/// What a server says about itself (`GET /api/instance`): who runs it, and what it takes.
+public struct ServerNote: Hashable, Sendable {
+  public enum Diagnostics: Hashable, Sendable { case none, off, on }
+
+  public var operatorName: String?
+  public var operatorEmail: String?
+  public var diagnostics: Diagnostics
+  public var sendsEmail: Bool
+
+  /// Asks a server, signed in or not; nil when it isn't reached.
+  public static func ask(_ server: URL) async -> ServerNote? {
+    let asked = ServerRequest(method: "GET", path: "/instance", headers: [], body: nil)
+    guard let (status, body) = try? await Http(server: server, token: nil).send(asked),
+      status == 200, let told = try? JSON(text: String(decoding: body, as: UTF8.self))
+    else { return nil }
+    return read(told)
+  }
+
+  /// `instance_info` (crates/ensydo-core's instance.rs), the parts shown here.
+  static func read(_ told: JSON) -> ServerNote {
+    func text(_ key: String) -> String? {
+      told["operator"]?[key]?.string.flatMap { $0.isEmpty ? nil : $0 }
+    }
+    let diagnostics: Diagnostics =
+      switch told["telemetry"]?.string {
+      case "none": .none
+      case "on": .on
+      default: .off
+      }
+    return ServerNote(
+      operatorName: text("name"), operatorEmail: text("email"), diagnostics: diagnostics,
+      sendsEmail: told["email"]?.bool ?? true)
+  }
 }
 
 /// One page's calls about the account. Each answers with what it asked for, or the core's word for
@@ -194,7 +230,14 @@ extension Session {
   }
 
   public func saveRecoveryKey(typed: String) async -> String? {
-    await problem("saveRecoveryKey", ["typed": .string(typed)])
+    let end = await problem("saveRecoveryKey", ["typed": .string(typed)])
+    if end == nil { keptRecoveryKey() }
+    return end
+  }
+
+  /// Whether what was typed is the key shown, whatever its case and dashes.
+  public nonisolated static func sameKey(_ typed: String, _ shown: String) -> Bool {
+    sameRecoveryKey(typed: typed, shown: shown)
   }
 
   private func key(_ end: Result<JSON, AccountError>) -> Result<String, AccountError> {

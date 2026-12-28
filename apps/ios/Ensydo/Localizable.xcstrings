@@ -81,6 +81,16 @@
         }
       }
     },
+    "%@ extension": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erweiterung für %@"
+          }
+        }
+      }
+    },
     "%@ h": {
       "localizations": {
         "de": {
@@ -347,6 +357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ ist dran. Wer hat’s gemacht?"
+          }
+        }
+      }
+    },
+    "%lld backup codes left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch %lld Ersatzcodes"
           }
         }
       }
@@ -1551,6 +1571,46 @@
         }
       }
     },
+    "A new code is on its way.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein neuer Code ist unterwegs."
+          }
+        }
+      }
+    },
+    "A new password gets you into your account, but it can’t open your tasks: only your recovery key or a passkey can. Without either, your tasks, lists and attachments are gone for good.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein neues Passwort bringt dich in dein Konto, öffnet aber deine Aufgaben nicht: Das können nur dein Wiederherstellungsschlüssel oder ein Passkey. Ohne beides sind deine Aufgaben, Listen und Anhänge für immer weg."
+          }
+        }
+      }
+    },
+    "A new recovery key replaces the one you have. Confirm it’s you first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein neuer Wiederherstellungsschlüssel ersetzt den, den du hast. Bestätige zuerst, dass du es bist."
+          }
+        }
+      }
+    },
+    "A recovery key has 32 letters and digits.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Wiederherstellungsschlüssel hat 32 Buchstaben und Ziffern."
+          }
+        }
+      }
+    },
     "A reminder on the last day to keep a routine’s streak": {
       "localizations": {
         "de": {
@@ -1577,6 +1637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konto"
+          }
+        }
+      }
+    },
+    "Account and devices": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto und Geräte"
           }
         }
       }
@@ -1711,6 +1781,16 @@
         }
       }
     },
+    "Adding a way to sign in or changing your keys needs a fresh sign-in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um eine Anmeldemöglichkeit hinzuzufügen oder deine Schlüssel zu ändern, melde dich kurz neu an."
+          }
+        }
+      }
+    },
     "After %lld times": {
       "localizations": {
         "de": {
@@ -1767,6 +1847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nach Erledigung"
+          }
+        }
+      }
+    },
+    "After your password, also a 6-digit code from an authenticator app on your phone. Passkeys don’t need it: they’re two factors already.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach dem Passwort zusätzlich ein 6-stelliger Code aus einer Authenticator-App auf deinem Handy. Passkeys brauchen das nicht: sie sind schon zwei Faktoren."
           }
         }
       }
@@ -1851,6 +1941,16 @@
         }
       }
     },
+    "Already have an account? Log in": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schon ein Konto? Melde dich an"
+          }
+        }
+      }
+    },
     "Amber": {
       "localizations": {
         "de": {
@@ -1871,12 +1971,32 @@
         }
       }
     },
+    "Android app": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android-App"
+          }
+        }
+      }
+    },
     "Android, desktop and the browser extension, on ensydo.com.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Android, Desktop und die Browser-Erweiterung, auf ensydo.com."
+          }
+        }
+      }
+    },
+    "Another address": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Adresse"
           }
         }
       }
@@ -1971,6 +2091,16 @@
         }
       }
     },
+    "Ask your server’s admin to reset it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frag den Admin deines Servers, es zurückzusetzen."
+          }
+        }
+      }
+    },
     "Assigned to me": {
       "localizations": {
         "de": {
@@ -1987,6 +2117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Um %@"
+          }
+        }
+      }
+    },
+    "At least 8 characters. It also unlocks your tasks, so keep it in a password manager.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mindestens 8 Zeichen. Es entsperrt auch deine Aufgaben, bewahre es am besten in einem Passwort-Manager auf."
           }
         }
       }
@@ -2151,6 +2291,16 @@
         }
       }
     },
+    "Attachments and their file names": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhänge und ihre Dateinamen"
+          }
+        }
+      }
+    },
     "Automatic": {
       "localizations": {
         "de": {
@@ -2181,12 +2331,52 @@
         }
       }
     },
+    "Back to log in": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zur Anmeldung"
+          }
+        }
+      }
+    },
     "Back to notes": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zurück zu Notizen"
+          }
+        }
+      }
+    },
+    "Backup code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ersatzcode"
+          }
+        }
+      }
+    },
+    "Backup codes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ersatzcodes"
+          }
+        }
+      }
+    },
+    "Backups": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherungen"
           }
         }
       }
@@ -2271,6 +2461,16 @@
         }
       }
     },
+    "Browser": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browser"
+          }
+        }
+      }
+    },
     "Calendars": {
       "localizations": {
         "de": {
@@ -2287,16 +2487,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abbrechen"
-          }
-        }
-      }
-    },
-    "Can’t reach the server.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Server ist nicht erreichbar."
           }
         }
       }
@@ -2331,6 +2521,16 @@
         }
       }
     },
+    "Change password": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort ändern"
+          }
+        }
+      }
+    },
     "Change picture": {
       "localizations": {
         "de": {
@@ -2347,6 +2547,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geändert: %@"
+          }
+        }
+      }
+    },
+    "Check your email": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schau in deine E-Mails"
           }
         }
       }
@@ -2401,12 +2611,42 @@
         }
       }
     },
+    "Clear your head.\nEnsydo keeps the list.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopf frei.\nEnsydo behält die Liste."
+          }
+        }
+      }
+    },
     "Code": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Code"
+          }
+        }
+      }
+    },
+    "Code from the email": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code aus der E-Mail"
+          }
+        }
+      }
+    },
+    "Code to scan": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code zum Scannen"
           }
         }
       }
@@ -2437,6 +2677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Farbe"
+          }
+        }
+      }
+    },
+    "Command line": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommandozeile"
           }
         }
       }
@@ -2491,6 +2741,46 @@
         }
       }
     },
+    "Confirm": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestätigen"
+          }
+        }
+      }
+    },
+    "Confirm it’s you": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestätige, dass du es bist"
+          }
+        }
+      }
+    },
+    "Confirm your email": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail-Adresse bestätigen"
+          }
+        }
+      }
+    },
+    "Confirmed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestätigt"
+          }
+        }
+      }
+    },
     "Connections": {
       "localizations": {
         "de": {
@@ -2501,12 +2791,92 @@
         }
       }
     },
+    "Continue": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiter"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieren"
+          }
+        }
+      }
+    },
+    "Copy codes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codes kopieren"
+          }
+        }
+      }
+    },
     "Copy link": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Link kopieren"
+          }
+        }
+      }
+    },
+    "Couldn’t load your devices. Are you offline?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Geräte konnten nicht geladen werden. Bist du offline?"
+          }
+        }
+      }
+    },
+    "Couldn’t log that device out. Are you offline?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Gerät konnte nicht abgemeldet werden. Bist du offline?"
+          }
+        }
+      }
+    },
+    "Couldn’t log you in. Try again. (%@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Anmeldung hat nicht geklappt. Versuch es noch einmal. (%@)"
+          }
+        }
+      }
+    },
+    "Couldn’t save your keys: the server didn’t answer. Try again in a moment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Schlüssel konnten nicht gespeichert werden: Der Server hat nicht geantwortet. Versuch es gleich noch mal."
           }
         }
       }
@@ -2541,12 +2911,42 @@
         }
       }
     },
+    "Create an account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto erstellen"
+          }
+        }
+      }
+    },
     "Create routine": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Routine erstellen"
+          }
+        }
+      }
+    },
+    "Create your account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto erstellen"
+          }
+        }
+      }
+    },
+    "Current password": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuelles Passwort"
           }
         }
       }
@@ -2577,6 +2977,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cyan"
+          }
+        }
+      }
+    },
+    "DELETE": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LÖSCHEN"
           }
         }
       }
@@ -2627,6 +3037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Datum entfernt"
+          }
+        }
+      }
+    },
+    "Dates, durations, repeats and reminders": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daten, Dauern, Wiederholungen und Erinnerungen"
           }
         }
       }
@@ -2711,12 +3131,42 @@
         }
       }
     },
+    "Delete account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto löschen"
+          }
+        }
+      }
+    },
+    "Delete for everyone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für alle löschen"
+          }
+        }
+      }
+    },
     "Delete list %@ for good": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Liste %@ endgültig löschen"
+          }
+        }
+      }
+    },
+    "Delete my account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mein Konto löschen"
           }
         }
       }
@@ -2767,6 +3217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ löschen?"
+          }
+        }
+      }
+    },
+    "Deleted for everyone in it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird für alle darin gelöscht"
           }
         }
       }
@@ -2861,6 +3321,26 @@
         }
       }
     },
+    "Deletes your account on this server and everything only you have.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löscht dein Konto auf diesem Server und alles, was nur du hast."
+          }
+        }
+      }
+    },
+    "Deleting your account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto löschen"
+          }
+        }
+      }
+    },
     "Description": {
       "localizations": {
         "de": {
@@ -2877,6 +3357,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beschreibung (optional)"
+          }
+        }
+      }
+    },
+    "Diagnostics": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnosedaten"
+          }
+        }
+      }
+    },
+    "Diagnostics: off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnosedaten: aus."
           }
         }
       }
@@ -3051,6 +3551,16 @@
         }
       }
     },
+    "Each needs your password or a passkey to come back.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes braucht dein Passwort oder einen Passkey, um wieder hineinzukommen."
+          }
+        }
+      }
+    },
     "Each tap adds": {
       "localizations": {
         "de": {
@@ -3131,6 +3641,16 @@
         }
       }
     },
+    "Emails": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mails"
+          }
+        }
+      }
+    },
     "Emerald": {
       "localizations": {
         "de": {
@@ -3147,6 +3667,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leer: aus deinem Namen."
+          }
+        }
+      }
+    },
+    "Encrypted on your device before it’s uploaded. Only you and the people you share a list with have the keys; the server and its operator can’t read it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf deinem Gerät verschlüsselt, bevor es hochgeladen wird. Die Schlüssel haben nur du und die Leute, mit denen du eine Liste teilst; der Server und wer ihn betreibt, können es nicht lesen."
+          }
+        }
+      }
+    },
+    "Encrypted on your device. Privacy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf deinem Gerät verschlüsselt. Datenschutz"
           }
         }
       }
@@ -3217,6 +3757,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ensydo konnte deine Aufgaben nicht öffnen"
+          }
+        }
+      }
+    },
+    "Ensydo recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ensydo-Wiederherstellungsschlüssel"
+          }
+        }
+      }
+    },
+    "Ensydo recovery key\n\n%@\n\nIf you forget your password, this key is the only way to get your data back. Nobody else can, not even the server’s admin.\nKeep it somewhere safe, e.g. in a password manager.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ensydo-Wiederherstellungsschlüssel\n\n%@\n\nWenn du dein Passwort vergisst, kommst du nur mit diesem Schlüssel wieder an deine Daten. Sonst kann das niemand, auch nicht der Admin des Servers.\nBewahre ihn sicher auf, z. B. in einem Passwortmanager."
+          }
+        }
+      }
+    },
+    "Enter the code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code eingeben"
+          }
+        }
+      }
+    },
+    "Enter your recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib deinen Wiederherstellungsschlüssel ein"
           }
         }
       }
@@ -3541,6 +4121,16 @@
         }
       }
     },
+    "Finish setup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einrichtung abschließen"
+          }
+        }
+      }
+    },
     "For %@": {
       "localizations": {
         "de": {
@@ -3551,12 +4141,32 @@
         }
       }
     },
+    "Forgot password?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort vergessen?"
+          }
+        }
+      }
+    },
     "Free software under the GNU AGPL 3.0.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Freie Software unter der GNU AGPL 3.0."
+          }
+        }
+      }
+    },
+    "Free, all features, private to this device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kostenlos, alle Funktionen, privat auf diesem Gerät"
           }
         }
       }
@@ -3621,6 +4231,26 @@
         }
       }
     },
+    "Hand over to %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An %@ übergeben"
+          }
+        }
+      }
+    },
+    "Have your recovery key ready": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halte deinen Wiederherstellungsschlüssel bereit"
+          }
+        }
+      }
+    },
     "Help": {
       "localizations": {
         "de": {
@@ -3637,6 +4267,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ausblenden"
+          }
+        }
+      }
+    },
+    "Hide password": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort verbergen"
           }
         }
       }
@@ -3667,6 +4307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Halte sie gedrückt, bis sie sich abhebt, und zieh sie dann an ihren Platz."
+          }
+        }
+      }
+    },
+    "How Ensydo protects your data": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie Ensydo deine Daten schützt"
           }
         }
       }
@@ -3711,6 +4361,16 @@
         }
       }
     },
+    "How much you store, and when your devices sync": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie viel du speicherst und wann deine Geräte synchronisieren"
+          }
+        }
+      }
+    },
     "How often": {
       "localizations": {
         "de": {
@@ -3731,12 +4391,22 @@
         }
       }
     },
-    "I have an account": {
+    "How you sign in and unlock, the devices signed in, and what the server can and can’t see.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ich habe ein Konto"
+            "value": "Wie du dich anmeldest und entsperrst, welche Geräte angemeldet sind und was der Server sehen kann und was nicht."
+          }
+        }
+      }
+    },
+    "I saved it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe ihn gespeichert"
           }
         }
       }
@@ -3747,6 +4417,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Symbol und Farbe"
+          }
+        }
+      }
+    },
+    "If there’s an account for %@, a link is on its way. It works once and expires after an hour. Have your recovery key ready when you open it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn es ein Konto für %@ gibt, ist ein Link unterwegs. Er gilt einmal und läuft nach einer Stunde ab. Halt deinen Wiederherstellungsschlüssel bereit, wenn du ihn öffnest."
+          }
+        }
+      }
+    },
+    "If you forget your password, this key is the only way back to your tasks. Nobody else can recover them, not even the server’s admin.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn du dein Passwort vergisst, ist dieser Schlüssel der einzige Weg zurück zu deinen Aufgaben. Niemand sonst kann sie wiederherstellen, auch nicht der Admin des Servers."
           }
         }
       }
@@ -3767,6 +4457,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "In einer Liste"
+          }
+        }
+      }
+    },
+    "In detail": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Einzelnen"
+          }
+        }
+      }
+    },
+    "In short, what it needs to sync, send reminders and protect accounts:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurz gesagt, was er zum Synchronisieren, für Erinnerungen und zum Schutz der Konten braucht:"
           }
         }
       }
@@ -3821,6 +4531,16 @@
         }
       }
     },
+    "It needs your password or a passkey to come back.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es braucht dein Passwort oder einen Passkey, um wieder hineinzukommen."
+          }
+        }
+      }
+    },
     "It was deleted, here or on another device.": {
       "localizations": {
         "de": {
@@ -3847,6 +4567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie ist geteilt, weil sie in %@ liegt. Wenn du sie verschiebst, kannst du sie weiter mit denselben Leuten teilen oder nur für dich behalten."
+          }
+        }
+      }
+    },
+    "I’ve kept them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hab ich aufbewahrt"
           }
         }
       }
@@ -3887,6 +4617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Behalten"
+          }
+        }
+      }
+    },
+    "Keep these backup codes somewhere safe, apart from your phone. Each works once, in place of a code, if you lose the phone. They’re shown only now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewahre diese Ersatzcodes sicher auf, getrennt vom Handy. Jeder funktioniert einmal statt eines Codes, falls du das Handy verlierst. Sie werden nur jetzt gezeigt."
           }
         }
       }
@@ -3937,6 +4677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letzte 30 Tage"
+          }
+        }
+      }
+    },
+    "Last active %@ · logged in %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt aktiv %1$@ · angemeldet %2$@"
           }
         }
       }
@@ -4127,6 +4877,16 @@
         }
       }
     },
+    "Lists and sharing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen und Teilen"
+          }
+        }
+      }
+    },
     "Lists inside: %@. Archive them too, or keep them? Kept lists move to your first area.": {
       "localizations": {
         "de": {
@@ -4153,6 +4913,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Listen, Boards, Kalender und Routinen. Für dich allein oder gemeinsam mit anderen."
+          }
+        }
+      }
+    },
+    "Lists: their names, sections and order": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen: ihre Namen, Abschnitte und Reihenfolge"
+          }
+        }
+      }
+    },
+    "Load times, errors and which screens open, so problems on this server get fixed. Never your tasks: the server can’t read them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ladezeiten, Fehler und welche Ansichten sich öffnen, damit Probleme auf diesem Server behoben werden. Nie deine Aufgaben: Der Server kann sie nicht lesen."
           }
         }
       }
@@ -4187,6 +4967,16 @@
         }
       }
     },
+    "Log in or sign up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmelden oder registrieren"
+          }
+        }
+      }
+    },
     "Log out": {
       "localizations": {
         "de": {
@@ -4197,12 +4987,52 @@
         }
       }
     },
+    "Log out %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ abmelden?"
+          }
+        }
+      }
+    },
+    "Log out all other devices": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle anderen Geräte abmelden"
+          }
+        }
+      }
+    },
     "Log out and lose them": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Abmelden und verwerfen"
+          }
+        }
+      }
+    },
+    "Lose every way to unlock (password or passphrase, recovery key, a signed-in device) and nobody can get your data back.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlierst du jede Möglichkeit zum Entsperren (Passwort oder Passphrase, Wiederherstellungsschlüssel, ein angemeldetes Gerät), kann niemand deine Daten zurückholen."
+          }
+        }
+      }
+    },
+    "Lost your phone? Use a backup code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handy verloren? Ersatzcode nehmen"
           }
         }
       }
@@ -4243,6 +5073,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Checkliste daraus machen"
+          }
+        }
+      }
+    },
+    "Make a new one": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen erstellen"
           }
         }
       }
@@ -4457,6 +5297,16 @@
         }
       }
     },
+    "New accounts need an invitation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Konten brauchen eine Einladung"
+          }
+        }
+      }
+    },
     "New area": {
       "localizations": {
         "de": {
@@ -4467,12 +5317,62 @@
         }
       }
     },
+    "New backup codes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Ersatzcodes"
+          }
+        }
+      }
+    },
+    "New key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Schlüssel"
+          }
+        }
+      }
+    },
     "New list": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Neue Liste"
+          }
+        }
+      }
+    },
+    "New password": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Passwort"
+          }
+        }
+      }
+    },
+    "New recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Wiederherstellungsschlüssel"
+          }
+        }
+      }
+    },
+    "New recovery key saved. The old one no longer unlocks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Wiederherstellungsschlüssel gespeichert. Der alte entsperrt nichts mehr."
           }
         }
       }
@@ -4537,12 +5437,32 @@
         }
       }
     },
+    "No account yet? Create one": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch kein Konto? Erstelle eins"
+          }
+        }
+      }
+    },
     "No archived lists": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Keine archivierten Listen"
+          }
+        }
+      }
+    },
+    "No authenticator app opened. Type the key into yours.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es hat sich keine Authenticator-App geöffnet. Gib den Schlüssel in deiner ein."
           }
         }
       }
@@ -4633,6 +5553,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Priorität"
+          }
+        }
+      }
+    },
+    "No recovery key and no other device? Then nobody can open your tasks again. On the web you can start over with an empty account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Wiederherstellungsschlüssel und kein anderes Gerät? Dann kann niemand deine Aufgaben wieder öffnen. Im Web kannst du mit einem leeren Konto neu anfangen."
           }
         }
       }
@@ -4743,6 +5673,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht %@"
+          }
+        }
+      }
+    },
+    "Not confirmed yet: people can share lists with you once it is.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht bestätigt: Andere können Listen mit dir teilen, sobald sie es ist."
           }
         }
       }
@@ -4897,6 +5837,16 @@
         }
       }
     },
+    "Off unless you turn on Send diagnostics (Settings › Privacy & security). They hold timings, errors, screens and the app version, with your account ID, never task details.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus, außer du schaltest Diagnosedaten senden ein (Einstellungen › Datenschutz & Sicherheit). Sie enthalten Ladezeiten, Fehler, Ansichten und die App-Version, mit der ID deines Kontos, nie Details deiner Aufgaben."
+          }
+        }
+      }
+    },
     "Offline": {
       "localizations": {
         "de": {
@@ -4913,6 +5863,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Älteste zuerst"
+          }
+        }
+      }
+    },
+    "On": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An"
           }
         }
       }
@@ -5027,12 +5987,32 @@
         }
       }
     },
+    "On until you turn off Send diagnostics (Settings › Privacy & security). They hold timings, errors, screens and the app version, with your account ID, never task details.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An, bis du Diagnosedaten senden ausschaltest (Einstellungen › Datenschutz & Sicherheit). Sie enthalten Ladezeiten, Fehler, Ansichten und die App-Version, mit der ID deines Kontos, nie Details deiner Aufgaben."
+          }
+        }
+      }
+    },
     "On weekdays": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "An Werktagen"
+          }
+        }
+      }
+    },
+    "On your devices": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf deinen Geräten"
           }
         }
       }
@@ -5097,6 +6077,16 @@
         }
       }
     },
+    "Only you can read": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur du kannst lesen"
+          }
+        }
+      }
+    },
     "Open": {
       "localizations": {
         "de": {
@@ -5113,6 +6103,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Details öffnen"
+          }
+        }
+      }
+    },
+    "Open in authenticator app": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Authenticator-App öffnen"
+          }
+        }
+      }
+    },
+    "Open your authenticator app and type the 6-digit code for Ensydo.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne deine Authenticator-App und gib den 6-stelligen Code für Ensydo ein."
+          }
+        }
+      }
+    },
+    "Or type this key into it:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oder gib diesen Schlüssel dort ein:"
           }
         }
       }
@@ -5197,12 +6217,32 @@
         }
       }
     },
+    "Password changed. Your other devices were logged out.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort geändert. Deine anderen Geräte wurden abgemeldet."
+          }
+        }
+      }
+    },
     "Pause": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Pausieren"
+          }
+        }
+      }
+    },
+    "People you share lists with can compare it to check that it’s really you.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer Listen mit dir teilt, kann ihn vergleichen, um sicherzugehen, dass du es wirklich bist."
           }
         }
       }
@@ -5347,6 +6387,26 @@
         }
       }
     },
+    "Privacy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutz"
+          }
+        }
+      }
+    },
+    "Privacy & security": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutz & Sicherheit"
+          }
+        }
+      }
+    },
     "Profile": {
       "localizations": {
         "de": {
@@ -5367,12 +6427,42 @@
         }
       }
     },
+    "Questions and requests go to whoever runs this server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen und Anliegen gehen an die Person, die diesen Server betreibt."
+          }
+        }
+      }
+    },
+    "Questions and requests:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen und Anliegen:"
+          }
+        }
+      }
+    },
     "Read, stretch, take vitamins: small things you tick every day.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Lesen, dehnen, Vitamine nehmen: Kleines, das du jeden Tag abhakst."
+          }
+        }
+      }
+    },
+    "Recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederherstellungsschlüssel"
           }
         }
       }
@@ -5617,6 +6707,16 @@
         }
       }
     },
+    "Reset your password": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort zurücksetzen"
+          }
+        }
+      }
+    },
     "Restore list %@": {
       "localizations": {
         "de": {
@@ -5643,6 +6743,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rosé"
+          }
+        }
+      }
+    },
+    "Roughly how much text your attached files have: a task with them takes more room, encrypted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungefähr wie viel Text deine Anhänge enthalten: eine Aufgabe mit ihnen braucht mehr Platz, verschlüsselt"
           }
         }
       }
@@ -5707,6 +6817,16 @@
         }
       }
     },
+    "Routines and their check-ins": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routinen und ihre Einträge"
+          }
+        }
+      }
+    },
     "Routines are things you want to do regularly: you check them off here or in Today, and see your streaks.": {
       "localizations": {
         "de": {
@@ -5753,6 +6873,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Speichern"
+          }
+        }
+      }
+    },
+    "Save or print": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichern/Drucken"
+          }
+        }
+      }
+    },
+    "Save your recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederherstellungsschlüssel speichern"
+          }
+        }
+      }
+    },
+    "Scan this with a phone where you’re logged in to Ensydo, then confirm it there. Only scan it with your own.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanne das mit einem Handy, auf dem du bei Ensydo angemeldet bist, und bestätige dort. Nimm nur dein eigenes."
           }
         }
       }
@@ -5877,12 +7027,72 @@
         }
       }
     },
+    "Send a new code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen Code schicken"
+          }
+        }
+      }
+    },
+    "Send code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code schicken"
+          }
+        }
+      }
+    },
     "Send comment": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Kommentar senden"
+          }
+        }
+      }
+    },
+    "Send diagnostics": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnosedaten senden"
+          }
+        }
+      }
+    },
+    "Send it again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut senden"
+          }
+        }
+      }
+    },
+    "Send link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link senden"
+          }
+        }
+      }
+    },
+    "Sent through the server’s email provider: address confirmation, password resets, notices about your account’s security, sharing and your plan, replies to feedback, and reminders if you turn them on. An invitation shows your email address to the person you invite. A reminder email says that something is due, not what.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über den E-Mail-Anbieter des Servers: Adresse bestätigen, Passwort zurücksetzen, Hinweise zur Sicherheit deines Kontos, zum Teilen und zu deinem Tarif, Antworten auf Feedback und Erinnerungen, wenn du sie einschaltest. Eine Einladung zeigt der eingeladenen Person deine E-Mail-Adresse. Eine Erinnerungs-E-Mail sagt, dass etwas fällig ist, nicht was."
           }
         }
       }
@@ -5897,12 +7107,32 @@
         }
       }
     },
+    "Set up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einrichten"
+          }
+        }
+      }
+    },
     "Settings": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Einstellungen"
+          }
+        }
+      }
+    },
+    "Settings › Privacy & security › Delete account removes your account and everything only you have. Shared lists go to another member or are deleted. Your comments in others’ lists stay, as a deleted user’s. Server backups keep your encrypted data until they rotate. Can’t sign in? Ask the operator.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen › Datenschutz & Sicherheit › Konto löschen entfernt dein Konto und alles, was nur du hast. Geteilte Listen gehen an ein anderes Mitglied oder werden gelöscht. Deine Kommentare in Listen anderer bleiben, als die eines gelöschten Kontos. Die Sicherungen des Servers behalten deine verschlüsselten Daten, bis sie ersetzt werden. Kannst du dich nicht anmelden, frag, wer den Server betreibt."
           }
         }
       }
@@ -5987,6 +7217,16 @@
         }
       }
     },
+    "Show password": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort anzeigen"
+          }
+        }
+      }
+    },
     "Show task counts in Browse": {
       "localizations": {
         "de": {
@@ -5997,12 +7237,42 @@
         }
       }
     },
+    "Show the key again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel wieder anzeigen"
+          }
+        }
+      }
+    },
     "Shows": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zeigt"
+          }
+        }
+      }
+    },
+    "Sign-in": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldung"
+          }
+        }
+      }
+    },
+    "Signed in": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angemeldet"
           }
         }
       }
@@ -6223,6 +7493,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Status"
+          }
+        }
+      }
+    },
+    "Stays for its members": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bleibt für die Mitglieder"
           }
         }
       }
@@ -6477,6 +7757,16 @@
         }
       }
     },
+    "Tags, priorities, subtasks and comments": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags, Prioritäten, Unteraufgaben und Kommentare"
+          }
+        }
+      }
+    },
     "Take %@ out of the archive": {
       "localizations": {
         "de": {
@@ -6567,6 +7857,16 @@
         }
       }
     },
+    "Tasks and notes: titles, descriptions, checklists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben und Notizen: Titel, Beschreibungen, Checklisten"
+          }
+        }
+      }
+    },
     "Tasks with a date show up here.": {
       "localizations": {
         "de": {
@@ -6597,12 +7897,62 @@
         }
       }
     },
-    "That code doesn’t match. Try the next one.": {
+    "That backup code doesn’t work: it’s wrong or used already.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Code stimmt nicht. Versuch es mit dem nächsten."
+            "value": "Dieser Ersatzcode geht nicht: er ist falsch oder schon benutzt."
+          }
+        }
+      }
+    },
+    "That code doesn’t match. Check that your phone’s time is right, then try the newest code.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Code passt nicht. Prüfe, ob die Uhrzeit deines Handys stimmt, und nimm den neuesten Code."
+          }
+        }
+      }
+    },
+    "That code doesn’t match. Check the newest email from Ensydo.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Code passt nicht. Schau in die neueste E-Mail von Ensydo."
+          }
+        }
+      }
+    },
+    "That code doesn’t match. Try the newest one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Code passt nicht. Nimm den neuesten."
+          }
+        }
+      }
+    },
+    "That code has run out, or the server can’t be reached.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Code ist abgelaufen, oder der Server ist nicht erreichbar."
+          }
+        }
+      }
+    },
+    "That code has run out. Send a new one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Code ist abgelaufen. Lass dir einen neuen schicken."
           }
         }
       }
@@ -6617,12 +7967,22 @@
         }
       }
     },
-    "That didn’t work. (%@)": {
+    "That didn’t work. Check your connection and try again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das hat nicht geklappt. (%@)"
+            "value": "Das hat nicht geklappt. Prüf deine Verbindung und versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "That isn’t this account’s recovery key.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht der Wiederherstellungsschlüssel dieses Kontos."
           }
         }
       }
@@ -6637,6 +7997,16 @@
         }
       }
     },
+    "That took too long. Sign in with your password again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das hat zu lange gedauert. Melde dich noch einmal mit dem Passwort an."
+          }
+        }
+      }
+    },
     "That wasn’t added. Try again.": {
       "localizations": {
         "de": {
@@ -6647,22 +8017,42 @@
         }
       }
     },
-    "The code from your authenticator app, or a backup code.": {
+    "That’s not the same key. Check it and try again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Code aus deiner Authenticator-App oder ein Ersatzcode."
+            "value": "Das ist nicht derselbe Schlüssel. Prüfe ihn und versuche es noch einmal."
           }
         }
       }
     },
-    "The email or the password is wrong.": {
+    "That’s not your password.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die E-Mail oder das Passwort ist falsch."
+            "value": "Das ist nicht dein Passwort."
+          }
+        }
+      }
+    },
+    "The code it shows now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Code, den sie gerade zeigt"
+          }
+        }
+      }
+    },
+    "The current password is wrong.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das aktuelle Passwort ist falsch."
           }
         }
       }
@@ -6673,6 +8063,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Zeiten, in denen deine Tage geplant werden."
+          }
+        }
+      }
+    },
+    "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das iPhone stellt deine Erinnerungen selbst, ohne Push-Dienst. Der Server erfährt, wann eine fällig ist, nie zu welcher Aufgabe."
           }
         }
       }
@@ -6697,6 +8097,16 @@
         }
       }
     },
+    "The operator backs up what the server holds, usually daily for 30 days.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer den Server betreibt, sichert, was er hat, meist täglich für 30 Tage."
+          }
+        }
+      }
+    },
     "The private task manager.": {
       "localizations": {
         "de": {
@@ -6707,12 +8117,32 @@
         }
       }
     },
+    "The server can’t be reached. Check your connection and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server ist nicht erreichbar. Prüf deine Verbindung und versuch es noch einmal."
+          }
+        }
+      }
+    },
     "The server learns when a reminder is due, never what it says.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Der Server erfährt, wann eine Erinnerung fällig ist, nie, was darin steht."
+          }
+        }
+      }
+    },
+    "The server sees": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server sieht"
           }
         }
       }
@@ -6737,6 +8167,16 @@
         }
       }
     },
+    "There’s already an account with this email.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit dieser E-Mail gibt es schon ein Konto."
+          }
+        }
+      }
+    },
     "They’re still on this phone. (%@)": {
       "localizations": {
         "de": {
@@ -6757,12 +8197,42 @@
         }
       }
     },
+    "This account is blocked. Ask the server’s admin.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Konto ist gesperrt. Frag den Admin des Servers."
+          }
+        }
+      }
+    },
+    "This device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät"
+          }
+        }
+      }
+    },
     "This filter is gone": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Diesen Filter gibt es nicht mehr"
+          }
+        }
+      }
+    },
+    "This is your new recovery key. Once you confirm it, the old one stops working. Older backups only open with the old key, so keep it until you’ve made a new backup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist dein neuer Wiederherstellungsschlüssel. Sobald du ihn bestätigst, funktioniert der alte nicht mehr. Ältere Sicherungen lassen sich nur mit dem alten Schlüssel öffnen, bewahr ihn also auf, bis du eine neue Sicherung gemacht hast."
           }
         }
       }
@@ -6783,6 +8253,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Monat"
+          }
+        }
+      }
+    },
+    "This password doesn’t open your tasks yet: the recovery key does, and from then on your password too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Passwort öffnet deine Aufgaben noch nicht: Der Wiederherstellungsschlüssel öffnet sie, und ab dann auch dein Passwort."
+          }
+        }
+      }
+    },
+    "This server can’t send email, so there’s no code to confirm with.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server kann keine E-Mails senden, also gibt es keinen Code zum Bestätigen."
+          }
+        }
+      }
+    },
+    "This server collects none.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Server sammelt keine."
+          }
+        }
+      }
+    },
+    "This server doesn’t allow creating accounts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Server kann man kein Konto erstellen."
+          }
+        }
+      }
+    },
+    "This server doesn’t allow logging in with a password.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Server kann man sich nicht mit Passwort anmelden."
+          }
+        }
+      }
+    },
+    "This server is run by %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Server betreibt %@."
+          }
+        }
+      }
+    },
+    "This server’s privacy notice": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenschutzhinweis dieses Servers"
           }
         }
       }
@@ -6877,12 +8417,32 @@
         }
       }
     },
+    "To make sure it’s saved. Paste it or type it, with or without the dashes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damit sicher ist, dass er gespeichert ist. Füge ihn ein oder tippe ihn, mit oder ohne Bindestriche."
+          }
+        }
+      }
+    },
     "To the right ticks it off. To the left selects or deletes it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Nach rechts hakst du sie ab. Nach links wählst du sie aus oder löschst sie."
+          }
+        }
+      }
+    },
+    "To the server a list is a random ID: it never sees its name or contents. It knows who is a member now and with which role, who invited whom (also the email address of someone without an account) until the invitation is answered or expires, who is in which group and which lists a group shares, how many encrypted entries and files the list has, how big they are, which entries are in the trash and since when (so it can delete them after 30 days), and when each file was added. Of former members it keeps only who left a list their group still shares, and who left by deleting their account, until the list has a new key. For a list’s read-only link it keeps a hash of the link, its expiry and how often it was opened, never the part after the # that opens it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für den Server ist eine Liste eine zufällige ID: Namen und Inhalt sieht er nie. Er weiß, wer jetzt Mitglied ist und mit welcher Rolle, wer wen eingeladen hat (auch die E-Mail-Adresse von jemandem ohne Konto), bis die Einladung beantwortet ist oder abläuft, wer in welcher Gruppe ist und welche Listen eine Gruppe teilt, wie viele verschlüsselte Einträge und Dateien die Liste hat, wie groß sie sind, welche Einträge seit wann im Papierkorb liegen (damit er sie nach 30 Tagen löschen kann) und wann jede Datei hinzugefügt wurde. Von früheren Mitgliedern behält er nur, wer eine Liste verlassen hat, die seine Gruppe noch teilt, und wer durch Löschen seines Kontos gegangen ist, bis die Liste einen neuen Schlüssel hat. Für den Nur-ansehen-Link einer Liste speichert er einen Hash des Links, wann er abläuft und wie oft er geöffnet wurde, nie den Teil nach dem #, der ihn öffnet."
           }
         }
       }
@@ -6967,12 +8527,72 @@
         }
       }
     },
+    "Turn off": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausschalten"
+          }
+        }
+      }
+    },
+    "Turn on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einschalten"
+          }
+        }
+      }
+    },
+    "Turn two-factor authentication off? Your password alone signs in again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwei-Faktor-Authentifizierung ausschalten? Dann reicht wieder dein Passwort allein."
+          }
+        }
+      }
+    },
     "Twice a day": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zweimal am Tag"
+          }
+        }
+      }
+    },
+    "Two-factor authentication": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwei-Faktor-Authentifizierung"
+          }
+        }
+      }
+    },
+    "Two-factor authentication is on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwei-Faktor-Authentifizierung ist an"
+          }
+        }
+      }
+    },
+    "Type %@ to confirm": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Bestätigen %@ eingeben"
           }
         }
       }
@@ -6997,6 +8617,16 @@
         }
       }
     },
+    "Type one of the backup codes you kept when you set it up. Each works once.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib einen der Ersatzcodes ein, die du beim Einrichten aufbewahrt hast. Jeder funktioniert einmal."
+          }
+        }
+      }
+    },
     "Undo": {
       "localizations": {
         "de": {
@@ -7013,6 +8643,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einheit"
+          }
+        }
+      }
+    },
+    "Unknown device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbekanntes Gerät"
+          }
+        }
+      }
+    },
+    "Unlock": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperren"
+          }
+        }
+      }
+    },
+    "Unlock with another device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit einem anderen Gerät entsperren"
+          }
+        }
+      }
+    },
+    "Unlocks your data if you forget your password.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperrt deine Daten, falls du dein Passwort vergisst."
           }
         }
       }
@@ -7087,6 +8757,36 @@
         }
       }
     },
+    "Use the authenticator app": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authenticator-App nehmen"
+          }
+        }
+      }
+    },
+    "Use the new key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuen Schlüssel verwenden"
+          }
+        }
+      }
+    },
+    "Use the recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederherstellungsschlüssel nehmen"
+          }
+        }
+      }
+    },
     "View": {
       "localizations": {
         "de": {
@@ -7103,6 +8803,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Violett"
+          }
+        }
+      }
+    },
+    "We send a 6-digit code to %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wir schicken einen 6-stelligen Code an %@."
+          }
+        }
+      }
+    },
+    "We sent a 6-digit code to %@. It works for 15 minutes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wir haben einen 6-stelligen Code an %@ geschickt. Er gilt 15 Minuten."
+          }
+        }
+      }
+    },
+    "We sent a 6-digit code to %@. Type it here to go on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wir haben einen 6-stelligen Code an %@ geschickt. Gib ihn hier ein, um weiterzumachen."
           }
         }
       }
@@ -7157,6 +8887,26 @@
         }
       }
     },
+    "We’ll email you a link to set a new password.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wir schicken dir einen Link per E-Mail, mit dem du ein neues Passwort festlegst."
+          }
+        }
+      }
+    },
+    "What the app sends": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was die App sendet"
+          }
+        }
+      }
+    },
     "What you’ve done, set aside or deleted": {
       "localizations": {
         "de": {
@@ -7197,6 +8947,26 @@
         }
       }
     },
+    "When reminders fire, never for which task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wann Erinnerungen fällig sind, nie zu welcher Aufgabe"
+          }
+        }
+      }
+    },
+    "Who created, finished or was given a task, and the history of changes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer eine Aufgabe angelegt, erledigt oder bekommen hat, und der Verlauf der Änderungen"
+          }
+        }
+      }
+    },
     "Who did it?": {
       "localizations": {
         "de": {
@@ -7207,12 +8977,42 @@
         }
       }
     },
+    "Who is in which list and group now, and their roles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer jetzt in welcher Liste und Gruppe ist, mit welcher Rolle"
+          }
+        }
+      }
+    },
+    "Who’s in the lists you share changed meanwhile: check them above and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer in deinen geteilten Listen ist, hat sich inzwischen geändert: Prüf sie oben und versuch es noch einmal."
+          }
+        }
+      }
+    },
     "Without an account your tasks are encrypted on this phone and nowhere else.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ohne Konto liegen deine Aufgaben verschlüsselt auf diesem Handy und sonst nirgends."
+          }
+        }
+      }
+    },
+    "Without an account, your tasks stay on your device. With one, this is what the server holds. Feedback you send goes to the Ensydo team, who can read it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Konto bleiben deine Aufgaben auf deinem Gerät. Mit Konto hat der Server Folgendes. Feedback, das du sendest, geht an das Ensydo-Team, das es lesen kann."
           }
         }
       }
@@ -7243,6 +9043,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht gemacht. Als Nächstes: %@"
+          }
+        }
+      }
+    },
+    "Wrong email or password. Check both, or reset your password.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail oder Passwort falsch. Prüf beides oder setz dein Passwort zurück."
           }
         }
       }
@@ -7317,12 +9127,92 @@
         }
       }
     },
+    "Your account was deleted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Konto wurde gelöscht."
+          }
+        }
+      }
+    },
+    "Your account: email address, language, how you sign in, your devices, your IP address": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Konto: E-Mail-Adresse, Sprache, wie du dich anmeldest, deine Geräte, deine IP-Adresse"
+          }
+        }
+      }
+    },
+    "Your backup codes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Ersatzcodes"
+          }
+        }
+      }
+    },
+    "Your devices keep an encrypted copy of your data, so the app works offline. The app opens it without asking, so the device’s own encryption and screen lock matter. Logging out deletes it from that device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Geräte behalten eine verschlüsselte Kopie deiner Daten, damit die App offline funktioniert. Die App öffnet sie ohne Nachfrage. Darum zählen die Verschlüsselung und Displaysperre des Geräts. Abmelden löscht sie von diesem Gerät."
+          }
+        }
+      }
+    },
+    "Your email address and how you sign in: a hash of your password, your passkeys, the secret of your two-factor authentication. Your language, and which API keys and agents you have. Each sign-in’s browser and system (like Firefox on Android) or app, and when it was last used. Your IP address, against password guessing and abuse: the server keeps it for at most a day, as a keyed hash (its backups may keep that longer).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine E-Mail-Adresse und wie du dich anmeldest: einen Hash deines Passworts, deine Passkeys, das Geheimnis deiner Zwei-Faktor-Authentifizierung. Deine Sprache und welche API-Schlüssel und Agenten du hast. Browser und System (etwa Firefox auf Android) oder App jeder Anmeldung und wann sie zuletzt genutzt wurde. Deine IP-Adresse, gegen das Erraten von Passwörtern und Missbrauch: Der Server behält sie höchstens einen Tag, als Hash mit geheimem Schlüssel (seine Sicherungen womöglich länger)."
+          }
+        }
+      }
+    },
+    "Your email is confirmed. People can share lists with you now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine E-Mail-Adresse ist bestätigt. Andere können jetzt Listen mit dir teilen."
+          }
+        }
+      }
+    },
+    "Your keys were changed on another device in the meantime. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Schlüssel wurden inzwischen auf einem anderen Gerät geändert. Versuch es noch einmal."
+          }
+        }
+      }
+    },
     "Your login ended. Log out and in again to sync.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Deine Anmeldung ist abgelaufen. Melde dich ab und wieder an, um zu synchronisieren."
+          }
+        }
+      }
+    },
+    "Your name and picture, shown only to people you share a list with": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Name und Bild, nur für Leute sichtbar, mit denen du eine Liste teilst"
           }
         }
       }
@@ -7337,22 +9227,42 @@
         }
       }
     },
-    "Your password also decrypts your tasks. It never leaves this phone.": {
+    "Your safety code": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dein Passwort entschlüsselt auch deine Aufgaben. Es verlässt dieses Handy nie."
+            "value": "Dein Sicherheitscode"
           }
         }
       }
     },
-    "Your tasks, encrypted and yours.\nThey work without an account.": {
+    "Your settings, saved filters, templates and calendar links": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Aufgaben, verschlüsselt und deine.\nAuch ohne Konto."
+            "value": "Deine Einstellungen, gespeicherten Filter, Vorlagen und Kalender-Links"
+          }
+        }
+      }
+    },
+    "Your tasks are locked with your old password: the recovery key opens them, and from then on your new password does.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben sind noch mit deinem alten Passwort verschlossen: Der Wiederherstellungsschlüssel öffnet sie, und ab dann dein neues Passwort."
+          }
+        }
+      }
+    },
+    "Your tasks, lists, files, devices, passkeys and agents are deleted for good. This can’t be undone. What you wrote in other people’s lists stays, shown as by a deleted user. To keep a copy, make a backup first in the web app (Settings › Backup & export).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben, Listen, Dateien, Geräte, Passkeys und Agenten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Was du in Listen anderer geschrieben hast, bleibt und wird als von einem gelöschten Konto angezeigt. Für eine Kopie mach vorher in der Web-App eine Sicherung (Einstellungen › Sicherung & Export)."
           }
         }
       }
@@ -7367,12 +9277,32 @@
         }
       }
     },
+    "You’re logged out. The copy of your data on this device was removed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du bist abgemeldet. Die Kopie deiner Daten auf diesem Gerät wurde gelöscht."
+          }
+        }
+      }
+    },
     "You’re not in. Join to get your own track.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Du bist nicht dabei. Mach mit, um deine eigene Spur zu bekommen."
+          }
+        }
+      }
+    },
+    "You’re this server’s only admin: make someone else admin first (Admin › People).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du bist der einzige Admin dieses Servers: Mach zuerst jemand anderen zum Admin (Admin › Personen)."
           }
         }
       }

@@ -4,7 +4,7 @@ import SwiftUI
 /// A page of Settings, by the web's names for them (`/settings/<id>`). The core lists more: those
 /// this app has no page for yet are left out.
 enum SettingsPage: String, Hashable, CaseIterable {
-  case all, profile, appearance, notifications, general, calendars, tags, help, about
+  case all, profile, appearance, notifications, general, calendars, tags, privacy, help, about
 
   var name: String {
     switch self {
@@ -15,6 +15,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .general: String(localized: "Language & region")
     case .calendars: String(localized: "Calendars")
     case .tags: String(localized: "Tags")
+    case .privacy: String(localized: "Privacy & security")
     case .help: String(localized: "Help")
     case .about: String(localized: "About")
     }
@@ -29,6 +30,11 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .general: String(localized: "Language, time and the first day of the week.")
     case .calendars: String(localized: "The hours your days are planned in.")
     case .tags: String(localized: "Rename a tag or change its colour.")
+    case .privacy:
+      String(
+        localized:
+          "How you sign in and unlock, the devices signed in, and what the server can and can’t see."
+      )
     case .all, .help, .about: ""
     }
   }
@@ -42,6 +48,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .general: .region
     case .calendars: .calendar
     case .tags: .tag
+    case .privacy: .shield
     case .help: .help
     case .about: .about
     }
@@ -181,6 +188,8 @@ private struct SettingsPageView: View {
     Group {
       if page == .all {
         AllSettings(settings: session.settings.shown.model, hub: session.hub)
+      } else if page == .privacy {
+        SecurityPage()
       } else {
         List { rows }.settingsList()
       }
@@ -191,7 +200,7 @@ private struct SettingsPageView: View {
 
   @ViewBuilder private var rows: some View {
     switch page {
-    case .all: EmptyView()
+    case .all, .privacy: EmptyView()
     case .appearance: AppearancePage()
     case .help: HelpPage()
     case .about: AboutPage()
@@ -316,6 +325,10 @@ private struct AllSettings: View {
         "settings_counts": String(localized: "Show task counts in Browse"),
         "default_reminder": String(localized: "Default reminder"),
         "nudge_setting": String(localized: "Overdue"),
+        "settings_recovery": String(localized: "Recovery key"),
+        "settings_change_password": String(localized: "Change password"),
+        "two_step": String(localized: "Two-factor authentication"),
+        "delete_account": String(localized: "Delete account"),
         "settings_get_apps": String(localized: "Get the apps"),
       ],
       pages: Dictionary(
