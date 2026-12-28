@@ -11,7 +11,6 @@ struct GetStarted: View {
   @Environment(Ways.self) private var ways
   @Environment(OpenCard.self) private var card
   @Environment(\.openURL) private var openURL
-  @State private var settings: OpenSettings?
   @State private var touring = false
 
   private var first: FirstSteps { session.first }
@@ -33,7 +32,6 @@ struct GetStarted: View {
       // Room for the shadow, which the row would cut off.
       .padding(.top, 4).padding(.bottom, 16)
       .pageRow()
-      .sheet(item: $settings) { AccountView(page: $0.page).says() }
     }
   }
 
@@ -163,8 +161,8 @@ struct GetStarted: View {
         }
       }
     case "date": if let id = first.screen?.dateTask { card.task = .init(id: id) }
-    case "backup": settings = .init(page: .data)
-    case "import": settings = .init(page: .importing)
+    case "backup": ways.start = .settings(.data)
+    case "import": ways.start = .settings(.importing)
     default: break
     }
   }
@@ -176,12 +174,6 @@ struct GetStarted: View {
       defer { touring = false }
       _ = await ways.tour(session)
     }
-  }
-
-  /// Settings, right on the page a step is about.
-  private struct OpenSettings: Identifiable {
-    let page: SettingsPage
-    var id: SettingsPage { page }
   }
 
   /// What a step says and offers.
@@ -247,7 +239,7 @@ struct TourEnd: View {
 struct FirstTask: View {
   let inbox: String
   @Environment(Session.self) private var session
-  @State private var adding = false
+  @Environment(Ways.self) private var ways
 
   private static var examples: [String] {
     [
@@ -265,7 +257,7 @@ struct FirstTask: View {
         Button {
           // The new task's sheet takes up what was written and not added.
           session.leave(text, .init(), in: session.openStore, first: true)
-          adding = true
+          ways.start = .task(inbox)
         } label: {
           Text(text).type(Typography.bodyMedium).foregroundStyle(Tone.foreground)
             .padding(.horizontal, 16).padding(.vertical, 8)
@@ -282,11 +274,19 @@ struct FirstTask: View {
     .frame(maxWidth: .infinity)
     .padding(.horizontal, 24).padding(.top, 80)
     .pageRow()
-    .sheet(isPresented: $adding) { AddSheet(from: .list(inbox), session: session) { _ in } }
   }
 }
 
 extension Ways {
+  /// What the first steps open: over the pages, for what opened it may be gone before it's closed.
+  enum Start: Identifiable, Hashable {
+    /// Right on the page a step is about.
+    case settings(SettingsPage)
+    /// A new task in the Inbox.
+    case task(String)
+    var id: Self { self }
+  }
+
   /// Makes the tour's sample lists and opens the first. False: they couldn't be made.
   func tour(_ session: Session) async -> Bool {
     guard let id = await session.takeTour(personal: String(localized: "Personal")),
