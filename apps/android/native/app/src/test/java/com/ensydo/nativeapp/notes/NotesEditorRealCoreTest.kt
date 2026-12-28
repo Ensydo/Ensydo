@@ -143,7 +143,7 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 CompositionLocalProvider(LocalNoteLinks provides NoteLinkContext(openApp = { opened += "app:$it" })) {
-                    ListNotes("l1", md, 0L, {}, UniffiNotesCore("https://app.ensydo.com"), linked) { opened += "task:${it.id} in ${it.listId}" }
+                    ListNotes("l1", md, 0L, { _, _ -> }, UniffiNotesCore("https://app.ensydo.com"), linked) { opened += "task:${it.id} in ${it.listId}" }
                 }
             }
         }
