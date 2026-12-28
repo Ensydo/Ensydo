@@ -78,6 +78,7 @@ public struct Undoable: Hashable, Sendable {
   enum Lost: Hashable, Sendable {
     case comment(String)
     case file(String, item: String)
+    case calendar(String)
   }
 
   init(lost: Lost) {
@@ -85,6 +86,7 @@ public struct Undoable: Hashable, Sendable {
       switch lost {
       case .comment: "commentDeleted"
       case .file: "fileRemoved"
+      case .calendar: "calendarRemoved"
       }
     self.init(kind: kind)
     self.lost = lost
@@ -404,6 +406,7 @@ public final class Session {
   /// What the core was told last, and for whom.
   @ObservationIgnored private var told: (locality: Locality, me: String)?
   @ObservationIgnored let clock: @Sendable () -> Date
+  @ObservationIgnored private let calendars: any CalendarNet
   @ObservationIgnored private var driver: Driver?
   var kept: Profile?
   /// The profile from this device that waits to go into an account (`LocalMove.swift`).
@@ -430,6 +433,9 @@ public final class Session {
   /// On screen: false until a window says so (a notification's button starts the app without one).
   @ObservationIgnored private var onScreen = false
   @ObservationIgnored private var pushing: Task<Void, Never>?
+  /// When the next calendar by link is to be fetched (ms), and the wait for it.
+  @ObservationIgnored private var calendarDue: Int64?
+  @ObservationIgnored private var waking: Task<Void, Never>?
   @ObservationIgnored private var hasInbox = false
   @ObservationIgnored private var makingInbox: Task<Void, Never>?
   /// Counts the cores opened: which one a note is from.
@@ -475,12 +481,14 @@ public final class Session {
 
   public init(
     keys: any KeyStore, folder: URL, locality: @autoclosure @escaping @Sendable () -> Locality = .current,
-    clock: @escaping @Sendable () -> Date = { Date() }, notices: (any NoticeCenter)? = nil
+    clock: @escaping @Sendable () -> Date = { Date() }, notices: (any NoticeCenter)? = nil,
+    calendars: any CalendarNet = CalendarHttp()
   ) {
     self.keys = keys
     self.folder = folder
     self.locality = locality
     self.clock = clock
+    self.calendars = calendars
     hub = ScreenHub()
     // Until a profile opens and brings its own.
     let none = folder.appendingPathComponent("none")
@@ -999,6 +1007,7 @@ public final class Session {
       first.check()
     }
     onScreen = shown
+    wakeForCalendars()
     // Off screen the stream closes: no radio kept awake for a screen nobody sees.
     if !shown {
       stream?.close()
@@ -1067,6 +1076,7 @@ public final class Session {
     opened += 1
     let mine = opened
     let transfers = makeTransfers(profile, transport)
+    let calendars = calendars
     let (left, taken) = (files.folder, files.taken)
     let onNote: @Sendable (Note) -> Void = { note in
       // What a closed core still says is dropped.
@@ -1080,7 +1090,7 @@ public final class Session {
       let store = try SqliteStore.open(path: file, key: profile.storageKey, seed: Self.random32())
       return Driver(
         core: try Core.withSeed(seed: Self.random32()), store: store, transport: transport,
-        transfers: transfers,
+        transfers: transfers, calendars: calendars,
         onScreens: { keys in Task { @MainActor in hub.changed(keys) } }, onNote: onNote)
     }.value
   }
@@ -1241,6 +1251,8 @@ public final class Session {
 
   func close() {
     stopSync()
+    calendarDue = nil
+    wakeForCalendars()
     first.end()
     http = nil
     browsing?.cancel()
@@ -1452,6 +1464,7 @@ public final class Session {
     switch done.lost {
     case .comment(let id): return restoreComment(id)
     case .file(let id, let item): return files.restore(id, to: item)
+    case .calendar(let id): return restoreCalendar(id)
     case nil: break
     }
     if let routine = done.routine {
@@ -1762,6 +1775,18 @@ public final class Session {
     if !Task.isCancelled { tick() }
   }
 
+  /// Off screen nothing is fetched: coming back tells the time anyway.
+  private func wakeForCalendars() {
+    waking?.cancel()
+    waking = nil
+    guard onScreen, let at = calendarDue else { return }
+    let left = Double(at) / 1000 - clock().timeIntervalSince1970
+    waking = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(max(left, 0)))
+      if !Task.isCancelled { self?.tick() }
+    }
+  }
+
   // MARK: The core's answers
 
   func run(_ event: JSON, call: String, fits: @escaping (JSON) -> Bool = { _ in true })
@@ -1826,6 +1851,9 @@ public final class Session {
         try? await Task.sleep(for: .milliseconds(800))
         if !Task.isCancelled { poll.run() }
       }
+    case .calendarDue(let at):
+      calendarDue = at
+      wakeForCalendars()
     case .warning(let message): log(message)
     }
   }
