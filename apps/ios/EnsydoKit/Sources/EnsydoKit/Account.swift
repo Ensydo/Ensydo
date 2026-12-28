@@ -89,6 +89,23 @@ public struct DeleteAccount: Decodable, Hashable, Sendable {
   public let ready: Bool
 }
 
+/// What a code or link of another device is to this one (the core's `scan_device_link`).
+public enum OtherDevice: Hashable, Sendable {
+  /// A device of this account's server asks to be unlocked: say yes with `Session.unlock(_:)`.
+  case asks(DeviceAsk)
+  /// Its server isn't this account's: nothing to say yes to.
+  case otherServer(String)
+  case notALink
+}
+
+/// A device that asks to be unlocked. It holds the link's secret: shown and logged nowhere.
+public struct DeviceAsk: Hashable, Sendable, CustomStringConvertible, CustomReflectable {
+  let server, id, keyHash: String
+  let secret: String?
+  public var description: String { "DeviceAsk" }
+  public var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
 /// What a server says about itself (`GET /api/instance`): who runs it, and what it takes.
 public struct ServerNote: Hashable, Sendable {
   public enum Diagnostics: Hashable, Sendable { case none, off, on }
@@ -259,6 +276,37 @@ extension Session {
   }
 
   public func logOutOthers() async -> String? { await problem("revokeOtherSessions") }
+
+  /// What another device's code or link says, for this account's server only.
+  // @feature:account.unlock-other-device
+  public func otherDevice(_ text: String) -> OtherDevice {
+    guard let home else { return .notALink }
+    return switch scanDeviceLink(text: text, home: home) {
+    case .link(let link):
+      .asks(
+        DeviceAsk(server: link.server, id: link.id, keyHash: link.keyHash, secret: link.secret))
+    case .otherServer(let host): .otherServer(host)
+    case .notALink: .notALink
+    }
+  }
+
+  /// Hands the data's key to a device that asked, sealed to it by the core: true once the server
+  /// has it, false when the device's code has run out or was used.
+  // @feature:account.unlock-other-device
+  public func unlock(_ device: DeviceAsk) async -> Result<Bool, AccountError> {
+    await account(
+      "approveLink",
+      [
+        "server": .string(device.server), "home": .string(home ?? ""), "id": .string(device.id),
+        "keyHash": .string(device.keyHash), "secret": JSON(device.secret),
+      ]
+    ).map { $0["approved"]?.bool == true }
+  }
+
+  /// The account's server as the core compares it.
+  private var home: String? {
+    server?.absoluteString.trimmingCharacters(in: ["/"])
+  }
 
   // MARK: Privacy
 
