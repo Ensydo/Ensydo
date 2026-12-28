@@ -226,6 +226,42 @@ fn a_weekly_repeat_keeps_its_wall_time_over_the_change() {
 }
 
 #[test]
+fn a_repeat_ends_when_its_calendar_says() {
+    let daily = |time: &str, until: &str| {
+        let start = format!("DTSTART;TZID=America/New_York:20261019T{time}");
+        let rule = format!("RRULE:FREQ=DAILY;UNTIL={until}");
+        let text = ics(&["BEGIN:VEVENT", "UID:u", &start, &rule, "END:VEVENT"]);
+        starts(&NEW_YORK, &text).len()
+    };
+    // A date: that whole day still counts, and midnight after it doesn't
+    assert_eq!(daily("180000", "20261021"), 3);
+    assert_eq!(daily("000000", "20261021"), 3);
+    // A time in UTC (18:00 in New York is 22:00 there), and one in the event's own zone
+    assert_eq!(daily("180000", "20261021T220000Z"), 3);
+    assert_eq!(daily("180000", "20261021T215959Z"), 2);
+    assert_eq!(daily("180000", "20261021T180000"), 3);
+    assert_eq!(daily("180000", "20261021T175959"), 2);
+}
+
+#[test]
+fn an_extra_date_in_utc_is_that_instant() {
+    let text = ics(&[
+        "BEGIN:VEVENT",
+        "UID:r",
+        "DTSTART;TZID=America/New_York:20261019T180000",
+        "RDATE:20261021T120000Z",
+        "END:VEVENT",
+    ]);
+    assert_eq!(
+        starts(&NEW_YORK, &text),
+        [
+            json!(utc(2026, 10, 19, 22, 0)),
+            json!(utc(2026, 10, 21, 12, 0))
+        ]
+    );
+}
+
+#[test]
 fn all_day_dates_stay_dates_in_any_zone() {
     let text = ics(&[
         "BEGIN:VEVENT",
