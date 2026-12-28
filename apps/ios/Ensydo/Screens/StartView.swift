@@ -7,6 +7,7 @@ struct StartView: View {
   @Environment(Session.self) private var session
   @State private var signingIn = Launch.signIn != nil
   @State private var restoring = false
+  @State private var removing = false
   private var ended: Session.Waiting? { session.loginEnded ?? Launch.sampleEnded }
   /// The server takes new accounts; not before it said so.
   @State private var signUp = false
@@ -90,6 +91,12 @@ struct StartView: View {
 
   /// The server ended the login of the account that was open: what it has here waits for the next.
   @ViewBuilder private func again(_ waiting: Session.Waiting) -> some View {
+    Text("You were logged out").type(Typography.bodyMedium).foregroundStyle(Tone.foreground)
+      .padding(.bottom, waiting.email.isEmpty ? 16 : 0)
+    if !waiting.email.isEmpty {
+      Text(verbatim: waiting.email).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+        .padding(.bottom, 16)
+    }
     WideButton("Log in again") { signingIn = true }
       .accessibilityIdentifier("sign in")
     aside(.safe, "Your changes are still on this phone and sync after that")
@@ -98,6 +105,18 @@ struct StartView: View {
     }
     .padding(.top, 16)
     quiet("Restore from backup", Tone.mutedForeground, id: "restore") { restoring = true }
+    quiet("Remove from this phone", Tone.mutedForeground, id: "remove ended") { removing = true }
+      // @feature:account.remove-ended
+      .confirmationDialog(
+        "Remove this account’s data from this phone?", isPresented: $removing,
+        titleVisibility: .visible
+      ) {
+        Button("Remove from this phone", role: .destructive) {
+          Task { await session.removeEnded() }
+        }
+      } message: {
+        Text("Changes that haven’t been synced yet are lost. Everything else stays in the account.")
+      }
   }
 
   private func aside(_ icon: Icon, _ words: LocalizedStringKey) -> some View {
