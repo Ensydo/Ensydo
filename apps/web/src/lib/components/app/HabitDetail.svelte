@@ -293,9 +293,9 @@
       <!-- Share, where it's seen (FuAHxeXh): a person with a + while it's only the user's (or in a
            list nobody else is in), else the faces of the people it's shared with. -->
       <Button
-        variant="ghost"
+        variant="muted"
         size={others.length ? 'sm' : 'icon-sm'}
-        class={cn('text-muted-foreground', others.length && 'px-1.5')}
+        class={others.length ? 'px-1.5' : undefined}
         aria-label={shareLabel}
         {...tip(shareLabel)}
         data-testid="habit-share"
@@ -354,9 +354,8 @@
     {#if phone.current}
       <!-- Phones: the app's bottom sheet (Vs2rG8qZ). -->
       <Button
-        variant="ghost"
+        variant="muted"
         size="icon-sm"
-        class="text-muted-foreground"
         aria-label={m.habit_menu()}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
@@ -371,13 +370,7 @@
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
           {#snippet child({ props })}
-            <Button
-              {...props}
-              variant="ghost"
-              size="icon-sm"
-              class="text-muted-foreground"
-              aria-label={m.habit_menu()}
-            >
+            <Button {...props} variant="muted" size="icon-sm" aria-label={m.habit_menu()}>
               <Ellipsis />
             </Button>
           {/snippet}
@@ -389,9 +382,8 @@
     {/if}
     {#if onclose}
       <Button
-        variant="ghost"
+        variant="muted"
         size="icon-sm"
-        class="text-muted-foreground"
         aria-label={m.close_details()}
         {...tip(m.close_details())}
         onclick={onclose}
@@ -493,8 +485,8 @@
     {#if kind !== 'avoid' && !plain && !watching}
       <Button
         variant="outline"
-        size="icon"
-        class="text-foreground rounded-full"
+        size="icon-round"
+        class="text-foreground"
         aria-label={m.habit_remove_one()}
         disabled={progress.count === 0}
         onclick={() =>
@@ -514,21 +506,14 @@
   {#if habit.takesPart && (showAdd || showSkip)}
     <div class="-mt-3 flex justify-end gap-1">
       {#if showAdd}
-        <Button
-          variant="ghost"
-          size="sm"
-          class="text-muted-foreground"
-          data-testid="routine-add-open"
-          onclick={onadd}
-        >
+        <Button variant="muted" size="sm" data-testid="routine-add-open" onclick={onadd}>
           <Plus />{m.routine_card_add()}
         </Button>
       {/if}
       {#if showSkip}
         <Button
-          variant="ghost"
+          variant="muted"
           size="sm"
-          class="text-muted-foreground"
           onclick={() => oncheckin(today, { count: progress.count, skipped: !skipped })}
         >
           {skipped ? m.habit_unskip_today() : m.habit_skip_today()}

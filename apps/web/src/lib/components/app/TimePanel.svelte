@@ -140,12 +140,7 @@
     <Label for="time-exact" class="text-muted-foreground font-normal">{m.time_exact()}</Label>
     <span class="flex-1"></span>
     {#if value}
-      <Button
-        variant="ghost"
-        size={large ? 'default' : 'sm'}
-        class="text-muted-foreground"
-        onclick={() => onpick(null)}
-      >
+      <Button variant="muted" size={large ? 'default' : 'sm'} onclick={() => onpick(null)}>
         {m.no_time()}
       </Button>
     {/if}

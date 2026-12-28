@@ -107,9 +107,7 @@
   {:else}
     <Button size="sm" onclick={onnew} data-testid="empty-new-task">
       <Plus />{m.guide_empty_own()}
-      <Kbd class="bg-primary-foreground/15 text-primary-foreground ms-1 pointer-coarse:hidden"
-        >T</Kbd
-      >
+      <Kbd variant="on-primary" class="ms-1 pointer-coarse:hidden">T</Kbd>
     </Button>
   {/if}
 </div>

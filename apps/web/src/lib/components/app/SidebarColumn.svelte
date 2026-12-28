@@ -366,7 +366,7 @@
         <Sidebar.MenuAction
           aria-label={m.shortcut_new_in_inbox()}
           {...tip(m.shortcut_new_in_inbox(), 'I', 'right')}
-          class="opacity-0 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100"
+          showOnHover
           data-testid="inbox-add"
           onclick={addBar.openInInbox}
         >
@@ -384,11 +384,7 @@
         >
           <DropdownMenu.Trigger>
             {#snippet child({ props })}
-              <Sidebar.MenuAction
-                aria-label={m.list_menu()}
-                class="data-[state=open]:bg-sidebar-accent opacity-0 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-[state=open]:opacity-100"
-                {...props}
-              >
+              <Sidebar.MenuAction aria-label={m.list_menu()} showOnHover {...props}>
                 <Ellipsis />
               </Sidebar.MenuAction>
             {/snippet}
@@ -548,7 +544,8 @@
       <Sidebar.MenuAction
         aria-label={m.area_new_list()}
         {...tip(m.area_new_list(), undefined, 'right')}
-        class="right-8 opacity-0 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100"
+        showOnHover
+        class="right-8"
         data-testid="area-add-list"
         onclick={() => {
           listActions.creatingIn = a.id;
@@ -567,7 +564,7 @@
           {#snippet child({ props })}
             <Sidebar.MenuAction
               aria-label={m.area_menu()}
-              class="data-[state=open]:bg-sidebar-accent opacity-0 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-[state=open]:opacity-100"
+              showOnHover
               data-testid="area-menu"
               {...props}
             >
@@ -768,7 +765,7 @@
                 {#snippet child({ props })}
                   <Sidebar.MenuAction
                     aria-label={m.filter_menu()}
-                    class="data-[state=open]:bg-sidebar-accent opacity-0 group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-[state=open]:opacity-100"
+                    showOnHover
                     data-testid="filter-menu"
                     {...props}
                   >

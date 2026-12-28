@@ -41,7 +41,5 @@
 >
   <Plus class="size-4" />
   {m.board_add_task()}
-  {#if addKey.hint}<Kbd
-      class="text-subtle-foreground bg-fill-quiet h-4.5 min-w-4.5 pointer-coarse:hidden">T</Kbd
-    >{/if}
+  {#if addKey.hint}<Kbd variant="quiet" class="pointer-coarse:hidden">T</Kbd>{/if}
 </button>

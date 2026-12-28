@@ -205,18 +205,13 @@
       {/if}
       <!-- Later only on the card: in the list, backups just wait with their button. -->
       {#if s.second === 'later' && mode === 'card'}
-        <Button
-          size={btn}
-          variant="ghost"
-          class="text-muted-foreground"
-          onclick={later}
-          data-testid="start-later">{m.start_later()}</Button
+        <Button size={btn} variant="muted" onclick={later} data-testid="start-later"
+          >{m.start_later()}</Button
         >
       {:else if s.second === 'only-here' && state === 'open'}
         <Button
           size={btn}
-          variant="ghost"
-          class="text-muted-foreground"
+          variant="muted"
           onclick={() => {
             funnel('only-here', cue());
             getStarted.mark(id);
@@ -226,8 +221,7 @@
       {:else if s.second === 'skip' && state === 'open'}
         <Button
           size={btn}
-          variant="ghost"
-          class="text-muted-foreground"
+          variant="muted"
           onclick={() => getStarted.skip(id)}
           data-testid="start-skip">{m.start_skip()}</Button
         >

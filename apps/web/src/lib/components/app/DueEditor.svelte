@@ -1105,9 +1105,8 @@
     >
       {#if !cascaded || p === 'deadline-time'}
         <Button
-          variant="ghost"
+          variant="muted"
           size="icon"
-          class="text-muted-foreground"
           aria-label={m.action_back()}
           data-panel-back
           onclick={() => void show(parentOf(p))}

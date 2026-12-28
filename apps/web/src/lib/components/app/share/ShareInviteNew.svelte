@@ -120,8 +120,8 @@
     <p class="text-muted-foreground text-xs">{m.share_request_invite_desc()}</p>
     <div class="flex justify-end">
       <Button
-        size={phone ? 'default' : 'sm'}
-        class={phone ? 'w-full rounded-surface text-base' : undefined}
+        size={phone ? 'sheet' : 'sm'}
+        class={phone ? 'w-full' : undefined}
         disabled={busy}
         onclick={() => void send()}
         data-testid="share-new-send"><MailPlus />{m.share_request_invite({ email })}</Button
@@ -139,8 +139,8 @@
       </p>
       <div class="flex justify-end">
         <Button
-          size={phone ? 'default' : 'sm'}
-          class={phone ? 'w-full rounded-surface text-base' : undefined}
+          size={phone ? 'sheet' : 'sm'}
+          class={phone ? 'w-full' : undefined}
           disabled={busy}
           onclick={() => void send()}
           data-testid="share-new-send"

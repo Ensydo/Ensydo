@@ -437,9 +437,9 @@
     {#if !isMember}
       {#if removable(p)}
         <Button
-          variant="ghost"
+          variant="muted"
           size="sm"
-          class={cn('text-muted-foreground shrink-0', rowAction)}
+          class={cn('shrink-0', rowAction)}
           disabled={busy}
           onclick={() => void remove(p)}
           aria-label={m.share_withdraw_label({ email: p.email ?? name })}
@@ -455,9 +455,9 @@
           {#snippet child({ props })}
             <Button
               {...props}
-              variant="ghost"
+              variant="muted"
               size="sm"
-              class={cn('text-muted-foreground shrink-0 gap-0.5', rowAction)}
+              class={cn('shrink-0 gap-0.5', rowAction)}
               disabled={busy}
               aria-label={m.share_role_label({ name, role: roleOf(p, true) })}
               data-testid="member-role"
@@ -560,9 +560,8 @@
         {#if error}<p class="text-destructive text-sm" role="alert">{error}</p>{/if}
       {:else}
         <form class="flex flex-col gap-2" onsubmit={find}>
-          <InputGroup.Root class={['h-control-lg', phone && 'rounded-surface']}>
+          <InputGroup.Root size={phone ? 'sheet' : 'lg'}>
             <InputGroup.Input
-              class={phone ? 'text-base' : undefined}
               type="email"
               placeholder={m.share_email_placeholder()}
               aria-label={m.share_email()}
@@ -576,8 +575,7 @@
               <InputGroup.Button
                 type="submit"
                 variant="default"
-                size="sm"
-                class={cn('rounded-md px-3', phone && 'h-8 rounded-control')}
+                size={phone ? 'action-sheet' : 'action'}
                 disabled={busy || !email.trim()}>{m.share_add()}</InputGroup.Button
               >
             </InputGroup.Addon>
@@ -658,14 +656,14 @@
         <div class="flex justify-end gap-2">
           <Button
             variant="ghost"
-            size={phone ? 'default' : 'sm'}
-            class={phone ? 'flex-1 rounded-surface text-base' : undefined}
+            size={phone ? 'sheet' : 'sm'}
+            class={phone ? 'flex-1' : undefined}
             onclick={() => (candidate = null)}>{m.action_cancel()}</Button
           >
           <Button
-            size={phone ? 'default' : 'sm'}
+            size={phone ? 'sheet' : 'sm'}
             variant="destructive"
-            class={phone ? 'flex-1 rounded-surface text-base' : undefined}
+            class={phone ? 'flex-1' : undefined}
             disabled={busy}
             onclick={() => void invite(candidate!)}>{m.share_trust_and_invite()}</Button
           >
@@ -744,12 +742,9 @@
     {#if !owner}
       <div class="flex justify-end border-t pt-3">
         <Button
-          variant="ghost"
-          size={phone ? 'default' : 'sm'}
-          class={cn(
-            'text-destructive hover:text-destructive',
-            phone && 'w-full rounded-surface text-base',
-          )}
+          variant="destructive-ghost"
+          size={phone ? 'sheet' : 'sm'}
+          class={phone ? 'w-full' : undefined}
           disabled={busy}
           onclick={leave}
           data-testid="share-leave">{m.share_leave_more()}</Button
@@ -854,7 +849,7 @@
       <AlertDialog.Cancel>{m.action_cancel()}</AlertDialog.Cancel>
       <!-- Solid, as in the approved mockup (eCzIJd9X). -->
       <AlertDialog.Action
-        class="bg-destructive hover:bg-destructive/90 text-white"
+        variant="destructive-solid"
         onclick={() => {
           const p = removing;
           removing = null;

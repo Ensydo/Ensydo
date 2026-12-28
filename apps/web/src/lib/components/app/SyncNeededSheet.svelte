@@ -7,7 +7,6 @@
   import { m } from '#lib/i18n.js';
   import { funnel, openSyncFlow, syncFlow, syncOffered } from '#lib/sync-flow.svelte.js';
   import { trialOffer } from '#lib/sync-perks.js';
-  import { cn } from '#lib/utils.js';
   import BottomSheet from './BottomSheet.svelte';
   import EncryptionLink from './EncryptionLink.svelte';
 
@@ -70,7 +69,7 @@
       </li>
     </ul>
     <div class="flex flex-col items-stretch gap-1">
-      <Button class={cn(phone.current && 'text-row')} data-testid="sync-needed-go" onclick={go}
+      <Button size={phone.current ? 'touch' : 'default'} data-testid="sync-needed-go" onclick={go}
         >{m.sync_needed_share_go()}</Button
       >
       {#if offer.note}

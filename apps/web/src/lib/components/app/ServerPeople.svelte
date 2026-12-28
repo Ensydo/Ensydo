@@ -258,8 +258,8 @@
           </div>
         {:else}
           <Button
-            variant="outline"
-            class="text-destructive justify-start"
+            variant="destructive-outline"
+            class="justify-start"
             onclick={() => (confirmBlock = true)}
             data-testid="server-block"><Ban />{m.server_block()}</Button
           >
@@ -282,8 +282,8 @@
           </div>
         {:else}
           <Button
-            variant="outline"
-            class="text-destructive justify-start"
+            variant="destructive-outline"
+            class="justify-start"
             onclick={() => (confirmDelete = true)}
             data-testid="server-delete"><Trash2 />{m.server_delete()}</Button
           >

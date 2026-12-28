@@ -39,17 +39,17 @@
       onclick={cal.goToday}>{m.day_today()}</Button
     >
     <Button
-      variant="ghost"
+      variant="muted"
       size="icon"
-      class="text-muted-foreground hover:bg-accent hover:text-foreground"
+      class="hover:bg-accent hover:text-foreground"
       aria-label={m.calendar_previous()}
       {...tip(m.calendar_previous(), '←')}
       onclick={() => cal.go(-1)}><ChevronLeft class="size-4" /></Button
     >
     <Button
-      variant="ghost"
+      variant="muted"
       size="icon"
-      class="text-muted-foreground hover:bg-accent hover:text-foreground me-2"
+      class="hover:bg-accent hover:text-foreground me-2"
       aria-label={m.calendar_next()}
       {...tip(m.calendar_next(), '→')}
       onclick={() => cal.go(1)}><ChevronRight class="size-4" /></Button

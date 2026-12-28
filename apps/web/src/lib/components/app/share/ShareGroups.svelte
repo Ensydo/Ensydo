@@ -135,9 +135,9 @@
               {#snippet child({ props })}
                 <Button
                   {...props}
-                  variant="ghost"
+                  variant="muted"
                   size="sm"
-                  class={cn('text-muted-foreground shrink-0 gap-0.5', rowAction)}
+                  class={cn('shrink-0 gap-0.5', rowAction)}
                   disabled={busy}
                   aria-label={m.share_role_label({
                     name: m.share_group_everyone({ group: nameOf(g) }),
@@ -180,7 +180,7 @@
     <AlertDialog.Footer>
       <AlertDialog.Cancel>{m.action_cancel()}</AlertDialog.Cancel>
       <AlertDialog.Action
-        class="bg-destructive hover:bg-destructive/90 text-white"
+        variant="destructive-solid"
         onclick={remove}
         data-testid="share-group-remove-confirm">{m.share_remove_confirm()}</AlertDialog.Action
       >

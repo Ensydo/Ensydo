@@ -390,9 +390,8 @@
         <Bell class="text-muted-foreground" />
         <span class="flex-1 tabular-nums">{timeLabel(time)}</span>
         <Button
-          variant="ghost"
+          variant="muted"
           size="icon-bar"
-          class="text-muted-foreground"
           aria-label={m.habit_remove_reminder({ time: timeLabel(time) })}
           onclick={() => (reminders = reminders.filter((r) => r !== time))}
         >
@@ -716,9 +715,9 @@
              which went as their motion ended, a blank frame on phones (card-frames
              phone-routine-resize on the emulator). -->
         <Button
-          size="lg"
+          size="sheet-lg"
           type="submit"
-          class="mx-4 mb-3 shrink-0 rounded-xl text-base will-change-transform"
+          class="mx-4 mb-3 shrink-0 will-change-transform"
           disabled={!name.trim()}
           data-testid="habit-editor-save"
         >

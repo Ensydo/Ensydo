@@ -339,7 +339,7 @@
       <span class="text-muted-foreground text-sm font-semibold">{title}</span>
       {@render fields()}
       <!-- Always in sight, above the keyboard -->
-      <Button size="lg" type="submit" class="mb-3 w-full rounded-xl text-base">
+      <Button size="sheet-lg" type="submit" class="mb-3 w-full">
         {creating ? (area ? m.area_create() : m.list_create()) : m.action_save()}
       </Button>
     </form>

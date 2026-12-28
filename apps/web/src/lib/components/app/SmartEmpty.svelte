@@ -62,9 +62,7 @@
       >
         <Button size={shell.phone ? 'lg' : 'sm'} onclick={newTask} data-testid="empty-new-task">
           <Plus />{m.new_task()}
-          <Kbd class="bg-primary-foreground/15 text-primary-foreground ms-1 pointer-coarse:hidden"
-            >T</Kbd
-          >
+          <Kbd variant="on-primary" class="ms-1 pointer-coarse:hidden">T</Kbd>
         </Button>
       </div>
     {/if}
