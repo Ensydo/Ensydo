@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use deadpool_postgres::Pool;
 use ensydo_kernel::keys::{DEFAULT_KDF, LOGIN_KDF};
-use ensydo_server::admin::create_invitation;
+use ensydo_server::admin::{self, ChangeError, create_invitation};
 use ensydo_server::auth::{
     self, SESSION_DAYS, SESSION_MAX_DAYS, create_password_user, create_session, find_session,
     hash_token,
@@ -1381,6 +1381,262 @@ async fn a_confirmed_address_confirms_nobody_else_s() {
         rows.iter().map(|r| r.get(0)).collect::<Vec<Uuid>>(),
         [person]
     );
+    drop(client);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn the_admins_list_counts_each_person_s_own_and_their_agents() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let ann = user(&db, "ann@example.test").await.unwrap();
+    let ben = user(&db, "ben@example.test").await.unwrap();
+    let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
+    let agent = agent_of(c, ann).await;
+    c.execute(
+        "insert into passkeys (id, user_id, public_key) values ('p', $1, '\\x01')",
+        &[&ann],
+    )
+    .await
+    .unwrap();
+    // Ann owns one list and is in Ben's: each counts for its owner only.
+    for (owner, guest, bytes, size) in [(ann, None, 10_i32, 1000_i64), (ben, Some(ann), 7, 300)] {
+        let list: Uuid = c
+            .query_one(
+                "with s as (insert into spaces (id, kind) values (gen_random_uuid(), 'list')
+                   returning id),
+                 o as (insert into space_members (space_id, user_id, role)
+                   select id, $1, 'owner' from s)
+                 select id from s",
+                &[&owner],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        if let Some(guest) = guest {
+            c.execute(
+                "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+                &[&list, &guest],
+            )
+            .await
+            .unwrap();
+        }
+        c.execute(
+            "insert into records (space_id, id, key_id, seq, ciphertext)
+             values ($1, gen_random_uuid(), 'k', 1, decode(repeat('00', $2), 'hex'))",
+            &[&list, &bytes],
+        )
+        .await
+        .unwrap();
+        c.execute(
+            "insert into files (space_id, id, item_id, size)
+             values ($1, gen_random_uuid(), gen_random_uuid(), $2)",
+            &[&list, &size],
+        )
+        .await
+        .unwrap();
+    }
+    // Ann's agent was here an hour ago, she and Ben long before; one of her devices ran out.
+    for (who, seen, ends) in [
+        (ann, "3 days", "1 day"),
+        (ann, "4 days", "-1 day"),
+        (agent, "1 hour", "1 day"),
+        (ben, "5 days", "1 day"),
+    ] {
+        c.execute(
+            "insert into sessions (user_id, token_hash, last_seen_at, expires_at)
+             values ($1, sha256(gen_random_uuid()::text::bytea), now() - $2::text::interval,
+               now() + $3::text::interval)",
+            &[&who, &seen, &ends],
+        )
+        .await
+        .unwrap();
+    }
+    let now = ensydo_server::two_step::now_ms();
+    let list = admin::list_accounts(c, &key(), now).await.unwrap();
+    let list = serde_json::to_value(list).unwrap();
+    let seen: Vec<bool> = c
+        .query(
+            "select $1::text::timestamptz > now() - interval '2 hours'
+             union all select $2::text::timestamptz > now() - interval '2 hours'",
+            &[
+                &list[0]["lastActiveAt"].as_str(),
+                &list[1]["lastActiveAt"].as_str(),
+            ],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(seen, [true, false], "{list}");
+    let of = |i: usize| {
+        let a = &list[i];
+        [
+            "email",
+            "signIn",
+            "dataBytes",
+            "fileBytes",
+            "devices",
+            "agents",
+        ]
+        .map(|k| a[k].clone())
+    };
+    assert_eq!(list.as_array().unwrap().len(), 2, "agents aren't people");
+    assert_eq!(
+        serde_json::json!([of(0), of(1)]),
+        serde_json::json!([
+            ["ann@example.test", ["password", "passkey"], 10, 1000, 1, 1],
+            ["ben@example.test", ["password"], 7, 300, 1, 0],
+        ])
+    );
+    drop(client);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn an_admin_blocks_a_person_with_their_agents_and_no_agent_by_itself() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let [boss, second, person] = [
+        user(&db, "a@example.test").await.unwrap(),
+        user(&db, "b@example.test").await.unwrap(),
+        user(&db, "c@example.test").await.unwrap(),
+    ];
+    let mut client = db.pool.get().await.unwrap();
+    client
+        .execute(
+            "update users set role = 'admin' where id = any($1)",
+            &[&vec![boss, second]],
+        )
+        .await
+        .unwrap();
+    let agent = agent_of(&client, person).await;
+    for who in [boss, second, person, agent] {
+        create_session(&**client, who, None, false, None, false)
+            .await
+            .unwrap();
+    }
+    let state = async |c: &tokio_postgres::Client, who: Uuid| -> (bool, bool, i64) {
+        let r = c
+            .query_one(
+                "select role = 'admin', blocked_at is not null,
+                   (select count(*) from sessions where user_id = u.id) from users u where id = $1",
+                &[&who],
+            )
+            .await
+            .unwrap();
+        (r.get(0), r.get(1), r.get(2))
+    };
+
+    // An agent is its person's: no role or block of its own.
+    assert_eq!(
+        admin::update_account(&mut client, boss, agent, Some(true), None)
+            .await
+            .unwrap(),
+        Some(ChangeError::NotFound)
+    );
+    assert_eq!(state(&client, agent).await, (false, false, 1));
+    // Any other change leaves them signed in.
+    for on in [true, false] {
+        let done = admin::update_account(&mut client, boss, person, Some(on), None).await;
+        assert_eq!(done.unwrap(), None);
+        assert_eq!(state(&client, person).await, (on, false, 1));
+    }
+    // Blocked: out everywhere, their agents too, and no admin any more.
+    for who in [person, second] {
+        let done = admin::update_account(&mut client, boss, who, None, Some(true)).await;
+        assert_eq!(done.unwrap(), None);
+        assert_eq!(state(&client, who).await, (false, true, 0));
+    }
+    assert_eq!(state(&client, agent).await.2, 0);
+    // The last admin that can still sign in stays one.
+    client
+        .execute("update users set role = 'admin' where id = $1", &[&second])
+        .await
+        .unwrap();
+    assert_eq!(
+        admin::update_account(&mut client, boss, boss, Some(false), None)
+            .await
+            .unwrap(),
+        Some(ChangeError::LastAdmin)
+    );
+    assert_eq!(state(&client, boss).await, (true, false, 1));
+    drop(client);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn admins_see_who_is_still_waiting_to_be_let_in() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let ann = user(&db, "ann@example.test").await.unwrap();
+    let ben = user(&db, "ben@example.test").await.unwrap();
+    let mut client = db.pool.get().await.unwrap();
+    for (email, via, ends, by) in [
+        ("new@example.test", "admin", "1 day", ann),
+        ("new@example.test", "admin", "1 day", ben),
+        ("used@example.test", "admin", "1 day", ben),
+        // Not theirs to answer: sent by email, too old, or in already.
+        ("mail@example.test", "email", "1 day", ann),
+        ("late@example.test", "admin", "-1 day", ann),
+        ("ben@example.test", "admin", "1 day", ann),
+    ] {
+        client
+            .execute(
+                "insert into pending_shares
+                   (space_id, from_user, via, expires_at, email_enc, email_hmac)
+                 select space_id, user_id, $2, now() + $3::text::interval, $4, $5
+                 from space_members where user_id = $1",
+                &[
+                    &by,
+                    &via,
+                    &ends,
+                    &key().seal_email(email).unwrap(),
+                    &key().email_lookup(email).unwrap(),
+                ],
+            )
+            .await
+            .unwrap();
+    }
+    let waiting = async |c: &deadpool_postgres::Client| -> serde_json::Value {
+        let all = admin::join_requests(c, &key()).await.unwrap();
+        let all = serde_json::to_value(all).unwrap();
+        all.as_array()
+            .unwrap()
+            .iter()
+            .map(|r| serde_json::json!([r["email"], r["requestedBy"], r["invitedAt"].is_string()]))
+            .collect()
+    };
+    let expected = |invited: bool| {
+        serde_json::json!([
+            [
+                "new@example.test",
+                ["ann@example.test", "ben@example.test"],
+                invited
+            ],
+            ["used@example.test", ["ben@example.test"], false],
+        ])
+    };
+    assert_eq!(waiting(&client).await, expected(false));
+    // Invited: only the one it's for, and only while the invitation still works.
+    create_invitation(&mut client, &key(), "used@example.test", None, None, false)
+        .await
+        .unwrap();
+    client
+        .execute("update invitations set used_at = now()", &[])
+        .await
+        .unwrap();
+    create_invitation(&mut client, &key(), "new@example.test", None, None, false)
+        .await
+        .unwrap();
+    assert_eq!(waiting(&client).await, expected(true));
+    client
+        .execute("update invitations set expires_at = now()", &[])
+        .await
+        .unwrap();
+    assert_eq!(waiting(&client).await, expected(false));
     drop(client);
     db.finish().await;
 }
