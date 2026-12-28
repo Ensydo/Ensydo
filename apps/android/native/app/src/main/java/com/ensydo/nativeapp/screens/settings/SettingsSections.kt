@@ -32,6 +32,7 @@ import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.rowTap
 import com.ensydo.nativeapp.ui.rowHeight
 import com.ensydo.nativeapp.ui.Appearance
@@ -43,9 +44,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
-import com.ensydo.nativeapp.ui.Ok
 import com.ensydo.nativeapp.ui.PersonAvatar
-import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -72,9 +71,6 @@ import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.UserRound
 import com.ensydo.nativeapp.ui.lucide.Users
 import com.ensydo.nativeapp.ui.tap
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
-import com.ensydo.nativeapp.ui.tokens.FontWeights
-import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** How a section is named and drawn (sections.ts' `label`, `desc` and `icon`). */
 @Immutable
@@ -299,22 +295,14 @@ internal fun SectionRow(
 // @feature:sync.start
 @Composable
 private fun StartSyncButton(onClick: () -> Unit) {
-    val c = LocalColors.current
     val name = stringResource(R.string.settings_sync)
-    PressBox(
+    PrimaryButton(
+        stringResource(R.string.settings_sync_short),
+        "settings-start-sync",
+        modifier = Modifier.semantics { contentDescription = name },
+        small = true,
         onClick = onClick,
-        modifier = Modifier.heightIn(min = ControlsTouch.controlXs).semantics { contentDescription = name }.testTag("settings-start-sync"),
-        shape = RoundedCornerShape(Radii.radiusControl),
-        fill = c.primary,
-        pressed = Ok.mix(Color.Black, c.primary, 0.1f),
-    ) {
-        Txt(
-            stringResource(R.string.settings_sync_short),
-            Type.xs.copy(fontWeight = FontWeights.fontMedium),
-            c.onPrimary,
-            Modifier.padding(horizontal = 10.dp).clearAndSetSemantics {},
-        )
-    }
+    )
 }
 
 /**

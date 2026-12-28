@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,9 +62,7 @@ import com.ensydo.nativeapp.ui.lucide.SunMoon
 import com.ensydo.nativeapp.ui.lucide.Smartphone
 import com.ensydo.nativeapp.ui.lucide.Sparkles
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
-import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -291,26 +288,18 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: PickRow?
                         maxLines = Int.MAX_VALUE,
                     )
                     Txt(stringResource(detail), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
-                    // The web's xs button, without an outline: lighter than the red card it lies on, in both themes.
                     // Too old for the server: Update instead of Sync now, which can't get through
                     // until the app is newer (the web's update-now.ts).
                     // @feature:sync.update-required
                     val update = view.limit == SyncLimit.Update
-                    val shape = RoundedCornerShape(Radii.radiusControl)
-                    PressBox(
+                    SecondaryButton(
+                        if (update) stringResource(R.string.update_app_short) else syncNow,
+                        if (update) "sync-update" else "account-sync-now",
+                        modifier = Modifier.padding(top = 6.dp),
+                        small = true,
+                        onTint = true,
                         onClick = if (update) actions.onUpdate else actions.onSync,
-                        modifier = Modifier.padding(top = 6.dp).heightIn(min = ControlsTouch.controlXs)
-                            .testTag(if (update) "sync-update" else "account-sync-now"),
-                        shape = shape,
-                        fill = if (c.dark) c.fillQuiet else c.background,
-                    ) {
-                        Txt(
-                            if (update) stringResource(R.string.update_app_short) else syncNow,
-                            Type.xs.copy(fontWeight = FontWeights.fontMedium),
-                            c.foreground,
-                            Modifier.padding(horizontal = 10.dp),
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -416,14 +405,7 @@ private fun UpdateRow(onUpdate: () -> Unit) {
     ) {
         Ico(LucidePaths.Sparkles, c.primaryText, size = 22.dp)
         Txt(stringResource(R.string.update_ready), Type.meta.copy(fontWeight = FontWeights.fontSemibold), c.primaryText, Modifier.weight(1f))
-        PressBox(
-            onClick = onUpdate,
-            modifier = Modifier.heightIn(min = ControlsTouch.controlXs).testTag("update-run"),
-            shape = RoundedCornerShape(Radii.radiusControl),
-            fill = c.item,
-        ) {
-            Txt(stringResource(R.string.update_app_short), Type.xs.copy(fontWeight = FontWeights.fontMedium), c.primaryText, Modifier.padding(horizontal = 10.dp))
-        }
+        SecondaryButton(stringResource(R.string.update_app_short), "update-run", modifier = Modifier, small = true, onTint = true, onClick = onUpdate)
     }
 }
 
