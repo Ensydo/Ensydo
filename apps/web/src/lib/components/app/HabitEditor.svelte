@@ -82,6 +82,7 @@
     newCategory = null,
     lists = [],
     newList = null,
+    typed = '',
     usedColors = [],
     onsave,
     onclose,
@@ -103,6 +104,8 @@
     lists?: List[];
     /** A new habit's list (added from a list) */
     newList?: string | null;
+    /** A new habit's name so far (typed while this was still loading) */
+    typed?: string;
     /** The colours lists, areas and habits have now: a new one starts with another (7JWccrgq) */
     usedColors?: readonly (string | null)[];
     /** The habit's ID, or null for a new one */
@@ -176,7 +179,7 @@
       page = null;
     } else if (creating && editingId !== 'new') {
       editingId = 'new';
-      name = '';
+      name = typed;
       description = '';
       icon = null;
       color = freshColor(usedColors);
