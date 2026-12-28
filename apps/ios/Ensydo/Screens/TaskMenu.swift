@@ -75,7 +75,7 @@ struct HeldTaskSheet: View {
           WhenSheet(Dates(card)) { session.when(held.id, $0) }
         } else {
           // As tall as the sheet will be, for the moment until the core has read it.
-          Color.clear.presentationDetents([.height(620), .large]).presentationBackground(Tone.card)
+          Color.clear.presentationDetents([.height(780)]).presentationBackground(Tone.ground)
         }
       }
       .task { await model.run() }

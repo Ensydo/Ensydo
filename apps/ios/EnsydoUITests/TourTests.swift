@@ -62,7 +62,7 @@ nonisolated final class TourTests: XCTestCase {
     look(1.2)
     app.buttons["pick tomorrow"].tap()
     look(1)
-    app.buttons["when-done"].tap()
+    closeSheet(app, "When")
     look(1)
     app.buttons["close card"].tap()
     look(0.8)
@@ -743,6 +743,16 @@ nonisolated final class TourTests: XCTestCase {
     look(1.2)
   }
 
+  /// By its title, pulled down.
+  @MainActor private func closeSheet(_ app: XCUIApplication, _ title: String) {
+    let head = app.staticTexts["sheet title"]
+    see(head, "the sheet's title")
+    head.press(
+      forDuration: 0.05, thenDragTo: app.windows.firstMatch, withVelocity: .fast,
+      thenHoldForDuration: 0)
+    XCTAssert(head.waitForNonExistence(timeout: 15), "\(title) is still open")
+  }
+
   // @feature:tasks.duration
   // @feature:reminders.set
   @MainActor func testLengthAndOwnReminder() {
@@ -753,21 +763,25 @@ nonisolated final class TourTests: XCTestCase {
 
     // At nine, for an hour and a quarter, typed.
     app.buttons["tile time"].tap()
-    let timed = app.segmentedControls.buttons["Time"]
-    see(timed, "the time page")
-    timed.tap()
+    let nine = app.buttons["time 09:00"]
+    see(nine, "the time page")
+    look(0.8)
+    nine.tap()
+    let length = app.buttons["tile duration"]
+    see(length, "back on the first page")
+    look(0.8)
+    length.tap()
     see(app.buttons["duration 60"], "the lengths")
-    app.buttons["duration 60"].tap()
-    look(1)
     app.buttons["duration custom"].tap()
     let typed = app.textFields["duration typed"]
     see(typed, "the length's field")
     typed.typeText("1h 15m\n")
-    XCTAssert(
-      app.buttons["duration custom"].waitForExistence(timeout: 15)
-        && app.buttons["duration custom"].isSelected, "the typed length isn't picked")
+    see(length, "back from the lengths")
+    let said = NSPredicate(format: "value CONTAINS '15'")
+    XCTAssertEqual(
+      XCTWaiter().wait(for: [expectation(for: said, evaluatedWith: length)], timeout: 15),
+      .completed, "the typed length isn't set")
     look(1.2)
-    app.buttons["page-done"].tap()
 
     // A reminder at a time of one's own: two hours before.
     app.buttons["tile reminder"].tap()
@@ -779,7 +793,9 @@ nonisolated final class TourTests: XCTestCase {
     wheels.element(boundBy: 0).adjust(toPickerWheelValue: "2")
     look(1)
     app.buttons["reminder add"].tap()
-    see(app.staticTexts["2 hours before"], "the reminder")
+    let mine = app.buttons["reminder 120"]
+    see(mine, "the reminder")
+    XCTAssert(mine.isSelected, "the reminder isn't set")
     look(1.5)
   }
 
@@ -810,7 +826,7 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["pick tomorrow"], "the When sheet")
     look(0.8)
     app.buttons["pick tomorrow"].tap()
-    app.buttons["when-done"].tap()
+    closeSheet(app, "When")
     look(1.2)
     XCTAssertEqual(count.label, "2 selected")
 
