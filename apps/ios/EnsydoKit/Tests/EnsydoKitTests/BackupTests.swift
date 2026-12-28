@@ -157,6 +157,7 @@ struct BackupTests {
   }
 
   // @feature:backup.restore
+  // @feature:backup.move-server
   @Test(.enabled(if: server != nil), .aFew) func anAccountsBackupComesBackWithoutItsServer() async throws {
     let server = try #require(server)
     let s = await Device().session()
@@ -189,6 +190,18 @@ struct BackupTests {
     #expect(two.server == nil)
     #expect(try await titles(two, count: 1) == ["Renew the passport"])
     #expect(try await opened(two) == words)
+
+    // And on into an account on whichever server: the same steps move it to another one.
+    let elsewhere = "\(UUID().uuidString.lowercased())@example.com"
+    #expect(await two.startSyncing() == nil)
+    #expect(await two.signUp(server: server, email: elsewhere, password: "correct horse battery") == .signedIn)
+    for _ in 0..<1000 where two.localWaiting != nil { try await Task.sleep(for: .milliseconds(10)) }
+    #expect(two.phase == .open && two.localWaiting == nil)
+    let three = await Device().session()
+    #expect(await three.signIn(server: server, email: elsewhere, password: "correct horse battery") == .signedIn)
+    #expect(try await titles(three, count: 1) == ["Renew the passport"])
+    #expect(try await opened(three) == words)
+    three.close()
     two.close()
     s.close()
   }
