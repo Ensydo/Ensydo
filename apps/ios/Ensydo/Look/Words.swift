@@ -33,6 +33,12 @@ enum Words {
       Date.FormatStyle(date: .omitted, time: .shortened, locale: Formats.shared.locale))
   }
 
+  /// "9 AM", "09".
+  static func hour(_ hour: Int) -> String {
+    guard let at = clock(String(format: "%02d:00", hour)) else { return "\(hour)" }
+    return at.formatted(Date.FormatStyle(locale: Formats.shared.locale).hour())
+  }
+
   /// "3 days ago"; under a minute, "just now".
   static func ago(_ ago: Devices.Ago?) -> String {
     let unit: Calendar.Component =

@@ -13,11 +13,14 @@ struct CalendarView: View {
   /// Which way the page last turned: 1 on, -1 back.
   @State private var turn = 1
   private let hub: ScreenHub
+  /// Upcoming's switch between its views, when it's one of them.
+  private let tabs: AnyView?
 
   struct DayID: Identifiable, Hashable { let id: String }
 
-  init(hub: ScreenHub) {
+  init(hub: ScreenHub, tabs: AnyView? = nil) {
     self.hub = hub
+    self.tabs = tabs
     _page = State(initialValue: Turning(hub))
   }
 
@@ -39,6 +42,8 @@ struct CalendarView: View {
           .transition(still ? .opacity : .push(from: turn > 0 ? .trailing : .leading))
           .contentShape(.rect)
           .gesture(swipe(shown))
+          .accessibilityAction(named: "Previous month") { go(to: shown.prev, shown, -1) }
+          .accessibilityAction(named: "Next month") { go(to: shown.next, shown, 1) }
       } else {
         Spacer(minLength: 0)
       }
@@ -46,7 +51,9 @@ struct CalendarView: View {
     .clipped()
     .animation(.snappy, value: page.shown?.month)
     .background(Tone.background.ignoresSafeArea())
-    .header(name, tools: tools) { Glyph(.calendar, 30).foregroundStyle(Tone.red) }
+    .header(name, root: tabs != nil, tools: tools, staying: tabs) {
+      Glyph(tabs == nil ? .calendar : .calendarRange, 30).foregroundStyle(Tone.red)
+    }
     .task(id: month) { await page.run(.calendar(month: month)) }
     .task(id: page.shown?.nextDayAt) {
       guard let at = page.shown?.nextDayAt else { return }
@@ -71,8 +78,11 @@ struct CalendarView: View {
           .padding(.horizontal, 4)
           .accessibilityLabel("Go to today")
         }
-        step(.chevronLeft, "Previous month") { go(to: shown.prev, shown, -1) }
-        step(.chevronRight, "Next month") { go(to: shown.next, shown, 1) }
+        // Beside Upcoming's search there's room for the swipe only.
+        if tabs == nil {
+          step(.chevronLeft, "Previous month") { go(to: shown.prev, shown, -1) }
+          step(.chevronRight, "Next month") { go(to: shown.next, shown, 1) }
+        }
       }
     }
   }
@@ -104,7 +114,7 @@ struct CalendarView: View {
 
 /// A month's weeks, all as tall as each other, with thin lines between the days: the one place
 /// that has them (DESIGN.md).
-private struct MonthWeeks: View {
+struct MonthWeeks: View {
   let month: CalendarMonth
   let open: (String) -> Void
   @ScaledMetric(relativeTo: .caption2) private var head = 22.0
@@ -206,7 +216,7 @@ private struct MonthWeeks: View {
 
 /// How something in the calendar is drawn: solid in its colour; a free event, a deadline and a
 /// repeat still to come lighter.
-private struct ChipLook {
+struct ChipLook {
   var fill = Color.clear
   var ink = Color.white
   var ring: Color?
@@ -244,7 +254,7 @@ private struct ChipLook {
   }
 }
 
-private struct MonthChip: View {
+struct MonthChip: View {
   let title: String
   let look: ChipLook
   var leading = true

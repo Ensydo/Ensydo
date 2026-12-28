@@ -76,6 +76,9 @@ enum Launch {
   /// `-tab routines -routinesview week`: how the Routines page is shown; the table without it.
   static let routinesView =
     UserDefaults.standard.string(forKey: "routinesview").flatMap(RoutinesPage.Look.init) ?? .table
+  /// `-tab upcoming -upcoming week`: as the calendar (`UpcomingPlace.Part`); the list without it.
+  static let upcoming =
+    UserDefaults.standard.string(forKey: "upcoming").flatMap(UpcomingPlace.Part.init)
   /// `-tab routines -newroutine YES`: a new one being made.
   static let newRoutine = UserDefaults.standard.bool(forKey: "newroutine")
   /// `-tab lists -newlist YES`: a new list being made.

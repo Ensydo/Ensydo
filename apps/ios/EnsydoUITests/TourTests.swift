@@ -283,6 +283,40 @@ nonisolated final class TourTests: XCTestCase {
     look(1.5)
   }
 
+  // @feature:calendar.views
+  // @feature:calendar.add-task
+  // @feature:calendar.swipe-pages
+  @MainActor func testUpcomingAsCalendar() {
+    let app = launch("-demo", "YES", "-tab", "upcoming")
+    see(app.buttons["upcoming days"], "the views")
+    app.buttons["upcoming days"].tap()
+    let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'all day '"))
+    see(days.element(boundBy: 2), "three days")
+    XCTAssertEqual(days.count, 3)
+    look(1.5)
+    app.swipeLeft()
+    see(app.buttons["Go to today"], "the next days")
+    app.buttons["Go to today"].tap()
+    XCTAssert(app.buttons["Go to today"].waitForNonExistence(timeout: 10), "not today")
+    app.buttons["upcoming week"].tap()
+    see(days.element(boundBy: 6), "a week")
+    look(1.5)
+    days.element(boundBy: 1).tap()
+    see(app.field("new task"), "a new task")
+    app.field("new task").enter("Buy flour")
+    app.field("new task").typeText("\n")
+    look(1.5)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+    see(app.buttons["Buy flour"].firstMatch, "the task in the week")
+    app.buttons["upcoming month"].tap()
+    see(
+      app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'day '")).firstMatch,
+      "the month")
+    look(1.5)
+    app.buttons["upcoming list"].tap()
+    see(app.otherElements["week"].firstMatch, "the list")
+  }
+
   // @feature:tasks.drag-reorder
   // @feature:sections.manage
   @MainActor func testDragging() {
