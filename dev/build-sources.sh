@@ -8,7 +8,7 @@
 # that changed one of them, which CI passes as the build's VERSION (ci.yml `image`): a commit
 # that changed none of them builds the same layers again, which come from the registry cache.
 # The Dockerfile's build stage (`AS build`) copies the same files; the WASM it also takes comes
-# from the Rust stages, which copy crates/ whole (layer-cached on its contents).
+# from the Rust stages, which copy its crates (layer-cached on their contents).
 # Its COPY lines before `pnpm build` are these;
 # packages/release src/build-sources.test.ts holds the two to each other.
 BUILD_SOURCES=(
