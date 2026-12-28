@@ -7,6 +7,10 @@ public enum Note: Sendable {
   case done(call: JSON, error: String?)
   /// The sync's state: `idle`, `syncing`, `offline`, `error`, and the server's code for it.
   case status(String, error: String?, code: String?)
+  /// This device's first sync: `on` until it's through, with the records it pulled so far.
+  case firstSync(on: Bool, pulled: Int)
+  /// A sync that got through left something out, for this reason (`SyncLimit`).
+  case leftOut(String)
   /// Another device's changes arrived.
   case received
   /// Something was written that a sync should push soon.
@@ -149,6 +153,9 @@ public final class Driver: @unchecked Sendable {
     case ("sync", "status"):
       onNote(
         .status(op["status"]?.string ?? "", error: op["error"]?.string, code: op["code"]?.string))
+    case ("sync", "firstSync"):
+      onNote(.firstSync(on: op["on"]?.bool == true, pulled: Int(op["pulled"]?.int ?? 0)))
+    case ("sync", "leftOut"): onNote(.leftOut(op["code"]?.string ?? ""))
     case ("sync", "received"): onNote(.received)
     case ("sync", "pushSoon"): onNote(.pushSoon)
     case ("account", "done"):

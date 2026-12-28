@@ -220,6 +220,42 @@ enum Words {
   }
 
   /// The core's codes in words; what isn't one is a sentence already.
+  /// What keeps changes from the server, and what helps.
+  static func limit(_ limit: SyncLimit) -> String {
+    switch limit {
+    case .storage:
+      String(
+        localized:
+          "Your changes can’t sync: your account has reached this server’s storage limit. They stay on this device. Delete tasks or lists you no longer need to make room, or ask the server’s admin."
+      )
+    case .sharedStorage:
+      String(
+        localized:
+          "A shared list isn’t syncing: its owner’s account has reached this server’s storage limit. Your changes stay on this device until there’s room again."
+      )
+    case .lists:
+      String(
+        localized:
+          "Your new list can’t sync: you’ve reached this server’s limit for lists. It stays on this device. Delete lists you no longer need to make room, or ask the server’s admin."
+      )
+    case .writes:
+      String(
+        localized:
+          "Sync is paused for a few minutes: there were a lot of changes at once. Your changes are kept on this device and sync once the pause is over."
+      )
+    case .refused:
+      String(
+        localized:
+          "Some of your changes can’t sync: the server doesn’t accept them. They stay on this device and are tried again every hour. Everything else syncs."
+      )
+    case .update:
+      String(
+        localized:
+          "Update the app to keep syncing. Your changes are kept on this device and sync once the app is updated."
+      )
+    }
+  }
+
   static func problem(_ code: String) -> String {
     code == "not_known"
       ? String(localized: "Can’t save this right now. Try again in a moment.") : code
