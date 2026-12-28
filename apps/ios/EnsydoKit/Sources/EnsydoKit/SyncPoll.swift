@@ -36,9 +36,12 @@ final class SyncPoll {
   /// When the catch-up after a short cut runs.
   private var catchUpAt: Double?
   private var visible = true
+  /// Failed syncs in a row, without the quick tries right after coming back online: the next of
+  /// the usual pauses.
   private var failures = 0
   /// When the sync after a failed one runs: set once, as the sync fails, so nothing puts it off.
-  private var retryAt = 0.0
+  /// Nil: the last one worked.
+  private var retryAt: Double?
   /// When the network last came back.
   private var onlineAt: Double?
   private var polls = 0
@@ -77,6 +80,7 @@ final class SyncPoll {
   /// Back online: the stream may have died with the old network.
   func online() {
     onlineAt = now()
+    failures = 0
     catchUp()
   }
 
@@ -133,8 +137,8 @@ final class SyncPoll {
       while let self, !self.stopped {
         // This sync catches up too.
         self.catchUpAt = nil
-        if await self.sync() { self.failures = 0 } else { self.failed() }
-        if !self.again || self.failures > 0 { break }
+        if await self.sync() { self.worked() } else { self.failed() }
+        if !self.again || self.retryAt != nil { break }
         self.again = false
       }
       self?.running = nil
@@ -157,8 +161,7 @@ final class SyncPoll {
     let wait: Double
     var watch = false
     // A failed sync's retry is a catch-up too: whichever comes first.
-    let retry = failures > 0 ? retryAt : nil
-    if let next = [catchUpAt, retry].compactMap({ $0 }).min() { wait = max(0, next - now()) }
+    if let next = [catchUpAt, retryAt].compactMap({ $0 }).min() { wait = max(0, next - now()) }
     else if !visible { return }
     else if !live { wait = step(polls) }
     else {
@@ -179,10 +182,18 @@ final class SyncPoll {
     }
   }
 
+  private func worked() {
+    failures = 0
+    retryAt = nil
+  }
+
   private func failed() {
-    failures += 1
-    let back = onlineAt.map { now() - $0 < Self.onlineFor } ?? false
-    retryAt = now() + (back ? spread(Self.onlineRetry) : step(failures - 1))
+    if let onlineAt, now() - onlineAt < Self.onlineFor {
+      retryAt = now() + spread(Self.onlineRetry)
+    } else {
+      retryAt = now() + step(failures)
+      failures += 1
+    }
   }
 
   private func step(_ n: Int) -> Double { spread(pauses[min(n, pauses.count - 1)]) }

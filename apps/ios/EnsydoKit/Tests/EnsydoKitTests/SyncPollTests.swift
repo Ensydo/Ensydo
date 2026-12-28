@@ -236,6 +236,21 @@ struct SyncPollTests {
     poll.stop()
   }
 
+  // Back online the stream connects again too, and its catch-up doesn't put the quick retry off.
+  @Test func aQuickRetryBeforeTheCatchUpRunsFirst() async throws {
+    let (server, time) = (Server(), Time())
+    let poll = live(server, time, random: 0.75)
+    poll.heard("ready")
+    try await until { server.syncs == 1 && poll.pause == 60 }
+    poll.down()
+    server.ok = false
+    poll.online()
+    try await until { server.syncs == 2 && poll.pause == 3.75 }
+    poll.heard("ready")
+    #expect(poll.pause == 3.75)
+    poll.stop()
+  }
+
   // @feature:sync.live
   @Test func backOnlineAFailedSyncIsSoonTriedAgainForAWhileThenWithTheUsualPauses() async throws {
     let (server, time) = (Server(), Time())
@@ -250,12 +265,21 @@ struct SyncPollTests {
       time.now += 3
       poll.heard("ping")
     }
-    // The server is down for long: no more of the quick ones.
-    try await until { server.syncs == 12 && poll.pause == 120 }
+    // The server is down for long: no more of the quick ones, and the usual pauses from the first.
+    try await until { server.syncs == 12 && poll.pause == 30 }
     // Coming on screen isn't coming back online.
     time.now += 5
     poll.show(true)
-    try await until { server.syncs == 13 && poll.pause == 120 }
+    try await until { server.syncs == 13 && poll.pause == 60 }
+    time.now += 5
+    poll.show(true)
+    try await until { server.syncs == 14 && poll.pause == 120 }
+    // Coming back online is: quick ones again, then the first of the usual pauses.
+    poll.online()
+    try await until { server.syncs == 15 && poll.pause == 3 }
+    time.now += SyncPoll.onlineFor
+    poll.show(true)
+    try await until { server.syncs == 16 && poll.pause == 30 }
     poll.stop()
   }
 }
