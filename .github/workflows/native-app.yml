@@ -185,8 +185,8 @@ jobs:
           # No call into an Android newer than the oldest one the app installs on.
           tasks+=(:app:lintPlayRelease)
           if [ "$SAVES" = true ]; then tasks+=(:app:assemblePlayRelease); fi
-          # The tests in several processes: they're most of this job, and the machine has four CPUs.
-          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PrustLib="$RUNNER_TEMP/rust-core/host" -PtestForks=3 "${tasks[@]}"
+          # (One test process: three, -PtestForks=3, beside what Gradle keeps from compiling, can run out of memory.)
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PrustLib="$RUNNER_TEMP/rust-core/host" "${tasks[@]}"
 
       # Gradle's log leaves out an exception's suppressed ones (an earlier test's, in the same process); these have them.
       - name: Upload the failed tests' results
