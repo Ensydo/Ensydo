@@ -267,7 +267,8 @@ describe('attachments', () => {
           }
           return found;
         };
-        await write();
+        // Where it is now, for whoever changes or shows it next
+        expect(await engine.storage.get(await write())).toBeTruthy();
       }
       const task = await taskOf(engine, at);
       expect(
@@ -277,6 +278,42 @@ describe('attachments', () => {
       const left = (await engine.storage.all()).filter((r) => r.payload?.type === 'comment');
       expect(left, when).toHaveLength(1);
     }
+  });
+
+  it('brings a comment with files to its moved task after the app closed right as it was stored', async () => {
+    const options = {
+      storage: new MemoryStorage(),
+      transport: { ...new FakeServer().transport(), files: fileStore() },
+      userId,
+      masterKey: await generateKey(),
+    };
+    const { storage } = options;
+    const engine = await SyncEngine.create(options);
+    const list = await createList(engine, { name: 'Trip', order: 'a0' });
+    const other = await createList(engine, { name: 'Holidays', order: 'a1' });
+    const item = await createItem(engine, list, { title: 'Passport', order: 'a0' });
+    await engine.sync();
+    const id = crypto.randomUUID();
+    let at = '';
+    const modify = storage.modify.bind(storage);
+    const get = storage.get.bind(storage);
+    storage.modify = async (...args) => {
+      const comment = [args[0]].flat().includes(id);
+      // Its task moves the moment before, and the app closes right after.
+      if (comment) at = await moveItem(engine, item, other);
+      await modify(...args);
+      if (comment) storage.get = () => Promise.reject(new Error('closed'));
+    };
+    const files = [{ name: 'a.txt', type: 'text/plain', data: bytes('one') }];
+    await expect(
+      createComment(engine, item, { id, body: 'One page', author: userId, files }),
+    ).rejects.toThrow('closed');
+    Object.assign(storage, { modify, get });
+
+    const again = await SyncEngine.create(options);
+    await again.sync();
+    const { comments } = await taskOf(again, at);
+    expect(comments.map((c) => [c.body, c.attachments.length])).toEqual([['One page', 1]]);
   });
 
   it('writes no comment when its files can’t follow the task', async () => {
