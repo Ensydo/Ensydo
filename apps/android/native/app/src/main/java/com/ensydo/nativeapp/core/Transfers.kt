@@ -40,7 +40,7 @@ class Transfers(
     private val net: TransferNet,
     /** A local profile's stored attachments, sealed (`<id>.local`): app files, not the cache. */
     private val local: File,
-    /** Copies moved from the Capacitor app that the server may not have any more ([heldOf]); they stand before [kept]'s. */
+    /** Copies the server may not have any more ([heldOf]); they stand before [kept]'s. */
     private val held: File? = null,
     /** Opens a picked file (`content:` URI) for reading, or null when it's gone. */
     private val open: (String) -> InputStream?,
@@ -229,8 +229,8 @@ class Transfers(
         }
 
         /**
-         * The copies the Capacitor app was told to keep (`<id>.kept`, before a lapsed trial's files
-         * go from the server): perhaps the last ones, so in the app's files, which the system never clears.
+         * The copies kept before a lapsed trial's files go from the server (`<id>.kept`, [hold]; the
+         * Capacitor app's move here too): perhaps the last ones, so in the app's files, which the system never clears.
          */
         fun heldOf(context: android.content.Context) = File(context.applicationContext.filesDir, "held-files")
 
@@ -263,6 +263,16 @@ class Transfers(
                 val from = File(local, id + LOCAL)
                 if (!from.renameTo(File(kept, "$id.kept"))) from.delete()
             }
+        }
+
+        /**
+         * Before a lapsed trial's files go from the server: the copies [names] (`<id>.kept`) leave the
+         * cache [kept] for [held], which the system never clears. How many are in neither, or couldn't
+         * be moved. Blocking.
+         */
+        fun hold(kept: File, held: File, names: List<String>): Int {
+            held.mkdirs()
+            return names.count { !isBare(it) || !File(held, it).isFile && !File(kept, it).renameTo(File(held, it)) }
         }
 
         private const val LOCAL = ".local"

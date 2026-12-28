@@ -2931,7 +2931,43 @@ fn backup_files(w: &mut World, fetch: bool) {
         now: w.now,
         transfer: "b1".into(),
         fetch,
+        own: false,
     });
+}
+
+/// The files of the lists `USER` owns, which an ended trial's server copy takes along.
+#[cfg(feature = "screens")]
+fn own_files(w: &mut World, kind: &str, role: &str) -> (Vec<String>, u32) {
+    w.meta.insert(
+        "spaces".into(),
+        json!([{ "id": USER, "kind": kind, "role": role, "members": 1 }]).to_string(),
+    );
+    w.files.clear();
+    w.files_event(FilesEvent::BackupFiles {
+        now: w.now,
+        transfer: "h1".into(),
+        fetch: true,
+        own: true,
+    });
+    if !w.open.is_empty() {
+        w.download(200, b"", None);
+    }
+    backed_up(w.flow_outcome())
+}
+
+// zrVb0iBW: the native app left a trial's files to the server until they were deleted there.
+#[cfg(feature = "screens")]
+#[test]
+fn before_the_server_copy_goes_the_own_lists_files_come_down() {
+    let mut w = World::with_task();
+    let a = stored(&mut w, b"one");
+    let sealed = w.disk.remove(&format!("{a}.kept")).unwrap();
+    // Somebody else's list, and a space that isn't a list, stay on the server.
+    assert_eq!(own_files(&mut w, "list", "editor"), (vec![], 0));
+    assert_eq!(own_files(&mut w, "personal", "owner"), (vec![], 0));
+    assert!(!w.disk.contains_key(&format!("{a}.kept")));
+    assert_eq!(own_files(&mut w, "list", "owner"), (vec![a.clone()], 0));
+    assert_eq!(w.disk[&format!("{a}.kept")], sealed);
 }
 
 #[cfg(feature = "screens")]
