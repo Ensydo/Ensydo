@@ -44,6 +44,15 @@ struct TodayView: View {
       {
         routine.open(one.id)
       }
+      // `Launch.event` too.
+      let events = (today?.events.chips ?? []) + (today?.events.rows ?? [])
+      if let title = Launch.event, card.event == nil,
+        let event = events.first(where: { $0.title == title }),
+        was?.events.chips.contains(where: { $0.key == event.key }) != true,
+        was?.events.rows.contains(where: { $0.key == event.key }) != true
+      {
+        card.event = .init(id: event.key)
+      }
       // `Launch.card`, once its task is there.
       guard let title = Launch.card, card.task == nil,
         let task = today?.groups.flatMap(\.rows).first(where: { $0.title == title }),
@@ -77,7 +86,7 @@ struct TodayView: View {
     if !today.events.isEmpty {
       ScheduleHeading()
       EventRows(
-        date: today.today, chips: today.events.chips, rows: today.events.rows, today: true)
+        chips: today.events.chips, rows: today.events.rows, today: true)
     }
     if !today.pinned.isEmpty {
       PinnedHeading()
