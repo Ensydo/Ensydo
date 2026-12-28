@@ -1222,6 +1222,24 @@ mod tests {
         assert!(lcs(&a, &a, 0).is_some());
     }
 
+    /// Or an edit in a long repetitive note would shift the lines after it, and a merge write
+    /// them twice.
+    #[test]
+    fn past_the_candidates_the_lines_around_an_edit_still_match() {
+        let (a, b) = (chars("start-xyx-the end"), chars("start-xzyx-the end"));
+        let mut pairs = by_few_edits(&a, &b);
+        assert_eq!(pairs.pop(), Some((-1, -1)));
+        // All but the line put in, each with itself.
+        let same = |i: isize| (i, if i < 7 { i } else { i + 1 });
+        assert_eq!(pairs, (0..17).rev().map(same).collect::<Vec<_>>());
+        // An edit on both sides of lines both have: those match too.
+        let (a, b) = (chars("s1xyx2end"), chars("s3xyx4end"));
+        let pairs = by_few_edits(&a, &b);
+        let middle = [(4, 4), (3, 3), (2, 2)];
+        let around = [vec![(8, 8), (7, 7), (6, 6)], middle.to_vec()].concat();
+        assert_eq!(pairs, [around, vec![(0, 0), (-1, -1)]].concat());
+    }
+
     #[test]
     fn past_every_bound_the_middle_is_one_change() {
         // Nothing in common but the start and the end.
