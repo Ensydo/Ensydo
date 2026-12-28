@@ -63,7 +63,7 @@ export const QUICK_HOLD_MS = 250;
 /** Room around the open Quick edit that still counts as on it */
 const QUICK_SLACK = 24;
 
-/** The click the browser sends after a finger lets go (it would open, or unselect, the task). */
+/** The click the browser sends after a finger lets go (it would open, unselect or fold what it's on). */
 function swallowClick() {
   const swallow = (e: Event) => {
     e.preventDefault();
@@ -738,8 +738,16 @@ export class Drag {
    * changed, not those a group growing above them pushes down, so it's off there.
    */
   #setIds(next: DragIds) {
-    // A click each time the dragged row passes another: only when it did.
-    if (this.touch && this.dragging && JSON.stringify(next) !== JSON.stringify(this.#ids)) buzz();
+    // A click each time the dragged row passes another: only when it did. Not when the rows moved
+    // under a finger holding still (a banner above them, a sync): its next buzz says "let go now
+    // and it's selected".
+    if (
+      this.touch &&
+      this.dragging &&
+      this.#moved &&
+      JSON.stringify(next) !== JSON.stringify(this.#ids)
+    )
+      buzz();
     if (!this.groupMode || !this.dragIds) {
       // dnd-kit moves the rows whose place in their section changed, but not what moves with
       // them: a task's subtask rows (not sortable) jumped (DZsoMOsN), and a row into another
@@ -1228,10 +1236,12 @@ export class Drag {
       clearTimeout(this.#holdTimer);
       if (this.touch) {
         buzz();
-        // Held still long enough: letting go now selects it, which a second buzz says.
-        this.#holdTimer = setTimeout(() => {
-          if (this.dragging && !this.#moved) buzz();
-        }, HOLD_TO_SELECT_MS - 250);
+        // Held still long enough: letting go now selects it, which a second buzz says (a section
+        // can't be selected).
+        if (e.operation.source?.type !== 'column')
+          this.#holdTimer = setTimeout(() => {
+            if (this.dragging && !this.#moved) buzz();
+          }, HOLD_TO_SELECT_MS - 250);
       }
       // The empty groups show up: the dragged row stays where it is on the screen.
       if (this.groupMode && e.operation.source?.type !== 'column')
@@ -1376,6 +1386,8 @@ export class Drag {
     const still = this.touch && Math.hypot(current.x - initial.x, current.y - initial.y) < 8;
     const held = still && performance.now() - this.#startedAt >= HOLD_TO_SELECT_MS - 250;
     const canceled = e.canceled || this.overCancel || still || quick !== null;
+    // (Cancelled by the finger's lift: it was a tap, dnd.ts `wasTap`, whose click counts.)
+    const tapped = e.canceled && e.nativeEvent?.type === 'pointerup';
     this.touch = false;
     this.overCancel = false;
     const startIds = this.#startIds;
@@ -1390,6 +1402,8 @@ export class Drag {
     if (e.operation.source?.type === 'column') {
       const id = e.operation.source.id;
       if (!this.#ws.nav.board) markGroupFold();
+      // Lifted and let go: its click would fold it.
+      if (still && !tapped) swallowClick();
       if (canceled || !this.columnIds || typeof id !== 'string') this.columnIds = null;
       else this.#columnDropped(id, this.columnIds);
       return;
@@ -1406,9 +1420,8 @@ export class Drag {
     if (held && !e.canceled && task) {
       this.#ws.sel.hold(task.id);
       swallowClick();
-    } else if (still && !(e.canceled && e.nativeEvent?.type === 'pointerup')) swallowClick();
-    // (Lifted and let go: nothing, not even opening it. Cancelled by the finger's lift: it was a
-    // tap, dnd.ts `wasTap`, whose click opens it.)
+    } else if (still && !tapped) swallowClick();
+    // (Lifted and let go: nothing, not even opening it.)
     // Once the copy is back on its row, as if the change were made there.
     if (quick && task && !e.canceled)
       setTimeout(
