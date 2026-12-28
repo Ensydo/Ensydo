@@ -3781,6 +3781,16 @@
         }
       }
     },
+    "Last open": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt offen"
+          }
+        }
+      }
+    },
     "Last: %@, %@": {
       "localizations": {
         "de": {
@@ -5643,6 +5653,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erledigte zeigen"
+          }
+        }
+      }
+    },
+    "Show more": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehr zeigen"
           }
         }
       }
