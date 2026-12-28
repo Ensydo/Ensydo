@@ -2496,6 +2496,37 @@ describe('SyncEngine', () => {
         expect((await a.storage.get(moved))?.payload).toBeTruthy();
       });
 
+      it('what was moved into a list that is gone stays, whatever becomes of its draft, and other moves go on (4ee1beFJ)', async () => {
+        const { server, a, b, inbox, shared, failPage2 } = await flakyDevices();
+        const other = await createList(b, { name: 'Other', order: 'a2' });
+        const task = await createItem(b, inbox, { title: 'mine', order: 'b0' });
+        const elsewhere = await createItem(b, inbox, { title: 'moved', order: 'b1' });
+        await b.sync();
+        await a.sync();
+        await moveItem(b, task, shared);
+        const copy = await moveItem(b, elsewhere, other);
+        for (let i = 0; i < 4; i++) await createItem(a, inbox, { title: `t${i}`, order: `a${i}` });
+        await a.sync();
+        server.roles.set(shared, 'gone');
+        // The sync breaks off once the list is dropped, before anything goes out.
+        failPage2();
+        await expect(b.sync()).rejects.toThrow('network lost');
+        // They discard what the app shows of that list, before the next sync.
+        const shown = (await b.rescued()).filter((k) => k.spaceId === shared);
+        expect(shown).toHaveLength(1);
+        await b.forgetRescued(shown.map((k) => k.id));
+        await updateItem(a, elsewhere, { title: 'renamed on the other device' });
+        await a.sync();
+        for (const e of [b, a, b]) await e.sync();
+        const title = async (e: SyncEngine, id: string) =>
+          ((await e.storage.get(id))?.payload as ItemPayload | undefined)?.fields.title;
+        for (const e of [a, b]) {
+          expect(await title(e, task)).toBe('mine');
+          expect(await title(e, elsewhere)).toBeUndefined();
+          expect(await title(e, copy)).toBe('renamed on the other device');
+        }
+      });
+
       it('a list the user is removed from in the middle of a move leaves the original on the server (4ee1beFJ)', async () => {
         const { server, b, inbox, shared } = await flakyDevices();
         const task = await createItem(b, inbox, { title: 'mine', order: 'b0' });
@@ -7607,60 +7638,67 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     }
   });
 
-  it('a move whose copy came before the task’s first push landed, and its purge after, purges only that version (XI7eXG6V)', async () => {
-    const { server, engines, from, to } = await devices(2);
-    const [first, b] = engines as [SyncEngine, SyncEngine];
-    await first.sync();
-    let before: (() => Promise<void>) | undefined;
-    const a = await SyncEngine.create({
-      storage: first.storage,
-      transport: server.transport({
-        beforePush: async () => {
-          const run = before;
-          before = undefined;
-          await run?.();
-        },
-      }),
-      userId,
-      masterKey: (first as unknown as { masterKey: Uint8Array }).masterKey,
-      historyHoldMs: 0,
-    });
-    const x = await createItem(a, from, { title: 'x', order: 'a0' });
-    // A copies it while its first push is out (seq 0 then); the push's answer is stored before
-    // the move purges the original.
-    let copy: Promise<string> | undefined;
-    let landed!: () => void;
-    const pushed = new Promise<void>((r) => (landed = r));
-    before = async () => {
-      let copied!: () => void;
-      const made = new Promise<void>((r) => (copied = r));
-      copy = moveTree(a, x, to, null, async () => {
-        copied();
-        await pushed;
+  it.each([
+    ['and its purge right after', false],
+    ['and its purge after the next pull, which brings the task no more', true],
+  ])(
+    'a move whose copy came before the task’s first push landed, %s, purges only that version (XI7eXG6V)',
+    async (_, pulled) => {
+      const { server, engines, from, to } = await devices(2);
+      const [first, b] = engines as [SyncEngine, SyncEngine];
+      await first.sync();
+      let before: (() => Promise<void>) | undefined;
+      const a = await SyncEngine.create({
+        storage: first.storage,
+        transport: server.transport({
+          beforePush: async () => {
+            const run = before;
+            before = undefined;
+            await run?.();
+          },
+        }),
+        userId,
+        masterKey: (first as unknown as { masterKey: Uint8Array }).masterKey,
+        historyHoldMs: 0,
       });
-      await made;
-    };
-    await a.sync();
-    expect((await a.storage.get(x))?.seq).toBeGreaterThan(0);
-    landed();
-    const id = await copy!;
-    // B adds a checklist line after A's next pull, before A's push (or, as in the simulation,
-    // A pulls it but can't read it yet: a key version it doesn't have).
-    await b.sync();
-    before = async () => {
-      await updateChecklist(b, x, { [await newId()]: { text: 'line from b', order: 'a0' } });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      // A copies it while its first push is out (seq 0 then); the push's answer is stored before
+      // the move purges the original.
+      let copy: Promise<string> | undefined;
+      let landed!: () => void;
+      const pushed = new Promise<void>((r) => (landed = r));
+      before = async () => {
+        let copied!: () => void;
+        const made = new Promise<void>((r) => (copied = r));
+        copy = moveTree(a, x, to, null, async () => {
+          copied();
+          await pushed;
+        });
+        await made;
+      };
+      await a.sync();
+      expect((await a.storage.get(x))?.seq).toBeGreaterThan(0);
+      if (pulled) await a.sync();
+      landed();
+      const id = await copy!;
+      // B adds a checklist line after A's next pull, before A's push (or, as in the simulation,
+      // A pulls it but can't read it yet: a key version it doesn't have).
       await b.sync();
-    };
-    await a.sync();
-    for (let i = 0; i < 2; i++) for (const e of [a, b]) await e.sync();
-    // Before, the purge went without a base: B's line was purged with the task.
-    for (const e of [a, b]) {
-      expect(await e.storage.get(x)).toBeUndefined();
-      const f = await fieldsOf(e, id);
-      expect(Object.values(f.checklist ?? {}).map((l) => l.fields.text)).toEqual(['line from b']);
-      expect(await e.rescued()).toEqual([]);
-    }
-  });
+      before = async () => {
+        await updateChecklist(b, x, { [await newId()]: { text: 'line from b', order: 'a0' } });
+        await b.sync();
+      };
+      await a.sync();
+      for (let i = 0; i < 2; i++) for (const e of [a, b]) await e.sync();
+      // Before, the purge went without a base: B's line was purged with the task.
+      for (const e of [a, b]) {
+        expect(await e.storage.get(x)).toBeUndefined();
+        const f = await fieldsOf(e, id);
+        expect(Object.values(f.checklist ?? {}).map((l) => l.fields.text)).toEqual(['line from b']);
+        expect(await e.rescued()).toEqual([]);
+      }
+    },
+  );
 
   it('a move moved on elsewhere before its copy reached the server keeps what came to the first copy (q5Nd8RtS)', async () => {
     const { server, engines, from, to } = await devices(3);
