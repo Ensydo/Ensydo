@@ -309,7 +309,8 @@ class KeptDraftCardTest : NotesComposeTest() {
         store.keep(KeptDraft("Shop", checklistMode = true))
         lines.save(CardLines.key(CardLines.CHECKLIST, null), "Butt")
         show(store, lines = lines)
-        await { count("draft-restored") > 0 && count("checklist-add") > 0 }
+        // (What's under the notes shows once they're open, off the main thread.)
+        await { count("draft-restored") > 0 && rule.onAllNodes(hasTestTag("checklist-add") and inSight).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasTestTag("checklist-add") and inSight).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("Butt")))
         rule.onNode(hasTestTag("draft-restored") and inSight).performClick()
         rule.waitForIdle()
