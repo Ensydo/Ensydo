@@ -197,6 +197,7 @@ struct AccountView: View {
       .listStyle(.plain)
       .scrollContentBackground(.hidden)
       .background(Tone.popover)
+      .containerBackground(Tone.popover, for: .navigation)
       .font(.callout)
       .navigationTitle("Account")
       .navigationBarTitleDisplayMode(.inline)
@@ -356,6 +357,10 @@ private struct SettingsPageView: View {
         SecurityPage()
       } else if page == .data {
         BackupPage()
+      } else if page == .licenses {
+        LicensesPage()
+      } else if page == .feedback {
+        FeedbackPage(feedback: session.feedback)
       } else if page == .templates {
         TemplatesPage(hub: session.hub) {
           ways.open(.list($0))
@@ -372,13 +377,13 @@ private struct SettingsPageView: View {
 
   @ViewBuilder private var rows: some View {
     switch page {
-    case .all, .privacy, .data, .templates, .ticktick, .google, .todoist, .ics, .pasted: EmptyView()
+    case .all, .privacy, .data, .licenses, .feedback, .templates, .ticktick, .google, .todoist, .ics,
+      .pasted:
+      EmptyView()
     case .importing: ImportPage()
     case .appearance: AppearancePage()
     case .help: HelpPage()
-    case .feedback: FeedbackPage(feedback: session.feedback)
     case .about: AboutPage()
-    case .licenses: LicensesPage()
     case .profile, .notifications, .general, .calendars, .tags:
       if let settings = session.settings.shown.model {
         switch page {
@@ -698,6 +703,8 @@ extension View {
       .environment(\.defaultMinListRowHeight, ControlSize.control)
       // Also behind the head, whose room is the list's safe area.
       .background(Tone.ground.ignoresSafeArea())
+      // A list's background ends at the bars all the same; the page's own reaches behind them.
+      .containerBackground(Tone.ground, for: .navigation)
       .type(Typography.row)
   }
 }
