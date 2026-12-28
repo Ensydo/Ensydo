@@ -42,7 +42,6 @@ public enum ScreenKey: Hashable, Sendable {
   /// Of these kinds; none: all.
   case reminders(Set<RemindersPage.Kind> = [])
   case settings
-  case invitations
   case task(String)
   /// How this device shows it is part of which screen it is.
   case list(String, ListLook = .init())
@@ -68,6 +67,8 @@ public enum ScreenKey: Hashable, Sendable {
   case settingsSearch(String, SettingsWords)
   /// Delete account, with what's picked for the lists.
   case deleteAccount([DeleteAccount.Handover])
+  /// People, what's new and the calendar.
+  case page(PageKey)
 
   public static let today = Self.view("today", .init())
   public static let upcoming = Self.view("upcoming", .init())
@@ -124,12 +125,12 @@ public enum ScreenKey: Hashable, Sendable {
         "sections": .object(
           words.pages.mapValues { ["label": .string($0.name), "desc": .string($0.about)] }),
       ]
-    case .invitations: ["screen": "invitations"]
     case .deleteAccount(let picks):
       // As the core writes the key: nothing for none.
       picks.isEmpty
         ? ["screen": "deleteAccount"]
         : ["screen": "deleteAccount", "picks": .array(picks.map(\.json))]
+    case .page(let key): key.json
     case .selection(let ids):
       ["screen": "selection", "ids": .array(ids.map(JSON.string))]
     case .tags(let tasks, let query, let first, let many, let draft):
