@@ -54,6 +54,7 @@ struct GuideTests {
     guide.ok(.when)
     try await wait(s) { guide.beat == .more }
     #expect(guide.bubble(card: id, [.when, .more])?.mark == .more)
+    #expect(guide.bubble([.row])?.says == .open)
     guide.closed(id)
     try await wait(s) { guide.beat == .finish }
     #expect(guide.bubble([.row, .check])?.mark == .check)
@@ -98,6 +99,21 @@ struct GuideTests {
     s.guide.restart()
     try await wait(s) { s.guide.beat == .add }
     #expect(s.guide.bubble([.plus])?.says == .welcome)
+  }
+
+  // @feature:onboarding.guide
+  @Test func oneThatRepeatsTickedOffLeadsOnToo() async throws {
+    let s = await session()
+    await s.startLocal()
+    try await wait(s) { s.guide.beat == .add }
+    let id = try #require(await s.add("Water the plants every sunday", from: .other))
+    try await wait(s) { s.guide.beat == .open && s.guide.task?.isRepeating == true }
+    let other = try #require(await s.add("Call Anna", from: .other))
+    s.complete([other])
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(s.guide.beat == .open)
+    s.complete([id])
+    try await wait(s) { s.guide.beat == .routines }
   }
 
   // @feature:onboarding.guide

@@ -107,6 +107,8 @@ struct GuideHost: View {
   @State private var up: String?
   @State private var last: Guide.Beat?
   @State private var missing = Guide.Missing.no
+  /// A sheet or an alert of a page's own is up.
+  @State private var under = false
 
   private var guide: Guide { session.guide }
 
@@ -115,7 +117,7 @@ struct GuideHost: View {
       GeometryReader { space in
         let marks = inSight(space)
         let want = bubble(marks, missing)
-        let lost = !covered && bubble(marks, .no) == nil
+        let lost = !hidden && bubble(marks, .no) == nil
         ZStack {
           if let want, up == want.key {
             let origin = space.frame(in: .global).origin
@@ -128,6 +130,13 @@ struct GuideHost: View {
         }
         .animation(.easeOut(duration: 0.2), value: up)
         .task(id: want?.key) { await raise(want) }
+        .task {
+          while !Task.isCancelled {
+            let now = isUnder
+            if under != now { under = now }
+            try? await Task.sleep(for: .milliseconds(300))
+          }
+        }
         .task(id: "\(guide.beat?.rawValue ?? "") \(page) \(lost)") {
           missing = .no
           guard lost else { return }
@@ -141,8 +150,23 @@ struct GuideHost: View {
     }
   }
 
+  private var hidden: Bool {
+    // What was just done and its Undo stand where the bar's bubbles do.
+    covered || under
+      || card == nil && session.undoable != nil && (guide.beat == .routines || guide.beat == .calendar)
+  }
+
+  /// UIKit knows of every sheet, whichever view opened it; the task's card is the first one.
+  private var isUnder: Bool {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    var top = scene?.keyWindow?.rootViewController?.presentedViewController
+    if card != nil { top = top?.presentedViewController }
+    return top.map { !$0.isBeingDismissed } ?? false
+  }
+
   private func bubble(_ marks: [Guide.Mark: CGRect], _ missing: Guide.Missing) -> Guide.Bubble? {
-    if covered { return nil }
+    if hidden { return nil }
     let seen = Set(marks.keys)
     return if let card {
       guide.bubble(card: card, seen, missing: missing)
@@ -166,6 +190,8 @@ struct GuideHost: View {
       try? await Task.sleep(for: .milliseconds(450))
       if Task.isCancelled { return }
     } while at != want.mark.flatMap { GuideMarks.shared.frames[$0] }
+    under = isUnder
+    if under { return }
     last = want.beat
     up = want.key
     if want.mark == .when { guide.showedWhen() }
@@ -325,21 +351,35 @@ private struct GuideFoot<Main: View>: View {
   @Environment(Session.self) private var session
 
   var body: some View {
-    HStack(spacing: 4) {
-      Text("\(beat.number) of \(Guide.Beat.allCases.count)").type(Typography.xs).monospacedDigit()
-        .foregroundStyle(Tone.primaryForeground.opacity(0.8))
-        .padding(.trailing, 20)
-      Spacer(minLength: 0)
-      Button { session.guide.skip() } label: {
-        Text("Skip").type(Typography.label).foregroundStyle(Tone.primaryForeground)
-          .padding(.horizontal, 12).frame(minHeight: 44).contentShape(.rect)
-          .padding(.vertical, -5)
+    // Long words or large text: the buttons get a line of their own.
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 4) {
+        far.padding(.trailing, 20)
+        Spacer(minLength: 0)
+        buttons
       }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("guide skip")
-      main
+      VStack(alignment: .leading, spacing: 4) {
+        far
+        HStack(spacing: 4) { buttons }.frame(maxWidth: .infinity, alignment: .trailing)
+      }
     }
     .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private var far: some View {
+    Text("\(beat.number) of \(Guide.Beat.allCases.count)").type(Typography.xs).monospacedDigit()
+      .foregroundStyle(Tone.primaryForeground.opacity(0.8))
+  }
+
+  @ViewBuilder private var buttons: some View {
+    Button { session.guide.skip() } label: {
+      Text("Skip").type(Typography.label).foregroundStyle(Tone.primaryForeground)
+        .padding(.horizontal, 12).frame(minHeight: 44).contentShape(.rect)
+        .padding(.vertical, -5)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("guide skip")
+    main
   }
 }
 
@@ -349,7 +389,7 @@ struct GuideTyping: View {
   @Binding var text: String
   /// What its date is, read from the text or picked.
   let when: TaskCard.WhenChip?
-  /// Typing rests.
+  /// Typing rested once: how to save it stays till the text is gone, so the sheet keeps its height.
   @State private var rests = false
 
   private var blank: Bool { text.allSatisfy(\.isWhitespace) }
@@ -385,7 +425,8 @@ struct GuideTyping: View {
     .background(Tone.primary, in: .rect(cornerRadius: Corner.card, style: .continuous))
     .padding(.horizontal, 12).padding(.bottom, 10)
     .task(id: text) {
-      rests = false
+      if blank { rests = false }
+      guard !blank, !rests else { return }
       try? await Task.sleep(for: .milliseconds(600))
       if !Task.isCancelled { rests = true }
     }
