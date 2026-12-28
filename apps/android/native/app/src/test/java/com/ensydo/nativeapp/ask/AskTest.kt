@@ -340,6 +340,26 @@ class AskTest {
         assertFalse(ex.makeFailed)
     }
 
+    // @feature:ask.make-tasks
+    @Test
+    fun aListSharedSinceTheAnswerIsSaidAndItsTasksAreUnticked() {
+        val ex = ask("Plan the move")
+        ended(plan.replace("true", "false"))
+        Ask.talk.pick(ex, 0)
+        Ask.talk.pick(ex, 1)
+        Ask.talk.make(ex)
+        ended("""{"outcome":"nowShared","lists":["l1"]}""")
+        assertTrue(ex.nowShared)
+        assertFalse(ex.making || ex.makeFailed)
+        assertEquals(setOf(1), ex.picked)
+        assertEquals(emptySet<Int>(), ex.made)
+        // Ticked again, it goes along as shared: the person was told.
+        Ask.talk.pick(ex, 0)
+        Ask.talk.make(ex)
+        assertFalse(ex.nowShared)
+        assertTrue(sent.last().getJSONArray("tasks").getJSONObject(0).getJSONObject("list").getBoolean("shared"))
+    }
+
     // @feature:ask.ask
     @Test
     fun theConversationGoesWithTheAccount() {

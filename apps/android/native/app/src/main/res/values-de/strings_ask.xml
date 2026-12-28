@@ -17,6 +17,7 @@
     <string name="ask_with">Mit %1$s · %2$s</string>
     <string name="ask_command">Etwas zu deinen Aufgaben fragen</string>
     <string name="ask_list_shared">geteilte Liste</string>
+    <string name="ask_now_shared">Eine Liste wurde inzwischen geteilt. Noch wurde nichts hinzugefügt: Bitte prüf, was angehakt ist.</string>
     <string name="ask_make_none">Aufgaben zum Hinzufügen wählen</string>
     <string name="ask_setup_title">Wähle zuerst ein Modell</string>
     <string name="ask_setup_text">„Fragen“ antwortet mit einem Modell deiner Wahl: Ollama oder LM Studio auf deinem Computer oder eine Cloud-API mit deinem eigenen Schlüssel. Ensydo betreibt nie eins.</string>

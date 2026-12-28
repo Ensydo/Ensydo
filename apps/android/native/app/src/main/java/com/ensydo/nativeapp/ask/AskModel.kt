@@ -95,6 +95,10 @@ sealed interface AskOutcome {
     @Immutable
     data class Made(val count: Int) : AskOutcome
 
+    /** Nothing was made: others see what's in these [lists] by now, which wasn't said with their tasks. */
+    @Immutable
+    data class NowShared(val lists: List<String>) : AskOutcome
+
     @Immutable
     data class NeedsConsent(val consent: AskConsent) : AskOutcome
 
@@ -189,6 +193,7 @@ sealed interface AskNote {
                 o.optJSONArray("make").orEmpty { getJSONObject(it) }.map(::made),
             )
             "made" -> AskOutcome.Made(o.getJSONArray("ids").length())
+            "nowShared" -> AskOutcome.NowShared(o.getJSONArray("lists").orEmpty { getString(it) })
             "noModel" -> AskOutcome.NoModel
             "needsConsent" -> AskProvider.of(o.getString("provider"))?.let { p ->
                 val shared = o.optJSONArray("shared").orEmpty { getJSONObject(it) }.map { AskShared(it.getString("id"), it.getString("name")) }

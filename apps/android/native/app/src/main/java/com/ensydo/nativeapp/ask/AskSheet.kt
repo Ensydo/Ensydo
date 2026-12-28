@@ -199,6 +199,7 @@ private fun Suggested(talk: AskTalk, ex: AskExchange, tasks: List<AskMade>) {
         }
         if (ex.made.isNotEmpty()) Txt(pluralStringResource(R.plurals.ask_made, ex.made.size, ex.made.size), Type.meta, c.mutedForeground, Modifier.announced().testTag("ask-made"), maxLines = Int.MAX_VALUE)
         if (ex.makeFailed) Txt(stringResource(R.string.routine_not_saved_yet), Type.meta, c.destructive, Modifier.announced().testTag("ask-make-failed"), maxLines = Int.MAX_VALUE)
+        if (ex.nowShared) Txt(stringResource(R.string.ask_now_shared), Type.meta, c.foreground, Modifier.announced().testTag("ask-now-shared"), maxLines = Int.MAX_VALUE)
         val picked = ex.picked.size
         // (Made some and none ticked: nothing left to say.)
         if (picked > 0 || ex.made.isEmpty()) {
