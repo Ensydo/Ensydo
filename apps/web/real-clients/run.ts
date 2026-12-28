@@ -15,6 +15,7 @@ import {
   type Act,
   type Device,
   type Person,
+  type View,
 } from './device';
 import { canonical, describe, Oracle } from './oracle';
 import { Phone } from './phone';
@@ -214,11 +215,8 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
       }),
     );
     // (A sign-in is news to the others: a device record, a rekey.)
-    await settle(devices, look, say, problems);
+    const all = await settle(devices, look, say, problems);
     say(`checking with ${fresh.length} new sign-ins`);
-    const all = await Promise.all(
-      devices.map(async (device) => ({ device, view: await look(device) })),
-    );
     devices.forEach(hear);
     oracle.check(all);
     await Promise.all(fresh.map((d) => filesOpen(d, attached, problems, count)));
@@ -281,12 +279,17 @@ function before(a: Act, d: Device, oracle: Oracle) {
   if (a.do === 'purge') oracle.purged(a.item);
 }
 
+/**
+ * Syncs everybody until nothing changes; what each had then. (Not what it has a moment later: an
+ * open list notes by itself what was seen in it, and that isn't synced yet.)
+ */
 async function settle(
   devices: Device[],
-  look: (d: Device) => Promise<{ records: { payload: unknown; id: string }[] }>,
+  look: (d: Device) => Promise<View>,
   say: (what: string) => void,
   problems: string[],
-) {
+): Promise<{ device: Device; view: View }[]> {
+  let all: { device: Device; view: View }[] = [];
   let last = '';
   let errors: string[] = [];
   for (let round = 0; round < 15; round++) {
@@ -296,18 +299,21 @@ async function settle(
       const error = await d.sync();
       if (error) errors.push(`${d.name} can't sync: ${error}`);
     }
+    all = await Promise.all(devices.map(async (device) => ({ device, view: await look(device) })));
     const held = canonical(
-      await Promise.all(
-        devices.map(async (d) =>
-          (await look(d)).records
-            .map((r) => [r.id, r.payload])
-            .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
-        ),
+      all.map(({ view }) =>
+        view.records
+          .map((r) => [r.id, r.payload])
+          .sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
       ),
     );
-    if (held === last && !errors.length) return say(`settled after ${round} rounds`);
+    if (held === last && !errors.length) {
+      say(`settled after ${round} rounds`);
+      return all;
+    }
     last = held;
   }
   problems.push(...errors);
   if (!errors.length) problems.push('the devices still change after 15 rounds of syncs');
+  return all;
 }
