@@ -65,6 +65,8 @@ both signin-code -fresh YES -signin code
 both signin-forgot -fresh YES -signin forgot
 both signin-unlock -fresh YES -signin unlock
 both recovery-key -demo YES -recoverykey YES
+both first-task -fresh YES -local YES -tab inbox
+both get-started -demo YES -steps YES -tab inbox
 both settings -demo YES -tab lists -settings all
 both settings-data -demo YES -tab lists -settings data
 both settings-privacy -demo YES -tab lists -settings privacy

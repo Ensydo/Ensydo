@@ -248,6 +248,14 @@ final class Reminders {
   /// The app came back: a permission given in the settings, places freed by what has fired.
   func again() { if alarms != nil { ask() } }
 
+  /// `asking`: puts the question to the user, if iOS never did.
+  func allowed(asking: Bool) async -> Bool {
+    let yes = await center.allowed(asking: asking)
+    // Those that waited for it.
+    if yes, asking { again() }
+    return yes
+  }
+
   /// Nobody is signed in: nothing is left on the lock screen, nor to come, once this returns.
   func clear() async {
     alarms = Alarms(reminders: [], nudges: [], events: [])

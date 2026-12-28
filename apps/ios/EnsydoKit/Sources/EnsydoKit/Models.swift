@@ -125,6 +125,10 @@ public struct TaskRow: Hashable, Sendable, Decodable, Identifiable {
   public struct Progress: Hashable, Sendable, Decodable {
     public let done: Int
     public let total: Int
+    public init(done: Int, total: Int) {
+      self.done = done
+      self.total = total
+    }
   }
   /// The area of its list, on pages that mix lists.
   public struct Area: Hashable, Sendable, Decodable {
@@ -552,6 +556,8 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
   public let member: Bool?
   /// An area, not a list.
   public let area: Bool?
+  /// The tour's first list.
+  public let tour: Bool?
 }
 
 /// A list's view options: what applies and what there is to choose, in order.
