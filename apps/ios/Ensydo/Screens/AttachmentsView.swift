@@ -1,4 +1,5 @@
 import EnsydoKit
+import ImageIO
 import QuickLook
 import SwiftUI
 
@@ -287,13 +288,61 @@ private struct FileTile: View {
       let opened = await files.open(file, of: item, quietly: true)
     else { return nil }
     defer { files.close(opened) }
-    let request = QLThumbnailGenerator.Request(
-      fileAt: opened.url, size: CGSize(width: 160, height: 200), scale: scale,
-      representationTypes: .thumbnail)
-    guard let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
-    else { return nil }
-    let picture = made.uiImage
+    var picture = await Self.quickLook(opened.url, scale: scale)
+    if picture == nil, file.kind == .image {
+      let url = opened.url
+      picture = await Task.detached { Self.small(url, side: 200 * scale) }.value
+    }
+    guard let picture else { return nil }
     if self.files === files { pictures[file.id] = picture }
     return picture
+  }
+
+  /// By iOS, outside the app. It can take seconds, and at times never answers: then nil, so the
+  /// plaintext doesn't lie there for longer.
+  private static func quickLook(_ url: URL, scale: CGFloat) async -> UIImage? {
+    let request = QLThumbnailGenerator.Request(
+      fileAt: url, size: CGSize(width: 160, height: 200), scale: scale, representationTypes: .thumbnail)
+    return await withCheckedContinuation { done in
+      let answer = Answer(done)
+      QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { @Sendable made, _ in
+        let picture = made?.uiImage
+        Task { @MainActor in answer.give(picture) }
+      }
+      Task {
+        try? await Task.sleep(for: .seconds(5))
+        guard answer.isDue else { return }
+        QLThumbnailGenerator.shared.cancel(request)
+        answer.give(nil)
+      }
+    }
+  }
+
+  /// The first one counts.
+  @MainActor private final class Answer {
+    private var done: CheckedContinuation<UIImage?, Never>?
+    init(_ done: CheckedContinuation<UIImage?, Never>) { self.done = done }
+    var isDue: Bool { done != nil }
+    func give(_ picture: UIImage?) {
+      done?.resume(returning: picture)
+      done = nil
+    }
+  }
+
+  /// A picture made small here, without reading it whole; none of one that claims a huge size.
+  private nonisolated static func small(_ url: URL, side: CGFloat) -> UIImage? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+      let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let width = facts[kCGImagePropertyPixelWidth] as? Double,
+      let height = facts[kCGImagePropertyPixelHeight] as? Double, width * height <= 100_000_000,
+      let made = CGImageSourceCreateThumbnailAtIndex(
+        source, 0,
+        [
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true,
+          kCGImageSourceThumbnailMaxPixelSize: side,
+        ] as CFDictionary)
+    else { return nil }
+    return UIImage(cgImage: made)
   }
 }
