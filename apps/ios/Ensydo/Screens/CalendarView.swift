@@ -10,6 +10,9 @@ struct CalendarView: View {
   /// `2026-12`; nil: this one, also after midnight on the last.
   @State private var month: String?
   @State private var day: DayID?
+  /// The task tapped in the day's sheet: its card opens once that's gone, as only one sheet can be.
+  @State private var chosen: String?
+  @Environment(OpenCard.self) private var card
   /// Which way the page last turned: 1 on, -1 back.
   @State private var turn = 1
   private let hub: ScreenHub
@@ -54,7 +57,15 @@ struct CalendarView: View {
       try? await Task.sleep(for: .seconds(max(left, 1)))
       if !Task.isCancelled { session.tick() }
     }
-    .sheet(item: $day) { DaySheet(day: $0.id, hub: hub).says().tint(Tone.primaryText) }
+    .sheet(item: $day, onDismiss: openChosen) {
+      DaySheet(day: $0.id, hub: hub) { chosen = $0 }.says().tint(Tone.primaryText)
+    }
+  }
+
+  private func openChosen() {
+    guard let id = chosen else { return }
+    chosen = nil
+    card.task = .init(id: id)
   }
 
   @ViewBuilder private var tools: some View {
@@ -278,12 +289,14 @@ private struct MonthChip: View {
 
 /// A day of the calendar: what covers it, what has no time, and the rest by its time.
 struct DaySheet: View {
-  @Environment(OpenCard.self) private var card
+  /// A task was tapped; the sheet closes for its card.
+  let choose: (String) -> Void
   @Environment(\.dismiss) private var dismiss
   @State private var page: Turning<CalendarDays>
   @State private var from: String
 
-  init(day: String, hub: ScreenHub) {
+  init(day: String, hub: ScreenHub, choose: @escaping (String) -> Void) {
+    self.choose = choose
     _from = State(initialValue: day)
     _page = State(initialValue: Turning(hub))
   }
@@ -345,9 +358,8 @@ struct DaySheet: View {
   @ViewBuilder private func row(_ item: CalendarMonth.Item, time: CalendarDays.Block?) -> some View {
     if let task = item.taskId {
       Button {
-        // The card takes the place of the day's sheet.
+        choose(task)
         dismiss()
-        card.task = .init(id: task)
       } label: {
         facts(item, time)
       }

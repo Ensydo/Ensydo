@@ -131,7 +131,7 @@ struct ShareSheet: View {
       if failed { Problem("That didn’t work. Check your connection and try again.") }
       ForEach(shown.people) { person($0) }
       ForEach(shown.pending) { pending($0) }
-      if shown.fetch != .loading, shown.people.count <= 1, shown.pending.isEmpty {
+      if shown.fetch == .ready || shown.fetch == .refreshing, shown.people.count <= 1, shown.pending.isEmpty {
         Text("Only you so far.").type(Typography.body).foregroundStyle(Tone.mutedForeground)
           .padding(.top, 4)
       }
