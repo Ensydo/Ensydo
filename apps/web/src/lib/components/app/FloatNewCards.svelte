@@ -42,6 +42,9 @@
         const now = addBar.newCard;
         const listId = now?.listId ?? nav.list?.id ?? data.view.inbox?.id;
         if (now?.key !== key || !listId || (!now.floating && !rowOf(`new-${key}`))) return;
+        // (Made floating while this waited, its place not in the list after all: this ran a second
+        // time for the same card. Both came, and two with one key crashed the page; 0eO9TSnX.)
+        if (cards.some((e) => e.key === key)) return;
         cards = [...cards, { key, place: now, listId, open: true, added: null }];
       });
     });
