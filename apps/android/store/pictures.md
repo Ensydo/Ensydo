@@ -85,7 +85,6 @@ echo no | avdmanager create avd -n wear-play -k "system-images;android-34;androi
 nohup setsid ../../dev/heavy emulator -avd wear-play -port 5612 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > ~/emulator-wear.log 2>&1 < /dev/null &
 adb -s emulator-5612 wait-for-device
 ANDROID_SERIAL=emulator-5612 pnpm pictures --wear   # from apps/android: builds wear-debug.apk, takes the shots, frames all
-# (Gradle reads the phone module too: it needs `pnpm exec cap sync android` once, as any build)
 ```
 
 They land in `store/pictures/screens/wear/<scene>.<lang>.png` and, in the listing's order, in

@@ -291,17 +291,16 @@ red, and a release won't go out with it.
 Ensydo is AGPL-3.0-only, so everything that ships with it must be compatible:
 `packages/release/src/licenses-check.ts` (the end of `pnpm check`, `pnpm licenses:check` alone)
 reads the licenses of the web, desktop and extension builds' packages (dev dependencies included:
-the builds bundle them), the CLI's and the shared packages' production dependencies, and the
-Android app's native libraries (`apps/android/licenses.json`). The Rust server's crates are
-cargo-deny's (`crates/deny.toml`). Permissive licenses, MPL-2.0
+the builds bundle them) and the CLI's and the shared packages' production dependencies. The Rust
+server's crates are cargo-deny's (`crates/deny.toml`). Permissive licenses, MPL-2.0
 and GPL-3.0-or-later pass; an `OR` passes when one side does. Anything else (GPL-2.0-only, SSPL,
 "non-commercial", no license) fails the check: replace the package. A package whose metadata names
 no license gets it in `KNOWN`, after reading its license file.
 
-The Play flavour of the Android app links Google's Play Services, ML Kit and Play Core libraries
-(proprietary SDK terms, `EXCEPTED` in the check); the foss flavour (for F-Droid; no
-release carries it yet) has none of them. Settings › About lists every shipped package with its license
-(`apps/web/dev/licenses.ts`); the Inter font is under the OFL (`assets/`).
+The Android app's Gradle libraries aren't in the check. Its Play flavour links Google's Play
+Services, ML Kit and Play Core libraries (proprietary SDK terms). Settings › About lists every
+package the web app ships with its license (`apps/web/dev/licenses.ts`); the Inter font is under
+the OFL (`assets/`).
 
 ## Patched dependencies
 

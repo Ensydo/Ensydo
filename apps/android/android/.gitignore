@@ -85,3 +85,6 @@ lint/tmp/
 
 # Android Profiling
 *.hprof
+
+# The Kotlin compiler's sessions
+.kotlin/

@@ -724,17 +724,8 @@ test('about: the tools it is built with and every open-source package with its l
   await expect(list.locator('summary .font-medium', { hasText: /^hono$/ }).first()).toBeVisible();
   await expect(list.locator('summary .font-medium', { hasText: /^@todo\// })).toHaveCount(0);
   await expect(svelte.getByTestId('about-package-meta')).toContainText('App');
-  // The extension's, and the Android app's native libraries (apps/android/licenses.json).
+  // The extension's.
   await expect(list.locator('summary .font-medium', { hasText: /^turndown$/ })).toBeVisible();
-  const work = list
-    .locator('li', {
-      has: page.locator('summary .font-medium', { hasText: 'androidx.work:work-runtime' }),
-    })
-    .first();
-  await expect(work).toContainText('Apache-2.0');
-  await work.locator('summary').click();
-  await expect(work.getByTestId('about-package-meta')).toContainText('Android');
-  await expect(work.getByRole('link', { name: 'License' })).toBeVisible();
 });
 
 // @feature:settings.sections-nav

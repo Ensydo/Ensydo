@@ -94,7 +94,7 @@ describe('pr-gates (bCYc3fwG)', () => {
 
   it('the emulator runs for what it sees; a change to CI itself runs every part', () => {
     expect(plan(['apps/web/src/lib/motion/runtime/layer.ts'], sel([]), none).android).toBe(true);
-    expect(plan(['apps/android/capacitor.config.json'], sel([]), none).android).toBe(true);
+    expect(plan(['apps/android/package.json'], sel([]), none).android).toBe(false);
     expect(plan(['apps/android/android/wear/src/x.kt'], sel([]), none).android).toBe(false);
     const ci = plan(['.github/workflows/ci.yml'], sel([]), none);
     expect(ci.android).toBe(true);
@@ -129,7 +129,7 @@ describe('pr-gates (bCYc3fwG)', () => {
       false,
     );
     expect(
-      native('apps/android/android/app/src/x.kt', 'apps/web/src/lib/x.ts', 'apps/site/src/x.ts'),
+      native('apps/android/store/listing.md', 'apps/web/src/lib/x.ts', 'apps/site/src/x.ts'),
     ).toBe(false);
     expect(plan(['apps/android/native/x.kt'], sel([]), none, { push: true }).native).toBe(false);
     expect(outputs(plan(['apps/cli/src/x.ts'], sel([]), none)).native).toBe('true');

@@ -2,7 +2,7 @@
  * Before/after of the start (the "app start" span's marks, telemetry-start.ts) on desktop web:
  * one Chromium profile, one account, builds taking turns on the same origin and data.
  *
- *   TEST_INSTANCE=auto pnpm -C apps/android exec tsx ../web/dev/start-ab.ts <build-dir> <build-dir>… \
+ *   TEST_INSTANCE=auto pnpm -C apps/cli exec tsx ../web/dev/start-ab.ts <build-dir> <build-dir>… \
  *     [--runs 24] [--rounds 2] [--records 7700] [--throttle 1] [--out results.json] [--profile prefix] \
  *     [--cold 0]
  *
@@ -12,7 +12,7 @@
  * kept (TEST_KEEP_DB). Per round and build: the first start of that build (an update: new
  * service worker, `new_version`) reported on its own, 3 warm starts, then `runs / rounds`
  * measured reloads. The account: a CLI user with `--records` tasks shaped like a long-used
- * account's (apps/android/test/seed-many.ts: 60 % done long ago, so ~3,300 records read at start
+ * account's (apps/cli/dev/seed-many.ts: 60 % done long ago, so ~3,300 records read at start
  * for 7,700), logged in once in the browser, which syncs them all before the first round.
  * `--cold n`: then n starts per round and build in a new browser each (its process, its code and
  * GPU caches in memory gone; the profile on disk kept), and what the page holds 10 s after each:
@@ -322,8 +322,8 @@ async function main() {
   for (let i = 1; i <= 25; i++) cli('add', `Task ${i}`);
   if (RECORDS) {
     log(`adding ${RECORDS} tasks`);
-    execFileSync('pnpm', ['--silent', 'exec', 'tsx', 'test/seed-many.ts', String(RECORDS)], {
-      cwd: join(REPO, 'apps/android'),
+    execFileSync('pnpm', ['--silent', 'exec', 'tsx', 'dev/seed-many.ts', String(RECORDS)], {
+      cwd: join(REPO, 'apps/cli'),
       stdio: 'inherit',
       env: cliEnv,
     });

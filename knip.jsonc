@@ -16,9 +16,8 @@
     "Xvfb",
     "xdotool",
     "openbox",
-    // apps/android's and apps/extension's own, run by .github/workflows/release.yml through
-    // `pnpm -C <app> exec` / from the app's folder, which knip reads as the root's.
-    "cap",
+    // apps/extension's own, run by .github/workflows/release.yml from the app's folder, which
+    // knip reads as the root's.
     "web-ext",
     // apps/web's, run by packages/release/src/shards.ts from the e2e container's apps/web.
     "playwright",
@@ -52,7 +51,6 @@
       // native/tokens/licenses.ts: `pnpm licenses:android` (root).
       "entry": [
         "scripts/*.ts",
-        "test/*.ts",
         "store/*.ts",
         "startspike/*.mjs",
         "native/tokens/generate.ts",
