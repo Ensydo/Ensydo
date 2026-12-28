@@ -115,10 +115,38 @@ close_dialogs() {
   done
   echo "--- a system dialog may still be up, about: $apps"
 }
+# How much of its CPU time the phone was idle over 5 s, in percent (0 without an answer).
+idle() {
+  local a b
+  a=$(adb -s $SERIAL shell cat /proc/stat 2>/dev/null | tr -d '\r' | sed -n 1p)
+  sleep 5
+  b=$(adb -s $SERIAL shell cat /proc/stat 2>/dev/null | tr -d '\r' | sed -n 1p)
+  # cpu, then user nice system idle iowait irq softirq steal
+  awk -v a="$a" -v b="$b" 'BEGIN {
+    n = split(a, x, " "); m = split(b, y, " ")
+    for (i = 2; i <= 9; i++) t += y[i] - x[i]
+    print (n < 9 || m < 9 || t <= 0) ? 0 : int(100 * (y[5] + y[6] - x[5] - x[6]) / t)
+  }'
+}
+# Waits until the phone has finished starting up: idle over 60 % twice in a row (it's 70-75 % at
+# rest), 3 min at most. A wiped phone says it has booted long before that: for another 25-45 s
+# after the browser's install all four cores were busy (load 34-50, at rest 2), and the first page
+# load of a shard ran into its time limit there, in 17 of 280 jobs (5Pc6Ajlu).
+settle() {
+  local i now calm=0 seen='' t0=$SECONDS
+  for i in $(seq 36); do
+    now=$(idle)
+    seen="$seen $now"
+    if [ "$now" -ge 60 ]; then calm=$((calm + 1)); else calm=0; fi
+    [ "$calm" -ge 2 ] && { echo "--- the phone came to rest in $((SECONDS - t0)) s (idle %:$seen)"; return; }
+  done
+  echo "--- the phone didn't come to rest in $((SECONDS - t0)) s, going on (idle %:$seen)"
+}
 # Boots, once more (wiped) after a failed boot (once a segfault at boot on the fastest
 # runner, hHRhBkUq), then sets the browser up: installed if the phone hasn't got it, its data
-# cleared, so every shard starts from a fresh browser as it did with a wiped phone. The phone as it
-# is then is saved as the snapshot the later boots (shards, reruns, after a crash) start from.
+# cleared, so every shard starts from a fresh browser as it did with a wiped phone. Once it has come
+# to rest (settle), it is saved as the snapshot the later boots (shards, reruns, after a crash)
+# start from.
 # An emulator that died (the memory limit, 6SDshiW2) may not have written its data out: wiped too,
 # unless there's a snapshot, which puts the disks back as they were.
 WIPE=1
@@ -152,6 +180,7 @@ boot() {
   # the phone's localhost (a secure context).
   adb -s $SERIAL shell 'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line'
   adb -s $SERIAL shell am set-debug-app --persistent "$BROWSER" >/dev/null
+  settle
   close_dialogs
   t0=$SECONDS
   out=$(adb -s $SERIAL emu avd snapshot save ready 2>&1 | tr -d '\r')
