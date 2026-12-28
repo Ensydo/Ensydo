@@ -148,7 +148,12 @@ jobs:
           unzip -q /tmp/tools.zip -d "$ANDROID_HOME"/cmdline-tools && mv "$ANDROID_HOME"/cmdline-tools/cmdline-tools "$ANDROID_HOME"/cmdline-tools/latest
           # Not `yes |`: under pipefail its SIGPIPE fails the step (exit 141).
           "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --licenses < <(yes) >/dev/null
-          "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0" "platform-tools" >/dev/null
+          # Its downloads break off now and then: three tries, as smoke/lib.sh's install_emulator.
+          for try in 1 2 3; do
+            ! "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0" "platform-tools" >/dev/null || break
+            [ "$try" -lt 3 ] || exit 1
+            sleep $((try * 15))
+          done
 
       - name: Save the Android SDK
         timeout-minutes: 5
