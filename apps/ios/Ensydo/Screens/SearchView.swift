@@ -192,7 +192,7 @@ struct SearchView: View {
             HStack(spacing: 12) {
               Text(
                 hit.row.title.isEmpty
-                  ? AttributedString(localized: "Untitled") : Self.marked(hit.row.title, hit.title)
+                  ? AttributedString(localized: "Untitled") : Words.title(hit.row, marking: hit.title)
               )
               .type(Typography.row)
               .foregroundStyle(hit.row.done ? Tone.mutedForeground : Tone.foreground)
