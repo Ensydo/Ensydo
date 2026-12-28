@@ -34,6 +34,9 @@ private struct SelectionBar: View {
   @Environment(Session.self) private var session
   @State private var dating = false
   @State private var tagging = false
+  @State private var assigning = false
+  /// Whom they can be given to, when they're all in one shared list.
+  @State private var others: Assignees?
 
   private var ids: [String] { picking.ids }
 
@@ -87,6 +90,16 @@ private struct SelectionBar: View {
       }
     }
     .sheet(isPresented: $tagging) { TagSheet(tasks: ids, many: true, hub: session.hub).says() }
+    .sheet(isPresented: $assigning) {
+      AssignSheet(people: others?.people ?? [], current: nil, many: true) {
+        session.assign(ids, to: $0)
+      }
+    }
+    .task(id: picking.model?.listId) {
+      let others = others ?? Assignees(session.hub)
+      self.others = others
+      await others.run(picking.model?.listId)
+    }
   }
 
   private func icon(_ icon: Icon, _ color: Color = Tone.mutedForeground) -> some View {
@@ -116,6 +129,9 @@ private struct SelectionBar: View {
     Button { session.pin(ids) } label: { label(pinned ? "Unpin" : "Pin", pinned ? .unpin : .pin) }
     Section("Priority") {
       Priorities(on: -1) { session.prioritise(ids, $0) }
+    }
+    if model?.listId != nil, others?.people.isEmpty == false {
+      Button { assigning = true } label: { label("Assign", .person) }
     }
     if model?.toNote == true {
       Button { session.convert(ids, toNote: true) } label: { label("Turn into a note", .note) }
