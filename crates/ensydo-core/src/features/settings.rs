@@ -85,7 +85,7 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
         | Event::StartHide { now, .. }
         | Event::DetailAction { now, .. } => *now,
     };
-    host.run_task(now, fx, move |engine| async move {
+    host.run_edit(now, fx, move |engine| async move {
         let done = match engine {
             Some(engine) => {
                 let engine = engine.as_ref();
