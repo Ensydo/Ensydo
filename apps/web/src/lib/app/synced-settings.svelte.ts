@@ -13,8 +13,10 @@ import { DEFAULT_ACCENT, DEFAULT_BACKGROUND } from '../appearance';
 import { autoTagColor } from '../lists';
 import { tagKey } from '../tasks';
 import { DEFAULT_DETAIL_ACTIONS } from '../detail-actions';
+import { pendingMove } from '../move';
 import { reportError } from '../report';
 import { saving } from '../saving';
+import { ACCOUNT_KEY, knownMe, leftLocal } from './records';
 import { DEFAULT_PLAN_HOURS, type PlanHours } from '../calendar-page/plan-hours';
 
 /**
@@ -118,6 +120,42 @@ function writeCopy(name: PrefName, value: unknown) {
   }
 }
 
+/**
+ * Whose copies are on this device: the user ID (an account's or a local profile's) of who had it
+ * open last. Empty after a logout, missing on a device nobody used yet: whatever is there is
+ * nobody's, and goes to whoever opens it.
+ */
+const OWNER_KEY = 'ensydo:settings-of';
+
+/** Whose copies are on this device; null: nobody's */
+function owner(): string | null {
+  try {
+    return localStorage.getItem(OWNER_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+function setOwner(id: string) {
+  try {
+    localStorage.setItem(OWNER_KEY, id);
+  } catch {
+    // Storage full: no copies are written either (`#mine`), and the start goes on.
+  }
+}
+
+/** Copies from before they had an owner: of the last one here, who may not be known any more. */
+function giveOwner() {
+  try {
+    if (localStorage.getItem(OWNER_KEY) !== null) return;
+    const last = knownMe()?.id ?? pendingMove()?.me.id;
+    const used = leftLocal() || localStorage.getItem(ACCOUNT_KEY);
+    if (last || used) localStorage.setItem(OWNER_KEY, last ?? 'unknown');
+  } catch {
+    // No storage: no copies either.
+  }
+}
+
 /** A synced preference with the shape of runed's PersistedState (`.current`). */
 export interface SyncedPref<T> {
   current: T;
@@ -134,6 +172,10 @@ export class SyncedSettings {
   });
   /** This device's old per-device choices were offered to the settings record (once a start) */
   #carried = false;
+  /** Logged out (`forget`), and nobody's data opened since */
+  #left = false;
+  /** Who has their data open here (openedBy) */
+  #me: string | null = null;
   /**
    * The settings with a change still being written, how many each: the record read meanwhile
    * is older than what shows (it put an earlier choice back on screen, and a quick next click
@@ -148,7 +190,9 @@ export class SyncedSettings {
   constructor(
     private readonly engine: () => SyncEngine | null,
     private readonly changed: () => void,
-  ) {}
+  ) {
+    giveOwner();
+  }
 
   readonly showCounts = this.#pref('showCounts');
   readonly showProgress = this.#pref('showProgress');
@@ -193,6 +237,46 @@ export class SyncedSettings {
   }
 
   /**
+   * `me`'s data opens on this device: the copies somebody else left (their session ended, or it's
+   * a local profile logged out of, which keeps its data) aren't theirs, and would go into their
+   * record (VpYYdP0k). Only a local profile's go along into the account it starts syncing with.
+   */
+  openedBy(me: { id: string }) {
+    const last = owner();
+    if (last && last !== me.id && last !== pendingMove()?.me.id) this.#clear(true);
+    this.#left = false;
+    this.#me = me.id;
+    setOwner(me.id);
+  }
+
+  /**
+   * At a logout: the copies go and every setting is back at its default, or the next account here
+   * took them over as its own, the yes to sending crash reports included (VpYYdP0k). Nothing
+   * brings them back (the account's record is still on screen) until somebody's data opens.
+   */
+  forget() {
+    const mine = this.#mine();
+    this.#left = true;
+    this.#clear(mine);
+    if (mine) setOwner('');
+  }
+
+  /** Every setting back at its default here, with the `copies` on the device or without */
+  #clear(copies: boolean) {
+    this.#carried = false;
+    this.#started.clear();
+    for (const name of NAMES) {
+      if (copies && isPref(name)) localStorage.removeItem(PREFS[name].key);
+      this.#set(name, isPref(name) ? PREFS[name].fallback : OTHERS[name]);
+    }
+  }
+
+  /** The copies are this user's: not once another tab has somebody else's data open. */
+  #mine(): boolean {
+    return this.#me === null || owner() === this.#me;
+  }
+
+  /**
    * Takes the settings from the settings record (null: none yet). One the record doesn't have
    * yet keeps this device's choice, which is saved to the record, so a choice made while it was
    * per device carries over. Only once `all` of the account is here: until its first sync is through
@@ -205,8 +289,10 @@ export class SyncedSettings {
    * which it is.
    */
   load(fields: SettingsFields | null, all: boolean) {
+    if (this.#left) return;
     const carry: Partial<PrefValues> = {};
     const check = new Map<SettingName, number>();
+    const mine = this.#mine();
     for (const name of NAMES) {
       if (this.#writing.has(name)) {
         this.#skipped.add(name);
@@ -222,6 +308,7 @@ export class SyncedSettings {
         this.#take(name, synced);
         continue;
       }
+      if (!mine) continue;
       const copy = readCopy(name);
       this.#set(name, copy.value);
       if (copy.stored && copy.value !== PREFS[name].fallback) (carry[name] as unknown) = copy.value;
@@ -254,7 +341,8 @@ export class SyncedSettings {
     } catch {
       return; // Unreadable: what shows stays, and the next record brings it.
     }
-    if (!fields) return;
+    // (Logged out meanwhile: not the last one's settings back.)
+    if (!fields || this.#left || this.engine() !== engine) return;
     for (const [n, started] of names)
       if (!this.#writing.has(n) && this.#started.get(n) === started) this.#take(n, fields[n]);
   }
@@ -262,7 +350,8 @@ export class SyncedSettings {
   /** Shows what the record has for a setting (undefined: nothing) */
   #take(name: SettingName, synced: unknown) {
     if (!isPref(name)) this.#set(name, synced === undefined ? OTHERS[name] : synced);
-    else if (synced !== undefined && this.#set(name, synced)) writeCopy(name, synced);
+    else if (synced !== undefined && this.#set(name, synced) && this.#mine())
+      writeCopy(name, synced);
   }
 
   /** Sets a setting unless it holds that already (its readers would run again); true if set */
@@ -322,10 +411,12 @@ export class SyncedSettings {
       weekStart?: WeekStart;
     } & Partial<PrefValues>,
   ) {
+    if (this.#left) return;
     const { timeFormat, dateFormat, weekStart, ...rest } = changes;
     Object.assign(this.values, rest);
+    const mine = this.#mine();
     for (const name of Object.keys(PREFS) as PrefName[])
-      if (rest[name] !== undefined) writeCopy(name, rest[name]);
+      if (mine && rest[name] !== undefined) writeCopy(name, rest[name]);
     if (timeFormat) formats.time = timeFormat;
     if (dateFormat) formats.date = dateFormat;
     if (weekStart) formats.week = weekStart;
