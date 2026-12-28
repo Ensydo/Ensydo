@@ -4,7 +4,8 @@
 # compiles only the workspace's own crates. Static on musl, for distroless/static, like the
 # Dockerfile's `server` stage. With CI's profile, not the shipping one (decision:
 # docs/decisions/2026-12-16-ci-builds-the-server-with-its-own-profile.md): no LTO, 16 codegen units. Releases build the Dockerfile's
-# stage, with the shipping profile. Leaves the image's `server-out` parts in server-out/.
+# stage, with the shipping profile: this binary is for tests only and never goes into a published
+# image. Leaves the image's `server-out` parts in server-out/.
 # Same rules as the workflows (packages/release src/github-workflows.test.ts): actions pinned to a
 # commit, no expression in a run block (values go through env).
 name: Rust server
@@ -18,16 +19,20 @@ inputs:
 runs:
   using: composite
   steps:
-    # musl's gcc (ring's C) and target, and CI's profile with the Dockerfile's server settings (opt-level 3,
-    # panic=unwind) for the rest of the job: set before the cache, whose key includes CARGO_ env,
-    # so a change to the profile starts a cache of its own.
+    # The musl target, and CI's profile with the Dockerfile's server settings (opt-level 3,
+    # panic=unwind) for the rest of the job: set before the cache, whose key includes CARGO_ and CC
+    # env, so a change to the profile or the C compiler starts a cache of its own.
+    # The C compiler is the runner's own gcc, not musl-tools from apt, whose mirrors stall (5Pc6Ajlu):
+    # only ring has C code, and it takes nothing from the system but memset and gcc's stack check, so
+    # it links with the static musl that comes with the Rust target. Anything more fails the link: then
+    # go back to musl's headers (musl-gcc), don't add stubs for what's missing.
     - name: Toolchain
       shell: bash
       working-directory: crates
       run: |
-        sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends musl-tools >/dev/null
         rustup target add x86_64-unknown-linux-musl
         {
+          echo CC_x86_64_unknown_linux_musl=gcc
           echo CARGO_PROFILE_RELEASE_OPT_LEVEL=3
           echo CARGO_PROFILE_RELEASE_PANIC=unwind
           echo CARGO_PROFILE_RELEASE_LTO=off
@@ -48,3 +53,8 @@ runs:
         cargo build --locked --release -p ensydo-server --target x86_64-unknown-linux-musl
         mkdir -p ../server-out/owned/data/files
         cp target/x86_64-unknown-linux-musl/release/ensydo-server ../server-out/
+        # distroless/static has no libc: a server that asks for a loader wouldn't start there.
+        if readelf -lW ../server-out/ensydo-server | grep INTERP; then
+          echo "::error::The server isn't static."
+          exit 1
+        fi
