@@ -162,7 +162,7 @@ extension Session {
     let problem: String
     switch await signOut() {
     case .signedOut: return
-    case .unsynced: problem = "unsynced"
+    case .unsynced, .files: problem = "unsynced"
     case .failed(let code): problem = code
     }
     localTasks?.busy = false
