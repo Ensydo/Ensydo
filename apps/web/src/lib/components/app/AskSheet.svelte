@@ -16,6 +16,7 @@
   import { Textarea } from '#lib/components/ui/textarea/index.js';
   import { dayLabel } from '#lib/dates.js';
   import { m } from '#lib/i18n.js';
+  import { sharedText } from '#lib/ai/shared-text.js';
   import { ui } from '#lib/ui.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { undoable } from '#lib/undo.js';
@@ -238,7 +239,7 @@
                 <span class="text-muted-foreground text-meta" data-testid="ask-make-where"
                   >{[
                     listName(t.list),
-                    people.length ? m.ask_shared_with({ people: people.join(', ') }) : '',
+                    people ? sharedText(people) : '',
                     t.date ? dayLabel(t.date) : '',
                   ]
                     .filter(Boolean)

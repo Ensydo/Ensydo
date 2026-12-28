@@ -29,7 +29,9 @@
   {#if c.shared.length}
     <p class="text-sm" data-testid="ask-consent-shared">
       {m.ai_consent_shared({
-        lists: c.shared.map((l) => `${l.name} (${l.sharedWith!.join(', ')})`).join(', '),
+        lists: c.shared
+          .map((l) => (l.sharedWith?.length ? `${l.name} (${l.sharedWith.join(', ')})` : l.name))
+          .join(', '),
       })}
     </p>
   {/if}

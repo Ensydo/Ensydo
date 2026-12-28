@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Workspace } from '../workspace/workspace.svelte';
 import { AskSession, type Exchange } from './ask.svelte';
+import { sharedText } from './shared-text';
 
 const members: Record<string, { id: string; email: string }[]> = {};
+const spaces: { id: string; members: number }[] = [];
 vi.mock('../app.svelte', () => ({
   app: {
     db: null,
     me: { id: 'me' },
+    get spaces() {
+      return spaces;
+    },
     membersOf: (list: string) => members[list] ?? [],
     nameOf: (_: string, email: string) => email,
   },
@@ -42,6 +47,7 @@ const exchange = (picked: number[], sharedWith: Record<string, string[]> = {}): 
 
 beforeEach(() => {
   addTask.mockClear();
+  spaces.length = 0;
   for (const k of Object.keys(members)) delete members[k];
 });
 
@@ -68,6 +74,18 @@ describe('making the tasks an answer suggests (bVpLkmST)', () => {
     await session.make(ex);
     expect(ex.nowShared).toBe(false);
     expect(ex.made).toEqual(['id-Paint', 'id-Call']);
+  });
+
+  it('counts a list as shared once the sync says so, its people not known yet', async () => {
+    const session = new AskSession(ws);
+    const ex = exchange([0]);
+    spaces.push({ id: 'home', members: 2 });
+    await session.make(ex);
+    expect(addTask).not.toHaveBeenCalled();
+    expect(ex).toMatchObject({ nowShared: true, picked: [] });
+    expect(session.seenBy(ex, ex.answer!.make[0]!)).toEqual([]);
+    expect(sharedText([])).toBe('Shared');
+    expect(session.seenBy(ex, ex.answer!.make[1]!)).toBeNull();
   });
 
   it('goes ahead when the row already said the list is shared', async () => {

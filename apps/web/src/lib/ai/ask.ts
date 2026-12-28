@@ -32,7 +32,7 @@ export interface AskTask {
 export interface AskList {
   id: string;
   name: string;
-  /** Other people's names, when it's shared: the consent sheet names these lists */
+  /** Other people's names, when it's shared ([]: not known yet): the consent sheet names these lists */
   sharedWith?: string[];
 }
 
@@ -190,7 +190,8 @@ export function askRequest(input: AskInput): { request: ChatRequest; refs: AskRe
   });
   const lists = input.lists
     .map((l) => {
-      const shared = l.sharedWith?.length ? ` (shared with ${l.sharedWith.join(', ')})` : '';
+      const people = l.sharedWith?.length ? ` with ${l.sharedWith.join(', ')}` : '';
+      const shared = l.sharedWith ? ` (shared${people})` : '';
       return `${listRef.get(l.id)}: ${oneLine(cut(l.name, TITLE_CHARS))}${shared}`;
     })
     .join('\n');

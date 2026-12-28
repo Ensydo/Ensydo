@@ -12,7 +12,7 @@ import type { Workspace } from '../workspace/workspace.svelte';
 import { askContext, byWords, sharedLists } from './ask-context';
 import { askRequest, readAnswer, type AskAnswer, type AskList, type MadeTask } from './ask';
 import { AiError, chat, type ChatRequest, type ModelSetup } from './client';
-import { applyChanges, context, findTask, picked, undoChanges } from './ask-changes';
+import { applyChanges, context, findTask, picked, sharedWith, undoChanges } from './ask-changes';
 import { feedback } from '../feedback.svelte';
 import {
   preview,
@@ -97,7 +97,7 @@ export interface Exchange {
   made: string[];
   /** Its suggested tasks ticked (by index): none in advance, the person picks each */
   picked: number[];
-  /** The other people of its suggested tasks' lists, by list ID, as the rows say it */
+  /** The other people of its suggested tasks' shared lists, by list ID, as the rows say it */
   sharedWith: Record<string, string[]>;
   /** A list was shared since the rows said it wasn't: nothing was made, its tasks are unticked */
   nowShared: boolean;
@@ -206,19 +206,18 @@ export class AskSession {
 
   /** The other people of the lists `tasks` go to, now (only lists shared with someone) */
   #sharedNow(tasks: MadeTask[]): Record<string, string[]> {
-    const { sharedWith } = context(this.ws);
     return Object.fromEntries(
       tasks.flatMap((t) => {
         const list = this.#listOf(t);
-        const people = list ? sharedWith(list) : [];
-        return list && people.length ? [[list, people]] : [];
+        const people = list ? sharedWith(list) : null;
+        return list && people ? [[list, people]] : [];
       }),
     );
   }
 
-  /** The other people who'd see a suggested task, as its row says it */
-  seenBy(ex: Exchange, t: MadeTask): string[] {
-    return ex.sharedWith[this.#listOf(t) ?? ''] ?? [];
+  /** The other people who'd see a suggested task, as its row says it; null: nobody */
+  seenBy(ex: Exchange, t: MadeTask): string[] | null {
+    return ex.sharedWith[this.#listOf(t) ?? ''] ?? null;
   }
 
   /**
@@ -344,13 +343,6 @@ export class AskSession {
     const all = view.lists.flatMap((l) => [...l.open, ...l.done]);
     const words = byWords(all, question);
     const byMeaning = await this.#byMeaning(question);
-    const me = app.me?.id ?? null;
-    const sharedWith = (listId: string) =>
-      app
-        .membersOf(listId)
-        .filter((u) => u.id !== me && !u.agentOf)
-        .map((u) => app.nameOf(u.id, u.email) || u.email || '')
-        .filter(Boolean);
     const today = localDate();
     // A list made for a routine isn't one to the user (List.forRoutine): Ask never names it
     const lists = view.lists.filter((l) => !l.forRoutine);

@@ -34,21 +34,31 @@ export function findTask(ws: Workspace, id: string): Task | undefined {
   return undefined;
 }
 
+/**
+ * The other people of a list by name, null when it isn't shared. Shared by what the sync says too
+ * (`spaces`): its people are asked for after that, so [] is a shared list whose people aren't
+ * known (yet).
+ */
+export function sharedWith(listId: string): string[] | null {
+  const me = app.me?.id ?? null;
+  const people = app
+    .membersOf(listId)
+    .filter((u) => u.id !== me && !u.agentOf)
+    .map((u) => app.nameOf(u.id, u.email) || u.email || '')
+    .filter(Boolean);
+  const shared = app.spaces.some((s) => s.id === listId && s.members >= 2);
+  return people.length || shared ? people : null;
+}
+
 /** What changes.ts's rules read, from the workspace */
 export function context(ws: Workspace): Context {
   const view = ws.data.view;
-  const me = app.me?.id ?? null;
   return {
     task: (id) => findTask(ws, id),
     descendants: (id) => ws.act.descendants(id),
     // Not a list made for a routine (List.forRoutine): no task moves there
     listIds: new Set(view.lists.filter((l) => !l.forRoutine).map((l) => l.id)),
-    sharedWith: (listId) =>
-      app
-        .membersOf(listId)
-        .filter((u) => u.id !== me && !u.agentOf)
-        .map((u) => app.nameOf(u.id, u.email) || u.email || '')
-        .filter(Boolean),
+    sharedWith,
   };
 }
 
