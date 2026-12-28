@@ -4808,7 +4808,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erledigt: du meldest dich jetzt mit % an."
+            "value": "Erledigt: du meldest dich jetzt mit %@ an."
           }
         }
       }
@@ -7420,7 +7420,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mehr zu %"
+            "value": "Mehr zu %@"
           }
         }
       }
@@ -12000,7 +12000,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Link ist für %, aber dieses iPhone ist bei % angemeldet. Öffne ihn auf einem Gerät, das bei % angemeldet ist."
+            "value": "Dieser Link ist für %1$@, aber dieses iPhone ist bei %2$@ angemeldet. Öffne ihn auf einem Gerät, das bei %3$@ angemeldet ist."
           }
         }
       }
