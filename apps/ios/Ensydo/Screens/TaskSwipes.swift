@@ -95,6 +95,7 @@ struct TaskSwipes: ViewModifier {
   }
 
   private func act(_ swipe: TaskSwipe) {
+    session.tips.learned(.swipe)
     switch swipe {
     case .select: picking?.start(task.id)
     case .complete: toggle()

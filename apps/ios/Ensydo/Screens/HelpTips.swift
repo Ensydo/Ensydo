@@ -88,9 +88,54 @@ struct TipHost: View {
   let covered: Bool
   @Environment(Session.self) private var session
   @Environment(Ways.self) private var ways
+  @Environment(\.scenePhase) private var phase
   @State private var shows = false
 
+  /// What a tip that comes by itself waits for: it's due, and the screen has been calm for a moment.
+  private struct Calm: Hashable {
+    let next: Tips.Tip?
+    let busy: Bool
+    let page: Page
+  }
+  private struct Page: Hashable {
+    let tab: MainTab
+    let pages: Int
+  }
+  /// It had nothing to point at there.
+  @State private var nowhere: Page?
+  private var calm: Calm {
+    Calm(
+      next: session.tips.next,
+      busy: covered || ways.tip != nil || session.guide.running || phase != .active,
+      page: Page(tab: ways.tab, pages: ways.pages[ways.tab]?.count ?? 0))
+  }
+
+  /// Away without Got it.
+  private func away() {
+    if ways.tipCame, shows { session.tips.hidden(.swipe) }
+    close()
+  }
+
+  private func close() {
+    ways.tip = nil
+    ways.tipCame = false
+  }
+
   var body: some View {
+    // @feature:onboarding.tips
+    Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+      .task(id: calm) {
+        guard calm.next == .swipe, !calm.busy, calm.page != nowhere else { return }
+        try? await Task.sleep(for: .milliseconds(1500))
+        guard !Task.isCancelled else { return }
+        ways.tipCame = true
+        ways.tip = .swipe
+      }
+      .onChange(of: phase) { if phase == .active { session.tips.again() } }
+      .onChange(of: session.settings.shown.model?.prefs.tips) { was, now in
+        if was != nil, now != nil { session.tips.again() }
+        if now == false, ways.tipCame { close() }
+      }
     if let tip = ways.tip {
       GeometryReader { space in
         if shows, !covered {
@@ -107,7 +152,11 @@ struct TipHost: View {
                 .accessibilityIdentifier("tip says")
               HStack {
                 Spacer(minLength: 0)
-                BubbleButton(name: "Got it") { ways.tip = nil }.accessibilityIdentifier("tip ok")
+                BubbleButton(name: "Got it") {
+                  if ways.tipCame { session.tips.learned(.swipe) }
+                  close()
+                }
+                .accessibilityIdentifier("tip ok")
               }
             }
           }
@@ -120,12 +169,49 @@ struct TipHost: View {
       .task(id: tip) {
         shows = false
         try? await Task.sleep(for: .milliseconds(700))
-        shows = !Task.isCancelled
+        guard !Task.isCancelled else { return }
+        if ways.tipCame {
+          // No task on this page to point at: it waits for one that has some.
+          if GuideMarks.shared.spots.isEmpty {
+            nowhere = calm.page
+            return close()
+          }
+          session.tips.shown(.swipe)
+        }
+        shows = true
       }
       // Tried, or somewhere else by now.
-      .onChange(of: covered) { if covered, shows { ways.tip = nil } }
-      .onChange(of: ways.tab) { if shows { ways.tip = nil } }
+      .onChange(of: covered) { if covered, shows || ways.tipCame { away() } }
+      .onChange(of: ways.tab) { if shows { away() } }
+      // Its row was swiped.
+      .onChange(of: session.tips.isLearned(.swipe)) { if ways.tipCame, shows { close() } }
       .onDisappear { shows = false }
+    }
+  }
+}
+
+/// What a checklist or a subtask is, under the first one's field.
+// @feature:onboarding.tips
+struct ExplainedTip: View {
+  let what: Tips.Explained
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    if session.tips.explaining == what {
+      VStack(alignment: .leading, spacing: 0) {
+        Text(
+          what == .checklist
+            ? "A checklist is for quick ticks. A step that needs its own date, reminder or person is better as a subtask."
+            : "A subtask can have its own date, reminder and person. For quick ticks, use the checklist."
+        )
+        .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("tip explains")
+        TextAction("Got it") { session.tips.explained(true) }
+          .accessibilityIdentifier("tip explains ok")
+      }
+      .padding(.horizontal, 14)
+      .padding(.top, 8)
     }
   }
 }

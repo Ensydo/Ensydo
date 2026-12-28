@@ -41,7 +41,10 @@ struct TaskMenu: View {
       Button { session.convert(ids, toNote: true) } label: { label("Turn into a note", .note) }
     }
     if let picking {
-      Button { picking.start(task.id) } label: { label("Select", .completed) }
+      Button {
+        picking.start(task.id)
+        session.tips.slow(.swipe)
+      } label: { label("Select", .completed) }
     }
     Section {
       Button(role: .destructive) { session.trash(ids) } label: { label("Delete", .trash) }
