@@ -26,6 +26,7 @@ import {
   setCheckin,
   SyncEngine,
   updateItem,
+  updateList,
 } from '@ensydo/kernel';
 import type { FileTransport, LocalRecord, Transport } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
@@ -834,6 +835,108 @@ describe('a backup restored after a list was deleted for good', () => {
     expect(more).toEqual([]);
     expect(draft).toMatchObject({ id: one, title: 'one' });
     expect(draft!.changes).toMatchObject([{ what: 'body', added: ['written offline'] }]);
+  });
+
+  // What was moved to another list is still there: the copy of the old one goes without it.
+  it.each([
+    ['without a server', false, 0, 0],
+    ['before the move went out', true, 0, 0],
+    ['after the move went out', true, 1, 0],
+    ['after both went out', true, 1, 1],
+  ])(
+    'leaves what was moved out of it where it is: %s',
+    async (_, online, afterMove, afterPurge) => {
+      const { server, devices, list } = await setup(2);
+      const [a] = devices as [SyncEngine];
+      const other = await createList(a, { name: 'Other', order: 'a1' });
+      const task = await createItem(a, list, { title: 'one', order: 'a0' });
+      await createItem(a, list, { title: 'sub', order: 'a0', parent: task });
+      await createComment(a, task, { body: 'hi', author: userId, createdAt: '2026-10-01' });
+      await createItem(a, list, { title: 'stays', order: 'a1' });
+      if (online) await settle(server, devices);
+      const backup = await backupOf(a);
+      await moveTree(a, task, other);
+      if (afterMove) await settle(server, devices);
+      await purgeList(a, list);
+      if (afterPurge) await settle(server, devices);
+      await a.restoreBackup(backup, manifest);
+      if (online) await settle(server, devices);
+      for (const d of online ? devices : [a]) {
+        const [trip, ...more] = await lists(d);
+        expect(more).toEqual([]);
+        for (const title of ['one', 'sub'])
+          expect(await titled(d, title)).toMatchObject([{ spaceId: other }]);
+        expect(await ofTypes(d, 'comment')).toMatchObject([{ spaceId: other }]);
+        expect(await titled(d, 'stays')).toMatchObject([{ spaceId: trip!.id }]);
+      }
+      // Once it's deleted for good there too, it comes back in the old list's copy.
+      await purgeItems(
+        a,
+        (await a.storage.all())
+          .filter((r) => r.spaceId === other && r.id !== other)
+          .map((r) => r.id),
+      );
+      if (online) await settle(server, devices);
+      await a.restoreBackup(backup, manifest);
+      if (online) await settle(server, devices);
+      const [trip] = await lists(a);
+      for (const title of ['one', 'sub', 'stays'])
+        expect(await titled(a, title)).toMatchObject([{ spaceId: trip!.id }]);
+      expect(await ofTypes(a, 'comment')).toHaveLength(1);
+    },
+  );
+
+  // In the trash it stays there with its tasks, as when the same device restores again.
+  it.each(['', ' (in the trash by then)'])(
+    'makes one list when a second device restores it too%s',
+    async (trash) => {
+      const { server, devices, list } = await setup(2);
+      const [a, b] = devices as [SyncEngine, SyncEngine];
+      await createItem(a, list, { title: 'one', order: 'a0' });
+      await settle(server, devices);
+      const backup = await backupOf(a);
+      await purgeList(a, list);
+      await settle(server, devices);
+      await a.restoreBackup(backup, manifest);
+      if (trash)
+        await updateList(a, (await lists(a))[0]!.id, { deletedAt: '2026-12-01T10:00:00.000Z' });
+      await settle(server, devices);
+      expect(await b.restoreBackup(backup, manifest)).toMatchObject({ skipped: 0 });
+      await settle(server, devices);
+      for (const d of devices) {
+        const now = await lists(d);
+        expect(now).toHaveLength(1);
+        expect(await titled(d, 'one')).toMatchObject([{ spaceId: now[0]!.id }]);
+      }
+    },
+  );
+
+  // Only the list's own copy takes its tasks, whatever is in another one.
+  it.each([
+    ['shared, there before the backup', 2, true],
+    ['shared, made since', 2, false],
+    ['the user’s alone, there before the backup', 1, true],
+  ])('comes back as a list of its own beside another: %s', async (_, members, inBackup) => {
+    const { server, devices, list } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    const one = await createItem(a, list, { title: 'one', order: 'a0' });
+    await createItem(a, list, { title: 'two', order: 'a1' });
+    const make = () => createList(a, { name: 'Other', order: 'a1' });
+    let other = inBackup ? await make() : '';
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await purgeList(a, list);
+    await settle(server, devices);
+    other ||= await make();
+    await createItem(a, other, { title: 'theirs', order: 'a0' }, one);
+    server.members.set(other, members);
+    await settle(server, devices);
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    const [trip, ...more] = await lists(a);
+    expect(more).toEqual([]);
+    expect(await titled(a, 'two')).toMatchObject([{ spaceId: trip!.id }]);
+    expect((await ofTypes(a, 'item')).filter((r) => r.spaceId === other)).toHaveLength(1);
   });
 
   it('goes into the list itself when the user is in it again', async () => {
