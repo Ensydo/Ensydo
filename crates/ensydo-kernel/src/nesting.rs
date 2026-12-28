@@ -568,7 +568,9 @@ pub async fn invite_to_list<S: Sharer>(
 }
 
 /// `setRole`: (6p0xZrPZ) the owner makes someone in a list an editor or a viewer, and in the lists
-/// shared inside it that the owner owns.
+/// shared inside it that the owner owns. Those go first: when one fails or the app is closed on
+/// the way, the person still has their old role in the list itself, where the owner sees it and
+/// can do it again.
 ///
 /// # Errors
 /// `setRole: not supported`, the server's.
@@ -582,7 +584,11 @@ pub async fn set_role<S: Sharer>(
     if !s.has_set_role() {
         return Err(fail("setRole: not supported").into());
     }
-    s.set_role(list_id, user_id, role).await?;
+    // (Someone who doesn't own it is refused there before anything changes.)
+    let owner = owns(s.engine(), list_id).await?;
+    if !owner {
+        s.set_role(list_id, user_id, role).await?;
+    }
     for sub in sublists_deep(lists, list_id) {
         if sub.shared_parent != sub.parent
             || role_in(s.engine(), &sub.id).await? != SpaceRole::Owner
@@ -593,6 +599,9 @@ pub async fn set_role<S: Sharer>(
         if people.is_some_and(|p| p.iter().any(|p| p.id == user_id)) {
             s.set_role(&sub.id, user_id, role).await?;
         }
+    }
+    if owner {
+        s.set_role(list_id, user_id, role).await?;
     }
     Ok(())
 }
@@ -931,7 +940,10 @@ async fn remove_from<S: Sharer>(
 
 /// `removeFromList`: removes someone from a list this user owns, or withdraws their invitation,
 /// and does the same in every list shared inside it. Each list they were in gets a new key where
-/// this user owns it. Returns whether they were a member of the list itself.
+/// this user owns it. Returns whether they were a member of the list itself. The owner's lists
+/// inside it go first: when the app is closed on the way, the person is still among the list's
+/// people, where the owner sees them and can do it again; out of the list but still in one inside
+/// it, nothing would show that they are.
 ///
 /// # Errors
 /// [`RemoveError::StillInLists`] when lists inside it failed; the engine's, the server's.
@@ -943,7 +955,11 @@ pub async fn remove_from_list<S: Sharer>(
 ) -> Result<bool, RemoveError> {
     // Lists the server took them out of: a failure after that (the new key) is the rekey mark's.
     let mut removed = BTreeSet::new();
-    let was_member = remove_from(s, list_id, user_id, &mut removed).await?;
+    // (Someone who doesn't own it is refused there before anything changes.)
+    let mut was_member = None;
+    if !owns(s.engine(), list_id).await? {
+        was_member = Some(remove_from(s, list_id, user_id, &mut removed).await?);
+    }
     let mut failed = Vec::new();
     let mut cause = None;
     for sub in sublists_deep(lists, list_id) {
@@ -960,6 +976,10 @@ pub async fn remove_from_list<S: Sharer>(
             cause.get_or_insert(err);
         }
     }
+    let was_member = match was_member {
+        Some(was) => was,
+        None => remove_from(s, list_id, user_id, &mut removed).await?,
+    };
     if let Some(cause) = cause {
         return Err(RemoveError::StillInLists {
             lists: failed,
