@@ -2,9 +2,12 @@ package com.ensydo.nativeapp.screens.upcoming
 
 import android.app.Application
 import android.content.Context
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -51,10 +55,11 @@ import org.robolectric.annotation.Config
 
 /** Upcoming with the new bottom bar: a switch under its header shows the list or the calendar in its place. */
 class UpcomingPlaceComposeTest : NotesComposeTest() {
-    /** The core; the months beside the one shown come once [others] opens (null: at once). */
-    private class Fake(private val others: CountDownLatch? = null) : ScreenSource {
+    /** The core; the months beside the one shown come once [others] opens (null: at once), and the strip has its days with [strip]. */
+    private class Fake(private val others: CountDownLatch? = null, private val strip: Boolean = false) : ScreenSource {
         private val upcoming = javaClass.getResource("/upcoming-events.json")!!.readText()
         private val month = javaClass.getResource("/calendar-month.json")!!.readText()
+        private val days = javaClass.getResource("/calendar-days.json")!!.readText()
 
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
             onChange()
@@ -64,10 +69,16 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
         override fun read(key: String): String? = when {
             key == Route.Upcoming.coreKey -> upcoming
             JSONObject(key).getString("screen") == "calendar" -> month.also { if (JSONObject(key).has("month")) others?.await() }
+            strip && JSONObject(key).getString("screen") == "calendarDays" -> days.takeIf { JSONObject(key).optString("from", FIRST) == FIRST }
             else -> null
         }
 
         override fun send(event: () -> JSONObject) = Unit
+
+        private companion object {
+            /** The strip's first day, and the only page of days there is. */
+            const val FIRST = "2026-12-14"
+        }
     }
 
     private val prefs = ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("upcoming-test", Context.MODE_PRIVATE)
@@ -154,6 +165,38 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
         place(store())
         await { count("calendar-view") == 1 }
         assertEquals(0, count("tasks"))
+    }
+
+    // @feature:views.upcoming
+    // @feature:calendar.views
+    @Test
+    fun a_day_opened_from_the_strip_is_still_open_after_android_ended_the_app() {
+        lateinit var back: OnBackPressedDispatcher
+        val vm = UpcomingViewModel(Fake(strip = true))
+        val calendar = CalendarViewModel(Fake(strip = true))
+        val restore = StateRestorationTester(rule)
+        restore.setContent {
+            back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            // (A new one after the restore, as the process is: only what's saved comes back.)
+            val parts = remember { store() }
+            EnsydoTheme { UpcomingPlace(parts, vm, calendar, ui, {}, { _, _ -> }, onRoutine = { _, _, _ -> }) }
+        }
+        await { count("upcoming-day-2026-12-14") == 1 }
+        rule.onNodeWithTag("upcoming-day-2026-12-14").performClick()
+        await { count("calendar-view") == 1 }
+        rule.waitForIdle()
+        val title = words("list-title")
+
+        restore.emulateSavedInstanceStateRestore()
+        await { count("calendar-view") == 1 || count("tasks") == 1 }
+        rule.waitForIdle()
+        assertEquals(1, count("calendar-view"))
+        assertEquals(title, words("list-title"))
+
+        // And Back still goes to the list.
+        rule.runOnUiThread { back.onBackPressed() }
+        await { count("tasks") == 1 }
+        assertEquals(0, count("calendar-view"))
     }
 
     private fun tapAgain() = rule.runOnUiThread { ui.placeAgain!!.tap() }

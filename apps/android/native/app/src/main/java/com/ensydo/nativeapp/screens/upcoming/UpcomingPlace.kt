@@ -65,11 +65,15 @@ fun UpcomingPlace(
     /** A card let go in another column of the view's board: the core's batch `dropColumn`. */
     onDropColumn: ((ColumnDrop) -> Unit)? = null,
 ) {
-    LaunchedEffect(parts) { parts.load() }
     // Held here, so the list comes back from the calendar where it was.
     val listState = rememberLazyListState()
     // The day the calendar opens at: one tapped in the week strip that the list doesn't have.
     var day by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(parts) {
+        // Back after Android ended the app: at that day, not the part kept on disk (which it never changed).
+        if (day != null) parts.show(UpcomingPart.Calendar)
+        parts.load()
+    }
     val choose = { part: UpcomingPart ->
         day = null
         parts.choose(part)
