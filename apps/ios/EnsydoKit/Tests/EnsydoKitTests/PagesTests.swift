@@ -116,5 +116,9 @@ struct PagesTests {
     #expect(CalendarDrag.end(y: 0, start: 540, hour: 48) == 555)
     #expect(CalendarDrag.times(around: 610) == [550, 600, 615, 670].map(CalendarDrag.snapped))
     #expect(CalendarDrag.times(around: 0) == [15, 60])
+    #expect(CalendarDrag.ends(start: 540, end: 600) == [585, 615])
+    #expect(CalendarDrag.ends(start: 540, end: 540) == [555])
+    // One that starts at the very end of the day can't end later in it.
+    #expect(CalendarDrag.ends(start: 1425, end: 1425) == [])
   }
 }
