@@ -13,11 +13,10 @@
   /** What it shows: the tools (on About) or the packages with their licenses (About's sub-page). */
   let { show }: { show: 'tools' | 'licenses' } = $props();
 
-  type Part = 'app' | 'server' | 'android' | 'extension';
+  type Part = 'app' | 'server' | 'extension';
   const PART: Record<Part, () => string> = {
     app: m.about_part_app,
     server: m.about_part_server,
-    android: m.about_part_android,
     extension: m.about_part_extension,
   };
 
@@ -29,8 +28,6 @@
       license: string;
       author?: string;
       url?: string;
-      /** Where its license is, when there's no text of it */
-      licenseUrl?: string;
       /** Where it ships */
       parts: Part[];
       /** Its license file's text, in `texts` */
@@ -56,7 +53,6 @@
     ['Hono', 'https://hono.dev'],
     ['Node.js', 'https://nodejs.org'],
     ['PostgreSQL', 'https://www.postgresql.org'],
-    ['Capacitor', 'https://capacitorjs.com'],
     ['Kotlin', 'https://kotlinlang.org'],
     ['Android Jetpack', 'https://developer.android.com/jetpack'],
     ['UnifiedPush', 'https://unifiedpush.org'],
@@ -136,15 +132,6 @@
                     rel="noopener noreferrer"
                     class="hover:text-foreground inline-flex items-center gap-1 underline-offset-2 hover:underline"
                     >{m.about_website()}<ExternalLink class="size-3" /></a
-                  >
-                {/if}
-                {#if p.text === undefined && p.licenseUrl}
-                  <a
-                    href={p.licenseUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="hover:text-foreground inline-flex items-center gap-1 underline-offset-2 hover:underline"
-                    >{m.about_license_link()}<ExternalLink class="size-3" /></a
                   >
                 {/if}
               </p>

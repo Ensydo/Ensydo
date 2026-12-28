@@ -23,10 +23,6 @@ apps/web/motion-results/
 
 # Google Play's pictures (apps/android/store/pictures.md)
 apps/android/store/pictures/
-# Output of the Android reliability test (apps/android/test)
-apps/android/test/out/
-# Output of apps/android/build.sh
-apps/android/out/
 coverage/
 # Cargo's builds (crates/)
 crates/target/

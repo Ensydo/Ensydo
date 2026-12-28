@@ -2,7 +2,6 @@
  * Which repo paths each check (e2e, visual, motion) can't see (UNSEEN), for the pull-request
  * plan (pr-gates.ts).
  */
-import { ANDROID_NOT_WEBVIEW } from './motion-gating.ts';
 
 /**
  * The Rust workspace's parts in the app's image (RTiwfx33): the server (ensydo-server) and the
@@ -26,7 +25,7 @@ const UNSEEN_BY_ALL = [
   /^assets\//,
   /^packages\/release\//,
   // The other workflows (ci.yml's own changes run every part: pr-gates.ts OWN_WORKFLOW).
-  /^\.github\/workflows\/(release|nightly|android-unit|android-native|android-startspike|native-app|native-inspect|native-meaning-measure|ios|ios-inspect|rust|api|onnxruntime|onnxruntime-advisories)\.yml$/,
+  /^\.github\/workflows\/(release|nightly|android-unit|android-startspike|native-app|native-inspect|native-meaning-measure|ios|ios-inspect|rust|api|onnxruntime|onnxruntime-advisories)\.yml$/,
   // The Rust workspace's parts the app's image doesn't hold (rust.yml checks them): the image is
   // the Rust server and the web on the Rust kernel (RTiwfx33, SHIPPED_CRATES), the rest isn't.
   // Not its build output (target/, gitignored, so in no diff): the CLI reads the kernel from there.
@@ -49,7 +48,7 @@ const UNSEEN_BY_ALL = [
   /\.test\.ts$/,
 ];
 const E2E_SPECS = /^apps\/web\/e2e\/.*\.spec\.ts$/;
-/** The Android app: no browser check plays it (visual sees its WebView-facing part, ANDROID_NOT_WEBVIEW). */
+/** The Android and watch apps: no browser check plays them. */
 const ANDROID_APP = /^apps\/android\//;
 const MOTION = /^apps\/web\/(e2e-motion\/|playwright\.motion\.config\.ts$)/;
 const SCREENSHOTS = /^apps\/web\/(e2e-screenshots\/|playwright\.screenshots\.config\.ts$)/;
@@ -74,15 +73,15 @@ const LABS = [
  * - e2e: the app (web, server, core, client), apps/cli (agents.spec drives its source) and
  *   e2e-marketing's demo data (calendar-view.spec).
  * - visual (motion:check, screenshots, card-frames on Android): the app; screenshots sign up a
- *   demo user on the server, so it counts; and the Android app's WebView-facing part (its
- *   emulator part runs when that changed, motion-gating.ts ANDROID_SEES).
+ *   demo user on the server, so it counts. Its emulator part runs only for what
+ *   motion-gating.ts ANDROID_SEES names.
  * - motion: the web app only: every e2e-motion spec answers /api/** itself (stage.ts).
  * None of them sees the /dev labs no spec opens (LABS).
  */
 export const UNSEEN: Record<string, RegExp[]> = {
   // (Not e2e-marketing: calendar-view.spec plays its demo data.)
   e2e: [...UNSEEN_BY_ALL, ANDROID_APP, ...LABS, MOTION, SCREENSHOTS],
-  visual: [...UNSEEN_BY_ALL, ANDROID_NOT_WEBVIEW, ...LABS, E2E_SPECS, MARKETING, /^apps\/cli\//],
+  visual: [...UNSEEN_BY_ALL, ANDROID_APP, ...LABS, E2E_SPECS, MARKETING, /^apps\/cli\//],
   motion: [
     ...UNSEEN_BY_ALL,
     ANDROID_APP,

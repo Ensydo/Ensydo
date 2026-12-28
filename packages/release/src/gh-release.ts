@@ -331,7 +331,8 @@ export async function tag(ctx: GhCtx, sha: string, tagName: string): Promise<voi
 /**
  * The oldest Android the release's app for phones runs on (API level), once that is the native app:
  * its build.gradle's minSdk. Servers don't offer the release to an older phone by it
- * (crates/ensydo-server/src/releases.rs), as the Capacitor app there would offer any newer build.
+ * (crates/ensydo-server/src/releases.rs): the Capacitor app still installed there would offer any
+ * newer build.
  */
 export function minAndroid(
   native = join(import.meta.dirname, '../../../apps/android/native'),

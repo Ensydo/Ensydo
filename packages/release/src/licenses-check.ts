@@ -3,16 +3,12 @@
  * "Dependency licenses"). `pnpm licenses:check` (CI's check) reads what ships:
  * - the npm packages of the web app, the desktop app and the extension, dev dependencies included
  *   (their builds bundle svelte, kit, bits-ui, electron, …), and the production dependencies of
- *   the server, the CLI and the shared packages;
- * - the Android app's native libraries (`apps/android/licenses.json`, Gradle's `writeLicenses`).
+ *   the CLI and the shared packages.
  * A license expression passes when one side of each OR is allowed (`AND`: both). Packages whose
- * metadata names no license get it from KNOWN (checked by hand in their license file). The Play
- * build's proprietary Google libraries (EXCEPTED) are listed apart: only the Play flavour links
- * them, the F-Droid (foss) build has none (docs/development.md, "Dependency licenses").
+ * metadata names no license get it from KNOWN (checked by hand in their license file).
  * Exit 0 all compatible, 1 something isn't (each listed with where it ships).
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** SPDX ids compatible with AGPL-3.0-only (permissive, weak copyleft that allows it, GPL-3.0+) */
@@ -45,23 +41,6 @@ export const ALLOWED = new Set([
 export const KNOWN: Record<string, string> = {
   khroma: 'MIT',
 };
-
-/** The names Gradle's license metadata uses, by SPDX id */
-const ANDROID_NAMES: Record<string, string> = {
-  'The Apache Software License, Version 2.0': 'Apache-2.0',
-  'The Apache License, Version 2.0': 'Apache-2.0',
-  'Apache License, Version 2.0': 'Apache-2.0',
-  'Apache 2.0': 'Apache-2.0',
-  'MIT License': 'MIT',
-  'The MIT License': 'MIT',
-};
-
-/** Proprietary licenses of the Play flavour's Google libraries (not in the foss build) */
-export const EXCEPTED = new Set([
-  'Android Software Development Kit License',
-  'ML Kit Terms of Service',
-  'Play Core Software Development Kit Terms of Service',
-]);
 
 /** Whether an SPDX expression (OR, AND, WITH, parentheses) is compatible. */
 export function compatible(expr: string): boolean {
@@ -114,17 +93,8 @@ export function fromPnpm(json: string, where: string): Dep[] {
   return out;
 }
 
-/** apps/android/licenses.json's libraries as deps. */
-export function fromAndroid(json: string): Dep[] {
-  return (JSON.parse(json) as { name: string; license?: string }[]).map((l) => {
-    const license = l.license ?? 'Unknown';
-    return { name: l.name, license: ANDROID_NAMES[license] ?? license, where: 'android' };
-  });
-}
-
 /** The deps that don't pass. */
-export const incompatible = (deps: Dep[]) =>
-  deps.filter((d) => !EXCEPTED.has(d.license) && !compatible(d.license));
+export const incompatible = (deps: Dep[]) => deps.filter((d) => !compatible(d.license));
 
 function main(): number {
   const root = new URL('../../../', import.meta.url).pathname;
@@ -139,7 +109,6 @@ function main(): number {
     ...['apps/cli', 'packages/kernel', 'packages/client'].flatMap((d) =>
       fromPnpm(list(d, true), d),
     ),
-    ...fromAndroid(readFileSync(join(root, 'apps/android/licenses.json'), 'utf8')),
   ];
   const bad = incompatible(deps);
   for (const d of bad) console.log(`${d.name}: ${d.license} (${d.where})`);

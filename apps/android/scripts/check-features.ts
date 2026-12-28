@@ -2,7 +2,7 @@
  * Checks that an App Bundle requires no hardware feature that keeps Google Play from offering the
  * app to whole device classes (JbH78Bzq):
  *
- *   tsx scripts/check-features.ts <aab>
+ *   node scripts/check-features.ts <aab>
  *
  * A `uses-feature` Android counts as required, declared or implied, limits the devices Play offers
  * the app to. Implied ones come from the merged manifest without anyone writing them: an activity
@@ -106,7 +106,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     for (const f of restricting)
       console.error(`  ${f.name}${f.reason ? ` (implied: ${f.reason})` : ''}`);
     console.error(
-      'Declare each optional in apps/android/android/app/src/play/AndroidManifest.xml:\n' +
+      'Declare each optional in apps/android/native/app/src/play/AndroidManifest.xml:\n' +
         '  <uses-feature android:name="…" android:required="false" />',
     );
     process.exit(1);

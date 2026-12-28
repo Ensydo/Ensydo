@@ -79,7 +79,6 @@ const SITE_BG = { light: '#FCFCFD', dark: '#111114' };
 
 const web = 'apps/web/static/';
 const site = 'apps/site/public/';
-const res = 'apps/android/android/app/src/main/res/';
 const wear = 'apps/android/android/wear/src/main/res/';
 const nativeRes = 'apps/android/native/app/src/main/res/';
 const ext = 'apps/extension/icons/';
@@ -95,10 +94,6 @@ const DPI = [
 
 /** The app's dark background (apps/web/src/app.html theme-color): behind the watch's cube */
 const DARK = '#1D1D20';
-
-/** Android's splash icon, in dp: the box the system draws it in (an icon without its own background)
- *  and the cube inside, the web splash's 4rem at the app's 17 px root font (routes/layout.css) */
-export const SPLASH = { box: 288, mark: 68 };
 
 /** The native app's splash icon (core-splashscreen, without an icon background): the 288 dp box,
  *  and the zoom that makes the cube fill the 192 dp circle the system shows of it. At zoom 1 the
@@ -154,26 +149,9 @@ export const TARGETS: Target[] = [
   { kind: 'png', out: ext + 'icon-32.png', from: 'mark', size: 32 },
   { kind: 'png', out: ext + 'icon-48.png', from: 'mark', size: 48, pad: 1 },
   { kind: 'png', out: ext + 'icon-128.png', from: 'mark', size: 128, pad: 16 },
-  // The Android app: the adaptive icon's foreground (108 dp, a vector, sharp at every density) and
-  // the legacy launcher icons (48 dp) for Android 7 (minSdk 24), which has no adaptive icons
-  {
-    kind: 'markVector',
-    out: res + 'drawable/ic_launcher_foreground_ensydo.xml',
-    size: 108,
-    note: "The adaptive icon's foreground: the cube in the 72 dp the launcher shows.",
-  },
-  ...DPI.flatMap(([dpi, k]): Target[] => [
-    { kind: 'png', out: `${res}mipmap-${dpi}/ic_launcher.png`, from: 'tile', size: 48 * k },
-    {
-      kind: 'png',
-      out: `${res}mipmap-${dpi}/ic_launcher_round.png`,
-      from: 'tile',
-      size: 48 * k,
-      circle: true,
-    },
-  ]),
-  // The native Android app (apps/android/native): the same adaptive icon as the Capacitor app. Its
-  // minSdk is 26, so the launcher always takes mipmap-anydpi-v26: no legacy PNGs
+  // The Android app (apps/android/native): the adaptive icon's foreground (108 dp, a vector, sharp
+  // at every density). Its minSdk is 26, so the launcher always takes mipmap-anydpi-v26: no
+  // legacy PNGs
   {
     kind: 'markVector',
     out: nativeRes + 'drawable/ic_launcher_foreground_ensydo.xml',
@@ -199,31 +177,6 @@ export const TARGETS: Target[] = [
   {
     kind: 'vector',
     out: nativeRes + 'drawable/ic_stat_ensydo.xml',
-    size: 24,
-    fit: { glyph: 22 },
-    note: "Notification icon: the themed icon's glyph, white on transparent.",
-  },
-  // Android's start splash (res/values/styles.xml): the cube as large as the web app's own start
-  // splash shows it (4rem, routes/layout.css #boot-shell), in the 288 dp the system draws a splash
-  // icon at, so the hand-over to the web page is one picture, not a big cube then a small one,
-  // and sharp (the launcher foreground stretched to 288 dp was blurry; Hb6HzjIT).
-  ...DPI.map(([dpi, k]): Target => ({
-    kind: 'png',
-    out: `${res}drawable-${dpi}/splash_ensydo.png`,
-    from: 'mark',
-    size: SPLASH.box * k,
-    pad: ((SPLASH.box - SPLASH.mark) / 2) * k,
-  })),
-  {
-    kind: 'vector',
-    out: res + 'drawable/ic_launcher_monochrome_ensydo.xml',
-    size: 108,
-    fit: 'foreground',
-    note: "Themed icon: the cube in one colour, the tick cut out; placed like the foreground's cube.",
-  },
-  {
-    kind: 'vector',
-    out: res + 'drawable/ic_stat_ensydo.xml',
     size: 24,
     fit: { glyph: 22 },
     note: "Notification icon: the themed icon's glyph, white on transparent.",

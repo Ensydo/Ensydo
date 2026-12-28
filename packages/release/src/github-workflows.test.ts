@@ -169,7 +169,6 @@ function problems(text: string, file = ''): string[] {
 describe('the GitHub workflows (2u0dGGQX)', () => {
   it('are there: CI, the Android unit tests, native store and start spike, the native app, its inspection and its search by meaning measured, the nightlies, our ONNX Runtime and its weekly advisory check, Rust, the API suite, a branch image, the iOS app and its inspection, the image mirror', () => {
     expect(files.sort()).toEqual([
-      'android-native.yml',
       'android-startspike.yml',
       'android-unit.yml',
       'api.yml',
@@ -298,7 +297,6 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       'ci.yml',
       'native-app.yml',
       'android-unit.yml',
-      'android-native.yml',
       'android-startspike.yml',
       'rust.yml',
       'api.yml',

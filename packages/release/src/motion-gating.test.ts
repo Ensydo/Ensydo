@@ -5,8 +5,6 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Git } from './git.ts';
 import {
-  ANDROID_NOT_WEBVIEW,
-  ANDROID_WEBVIEW,
   gitTree,
   forPush,
   pickMotion,
@@ -16,7 +14,6 @@ import {
   SURFACES,
   type Tree,
 } from './motion-gating.ts';
-import { UNSEEN } from './unseen.ts';
 
 const APP = 'apps/web/src/lib/components/app';
 const MAIN_PANE = `${APP}/MainPane.svelte`;
@@ -187,26 +184,5 @@ describe('gitTree', () => {
   it("throws on what it can't read, so the pick runs everything", () => {
     r.change({ 'a.ts': '' });
     expect(() => gitTree(ctx(), 'f'.repeat(40), () => true).importers('a.ts')).toThrow();
-  });
-});
-
-describe('ANDROID_WEBVIEW', () => {
-  it("sees the Android app's WebView-facing part, which visual sees too", () => {
-    for (const [f, webview] of [
-      ['apps/android/android/app/src/main/AndroidManifest.xml', true],
-      ['apps/android/capacitor.config.json', true],
-      ['apps/android/package.json', true],
-      ['apps/android/android/wear/build.gradle', false],
-      ['apps/android/scripts/csp.ts', false],
-      ['apps/android/test/seed-many.ts', false],
-    ] as const) {
-      expect(ANDROID_WEBVIEW.test(f), f).toBe(webview);
-      expect(ANDROID_NOT_WEBVIEW.test(f), f).toBe(!webview);
-      expect(!UNSEEN.visual!.some((re) => re.test(f)), f).toBe(webview);
-      expect(
-        UNSEEN.motion!.some((re) => re.test(f)),
-        f,
-      ).toBe(true);
-    }
   });
 });
