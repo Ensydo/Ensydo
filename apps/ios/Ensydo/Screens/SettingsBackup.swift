@@ -45,6 +45,7 @@ struct BackupPage: View {
   @State private var restoring = false
   @State private var deleting = false
   @State private var unsynced: Int?
+  @State private var files: Int?
   @State private var deleteFailed = false
 
   private var local: Bool { session.server == nil }
@@ -75,6 +76,7 @@ struct BackupPage: View {
     ) {
       Button("Log out and lose them", role: .destructive) { deleteAll(force: true) }
     }
+    .leavingFiles($files) { deleteAll(force: false, dropping: true) }
     .fileMover(isPresented: $saving, file: leaving?.url) { result in
       moved((try? result.get()) != nil)
     } onCancellation: {
@@ -291,16 +293,17 @@ struct BackupPage: View {
     }
   }
 
-  private func deleteAll(force: Bool) {
+  private func deleteAll(force: Bool, dropping: Bool = false) {
     deleteFailed = false
     Task {
       if local {
         deleteFailed = await session.deleteLocal() != nil
         return
       }
-      switch await session.signOut(force: force) {
+      switch await session.signOut(force: force, dropping: dropping) {
       case .signedOut: break
       case .unsynced(let count): unsynced = count
+      case .files(let count): files = count
       case .failed: deleteFailed = true
       }
     }
@@ -465,12 +468,23 @@ struct RestoreSheet: View {
         self.picked = nil
         if merge {
           result = restored
-        } else if restored.filesFailed > 0 {
+        } else {
           // The start screen is gone with this sheet: the app says it.
-          session.problem = String(
-            localized:
-              "Attachments that couldn’t be restored: \(restored.filesFailed). Keep the backup, and restore it again to try them once more."
-          )
+          var missing: [String] = []
+          if restored.skipped > 0 {
+            missing.append(
+              String(
+                localized:
+                  "Left out (unreadable, or lists you can’t edit): \(restored.skipped)."))
+          }
+          if restored.filesFailed > 0 {
+            missing.append(
+              String(
+                localized:
+                  "Attachments that couldn’t be restored: \(restored.filesFailed). Keep the backup, and restore it again to try them once more."
+              ))
+          }
+          if !missing.isEmpty { session.problem = missing.joined(separator: "\n\n") }
         }
       case .failure(let error): problem = words(error.code)
       }
