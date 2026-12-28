@@ -109,7 +109,7 @@ struct PrivacyNote: View {
     }
     detail(
       "Notifications",
-      "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task."
+      "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task. In the browser, reminders come through your browser maker’s push service (Google, Mozilla, Apple), encrypted, with only your account ID, a time and a code that only your devices can match to the task."
     )
     if note?.sendsEmail != false {
       detail(
@@ -118,12 +118,24 @@ struct PrivacyNote: View {
       )
     }
     detail(
+      "Calendar links",
+      "On the web, calendars you add by link are fetched by the server, unencrypted, and passed to your device without being stored or logged. In this app the iPhone fetches them itself, without the server. Which calendars you have stays encrypted."
+    )
+    detail(
+      "Imports",
+      "Importing from another app (Settings › Import) happens on your device. For Todoist, your device fetches your account straight from Todoist with the API token you paste; this server never sees the token or what’s read, and the token isn’t saved."
+    )
+    detail(
       "Titles for links",
       "On the web only if you turn on Titles for links there: links you type are fetched by the server, unencrypted, and only the page’s title is passed to your device, without being stored or logged. In this app Titles for links is on by default: the iPhone itself opens each link’s page to read its title, without the server. The switch in Settings › Privacy & security turns it off."
     )
     detail(
       "On your devices",
       "Your devices keep an encrypted copy of your data, so the app works offline. The app opens it without asking, so the device’s own encryption and screen lock matter. Logging out deletes it from that device."
+    )
+    detail(
+      "Browser extension",
+      "The extension reads a page only when you save it: its title, address and the selected text or article. It sends them only end-to-end encrypted, to this server, like any task. It keeps today’s tasks in the browser’s extension storage for its popup until you sign out, and sends no diagnostics."
     )
     detail("Backups", "The operator backs up what the server holds, usually daily for 30 days.")
     detail(
