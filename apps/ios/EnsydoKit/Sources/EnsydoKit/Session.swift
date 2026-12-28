@@ -372,6 +372,8 @@ public final class Session {
   public var routineAsk: RoutineAsk?
   /// A write that failed, for the user to read.
   public var problem: String?
+  /// Reads the pages of links for their titles.
+  @ObservationIgnored var pages = LinkTitles()
   /// A list that moved out of a shared area but couldn't be taken from its people: they have it
   /// still.
   public var stillShared: StillShared?
@@ -1820,6 +1822,7 @@ public final class Session {
     let end = await run(addEvent(text, from: from, note: note, draft: draft), call: "add")
     guard case .done(let call, nil) = end, let id = call["id"]?.string else { return nil }
     guide.added(id)
+    titleLinks(in: id, "\(text)\n\(draft?.notes ?? "")")
     return id
   }
 
