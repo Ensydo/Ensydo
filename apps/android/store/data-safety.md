@@ -23,8 +23,8 @@ What the server can read and keeps is declared below.
 
 - Does your app collect or share any of the required user data types? **Yes**
 - Is all of the user data collected by your app encrypted in transit? **Yes** (HTTPS only)
-- Which account creation methods does your app support? **Username and password**, **OAuth**
-  (sign in with a login provider), _and_ the app can be used without an account.
+- Which account creation methods does your app support? **Username and password**,
+  _and_ the app can be used without an account.
 - Account deletion URL: `https://ensydo.com/delete-account/`
 - Can users request that some or all of their data is deleted without deleting their account?
   **No** (the data itself is deleted in the app, encrypted; only the account's own data is at
@@ -39,7 +39,6 @@ sharing.
 | Category                 | Type                | Collected          | Optional? | Purposes                                         | Why                                                                                                                                                                                                                                         |
 | ------------------------ | ------------------- | ------------------ | --------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Personal info            | Email address       | Yes                | Optional  | App functionality, Account management            | Sign-in, address confirmation, password resets, invitations, reminder emails                                                                                                                                                                |
-| Personal info            | Name                | Yes                | Optional  | Account management                               | The name from a login provider, held until the app has encrypted it (only with provider sign-in)                                                                                                                                            |
 | Personal info            | User IDs            | Yes                | Optional  | App functionality, Account management, Analytics | The account ID: sync, sharing (who's in which list), and on diagnostics                                                                                                                                                                     |
 | Device or other IDs      | Device or other IDs | Yes                | Optional  | App functionality, Analytics                     | The Firebase push token that wakes the app to sync (no content, no IDs in the message); for usage statistics, only after a yes, a random ID of the device, never tied to the account                                                        |
 | App activity             | App interactions    | Yes                | Optional  | Analytics                                        | Diagnostics: which screens open and how long things take, with the account ID, never task details. Usage statistics, only after a yes: which named features the device used on which day, under its random ID, without the account, 30 days |
