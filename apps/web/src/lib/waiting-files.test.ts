@@ -270,6 +270,18 @@ describe('a drawing that waits', () => {
     expect(await countWaiting(db)).toBe(0);
   });
 
+  it("isn't sent anymore once another account is open", async () => {
+    await drawOffline();
+    const other = new EnsydoDb(`waiting-${n++}`);
+    app.engine = Object.create(engine) as SyncEngine;
+    app.db = other;
+    online();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(puts).toEqual([]);
+    expect(await countWaiting(db)).toBe(1);
+    await other.delete();
+  });
+
   it('stays kept when its task is gone', async () => {
     await drawOffline();
     await purgeItems(engine, [task]);
