@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { firebaseValues, missingValues } from './check-firebase';
 
 const source = readFileSync(
-  new URL('../android/app/src/play/google-services.json', import.meta.url),
+  new URL('../native/app/src/play/google-services.json', import.meta.url),
   'utf8',
 );
 const values = firebaseValues(source);

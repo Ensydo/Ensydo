@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 /** Where the build takes them from (native/app/build.gradle) */
-const SOURCE = new URL('../android/app/src/play/google-services.json', import.meta.url);
+const SOURCE = new URL('../native/app/src/play/google-services.json', import.meta.url);
 
 interface GoogleServices {
   project_info: { project_number: string; project_id: string };

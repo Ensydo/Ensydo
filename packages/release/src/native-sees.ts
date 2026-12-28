@@ -164,7 +164,7 @@ export const NATIVE_FIXED = [
   'apps/android/android/wear/src/main/java/com/ensydo/wear/Phone.kt',
   'apps/android/android/wear/src/main/java/com/ensydo/wear/PhoneView.kt',
   'apps/android/android/wear/src/main/java/com/ensydo/wear/Repo.kt',
-  'apps/android/android/app/src/play/google-services.json',
+  'apps/android/native/app/src/play/google-services.json',
   'apps/android/scripts/check-firebase.ts',
   '.github/workflows/native-app.yml',
   '.github/actions/native-server/',
