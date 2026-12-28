@@ -485,6 +485,7 @@ finish() {
     code=1
   fi
   rm -f "$OUT/ui.xml" "$OUT"/cpu-*.txt
+  sudo dmesg 2> /dev/null | tail -40 > "$OUT/host-dmesg.txt" || true
   adb emu kill > /dev/null 2>&1 || true
   exit "$code"
 }
@@ -516,6 +517,9 @@ open_app
 sign_in "" "Seeded"
 echo "signed in after $SECONDS s; ${width}x$height at $dpi dpi, $theme, font $font, $language"
 
+(command adb logcat -b main,system,crash,kernel > "$OUT/live.txt" 2>&1 &)
+(command adb shell dmesg -w > "$OUT/dmesg.txt" 2>&1 &)
+(while :; do date +%T.%N; free -m | sed -n 2,3p; ps -eo pid,rss,stat,pcpu,comm --sort=-rss | head -6; done_=; sleep 1; done > "$OUT/host.txt" 2>&1 &)
 mapfile -t lines < "$steps"
 ended=
 for n in "${!lines[@]}" end; do
