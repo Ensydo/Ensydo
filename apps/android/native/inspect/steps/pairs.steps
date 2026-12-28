@@ -340,3 +340,20 @@ wait 1200
 tap updates-tabs-reminders
 wait 1200
 shot reminders
+app stop
+app start
+wait 6000
+# A list as a board, last: it stays one.
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1000
+tap view-options
+wait 1000
+tap "Board"
+wait 900
+back
+wait 1200
+shot board

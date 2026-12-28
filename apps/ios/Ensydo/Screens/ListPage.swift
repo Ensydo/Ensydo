@@ -5,11 +5,13 @@ struct ListPage: View {
   let place: Browse.Place
   /// A tab of its own: the Inbox.
   let root: Bool
+  private let hub: ScreenHub
   @State private var model: Listing<ListScreen>
 
   init(place: Browse.Place, hub: ScreenHub, root: Bool = false) {
     self.place = place
     self.root = root
+    self.hub = hub
     _model = State(initialValue: Listing(place.id, hub, kept: Launch.looks))
   }
 
@@ -17,6 +19,8 @@ struct ListPage: View {
   /// The page after a drop, until the core has it: the row stays where it was let go.
   @State private var dropped: [ListScreen.Line]?
   @State private var picking = Picking()
+  /// A board's section in view.
+  @State private var section: String?
   /// Put away or deleted here: back to where it was opened.
   @State private var leaving = false
   @Environment(Session.self) private var session
@@ -31,7 +35,61 @@ struct ListPage: View {
 
   private var name: String { model.shown.model?.name ?? place.name }
 
+  private var board: ListScreen? { model.shown.model.flatMap { $0.isBoard ? $0 : nil } }
+
+  private var from: AddedFrom {
+    if model.shown.model?.area == true { return .area }
+    if board != nil, let section { return .section(section, list: place.id) }
+    return .list(place.id)
+  }
+
+  // @feature:board.columns
   var body: some View {
+    Group {
+      if let board { BoardView(list: board, page: model, hub: hub, section: $section) } else { rows }
+    }
+    .header(
+      name, about: model.shown.model?.description, root: root,
+      heading: board == nil && startsWithHeading && !(root && session.first.shows)
+        && model.shown.model?.tour != true,
+      fixed: board != nil,
+      tools: model.shown.model.map {
+        ListTools(page: model, list: $0, close: { leaving = true }) { ways.open(.list($0)) }
+      },
+      below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
+    ) {
+      let list = model.shown.model
+      ListIconView(
+        icon: list?.icon ?? place.icon,
+        color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? root), size: 30)
+    }
+    .addButton(from: from) { model.filter.keep($0) }
+    .sheet(isPresented: $filtering) {
+      TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
+    }
+    .selecting(picking)
+    .modifier(Leaving(now: leaving))
+    // Nothing is done to tasks that aren't shown any more.
+    .onChange(of: model.filter) { picking.end() }
+    .task(id: model.look) { await model.run() }
+    .onAppear { if Launch.board, !root { session.setLayout(place.id, to: "board") } }
+    .onChange(of: model.shown.model) { _, list in
+      dropped = nil
+      if let title = Launch.select, !picking.on, list?.name == Launch.list,
+        let row = list?.parts.flatMap(\.rows).first(where: { $0.task.title == title })
+      {
+        picking.start(row.task.id)
+      }
+    }
+    // One the core left as it was, or couldn't write.
+    .task(id: dropped) {
+      guard dropped != nil else { return }
+      try? await Task.sleep(for: .seconds(2))
+      if !Task.isCancelled { withAnimation(.snappy) { dropped = nil } }
+    }
+  }
+
+  private var rows: some View {
     List {
       let list = model.shown.model
       if root { InvitationCard { joined($0) } }
@@ -74,42 +132,6 @@ struct ListPage: View {
     .page()
     .animation(.snappy, value: model.shown.model)
     .animation(.snappy, value: model.folded)
-    .header(
-      name, about: model.shown.model?.description, root: root,
-      heading: startsWithHeading && !(root && session.first.shows) && model.shown.model?.tour != true,
-      tools: model.shown.model.map {
-        ListTools(page: model, list: $0, close: { leaving = true }) { ways.open(.list($0)) }
-      },
-      below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
-    ) {
-      let list = model.shown.model
-      ListIconView(
-        icon: list?.icon ?? place.icon,
-        color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? root), size: 30)
-    }
-    .addButton(from: model.shown.model?.area == true ? .area : .list(place.id)) { model.filter.keep($0) }
-    .sheet(isPresented: $filtering) {
-      TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
-    }
-    .selecting(picking)
-    .modifier(Leaving(now: leaving))
-    // Nothing is done to tasks that aren't shown any more.
-    .onChange(of: model.filter) { picking.end() }
-    .task(id: model.look) { await model.run() }
-    .onChange(of: model.shown.model) { _, list in
-      dropped = nil
-      if let title = Launch.select, !picking.on, list?.name == Launch.list,
-        let row = list?.parts.flatMap(\.rows).first(where: { $0.task.title == title })
-      {
-        picking.start(row.task.id)
-      }
-    }
-    // One the core left as it was, or couldn't write.
-    .task(id: dropped) {
-      guard dropped != nil else { return }
-      try? await Task.sleep(for: .seconds(2))
-      if !Task.isCancelled { withAnimation(.snappy) { dropped = nil } }
-    }
   }
 
   /// An area's page has its lists' names as headings: each opens the list.
@@ -216,9 +238,11 @@ private struct Leaving: ViewModifier {
 }
 
 /// What can be done with a section, at the end of its heading.
-private struct SectionMenu: View {
+struct SectionMenu: View {
   let id: String
   let head: ListScreen.Head
+  /// A board's column: its places are left and right.
+  var sideways = false
   @Environment(Session.self) private var session
   @State private var renaming = false
   @State private var name = ""
@@ -232,10 +256,14 @@ private struct SectionMenu: View {
         Label { Text("Rename") } icon: { Icon.edit.image() }
       }
       if head.first != true {
-        Button("Move up", systemImage: "arrow.up") { session.moveSection(id, up: true) }
+        Button(
+          sideways ? "Move left" : "Move up", systemImage: sideways ? "arrow.left" : "arrow.up"
+        ) { session.moveSection(id, up: true) }
       }
       if head.last != true {
-        Button("Move down", systemImage: "arrow.down") { session.moveSection(id, up: false) }
+        Button(
+          sideways ? "Move right" : "Move down", systemImage: sideways ? "arrow.right" : "arrow.down"
+        ) { session.moveSection(id, up: false) }
       }
       Button(role: .destructive) { session.deleteSection(id) } label: {
         Label { Text("Delete section") } icon: { Icon.trash.image() }
