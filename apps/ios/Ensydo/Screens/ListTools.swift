@@ -32,7 +32,7 @@ struct ListTools: View {
     }
     .sheet(isPresented: $editing) { ListForm(list).says() }
     .sheet(isPresented: $sharing) {
-      ShareSheet(list: list.id, name: list.name, session: session) { dismiss() }.says()
+      ShareSheet(list: list.id, name: list.name, session: session, left: close).says()
         .tint(Tone.primaryText)
     }
     .alert("New section", isPresented: $adding) {
