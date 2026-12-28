@@ -102,12 +102,12 @@ extension Words {
     return date(fact.date).formatted(fact.word == .dateWithYear ? format.year() : format)
   }
 
-  /// What the Reminder tile says: when they fire.
-  static func reminders(_ all: [TaskCard.Reminder]) -> String? {
-    let fires = all.compactMap(\.fires).map { fact in
-      [day(fact), fact.time.map(time)].compactMap { $0 }.joined(separator: " ")
-    }
-    return fires.isEmpty ? nil : fires.joined(separator: ", ")
+  /// What the Reminders row says: when the one fires, or how many are set.
+  static func remindersSet(_ all: [TaskCard.Reminder]) -> String {
+    guard let one = all.first else { return String(localized: "None") }
+    if all.count > 1 { return String(localized: "\(all.count) set") }
+    guard let fires = one.fires else { return reminder(one.word) }
+    return [day(fires), fires.time.map(time)].compactMap { $0 }.joined(separator: " ")
   }
 
   /// "15 minutes before", "1 day before, 9:00".

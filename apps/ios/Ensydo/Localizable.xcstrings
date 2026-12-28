@@ -1,16 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@ (all day)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ (ganztägig)"
-          }
-        }
-      }
-    },
     "%@ (copy)": {
       "localizations": {
         "de": {
@@ -1227,6 +1217,16 @@
         }
       }
     },
+    "%lld set": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld gesetzt"
+          }
+        }
+      }
+    },
     "%lld tasks": {
       "localizations": {
         "de": {
@@ -2183,16 +2183,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abschnitt hinzufügen"
-          }
-        }
-      }
-    },
-    "Add tag": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tag hinzufügen"
           }
         }
       }
@@ -5703,6 +5693,16 @@
         }
       }
     },
+    "Find or add a tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag suchen oder hinzufügen"
+          }
+        }
+      }
+    },
     "Finish setup": {
       "localizations": {
         "de": {
@@ -5729,16 +5729,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folgen"
-          }
-        }
-      }
-    },
-    "For %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für %@"
           }
         }
       }
@@ -6015,16 +6005,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wie oft"
-          }
-        }
-      }
-    },
-    "How many days before, at %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wie viele Tage vorher, um %@"
           }
         }
       }
@@ -7765,6 +7745,26 @@
         }
       }
     },
+    "No deadline": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Frist"
+          }
+        }
+      }
+    },
+    "No duration": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Dauer"
+          }
+        }
+      }
+    },
     "No icon found": {
       "localizations": {
         "de": {
@@ -7845,22 +7845,22 @@
         }
       }
     },
+    "No reminders": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Erinnerungen"
+          }
+        }
+      }
+    },
     "No reminders of this kind this week.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Diese Woche keine Erinnerungen dieser Art."
-          }
-        }
-      }
-    },
-    "No reminders yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Erinnerung."
           }
         }
       }
@@ -7891,6 +7891,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Einstellung passt zu „%@“."
+          }
+        }
+      }
+    },
+    "No start time": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Startzeit"
           }
         }
       }
@@ -7941,6 +7951,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Aufgaben oder Notizen"
+          }
+        }
+      }
+    },
+    "No time": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Uhrzeit"
           }
         }
       }
@@ -9205,32 +9225,12 @@
         }
       }
     },
-    "Remove deadline": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Frist entfernen"
-          }
-        }
-      }
-    },
     "Remove from favourites": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Aus Favoriten entfernen"
-          }
-        }
-      }
-    },
-    "Remove reminder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erinnerung entfernen"
           }
         }
       }
