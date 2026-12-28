@@ -702,6 +702,25 @@ public final class Session {
   /// The account was made here, and its recovery key was never typed in again.
   public var recoveryUnsaved: Bool { kept?.recoveryUnsaved == true }
 
+  /// The account signs in with `address` from now on: what asks for its password names it.
+  func readdress(_ address: String) {
+    guard var profile = kept, let server = profile.server, !address.isEmpty,
+      profile.email?.lowercased() != address.lowercased()
+    else { return }
+    // The server knows this device by it at the next sign-in too.
+    if let old = profile.email, let device = try? keys.read(Self.device(old, server)) {
+      try? keys.write(Self.device(address, server), device)
+    }
+    profile.email = address
+    // Not written: the server's next word on the address says it again.
+    do { try keep(profile) } catch { kept = profile }
+  }
+
+  /// It's time to ask whether the user still has the recovery key.
+  // @feature:backup.recovery-key-check
+  public internal(set) var recoveryCheckDue = false
+  @ObservationIgnored private var recoveryAsked = false
+
   /// Signs in and brings the account's data to this device. The password goes to the core and
   /// nowhere else; the server gets keys derived from it.
   public func signIn(server: URL, email: String, password: String) async -> SignIn {
@@ -1353,6 +1372,8 @@ public final class Session {
     syncStatus = "syncing"
     syncLimit = nil
     firstSync = nil
+    recoveryCheckDue = false
+    recoveryAsked = false
     sessionEnded = false
     localTasks = nil
     settling = nil
@@ -1940,7 +1961,13 @@ public final class Session {
       syncStatus = status
       syncLimit = .next(syncLimit, status: status, code: code)
       // Offline afterwards it's still ended; only a sync that works says otherwise.
-      if status == "idle" { sessionEnded = false }
+      if status == "idle" {
+        sessionEnded = false
+        if !recoveryAsked, phase == .open {
+          recoveryAsked = true
+          Task { await askRecoveryCheck() }
+        }
+      }
       else if Self.sessionGone.contains(code ?? "") { sessionEnded = true }
     case .leftOut(let code): syncLimit = SyncLimit(rawValue: code) ?? syncLimit
     case .firstSync(let on, let pulled): firstSync = on ? pulled : nil
