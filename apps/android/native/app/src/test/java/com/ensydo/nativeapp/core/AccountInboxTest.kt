@@ -202,8 +202,8 @@ class AccountInboxTest {
         assertTrue(vm.addTask("Buy milk", inbox = true))
         vm.logout()
         assertFalse(vm.states.value.logoutAsk)
-        // A backup asked for meanwhile would never end: none begins (SOqbKiwX).
-        assertTrue(vm.states.value.loggingOut)
+        // A backup asked for meanwhile would never end: none begins (SOqbKiwX). (Also while the
+        // log-out still waits: the first sync's end asks whether the recovery key check is due.)
         vm.downloadBackup(Uri.parse("content://com.ensydo.test/backup.zip"))
         assertFalse(vm.states.value.backup.running)
         assertNull(BackupHold.run)
@@ -215,6 +215,29 @@ class AccountInboxTest {
         until("logged out") { vm.states.value.phase == Phase.SignedOut }
         assertNull(vm.states.value.logoutUnsynced)
         until("the store before gone") { !before.exists() }
+    }
+
+    // @feature:account.logout
+    /** Tapped while another account flow runs, a log-out goes at its end, and no backup begins before it (EMPXEu4U). */
+    @Test
+    fun aLogOutTappedDuringAnotherFlowFollowsItAndNoBackupBeginsMeanwhile() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("its Inbox") { vm.states.value.browse?.inbox != null && vm.states.value.syncStatus == "idle" }
+        val answer = java.util.concurrent.CountDownLatch(1)
+        server.holdMe = answer
+        val before = server.asked.size
+        // Settings › Account asks whether the address is confirmed: that flow is under way until the answer.
+        vm.accountSettingsShown()
+        until("asked for the address") { "GET /me" in server.asked.drop(before) }
+        vm.logout()
+        assertFalse(vm.states.value.loggingOut)
+        vm.downloadBackup(Uri.parse("content://com.ensydo.test/backup.zip"))
+        assertFalse(vm.states.value.backup.running)
+        assertNull(BackupHold.run)
+        assertEquals(Phase.Ready, vm.states.value.phase)
+        answer.countDown()
+        until("logged out") { vm.states.value.phase == Phase.SignedOut }
     }
 
     // @feature:account.app-handoff
@@ -954,6 +977,10 @@ private class NewAccountServer : AutoCloseable {
     @Volatile
     var hold: java.util.concurrent.CountDownLatch? = null
 
+    /** What the answer to `/me` waits for, if anything. */
+    @Volatile
+    var holdMe: java.util.concurrent.CountDownLatch? = null
+
     /** Who a log-in is. */
     @Volatile
     var user = USER
@@ -997,6 +1024,7 @@ private class NewAccountServer : AutoCloseable {
         val ask = "$method ${path.removePrefix("/api")}"
         asked += ask
         if (ask == "POST /auth/password/signup") signUps += String(body, Charsets.UTF_8)
+        if (ask == "GET /me") holdMe?.await()
         val token = head["authorization"]?.removePrefix("Bearer ")
         val (status, answer) = when {
             token in refused && !ask.startsWith("POST /auth/") -> {
