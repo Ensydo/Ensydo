@@ -75,4 +75,82 @@ nonisolated final class AccountTests: XCTestCase {
       app.buttons["check Added on the other device"].waitForExistence(timeout: 30),
       "logged out by a restart")
   }
+
+  // @feature:account.sign-up
+  // @feature:account.delete
+  // @feature:backup.recovery-key
+  // @feature:onboarding.start-choice
+  // @feature:settings.privacy-security
+  /// A new account in a throwaway profile: its recovery key kept, its settings opened, and deleted.
+  @MainActor func testSignUpAndDelete() throws {
+    guard let server = ProcessInfo.processInfo.environment["ENSYDO_SERVER"] else {
+      throw XCTSkip("no server")
+    }
+    let app = XCUIApplication()
+    app.launchArguments = ["-fresh", "YES", "-signin", "signup", "-server", server]
+    app.launch()
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    /// Waits for it, past what iOS asks meanwhile (save the password, notifications).
+    func see(_ e: XCUIElement, _ what: String) {
+      for _ in 0..<60 {
+        if e.exists && e.isHittable { return }
+        for (from, name) in [(home, "Allow"), (home, "Not Now"), (app, "Not Now")] {
+          let button = from.buttons[name]
+          if button.exists { button.tap() }
+        }
+        Thread.sleep(forTimeInterval: 1)
+      }
+      XCTFail("not there: \(what)")
+    }
+    let password = "a long Enough one 42"
+    let email = app.textFields["email"]
+    see(email, "the email field")
+    email.tap()
+    email.enter("ios-new-\(Int.random(in: 100_000...999_999))@example.test")
+    let secret = app.secureTextFields["password"]
+    secret.tap()
+    secret.enter(password)
+    app.buttons["sign up now"].tap()
+
+    // Its recovery key: another one isn't taken.
+    let shown = app.descendants(matching: .any)["key"].firstMatch
+    see(shown, "the recovery key")
+    let key = try XCTUnwrap(shown.value as? String)
+    app.buttons["key saved"].tap()
+    let typed = app.field("recovery key")
+    see(typed, "the field for the key")
+    typed.tap()
+    typed.typeText("ABCD")
+    app.buttons["key done"].tap()
+    see(app.staticTexts["problem"], "that it's another key")
+    typed.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + key)
+    app.buttons["key done"].tap()
+    see(app.tabBars.buttons["Browse"], "the app itself")
+
+    // Settings › Privacy & security, and the account deleted there.
+    app.tabBars.buttons["Browse"].tap()
+    see(app.buttons["account"], "the account's button")
+    app.buttons["account"].tap()
+    see(app.buttons["settings"], "the way to the settings")
+    app.buttons["settings"].tap()
+    func reach(_ id: String) {
+      let row = app.buttons[id]
+      _ = row.waitForExistence(timeout: 15)
+      for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+      see(row, id)
+      row.tap()
+    }
+    reach("settings privacy")
+    reach("delete account")
+    let current = app.secureTextFields["password"]
+    see(current, "the password's field")
+    current.tap()
+    current.enter(password)
+    let word = app.field("word")
+    word.tap()
+    word.enter("DELETE")
+    app.swipeUp()
+    app.buttons["delete account now"].tap()
+    see(app.buttons["get started"], "the start screen")
+  }
 }
