@@ -328,7 +328,7 @@ public final class Session {
     case failed(String)
   }
 
-  public private(set) var phase: Phase = .opening
+  public internal(set) var phase: Phase = .opening
   /// The last thing done that can be undone.
   public private(set) var undoable: Undoable? {
     didSet {
@@ -381,7 +381,7 @@ public final class Session {
   @ObservationIgnored private var fronting: Task<Void, Never>?
   private struct Front: Decodable, Sendable {}
   @ObservationIgnored private let reminders: Reminders?
-  @ObservationIgnored private let keys: any KeyStore
+  @ObservationIgnored let keys: any KeyStore
   @ObservationIgnored let folder: URL
   /// Read again when the app comes back: a flight or the settings change it.
   @ObservationIgnored private let locality: @Sendable () -> Locality
@@ -389,7 +389,13 @@ public final class Session {
   @ObservationIgnored private var told: (locality: Locality, me: String)?
   @ObservationIgnored let clock: @Sendable () -> Date
   @ObservationIgnored private var driver: Driver?
-  private var kept: Profile?
+  var kept: Profile?
+  /// The profile from this device that waits to go into an account (`LocalMove.swift`).
+  var aside: Aside?
+  /// What the user has to answer about it before the account opens.
+  public internal(set) var localTasks: LocalTasks?
+  @ObservationIgnored var settling: Task<Settled, Never>?
+  @ObservationIgnored var settled: ContinuousClock.Instant?
   @ObservationIgnored private var pending: Pending?
   /// A sign-in is asking the server.
   public private(set) var signingIn = false
@@ -411,7 +417,7 @@ public final class Session {
   @ObservationIgnored private var hasInbox = false
   @ObservationIgnored private var makingInbox: Task<Void, Never>?
   /// Counts the cores opened: which one a note is from.
-  @ObservationIgnored private var opened = 0
+  @ObservationIgnored private(set) var opened = 0
   /// Who waits for a call's end, in the order asked: the core ends calls of a kind in that order.
   @ObservationIgnored private var waiting: [String: [Waiter]] = [:]
   private struct Waiter {
@@ -426,13 +432,13 @@ public final class Session {
   @ObservationIgnored private var starting: Task<Void, Never>?
 
   /// The profile's name in `keys`.
-  private static let profile = "profile"
+  static let profile = "profile"
   /// The profile of a sign-in under way, so a start after a crash knows its store is nobody's.
   private static let unfinished = "unfinished"
 
   /// What the device keeps of its profile, in the Keychain. A field added later must be optional:
   /// what's kept already is read without it.
-  private struct Profile: Codable {
+  struct Profile: Codable {
     /// The store's file name, without its ending. Not the user's id: a sign-in needs the store
     /// before it has one.
     var store = UUID().uuidString.lowercased()
@@ -507,7 +513,8 @@ public final class Session {
         }
         try keys.delete(Self.unfinished)
       }
-      guard let kept = try keys.read(Self.profile) else {
+      try readAside()
+      guard let kept = try keys.read(Self.profile) ?? asideAsProfile() else {
         // A store without its key: a backup restored to another phone. Said, not passed over.
         if strays().isEmpty { phase = .welcome } else { phase = .failed(Self.noKey) }
         return
@@ -547,6 +554,7 @@ public final class Session {
   /// Get started without an account: a profile on this device only.
   public func startLocal() async {
     guard phase == .welcome, !signingIn else { return }
+    if aside != nil { return await resumeLocal() }
     phase = .opening
     do {
       let profile = Profile(storageKey: try newStorageKey(seed: Self.random32()))
@@ -566,7 +574,9 @@ public final class Session {
   public func startLocal(from backup: PickedBackup, recoveryKey: String) async
     -> Result<Restored, AccountError>
   {
-    guard phase == .welcome, !signingIn else { return .failure(AccountError("busy")) }
+    guard phase == .welcome, !signingIn, aside == nil else {
+      return .failure(AccountError("busy"))
+    }
     signingIn = true
     defer { signingIn = false }
     var made: Profile?
@@ -826,6 +836,8 @@ public final class Session {
       p.profile.begun = true
       if newRecoveryKey != nil { p.profile.recoveryUnsaved = true }
       do {
+        // Before the account is kept: a start from here on knows where the tasks belong.
+        try bindAside(to: userId, new: newRecoveryKey != nil)
         try keep(p.profile)
         try? keys.delete(Self.unfinished)
         // The server's new-device mail is skipped next time. Not worth failing for.
@@ -864,7 +876,7 @@ public final class Session {
   private static func device(_ email: String) -> String { "device \(email.lowercased())" }
 
   /// The store of a sign-in that didn't happen goes: nothing is in it.
-  private func dropPending() {
+  func dropPending() {
     guard let p = pending else { return }
     pending = nil
     close()
@@ -906,6 +918,8 @@ public final class Session {
     newRecoveryKey = nil
     left = why
     phase = .welcome
+    // Tasks from this device that hadn't gone into the account for good: back to them.
+    await resumeLocal()
   }
 
   /// Deletes the account for good, on the server and here; each shared list the user owns goes to
@@ -983,16 +997,16 @@ public final class Session {
 
   // MARK: Opening
 
-  private func keep(_ profile: Profile) throws {
+  func keep(_ profile: Profile) throws {
     try keys.write(Self.profile, JSONEncoder().encode(profile))
     kept = profile
   }
 
-  private func store(_ profile: Profile) -> URL {
+  func store(_ profile: Profile) -> URL {
     folder.appendingPathComponent("\(profile.store).db")
   }
 
-  private func remove(_ profile: Profile) {
+  func remove(_ profile: Profile) {
     try? FileManager.default.removeItem(at: files(of: profile))
     try? FileManager.default.removeItem(at: steps(of: profile))
     // SQLite's own files beside it too.
@@ -1002,7 +1016,7 @@ public final class Session {
   }
 
   /// The attachments' files of a profile, sealed ones and what's being picked and opened.
-  private func files(of profile: Profile) -> URL {
+  func files(of profile: Profile) -> URL {
     folder.appendingPathComponent("\(profile.store).files")
   }
 
@@ -1050,7 +1064,7 @@ public final class Session {
     }.value
   }
 
-  private func open(_ profile: Profile) async throws {
+  func open(_ profile: Profile) async throws {
     kept = profile
     driver = try await makeDriver(
       profile, profile.server.map { Http(server: $0, token: profile.token) } ?? NoServer())
@@ -1105,6 +1119,8 @@ public final class Session {
       ["feature": "sync", "event": "open", "now": now, "userId": .string(profile.userId)],
       call: "open")
     try await filling?()
+    // A new account gets this device's Inbox: before any other is made.
+    if firstSync, aside?.join == false { _ = await settleAside(files: false) }
     first.begin(
       steps(of: profile), local: profile.server == nil,
       began: profile.server == nil && !profile.begun ? now.int : nil)
@@ -1122,6 +1138,7 @@ public final class Session {
       begun.begun = true
       try keep(begun)
     }
+    if profile.server != nil { await askLocalTasks() }
     phase = .open
   }
 
@@ -1130,6 +1147,7 @@ public final class Session {
     let poll = SyncPoll(
       sync: { [weak self] in
         guard let self, await self.sync() else { return false }
+        await self.settleAsideAgain()
         await self.ensureInbox()
         return true
       }, reconnect: { [weak self] in self?.stream?.start() })
@@ -1154,7 +1172,8 @@ public final class Session {
 
   /// One at a time: two at once would both find no Inbox and make one each.
   private func ensureInbox() async {
-    if hasInbox { return }
+    // The one of the tasks that are still to come is the account's.
+    if hasInbox || (aside?.join == false && aside?.added == false) { return }
     if let makingInbox { return await makingInbox.value }
     let mine = opened
     let making = Task {
@@ -1180,7 +1199,7 @@ public final class Session {
     case call(String)
   }
 
-  private static func name(_ error: any Error) -> String {
+  static func name(_ error: any Error) -> String {
     switch error {
     case Failure.locked: "locked"
     case Failure.call(let message): message
@@ -1189,7 +1208,7 @@ public final class Session {
     }
   }
 
-  nonisolated private static func random32() -> Data {
+  nonisolated static func random32() -> Data {
     var generator = SystemRandomNumberGenerator()
     return Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
   }
@@ -1214,6 +1233,9 @@ public final class Session {
     makingInbox = nil
     syncStatus = "syncing"
     sessionEnded = false
+    localTasks = nil
+    settling = nil
+    settled = nil
     told = nil
     // Its answers are dropped from here on, so nobody waits for one.
     files.forget()
