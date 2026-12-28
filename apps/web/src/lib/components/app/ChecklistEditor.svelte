@@ -13,13 +13,20 @@
   import Plus from '@lucide/svelte/icons/plus';
   import { move as moveIds } from '@dnd-kit/helpers';
   import { DragDropProvider } from '@dnd-kit/svelte';
-  import { newId, orderBetween, type ChecklistChange, type ChecklistValues } from '@ensydo/kernel';
+  import {
+    newId,
+    newIdNow,
+    orderBetween,
+    type ChecklistChange,
+    type ChecklistValues,
+  } from '@ensydo/kernel';
   import type { ChecklistItem } from '#lib/checklist.js';
   import { reorder } from '#lib/tasks.js';
   import { ChecklistButton, ChecklistField } from '#lib/components/ui/checklist/index.js';
   import ChecklistRow from './ChecklistRow.svelte';
   import { fieldsClearOfFade } from '#lib/scroll-within.js';
   import { oneLine } from '#lib/one-line.js';
+  import { holdUnsaved } from '#lib/unsaved.js';
 
   let {
     taskId,
@@ -69,9 +76,13 @@
    * change is written then) and fold into the other part.
    */
   const ticked = new SvelteMap<string, boolean>();
+  /** Their writes while they pause */
+  let pausing: (() => void)[] = [];
   function toggle(item: ChecklistItem, d: boolean) {
     const id = taskId;
     const write = () => {
+      clearTimeout(pause);
+      pausing = pausing.filter((w) => w !== write);
       markLine(item.id);
       onchange(
         id,
@@ -79,9 +90,11 @@
         { [item.id]: { done: d ? new Date().toISOString() : null } },
       );
     };
+    let pause: ReturnType<typeof setTimeout> | undefined;
     if (reducedMotion()) return write();
     ticked.set(item.id, d);
-    setTimeout(write, LINE_PAUSE_MS);
+    pausing.push(write);
+    pause = setTimeout(write, LINE_PAUSE_MS);
   }
   // Once the view has it, the line is the view's again.
   $effect(() => {
@@ -123,7 +136,7 @@
   /** Adds a line after `after` (null: at the end of the open lines) and returns its ID. */
   async function add(text: string, after: ChecklistItem | null): Promise<string> {
     const task = taskId;
-    const id = spare ?? (await newId());
+    const id = spare ?? newIdNow() ?? (await newId());
     spare = null;
     refill();
     const i = after ? open.findIndex((x) => x.id === after.id) : open.length - 1;
@@ -151,6 +164,14 @@
     newText = '';
     if (text) void add(text, null);
   }
+
+  // Ticked or typed right before the page goes: stored, or kept for the next start (kept-edits.ts).
+  $effect(() =>
+    holdUnsaved(() => {
+      for (const write of pausing) write();
+      addTyped();
+    }),
+  );
 
   function removeLine(item: ChecklistItem) {
     onchange(

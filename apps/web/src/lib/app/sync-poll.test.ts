@@ -169,6 +169,23 @@ describe('SyncPoll', () => {
     expect(poll.delay).toBe(BACKOFF_MS[2]);
   });
 
+  it('a clock set back neither puts a retry off nor keeps the quick ones going', async () => {
+    const { poll, state } = setup();
+    poll.heard('ready');
+    await settle();
+    state.ok = false;
+    poll.online();
+    await settle();
+    vi.setSystemTime(Date.now() - 3_600_000);
+    for (let t = 0; t < 8; t++) {
+      await vi.advanceTimersByTimeAsync(25_000);
+      poll.heard('ping');
+    }
+    // Tried again, and at the usual pauses, not every 3 s.
+    expect(state.syncs).toBeGreaterThanOrEqual(3);
+    expect(state.syncs).toBeLessThan(6);
+  });
+
   it('a sync that throws counts as failed', async () => {
     const poll = new SyncPoll(
       () => Promise.reject(new Error('boom')),
