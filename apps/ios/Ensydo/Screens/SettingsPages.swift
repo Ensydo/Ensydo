@@ -438,6 +438,7 @@ struct AboutPage: View {
       SettingsLink(
         "Source code", "Free software under the GNU AGPL 3.0.", .code,
         to: "https://github.com/Ensydo/Ensydo")
+      // @feature:settings.get-apps
       SettingsLink(
         "Get the apps", "Android, desktop and the browser extension, on ensydo.com.", .devices,
         to: "https://ensydo.com/download/")
