@@ -311,7 +311,7 @@ export const FEATURES: Feature[] = [
   { id: 'share.admin-invite', title: 'On invite-only servers ask the admin to invite them', web: 'done', android: 'done' },
   { id: 'share.agents', title: 'Add my agents to a list like members', web: 'done', android: 'done' },
   { id: 'share.area', title: 'Share a whole area', web: 'done', android: 'done' },
-  { id: 'share.assign', title: 'Assign tasks to members; Assigned to me collects them', web: 'done', android: 'done' },
+  { id: 'share.assign', title: 'Assign tasks to members; Assigned to me collects them', web: 'done', android: 'done', ios: 'done' },
   { id: 'share.groups', title: 'Share with everyone in a group of family or friends', web: 'done', android: 'done' },
   { id: 'share.invitations', title: 'See invitations as a banner and in the sidebar, accept or decline', web: 'done', android: 'done', ios: 'done' },
   // Android (m6z6i52m): accepting and declining is share.invitations.
@@ -350,7 +350,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.add-drag-plus', title: 'Drag + into a list, section, day, pinned group or calendar slot to add exactly there', web: 'done', android: 'done' },
   { id: 'tasks.add-hold-menu', title: 'Hold + to choose Task, Note, Routine, Section', web: 'done', android: 'done' },
   { id: 'tasks.add-to-calendar', title: 'Add a task to another calendar app or download it as .ics', web: 'done', android: 'done' },
-  { id: 'tasks.assign', title: 'Assign a task to a member of a shared list', web: 'done', android: 'done' },
+  { id: 'tasks.assign', title: 'Assign a task to a member of a shared list', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.batch-actions', title: 'Batch bar: done, move, date, tag, priority, pin, assign, convert, delete', web: 'done', android: 'done' },
   { id: 'tasks.card-swipe', title: 'Swipe the open task\'s card up to full screen, down to shrink or close', web: 'done', android: 'done' },
   { id: 'tasks.checklist', title: 'Add checklist lines to a task, edit their text, tick, reorder and delete them with Undo', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
