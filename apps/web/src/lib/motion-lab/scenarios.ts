@@ -2503,6 +2503,30 @@ const STAGED: Scenario[] = [
     sequence: ['drag-row'],
   },
   {
+    id: 'drag-past-completed',
+    title: 'Dragging a row past completed ones',
+    note: 'Completed tasks shown in their places: a row dragged down past open and completed ones has them all make room together, gliding, and lands where it was held (wfgdxuBA).',
+    list: 'Moving out',
+    lists: [
+      {
+        name: 'Moving out',
+        tasks: [
+          { title: 'Pack the books' },
+          { title: 'Order boxes', done: true },
+          { title: 'Cancel the power' },
+          { title: 'Tell the bank', done: true },
+          { title: 'Clean the oven' },
+          { title: 'Return the keys' },
+        ],
+      },
+    ],
+    task: 'Pack the books',
+    other: 'Clean the oven',
+    viewport: 'desktop',
+    listLook: { showDone: true, doneSection: false },
+    sequence: ['drag-row'],
+  },
+  {
     id: 'drag-grouped',
     title: 'Dragging a row into another group',
     note: 'A list grouped by priority: the High row dragged down. The empty priorities show up as headings without moving the row, it’s dropped into No priority among its rows and takes that; what makes room glides, and nothing jumps as it lands and the empty headings go.',
