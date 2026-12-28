@@ -34,6 +34,8 @@ public enum ScreenKey: Hashable, Sendable {
   case view(String, ListLook)
   case gathered(Gathering, ListLook = .init())
   case browse
+  /// What Browse says about today's routines.
+  case tiles
   case alarms
   /// Of these kinds; none: all.
   case reminders(Set<RemindersPage.Kind> = [])
@@ -71,6 +73,7 @@ public enum ScreenKey: Hashable, Sendable {
       look.json.map { ["screen": "view", "view": what.json, "look": $0] }
         ?? ["screen": "view", "view": what.json]
     case .browse: ["screen": "browse"]
+    case .tiles: ["screen": "tiles"]
     case .alarms: ["screen": "alarms"]
     case .reminders(let kinds):
       kinds.isEmpty
