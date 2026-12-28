@@ -122,16 +122,19 @@ struct AccountView: View {
   @State private var path: [SettingsPage]
   @State private var detent: PresentationDetent
 
+  /// As tall as the groups are, about.
+  private static let half = PresentationDetent.fraction(0.8)
+
   /// `page`: opened right on it.
   init(page: SettingsPage?) {
     _path = State(initialValue: page.map { [$0] } ?? [])
-    _detent = State(initialValue: page == nil ? .medium : .large)
+    _detent = State(initialValue: page == nil ? Self.half : .large)
   }
 
   var body: some View {
     NavigationStack(path: $path) {
       List {
-        Group {
+        SettingsGroup {
           head
           if session.server != nil {
             sync
@@ -148,10 +151,14 @@ struct AccountView: View {
               Text(verbatim: problem).type(Typography.meta).foregroundStyle(Tone.destructive)
             }
           }
+        }
+        SettingsGroup {
           HStack(spacing: 12) {
             SettingsLabel("Theme", .theme)
             ThemePicker(theme: $theme)
           }
+        }
+        SettingsGroup {
           if let steps = session.first.screen, steps.begun, steps.open > 0 {
             Button {
               session.first.open()
@@ -160,7 +167,8 @@ struct AccountView: View {
               dismiss()
             } label: {
               HStack(spacing: 12) {
-                SettingsLabel("Get started (steps)", .rocket).frame(maxWidth: .infinity, alignment: .leading)
+                SettingsLabel("Get started (steps)", .rocket)
+                  .frame(maxWidth: .infinity, alignment: .leading)
                 Text("\(steps.done) of \(steps.steps.count)").monospacedDigit()
                   .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
               }
@@ -170,6 +178,8 @@ struct AccountView: View {
           }
           NavigationLink(value: SettingsPage.all) { SettingsLabel("Settings", .settings) }
             .accessibilityIdentifier("settings")
+        }
+        SettingsGroup {
           NavigationLink(value: SettingsPage.feedback) {
             HStack(spacing: 12) {
               SettingsLabel("Send feedback", .feedback)
@@ -178,22 +188,21 @@ struct AccountView: View {
             }
           }
           .accessibilityIdentifier("feedback")
+          NavigationLink(value: SettingsPage.help) { SettingsLabel("Help & tips", .help) }
+            .accessibilityIdentifier("help")
           if let website = URL(string: "https://ensydo.com") {
             Link(destination: website) { SettingsLabel("Website", .website) }
           }
-          if session.server != nil {
+        }
+        if session.server != nil {
+          SettingsGroup {
             Button { signOut(force: false) } label: { SettingsLabel("Log out", .logOut) }
               .disabled(leaving)
           }
         }
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
       }
-      .listStyle(.plain)
-      .scrollContentBackground(.hidden)
-      .background(Tone.popover)
-      .containerBackground(Tone.popover, for: .navigation)
-      .font(.callout)
+      .settingsList()
+      .listSectionSpacing(12)
       .navigationTitle("Account")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { Button("Done") { dismiss() } }
@@ -209,16 +218,16 @@ struct AccountView: View {
       }
       .leavingFiles($files) { signOut(force: false, dropping: true) }
     }
-    .presentationDetents([.medium, .large], selection: $detent)
+    .presentationDetents([Self.half, .large], selection: $detent)
     // Behind the bars too, which let it through.
-    .presentationBackground(path.isEmpty ? Tone.popover : Tone.ground)
+    .presentationBackground(Tone.ground)
     // Settings has more to show than half a screen.
     .onChange(of: path) { if !path.isEmpty { detent = .large } }
   }
 
   private var head: some View {
     HStack(spacing: 12) {
-      Face(avatar: session.browse.shown.model?.me, size: 44)
+      OwnFace(size: 44)
       VStack(alignment: .leading, spacing: 0) {
         Text(
           session.server == nil
@@ -476,7 +485,7 @@ private struct AllSettings: View {
 
   private func meCard(_ name: String, _ email: String?) -> some View {
     HStack(spacing: 12) {
-      Face(avatar: settings?.profile?.avatar ?? session.browse.shown.model?.me, size: 44)
+      OwnFace(avatar: settings?.profile?.avatar, size: 44)
       VStack(alignment: .leading, spacing: 0) {
         Text(verbatim: name.isEmpty ? email ?? "" : name)
           .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
