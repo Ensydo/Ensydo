@@ -821,6 +821,38 @@ fn drafts_wait_until_whats_kept_was_read() {
     assert_eq!(looks(world()).last(), Some(&0));
 }
 
+/// Its row is there until the restore is through: a second tap doesn't make a second task, and a
+/// late one is no failure.
+// @feature:history.drafts
+#[test]
+fn a_draft_restored_twice_is_one_task() {
+    let mut w = kept_world();
+    let tap = || HistoryEvent::RestoreDraft {
+        now: NOON,
+        id: "t9".into(),
+        inbox: "l1".into(),
+    };
+    let tasks = |w: &World| {
+        let of = |r: &&LocalRecord| {
+            let p = r.payload.as_ref().unwrap();
+            p["type"] == "item" && p["fields"]["title"] == "Call [Ana](https://example.com)"
+        };
+        w.records.values().filter(of).count()
+    };
+    w.event(Event::History(tap()));
+    let mut notes = w.history(tap());
+    assert_eq!(tasks(&w), 1);
+    notes.extend(w.history(tap()));
+    assert_eq!(tasks(&w), 1);
+    assert!(
+        !notes
+            .iter()
+            .any(|n| matches!(n, SyncOp::Done { error: Some(_), .. })),
+        "{notes:?}"
+    );
+    assert_eq!(w.screen(&ScreenKey::Drafts)["drafts"], json!([]));
+}
+
 // @feature:history.drafts
 #[test]
 fn a_draft_let_go_is_gone_from_this_device() {
