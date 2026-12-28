@@ -31,6 +31,9 @@ use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+#[path = "common/bystanders.rs"]
+mod bystanders;
+
 const DATA_KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
 /// Share box v2's first byte, then whatever: opaque to the server.
 const SEALED: &str = "AmEgbGlzdCBrZXk=";
@@ -273,7 +276,9 @@ macro_rules! with_db {
             let (url, name) = fresh_db(&admin).await;
             let run: &dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> =
                 &|url| Box::pin($body(url));
+            let others = bystanders::Bystanders::move_in(&url).await;
             run(url).await;
+            others.are_untouched().await;
             admin_exec(
                 &admin,
                 &format!("drop database if exists {name} with (force)"),
@@ -1736,7 +1741,10 @@ with_db!(
         let change = async {
             tokio::time::sleep(Duration::from_millis(300)).await;
             let free = held
-                .execute("select 1 from space_shares for update nowait", &[])
+                .execute(
+                    "select 1 from space_shares where id = $1 for update nowait",
+                    &[&share],
+                )
                 .await;
             held.commit().await.ok();
             free
@@ -2075,9 +2083,12 @@ with_db!(a_full_account_is_not_handed_a_list, async |url: String| {
         ],
     )
     .await;
-    db.execute("update files set size = $1", &[&(quota + 1)])
-        .await
-        .unwrap();
+    db.execute(
+        "update files set size = $1 where id::text not like 'b0b0b0b0%'",
+        &[&(quota + 1)],
+    )
+    .await
+    .unwrap();
     let a = check().await;
     assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
     assert_eq!(role(&ann).await, "owner");
