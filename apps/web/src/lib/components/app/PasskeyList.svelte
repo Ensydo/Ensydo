@@ -121,8 +121,7 @@
             {#if !p.key}
               <Button
                 variant="link"
-                size="sm"
-                class="h-auto p-0 text-xs"
+                size="words-xs"
                 disabled={busy}
                 onclick={() => enableUnlock(p)}
               >

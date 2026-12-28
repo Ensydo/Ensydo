@@ -10,11 +10,10 @@
 <!-- The main button ticks under the finger. -->
 <Button
   {...rest}
-  {variant}
+  variant={variant === 'ghost' ? 'muted' : variant}
   onpointerdown={(e) => {
     if (variant === 'default' && e.pointerType === 'touch' && !rest.disabled) tick();
     (rest.onpointerdown as ((e: PointerEvent) => void) | null | undefined)?.(e);
   }}
-  class={[BTN, variant === 'ghost' && 'text-muted-foreground', className]}
-  >{@render children?.()}</Button
+  class={[BTN, className]}>{@render children?.()}</Button
 >
