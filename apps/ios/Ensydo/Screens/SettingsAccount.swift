@@ -768,7 +768,7 @@ private struct DeleteAccountSheet: View {
     SheetForm("Delete account", close: busy ? nil : { dismiss() }) {
       Group {
         FormText(
-          "Your tasks, lists, files, devices, passkeys and agents are deleted for good. This can’t be undone. What you wrote in other people’s lists stays, shown as by a deleted user. To keep a copy, make a backup first in the web app (Settings › Backup & export)."
+          "Your tasks, lists, files, devices, passkeys and agents are deleted for good. This can’t be undone. What you wrote in other people’s lists stays, shown as by a deleted user. To keep a copy, make a backup first (Settings › Backup & export)."
         )
         if let shown {
           ForEach(shown.lists.filter { !$0.heirs.isEmpty }) { handover($0) }
