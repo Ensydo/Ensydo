@@ -138,7 +138,7 @@ struct TodayView: View {
     if !routines.isEmpty {
       RoutineCircles(routines: routines, today: today.today)
     } else if !model.narrowed {
-      NoneDue(hub: session.hub, first: !startsAbove(today))
+      NoneDue(hub: session.hub, spaced: startsWithHeading(today))
     }
     if today.options.overdue == .default { overdue(today) }
     if today.open == 0, !model.narrowed {
