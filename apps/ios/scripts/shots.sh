@@ -169,6 +169,7 @@ notification testSettingsNotification
 help testTourFromHelp
 guide testGuide
 arranging testArrangingLists
+arranging-far testArrangingScrollsAlong
 board testBoard
 calendars testCalendarAndUpdates
 calendar-dragging testCalendarDragging
