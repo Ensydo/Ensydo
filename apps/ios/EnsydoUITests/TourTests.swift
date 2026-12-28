@@ -144,8 +144,6 @@ nonisolated final class TourTests: XCTestCase {
     home.buttons["Done"].tap()
     look(2)
     app.activate()
-    see(field, "the new task still open")
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
     XCTAssert(field.waitForNonExistence(timeout: 15), "quick add still open")
     app.buttons["view options"].tap()
     let completed = app.switches["Show completed"]
