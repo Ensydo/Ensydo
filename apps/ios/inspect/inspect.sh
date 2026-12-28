@@ -22,7 +22,8 @@ INSPECT=$root/apps/android/native/inspect
 . "$INSPECT/seed.sh"
 export XDG_CONFIG_HOME=$server/cli-home
 mkdir -p "$XDG_CONFIG_HOME"
-email="ios-$(date +%s)-$RANDOM@example.test"
+# (The server is new each time; the pictures show the name.)
+email=alex@example.test
 password="Inspect$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
 ENSYDO_PASSWORD=$password "${cli[@]}" signup "$url" "$email" </dev/null
 seed >"$out/seed.log" 2>&1 || { tail -20 "$out/seed.log" >&2; exit 1; }
