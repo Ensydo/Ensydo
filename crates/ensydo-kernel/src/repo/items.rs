@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::comments::comments_of;
-use super::gone::item_here;
+use super::gone::{changes_here, item_here};
 use super::write::{
     fresh, key_id_for, list_there, pruned, update_entries_and, update_fields, update_fields_many,
 };
@@ -1317,7 +1317,9 @@ pub async fn change_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     changes: &Obj,
 ) -> Result<()> {
-    let p = item_here(engine, id).await?.payload.unwrap_or_default();
+    let record = item_here(engine, id).await?;
+    let changes = changes_here(id, &record.id, changes);
+    let p = record.payload.unwrap_or_default();
     let f = fields_of(&p);
     let mut task = Obj::new();
     task.insert(
@@ -1332,7 +1334,7 @@ pub async fn change_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         "start".into(),
         f.get("start").cloned().unwrap_or(Value::Null),
     );
-    update_item(engine, id, item_changes(&task, changes)).await
+    update_item(engine, &record.id, item_changes(&task, &changes)).await
 }
 
 /// `copiedFields`: what a copy of a task takes along: what it says and when, not its life so

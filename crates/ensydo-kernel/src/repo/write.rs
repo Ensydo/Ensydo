@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
-use super::gone::item_here;
+use super::gone::{Lookup, changes_here, item_here};
 use super::{DAY_MS, Result, fail, field_defaults, fields_of, parse_date, type_of};
 use crate::js::{canonical_json, cmp_utf16};
 use crate::merge::{Obj, set_entry, set_fields};
@@ -143,9 +143,10 @@ pub async fn update_fields_many<St: StorageAdapter, T: Transport, Sh: Shell>(
     let mut refs = Vec::with_capacity(changes_of.len());
     // A task moved meanwhile, by the ID it has now: the one its changes were asked for.
     let mut moved: BTreeMap<String, &str> = BTreeMap::new();
+    let mut lookup = Lookup::default();
     for id in changes_of.keys() {
         let record = if kind == "item" {
-            item_here(engine, id).await?
+            lookup.item(engine, id).await?
         } else {
             engine
                 .storage
@@ -182,7 +183,10 @@ pub async fn update_fields_many<St: StorageAdapter, T: Transport, Sh: Shell>(
                     .filter(|c| type_of(c) == kind)
                     .ok_or_else(|| fail(format!("No {kind} {}", r.id)))?;
                 let id = moved.get(&r.id).copied().unwrap_or(&r.id);
-                let asked = changes_of.get(id).cloned().unwrap_or_default();
+                let asked = changes_of
+                    .get(id)
+                    .map(|c| changes_here(id, &r.id, c))
+                    .unwrap_or_default();
                 changed_by(&me, cur, &asked, &mut |p| next(p))
             },
             true,
@@ -355,6 +359,7 @@ pub async fn update_entries_and<St: StorageAdapter, T: Transport, Sh: Shell>(
     let cutoff = now - TRASH_DAYS * DAY_MS;
     let next = engine.edit_clock();
     let me = engine.personal_space();
+    let also = changes_here(id, &record.id, also);
     let r = RecordRef {
         space_id: record.space_id,
         id: record.id,
@@ -402,7 +407,7 @@ pub async fn update_entries_and<St: StorageAdapter, T: Transport, Sh: Shell>(
             if also.is_empty() {
                 return Ok(set);
             }
-            changed_by(me, &set, also, &mut next)
+            changed_by(me, &set, &also, &mut next)
         })
         .await
 }

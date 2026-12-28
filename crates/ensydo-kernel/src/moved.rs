@@ -180,7 +180,7 @@ pub fn rescued_ids(kept: &[Rescued]) -> Vec<String> {
 /// `MOVED_ITEM` and `MOVED_COMMENT`: values the move set for the copy, with the time of the
 /// move: the old list's section, parent, order and people don't apply where it went, so changes
 /// to them there are left out.
-fn set_by_move(kind: &str, name: &str) -> bool {
+pub(crate) fn set_by_move(kind: &str, name: &str) -> bool {
     match kind {
         "item" => matches!(
             name,

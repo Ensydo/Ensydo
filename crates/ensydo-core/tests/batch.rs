@@ -4460,3 +4460,106 @@ fn quick_edit_moved_to_a_shared_list_keeps_only_its_members_assignees() {
     done_well(&w.batch(quick("a", "l:l2")));
     assert_eq!(assignees_in_l2(&w), [json!("u3"), Value::Null]);
 }
+
+/// `a` as another device has just moved it to `l2`: a new task there that names it, with what the
+/// move set, and nothing left at the old ID.
+fn moved(fields: &Value) -> World {
+    let mut f = json!({ "formerIds": ["a"], "section": "s2", "title": "moved" });
+    f.as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    let records = [
+        list("l1"),
+        list("l2"),
+        section("s2", "l2"),
+        item("b", "l2", &f),
+    ];
+    world(&records, &json!("unset"))
+}
+
+/// A tap that comes with (or right after) another device's move reaches the task where it is: it
+/// did nothing before, and what was typed made a second task with nothing else in it (xPVCgqqw).
+#[test]
+fn a_tap_on_a_task_another_device_has_just_moved_reaches_it() {
+    let tap = |fields: Value, event: Value| {
+        let mut w = moved(&fields);
+        let mut e = event;
+        e["now"] = json!(NOON);
+        w.event(serde_json::from_value(e).unwrap());
+        w.settle();
+        let error = |n: &SyncOp| matches!(n, SyncOp::Done { error: Some(_), .. });
+        assert!(!w.notes.iter().any(error), "{:?}", w.notes);
+        assert!(w.notes.contains(&SyncOp::PushSoon), "{:?}", w.notes);
+        assert!(!w.records.contains_key("a"), "a second task");
+        w
+    };
+    let batch = |event: &str| json!({ "feature": "batch", "event": event, "ids": ["a", "b"] });
+    let one = |feature: &str, event: &str, more: Value| {
+        let mut e = json!({ "feature": feature, "event": event });
+        e.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        e
+    };
+    let b = tap(json!({}), batch("complete")).fields("b");
+    assert!(b["completedAt"].is_string(), "{b}");
+    let b = tap(json!({}), batch("trash")).fields("b");
+    assert!(b["deletedAt"].is_string(), "{b}");
+    let mut priority = batch("priority");
+    priority["priority"] = json!(2);
+    assert_eq!(tap(json!({}), priority).fields("b")["priority"], json!(2));
+    // Twice the same task: a repeating one moves on once.
+    let daily = json!({ "start": { "date": "2026-12-16", "time": null },
+                        "repeat": { "freq": "daily", "interval": 1 } });
+    let b = tap(daily.clone(), batch("complete")).fields("b");
+    assert_eq!(b["start"]["date"], json!("2026-12-17"));
+
+    let line = one("checklist", "add", json!({ "id": "a", "text": "milk" }));
+    let b = tap(json!({ "checklistMode": true }), line).fields("b");
+    assert!(b["checklist"].to_string().contains("milk"), "{b}");
+
+    let w = tap(
+        json!({}),
+        one("comments", "add", json!({ "taskId": "a", "body": "hello" })),
+    );
+    let comment = |r: &&LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == "comment");
+    let c = w.records.values().find(comment).unwrap();
+    assert_eq!(c.space_id, "l2");
+    assert_eq!(c.payload.as_ref().unwrap()["fields"]["item"], json!("b"));
+
+    let done = one("reminder", "done", json!({ "id": "a", "occ": "" }));
+    let b = tap(json!({}), done).fields("b");
+    assert!(b["completedAt"].is_string(), "{b}");
+}
+
+/// What's typed goes to where the task is now, without what belonged to the list it's gone from.
+#[test]
+fn a_title_typed_on_a_task_another_device_has_just_moved_is_its_title() {
+    let write = |fields: Value| {
+        let mut w = moved(&json!({ "body": "notes" }));
+        w.event(
+            serde_json::from_value(json!({
+                "feature": "sync", "event": "write", "now": NOON,
+                "record": { "spaceId": "l1", "id": "a", "keyId": "" }, "fields": fields,
+            }))
+            .unwrap(),
+        );
+        w.settle();
+        assert!(!w.records.contains_key("a"), "a second task");
+        assert_eq!(w.records["b"].space_id, "l2");
+        w.fields("b")
+    };
+    let b = write(json!({ "title": "typed", "section": "s1" }));
+    assert_eq!(b["title"], json!("typed"));
+    assert_eq!(b["body"], json!("notes"));
+    assert_eq!(b["section"], json!("s2"));
+}
+
+/// A move means the task as it was seen in its list: one that's elsewhere by now stays there.
+#[test]
+fn a_task_another_device_has_just_moved_is_not_moved_again() {
+    let mut w = moved(&json!({}));
+    w.batch(move_to("l1", None, &["a"]));
+    assert_eq!(w.records["b"].space_id, "l2");
+    assert!(!w.records.contains_key("a"));
+}
