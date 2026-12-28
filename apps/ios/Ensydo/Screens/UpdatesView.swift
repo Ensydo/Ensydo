@@ -58,7 +58,7 @@ private struct UpdatesView: View {
     .page()
     .animation(.snappy, value: page.shown)
     .header(String(localized: "Updates"), below: AnyView(parts)) {
-      Glyph(.bell, 24).foregroundStyle(Tone.mutedForeground)
+      Glyph(.bell, 30).foregroundStyle(Tone.mutedForeground)
     }
     .task(id: PageKey.updates(opened: opened, limit: limit)) {
       await page.run(.updates(opened: opened, limit: limit))
