@@ -62,6 +62,12 @@ test(
         };
         requestAnimationFrame(tick);
       }, title);
+      // (Watching before Enter: on a stalled runner the first frame came after the card was gone.)
+      await a.waitForFunction(() =>
+        (window as unknown as { seen: { card: number | null }[] }).seen.some(
+          (f) => f.card !== null,
+        ),
+      );
       await card.getByLabel('Title').press('Enter');
       await expect(a.locator(`[data-float-card]${NOT_WARM}`)).toHaveCount(0);
       await settled(a);
