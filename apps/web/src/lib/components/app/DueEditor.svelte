@@ -1340,7 +1340,7 @@
 {#snippet doneBar(p: Panel)}
   <div
     class={cn(
-      'flex shrink-0 items-center gap-6 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]',
+      'flex shrink-0 items-center gap-6 px-4 pb-safe-or-4',
       // On a layer of its own for good, as the sheet's other parts: clipResize slides the sheet
       // past it on a page change, and a layer made only for that went as the motion ended.
       !dense && 'will-change-transform',

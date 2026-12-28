@@ -659,7 +659,7 @@
   <BottomSheet
     bind:open={() => open, (o) => !o && onclose()}
     label={title}
-    class="pt-1 pb-[env(safe-area-inset-bottom)]"
+    class="pt-1 pb-safe-bottom"
     testid="habit-editor"
     bind:ref={sheet}
     onclosed={() => void tick().then(releaseKeyboard)}

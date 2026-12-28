@@ -178,10 +178,7 @@
   <!-- As many lines as a week's row has room for: its height less the day's number, a chip's
        16 px each (the last one "+n" when more don't fit). -->
   {@const FIT = Math.max(2, Math.floor((cal.monthRows / Math.max(1, weeks.length) - 24) / 16))}
-  <div
-    class="flex min-h-0 flex-1 flex-col pb-[calc(env(safe-area-inset-bottom)+5.25rem)]"
-    data-testid="calendar-month"
-  >
+  <div class="flex min-h-0 flex-1 flex-col pb-safe-21" data-testid="calendar-month">
     <div class="grid grid-cols-7">
       {#each weeks[0] ?? [] as d (d)}
         <!-- Two letters, as the hours' day row has them (vIohy5ee) -->

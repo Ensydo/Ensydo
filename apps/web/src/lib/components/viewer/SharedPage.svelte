@@ -419,10 +419,7 @@
         <!-- The list's header, as the app's (PageHeader): its icon and name, then View only and
            the way into the app. -->
         <header
-          class={cn(
-            'flex shrink-0 flex-col gap-1 px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-2 md:px-6',
-            desk && 'pt-7',
-          )}
+          class={cn('flex shrink-0 flex-col gap-1 px-4 pt-safe-or-3 pb-2 md:px-6', desk && 'pt-7')}
         >
           <div class="flex min-h-10 items-center gap-2">
             <ListIcon {list} class="size-6" />
@@ -472,7 +469,7 @@
       {#if board}{@render boardBody()}{/if}
 
       <footer
-        class="text-muted-foreground flex w-full shrink-0 items-center gap-3 px-4 pt-3 pb-[max(env(safe-area-inset-bottom),1rem)] text-sm md:px-6"
+        class="text-muted-foreground flex w-full shrink-0 items-center gap-3 px-4 pt-3 pb-safe-or-4 text-sm md:px-6"
       >
         <a href={GET_APP} class="flex items-center gap-2" data-testid="shared-get-app"
           >{@render mark('size-5')}<span class="text-foreground font-medium">Ensydo</span></a

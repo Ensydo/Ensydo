@@ -35,7 +35,7 @@
     label={m.feedback_send()}
     testid="feedback-sheet"
   >
-    <div class="flex min-h-0 flex-col pb-[env(safe-area-inset-bottom)]">
+    <div class="flex min-h-0 flex-col pb-safe-bottom">
       {@render form()}
     </div>
   </BottomSheet>

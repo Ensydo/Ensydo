@@ -29,7 +29,7 @@
 </script>
 
 <div
-  class="-mx-1 flex [scrollbar-width:none] items-center gap-0.5 overflow-x-auto px-1 [&::-webkit-scrollbar]:hidden"
+  class="-mx-1 flex scrollbar-none items-center gap-0.5 overflow-x-auto px-1 [&::-webkit-scrollbar]:hidden"
   data-testid="calendar-month-strip"
   {@attach (el) => {
     const on = el.querySelector<HTMLElement>('[aria-current=true]');

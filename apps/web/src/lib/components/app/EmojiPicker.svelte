@@ -167,7 +167,7 @@
   <div
     bind:this={scroller}
     onscroll={followScroll}
-    class="relative min-h-0 flex-1 overflow-y-scroll pr-1 [scrollbar-width:thin]"
+    class="relative min-h-0 flex-1 overflow-y-scroll pr-1 scrollbar-thin"
     role="radiogroup"
     aria-label={m.emoji()}
   >

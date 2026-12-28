@@ -77,7 +77,7 @@
       <h2 class="shrink-0 truncate px-5 pt-1 pb-2 text-base font-semibold">{title}</h2>
     {/if}
     <div
-      class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-2 pb-safe-or-3"
       data-sheet-scroll
     >
       {@render children()}

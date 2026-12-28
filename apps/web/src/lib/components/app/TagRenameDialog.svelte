@@ -83,7 +83,7 @@
   <BottomSheet
     bind:open={() => !!tag, (o) => !o && onclose()}
     label={m.tag_rename_title()}
-    class="px-4 pt-1 pb-[env(safe-area-inset-bottom)]"
+    class="px-4 pt-1 pb-safe-bottom"
     testid="tag-rename"
     onclosed={() => void tick().then(releaseKeyboard)}
   >

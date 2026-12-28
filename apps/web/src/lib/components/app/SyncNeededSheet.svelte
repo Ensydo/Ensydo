@@ -91,9 +91,7 @@
     label={title}
     testid="sync-needed-sheet"
   >
-    <div
-      class="flex min-h-0 flex-col gap-3 px-5 pt-1 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]"
-    >
+    <div class="flex min-h-0 flex-col gap-3 px-5 pt-1 pb-safe-5">
       <h2 class="text-base font-semibold">{title}</h2>
       {@render body()}
     </div>

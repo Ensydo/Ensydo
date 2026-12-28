@@ -612,7 +612,7 @@
 <header
   bind:this={header}
   class={[
-    'group/header relative flex shrink-0 flex-wrap items-center gap-x-1 px-2 pt-3 max-sm:ps-4 md:ps-[calc(var(--gs,var(--g,0rem))+1rem+var(--sb,0px))] md:pe-[calc(var(--ge,var(--g,0rem))+1rem+var(--sb,0px)+var(--r,0px))] md:pt-8',
+    'group/header relative flex shrink-0 flex-wrap items-center gap-x-1 px-2 pt-3 max-sm:ps-4 md:ps-view-bar-start md:pe-view-bar-end-room md:pt-8',
     // A list's description comes right under its title, like a subtitle (it starts its tasks); a
     // board's has its filters close below it.
     list && !board ? 'pb-0.5' : list && board ? 'pb-1' : 'pb-2 md:pb-3',

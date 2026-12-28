@@ -462,7 +462,7 @@
 
 <div
   bind:this={root}
-  class="fixed inset-0 z-(--z-editor) flex flex-col bg-zinc-950 pt-[env(safe-area-inset-top)] text-white outline-none select-none"
+  class="fixed inset-0 z-(--z-editor) flex flex-col bg-zinc-950 pt-safe-top text-white outline-none select-none"
   role="dialog"
   aria-modal="true"
   aria-label={m.picture_edit()}
@@ -512,7 +512,7 @@
     ></canvas>
   </div>
 
-  <div class="shrink-0 pb-[max(env(safe-area-inset-bottom),0.75rem)]">
+  <div class="shrink-0 pb-safe-or-3">
     <!-- The tab's options -->
     <div class="flex h-12 items-center gap-1 overflow-x-auto px-3">
       {#if tool === 'crop'}
