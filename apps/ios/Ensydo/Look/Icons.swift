@@ -99,6 +99,14 @@ enum Icon: String, CaseIterable {
   case guide = "book-open"
   case code = "code"
   case devices = "monitor-smartphone"
+  case shield = "shield"
+  case safe = "shield-check"
+  case hidden = "eye-off"
+  case lock = "lock"
+  case server = "server"
+  case computer = "monitor"
+  case key = "key-round"
+  case leaves = "external-link"
 
   /// Its shapes, on a 24 × 24 field.
   @MainActor var path: Path { Self.paths[rawValue] ?? Path() }
