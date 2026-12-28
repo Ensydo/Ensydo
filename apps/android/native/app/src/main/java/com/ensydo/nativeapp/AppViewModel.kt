@@ -2793,6 +2793,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         recoveryCheckAsked = false
         syncedOnce.value = false
         trialFrom = null
+        // Its held files go with it: signed in again, they're fetched again.
+        heldFor = null
+        holdAgainAt = 0L
         closeDriver(then = {
             if (done) runCatching { keys.forget() }
             // No reminder of an account this phone can't open any more. One whose session ended rings on, as its
@@ -2879,6 +2882,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         syncedOnce.value = false
         // The plan was the account's that's gone.
         trialFrom = null
+        // Its held files go with it: signed in again, they're fetched again.
+        heldFor = null
+        holdAgainAt = 0L
         state = state.copy(plan = null, trialStarting = false, trialFailed = false)
         signOuts.value++
         val app = getApplication<Application>()
@@ -3627,50 +3633,53 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             f.hold.progress.collect { if (it != null && mine()) state = state.copy(backup = state.backup.copy(progress = it)) }
         }
         viewModelScope.launch {
-            // @feature:backup.include-attachments
-            val attached = if (note is AccountNote.BackupWritten && f.files) {
-                val transfer = files.transferName()
-                filesFlow(transfer) { event("files", "backupFiles").put("now", now()).put("transfer", transfer).put("fetch", !local) }
-                    ?.takeIf { it.outcome == "backupFiles" }
-                    .also { if (it == null) Log.w(TAG, "backup: its attachments couldn't be listed") }
-            } else {
-                null
-            }
-            f.hold.writing = true
-            // To its end also when the app's screens close meanwhile, and in one piece: a cancelled
-            // scope takes no step after it.
-            val written = withContext(Dispatchers.IO + NonCancellable) {
-                val made = if (note !is AccountNote.BackupWritten) {
-                    Log.w(TAG, "backup: ${failure(note)}")
-                    null
-                } else if (f.files && attached == null) {
-                    null
+            val (attached, written) = sealedCopies.withLock {
+                // @feature:backup.include-attachments
+                val attached = if (note is AccountNote.BackupWritten && f.files) {
+                    val transfer = files.transferName()
+                    filesFlow(transfer) { event("files", "backupFiles").put("now", now()).put("transfer", transfer).put("fetch", !local) }
+                        ?.takeIf { it.outcome == "backupFiles" }
+                        .also { if (it == null) Log.w(TAG, "backup: its attachments couldn't be listed") }
                 } else {
-                    val entries = attached?.backupFiles.orEmpty().map { it to Transfers.copyOf(app, it.file) }
-                    val zip = { out: java.io.OutputStream ->
-                        val total = manifest.length() + records.length() + entries.sumOf { it.second.length() }
-                        BackupZip.write(out, manifest, records, System.currentTimeMillis(), entries) {
-                            // A download is zipped here first, then copied to the picked file: half of it each.
-                            f.hold.at(if (f.uri == null) it else it / 2, total)
+                    null
+                }
+                f.hold.writing = true
+                // To its end also when the app's screens close meanwhile, and in one piece: a cancelled
+                // scope takes no step after it.
+                val written = withContext(Dispatchers.IO + NonCancellable) {
+                    val made = if (note !is AccountNote.BackupWritten) {
+                        Log.w(TAG, "backup: ${failure(note)}")
+                        null
+                    } else if (f.files && attached == null) {
+                        null
+                    } else {
+                        val entries = attached?.backupFiles.orEmpty().map { it to Transfers.copyOf(app, it.file) }
+                        val zip = { out: java.io.OutputStream ->
+                            val total = manifest.length() + records.length() + entries.sumOf { it.second.length() }
+                            BackupZip.write(out, manifest, records, System.currentTimeMillis(), entries) {
+                                // A download is zipped here first, then copied to the picked file: half of it each.
+                                f.hold.at(if (f.uri == null) it else it / 2, total)
+                            }
+                        }
+                        if (f.uri == null) {
+                            // @feature:backup.auto-folder
+                            BackupFolder.write(app, owner, backupName(), note.skipped, attached?.missing, zip)
+                        } else {
+                            // Zipped and checked here first: the picked file is written only with a complete backup.
+                            val temp = File(dir, "backup-${f.manifest}.zip")
+                            var size = 0L
+                            PickedFile.write(app, android.net.Uri.parse(f.uri), temp, { f.hold.at((size + it) / 2, size) }) { out -> zip(out).also { size = it.bytes } }
                         }
                     }
-                    if (f.uri == null) {
-                        // @feature:backup.auto-folder
-                        BackupFolder.write(app, owner, backupName(), note.skipped, attached?.missing, zip)
-                    } else {
-                        // Zipped and checked here first: the picked file is written only with a complete backup.
-                        val temp = File(dir, "backup-${f.manifest}.zip")
-                        var size = 0L
-                        PickedFile.write(app, android.net.Uri.parse(f.uri), temp, { f.hold.at((size + it) / 2, size) }) { out -> zip(out).also { size = it.bytes } }
-                    }
+                    // The picked file, still empty when the backup failed before it: not left where the user looks.
+                    if (made == null && f.uri != null) PickedFile.dropIfEmpty(app, android.net.Uri.parse(f.uri))
+                    manifest.delete()
+                    records.delete()
+                    BackupHold.end(f.hold)
+                    BackupHold.tell(app, f.hold, owner, made?.bytes)
+                    made
                 }
-                // The picked file, still empty when the backup failed before it: not left where the user looks.
-                if (made == null && f.uri != null) PickedFile.dropIfEmpty(app, android.net.Uri.parse(f.uri))
-                manifest.delete()
-                records.delete()
-                BackupHold.end(f.hold)
-                BackupHold.tell(app, f.hold, owner, made?.bytes)
-                made
+                attached to written
             }
             val missing = (attached?.missing ?: 0) + (written?.missing ?: 0)
             // Read before the state is: what changes meanwhile (anything on screen) would be undone.
@@ -3876,19 +3885,24 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         holdingFiles = true
         viewModelScope.launch {
             try {
-                val transfer = files.transferName()
-                val end = filesFlow(transfer) { event("files", "backupFiles").put("now", now()).put("transfer", transfer).put("fetch", true).put("own", true) }
-                // Logged out meanwhile: nothing of theirs is held here any more.
-                if (end?.outcome != "backupFiles" || state.session?.userId != owner) return@launch
-                val app = getApplication<Application>()
-                val lacking = end.missing + withContext(Dispatchers.IO) { Transfers.hold(Transfers.keptOf(app), Transfers.heldOf(app), end.backupFiles.map { it.file }) }
-                if (lacking == 0) heldFor = owner to deletes else Log.w(TAG, "$lacking files aren't held before the server copy goes")
+                sealedCopies.withLock {
+                    val transfer = files.transferName()
+                    val end = filesFlow(transfer) { event("files", "backupFiles").put("now", now()).put("transfer", transfer).put("fetch", true).put("own", true) }
+                    // Logged out meanwhile: nothing of theirs is held here any more.
+                    if (end?.outcome != "backupFiles" || state.session?.userId != owner) return@withLock
+                    val app = getApplication<Application>()
+                    val lacking = end.missing + withContext(Dispatchers.IO) { Transfers.hold(Transfers.keptOf(app), Transfers.heldOf(app), end.backupFiles.map { it.file }) }
+                    if (lacking == 0) heldFor = owner to deletes else Log.w(TAG, "$lacking files aren't held before the server copy goes")
+                }
             } finally {
                 holdingFiles = false
-                holdAgainAt = now() + 60 * 60_000L
+                if (state.session?.userId == owner) holdAgainAt = now() + 60 * 60_000L
             }
         }
     }
+
+    /** The sealed copies move ([holdFiles]) or are read for a backup ([backupWritten]), and missing ones are fetched: one after the other. */
+    private val sealedCopies = Mutex()
 
     private var holdingFiles = false
     private var holdAgainAt = 0L
