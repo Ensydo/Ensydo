@@ -1257,3 +1257,130 @@ async fn two_first_sign_ups_at_once_make_one_admin() {
     assert_eq!(admins, 1);
     db.finish().await;
 }
+
+#[tokio::test]
+async fn stronger_password_settings_never_bring_back_a_password_just_changed() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let person = user(&db, "a@example.test").await.unwrap();
+    let other = user(&db, "b@example.test").await.unwrap();
+    let mut client = db.pool.get().await.unwrap();
+    let hashes = async |c: &tokio_postgres::Client| -> Vec<Option<String>> {
+        let rows = c
+            .query(
+                "select password_hash from users where id = any($1) order by id = $2",
+                &[&vec![person, other], &other],
+            )
+            .await
+            .unwrap();
+        rows.iter().map(|r| r.get(0)).collect()
+    };
+
+    // The password was changed on another device while this one worked out the stronger hash of
+    // the old one: the new password stays.
+    assert!(
+        !logins::strengthen_password(&mut client, person, "outdated", "new", &LOGIN_KDF, None)
+            .await
+            .unwrap()
+    );
+    let hash = || Some("hash".to_owned());
+    assert_eq!(hashes(&client).await, [hash(), hash()]);
+
+    // Unchanged, it's replaced: this person's only, also when another has the same.
+    assert!(
+        logins::strengthen_password(&mut client, person, "hash", "new", &LOGIN_KDF, None)
+            .await
+            .unwrap()
+    );
+    assert_eq!(hashes(&client).await, [Some("new".to_owned()), hash()]);
+    drop(client);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_reset_ends_pairings_and_every_passkey_but_the_one_that_just_signed_in() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let person = user(&db, "a@example.test").await.unwrap();
+    let other = user(&db, "b@example.test").await.unwrap();
+    let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
+    for (who, prefix) in [(person, "a"), (other, "b")] {
+        for (name, used) in [
+            ("now", Some("1 minute")),
+            ("old", Some("2 hours")),
+            ("never", None),
+        ] {
+            c.execute(
+                "insert into passkeys (id, user_id, public_key, last_used_at)
+                 values ($1, $2, '\\x01', now() - $3::text::interval)",
+                &[&format!("{prefix}-{name}"), &who, &used],
+            )
+            .await
+            .unwrap();
+        }
+        let agent = agent_of(c, who).await;
+        c.execute(
+            "insert into handshakes (kind, id, user_id, agent_id, expires_at)
+             values ('pairing', $1, $2, $3, now() + interval '5 minutes')",
+            &[&format!("{prefix}-pair"), &who, &agent],
+        )
+        .await
+        .unwrap();
+    }
+    let left = async |sql: &str| -> Vec<String> {
+        let rows = c.query(sql, &[]).await.unwrap();
+        rows.iter().map(|r| r.get(0)).collect()
+    };
+    let passkeys = "select id from passkeys order by id";
+    let codes = "select id from handshakes order by id";
+
+    // Whoever got at the account may have added a passkey or paired an agent: the passkey just
+    // signed in with stays, one named but not used lately doesn't.
+    let gone = logins::revoke_ways_in(c, person, Some("a-now"))
+        .await
+        .unwrap();
+    assert_eq!((gone.api_keys, gone.agents, gone.passkeys), (0, 1, 2));
+    assert_eq!(left(passkeys).await, ["a-now", "b-never", "b-now", "b-old"]);
+    assert_eq!(left(codes).await, ["b-pair"]);
+    logins::revoke_ways_in(c, other, Some("b-old"))
+        .await
+        .unwrap();
+    assert_eq!(left(passkeys).await, ["a-now"]);
+    c.execute(
+        "insert into passkeys (id, user_id, public_key) values ('b-never', $1, '\\x01')",
+        &[&other],
+    )
+    .await
+    .unwrap();
+    logins::revoke_ways_in(c, other, Some("b-never"))
+        .await
+        .unwrap();
+    assert_eq!(left(passkeys).await, ["a-now"]);
+    drop(client);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn a_confirmed_address_confirms_nobody_else_s() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let person = user(&db, "a@example.test").await.unwrap();
+    user(&db, "b@example.test").await.unwrap();
+    let client = db.pool.get().await.unwrap();
+    let c: &tokio_postgres::Client = &client;
+    c.execute("update users set email_verified = false", &[])
+        .await
+        .unwrap();
+    logins::mark_email_verified(c, person).await.unwrap();
+    let rows = c
+        .query("select id from users where email_verified", &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        rows.iter().map(|r| r.get(0)).collect::<Vec<Uuid>>(),
+        [person]
+    );
+    drop(client);
+    db.finish().await;
+}
