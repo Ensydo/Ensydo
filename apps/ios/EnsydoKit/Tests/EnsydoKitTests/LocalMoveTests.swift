@@ -40,6 +40,15 @@ struct LocalMoveTests {
     Issue.record("never: \(what)")
   }
 
+  /// Closed, and its store's file whole: SQLite puts its side file away a moment later.
+  private func closed(_ s: Session, _ device: Device) async throws {
+    s.close()
+    try await wait("the store closed") {
+      let all = try? FileManager.default.contentsOfDirectory(atPath: device.folder.path)
+      return all?.contains { $0.hasSuffix("-wal") } == false
+    }
+  }
+
   private func screen<M: Decodable & Sendable>(
     _ s: Session, _ key: ScreenKey, as _: M.Type, until: @escaping (M) -> Bool
   ) async throws -> M {
@@ -214,6 +223,69 @@ struct LocalMoveTests {
     #expect(try await titles(online, inbox(online), count: 2) == ["Call Ana", "Renew the passport"])
     #expect(lists(online) == ["Garden"])
     #expect(phone.stores == 1)
+  }
+
+  // @feature:sync.start
+  @Test func whatAnAddLeftOutStaysAndIsAddedAgain() async throws {
+    let phone = Device()
+    let s = try await written(phone)
+    try await closed(s, phone)
+    let files = FileManager.default
+    let fewer = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try files.copyItem(at: phone.folder, to: fewer)
+    let whole = await phone.session()
+    let list = try await inbox(whole)
+    await whole.add("Pay the rent", from: .list(list))
+    try await closed(whole, phone)
+    let all = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try files.moveItem(at: phone.folder, to: all)
+    try files.moveItem(at: fewer, to: phone.folder)
+    // The account gets all but that one, as if it couldn't be added.
+    let less = await phone.session()
+    #expect(await less.startSyncing() == nil)
+    let kept = try #require(phone.keys.read("aside"))
+    #expect(await less.signUp(server: here, email: email, password: password) == .signedIn)
+    try await wait("the first ones on the server") { less.localWaiting == nil }
+    try await closed(less, phone)
+    for file in try files.contentsOfDirectory(atPath: all.path) {
+      try files.copyItem(
+        at: all.appendingPathComponent(file), to: phone.folder.appendingPathComponent(file))
+    }
+    let profile = try #require(phone.keys.read("profile"))
+    let mine = try JSONDecoder().decode(Session.Profile.self, from: profile)
+    var aside = try #require(JSONSerialization.jsonObject(with: kept) as? [String: Any])
+    aside["into"] = mine.userId
+    aside["join"] = true
+    aside["added"] = true
+    aside["skipped"] = true
+    try phone.keys.write("aside", JSONSerialization.data(withJSONObject: aside))
+    let again = await phone.session()
+    try await wait("all of it on the server") { again.localWaiting == nil }
+    #expect(
+      try await titles(again, inbox(again), count: 2) == ["Pay the rent", "Renew the passport"])
+    #expect(phone.stores == 1)
+    again.close()
+  }
+
+  // @feature:settings.local-delete
+  @Test func stoppedInALogOutTheAppOpensAgain() async throws {
+    try await account()
+    let phone = Device()
+    let s = try await written(phone)
+    #expect(await s.startSyncing() == nil)
+    #expect(await s.signIn(server: here, email: email, password: password) == .signedIn)
+    // The core emptied the account's store, and the app stopped there.
+    let kept = try #require(phone.keys.read("profile"))
+    let profile = try JSONDecoder().decode(Session.Profile.self, from: kept)
+    _ = await s.account("signOut", ["force": true])
+    s.close()
+    try phone.keys.write("leaving", Data(profile.store.utf8))
+    // Its tasks from before the account are there.
+    let again = await phone.session()
+    #expect(again.phase == .open && again.server == nil && phone.stores == 1)
+    #expect(try await titles(again, inbox(again), count: 1) == ["Renew the passport"])
+    #expect(phone.keys.read("leaving") == nil)
+    again.close()
   }
 
   private func move(_ device: Device, to server: URL) throws {
