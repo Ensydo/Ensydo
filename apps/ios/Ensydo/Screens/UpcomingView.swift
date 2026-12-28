@@ -5,6 +5,7 @@ import SwiftUI
 struct UpcomingView: View {
   @State private var model: Listing<Upcoming>
   @State private var picking = Picking()
+  @State private var finding = false
   @State private var filtering = false
   /// The day tapped in the week, until the list is moved by hand.
   @State private var picked: String?
@@ -24,7 +25,6 @@ struct UpcomingView: View {
     let place: String
     let id = UUID()
   }
-  private static let top = "top"
 
   init(hub: ScreenHub, tabs: AnyView) {
     self.hub = hub
@@ -46,14 +46,14 @@ struct UpcomingView: View {
       if let up = model.shown.model {
         let groups = up.groups.filter { shows($0, up) }
         let schedule = !up.events.byDay && !up.events.days.isEmpty
-        Color.clear.frame(height: 0).pageRow().id(Self.top)
-        if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty, up.filters.chosen != nil {
+        PageEdge(Jump.top)
+        if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty, model.narrowed {
           EmptyPage(title: "No tasks match this filter.")
         } else if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty, !schedule {
           EmptyPage(title: "Nothing coming up", text: "Tasks with a date show up here.")
         }
         if !up.pinned.isEmpty {
-          PinnedHeading()
+          PinnedHeading().id("pinned")
           rows(up.pinned, up)
         }
         ForEach(groups) { g in
@@ -68,10 +68,11 @@ struct UpcomingView: View {
         if !groups.contains(where: { ($0.date ?? "9") > empty(up) ?? "9" }) { emptyHeading(up) }
         ForEach(up.parts) { part in
           GroupHeading(part.key, list: part.listName, mark: part.rows.first?.listMark)
+            .id(part.key.place)
           rows(part.rows, up)
         }
         if schedule {
-          ScheduleHeading()
+          ScheduleHeading().id("schedule")
           ForEach(up.events.days) { day in
             Text(Words.dayName(day.date, days: day.days)).type(Typography.xs)
               .foregroundStyle(Tone.mutedForeground)
@@ -82,9 +83,10 @@ struct UpcomingView: View {
           }
         }
         if up.options.doneMode == "section", !up.done.isEmpty {
-          Heading(String(localized: "Completed"))
+          Heading(String(localized: "Completed")).id("done")
           rows(up.done, up, showList: true)
         }
+        PageEdge(Jump.bottom)
       }
     }
     .page()
@@ -94,7 +96,10 @@ struct UpcomingView: View {
         !up.pinned.isEmpty || !up.parts.isEmpty || !up.events.days.isEmpty
           || up.groups.contains { !$0.rows.isEmpty }
       } ?? false,
-      tools: ViewButton(page: model),
+      tools: HStack(spacing: 0) {
+        ViewButton(page: model)
+        PageMenu(finding: $finding, selects: model.shown.model.map { !headings($0).isEmpty } ?? false)
+      },
       staying: AnyView(
         VStack(spacing: 0) {
           tabs
@@ -105,9 +110,11 @@ struct UpcomingView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { line = $0 }
       ),
-      below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
+      below: PageFilter.below(
+        model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { Glyph(.calendarRange, 30).foregroundStyle(Tone.red) }
     .addButton(from: .upcoming) { model.filter.keep($0) }
+    .jumps(model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     .onScrollPhaseChange { if $1 == .interacting { picked = nil } }
     // Nothing is done to tasks that aren't shown any more.
@@ -120,6 +127,32 @@ struct UpcomingView: View {
     .task(id: model.shown.model?.events.nextChangeAt) {
       await session.tick(at: model.shown.model?.events.nextChangeAt)
     }
+  }
+
+  /// The page's headings, from top to bottom.
+  private func headings(_ up: Upcoming) -> [Jump] {
+    var all: [Jump] = []
+    if !up.pinned.isEmpty { all.append(Jump("pinned", String(localized: "Pinned"), up.pinned)) }
+    all += up.groups.filter { shows($0, up) }.map { g -> Jump in
+      let name =
+        switch g.kind {
+        case .overdue: String(localized: "Overdue")
+        case .day: Words.dayName(g.date ?? "", days: g.days ?? 0)
+        case .later: String(localized: "Later")
+        case .none: String(localized: "No date")
+        }
+      return Jump(g.id, name, g.rows)
+    }
+    all += up.parts.compactMap { part -> Jump? in
+      GroupHeading.title(part.key, list: part.listName).map { Jump(part.key.place, $0, part.rows) }
+    }
+    if !up.events.byDay, !up.events.days.isEmpty {
+      all.append(Jump("schedule", String(localized: "Schedule")))
+    }
+    if up.options.doneMode == "section", !up.done.isEmpty {
+      all.append(Jump("done", String(localized: "Completed"), up.done))
+    }
+    return all
   }
 
   /// A day with only events comes as a group without rows.
@@ -156,7 +189,7 @@ struct UpcomingView: View {
   private func pick(_ day: Week.Day, _ up: Upcoming) {
     bare = false
     if day.date == up.today {
-      goal = Goal(place: Self.top)
+      goal = Goal(place: Jump.top)
     } else if up.groups.contains(where: { $0.date == day.date && shows($0, up) }) {
       goal = Goal(place: day.date)
     } else if day.date > up.today, up.options.group == "due" {
@@ -182,7 +215,8 @@ struct UpcomingView: View {
     case .overdue:
       Heading(
         String(localized: "Overdue"), icon: .overdue, iconColor: Tone.destructive,
-        color: Tone.destructive)
+        color: Tone.destructive
+      ).id(g.id)
     case .day:
       Heading(
         Words.dayName(g.date ?? "", days: g.days ?? 0),
@@ -197,7 +231,7 @@ struct UpcomingView: View {
       // Set again: a row loses its insets under `onGeometryChange`.
       .pageRow()
     case .later: Heading(String(localized: "Later")).id(g.id)
-    case .none: Heading(String(localized: "No date"))
+    case .none: Heading(String(localized: "No date")).id(g.id)
     }
   }
 }
