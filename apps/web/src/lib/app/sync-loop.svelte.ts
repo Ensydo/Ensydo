@@ -330,8 +330,11 @@ export class SyncLoop {
     }
   }
 
-  /** Opens the app; with a null master key it starts locked (offline start). */
-  async start(masterKey: Uint8Array | null, { bind = false } = {}) {
+  /**
+   * Opens the app; with a null master key it starts locked (offline start). `fresh`: this device
+   * has just set the account up, which has no Inbox yet.
+   */
+  async start(masterKey: Uint8Array | null, { bind = false, fresh = false } = {}) {
     this.account.starting();
     this.app.bootStep = m.boot_sync();
     this.app.lastSynced = readLastSync(this.app.me!.id);
@@ -353,8 +356,10 @@ export class SyncLoop {
         ? noServer(() => this.app.db)
         : countingPulls(
             cachingUploads(fetchTransport('/api', syncFetch, apiUpload), () => this.app.db),
-            (n) => {
+            async (n, more) => {
               if (this.app.firstSync) this.app.pulled += n;
+              if (fresh && !n && !more) await this.firstInbox();
+              fresh = false;
             },
           ),
       userId: this.app.me!.id,
@@ -438,6 +443,25 @@ export class SyncLoop {
     await this.launch.saveShared();
     await this.launch.runPending();
     await this.applyNativeQueue();
+  }
+
+  /**
+   * A new account's Inbox, once the server has answered that there's nothing yet and before the
+   * first sync goes on: it goes out with that sync's push. Left to the sync's end (afterSync, as on
+   * any other device), the app stood there without a list until then, seconds on a slow
+   * connection. Not before the answer: with the connection gone, an Inbox made here waited for
+   * it while another device made its own, and the account had two (AGvzrtMO).
+   */
+  private async firstInbox() {
+    try {
+      await this.launch.inboxId();
+      await this.app.readLocal();
+      // Nothing more on its way here: the Inbox instead of the first sync's status.
+      this.app.firstSync = false;
+    } catch (err) {
+      // The sync's end makes it (afterSync).
+      reportError('inbox', err);
+    }
   }
 
   /**
@@ -939,13 +963,19 @@ export class SyncLoop {
   }
 }
 
-/** The transport, telling `onPage` how many records each pulled page brought (the first sync's count). */
-export function countingPulls(transport: Transport, onPage: (records: number) => void): Transport {
+/**
+ * The transport, telling `onPage` how many records each pulled page brought (the first sync's
+ * count) and whether there are more pages. The sync goes on once it's done.
+ */
+export function countingPulls(
+  transport: Transport,
+  onPage: (records: number, more: boolean) => void | Promise<void>,
+): Transport {
   return {
     ...transport,
     pull: async (cursors, epoch) => {
       const page = await transport.pull(cursors, epoch);
-      onPage(page.records.length);
+      await onPage(page.records.length, !!page.more);
       return page;
     },
   };
