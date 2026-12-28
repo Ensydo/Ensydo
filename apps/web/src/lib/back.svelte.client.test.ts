@@ -5,7 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // of layer (`closeOnBack`, `backEntry`, `screenEntry`, `closeOnOutside`). Over a browser history in
 // miniature.
 
-import { backEntry, closeLayers, closeOnBack, closeOnOutside, screenEntry } from './back.svelte.js';
+import {
+  backEntry,
+  closeLayers,
+  closeOnBack,
+  closeOnOutside,
+  onLayer,
+  screenEntry,
+} from './back.svelte.js';
 
 const h = vi.hoisted(() => ({
   page: { state: {} as App.PageState },
@@ -144,5 +151,25 @@ describe('Back', () => {
     await back();
     expect([login.on, h.index]).toEqual([null, 0]);
     expect(seen).toEqual(['two-step', 'form']);
+  });
+
+  it('counts an entry as a layer’s only while that is open or closing, not on Forward to it later (wfgdxuBA)', async () => {
+    let leave = backEntry(() => {});
+    await settle();
+    expect([h.index, onLayer()]).toEqual([1, true]);
+    leave();
+    // Closed, its entry not left yet
+    expect(onLayer()).toBe(true);
+    await settle();
+    expect([h.index, onLayer()]).toEqual([0, false]);
+
+    leave = backEntry(() => {});
+    await settle();
+    await back();
+    go(1);
+    await settle();
+    expect(h.page.state.layers).toHaveLength(1);
+    expect([h.index, onLayer()]).toEqual([1, false]);
+    leave();
   });
 });
