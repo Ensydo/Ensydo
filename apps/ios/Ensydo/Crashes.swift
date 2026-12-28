@@ -18,6 +18,7 @@ import MetricKit
           at: Int64(Date.now.timeIntervalSince1970 * 1000), version: version))
       return
     }
+    session.crashSent = told
     guard listener == nil, !Launch.demo, !Launch.fresh else { return }
     if let data = UserDefaults.standard.data(forKey: key),
       let kept = try? JSONDecoder().decode(Crash.self, from: data)
