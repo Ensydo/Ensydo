@@ -454,6 +454,7 @@ type Seen = {
   boxY: number;
   cls: string;
   css: string;
+  cutX: number;
   cutY: number;
   x: number;
   y: number;
@@ -493,6 +494,7 @@ const seenOf = (el: Target): Seen | null => {
     boxY: r.top,
     cls: h.className && typeof h.className === 'string' ? h.className : '',
     css: h.style?.cssText ?? '',
+    cutX: cut.left,
     cutY: cut.top,
     x: r.left + cut.left,
     y: r.top + cut.top,
@@ -631,16 +633,29 @@ function checkPlaying(el: Target, playing: Playing, name: string, opts: PlayOpti
       const own = channels(track);
       // (Up to 3 px reads as no jump: a popover placed anew by a px or two once it's whole.)
       const off = (u: number, v: number) => Math.abs(u - v) > 3;
+      // (Nor an edge another animation is uncovering meanwhile, its clip not this motion's: + let
+      // go mid-glide, its outline widens to the card's edges, up to 8 px in one late frame,
+      // xDzlhfj8. Along the other axis it's checked as ever.)
+      const uncovering =
+        !own.includes('clip') &&
+        !!el.getAnimations?.().some((a) => a.playState === 'running' && moves(a, ['clip']));
+      const byClip = (a: number, b: number) => uncovering && a !== b;
+      const [skipX, skipY] = [
+        byClip(last.seen.cutX, later.cutX),
+        byClip(last.seen.cutY, later.cutY),
+      ];
+      const offX = (u: number, v: number) => !skipX && off(u, v);
+      const offY = (u: number, v: number) => !skipY && off(u, v);
       // (Nor what its parent did: the phone's bar placed anew carries its + along.)
       // (And only what shows: it moved from its last frame to the next. Its track's clock a little
       // behind what was drawn, a card at rest after its glide read as one short of its end,
       // habit-drag's 9–17 px with no frame off.)
       const moved =
         (own.includes('transform') || own.includes('clip')) &&
-        (off(later.sx, last.seen.sx) || off(later.sy, last.seen.sy)) &&
-        (off(later.sx, ex) || off(later.sy, ey)) &&
-        (off(later.x, last.seen.x + dx) || off(later.y, last.seen.y + dy)) &&
-        (off(later.px, last.seen.px + dx) || off(later.py, last.seen.py + dy));
+        (offX(later.sx, last.seen.sx) || offY(later.sy, last.seen.sy)) &&
+        (offX(later.sx, ex) || offY(later.sy, ey)) &&
+        (offX(later.x, last.seen.x + dx) || offY(later.y, last.seen.y + dy)) &&
+        (offX(later.px, last.seen.px + dx) || offY(later.py, last.seen.py + dy));
       const faded = own.includes('opacity') && Math.abs(later.opacity - eo) > 0.05;
       if (moved || faded)
         report(
