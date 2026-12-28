@@ -532,6 +532,21 @@ describe('HabitUi.dropInto: dragged into another list on the Routines page (NATT
     expect(t.ui.openId).toBe('h1-moved');
   });
 
+  it('gone to another view before the move was done: its details open over nothing there (xDzlhfj8)', async () => {
+    const t = ready();
+    t.ws.nav.show('habits');
+    let moved = (_: string) => {};
+    moveHabit.mockImplementationOnce(() => new Promise<string>((done) => (moved = done)));
+    t.ui.moveTo({ id: 'h1', name: 'Stretch', listId: null } as Habit, 'solo', 'together');
+    t.ws.nav.show('calendar');
+    moved('h1-moved');
+    await new Promise((done) => setTimeout(done));
+    expect(t.ui.openId).toBeNull();
+    // Nor when the user comes back
+    t.ws.nav.show('habits');
+    expect(t.ui.openId).toBeNull();
+  });
+
   it('out of a list into a category of the user’s own: the category comes along', async () => {
     const t = ready();
     const h = { id: 'h1', name: 'Stretch', listId: 'solo', mode: 'each' } as Habit;
