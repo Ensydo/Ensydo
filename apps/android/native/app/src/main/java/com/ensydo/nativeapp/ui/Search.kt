@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -342,6 +343,20 @@ private fun TaskLine(hit: Hit, side: String, onOpen: () -> Unit) {
         if (!under && side.isNotEmpty()) {
             Txt(side, Type.xs, c.mutedForeground, Modifier.padding(start = 12.dp).widthIn(max = 130.dp))
         }
+    }
+}
+
+/** Opens the lifted search again on a screen built anew when [search] was left open, then follows whether it is. [signedOut]: what the account searched for goes with it, the open search too. */
+@Composable
+internal fun KeepSearchOpen(ui: Chrome, search: SearchViewModel, signedOut: Boolean) {
+    LaunchedEffect(ui, search) {
+        if (!signedOut && search.lifted) ui.searchLifted = true
+        snapshotFlow { ui.searchLifted }.collect { search.lifted = it }
+    }
+    LaunchedEffect(signedOut) {
+        if (!signedOut) return@LaunchedEffect
+        ui.searchLifted = false
+        search.forget()
     }
 }
 
