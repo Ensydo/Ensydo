@@ -347,6 +347,8 @@ public final class Session {
   @ObservationIgnored public let hub: ScreenHub
   /// The files on their way and the ones opened, of the profile that's open.
   public private(set) var files: Files
+  /// Where the core's names for them lead; nil before a profile opens.
+  @ObservationIgnored private(set) var transfers: Transfers?
   @ObservationIgnored public private(set) lazy var sharing = Sharing { [weak self] in
     self?.sent($0, $1) ?? false
   }
@@ -367,12 +369,12 @@ public final class Session {
   @ObservationIgnored private var alarming: Task<Void, Never>?
   @ObservationIgnored private let reminders: Reminders?
   @ObservationIgnored private let keys: any KeyStore
-  @ObservationIgnored private let folder: URL
+  @ObservationIgnored let folder: URL
   /// Read again when the app comes back: a flight or the settings change it.
   @ObservationIgnored private let locality: @Sendable () -> Locality
   /// What the core was told last, and for whom.
   @ObservationIgnored private var told: (locality: Locality, me: String)?
-  @ObservationIgnored private let clock: @Sendable () -> Date
+  @ObservationIgnored let clock: @Sendable () -> Date
   @ObservationIgnored private var driver: Driver?
   private var kept: Profile?
   @ObservationIgnored private var pending: Pending?
@@ -481,6 +483,8 @@ public final class Session {
   }
 
   private func openKept() async {
+    // A backup picked, and the app stopped before its restore ended.
+    Files.sweep(restoring)
     do {
       if let left = try keys.read(Self.unfinished) {
         let mine = try keys.read(Self.profile).map { try JSONDecoder().decode(Profile.self, from: $0) }
@@ -539,6 +543,47 @@ public final class Session {
     } catch {
       close()
       phase = .failed(Self.name(error))
+    }
+  }
+
+  /// The start screen's restore: a new profile on this device with what's in a backup. Until all of
+  /// it is in, nothing is kept: one that fails, or that the app is stopped in, leaves the start
+  /// screen as it was, and the backup's file isn't touched.
+  // @feature:backup.restore
+  public func startLocal(from backup: PickedBackup, recoveryKey: String) async
+    -> Result<Restored, AccountError>
+  {
+    guard phase == .welcome, !signingIn else { return .failure(AccountError("busy")) }
+    signingIn = true
+    defer { signingIn = false }
+    var made: Profile?
+    do {
+      let profile = Profile(storageKey: try newStorageKey(seed: Self.random32()))
+      try keys.write(Self.unfinished, JSONEncoder().encode(profile))
+      made = profile
+      driver = try await makeDriver(profile, NoServer())
+      let head = try await unpack(backup)
+      try await account(
+        "openBackup",
+        [
+          "userId": .string(profile.userId), "manifest": .string(head.manifest),
+          "records": .string(head.records), "recoveryKey": .string(recoveryKey),
+        ]).get()
+      show(profile)
+      var restored = Restored()
+      try await ready(profile, firstSync: false) {
+        restored = try await self.merge(backup, head, recoveryKey: recoveryKey, account: false)
+      }
+      try? keys.delete(Self.unfinished)
+      return .success(restored)
+    } catch {
+      close()
+      kept = nil
+      if let made { remove(made) }
+      try? keys.delete(Self.profile)
+      try? keys.delete(Self.unfinished)
+      let code = (error as? AccountError)?.code ?? Self.name(error)
+      return .failure(AccountError(error is BackupZip.NotABackup ? "not_a_backup" : code))
     }
   }
 
@@ -951,11 +996,13 @@ public final class Session {
       self?.sent("files", $0) ?? false
     }
     self.files = files
-    return Transfers(
+    let transfers = Transfers(
       temporary: files.folder, kept: all.appendingPathComponent("kept"),
       local: all.appendingPathComponent("local"),
       net: transport as? any FileNet ?? NoServer(),
       sent: { transfer, share in Task { @MainActor in files.sent(transfer, share) } })
+    self.transfers = transfers
+    return transfers
   }
 
   private func makeDriver(_ profile: Profile, _ transport: any Transport) async throws -> Driver {
@@ -1023,11 +1070,15 @@ public final class Session {
   }
 
   /// The core is unlocked: its engine opens, and the app with it. With an account the server is
-  /// waited for only by a first sign-in, which needs it anyway.
-  private func ready(_ profile: Profile, firstSync: Bool) async throws {
+  /// waited for only by a first sign-in, which needs it anyway. `filling`: a backup's records go in
+  /// before anything else is made.
+  private func ready(
+    _ profile: Profile, firstSync: Bool, filling: (() async throws -> Void)? = nil
+  ) async throws {
     try await expect(
       ["feature": "sync", "event": "open", "now": now, "userId": .string(profile.userId)],
       call: "open")
+    try await filling?()
     if profile.server != nil {
       // The account's Inbox comes with a sync; made only once one went through, so there aren't two.
       if firstSync, await sync() { await ensureInbox() }
