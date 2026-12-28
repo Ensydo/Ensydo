@@ -114,3 +114,38 @@ test('phone: + far down a long list writes the task in a floating card, the list
   ]);
   await ctx.close();
 });
+
+// @feature:tasks.add
+test('phone: a list of over 100 tasks, its end not built yet: it still scrolls to a task added there (5Pc6Ajlu)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 760 },
+  });
+  const a = await ctx.newPage();
+  await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
+  await setUp(a, `e2e-add-order-far-${Date.now()}`, async (s) => {
+    await s.tasks(
+      s.inbox,
+      Array.from({ length: 130 }, (_, i) => ({ title: `Task ${i + 1}` })),
+    );
+  });
+  // Over 100 rows, those far down are an empty box until they come near (WindowedRows).
+  await expect(a.locator('main [data-rows-hidden]').last()).toBeAttached();
+
+  const card = a.getByTestId('new-task-card');
+  await a.getByTestId('fab-add').tap();
+  await expect(card.getByLabel('Title')).toBeFocused();
+  await expect(card).toHaveAttribute('data-floating');
+  await card.getByLabel('Title').fill('Book hotel');
+  await card.getByLabel('Title').press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect(titles(a).filter({ hasText: /^Book hotel$/ })).toBeInViewport();
+  // The list's end in view now: the next one is written where it goes.
+  await a.getByTestId('fab-add').tap();
+  await expect(card.getByLabel('Title')).toBeFocused();
+  await expect(card).not.toHaveAttribute('data-floating');
+  await ctx.close();
+});
