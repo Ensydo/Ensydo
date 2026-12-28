@@ -41,8 +41,10 @@ export class SyncPoll {
   #live = false;
   #lastHeard = 0;
   #visible = true;
-  /** Failed syncs in a row */
-  #failures = 0;
+  /** The last sync failed */
+  #failed = false;
+  /** The usual pauses taken after failed syncs in a row (not the quick ones back online) */
+  #pauses = 0;
   /** When the sync after a failed one runs; set once, so the stream's pings don't put it off */
   #retryAt = 0;
   /** When the device was last back online */
@@ -121,6 +123,7 @@ export class SyncPoll {
   online() {
     if (this.#live && this.now() - this.#lastHeard >= STALE_MS) this.#stale();
     this.#onlineAt = this.now();
+    this.#pauses = 0;
     this.#backOnline = !!this.#running;
     this.run();
   }
@@ -150,9 +153,10 @@ export class SyncPoll {
         } catch {
           ok = false;
         }
-        this.#failures = ok ? 0 : this.#failures + 1;
-        if (!ok) this.#retryAt = this.now() + this.#retryIn();
-      } while (this.#again && !this.#stopped && (this.#failures === 0 || this.#backOnline));
+        this.#failed = !ok;
+        if (ok) this.#pauses = 0;
+        else this.#retryAt = this.now() + this.#retryIn();
+      } while (this.#again && !this.#stopped && (!this.#failed || this.#backOnline));
     })();
     this.#running = run;
     void run.finally(() => {
@@ -181,7 +185,7 @@ export class SyncPoll {
   #retryIn() {
     const age = this.now() - this.#onlineAt;
     if (age >= 0 && age < ONLINE_MS) return this.#spread(ONLINE_RETRY_MS);
-    return this.#step(this.#failures - 1);
+    return this.#step(this.#pauses++);
   }
 
   /**
@@ -198,8 +202,9 @@ export class SyncPoll {
     this.#retryAt = Math.min(this.#retryAt, this.now() + BACKOFF_MS[2] * 1.5);
     let delay: number;
     let poll: boolean;
-    if (this.#catchUpAt !== null) [delay, poll] = [Math.max(0, this.#catchUpAt - this.now()), true];
-    else if (this.#failures) [delay, poll] = [Math.max(0, this.#retryAt - this.now()), true];
+    // Both are a sync: the earlier one does for the other.
+    const next = Math.min(this.#catchUpAt ?? Infinity, this.#failed ? this.#retryAt : Infinity);
+    if (next < Infinity) [delay, poll] = [Math.max(0, next - this.now()), true];
     else if (!this.#visible) [delay, poll] = [Infinity, true];
     else if (!this.#live) [delay, poll] = [this.#step(this.#polls), true];
     else [delay, poll] = [Math.max(0, this.#lastHeard + STALE_MS - this.now()), false];
