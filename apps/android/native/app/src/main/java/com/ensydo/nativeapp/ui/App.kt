@@ -1070,6 +1070,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     comments = req.task?.let { task ->
                         { modifier ->
                             val drafts by vm.commentDrafts.collectAsState()
+                            val edits by vm.commentEdits.collectAsState()
                             val aim by vm.links.aim.collectAsState()
                             // @feature:comments.add
                             val picked by vm.commentFiles.pending.collectAsState()
@@ -1085,6 +1086,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                     onRead = { vm.markCommentsRead(task.id, it) },
                                     onCopyLink = { code -> vm.copyCommentLink(cardList.orEmpty(), task.id, code) },
                                     onAimed = vm.links::aimed,
+                                    onEditing = vm::keepCommentEdit,
                                     files = commentFileActions(vm, task.id, launchers, sources, drawingName, editable = card?.viewOnly != true),
                                 )
                             }
@@ -1094,6 +1096,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 task.id, comments, drafts[task.id] ?: comments.draft, actions, notesCore, modifier, aim,
                                 files = picked[task.id] ?: CommentFilesState(),
                                 opening = remember(opening) { opening.values.mapTo(HashSet()) { it.id } },
+                                edits = edits,
                             )
                         }
                     },
