@@ -29,13 +29,20 @@ struct SharedInTests {
     return s
   }
 
+  /// Shares come in by their time, in milliseconds: two written within one would have no order.
+  private static var last = Date.distantPast
+  private static func next() -> Date {
+    last = max(.now, last.addingTimeInterval(0.002))
+    return last
+  }
+
   /// As the extension does it.
   @discardableResult private func share(
     _ title: String = "", text: String = "", url: String = "", pictures: [String] = []
   ) throws -> String {
     let draft = try box.begin()
     for index in pictures.indices { try draft.add(Self.png, as: index) }
-    try draft.keep(title: title, text: text, url: url, pictures: pictures, at: .now)
+    try draft.keep(title: title, text: text, url: url, pictures: pictures, at: Self.next())
     return draft.id
   }
 
