@@ -31,6 +31,7 @@
 # - Full (every night on main, or workflow_dispatch): all of it, motion's bug guards too, and the
 #   emulator.
 # - Nightly only (the schedule): the screenshots with axe on every screen (a11y), the perf budgets,
+#   the update from the last two releases under open pages (`releases`),
 #   and the e2e coverage map (the whole suite with Chromium's coverage on a source-mapped image),
 #   saved to the Actions cache, where the next pull requests' `plan` restores it (and as an artifact,
 #   its fallback when the cache was evicted). The fuzz tests,
@@ -68,7 +69,7 @@ on:
         type: boolean
         default: true
       nightly:
-        description: The nightly parts too (a11y on every screen, perf budgets, the coverage map)
+        description: The nightly parts too (a11y on every screen, perf budgets, updating from the last releases, the coverage map)
         type: boolean
         default: false
       only:
@@ -2011,6 +2012,28 @@ jobs:
 
       - name: Budgets
         run: timeout 70m docker exec e2e pnpm exec playwright test -c playwright.perf.config.ts --trace off
+
+  # A release arriving while people use the one before, for each of the last two: their public images
+  # and this commit's take each other's place under open pages (dev/releases-e2e.sh, LvfQ3dSJ).
+  releases:
+    needs: [plan, image, test-image]
+    if: needs.plan.outputs.nightly == 'true' && inputs.only != 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      ENSYDO_IMAGE: ensydo:ci
+      COMPOSE: docker compose -p ensydo-releases -f dev/compose.e2e.yaml
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Start the stack
+        uses: ./.github/actions/stack
+
+      - name: From the last two releases to this commit, and back
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: timeout 55m dev/releases-e2e.sh e2e
 
   # The e2e coverage map's image: the app with source maps (SOURCEMAP=1), for the coverage run only.
   coverage-image:
