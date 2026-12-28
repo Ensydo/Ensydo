@@ -22,15 +22,28 @@ export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PA
 # connection terminated: write failed"). What's asked in between ends with "device offline" before it
 # reached the device, so it's safe to ask again, taps too: twice, once the device is back.
 # When it drops while the device answers, adb ends without a word and half the answer. A tap may have
-# gone through by then and isn't repeated; a question that changes nothing (dumpsys) is, and
-# only its whole answer is given.
+# gone through by then and isn't repeated; what changes nothing, or the same however often it's asked
+# (`asks_only`), is. The device ends such an answer with its exit code, so half a one is told from a "no".
 adb() {
-  local try code err out='' why
+  local try code err out='' ask='' why
+  if asks_only "$@"; then
+    out=$(mktemp)
+    [ "$1" != shell ] || ask=1
+  fi
   err=$(mktemp)
-  [ "$1 ${2:-}" != "shell dumpsys" ] || out=$(mktemp)
   for try in 1 2 3; do
     code=0
-    if [ -n "$out" ]; then
+    if [ -n "$ask" ]; then
+      # shellcheck disable=SC2016 # the device's $?
+      command adb shell "${*:2}"'; printf "smoke-exit:%s" $?' > "$out" 2> "$err" || code=$?
+      why=$(tail -c 16 "$out" | tr -d '\0' | sed -n 's/.*\(smoke-exit:[0-9][0-9]*\)$/\1/p')
+      if [ -n "$why" ]; then
+        truncate -s "-${#why}" "$out"
+        code=${why#*:}
+        break
+      fi
+      [ "$code" != 0 ] || code=255
+    elif [ -n "$out" ]; then
       command adb "$@" > "$out" 2> "$err" || code=$?
     else
       command adb "$@" 2> "$err" || code=$?
@@ -45,6 +58,7 @@ adb() {
     fi
     echo "adb: $why, asking again (adb $1)" >&2
     timeout 60 adb wait-for-device || true
+    tunnel_again || true
   done
   cat "$err" >&2
   rm -f "$err"
@@ -54,6 +68,16 @@ adb() {
     rm -f "$out"
   fi
   return "$code"
+}
+# Whether this adb call may be repeated after half an answer: it only asks, or does the same again.
+asks_only() {
+  case "$*" in
+    "shell dumpsys "* | "shell ps "* | "shell pidof "* | "shell cat "* | "shell id "* | "shell getprop "*) ;;
+    "shell wm size" | "shell date +%s" | "shell [ -d "* | "shell for t in /proc/"*) ;;
+    "shell rm -f /sdcard/ui.xml" | "shell uiautomator dump "*) ;;
+    "exec-out screencap"* | "logcat -d "*) ;;
+    *) return 1 ;;
+  esac
 }
 
 device() { adb shell "$@" < /dev/null; }
@@ -95,7 +119,8 @@ boot_emulator() {
     ${SMOKE_RAM:+-memory "$SMOKE_RAM"} > "$OUT/emulator.log" 2>&1 &
   booted=
   for _ in $(seq 1 150); do
-    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && booted=1 && break
+    # Asked here every 2 s anyway, so not through adb() and its own tries.
+    [ "$(command adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && booted=1 && break
     sleep 2
   done
   if [ -z "$booted" ]; then
@@ -121,9 +146,21 @@ as_root() {
   return 1
 }
 
-# Sets adb's tunnel to the server again, if the app goes through it.
+# Sets adb's tunnel to the server again, if the app goes through it (tunnel_off: not while a run
+# keeps the app offline on purpose).
 tunnel_again() {
-  [[ $app_server != http://127.0.0.1:* ]] || adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
+  [[ $app_server != http://127.0.0.1:* || -n ${tunnel_off:-} ]] ||
+    command adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
+}
+# The tunnel goes with adb's connection, also when that drops while nothing is asked: without it the
+# app is offline for the rest of the run.
+hold_tunnel() {
+  local tunnels
+  [[ $app_server == http://127.0.0.1:* && -z ${tunnel_off:-} ]] || return 0
+  tunnels=$(command adb reverse --list 2> /dev/null) || return 0
+  [[ $tunnels != *"tcp:${app_server##*:} "* ]] || return 0
+  echo "adb's tunnel to the server was gone, setting it again" >&2
+  tunnel_again || true
 }
 
 # Installs the APK ($1).
@@ -153,11 +190,31 @@ compile() {
   device dumpsys package dexopt | grep -A 6 -F "[$PKG]" || true
 }
 
-shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+# exec-out has no exit code of its own: a picture without its end was cut off, and is taken again.
+shot() {
+  for _ in 1 2 3; do
+    adb exec-out screencap -p > "$OUT/$1.png"
+    ! tail -c 12 "$OUT/$1.png" | grep -qa IEND || break
+  done
+}
 # Prints the screen's UI tree, or nothing when uiautomator can't read it yet ("null root node"
 # while a window is still coming up): the callers retry, and `set -e` mustn't end the run on it.
 # The last one goes first: uiautomator can fail and still exit 0, and an old screen isn't this one.
-dump() { adb shell rm -f /sdcard/ui.xml && adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml || true; }
+dump() {
+  hold_tunnel
+  adb shell rm -f /sdcard/ui.xml && adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml || true
+}
+# The screen's UI tree into ui.xml, for a check that looks once: asked again (up to 10 times) while
+# uiautomator can't read the screen, which says nothing about what's on it.
+look() {
+  for _ in $(seq 1 10); do
+    dump > "$OUT/ui.xml"
+    [ ! -s "$OUT/ui.xml" ] || return 0
+    sleep 1
+  done
+  echo "uiautomator couldn't read the screen" >&2
+  return 1
+}
 # Taps the centre of the first node whose text, content-desc or resource-id (testTag) matches.
 tap() {
   local bounds
