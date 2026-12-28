@@ -547,7 +547,7 @@
         {#each tagChips as t (t.tag)}
           <Command.Item
             value="tag:{t.tag}"
-            class="bg-muted data-selected:bg-accent data-selected:ring-ring/40 data-selected:ring-2 h-control-sm min-h-control-sm gap-1.5 rounded-pill! px-3 py-0 text-meta"
+            variant="chip"
             data-testid="tag-view"
             onSelect={() => choose(() => onpicktag(t.tag))}
           >
@@ -560,7 +560,7 @@
         {#if hiddenTags > 0}
           <Command.Item
             value="more:tags"
-            class="text-muted-foreground data-selected:bg-accent data-selected:ring-ring/40 data-selected:ring-2 h-control-sm min-h-control-sm rounded-pill! px-3 py-0 text-meta"
+            variant="chip-more"
             data-testid="search-more-tags"
             onSelect={() => (moreTags = true)}
           >
@@ -739,7 +739,7 @@
       {#if hiddenTasks > 0}
         <Command.Item
           value="more:tasks"
-          class="text-muted-foreground"
+          variant="more"
           data-testid="search-more-tasks"
           onSelect={() => (moreTasks = true)}
         >
@@ -965,7 +965,7 @@
         <Command.Group>
           <Command.Item
             value="more:completed"
-            class="text-muted-foreground"
+            variant="more"
             disabled={loadingOlder}
             data-testid="search-completed-too"
             onSelect={() => {

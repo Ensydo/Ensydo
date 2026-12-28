@@ -15,6 +15,7 @@
     collisionPadding = popoverMargin(),
     portalProps,
     fade = true,
+    clear = false,
     children,
     ...restProps
   }: PopoverPrimitive.ContentProps & {
@@ -24,6 +25,8 @@
      * surface: a parent below full opacity hides the page from its blur, rYurWYAp)
      */
     fade?: boolean;
+    /** Only the place: what's in it draws the surface, the edge and the shadow */
+    clear?: boolean;
   } = $props();
   const motion = (side: ReturnType<typeof sideOf>) => {
     const p = preset('pop', { side });
@@ -46,6 +49,7 @@
     {collisionPadding}
     class={cn(
       'bg-popover text-popover-foreground ring-outline flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-md ring-1 z-(--z-overlay) w-72 max-h-(--bits-floating-available-height) overflow-y-auto origin-(--bits-popover-content-transform-origin) outline-hidden',
+      clear && 'bg-transparent shadow-none ring-0',
       className,
     )}
     {...restProps}
