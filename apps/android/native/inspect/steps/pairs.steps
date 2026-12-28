@@ -4,7 +4,8 @@ tap nav-browse
 wait 800
 shot browse
 tap Today
-wait 1000
+# (The search bar that shows itself on a page's first visit is gone by then.)
+wait 5000
 shot today
 tap "row:Call the dentist"
 wait 1200
@@ -14,7 +15,7 @@ wait 1000
 tap nav-browse
 wait 800
 tap Upcoming
-wait 1000
+wait 5000
 shot upcoming
 tap upcoming-part-3day
 wait 1200
