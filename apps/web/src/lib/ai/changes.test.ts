@@ -49,19 +49,31 @@ const task = (id: string, values: Partial<Task> = {}): Task => ({
   ...values,
 });
 
-const people: Record<string, string[]> = { family: ['Ana'], work: ['Bo'], home: [] };
+const people: Record<string, string[]> = { family: ['Ana'], work: ['Bo'], new: [], newer: [] };
 const cx = (tasks: Task[]): Context => {
   const byId = new Map(tasks.map((t) => [t.id, t]));
   return {
     task: (id) => byId.get(id) ?? tasks.find((t) => t.formerIds.includes(id)),
     descendants: (id) => tasks.filter((t) => t.parent === id),
-    listIds: new Set(['home', 'family', 'work', 'errands']),
-    sharedWith: (l) => people[l] ?? [],
+    listIds: new Set(['home', 'family', 'work', 'errands', 'new', 'newer']),
+    sharedWith: (l) => people[l] ?? null,
   };
 };
 const day = (date: string, time: string | null = null) => ({ date, time });
 
 describe('Ask’s bulk changes, before → after (a9p7Ewvq)', () => {
+  it('leaves a move unticked when a list is shared and its people aren’t known yet (bVpLkmST)', () => {
+    for (const [from, to] of [
+      ['home', 'new'],
+      ['new', 'home'],
+      ['new', 'newer'],
+      ['new', 'family'],
+    ] as const) {
+      const p = preview([{ id: 'a', list: to }], cx([task('a', { listId: from })]));
+      expect(p.tasks[0]!.fields[0]).toMatchObject({ field: 'list', on: false, why: 'sharing' });
+    }
+  });
+
   it('shows each asked field before → after, ticked; leaves out what wouldn’t change', () => {
     const milk = task('milk', { start: day('2026-12-03', '09:00'), tags: ['shop'], priority: 1 });
     const p = preview(

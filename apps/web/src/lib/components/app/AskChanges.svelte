@@ -2,6 +2,7 @@
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import { pickKey, ticked } from '#lib/ai/ask.svelte.js';
   import { findTask } from '#lib/ai/ask-changes.js';
+  import { sharedText } from '#lib/ai/shared-text.js';
   import {
     stale,
     type FieldChange,
@@ -99,9 +100,9 @@
         <span class="min-w-0 flex-1 truncate font-medium" data-testid="ask-change-task"
           >{t.title || m.untitled()}</span
         >
-        {#if t.sharedWith.length}
+        {#if t.sharedWith}
           <span class="text-muted-foreground text-meta shrink-0" data-testid="ask-change-shared"
-            >{m.ask_shared_with({ people: t.sharedWith.join(', ') })}</span
+            >{sharedText(t.sharedWith)}</span
           >
         {/if}
       </p>
