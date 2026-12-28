@@ -26,7 +26,7 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
 - **The screenshots** (every main screen, `clippedEdges`, axe-core) when something they see
   changed; **motion:check**'s push set (the smoke scenarios and conformance specs, or one surface's
   scenarios; `motion-gating.ts`); **the Android emulator's** layer checks (`dev/android-smoke.sh`)
-  when the motion runtime, the Android app's WebView setup or the check's own harness changed
+  when the motion runtime or the check's own harness changed
   (`ANDROID_SEES`); **the kernel's tests** (`kernel-tests`: `pnpm --filter @ensydo/kernel test`
   on a build of the kernel's WASM, [crates/docs/wasm-shim.md](../crates/docs/wasm-shim.md)) when
   `packages/kernel`, `packages/test-support` or `crates/` (but the Rust server) changed
@@ -97,7 +97,7 @@ workflow on `ci.yml` with `only` = `android` (the image and the emulator alone, 
 `android_grep` / `android_repeat` for one scenario several times; a red shard keeps its
 `motion-results` as the run's artifact.
 
-`android-unit.yml` runs the Android app's Robolectric tests when `apps/android` changed
+`android-unit.yml` runs the watch app's and the shared module's Robolectric tests when `apps/android` changed
 ([apps/android/README.md](../apps/android/README.md)). A green pull-request run leaves
 `android-unit-pass-<key>` (apps/android's tree, the workflow and the lockfile); main's push with the
 same key skips the tests, once main has their Gradle and pnpm caches.
@@ -147,8 +147,7 @@ variable `RELEASE_SCHEDULE` is `on`) or by hand:
   after the tag is finished by the next run: no version is ever skipped.
 - **The Android app** is the native one (`apps/android/native`, built by `android-native`), signed
   and attached by `android-sign`: servers offer phones the first `.apk` of the `vX.Y.Z` release, and
-  Google Play gets its bundle. The Capacitor app (`apps/android/android`) is no longer released;
-  its `android` job builds the watch app. Going back is one revert ([the switch](native-switch.md)).
+  Google Play gets its bundle. The `android` job builds the watch app (`apps/android/android/wear`).
 
 What failed in a Playwright gate runs again alone; only what fails there too makes the gate red
 (the rest counts as flaky; `dev/gate.sh`).

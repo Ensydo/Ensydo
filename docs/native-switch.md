@@ -1,10 +1,12 @@
 # The switch: the native Android app as com.ensydo.app
 
-The native app (`apps/android/native`) replaces the Capacitor app (`apps/android/android`) as an
-update in place: the same ID, the same signing key, a higher version code
+The native app (`apps/android/native`) replaced the Capacitor app as an update in place: the same ID,
+the same signing key, a higher version code
 ([decision](decisions/the-native-android-app-is-a-build-of-its-own-beside-the-capacitor-app.md)).
-Before the switch it was built as `com.ensydo.nativeapp` and installed beside it. This page is how
-the switch is built, tested and undone.
+Before the switch it was built as `com.ensydo.nativeapp` and installed beside it. The Capacitor app's
+code is no longer in the repo ([decision](decisions/the-old-android-app-is-gone-from-the-repo.md)), but
+phones that still have it get the native app as their update, whenever that is. This page is what that
+update has to keep, how the data moves, and how it's tested.
 
 ## The ID, in one place
 
@@ -26,7 +28,8 @@ Kotlin package is `com.ensydo.nativeapp` under both. What else changes with it:
 CI reads the built APK for what's left of the app beside it: names, texts, provider, links and
 permissions (`apps/android/scripts/check-identity.sh`).
 
-What the two share under one ID, and why going back still works:
+What the two share under one ID. A Capacitor app installed over the native one (a later release with it,
+[below](#going-back)) still works on its own data because of this:
 
 - **The Keystore key** (`ensydo-vault`), on purpose: the native app can open what the Capacitor app
   sealed. Nothing may delete it.
@@ -64,23 +67,22 @@ needs Google's libraries, `foss` none of them (`:app:noGoogleInFoss` checks it).
 | Document scanner              | where Play services are                                                            | not offered   |
 | Passkeys (Credential Manager) | every Android version, through Play services before Android 14                     | Android 14 on |
 
-## Building an update of the Capacitor app to test
+## Updating a Capacitor app to test
 
-An update in place needs the same ID, the same signing key and a version code at least as high.
-A debug build of the Capacitor app and a local release build of the native app are both signed with
-the machine's `~/.android/debug.keystore` when Gradle runs on the machine itself, so they update
-each other. (Not `apps/android/test/build-debug.sh`: it builds in Docker with another debug key and a
-version code from `dev/build-number`.)
+An update in place needs the same ID, the same signing key and a version code at least as high. The
+old app comes from its releases (`v0.718.0` is the last one with it), signed anew with the key the
+native build has: a local release build of the native app takes the machine's
+`~/.android/debug.keystore`. `native-inspect.yml` with `what: move` does all of this on GitHub
+([below](#proving-it-on-an-emulator)), with the APKs pinned by checksum.
 
 ```sh
-# The Capacitor app, a debug build, version code 1 (the web app in it: apps/android/README.md). Use it, so it has data.
-(cd apps/android/android && ./gradlew assemblePlayDebug)
-adb install -r apps/android/android/app/build/outputs/apk/play/debug/app-play-debug.apk
+gh release download v0.718.0 --repo ensydo/ensydo --pattern '*-play.apk' --output old.apk
+apksigner sign --ks ~/.android/debug.keystore --ks-pass pass:android old.apk   # from the SDK's build-tools
+adb install -r old.apk   # use it, so it has data
 # The native app as its update (apps/android/native/README.md for what the build needs first).
 cd apps/android/native
-ENSYDO_VERSION_CODE=2 ./gradlew :app:assemblePlayRelease -PensydoAppId=com.ensydo.app
+ENSYDO_VERSION_CODE=1000000 ./gradlew :app:assemblePlayRelease -PensydoAppId=com.ensydo.app
 adb install -r app/build/outputs/apk/play/release/app-play-release.apk
-# Back: the Capacitor app again, built with ENSYDO_VERSION_CODE=3.
 ```
 
 `SMOKE_APP_ID=com.ensydo.app` tells the emulator smoke which app its APK is.
@@ -225,106 +227,53 @@ web app, so today's download page isn't in it: `apps/web/e2e/app-handoff.spec.ts
 
 ## Version codes
 
-Both apps take the release's build number (`ENSYDO_VERSION_CODE` in `release.yml`), which only
-grows, so the first native release is above every Capacitor release before it, and a Capacitor
-build of a later release is above that one.
+Both apps took the release's build number (`ENSYDO_VERSION_CODE` in `release.yml`), which only
+grows, so every native release is above every Capacitor release before it.
 
-## The switch
+## How a release reaches people
 
-It's one commit, kept ready on the branch `cloud/RnuUe3AC-switch` and landed only when the owner
-says so: `ensydoAppId` becomes `com.ensydo.app`, and `release.yml` signs and attaches the native
-app's `-play.apk` and `-play.aab` where the Capacitor app's were, so servers offer it to phones and
-the `play` job uploads it. The Capacitor app's `android` job then builds only the watch app; the
-rolling pre-release `native` and its jobs go. Until that commit, releases are as they were.
-It also makes app.ensydo.com (any server with App Link login) refuse the browser sign-in of
-`com.ensydo.nativeapp`: that answer is bound to the ID alone, and once nobody needs the real app
-under it, any app could be installed with that name.
+- **The signing job refuses an APK whose certificate isn't the one of every release so far**
+  (`sign.sh`): Android would refuse it as an update.
+- **Trying a build before its release:** the Release workflow by hand with `play-only=true` builds,
+  tests and signs as a release does, and then puts **only the phone's bundle** on Google Play's internal
+  testing track of `com.ensydo.app`: no tag, no GitHub release, no images, no APK of ours. **Every
+  internal tester gets it**, usually within minutes: an internal release can't be held to one person
+  ([Google](https://support.google.com/googleplay/android-developer/answer/9845334)). A release of the
+  same commit after it has the same versionCode; Play takes one only once, so the `play` job leaves the
+  bundle there and only sets the track again (`play.ts` `publish`).
+- **The key Play signs with:** that run's last job (`play-cert`) reads it from Play
+  ([generatedapks.list](https://developers.google.com/android-publisher/api-ref/rest/v3/generatedapks/list))
+  and writes in the run's summary whether it's `RELEASE_CERT_SHA256`, `OLD_RELEASE_CERT_SHA256`
+  (`crates/ensydo-server/src/config.rs`) or another one. When Play doesn't say, because the service
+  account may not read it or has no answer yet, that job is red and says NOT CHECKED: the upload stands,
+  and "Re-run failed jobs" only asks again.
+- **Our own APK** is offered at once, by every server; there is no staged rollout there. To stop it,
+  delete the `-play.apk` from the GitHub release: servers stop offering it within about 5 minutes, one
+  that can't reach GitHub within a day. Phones that have it keep it. On Google Play it reaches the
+  internal track first; other tracks are promoted by hand, best as a staged rollout.
+- **The old app's update offer** opens the server's `/android?apk`, which has our own APK also where
+  `/android` itself only shows Google Play (app.ensydo.com). So it doesn't matter there which key Play
+  signs with: ours installs over ours. Never send these people to Play instead. With the same key Play
+  updates them only if it has the version for them and their Google account once got Ensydo there; with
+  another key Android refuses Play's version, and the only way to it is to remove the app and its local
+  data ([Google](https://developer.android.com/google/play/app-updates)).
+- **`com.ensydo.nativeapp`** gets no more updates. A server with App Link login (app.ensydo.com) refuses
+  its browser sign-in: that answer is bound to the ID alone, and once nobody needs the real app under
+  it, any app could be installed with that name.
 
-Before it lands, all of this is on `main`:
+## Going back
 
-1. The old app's data moves over on the first start, offline, without signing in again, and the
-   emulator test of it is green (`native/move/move.sh`).
-2. Home screen widgets and quick add over other apps, and the phone side of the watch app tried once with
-   a real watch (or its emulator) paired: CI can't.
-3. The store texts and pictures for the native app (`apps/android/store/`).
+The quick way back (reverting the switch) went with the old code. A fault in the native app is fixed in
+the native app, with a new release. Going back to the Capacitor app would mean taking its source from
+the last commit that has it ([which, and how](decisions/the-old-android-app-is-gone-from-the-repo.md)),
+making it build again and releasing it with a higher number: Android never installs a lower version code,
+and Play takes none twice.
 
-Then:
-
-1. Stop the scheduled releases (`RELEASE_SCHEDULE`), or the next one takes the switch along by itself.
-2. Land the branch on `main` as it is, with nothing newer beside it.
-3. Run the Release workflow by hand on that commit with `play-only=true`. It builds, tests and signs
-   everything as a release does, and once all of that is green puts **only the phone's bundle** on Google Play's internal testing
-   track of `com.ensydo.app`: no tag, no GitHub release, no images, no APK of ours. The signing job
-   refuses an APK whose certificate isn't the one of every release so far (`sign.sh`): Android would
-   refuse it as an update.
-4. The owner tries it on their own phone (below), then says go or no.
-5. Go: release by hand, the same commit, and turn the schedule on again. That build has the same
-   versionCode; Play takes one only once, so the `play` job leaves the bundle there and only sets the
-   track again (`play.ts` `publish`): the testers keep the build they tried. The APK on GitHub is the
-   second build of the same commit.
-   No: undo it (below) before the schedule goes on again.
-
-**The try.** It's a normal update from Google Play over the old app. **Every internal tester of
-`com.ensydo.app` gets it**, usually within minutes and by itself where Play updates apps automatically:
-an internal release can't be held to one person ([Google](https://support.google.com/googleplay/android-developer/answer/9845334)).
-Who shouldn't have it yet comes off the list in the Play Console first.
-
-- First sync, and make a backup file. Never uninstall the app: that deletes its data.
-- Update Ensydo in Google Play. If Play offers no update or Android refuses it, stop: nothing has
-  changed on the phone. That happens where the old app is our own APK and Play signs with another key.
-- Going back on that phone needs a Capacitor build with a higher number, as for everyone ("Undoing
-  it"): the next release after the switch is reverted. If the native app is fixed instead, the fix gets
-  a higher number too, as every commit does.
-
-**The key Play signs with.** The run's last job (`play-cert`) reads it from Play
-([generatedapks.list](https://developers.google.com/android-publisher/api-ref/rest/v3/generatedapks/list))
-and writes in the run's summary whether it's `RELEASE_CERT_SHA256`, `OLD_RELEASE_CERT_SHA256`
-(`crates/ensydo-server/src/config.rs`) or another one. When Play doesn't say, because the service
-account may not read it or has no answer yet, that job is red and says NOT CHECKED: the upload stands,
-and "Re-run failed jobs" only asks again.
-
-Whoever has our own APK is offered the update at once, by every server; there is no staged rollout
-there. To stop it, delete the `-play.apk` from the GitHub release: servers stop offering it within
-about 5 minutes, one that can't reach GitHub within a day. Phones that have it keep it. On Google
-Play it reaches the internal track first; other tracks are promoted by hand, best as a staged
-rollout.
-
-Our own old app's update offer opens the server's `/android?apk`, which has our own APK also where
-`/android` itself only shows Google Play (app.ensydo.com). So it doesn't matter there which key Play
-signs with: ours installs over ours. Never send these people to Play instead. With the same key Play
-updates them only if it has the version for them and their Google account once got Ensydo there; with
-another key Android refuses Play's version, and the only way to it is to remove the app and its local
-data ([Google](https://developer.android.com/google/play/app-updates)).
-
-After the first release with it, a maintainer removes the rolling pre-release `native` on GitHub
-(its last APK would stay there and never be updated).
-
-People who test `com.ensydo.nativeapp` keep that app beside the new one, but it gets no more updates:
-with an account they sign in to the new one and remove the old one (to sign in to the old one again,
-use the email and password: "Continue with the browser" no longer works there); without one, they
-move their tasks with a backup file first.
-
-## Undoing it
-
-Android never installs a lower version code, and Play takes none twice, so nobody goes back to an old
-release: the way back is a **new** release with the Capacitor app in it.
-
-1. `git revert` the switch's commit on `main`. Nothing else needs undoing: the Capacitor app is still
-   in the tree, built and tested by CI.
-2. Release. Its build number is higher, so phones and Play take it as any update.
-3. On Play, stop the native version's rollout first (_Halt rollout_), which keeps it from more
-   phones; those that have it get the new release.
-
-The Capacitor app then opens on its own data, which the native app never changes or deletes
-("What the two share", above), still signed in:
-
-- **With an account,** what was done in the native app comes back with the next sync, if the native
-  app had synced it. What it hadn't is lost with it, so ask people to sync first where that's possible.
-- **Without an account,** the app is as it was on the day of the switch: tasks added since are only in
-  the native app's store until a second switch. They can take them along with a backup file made before the update back.
-
-The native app's files stay on the phone meanwhile, unused. A second switch later joins them with what was
-done in the Capacitor app since ([moving again](#after-an-undo-moving-again)), so what an undo leaves behind comes back then.
+The native app still keeps what such a release would need: it never changes or deletes the Capacitor
+app's data, except when the person says so. With an account, what was done in the native app would come
+back with the next sync; without one, that app would be as it was on the day of the switch, and the
+native app's own files stay on the phone, unused, until the next update to it joins both
+([moving again](#after-an-undo-moving-again)).
 
 ## What changes for people
 

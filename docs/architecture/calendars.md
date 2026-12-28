@@ -10,8 +10,7 @@ logging or reading them, and only for calendars the user agreed to
 - **On the device** (T4DvURTL; `@ensydo/kernel/calendar-fetch`): the link's form, headers,
   redirects (at most 5), 20 s and 10 MB, and the server's error codes, over a transport per
   platform: the desktop app's main process (`apps/desktop/src/calendar.ts`, Node's fetch, behind
-  `ensydoDesktop.fetchCalendar`) and the Capacitor Android app (`#lib/calendar-native.ts`, `CapacitorHttp.get`
-  with redirects off; the global fetch patch stays off). No private-address blocklist: a calendar
+  `ensydoDesktop.fetchCalendar`). No private-address blocklist: a calendar
   on the user's network works. `#lib/calendar-direct.ts` picks the path (`fetchesDirectly`); a
   failure there is never retried through the server.
 - **Consent in browsers:** the `calendar` record's synced `viaServer` (lww; missing is true). Added

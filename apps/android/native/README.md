@@ -3,8 +3,8 @@
 Jetpack Compose over the Rust core (phase 6 of the Rust roadmap): `ensydo-core` through its
 UniFFI binding (`crates/ensydo-core-uniffi`), with local data in SQLite (`ensydo-store-sqlite`).
 The Android app Ensydo releases, as `com.ensydo.app`: the update in place of the Capacitor app
-(`../android`), since [the switch](../../../docs/native-switch.md) (`ensydoAppId` in `gradle.properties`). Why it's a build of its own and how it reuses the Capacitor
-app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a-build-of-its-own-beside-the-capacitor-app.md).
+([the switch](../../../docs/native-switch.md); `ensydoAppId` in `gradle.properties`), whose code is no longer in the repo
+([why](../../../docs/decisions/the-old-android-app-is-gone-from-the-repo.md)). Why it's a build of its own beside `../android`, which holds the watch app and the shared module: [the decision](../../../docs/decisions/the-native-android-app-is-a-build-of-its-own-beside-the-capacitor-app.md).
 
 ## What it does so far
 

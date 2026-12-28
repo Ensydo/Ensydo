@@ -10,7 +10,7 @@ Ensydo's apps should do the same things: the web app, the native Android app and
 
 - **id**: `area.thing`, lowercase (`tasks.complete`, `settings.theme`). It's stable: tests and the other apps refer to it, so don't rename one lightly (rename its tags with it).
 - **title**: one line, what a user can do or see. Not how it's built, not how it looks.
-- **status per app**, required for `web` and `android` (the native app; the Capacitor app it replaced isn't tracked), `ios` (a first version) only where it has the feature:
+- **status per app**, required for `web` and `android` (the native app), `ios` (a first version) only where it has the feature:
   - `done`: the app has it.
   - `partial:<task>`: it has some of it; the task (its 8-character id from https://app.ensydo.com/t/…) finishes it.
   - `gap:<task>`: it doesn't have it; the task builds it there. Every gap has a task.
@@ -58,10 +58,6 @@ Parity: only the web's keyboard focus ring, Android has none
 The trailer goes in the message's last paragraph. The check prints the reason and drops those two warnings (not the ones about an invalid manifest or unknown ids). In the merge queue, a group's commits are checked together, so one trailer covers the group.
 
 **Informational for now**: it never fails the run. It becomes blocking (`features check … --strict` in ci.yml) once the manifest is complete, i.e. its inventory was reviewed and every web e2e spec that covers a feature is tagged.
-
-## The Capacitor app
-
-The native app has replaced it as `com.ensydo.app` ([the switch](../docs/native-switch.md); [why with gaps left](../docs/decisions/the-switch-to-the-native-android-app-doesn-t-wait-for-every-gap.md)). Its code (`apps/android/android`) stays for the way back; new features aren't built there.
 
 ## Kernel writes (DR-2)
 
