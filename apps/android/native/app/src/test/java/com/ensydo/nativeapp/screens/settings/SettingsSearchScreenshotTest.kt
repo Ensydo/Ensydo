@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.testing.setContentStillCaret
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -23,7 +24,7 @@ import org.robolectric.annotation.Config
 class SettingsSearchScreenshotTest : NotesComposeTest() {
     /** The header's search, open (nlwTtpgs): empty over the page, and with what it found on a page inside Settings. */
     private fun searching(name: String, query: String, content: @Composable () -> Unit) {
-        rule.setContent { EnsydoTheme { CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) { content() } } }
+        rule.setContentStillCaret { EnsydoTheme { CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) { content() } } }
         rule.onNodeWithTag("page-search").performClick()
         if (query.isNotEmpty()) {
             rule.onNodeWithTag("settings-search").performTextInput(query)
