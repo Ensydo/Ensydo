@@ -60,9 +60,13 @@ struct ListPage: View {
       below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
     ) {
       let list = model.shown.model
-      ListIconView(
-        icon: list?.icon ?? place.icon,
-        color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? root), size: 30)
+      if list?.area == true {
+        AreaMark(icon: list?.icon ?? place.icon, color: list?.color ?? place.color, side: 30)
+      } else {
+        ListIconView(
+          icon: list?.icon ?? place.icon,
+          color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? root), size: 30)
+      }
     }
     .addButton(
       from: from, section: model.shown.model.flatMap { $0.canAddSection ? $0.id : nil }
@@ -181,7 +185,7 @@ struct ListPage: View {
       }
     } else if let head = one.head, let list = inside(head) {
       Button { ways.open(.list(list)) } label: {
-        GroupHeading(head).overlay(alignment: .bottomTrailing) {
+        GroupHeading(head, count: one.count).overlay(alignment: .bottomTrailing) {
           Glyph(.chevronRight, 14).foregroundStyle(Tone.subtleForeground)
             .frame(minHeight: 40).padding(.trailing, 16).accessibilityHidden(true)
         }
@@ -301,8 +305,11 @@ struct GroupHeading: View {
   private let name: String?
   private let icon: ListIcon?
   private let color: Color
+  private var count: Int?
 
-  init(_ head: ListScreen.Head) {
+  /// `count`: how many tasks it has, said after its name.
+  init(_ head: ListScreen.Head, count: Int? = nil) {
+    self.count = count
     kind = head.kind
     key = head.key
     name = head.name
@@ -332,7 +339,9 @@ struct GroupHeading: View {
     case ("section", _): Heading(name ?? "")
     case ("sublist", _), (_, "list"):
       if let icon {
-        Heading(list: name ?? "", icon: icon, color: color)
+        Heading(
+          list: name ?? "", icon: icon, color: color,
+          hint: count.flatMap { $0 > 0 ? "\($0)" : nil })
       } else {
         Heading(name ?? "")
       }
