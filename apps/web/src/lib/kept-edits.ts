@@ -148,8 +148,8 @@ export class KeptEdits {
   #page: string | undefined;
   /** Text edits being written, in the order they were made, by database */
   readonly #writing = new Map<string, Set<TextEdit>>();
-  /** The databases whose edits are in localStorage now, and how they're written there */
-  readonly #kept = new Map<string, string | null>();
+  /** Those in localStorage now, by database, and how they're written there */
+  readonly #kept = new Map<string, { edits: TextEdit[]; raw: string | null }>();
 
   /** Acts being written, as `#writing` */
   readonly #acting = new Map<string, Set<Act>>();
@@ -175,7 +175,7 @@ export class KeptEdits {
     const edits = this.#writing.get(db);
     if (edits?.size) {
       setSealedItem(this.#key(db), JSON.stringify([...edits]));
-      this.#kept.set(db, rawItem(this.#key(db)));
+      this.#kept.set(db, { edits: [...edits], raw: rawItem(this.#key(db)) });
     } else if (this.#kept.delete(db)) setSealedItem(this.#key(db), null);
   }
 
@@ -214,13 +214,18 @@ export class KeptEdits {
     };
   }
 
-  /** Lets go of what this page kept in `db` once another one did it (`noteAct`) */
+  /**
+   * Lets go of what this page kept in `db` once another one did it (`noteAct`): only that, not
+   * what was typed or done here since.
+   */
   #lookTaken(db: string) {
     const typed = this.#kept.get(db);
-    if (typed !== undefined && rawItem(this.#key(db)) !== typed) {
+    if (typed && rawItem(this.#key(db)) !== typed.raw) {
       this.#kept.delete(db);
-      for (const edit of this.#writing.get(db) ?? []) this.#taken.add(edit);
-      this.#writing.delete(db);
+      for (const edit of typed.edits) {
+        this.#taken.add(edit);
+        this.#writing.get(db)?.delete(edit);
+      }
     }
     const kept = this.#keptActs.get(db);
     if (!kept || rawItem(this.#key(db, ACTS)) === kept.raw) return;
