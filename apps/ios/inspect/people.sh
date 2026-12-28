@@ -38,7 +38,10 @@ people() {
   as mara comment "$id" "I do! I'll bring it on **Saturday**, on the way from here:" --attach "$files/The lake.png" || return 1
   id=$(as mara ls "Groceries" --json | task "Coffee beans") || return 1
   as mara "done" "$id" || return 1
-  as mara add "Whipped cream" --list "Groceries" --section "Fridge" || return 1
+  as mara add "Whipped cream" --list "Groceries" --section "Fridge" --assign me || return 1
+  # Rows with a face: hers and the account's.
+  id=$(as mara ls "Groceries" --json | task "Bake the plum cake") || return 1
+  as mara edit "$id" --assign "$email" || return 1
   as mara list add "Summer at the lake" || return 1
   as mara add "Book the cabin" --list "Summer at the lake" --start "in 5 days" || return 1
   as mara share "Summer at the lake" "$email" || return 1

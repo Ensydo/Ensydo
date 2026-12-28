@@ -4,6 +4,12 @@ import SwiftUI
 // What changed in a list, in words (Android's strings `history_*`).
 
 extension Words {
+  /// Who a task is assigned to.
+  static func assigned(_ who: Assignee) -> String {
+    if who.you { return String(localized: "Assigned to you") }
+    return String(localized: "Assigned to \(who.name.isEmpty ? String(localized: "Someone") : who.name)")
+  }
+
   /// "2 hours ago"; nil: just now.
   static func ago(_ ago: SearchResults.Ago?) -> String {
     guard let ago else { return String(localized: "just now") }
