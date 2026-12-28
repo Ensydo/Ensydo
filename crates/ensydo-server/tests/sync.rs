@@ -788,6 +788,8 @@ with_db!(
         for (user, list, ids) in [
             ("eve", "eves", vec!["milk", "gone", "key", "tent"]),
             ("bob", "den", vec!["milk", "bag"]),
+            // Vic only looks in other lists, but isn't in the one with the bed.
+            ("vic", "vics", vec!["bed"]),
         ] {
             let copies = ids.iter().map(|r| put(list, r, "copy", 0)).collect();
             let (_, changed) = w.push(user, a_push(copies, vec![], &[])).await;
@@ -796,7 +798,7 @@ with_db!(
             for line in new {
                 assert_eq!(
                     line.contains("(shadowed)"),
-                    line.contains(" milk "),
+                    line.contains(" milk ") || line.contains(" bed "),
                     "{line}"
                 );
             }
