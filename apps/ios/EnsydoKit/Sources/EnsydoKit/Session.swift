@@ -462,6 +462,8 @@ public final class Session {
   /// What other apps shared; nil without an App Group.
   @ObservationIgnored let shares: SharedInbox?
   @ObservationIgnored var takingShared = false
+  /// Something was shared that `takeShared` couldn't take in just then.
+  @ObservationIgnored var sharedDue = false
   /// Read again when the app comes back: a flight or the settings change it.
   @ObservationIgnored private let locality: @Sendable () -> Locality
   /// What the core was told last, and for whom.
@@ -593,6 +595,10 @@ public final class Session {
         center: $0, clock: clock, zone: { TimeZone(identifier: locality().zone) ?? .current })
     }
     alarms.onModel = { [reminders] in reminders?.show($0) }
+    browse.onModel = { [weak self] in
+      guard let self, $0.inbox != nil, self.sharedDue else { return }
+      Task { await self.takeShared() }
+    }
   }
 
   var now: JSON { .int(Int64(clock().timeIntervalSince1970 * 1000)) }

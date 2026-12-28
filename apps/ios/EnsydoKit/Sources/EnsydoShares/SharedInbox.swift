@@ -209,10 +209,16 @@ public struct SharedInbox: Sendable {
       defer { try? out.close() }
       var size: Int64 = 0
       do {
-        while let bytes = try next(), !bytes.isEmpty {
-          size += Int64(bytes.count)
-          guard size <= SharedInbox.mostBytes else { throw Refusal.tooLarge }
-          try out.write(contentsOf: bytes)
+        var more = true
+        while more {
+          // An extension has little memory: a piece goes before the next one comes.
+          more = try SharedInbox.pooled {
+            guard let bytes = try next(), !bytes.isEmpty else { return false }
+            size += Int64(bytes.count)
+            guard size <= SharedInbox.mostBytes else { throw Refusal.tooLarge }
+            try out.write(contentsOf: bytes)
+            return true
+          }
         }
       } catch let refusal as Refusal {
         throw refusal
@@ -251,6 +257,14 @@ public struct SharedInbox: Sendable {
   }
 
   // MARK: Files
+
+  private static func pooled<T>(_ work: () throws -> T) rethrows -> T {
+    #if canImport(Darwin)
+      try autoreleasepool(invoking: work)
+    #else
+      try work()
+    #endif
+  }
 
   /// Given as a file is made, never afterwards.
   static var sealed: [FileAttributeKey: Any]? {

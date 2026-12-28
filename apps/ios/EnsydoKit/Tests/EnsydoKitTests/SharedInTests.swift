@@ -88,6 +88,42 @@ struct SharedInTests {
     #expect(try files.contentsOfDirectory(atPath: box.root.appendingPathComponent(store).path).isEmpty)
   }
 
+  /// Beside a picture its link and text stay, in the notes; one shared meanwhile comes right after.
+  @Test func aLinkBesideAPictureStays() async throws {
+    let s = try await started()
+    _ = try await inbox(s, count: 0)
+    let id = try share("Roses", text: "Look", url: "https://garden.example/roses", pictures: ["Rose.png"])
+    let taking = Task { await s.takeShared() }
+    while !s.takingShared { await Task.yield() }
+    try share(text: "Ring the plumber")
+    await s.takeShared()
+    await taking.value
+    #expect(try await inbox(s, count: 2).count == 2)
+    let card = try await screen(s, .task(id), as: TaskCard.self) { !$0.attachments.isEmpty }
+    #expect("\(card)".contains("https://garden.example/roses") && "\(card)".contains("Look"))
+  }
+
+  /// A picture that can't be moved stays where it was, whole.
+  @Test func aPictureThatCantBeTakenStays() async throws {
+    let s = try await started()
+    _ = try await inbox(s, count: 0)
+    let id = try share(pictures: ["Leak.png"])
+    let store = try #require(s.kept?.store)
+    // Something lies where it would go.
+    let blocked = s.files.takenPlace("\(id)-0")
+    try files.createDirectory(at: blocked, withIntermediateDirectories: true)
+    await s.takeShared()
+    #expect(s.problem == "shared_file")
+    let waiting = try #require(box.waiting(for: store).first)
+    #expect(waiting.pictures.first?.there != nil)
+    try files.removeItem(at: blocked)
+    await s.takeShared()
+    #expect(box.waiting(for: store).isEmpty)
+    let card = try await screen(s, .task(id), as: TaskCard.self) { !$0.attachments.isEmpty }
+    #expect(card.attachments.count == 1)
+    #expect(try await inbox(s, count: 1).count == 1)
+  }
+
   @Test func whatWaitedIsThereWhenTheAppOpens() async throws {
     let first = try await started()
     _ = try await inbox(first, count: 0)
