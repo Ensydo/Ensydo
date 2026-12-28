@@ -153,22 +153,27 @@ impl World {
     /// Answers what's asked, the first asked first; or, `last_first`, the last asked first.
     fn settle_from(&mut self, last_first: bool) {
         while !self.open.is_empty() {
-            let r = if last_first {
-                self.open.pop().unwrap()
-            } else {
-                self.open.remove(0)
-            };
-            let answer = match &r.effect {
-                Effect::Storage(op) => self.store(op),
-                Effect::Server(op) => self.serve(op),
-                other => panic!("not a storage request: {other:?}"),
-            };
-            let requests = self
-                .core
-                .resolve_at(r.id.unwrap(), self.now, answer)
-                .unwrap();
-            self.take(requests);
+            self.settle_one(last_first);
         }
+    }
+
+    /// Answers one thing that's asked.
+    fn settle_one(&mut self, last_first: bool) {
+        let r = if last_first {
+            self.open.pop().unwrap()
+        } else {
+            self.open.remove(0)
+        };
+        let answer = match &r.effect {
+            Effect::Storage(op) => self.store(op),
+            Effect::Server(op) => self.serve(op),
+            other => panic!("not a storage request: {other:?}"),
+        };
+        let requests = self
+            .core
+            .resolve_at(r.id.unwrap(), self.now, answer)
+            .unwrap();
+        self.take(requests);
     }
 
     /// The server: who's in a list, nothing else.
@@ -721,6 +726,16 @@ fn kept_world() -> World {
 
 /// [`kept_world`] in world `w`.
 fn kept_world_in(mut w: World) -> World {
+    keep_a_task(&mut w);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Drafts,
+    }));
+    w.settle();
+    w
+}
+
+/// What [`kept_world`] keeps, before anyone looks at Drafts.
+fn keep_a_task(w: &mut World) {
     let payload = |title: &str| {
         json!({ "type": "item", "schema": 4, "t": "00000000100aadev2",
                 "fields": { "title": title, "listId": "l1", "order": "a5", "body": "" },
@@ -745,11 +760,6 @@ fn kept_world_in(mut w: World) -> World {
         ids: vec!["g1".into()],
     }));
     w.settle();
-    w.event(Event::Screens(ScreensEvent::Show {
-        key: ScreenKey::Drafts,
-    }));
-    w.settle();
-    w
 }
 
 // @feature:history.drafts
@@ -781,6 +791,34 @@ fn a_kept_task_shows_with_what_happened_to_it_and_comes_back() {
     assert_eq!(w.screen(&ScreenKey::Drafts)["drafts"], json!([]));
     let task = ids.iter().find(|i| *i != "t9").unwrap();
     assert!(w.records.contains_key(task), "a task again");
+}
+
+/// The apps tell of a draft that wasn't there the first time they looked: until what's kept was
+/// read there's no page, not an empty one.
+// @feature:history.drafts
+#[test]
+fn drafts_wait_until_whats_kept_was_read() {
+    let looks = |mut w: World| {
+        w.event(Event::Screens(ScreensEvent::Show {
+            key: ScreenKey::Drafts,
+        }));
+        let mut looks = vec![];
+        loop {
+            if let Some(drafts) = w.screen(&ScreenKey::Drafts)["drafts"].as_array() {
+                looks.push(drafts.len());
+            }
+            if w.open.is_empty() {
+                return looks;
+            }
+            w.settle_one(false);
+        }
+    };
+    let mut w = world();
+    keep_a_task(&mut w);
+    let kept = looks(w);
+    assert!(!kept.is_empty() && kept.iter().all(|n| *n == 1), "{kept:?}");
+    // Nothing kept: the page still comes.
+    assert_eq!(looks(world()).last(), Some(&0));
 }
 
 // @feature:history.drafts
