@@ -19,6 +19,7 @@ import { traceSpan } from './telemetry-span';
 import { backupProgress } from './backup-progress.svelte';
 import { desktop } from './native/desktop';
 import type { EnsydoDb } from './storage';
+import { storageFull } from './storage-full';
 
 /**
  * Encrypted backups (core's backup.ts; docs/architecture.md, "Backups"): the server's format,
@@ -573,7 +574,8 @@ export async function restoreFrom(
         if (err instanceof HttpError && err.status === 409) out.files++;
         else {
           out.failedFiles++;
-          if (!(err instanceof HttpError)) reachable = false;
+          // (One too big for what's left on this device says nothing about the next.)
+          if (!(err instanceof HttpError) && !storageFull(err)) reachable = false;
         }
       }
     },
