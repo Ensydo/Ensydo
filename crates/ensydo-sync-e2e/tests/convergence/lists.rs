@@ -128,6 +128,9 @@ pub struct Run {
     /// The tasks moved into a list deleted for good on the same device before the server heard of
     /// the move (by the list, their keys): the originals go too, with what others wrote there.
     moved_in: BTreeMap<String, BTreeSet<String>>,
+    /// The times of the changes only the device that deleted a list for good had, and only there.
+    /// They went with it even if the server then kept the list (it had a new owner by then).
+    let_go: BTreeSet<String>,
     /// The key of every task and comment a device has held, by its ID.
     keys: BTreeMap<String, String>,
     /// What [`Run::watch`] logged last, by device.
@@ -490,6 +493,7 @@ impl Run {
             lists_purged: Vec::new(),
             left_there: BTreeMap::new(),
             moved_in: BTreeMap::new(),
+            let_go: BTreeSet::new(),
             keys: BTreeMap::new(),
             watched: BTreeMap::new(),
             tokens: 0,
@@ -1159,6 +1163,16 @@ impl Run {
         self.moved_in.insert(id.clone(), moved_in);
         self.lists_purged.push((id.clone(), here));
         self.look_at_going();
+        for t in self.tasks.values() {
+            let edits = t.fields.values().chain(t.comments.values());
+            let edits = edits.chain(t.lines.values()).flatten();
+            let own = edits.filter(|e| e.phone == d && !e.pushed);
+            let only_there = own.filter(|e| {
+                let mut held = e.held.iter();
+                e.space == id && held.all(|l| *l == id)
+            });
+            self.let_go.extend(only_there.map(|e| e.stamp.clone()));
+        }
         if self.rng.chance(20) {
             let n = self.rng.below(14);
             self.devices[d].phone.kill_after = Some(n);
@@ -1744,12 +1758,16 @@ impl Run {
                 let edits = edits.iter().cloned();
                 edits
                     .map(|e| Edit {
-                        sure: e.sure && !went(&e) && last.is_none_or(|l| e.stamp > *l),
+                        sure: e.sure
+                            && !went(&e)
+                            && !self.let_go.contains(&e.stamp)
+                            && last.is_none_or(|l| e.stamp > *l),
                         ..e
                     })
                     .collect()
             };
-            let sure = t.fields.values().flatten().any(|e| e.sure);
+            let kept_on = |e: &Edit| e.sure && !self.let_go.contains(&e.stamp);
+            let sure = t.fields.values().flatten().any(kept_on);
             if copies.is_empty() {
                 if sure && !kept.contains(&format!("\"{} #", key.split('@').next().unwrap())) {
                     problems.push(format!("{key} is gone, and nobody deleted it for good"));
