@@ -34,6 +34,9 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
 
+#[path = "common/bystanders.rs"]
+mod bystanders;
+
 const DATA_KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
 const PASSWORD: &str = "correct horse battery";
 const DAY_MS: i64 = 24 * 60 * 60_000;
@@ -270,7 +273,9 @@ macro_rules! with_db {
             let (url, name) = fresh_db(&admin).await;
             let run: &dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> =
                 &|url| Box::pin($body(url));
+            let others = bystanders::Bystanders::move_in(&url).await;
             run(url).await;
+            others.are_untouched().await;
             admin_exec(
                 &admin,
                 &format!("drop database if exists {name} with (force)"),
