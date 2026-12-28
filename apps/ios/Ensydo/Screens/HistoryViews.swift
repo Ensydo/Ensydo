@@ -43,6 +43,8 @@ struct CompletedView: View {
     .animation(.snappy, value: list.shown)
     .past(
       name, .completed,
+      about: wontdo
+        ? String(localized: "Tasks you decided not to do") : String(localized: "Tasks you’ve done"),
       heading: list.shown.map { $0.hasWontdo != true && !wontdo && !$0.days.isEmpty } ?? false)
     .task(id: list.look) { await list.run() }
   }
@@ -85,6 +87,16 @@ struct BinView: View {
     which == .trash ? String(localized: "Trash") : String(localized: "Archived lists")
   }
 
+  private var about: String? {
+    switch which {
+    case .archive: String(localized: "Lists you’ve set aside")
+    case .trash:
+      model.shown.model?.keepDays.map {
+        String(localized: "Kept for \($0) days, then deleted for good")
+      }
+    }
+  }
+
   var body: some View {
     List {
       if let bin = model.shown.model {
@@ -98,11 +110,6 @@ struct BinView: View {
               title: "No archived lists",
               text: "Archive a list from its menu to tuck it away without deleting it.")
           }
-        } else if let days = bin.keepDays {
-          Text("Deleted tasks and lists stay here for \(days) days.")
-            .type(Typography.body).foregroundStyle(Tone.mutedForeground)
-            .padding(.horizontal, 16).padding(.vertical, 4)
-            .pageRow()
         }
         ForEach(lists, content: list)
         ForEach(tasks, content: task)
@@ -111,7 +118,7 @@ struct BinView: View {
     .page()
     .animation(.snappy, value: model.shown.model)
     .animation(.snappy, value: session.purging)
-    .past(name, which == .trash ? .trash : .archive)
+    .past(name, which == .trash ? .trash : .archive, about: about)
     .task { await model.run() }
   }
 
@@ -217,8 +224,10 @@ struct BinView: View {
 }
 
 extension View {
-  fileprivate func past(_ name: String, _ icon: Icon, heading: Bool = false) -> some View {
-    header(name, about: String(localized: "What you’ve done, set aside or deleted"), heading: heading) {
+  fileprivate func past(_ name: String, _ icon: Icon, about: String?, heading: Bool = false)
+    -> some View
+  {
+    header(name, about: about, heading: heading) {
       Glyph(icon, 30).foregroundStyle(Tone.mutedForeground)
     }
   }
