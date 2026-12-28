@@ -122,6 +122,8 @@ test('phone: Ask’s question spoken into the field, sent, and the tasks it sugg
     'Pack the kitchen',
     'Tell the bank',
   ]);
+  // (None is ticked in advance)
+  for (const box of await ask.getByTestId('ask-make').getByRole('checkbox').all()) await box.tap();
   await ask.getByTestId('ask-make-add').tap();
   await expect(ask.getByTestId('ask-made')).toBeVisible();
   // The field is empty again: the mic is back for the next question
