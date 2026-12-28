@@ -858,7 +858,8 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:notes.list-description
   @MainActor func testNewList() {
     let app = launch("-demo", "YES", "-tab", "lists")
-    see(app.buttons["new list"], "Browse")
+    // The demo's lists come one by one, above the button.
+    see(app.buttons["list Groceries"], "the demo's last list")
     app.buttons["new list"].tap()
     let name = app.textFields["list name"]
     see(name, "the new list")
