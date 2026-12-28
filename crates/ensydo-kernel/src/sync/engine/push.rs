@@ -236,6 +236,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `pushRecords`: backfills trash marks, sends the queued deletions, the dirty records in
     /// rounds, then the deletions that waited for their copies.
     async fn push_records(&self, flush: bool) -> Result<()> {
+        self.trash_catch_up().await?;
         self.backfill_trash_marks().await?;
         self.push_deletions().await?;
         self.push_record_rounds(flush).await?;

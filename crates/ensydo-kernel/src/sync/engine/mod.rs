@@ -43,7 +43,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ensydo_types::protocol::{IDENTITY_EPOCH, MAX_PAYLOAD_BYTES, Purge, PurgedRecord, SpaceInfo};
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -369,6 +369,9 @@ pub(crate) struct State {
     /// What a first pull brought whose trash mark couldn't be judged yet (its task came later,
     /// or its list's role), and the mark the server has.
     pub trash_unsure: BTreeMap<String, bool>,
+    /// What went into the trash or came out of it, but whose comments or log couldn't be marked
+    /// to follow (a full device): ID → (type, space). Before the next push.
+    pub trash_unfollowed: IndexMap<String, (String, String)>,
     /// History `writeMany` queued, not written yet (`void this.log(…)`).
     pub history: Vec<Vec<HistoryChange>>,
     pub id_key: Option<Key>,
@@ -756,8 +759,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             return Ok(());
         }
         self.st().saved_clock = Some(latest.clone());
-        self.storage.set_meta(meta::CLOCK, &latest).await?;
-        Ok(())
+        let saved = self.storage.set_meta(meta::CLOCK, &latest).await;
+        if saved.is_err() {
+            // (Not saved after all: the next edit tries again.)
+            self.st().saved_clock = None;
+        }
+        Ok(saved?)
     }
 
     /// `spaces`: the spaces the user is in, as of the last sync.

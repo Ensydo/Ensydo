@@ -377,12 +377,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             return Err(e);
         }
         done?;
-        self.save_clock().await?;
+        // The change is stored: what fails from here on (the device is full) doesn't fail it, or
+        // the person is told it wasn't saved and adds the same task again. The clock is saved
+        // with the next edit (`edit_clock` goes past what's stored anyway).
+        let _ = self.save_clock().await;
         if keys_touched {
             self.keys_changed();
         }
-        if !flipped.is_empty() {
-            self.trash_follow(&flipped).await?;
+        if !flipped.is_empty() && self.trash_follow(&flipped).await.is_err() {
+            self.st().trash_unfollowed.extend(flipped);
         }
         // Written behind the edit (the app animates what it did right after): purges, syncs and
         // flushes wait for it (`history_written`, which the shell starts after each write).
@@ -409,6 +412,23 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .await?;
         }
         Ok(())
+    }
+
+    /// The comments and logs that couldn't follow their task or habit into the trash or out of it
+    /// when it was written ([`State::trash_unfollowed`]).
+    pub(crate) async fn trash_catch_up(&self) -> Result<()> {
+        let late = std::mem::take(&mut self.st().trash_unfollowed);
+        if late.is_empty() {
+            return Ok(());
+        }
+        let done = self.trash_follow(&late).await;
+        if done.is_err() {
+            let mut st = self.st();
+            for (id, of) in late {
+                st.trash_unfollowed.entry(id).or_insert(of);
+            }
+        }
+        done
     }
 
     /// `backfillTrashMarks`: once per device, its trash goes out with the trash mark
@@ -653,7 +673,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use std::collections::BTreeMap;
     use std::future::Future;
     use std::pin::pin;
@@ -668,6 +688,7 @@ mod tests {
     use crate::sync::shell::{Received, SyncStatus};
     use crate::sync::storage::{Modify, Steps, StorageError};
     use crate::sync::transport::{FileRef, FileTransport, TransportError};
+    use crate::sync::trash_mark::trash_parent_id;
 
     /// Runs a future whose awaits are all immediate (the fakes below never wait).
     fn run<F: Future>(f: F) -> F::Output {
@@ -686,6 +707,21 @@ mod tests {
     struct Memory {
         records: RefCell<BTreeMap<String, LocalRecord>>,
         meta: RefCell<BTreeMap<String, String>>,
+        /// How many more writes fit on the device (`None`: there's room).
+        room: Cell<Option<u32>>,
+    }
+
+    impl Memory {
+        fn fits(&self) -> Result<(), StorageError> {
+            match self.room.get() {
+                None => Ok(()),
+                Some(0) => Err(StorageError("database or disk is full".into())),
+                Some(n) => {
+                    self.room.set(Some(n - 1));
+                    Ok(())
+                }
+            }
+        }
     }
 
     impl StorageAdapter for Memory {
@@ -705,8 +741,14 @@ mod tests {
         async fn list_records(&self) -> Result<Vec<LocalRecord>, StorageError> {
             Ok(Vec::new())
         }
-        async fn children_of(&self, _: &[String]) -> Result<Vec<LocalRecord>, StorageError> {
-            Ok(Vec::new())
+        async fn children_of(&self, ids: &[String]) -> Result<Vec<LocalRecord>, StorageError> {
+            let of = |r: &LocalRecord| trash_parent_id(r.payload.as_ref()).map(str::to_owned);
+            let records = self.records.borrow();
+            Ok(records
+                .values()
+                .filter(|r| of(r).is_some_and(|p| ids.contains(&p)))
+                .cloned()
+                .collect())
         }
         async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError> {
             Ok(Vec::new())
@@ -723,6 +765,7 @@ mod tests {
                     Err(Abort) => return Err(StorageError::aborted()),
                 }
             }
+            self.fits()?;
             let mut records = self.records.borrow_mut();
             for (id, r) in next {
                 if let Some(r) = r {
@@ -749,6 +792,7 @@ mod tests {
             Ok(self.meta.borrow().get(key).cloned())
         }
         async fn set_meta(&self, key: &str, value: &str) -> Result<(), StorageError> {
+            self.fits()?;
             self.meta
                 .borrow_mut()
                 .insert(key.to_owned(), value.to_owned());
@@ -897,5 +941,75 @@ mod tests {
             [title(&engine, "a"), title(&engine, "b")],
             [Some(json!("a2")), Some(json!("b2"))]
         );
+    }
+
+    fn engine() -> SyncEngine<Memory, Offline, Quiet> {
+        let opts = Options {
+            user_id: "u".into(),
+            master_key: None,
+            history_hold_ms: None,
+            via: None,
+        };
+        run(SyncEngine::create(Memory::default(), Offline, Quiet, opts)).unwrap()
+    }
+
+    fn put(engine: &SyncEngine<Memory, Offline, Quiet>, id: &str, value: &Value) -> Result<()> {
+        let r = RecordRef {
+            space_id: "u".into(),
+            id: id.into(),
+            key_id: "master".into(),
+        };
+        let p = value.as_object().cloned().unwrap_or_default();
+        run(engine.write(&r, |_| Ok(p.clone())))
+    }
+
+    fn task(title: &str, deleted: Option<i64>) -> Value {
+        json!({"type": "item", "t": "1", "fields": {"title": title, "deletedAt": deleted}})
+    }
+
+    /// The device filled up right behind the edit itself: it's saved, so the person isn't told
+    /// that it wasn't (they'd add the same task again).
+    #[test]
+    fn an_edit_that_is_stored_does_not_fail_with_its_clock() {
+        let engine = engine();
+        engine.now();
+        engine.storage.room.set(Some(1));
+        put(&engine, "a", &task("a", None)).unwrap();
+        assert_eq!(title(&engine, "a"), Some(json!("a")));
+        let clock = || run(engine.storage.get_meta(meta::CLOCK)).unwrap();
+        assert_ne!(clock(), engine.hlc_latest());
+        // Nothing fits any more: that one isn't saved, and says so.
+        put(&engine, "b", &task("b", None)).unwrap_err();
+        assert_eq!(title(&engine, "b"), None);
+        // With room again, the clock goes along with the next edit, also when it stood still.
+        engine.storage.room.set(None);
+        put(&engine, "b", &task("b", None)).unwrap();
+        assert_eq!(clock(), engine.hlc_latest());
+    }
+
+    /// A task taken out of the trash whose comments couldn't be marked with it: they still lose
+    /// their trash mark with the next push, or the server would delete them for good.
+    #[test]
+    fn comments_that_could_not_follow_their_task_do_so_before_the_next_push() {
+        let engine = engine();
+        put(&engine, "a", &task("a", Some(5))).unwrap();
+        let comment = json!({"type": "comment", "t": "1", "fields": {"item": "a"}});
+        put(&engine, "c", &comment).unwrap();
+        let synced = |r: &mut LocalRecord| r.dirty = false;
+        engine
+            .storage
+            .records
+            .borrow_mut()
+            .values_mut()
+            .for_each(synced);
+        let dirty = || engine.storage.records.borrow()["c"].dirty;
+        engine.storage.room.set(Some(1));
+        put(&engine, "a", &task("a", None)).unwrap();
+        assert!(!dirty());
+        run(engine.trash_catch_up()).unwrap_err();
+        engine.storage.room.set(None);
+        // (Offline: the push itself fails or has nothing to send.)
+        let _ = run(engine.push());
+        assert!(dirty());
     }
 }
