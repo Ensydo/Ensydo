@@ -22,6 +22,22 @@ export const AWAY_MS = 30 * 60_000;
 let refusedHere: (() => void) | null = null;
 
 /**
+ * Whether Vite's `vite:preloadError` is about a file: the browser's own errors for a module it
+ * can't load, or Vite's for a stylesheet. Vite counts the `.then(…)` right after an `import()` as
+ * part of loading it, so what that threw comes the same way: a request it made when the connection
+ * went (NetworkError; the groups after a sync) reloaded the page under the user (wfgdxuBA).
+ */
+function fileFailed(error: unknown): boolean {
+  if (!(error instanceof Error)) return true;
+  return (
+    error instanceof TypeError ||
+    error instanceof SyntaxError ||
+    error instanceof WebAssembly.CompileError ||
+    error.message.startsWith('Unable to preload CSS')
+  );
+}
+
+/**
  * Brings the open page to the service worker's version when that costs the user nothing. After
  * a deploy the new worker takes over the open pages at once, so the next start opens the new
  * version, but it keeps the files the old version's pages may still load (service-worker/
@@ -102,10 +118,11 @@ export function reloadOnUpdate() {
   // A file of this version is gone anyway (Vite's event for a failed dynamic import): reload,
   // at most once a minute so a broken deploy can't loop. Not for a script that was only being loaded
   // ahead (one lost request in the background reloaded the page under the user): its error tells,
-  // once it has reached the part, so the event isn't prevented (that would swallow the error).
+  // once it has reached the part, so the event isn't prevented (that would swallow the error). Nor
+  // for what the code did once it was here (`fileFailed`).
   window.addEventListener('vite:preloadError', (event) => {
     setTimeout(() => {
-      if (loadedAhead(event.payload) || reloadedRecently()) return;
+      if (!fileFailed(event.payload) || loadedAhead(event.payload) || reloadedRecently()) return;
       void reloadPage();
     });
   });
