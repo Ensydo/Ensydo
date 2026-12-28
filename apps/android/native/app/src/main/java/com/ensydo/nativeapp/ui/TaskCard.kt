@@ -183,6 +183,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /** Where a card comes from: a row's box, the + (a new task), the place in the list + was let go on, or nowhere (a search result). */
 sealed interface CardOrigin {
@@ -719,6 +720,7 @@ fun TaskCardOverlay(
     val density = LocalDensity.current
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val focus = LocalFocusManager.current
     // The place in the list it stands for (+ let go there).
     val place = (req.origin as? CardOrigin.Spot)?.place
@@ -1039,6 +1041,13 @@ fun TaskCardOverlay(
         }
     }
 
+    /** Closes, then makes a [change] to the task: at once when the app is left meanwhile (8nq2R9Xq). */
+    fun closeWith(leaving: Boolean = false, change: () -> Unit) {
+        if (geo.phase == CardPhase.Closing) return
+        val once = OnceOrLeft(lifecycle, change)
+        close(leaving) { once.now() }
+    }
+
     // @feature:tasks.voice-add
     // A new task's mic, in place of ✓ while nothing's written (the device has a recognizer).
     val voice = if (task == null) rememberVoiceInput() else null
@@ -1111,7 +1120,7 @@ fun TaskCardOverlay(
     ) { e ->
         moreOpen = false
         wontDoAsking = false
-        close { e.onClick() }
+        closeWith { e.onClick() }
     }
     val fullMenu = if (task == null) draftMenu else buildList {
         // (A note has no Done, as on the web.)
@@ -1171,7 +1180,7 @@ fun TaskCardOverlay(
     // @feature:tasks.detail-actions
     val quick = cardQuick(shown, fullMenu, task?.done == true, facts.priority.takeIf { canPriority }, { priorityOpen = true }, onAssignee, onTags, { asked.comment += 1 }.takeIf { task != null && comments != null })
 
-    CardKeyPick(keyed, menu, dates?.let { { p: WhenPage -> onWhen(p) } }, dates?.quick.orEmpty(), onQuickDay, onDrop = if (task == null) ({ close(leaving = true) }) else null) { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() }
+    CardKeyPick(keyed, menu, dates?.let { { p: WhenPage -> onWhen(p) } }, dates?.quick.orEmpty(), onQuickDay, onDrop = if (task == null) ({ close(leaving = true) }) else null) { e -> if (e.closesCard) closeWith(leaving = e.destructive) { e.onClick() } else e.onClick() }
 
     val openThroughClose = rememberUpdatedState { id: String -> close { onOpenTask(id) } }
     val appThroughClose = rememberUpdatedState { url: String -> close { links.openApp(url) } }
@@ -1263,7 +1272,7 @@ fun TaskCardOverlay(
         ),
         onPick = { e ->
             if (!e.stays) moreOpen = false
-            if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick()
+            if (e.closesCard) closeWith(leaving = e.destructive) { e.onClick() } else e.onClick()
         },
         onDismiss = { moreOpen = false },
     )
@@ -1410,9 +1419,7 @@ fun TaskCardOverlay(
                         onDragStopped = { v -> geo.release(v / 1000f, { close() }, { flingOff(it) }) },
                         onCheck = {
                             // The caller waits 420 ms after the close, then checks the row off.
-                            if (task != null) {
-                                if (!task.done) close { onCheckOff(task.id) } else close { onUncheck(task.id) }
-                            }
+                            if (task != null) closeWith { if (!task.done) onCheckOff(task.id) else onUncheck(task.id) }
                         },
                         onSave = { close(add = true) },
                         onSaveAgain = { addAgain() },
@@ -1434,7 +1441,7 @@ fun TaskCardOverlay(
                         checklist = if (isNew) draftChecklist(draftMode, draftOpen, draftDone) else checklist,
                         attachButton = attachButton,
                         quick = quick,
-                        onQuick = { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() },
+                        onQuick = { e -> if (e.closesCard) closeWith(leaving = e.destructive) { e.onClick() } else e.onClick() },
                         attachOpen = attachOpen,
                         attachments = attachments,
                         onChecklist = { tap ->
