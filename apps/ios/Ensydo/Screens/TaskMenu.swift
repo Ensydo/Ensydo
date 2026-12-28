@@ -35,6 +35,11 @@ struct TaskMenu: View {
       label(task.pinned ? "Unpin" : "Pin", task.pinned ? .unpin : .pin)
     }
     Button { session.duplicate(ids) } label: { label("Duplicate", .copy) }
+    if task.isNote {
+      Button { session.convert(ids, toNote: false) } label: { label("Turn into a task", .task) }
+    } else if !task.done {
+      Button { session.convert(ids, toNote: true) } label: { label("Turn into a note", .note) }
+    }
     if let picking {
       Button { picking.start(task.id) } label: { label("Select", .completed) }
     }

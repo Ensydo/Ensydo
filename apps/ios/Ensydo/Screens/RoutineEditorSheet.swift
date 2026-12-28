@@ -4,7 +4,7 @@ import SwiftUI
 /// New routine, and an existing one's edit: what it's called and its kind, then a row for each
 /// thing that can be set, which opens its page. The core decides what each kind offers.
 struct RoutineEditorSheet: View {
-  private enum Part: Hashable { case look, often, amount, reminders, category }
+  private enum Part: Hashable { case look, often, amount, reminders, list, who, category }
 
   @State private var editor: RoutineEditor
   @State private var path: [Part] = []
@@ -16,9 +16,12 @@ struct RoutineEditorSheet: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   private let id: String?
+  /// A new one's list, until another is picked.
+  private let list: String?
 
-  init(session: Session, id: String? = nil) {
+  init(session: Session, id: String? = nil, list: String? = nil) {
     self.id = id
+    self.list = list
     _editor = State(initialValue: RoutineEditor(session))
   }
 
@@ -53,9 +56,10 @@ struct RoutineEditorSheet: View {
     .presentationDragIndicator(.visible)
     .interactiveDismissDisabled(editor.changed)
     .onAppear {
-      editor.start(id)
+      editor.start(id, list: list)
       if editor.missing { dismiss() }
     }
+    .task(id: editor.page?.draft.list) { await editor.people(of: editor.page?.draft.list) }
   }
 
   private func title(_ part: Part, _ page: RoutineEditor.Page) -> LocalizedStringKey {
@@ -64,6 +68,8 @@ struct RoutineEditorSheet: View {
     case .often: page.limit ? "Limit" : "How often"
     case .amount: "How much"
     case .reminders: "Reminders"
+    case .list: "Shared with"
+    case .who: "Who"
     case .category: "Category"
     }
   }
@@ -74,6 +80,8 @@ struct RoutineEditorSheet: View {
     case .often: OftenPart(editor: editor, page: page)
     case .amount: AmountPart(editor: editor, page: page)
     case .reminders: RemindersPart(editor: editor, page: page)
+    case .list: ListPart(editor: editor, page: page)
+    case .who: WhoPart(editor: editor, page: page)
     case .category: CategoryPart(editor: editor, page: page)
     }
   }
@@ -131,12 +139,24 @@ struct RoutineEditorSheet: View {
             draft.reminders.isEmpty
               ? String(localized: "None")
               : draft.reminders.map { Words.time($0) }.joined(separator: ", "))
+          if page.showList {
+            // Only me, a list others are in, or one nobody else is in.
+            row(
+              .list, page.inList ? .list : .lock,
+              page.inList && !page.shared ? "List" : "Shared with",
+              page.lists.first(where: \.on).map { Words.name($0.name) }
+                ?? String(localized: "Only me"))
+          }
+          if page.showWho {
+            row(.who, .people, "Who", who(page.who))
+          }
           if page.showCategory {
             row(
               .category, .section, "Category",
               page.categories.first(where: \.on).map { Words.name($0.name) } ?? String(localized: "None"))
           }
         }
+        if page.showMode { ModeChoice(editor: editor, mode: draft.mode ?? .together) }
       }
       .padding(16)
     }
@@ -149,6 +169,14 @@ struct RoutineEditorSheet: View {
         .background(Tone.background)
     }
     .animation(.snappy, value: page)
+  }
+
+  private func who(_ who: RoutineEditor.Page.Who) -> String {
+    switch who.mode {
+    case .anyone: String(localized: "Anyone")
+    case .turns: String(localized: "Taking turns")
+    case .one: who.people.first(where: \.one).map { WhoPart.name($0.person) } ?? ""
+    }
   }
 
   /// The keyboard goes first: left up, it would come back with the form and cover its button.
@@ -464,6 +492,120 @@ private struct CategoryPart: View {
         Pick(name: Words.name(one.name), on: one.on) { editor.change(.category(one.id)) }
       }
     }
+  }
+}
+
+/// Only the user's, or a list's: its people see it too.
+private struct ListPart: View {
+  let editor: RoutineEditor
+  let page: RoutineEditor.Page
+
+  var body: some View {
+    VStack(spacing: 0) {
+      Pick(name: String(localized: "Only me"), on: !page.inList) { editor.change(.list(nil)) }
+      ForEach(page.lists) { one in
+        Pick(name: Words.name(one.name), on: one.on) { editor.change(.list(one.id)) }
+          .accessibilityIdentifier("in \(one.name)")
+      }
+    }
+  }
+}
+
+/// Who does a chore in a list with others.
+private struct WhoPart: View {
+  let editor: RoutineEditor
+  let page: RoutineEditor.Page
+
+  static func name(_ person: RoutinePerson) -> String {
+    person.you ? String(localized: "\(person.name) (you)") : person.name
+  }
+
+  var body: some View {
+    let who = page.who
+    VStack(alignment: .leading, spacing: 0) {
+      Pick(name: String(localized: "Anyone"), on: who.mode == .anyone) { editor.change(.who(.anyone)) }
+      Pick(name: String(localized: "Taking turns"), on: who.mode == .turns) {
+        editor.change(.who(.turns))
+      }
+      if who.mode == .turns {
+        ForEach(who.people) { one in
+          person(one.person, on: one.inTurns) {
+            editor.change(.turn(one.person.id, on: !one.inTurns))
+          }
+          .disabled(one.fixed)
+        }
+        Text("Next turn: whoever did it longest ago.")
+          .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+          .padding(.vertical, 8).padding(.leading, 4)
+      }
+      Pick(name: String(localized: "Always one person"), on: who.mode == .one) {
+        editor.change(.who(.one))
+      }
+      if who.mode == .one {
+        ForEach(who.people) { one in
+          person(one.person, on: one.one) { editor.change(.one(one.person.id)) }
+        }
+      }
+    }
+    .animation(.snappy, value: page)
+  }
+
+  private func person(_ person: RoutinePerson, on: Bool, tap: @escaping () -> Void) -> some View {
+    Button(action: tap) {
+      HStack(spacing: 10) {
+        Face(avatar: person.avatar, size: 28)
+        Text(Self.name(person)).type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(1)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        if on { Glyph(.check, 18).foregroundStyle(Tone.primaryText) }
+      }
+      .padding(.leading, 20).padding(.trailing, 4)
+      .frame(minHeight: 48)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(on ? .isSelected : [])
+  }
+}
+
+/// Whose check-ins count in a list with others.
+private struct ModeChoice: View {
+  let editor: RoutineEditor
+  let mode: RoutineEditor.Page.Mode
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text("Who counts?").type(Typography.label).foregroundStyle(Tone.mutedForeground)
+        .padding(.leading, 4)
+      choice(
+        .together, "Together",
+        "One track: anyone’s check-in counts. Walk the dog, water the plants.")
+      choice(
+        .each, "Each of us", "Everyone their own track, side by side. Run 3× a week with friends.")
+      Text("The list’s members see it and its history.")
+        .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+        .padding(.top, 8).padding(.leading, 4)
+    }
+  }
+
+  private func choice(
+    _ one: RoutineEditor.Page.Mode, _ name: LocalizedStringKey, _ says: LocalizedStringKey
+  ) -> some View {
+    Button { editor.change(.mode(one)) } label: {
+      HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(name).type(Typography.row).foregroundStyle(Tone.foreground)
+          Text(says).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+            .multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if one == mode { Glyph(.check, 18).foregroundStyle(Tone.primaryText) }
+      }
+      .padding(.horizontal, 4).padding(.vertical, 8)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(one == mode ? .isSelected : [])
+    .accessibilityIdentifier("counts \(one.rawValue)")
   }
 }
 
