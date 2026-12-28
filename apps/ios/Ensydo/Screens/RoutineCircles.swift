@@ -216,14 +216,14 @@ private struct NewCircle: View {
 
 /// None due today: that there are none, or what routines are for until that's closed.
 struct NoneDue: View {
-  /// Nothing above it on the page.
-  let first: Bool
+  /// With a heading's space above it: something is there, or the page's head counts on it.
+  let spaced: Bool
   @State private var all: ScreenModel<Tiles>
   @AppStorage("routine-hint-closed", store: Launch.looks) private var closed = false
   @Environment(Ways.self) private var ways
 
-  init(hub: ScreenHub, first: Bool) {
-    self.first = first
+  init(hub: ScreenHub, spaced: Bool) {
+    self.spaced = spaced
     _all = State(initialValue: ScreenModel(.tiles, hub))
   }
 
@@ -232,7 +232,7 @@ struct NoneDue: View {
     Group {
       if let any, any || !closed {
         VStack(alignment: .leading, spacing: 0) {
-          RoutinesHeading(top: first ? 0 : 32) { ways.tab = .routines }
+          RoutinesHeading(top: spaced ? 32 : 0) { ways.tab = .routines }
           HStack(alignment: .top, spacing: 8) {
             NewCircle(width: 62)
             Group {
