@@ -1749,6 +1749,27 @@ jobs:
       - name: The view's scale check
         working-directory: crates
         run: cargo test --locked --release -p ensydo-kernel --test view_scale
+
+  # The same for the native app's screens, on a runner of its own: compiling the core as it ships
+  # (one codegen unit, LTO) took ~5.5 of `kernel-tests`' 12 min, one after the other (xDzlhfj8),
+  # and what it times runs without a neighbour.
+  screens-scale:
+    needs: plan
+    if: needs.plan.outputs.kernel_tests == 'true' && inputs.only != 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Saved from main's full runs only; pull requests read it.
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: screens-scale
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - name: The native screens' scale check
         working-directory: crates
         run: cargo test --locked --release -p ensydo-core --features screens,markdown --test screens_scale
@@ -1897,6 +1918,7 @@ jobs:
       - android
       - native
       - kernel-tests
+      - screens-scale
     # (Not on a dispatch of only=android: the always-on parts it skipped would make it red.)
     if: ${{ always() && inputs.only != 'android' }}
     # A check counts by its name and commit: next's lighter run must not leave a `gate` on a commit

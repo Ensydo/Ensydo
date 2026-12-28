@@ -30,7 +30,7 @@ is (`packages/release/src/pr-gates.ts` `verdict`). Its `plan` job decides from t
   (`ANDROID_SEES`); **the kernel's tests** (`kernel-tests`: `pnpm --filter @ensydo/kernel test`
   on a build of the kernel's WASM, [crates/docs/wasm-shim.md](../crates/docs/wasm-shim.md)) when
   `packages/kernel`, `packages/test-support` or `crates/` (but the Rust server) changed
-  (`KERNEL_TESTS_SEE`); **the Rust workspace's** rustfmt, clippy and tests
+  (`KERNEL_TESTS_SEE`), and with them the native screens' scale check (`screens-scale`); **the Rust workspace's** rustfmt, clippy and tests
   (`rust-lint`, `rust-test`; the server's are `test-rust-server`'s) when `crates/` or the
   migrations changed (`RUST_SEES`), so the merge queue checks them on the group's commit; **the native Android app's** unit tests, APK and emulator smoke
   (`native-app.yml`, called by ci.yml's `native`: `core` builds the Rust core for Android first, so
