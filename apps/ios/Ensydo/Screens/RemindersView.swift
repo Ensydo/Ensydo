@@ -8,13 +8,17 @@ struct RemindersView: View {
   /// How many were dealt with here, for the tap that's felt.
   @State private var dealt = 0
 
-  init(hub: ScreenHub) { _list = State(initialValue: RemindersList(hub)) }
+  /// The Updates page's title and its choice of the two.
+  private let head: AnyView
+
+  init(hub: ScreenHub, head: some View) {
+    _list = State(initialValue: RemindersList(hub))
+    self.head = AnyView(head)
+  }
 
   var body: some View {
     List {
-      PageTitle(title: String(localized: "Reminders"), top: 0) {
-        Glyph(.bell, 24).foregroundStyle(Tone.mutedForeground)
-      }
+      head
       if let page = list.shown {
         if !page.kinds.isEmpty { KindFilter(kinds: page.kinds, toggle: list.toggle) }
         missed(page.missed)
@@ -33,7 +37,7 @@ struct RemindersView: View {
     }
     .page()
     .animation(.snappy, value: list.shown)
-    .titled(String(localized: "Reminders"))
+    .titled(String(localized: "Updates"))
     .sensoryFeedback(.success, trigger: dealt)
     .sensoryFeedback(.selection, trigger: list.kinds)
     .task(id: list.kinds) { await list.run() }

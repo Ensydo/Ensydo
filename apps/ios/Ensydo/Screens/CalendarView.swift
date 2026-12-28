@@ -63,6 +63,7 @@ struct CalendarView: View {
 
   private var head: some View {
     HStack(spacing: 0) {
+      Glyph(.calendar, 24).foregroundStyle(Tone.red).padding(.trailing, 8)
       Text(name).type(Typography.title).foregroundStyle(Tone.foreground).lineLimit(1)
         .minimumScaleFactor(0.7)
         .contentTransition(.opacity)

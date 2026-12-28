@@ -62,6 +62,9 @@ both signin -fresh YES -signin YES
 both today -demo YES
 both upcoming -demo YES -tab upcoming
 both card -demo YES -card "Order internet for the new flat"
+both comments -demo YES -card "Order internet for the new flat" -comments YES
+both calendar -demo YES -tab calendar
+both updates -demo YES -tab updates
 both lists -demo YES -tab lists
 both list -demo YES -list "Moving to the new flat"
 both list-new -demo YES -tab lists -newlist YES

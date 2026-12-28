@@ -58,7 +58,7 @@ enum MainTab: Hashable {
 /// What Browse and Search open.
 enum Place: Hashable {
   case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
-  case routines, reminders, completed, archive, trash
+  case routines, calendar, updates, reminders, completed, archive, trash
 }
 
 /// Its page, on a stack of them.
@@ -74,12 +74,26 @@ struct PlacePage: View {
     case .tag(let tag): GatheredView(.tag(tag), hub: hub)
     case .filter(let filter): GatheredView(.filter(filter.id), filter: filter, hub: hub)
     case .routines: RoutinesView(hub: hub)
-    case .reminders: RemindersView(hub: hub)
+    case .calendar: CalendarView(hub: hub)
+    case .updates:
+      UpdatesPage(hub: hub, part: .forYou) { path.append($0.trashed ? .trash : .list($0.place)) }
+    case .reminders:
+      UpdatesPage(hub: hub, part: .reminders) { path.append($0.trashed ? .trash : .list($0.place)) }
     case .completed: CompletedView(hub: hub)
     case .archive: BinView(.archive, hub: hub) { path.append(.list($0)) }
     case .trash: BinView(.trash, hub: hub) { _ in }
     }
   }
+}
+
+/// A place to go to from another tab.
+@Observable
+final class OpenPlace {
+  var place: Place?
+}
+
+extension Updates.List {
+  var place: Browse.Place { .init(id: id, name: name, icon: mark.icon, color: mark.color) }
 }
 
 private struct Tabs: View {
@@ -90,6 +104,7 @@ private struct Tabs: View {
   @State private var placed = false
   @State private var card = OpenCard()
   @State private var routine = OpenRoutine()
+  @State private var going = OpenPlace()
   @State private var stack = Stack()
 
   var body: some View {
@@ -138,6 +153,13 @@ private struct Tabs: View {
     .tint(Tone.foreground)
     .environment(card)
     .environment(routine)
+    .environment(going)
+    .onChange(of: going.place) {
+      guard let place = going.place else { return }
+      going.place = nil
+      tab = .browse
+      path = [place]
+    }
     .sheet(item: $card.task) {
       TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72)
         .tint(Tone.primaryText)
@@ -159,7 +181,7 @@ private struct Tabs: View {
     .onAppear {
       let places: [String: Place] = [
         "routines": .routines, "completed": .completed, "archive": .archive, "trash": .trash,
-        "assigned": .assigned, "reminders": .reminders,
+        "assigned": .assigned, "calendar": .calendar, "updates": .updates, "reminders": .reminders,
       ]
       guard let place = Launch.tag.map(Place.tag) ?? Launch.tab.flatMap({ places[$0] })
       else { return }

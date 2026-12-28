@@ -1,8 +1,41 @@
 import EnsydoKit
 import SwiftUI
 
+/// Behind the bell: what's new for the user, and beside it the reminders.
+struct UpdatesPage: View {
+  enum Part: Hashable { case forYou, reminders }
+
+  let hub: ScreenHub
+  @State var part: Part
+  let open: (Updates.List) -> Void
+
+  var body: some View {
+    switch part {
+    case .forYou: UpdatesView(hub: hub, head: head, open: open)
+    case .reminders: RemindersView(hub: hub, head: head)
+    }
+  }
+
+  private var head: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      PageTitle(title: String(localized: "Updates"), top: 0) {
+        Glyph(.bell, 24).foregroundStyle(Tone.mutedForeground)
+      }
+      Picker("Updates", selection: $part) {
+        Text("For you").tag(Part.forYou)
+        Text("Reminders").tag(Part.reminders)
+      }
+      .pickerStyle(.segmented)
+      .padding(.horizontal, 16)
+      .padding(.bottom, 8)
+      .accessibilityIdentifier("updates part")
+    }
+    .pageRow()
+  }
+}
+
 /// What others did in shared lists since the user last looked, and the reminders missed.
-struct UpdatesView: View {
+private struct UpdatesView: View {
   @Environment(Session.self) private var session
   @Environment(\.scenePhase) private var scene
   @State private var page: Turning<Updates>
@@ -11,10 +44,12 @@ struct UpdatesView: View {
   @State private var limit: Int?
   /// The spaces told as looked at since then.
   @State private var told: Set<String> = []
+  private let head: AnyView
   let open: (Updates.List) -> Void
 
-  init(hub: ScreenHub, open: @escaping (Updates.List) -> Void) {
+  init(hub: ScreenHub, head: some View, open: @escaping (Updates.List) -> Void) {
     _page = State(initialValue: Turning(hub))
+    self.head = AnyView(head)
     self.open = open
   }
 
@@ -26,14 +61,13 @@ struct UpdatesView: View {
   }
 
   var body: some View {
-    let name = String(localized: "Updates")
     List {
-      PageTitle(name, icon: .bell, color: Tone.mutedForeground)
+      head
       if let updates = page.shown { content(updates) }
     }
     .page()
     .animation(.snappy, value: page.shown)
-    .titled(name)
+    .titled(String(localized: "Updates"))
     .task(id: PageKey.updates(opened: opened, limit: limit)) {
       await page.run(.updates(opened: opened, limit: limit))
     }
