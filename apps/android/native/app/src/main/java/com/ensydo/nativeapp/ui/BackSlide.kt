@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
@@ -29,6 +30,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -67,9 +69,10 @@ internal object BackSlide {
 internal val BackStyle.slides: Boolean get() = pick == BackSlide.PICK
 
 /**
- * The back gesture as Signal has it (7TLYPFDU): both pages move the same short way to the right and stop there, while
- * the one on top fades out and the previous one fades in. The gesture is that motion under the finger: `v` is how far
- * into it it is, even in time, and what's drawn follows its curve. Let go, the rest of it plays.
+ * The back gesture as Signal has it (7TLYPFDU), the usual one for pages (7L1Metih): both pages move the same short way
+ * to the right and stop there, while the one on top fades out and the previous one fades in. The gesture is that motion
+ * under the finger: `v` is how far into it it is, even in time, and what's drawn follows its curve. Let go, the rest of
+ * it plays. The numbers are the tryout page's.
  */
 internal object BackShift {
     /** Its option in Settings › Developer. */
@@ -77,13 +80,40 @@ internal object BackShift {
 
     /** How long all of it takes, as the Back button has it. */
     const val MS = 200
-    val WAY = 48.dp
 
-    val style = BackStyle(PICK, far = 0f, fade = 1f, reach = 1f)
+    /** How long it takes back to rest when the gesture is taken back, and how: fast at first. */
+    const val BACK_MS = 260
+    val Back = Easing { 1f - (1f - it) * (1f - it) * (1f - it) }
 
-    fun top(v: Float) = FastOutSlowInEasing.transform(v.coerceIn(0f, 1f)).let { BackPose(shift = WAY * it, alpha = 1f - it) }
+    /** How far each page moves, of the width. */
+    const val WAY = 0.12f
 
-    fun under(v: Float) = FastOutSlowInEasing.transform(v.coerceIn(0f, 1f)).let { BackPose(shift = -WAY * (1f - it), alpha = it) }
+    val style = BackStyle(PICK, far = WAY, fade = 1f, reach = 1f, under = WAY)
+
+    fun top(v: Float) = eased(v).let { BackPose(x = WAY * it, alpha = 1f - it) }
+
+    fun under(v: Float) = eased(v).let { BackPose(x = -WAY * (1f - it), alpha = it) }
+
+    private fun eased(v: Float) = FastOutSlowInEasing.transform(v.coerceIn(0f, 1f))
+
+    /** The shadow beside the page on top, from its edge outwards: how strong, as a soft one falls off. */
+    internal val SHADOW = listOf(0.11f, 0.068f, 0.035f, 0.015f, 0f)
+}
+
+/** What lies on the previous page in [BackShift]: the shadow along the left edge of the page on top, fading with it. */
+internal fun DrawScope.shiftShade(v: Float) {
+    val top = BackShift.top(v)
+    if (v <= 0f || top.alpha <= 0f) return
+    val wide = 28.dp.toPx()
+    // (Drawn on the previous page, which is itself aside; each is on whole pixels, as [posed] has them.)
+    val edge = round(top.x * size.width) - round(BackShift.under(v).x * size.width)
+    // (A piece of two colours for each step: one gradient of all five, fading, brings the emulator's renderer down.)
+    val steps = BackShift.SHADOW.size - 1
+    for (i in 0 until steps) {
+        val (right, left) = edge - round(wide * i / steps) to edge - round(wide * (i + 1) / steps)
+        val colors = listOf(BackShift.SHADOW[i + 1], BackShift.SHADOW[i]).map { Color.Black.copy(alpha = it) }
+        drawRect(Brush.horizontalGradient(colors, left, right), Offset(left, 0f), Size(right - left, size.height), alpha = top.alpha)
+    }
 }
 
 internal val BackStyle.shifts: Boolean get() = pick == BackShift.PICK

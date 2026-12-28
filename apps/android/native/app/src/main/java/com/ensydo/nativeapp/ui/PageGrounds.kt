@@ -31,8 +31,8 @@ import kotlin.math.round
 
 /**
  * What a page is drawn on, without what's on it: its own colour ([Tells]) and its header's, down to where that ends
- * ([tellsGround]). Two pages that are aside under the back gesture have it beside them too, up to the screen's edge,
- * and one that fades in does so over it (7TLYPFDU).
+ * ([tellsGround]). The previous page, aside under the back gesture, has it beside it too, up to the screen's edge, and
+ * one that fades in does so over it (7TLYPFDU).
  */
 @Stable
 internal class PageGrounds {
@@ -65,12 +65,12 @@ internal class PageGrounds {
 internal val LocalPageGrounds = staticCompositionLocalOf<PageGrounds?> { null }
 
 /**
- * The page goes on past one of its sides, by [by] px ([left]: that side), as its [grounds] are. [bare]: how much of
- * what's on it is still hidden under them.
+ * The page goes on past its right side, by [by] px, as its [grounds] are. [bare]: how much of what's on it is still
+ * hidden under them.
  */
-internal fun Modifier.edgeOn(grounds: PageGrounds, fill: Color, left: Boolean, bare: () -> Float = { 0f }, by: Density.(width: Float) -> Float) = drawWithContent {
+internal fun Modifier.edgeOn(grounds: PageGrounds, fill: Color, bare: () -> Float = { 0f }, by: Density.(width: Float) -> Float) = drawWithContent {
     val far = max(0f, by(size.width))
-    if (far > 0f) with(grounds) { if (left) drawGrounds(fill, -far, 0f) else drawGrounds(fill, size.width, size.width + far) }
+    if (far > 0f) with(grounds) { drawGrounds(fill, size.width, size.width + far) }
     drawContent()
     val hidden = bare().coerceIn(0f, 1f)
     if (hidden > 0f) with(grounds) { drawGrounds(fill, 0f, size.width, hidden) }
