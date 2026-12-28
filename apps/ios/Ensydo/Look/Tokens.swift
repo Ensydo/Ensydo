@@ -20,61 +20,121 @@ enum Tone {
   static let fillQuiet = Color(light: 0x0F0A0A0A, dark: 0x0FEBEBED)
   static let outline = Color(light: 0x1A0A0A0A, dark: 0x1AEBEBED)
   static let state = Color(light: 0xFF2B2E33, dark: 0xFFDADEE5)
-  static let stateForeground = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
+  static var stateForeground: Color { stateForegroundTones.now }
+  private static let stateForegroundTones = PageTones(
+    light: [0xFFFFFFFF, 0xFFFEFDFB, 0xFFFEFBF5], dark: [0xFF252528, 0xFF17171A, 0xFF1E1E21])
   static let selection = Color(light: 0x122B2E33, dark: 0x12DADEE5)
   static let link = Color(light: 0xFF0A66D6, dark: 0xFF77B5FB)
   static let highlight = Color(light: 0x47B24500, dark: 0x47FFB900)
   static let destructiveSoft = Color(light: 0x1AE7000B, dark: 0x1AFF6467)
   static let scrim = Color(light: 0x1F000000, dark: 0x80000000)
-  static let segmentOn = Color(light: 0xFFFFFFFF, dark: 0x1FEBEBED)
+  static var segmentOn: Color { segmentOnTones.now }
+  private static let segmentOnTones = PageTones(
+    light: [0xFFFFFFFF, 0xFFFEFDFB, 0xFFFEFBF5], dark: [0x1FEBEBED, 0x1FEBEBED, 0x1FEBEBED])
   static let habitNeutral = Color(light: 0xFF9C9EA2, dark: 0xFFA8ABAF)
   static let habitNeutralOn = Color(light: 0xFFFCFCFC, dark: 0xFF141619)
-  static let background = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
+  static var background: Color { backgroundTones.now }
+  private static let backgroundTones = PageTones(
+    light: [0xFFFFFFFF, 0xFFFEFDFB, 0xFFFEFBF5], dark: [0xFF252528, 0xFF17171A, 0xFF1E1E21])
   static let foreground = Color(light: 0xFF0A0A0A, dark: 0xFFEBEBED)
-  static let card = Color(light: 0xFFFFFFFF, dark: 0xFF2F2F32)
+  static var card: Color { cardTones.now }
+  private static let cardTones = PageTones(
+    light: [0xFFFFFFFF, 0xFFFEFDFB, 0xFFFEFBF5], dark: [0xFF2F2F32, 0xFF202023, 0xFF28282B])
   static let cardForeground = Color(light: 0xFF0A0A0A, dark: 0xFFEBEBED)
-  static let popover = Color(light: 0xFFFFFFFF, dark: 0xFF2F2F32)
+  static var popover: Color { popoverTones.now }
+  private static let popoverTones = PageTones(
+    light: [0xFFFFFFFF, 0xFFFEFDFB, 0xFFFEFBF5], dark: [0xFF2F2F32, 0xFF202023, 0xFF28282B])
   static let popoverForeground = Color(light: 0xFF0A0A0A, dark: 0xFFEBEBED)
   static let primary = Color(light: 0xFF0275E2, dark: 0xFF0067C9)
   static let primaryForeground = Color(light: 0xFFFFFFFF, dark: 0xFFFFFFFF)
   static let primaryHover = Color(light: 0xFF006ACE, dark: 0xFF005DB7)
   static let primaryText = Color(light: 0xFF0066C8, dark: 0xFF53A0FF)
-  static let secondary = Color(light: 0xFFF6F6F6, dark: 0xFF36363A)
+  static var secondary: Color { secondaryTones.now }
+  private static let secondaryTones = PageTones(
+    light: [0xFFF6F6F6, 0xFFF5F4F2, 0xFFF5F2EC], dark: [0xFF36363A, 0xFF27272B, 0xFF2F2F32])
   static let secondaryForeground = Color(light: 0xFF171717, dark: 0xFFEBEBED)
-  static let muted = Color(light: 0xFFF6F6F6, dark: 0xFF343437)
+  static var muted: Color { mutedTones.now }
+  private static let mutedTones = PageTones(
+    light: [0xFFF6F6F6, 0xFFF5F4F2, 0xFFF5F2EC], dark: [0xFF343437, 0xFF252528, 0xFF2C2C30])
   static let mutedForeground = Color(light: 0xFF737373, dark: 0xFF9E9EA5)
-  static let accent = Color(light: 0xFFF6F6F6, dark: 0xFF36363A)
+  static var accent: Color { accentTones.now }
+  private static let accentTones = PageTones(
+    light: [0xFFF6F6F6, 0xFFF5F4F2, 0xFFF5F2EC], dark: [0xFF36363A, 0xFF27272B, 0xFF2F2F32])
   static let accentForeground = Color(light: 0xFF171717, dark: 0xFFEBEBED)
   static let destructive = Color(light: 0xFFE7000B, dark: 0xFFFF6467)
-  static let border = Color(light: 0xFFE5E5E5, dark: 0x17FFFFFF)
-  static let input = Color(light: 0xFFE5E5E5, dark: 0x21FFFFFF)
+  static var border: Color { borderTones.now }
+  private static let borderTones = PageTones(
+    light: [0xFFE5E5E5, 0xFFE4E3E1, 0xFFE4E1DC], dark: [0x17FFFFFF, 0x17FFFFFF, 0x17FFFFFF])
+  static var input: Color { inputTones.now }
+  private static let inputTones = PageTones(
+    light: [0xFFE5E5E5, 0xFFE4E3E1, 0xFFE4E1DC], dark: [0x21FFFFFF, 0x21FFFFFF, 0x21FFFFFF])
   static let ring = Color(light: 0xFF2B2E33, dark: 0xFFDADEE5)
   static let chart1 = Color(light: 0xFFD4D4D4, dark: 0xFFD4D4D4)
   static let chart2 = Color(light: 0xFF737373, dark: 0xFF737373)
   static let chart3 = Color(light: 0xFF525252, dark: 0xFF525252)
   static let chart4 = Color(light: 0xFF404040, dark: 0xFF404040)
   static let chart5 = Color(light: 0xFF262626, dark: 0xFF262626)
-  static let sidebar = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
+  static var sidebar: Color { sidebarTones.now }
+  private static let sidebarTones = PageTones(
+    light: [0xFFFFFFFF, 0xFFFEFDFB, 0xFFFEFBF5], dark: [0xFF252528, 0xFF17171A, 0xFF1E1E21])
   static let sidebarForeground = Color(light: 0xFF0A0A0A, dark: 0xFFE4E4E6)
   static let sidebarPrimary = Color(light: 0xFF0275E2, dark: 0xFF0067C9)
   static let sidebarPrimaryForeground = Color(light: 0xFFFFFFFF, dark: 0xFFFFFFFF)
-  static let sidebarAccent = Color(light: 0xFFE6E6E6, dark: 0xFF36363A)
-  static let sidebarHover = Color(light: 0xFFF7F7F7, dark: 0xFF2E2E31)
+  static var sidebarAccent: Color { sidebarAccentTones.now }
+  private static let sidebarAccentTones = PageTones(
+    light: [0xFFE6E6E6, 0xFFE5E4E2, 0xFFE5E2DD], dark: [0xFF36363A, 0xFF27272B, 0xFF2F2F32])
+  static var sidebarHover: Color { sidebarHoverTones.now }
+  private static let sidebarHoverTones = PageTones(
+    light: [0xFFF7F7F7, 0xFFF6F5F3, 0xFFF6F3ED], dark: [0xFF2E2E31, 0xFF1F1F22, 0xFF262629])
   static let sidebarAccentForeground = Color(light: 0xFF171717, dark: 0xFFEBEBED)
-  static let sidebarBorder = Color(light: 0xFFE5E5E5, dark: 0x14FFFFFF)
+  static var sidebarBorder: Color { sidebarBorderTones.now }
+  private static let sidebarBorderTones = PageTones(
+    light: [0xFFE5E5E5, 0xFFE4E3E1, 0xFFE4E1DC], dark: [0x14FFFFFF, 0x14FFFFFF, 0x14FFFFFF])
   static let sidebarRing = Color(light: 0xFF2B2E33, dark: 0xFFDADEE5)
-  static let openCard = Color(light: 0xFFFFFFFF, dark: 0xFF2E2E31)
+  static var openCard: Color { openCardTones.now }
+  private static let openCardTones = PageTones(
+    light: [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF], dark: [0xFF2E2E31, 0xFF202023, 0xFF27272A])
   static let recedeShade = Color(light: 0x26000000, dark: 0x26000000)
   static let neutralSolid = Color(light: 0xFF6F7275, dark: 0xFF616367)
   static let rowDetails = Color(light: 0xFF717176, dark: 0xFF9E9EA5)
   static let scrollbarThumb = Color(light: 0x380A0A0A, dark: 0x38EBEBED)
   static let scrollbarThumbHover = Color(light: 0x610A0A0A, dark: 0x61EBEBED)
-  static let page = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
-  static let cardsCard = Color(light: 0xFFFFFFFF, dark: 0xFF343436)
-  static let cardsColumn = Color(light: 0xFFF4F4F4, dark: 0xFF2A2A2D)
-  static let glassPage = Color(light: 0xFFFFFFFF, dark: 0xFF252528)
-  static let rdDesk = Color(light: 0xFFF2F2F1, dark: 0xFF1B1B1E)
-  static let rdEvenText = Color(light: 0xFF5F5F5F, dark: 0xFF959598)
+  static var page: Color { pageTones.now }
+  private static let pageTones = PageTones(
+    light: [0xFFFFFFFF, 0xFFFEFDFB, 0xFFFEFBF5], dark: [0xFF252528, 0xFF17171A, 0xFF1E1E21])
+  static var cardsCard: Color { cardsCardTones.now }
+  private static let cardsCardTones = PageTones(
+    light: [0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF], dark: [0xFF343436, 0xFF262629, 0xFF2D2D30])
+  static var cardsColumn: Color { cardsColumnTones.now }
+  private static let cardsColumnTones = PageTones(
+    light: [0xFFF4F4F4, 0xFFF3F2F0, 0xFFF3F0EA], dark: [0xFF2A2A2D, 0xFF1C1C1F, 0xFF232326])
+  static var glassPage: Color { glassPageTones.now }
+  private static let glassPageTones = PageTones(
+    light: [0xFFFFFFFF, 0xFFFEFDFB, 0xFFFEFBF5], dark: [0xFF252528, 0xFF17171A, 0xFF1E1E21])
+  static var rdDesk: Color { rdDeskTones.now }
+  private static let rdDeskTones = PageTones(
+    light: [0xFFF2F2F1, 0xFFEFEEEC, 0xFFEFECE6], dark: [0xFF1B1B1E, 0xFF0D0D10, 0xFF141417])
+  static var rdEvenText: Color { rdEvenTextTones.now }
+  private static let rdEvenTextTones = PageTones(
+    light: [0xFF5F5F5F, 0xFF5F5F5E, 0xFF5F5E5C], dark: [0xFF959598, 0xFF8E8E90, 0xFF919194])
+  /// Under groups of rows, which are a step lighter than it.
+  static var ground: Color { groundTones.now }
+  private static let groundTones = PageTones(
+    light: [0xFFF4F4F4, 0xFFF3F2F0, 0xFFF3F0EA], dark: [0xFF252528, 0xFF17171A, 0xFF1E1E21])
+}
+
+/// The colours a page can have (Settings › Appearance), the default first.
+extension PageColor {
+  static let light = [
+    PageColor(name: "white", fill: 0xFFFFFFFF, edge: 0xFFE5E5E5, ink: 0xFF0A0A0A),
+    PageColor(name: "paper", fill: 0xFFFEFDFB, edge: 0xFFE4E3E1, ink: 0xFF0A0A0A),
+    PageColor(name: "ivory", fill: 0xFFFEFBF5, edge: 0xFFE4E1DC, ink: 0xFF0A0A0A),
+  ]
+  static let dark = [
+    PageColor(name: "ash", fill: 0xFF252528, edge: 0x17FFFFFF, ink: 0xFFEBEBED),
+    PageColor(name: "graphite", fill: 0xFF17171A, edge: 0x17FFFFFF, ink: 0xFFEBEBED),
+    PageColor(name: "charcoal", fill: 0xFF1E1E21, edge: 0x17FFFFFF, ink: 0xFFEBEBED),
+  ]
 }
 
 /// List colours by hue (0, 5 … 355): what `hue:<n>` and the palette’s names stand for.

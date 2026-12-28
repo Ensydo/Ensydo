@@ -113,7 +113,8 @@ history testHistory
 areas testAreas
 reminders testRemindersPage
 length testLengthAndOwnReminder
-import testGoogleTakeout"
+import testGoogleTakeout
+appearance testAppearance"
 
 recorder=
 stop_recording() {
