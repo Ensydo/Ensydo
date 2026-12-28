@@ -98,6 +98,8 @@ export class RandomUser {
   #offline = false;
   /** The page shown, as gone to; null: somewhere else (Back, a search) */
   #at: string | null = null;
+  /** The page is new since the last look: the start, or a reload it did itself */
+  #loaded = true;
   readonly did: string[] = [];
   #step = 0;
   #missed = 0;
@@ -790,6 +792,7 @@ export class RandomUser {
     for (const one of both) one.catch(() => undefined);
     await Promise.race(both);
     this.#before = null;
+    this.#loaded = true;
     await this.#sees('the app again', () =>
       expect(this.page.getByRole('main').first()).toBeVisible({ timeout: SHOWS }),
     );
@@ -853,6 +856,14 @@ export class RandomUser {
   async #look() {
     const { page } = this;
     if (this.#errors.length) throw new Broken(`an error in the app: ${this.#errors.join('\n')}`);
+    const same = await page.evaluate(() => {
+      const w = window as unknown as { __same?: true };
+      const was = !!w.__same;
+      w.__same = true;
+      return was;
+    });
+    if (!same && !this.#loaded) throw new Broken('the page loaded again by itself');
+    this.#loaded = false;
     await this.#sees('a page with something on it', async () => {
       await expect(page.getByRole('main').first()).toBeVisible({ timeout: SHOWS });
       await expect
