@@ -17,6 +17,9 @@ struct ListForm: View {
   @State private var color: String?
   @State private var icon: ListIcon?
   @State private var saving = false
+  @State private var template: Browse.Template?
+  /// The colour it started with.
+  private let fresh: String?
   @FocusState private var focused: Bool
 
   private struct Was {
@@ -42,6 +45,7 @@ struct ListForm: View {
   private init(_ was: Was, area: Bool) {
     _list = State(initialValue: was)
     self.area = area
+    fresh = was.color
     made = { _ in }
     _name = State(initialValue: was.name)
     _about = State(initialValue: was.about)
@@ -53,6 +57,7 @@ struct ListForm: View {
   init(new color: String?, area: Bool = false, made: @escaping (Browse.Place) -> Void) {
     _list = State(initialValue: nil)
     self.area = area
+    fresh = color
     self.made = made
     _name = State(initialValue: "")
     _about = State(initialValue: "")
@@ -62,6 +67,12 @@ struct ListForm: View {
 
   private static func own(_ icon: ListIcon) -> ListIcon? { icon == .usual ? nil : icon }
   private var named: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+  /// It has a name, its own or its template's.
+  private var ready: Bool { !named.isEmpty || template != nil }
+  /// What a new list can be made from.
+  private var templates: [Browse.Template] {
+    list == nil && !area ? session.browse.shown.model?.templates ?? [] : []
+  }
 
   var body: some View {
     NavigationStack {
@@ -78,7 +89,7 @@ struct ListForm: View {
                 .type(Typography.input)
                 .focused($focused)
                 .submitLabel(.done)
-                .onSubmit { if !named.isEmpty { save() } }
+                .onSubmit { if ready { save() } }
                 .accessibilityIdentifier("list name")
             }
             .padding(.horizontal, 14)
@@ -98,6 +109,8 @@ struct ListForm: View {
               )
               .accessibilityIdentifier("list description")
             }
+            // @feature:tasks.templates
+            if !templates.isEmpty { choice }
           }
           LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 4) {
             Swatch(fill: Tone.list(nil), on: color == nil) { color = nil }
@@ -119,14 +132,52 @@ struct ListForm: View {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
           Button(list == nil ? "Create" : "Save", action: save)
-            .disabled(named.isEmpty || saving)
+            .disabled(!ready || saving)
             .accessibilityIdentifier("save list")
         }
       }
     }
     .onAppear { if list == nil { focused = true } }
     .presentationDetents([.large])
-    .interactiveDismissDisabled(list == nil ? !named.isEmpty : !changes.isEmpty)
+    .interactiveDismissDisabled(list == nil ? ready : !changes.isEmpty)
+  }
+
+  private var choice: some View {
+    Menu {
+      Picker("Template", selection: .init(get: { template?.id }, set: take)) {
+        Text("Empty list").tag(String?.none)
+        ForEach(templates) { Text(Self.word($0)).tag(String?.some($0.id)) }
+      }
+    } label: {
+      HStack(spacing: 8) {
+        Text("Template").foregroundStyle(Tone.foreground)
+        Spacer(minLength: 8)
+        Text(template.map(Self.word) ?? String(localized: "Empty list"))
+          .lineLimit(1)
+          .foregroundStyle(Tone.mutedForeground)
+        Glyph(.chevronDown, 16).foregroundStyle(Tone.mutedForeground)
+      }
+      .type(Typography.row)
+      .padding(.horizontal, 14)
+      .frame(minHeight: 48)
+      .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("list template")
+  }
+
+  private static func word(_ template: Browse.Template) -> String {
+    template.name.isEmpty ? String(localized: "Untitled") : template.name
+  }
+
+  /// Its icon and colour come along, unless others were chosen already.
+  private func take(_ id: String?) {
+    let next = templates.first { $0.id == id }
+    let look = { (one: Browse.Template?) in one?.icon.flatMap(ListIcon.init(stored:)) }
+    if icon == look(template) { icon = look(next) }
+    if color == (template?.color ?? fresh) { color = next?.color ?? fresh }
+    template = next
   }
 
   private var title: LocalizedStringKey {
@@ -143,7 +194,8 @@ struct ListForm: View {
       await session.createArea(
         named, icon: icon?.stored, color: color, personal: String(localized: "Personal"))
     } else {
-      await session.createList(named, icon: icon?.stored, color: color)
+      await session.createList(
+        named, icon: icon?.stored, color: color, template: template?.id)
     }
   }
 
@@ -153,7 +205,8 @@ struct ListForm: View {
       saving = true
       Task {
         if let id = await create() {
-          made(.init(id: id, name: named, icon: icon ?? .usual, color: color))
+          let name = named.isEmpty ? template?.name ?? "" : named
+          made(.init(id: id, name: name, icon: icon ?? .usual, color: color))
           dismiss()
         }
         saving = false

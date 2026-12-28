@@ -89,6 +89,7 @@ enum Icon: String, CaseIterable {
   case sun = "sun"
   case sunrise = "sunrise"
   case tag = "tag"
+  case template = "layout-template"
   case trash = "trash-2"
   case unarchive = "archive-restore"
   case view = "settings-2"

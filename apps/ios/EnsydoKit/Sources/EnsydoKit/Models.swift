@@ -12,6 +12,17 @@ public enum ListIcon: Hashable, Sendable, Decodable {
   /// A list's without one of its own.
   public static let usual = ListIcon.lucide("list")
 
+  /// Out of how it's stored; nil: neither of the two.
+  public init?(stored: String) {
+    if stored.hasPrefix("lucide:") {
+      self = .lucide(String(stored.dropFirst(7)))
+    } else if stored.hasPrefix("emoji:") {
+      self = .emoji(String(stored.dropFirst(6)))
+    } else {
+      return nil
+    }
+  }
+
   /// As it's stored.
   public var stored: String {
     switch self {
@@ -708,6 +719,13 @@ public struct Browse: Hashable, Sendable, Decodable {
     public let name: String
     public let icon: ListIcon
   }
+  public struct Template: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let name: String
+    /// As stored; nil: the usual one.
+    public let icon: String?
+    public let color: String?
+  }
   public let inbox: Place?
   public let smart: [Smart]
   public let filters: [Filter]
@@ -716,6 +734,8 @@ public struct Browse: Hashable, Sendable, Decodable {
   public let headings: Bool
   /// The colour a new list gets.
   public let freshColor: String
+  /// What a new list can be made from.
+  public let templates: [Template]?
   /// The account's own face; none in local mode.
   public let me: Avatar?
 }

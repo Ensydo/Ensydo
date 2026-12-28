@@ -1448,6 +1448,32 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:tasks.templates
+  @Test func aListIsMadeFromATemplate() async throws {
+    let s = try await started()
+    let trip = try #require(await s.createList("Trip", icon: "emoji:🏕️", color: "green"))
+    await s.add("Pack the tent", from: .list(trip))
+    let list = try await screen(s, .list(trip), as: ListScreen.self) {
+      !$0.parts.flatMap(\.rows).isEmpty
+    }
+    s.saveTemplate(list, name: "Trip", look: ListLook())
+    await until { s.undoable?.kind == "templateSaved" }
+    #expect(s.undoable?.name == "Trip")
+    let browse = try await screen(s, .browse, as: Browse.self) { $0.templates?.isEmpty == false }
+    let template = try #require(browse.templates?.first)
+    #expect(template.icon.flatMap(ListIcon.init(stored:)) == .emoji("🏕️"))
+    #expect(template.color == "green")
+
+    // Without a name of its own it takes the template's.
+    let next = try #require(await s.createList("", template: template.id))
+    let made = try await screen(s, .list(next), as: ListScreen.self) {
+      !$0.parts.flatMap(\.rows).isEmpty
+    }
+    #expect(made.name == "Trip")
+    #expect(made.parts.flatMap(\.rows).map(\.task.title) == ["Pack the tent"])
+    #expect(s.problem == nil)
+  }
+
   @Test func whatIsOverdueMovesToToday() async throws {
     let s = try await started()
     await s.add("Water the plants yesterday", from: .other)
