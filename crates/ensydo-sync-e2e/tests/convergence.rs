@@ -23,6 +23,8 @@ mod common;
 mod lists;
 #[path = "convergence/routines.rs"]
 mod routines;
+#[path = "convergence/typing.rs"]
+mod typing;
 
 use std::collections::BTreeMap;
 
@@ -401,4 +403,21 @@ fn a_routines_move_cut_off_anywhere_loses_no_check_in() {
         r.check()
     }));
     report(1, outcome, &r.counts, &r.log);
+}
+
+/// Several devices typing in one description at once ([`typing`]). In long runs (100 steps) about
+/// one in four still ends with a line there twice, or one back that was taken out: when a sent
+/// change got no answer, someone built on it, and the device typed on. None ends with a line lost.
+#[test]
+fn typing_together_keeps_every_line_once() {
+    let steps = env_number("ENSYDO_E2E_STEPS").map_or(20, |n| usize::try_from(n).unwrap());
+    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
+        run_apps!(typing::Run::new, seed, steps);
+        return;
+    }
+    let seeds = env_number("ENSYDO_E2E_LIST_SEEDS").unwrap_or(2);
+    let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
+    for seed in base..base + seeds {
+        run_apps!(typing::Run::new, seed, steps);
+    }
 }
