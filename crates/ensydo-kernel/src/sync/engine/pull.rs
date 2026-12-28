@@ -880,6 +880,12 @@ mod tests {
             parse_iso_ms("2024-05-01T12:00+02:00"),
             Some(1_714_557_600_000.0)
         );
+        for west_or_half in ["2024-05-01T06:30-03:30", "2024-05-01T15:30:00+05:30"] {
+            assert_eq!(parse_iso_ms(west_or_half), Some(1_714_557_600_000.0));
+        }
+        for not_iso in ["2024-05-01T10:00+02.00", "2024-05-01T10:00+02:00x"] {
+            assert_eq!(parse_iso_ms(not_iso), None);
+        }
         assert_eq!(
             parse_iso_ms("2024-05-01T24:00:00Z"),
             Some(1_714_608_000_000.0)

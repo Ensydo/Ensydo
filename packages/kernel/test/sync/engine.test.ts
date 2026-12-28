@@ -6896,6 +6896,28 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       return { engine, race };
     }
 
+    it("a task deleted for good while a pull is about to write its newer version doesn't show up again", async () => {
+      const { server, engines, from } = await devices(1);
+      const a = engines[0]!;
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await a.sync();
+      const { engine: b, race } = await racy(server, a);
+      await b.sync();
+      await updateItem(a, x, { title: 'renamed' });
+      await a.sync();
+      race.id = x;
+      race.onWrite = true;
+      race.edit = () => purgeItems(b, [x]);
+      let shown: unknown = 'not looked';
+      race.then = async () => {
+        shown = await b.storage.get(x);
+      };
+      await b.sync();
+      expect(shown).toBeUndefined();
+      for (const e of [a, b, a]) await e.sync();
+      for (const e of [a, b]) expect(await e.storage.get(x)).toBeUndefined();
+    });
+
     it("a move here while a pull merges the task's newer version: that goes to the copy, the original isn't stored again", async () => {
       const { server, engines, from, to } = await devices(1);
       const a = engines[0]!;
