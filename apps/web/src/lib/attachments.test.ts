@@ -2,8 +2,6 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EnsydoDb } from './storage';
 
-vi.mock('./native/platform', () => ({ isBackground: false }));
-
 const QUOTA = 1000;
 /** Usage as the browser reports it: the sum of the stored files */
 let db: EnsydoDb;

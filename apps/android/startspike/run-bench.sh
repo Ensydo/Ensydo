@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The spike's Macrobenchmark on the emulator (MAUZHD3D): boots the emulator image's phone
-# (dev/android-emu.Dockerfile, as ../scripts/native-start.sh does), installs the release app and
+# (dev/android-emu.Dockerfile), installs the release app and
 # the benchmark, runs StartupBenchmark and writes its results to <out> (the JSON, the traces) and
 # a table (summary.mjs). android-startspike.yml runs it in that image:
 #

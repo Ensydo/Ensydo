@@ -79,7 +79,7 @@ internal val privacyPage: SettingsPage = { a ->
  * the last change didn't reach it), Share anonymous usage statistics where the server takes them
  * (this device's choice, [usage]: the core's `usage`, [onUsage]), then Ask to send a report and
  * Always send crash reports (synced, [synced]: they wait for the core). Link titles aren't here: this app reads a page's
- * title itself, as the web's native apps (`!isNative`).
+ * title itself.
  */
 // @feature:settings.diagnostics
 // @feature:settings.privacy-security

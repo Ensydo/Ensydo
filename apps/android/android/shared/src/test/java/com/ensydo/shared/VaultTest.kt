@@ -2,6 +2,7 @@ package com.ensydo.shared
 
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,12 +37,13 @@ class VaultTest {
     }
 
     @Test
-    fun callsRunSideBySideOnVaultsThreads() {
-        // The start's opens (token, device copy, local key) at once, as NativePlugin runs them:
+    fun opensRunSideBySide() {
+        // The start's opens (token, device copy, local key) at once:
         // each waits until all three have begun, which only works when they run side by side.
         val sealed = (1..3).map { Vault.seal("value $it") }
         val begun = CountDownLatch(3)
-        val opened = Vault.calls.invokeAll(
+        val threads = Executors.newFixedThreadPool(3)
+        val opened = threads.invokeAll(
             sealed.map { s ->
                 Callable {
                     begun.countDown()
@@ -53,6 +55,7 @@ class VaultTest {
             TimeUnit.SECONDS,
         )
         assertEquals((1..3).map { "value $it" }, opened.map { it.get() })
+        threads.shutdown()
     }
 
     /** A Keystore of our own: [says] is what it answers, one after the other, and then what it holds. */

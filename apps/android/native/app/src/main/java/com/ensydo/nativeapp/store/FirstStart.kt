@@ -24,8 +24,7 @@ sealed interface PlayReferrer {
 }
 
 /**
- * The first start of the app Google Play installed from one of our links (vRcXnnYn; the web's
- * lib/play-first-start.ts): the referrer Play hands over, until it was used or an account (or
+ * The first start of the app Google Play installed from one of our links (vRcXnnYn): the referrer Play hands over, until it was used or an account (or
  * "Just this device") is here. The F-Droid build has none.
  */
 // @feature:account.sign-up-invite-only @feature:account.app-handoff
