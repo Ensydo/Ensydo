@@ -30,13 +30,21 @@ public final class MemoryKeys: KeyStore, @unchecked Sendable {
   /// don't move to a new phone.
   public struct Keychain: KeyStore {
     private let service: String
-    public init(service: String) { self.service = service }
+    private let group: String?
+    /// `group`: the access group they're in, said on every call. An App Group can hold keys too, and
+    /// what it holds the share extension could read.
+    public init(service: String, group: String? = nil) {
+      self.service = service
+      self.group = group
+    }
 
     private func query(_ name: String) -> [CFString: Any] {
-      [
+      var q: [CFString: Any] = [
         kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: name,
         kSecUseDataProtectionKeychain: true,
       ]
+      if let group { q[kSecAttrAccessGroup] = group }
+      return q
     }
 
     public func read(_ name: String) throws -> Data? {
