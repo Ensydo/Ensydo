@@ -141,6 +141,7 @@ import com.ensydo.nativeapp.screens.share.SyncNeededHost
 import com.ensydo.nativeapp.screens.share.PeopleDone
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
@@ -220,6 +221,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val shape = LocalBarShape.current
     val trial = shape.five
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val ui = remember { Chrome().apply { pullHints = vm.pullHints } }
     val cards = remember { BarCardState(scope) }
     val stack by vm.nav.stack.collectAsState()
@@ -979,10 +981,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         if (flashId != null) ui.flash = flashId to System.nanoTime()
                     },
                     onCheckOff = { id ->
-                        scope.launch {
-                            delay(EnsydoTokens.duration.ride.toLong())
-                            ui.checkOff = id
-                        }
+                        ui.checkOffInRow(id, scope, lifecycle, EnsydoTokens.duration.ride.toLong()) { vm.setDone(it, true) }
                     },
                     onUncheck = { id -> vm.setDone(id, false) },
                     dates = card?.dates ?: picks?.card?.dates,
