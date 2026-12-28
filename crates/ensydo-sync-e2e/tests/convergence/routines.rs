@@ -383,9 +383,16 @@ impl Run {
                 self.listed.insert(key.clone());
             }
             let stamp = time_of(&p, "name");
-            if had.get(&id).is_none_or(|was| *was < stamp)
-                && self.names.get(&key).is_none_or(|e| e.stamp < stamp)
-            {
+            let new = had.get(&id).is_none_or(|was| *was < stamp);
+            // One brought over from the routine it was before a move has a new time: which of two
+            // is the later one goes by when they were written.
+            let brought = fields(&p).get("broughtAt").map(|b| b["name"].clone());
+            let brought = brought.unwrap_or_default();
+            let stamp = match brought["fields"]["at"].as_str() {
+                Some(at) if brought["t"] == stamp.as_str() => at.to_owned(),
+                _ => stamp,
+            };
+            if new && self.names.get(&key).is_none_or(|e| e.stamp < stamp) {
                 let e = Edit {
                     value: fields(&p)["name"].clone(),
                     stamp,
