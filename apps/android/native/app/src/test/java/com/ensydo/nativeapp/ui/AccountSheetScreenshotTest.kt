@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.runtime.CompositionLocalProvider
 import com.ensydo.nativeapp.core.SyncLimit
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.ensydo.nativeapp.movein.OnlyInOldCopy
 import com.ensydo.nativeapp.movein.onlyInOldCopy
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -103,7 +104,7 @@ class AccountSheetScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun logoutAskDialog() = captureRoboImage("screenshots/logout-ask-light.png") {
-        EnsydoTheme { LogoutAskDialog({}, {}) }
+        EnsydoTheme { LogoutAskDialog({}, {}, OnlyInOldCopy(null)) }
     }
 
     /** The longest it gets: German, large text, a small phone. */
@@ -111,7 +112,7 @@ class AccountSheetScreenshotTest {
     @Test
     @Config(qualifiers = "de-w360dp-h640dp-night-xxhdpi", fontScale = 1.5f)
     fun logoutAskDialogLargeGerman() = captureRoboImage("screenshots/logout-ask-de-large-dark.png") {
-        EnsydoTheme { LogoutAskDialog({}, {}) }
+        EnsydoTheme { LogoutAskDialog({}, {}, OnlyInOldCopy(null)) }
     }
 
     /** With what the update couldn't move, and the longest that gets. */
