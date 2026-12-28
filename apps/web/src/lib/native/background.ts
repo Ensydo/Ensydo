@@ -35,7 +35,7 @@ export async function runBackground(): Promise<string> {
       ),
       userId: me.id,
     });
-    const applied = await applyQueue(engine);
+    const applied = await applyQueue(engine, !!me.local);
     // Shown at once, before the network: the popup doesn't wait for a sync.
     if (applied) await snapshot(engine, storage);
 

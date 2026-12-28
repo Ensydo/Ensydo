@@ -9,10 +9,11 @@ import './vault';
 const ME_KEY = 'ensydo:me';
 
 /** Who the app is signed in as (or local mode), as the main window left it; null before that. */
-export function quickAddUser(): string | null {
+export const quickAddUser = (): string | null => knownMe()?.id ?? null;
+
+function knownMe() {
   try {
-    const me = JSON.parse(localStorage.getItem(ME_KEY) ?? 'null') as Me | null;
-    return me?.id ?? null;
+    return JSON.parse(localStorage.getItem(ME_KEY) ?? 'null') as (Me & { local?: boolean }) | null;
   } catch {
     return null;
   }
@@ -22,11 +23,13 @@ export function quickAddUser(): string | null {
  * The desktop app's quick-add window (/quick-add) saves a task to the Inbox: straight into the
  * local database it shares with the main window (the same origin), through the same parser as
  * Android's quick add (queue.ts `add`). Locked or offline alike, like the Android background page:
- * it goes up with the main window's next sync, which it's told about.
+ * it goes up with the main window's next sync, which it's told about. Fails, so the window keeps
+ * the text, while the Inbox may still be on its way (a first sync that isn't through).
  */
 export async function saveQuickAdd(title: string, at = Date.now()): Promise<'saved' | 'no user'> {
-  const userId = quickAddUser();
-  if (!userId) return 'no user';
+  const me = knownMe();
+  if (!me?.id) return 'no user';
+  const userId = me.id;
   const storage = new DexieStorage(new EnsydoDb(dbName(userId)));
   try {
     const engine = await SyncEngine.create({
@@ -37,7 +40,9 @@ export async function saveQuickAdd(title: string, at = Date.now()): Promise<'sav
     });
     const id = randomUuid();
     // The lists' records only: every record was opened here per save (boJce3yp).
-    await add(engine, { qid: id, id, at, type: 'add', title }, await storage.listRecords());
+    const entry = { qid: id, id, at, type: 'add', title } as const;
+    if ((await add(engine, !!me.local, entry, await storage.listRecords())) === 'wait')
+      throw new Error('the first sync is not through');
     // Its history entry is written after the edit: closing first would lose it.
     await engine.historyWritten();
   } finally {
