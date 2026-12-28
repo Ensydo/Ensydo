@@ -809,12 +809,24 @@ public struct QuickAdd: Hashable, Sendable, Decodable {
   public let spans: [Span]
 }
 
-/// How many routines the user takes part in, how many today asks for and how many of those are done
-/// (screens/tiles.rs).
+/// What Browse says on its two tiles, Routines and Calendar (screens/tiles.rs).
 public struct Tiles: Hashable, Sendable, Decodable {
+  /// Today's next event that hasn't started.
+  public struct Next: Hashable, Sendable, Decodable {
+    /// Empty without one.
+    public let title: String
+    /// Minutes from midnight.
+    public let start: Int
+    public var time: String { String(format: "%02d:%02d", start / 60, start % 60) }
+  }
+  /// How many the user takes part in, how many today asks for and how many of those are done.
   public let routines: Int
   public let due: Int
   public let done: Int
+  public let calendars: Bool
+  public let next: Next?
+  /// When `next` starts or the day ends (ms): asked for again then.
+  public let nextChangeAt: Double?
 }
 
 /// The tag sheet: the tags there are and what a tap on each does.
