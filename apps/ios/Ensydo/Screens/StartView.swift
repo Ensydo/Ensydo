@@ -37,6 +37,8 @@ struct StartView: View {
       }
       if session.startingSync { syncing } else { beginning }
     }
+    // A log-in just given up is still being put away, for a few seconds at most.
+    .disabled(session.signingIn && !signingIn && !restoring)
     .padding(.horizontal, 24)
     .padding(.bottom, 20)
     .frame(maxWidth: 464)
