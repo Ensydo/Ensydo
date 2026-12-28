@@ -60,6 +60,16 @@ sql() {
   "$(brew --prefix postgresql@17)/bin/psql" "postgres://ensydo@127.0.0.1:5433/ensydo" -v ON_ERROR_STOP=1 \
     -c "set lock_timeout = '10s'" -c "$1"
 }
+# uuid <short id>: the id as the database has it (the kernel's ids.rs, from_short_id).
+uuid() {
+  python3 -c '
+import string, sys, uuid
+digits = string.digits + string.ascii_uppercase + string.ascii_lowercase
+n = 0
+for c in sys.argv[1]:
+    n = n * 62 + digits.index(c)
+print(uuid.UUID(int=n))' "$1"
+}
 # The server stands still while the phone changes the task, and goes on once it's deleted: as the
 # server itself stores that (its sync.rs, a purge).
 signals=$server/signals
@@ -74,6 +84,7 @@ delete_unseen() {
     sleep 2
   done
   [ -n "$id" ] || { echo "the task to delete never came: $1"; return; }
+  id=$(uuid "$id")
   kill -STOP "$(cat "$server/server.pid")"
   touch "$signals/away"
   for _ in $(seq 1 120); do
