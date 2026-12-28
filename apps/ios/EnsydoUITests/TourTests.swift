@@ -424,11 +424,22 @@ nonisolated final class TourTests: XCTestCase {
       share.tap()
     }
     shareToEnsydo(safari)
+    let saved = safari.descendants(matching: .any)["share saved"].firstMatch
+    seeIn(safari, saved, "that it's saved")
+    look(0.5)
+    XCTAssert(saved.waitForNonExistence(timeout: 15), "it doesn't close by itself")
     app.activate()
     // Its task's card opens.
     let title = app.field("title")
     see(title, "the task's card")
-    XCTAssert(title.stringValue?.contains("How to stop a dripping tap") == true, title.stringValue ?? "")
+    XCTAssertEqual(title.label, "How to stop a dripping tap", "the link's words, not its Markdown")
+    // Its title is all link: a tap asks what to do.
+    title.tap()
+    see(app.buttons["Open link"], "the link's menu")
+    look(1)
+    app.buttons["Edit title"].firstMatch.tap()
+    XCTAssert(
+      title.wait(for: \.isWritten, toEqual: true, timeout: 10), "it isn't edited as written: \(title.label)")
     look(1.5)
     app.buttons["close card"].tap()
     XCTAssert(title.waitForNonExistence(timeout: 10), "the card is still open")
@@ -446,6 +457,8 @@ nonisolated final class TourTests: XCTestCase {
       if sheet.waitForExistence(timeout: 10) { break }
     }
     shareToEnsydo(safari)
+    // The page hears when it's kept. The word "Saved" itself can come and go between two looks here.
+    seeIn(safari, safari.webViews.staticTexts["Sent"].firstMatch, "that it's sent")
     app.activate()
     let file = app.descendants(matching: .any).matching(
       NSPredicate(format: "identifier BEGINSWITH 'file '")).firstMatch
@@ -458,7 +471,7 @@ nonisolated final class TourTests: XCTestCase {
     if !e.waitForExistence(timeout: 15) { XCTFail("not there: \(what)\n\(other.debugDescription)") }
   }
 
-  /// Picks Ensydo in the share sheet `other` has open, and waits until it's kept.
+  /// Picks Ensydo in the share sheet `other` has open.
   @MainActor private func shareToEnsydo(_ other: XCUIApplication) {
     let ours = other.descendants(matching: .any).matching(
       NSPredicate(format: "label == 'Ensydo' AND elementType IN {%d, %d}",
@@ -471,11 +484,6 @@ nonisolated final class TourTests: XCTestCase {
     seeIn(other, ours, "Ensydo in the share sheet")
     look(1)
     ours.tap()
-    seeIn(other, other.descendants(matching: .any)["share saved"].firstMatch, "that it's saved")
-    look(0.5)
-    XCTAssert(
-      other.descendants(matching: .any)["share saved"].firstMatch.waitForNonExistence(timeout: 15),
-      "it doesn't close by itself")
   }
 
   // @feature:calendar.layers
