@@ -16,6 +16,7 @@ export class Random {
     if (!of.length) throw new Error('nothing to choose from');
     return of[this.below(of.length)]!;
   };
+  oneOf = <T>(of: readonly T[]): T | null => (of.length ? this.one(of) : null);
   /** One of `of`'s names, each as often as its number says */
   weighted = <K extends string>(of: Record<K, number>): K => {
     const all = Object.entries(of) as [K, number][];
