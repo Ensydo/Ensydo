@@ -57,6 +57,14 @@ class PlanModelTest {
         assertEquals(TrialStart.Refused, page.trial)
     }
 
+    // @feature:billing.trial
+    @Test
+    fun readsWhenTheServerCopyGoes() {
+        assertEquals("2027-02-01T00:00:00.000Z", PlanView.parse(JSONObject("""{"notices":[],"deletes":"2027-02-01T00:00:00.000Z"}""")).deletes)
+        assertNull(PlanView.parse(JSONObject("""{"notices":[],"deletes":null}""")).deletes)
+        assertNull(PlanView.parse(JSONObject("""{"notices":[]}""")).deletes)
+    }
+
     // @feature:billing.plan
     @Test
     fun withoutBillingThereIsNothing() {

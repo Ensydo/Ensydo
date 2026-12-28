@@ -67,6 +67,8 @@ use ensydo_kernel::sync::storage::{LocalRecord, StorageAdapter};
 use ensydo_kernel::sync::transport::{
     FileTransport, HttpRequest, TransportError, get_request, put_request, sent, transient,
 };
+#[cfg(feature = "screens")]
+use ensydo_types::protocol::{SpaceKind, SpaceRole};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -364,6 +366,11 @@ pub enum Event {
         /// server).
         #[serde(default)]
         fetch: bool,
+        /// Only the lists the user owns (the web's `keepFilesBeforeDeletion`): what the server
+        /// deletes after a trial that ended without a plan ([`super::plan::PlanView::deletes`]).
+        /// The shell then holds the copies out of its cache.
+        #[serde(default)]
+        own: bool,
     },
     /// One attachment of a backup being restored (the web's `restoreFrom`, `file`), which the
     /// shell unzipped into `"<transfer>.sealed"` after the account's `restoreBackup`: it goes to
@@ -1100,9 +1107,12 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
         }
         #[cfg(feature = "screens")]
         Event::BackupFiles {
-            transfer, fetch, ..
+            transfer,
+            fetch,
+            own,
+            ..
         } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
-            backup_files(engine, io, fetch)
+            backup_files(engine, io, fetch, own)
         }),
         #[cfg(feature = "screens")]
         Event::RestoreBackupFile {
@@ -1383,16 +1393,30 @@ async fn restore_files_kept(engine: Rc<Engine>, io: Io) -> Result<Outcome, Failu
     }
 }
 
-/// [`Event::BackupFiles`]: every attachment's sealed copy, kept here or downloaded and kept.
+/// [`Event::BackupFiles`]: every attachment's sealed copy (with `own`, only of the user's own
+/// lists), kept here or downloaded and kept.
 #[cfg(feature = "screens")]
-async fn backup_files(engine: Rc<Engine>, io: Io, fetch: bool) -> Result<Outcome, Failure> {
+async fn backup_files(
+    engine: Rc<Engine>,
+    io: Io,
+    fetch: bool,
+    own: bool,
+) -> Result<Outcome, Failure> {
     let all = engine
         .storage
         .all()
         .await
         .map_err(|e| failure_of(&e.into()))?;
-    let refs = attachment_refs(&all);
+    let mut refs = attachment_refs(&all);
     drop(all);
+    if own {
+        let spaces = engine.spaces().await.map_err(|e| failure_of(&e))?;
+        refs.retain(|r| {
+            spaces
+                .iter()
+                .any(|s| s.id == r.space && s.kind == SpaceKind::List && s.role == SpaceRole::Owner)
+        });
+    }
     let sealed = format!("{}.sealed", io.live.transfer);
     let (mut files, mut missing) = (Vec::new(), 0u32);
     // After a download with no answer the rest aren't tried (the web's `reachable`). A profile

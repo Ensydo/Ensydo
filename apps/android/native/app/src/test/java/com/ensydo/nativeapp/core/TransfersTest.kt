@@ -225,6 +225,26 @@ class TransfersTest {
         assertTrue(runCatching { Transfers.storedIn(File(kept, "a.kept")) }.isFailure)
     }
 
+    /** Before the server copy goes: the kept copies leave the cache, and what's in neither place is counted. */
+    // @feature:billing.trial
+    @Test
+    fun heldCopiesLeaveTheCache() {
+        val held = File(root, "held-files")
+        kept.mkdirs()
+        File(kept, "a.kept").writeBytes(byteArrayOf(1, 2))
+        File(kept, "other.kept").writeBytes(byteArrayOf(3))
+        assertEquals(1, Transfers.hold(kept, held, listOf("a.kept", "lacking.kept")))
+        assertArrayEquals(byteArrayOf(1, 2), File(held, "a.kept").readBytes())
+        assertEquals(listOf("other.kept"), kept.list()!!.toList())
+        // Again: the one held already stays, the one fetched since goes there too.
+        File(kept, "lacking.kept").writeBytes(byteArrayOf(4))
+        assertEquals(0, Transfers.hold(kept, held, listOf("a.kept", "lacking.kept")))
+        assertArrayEquals(byteArrayOf(1, 2), File(held, "a.kept").readBytes())
+        assertArrayEquals(byteArrayOf(4), File(held, "lacking.kept").readBytes())
+        // A name that isn't one is lacking, never a path.
+        assertEquals(1, Transfers.hold(kept, held, listOf("../a.kept")))
+    }
+
     // @feature:sync.start
     @Test
     fun readsHowManyMovedFilesAreLeft() {
