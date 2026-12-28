@@ -154,10 +154,16 @@
     if (!file) return;
     shotFailed = takeFailed = false;
     // Black parts out later starts from what fits, not the picked file (it may be huge).
-    reading = feedbackScreenshot(file).then(
-      (s) => attach(s, { source: s.blob, boxes: [] }),
-      () => void (shotFailed = true),
-    );
+    const read = feedbackScreenshot(file)
+      .then(
+        (s) => attach(s, { source: s.blob, boxes: [] }),
+        () => void (shotFailed = true),
+      )
+      // (Done: a failure said before Send doesn't hold it up.)
+      .finally(() => {
+        if (reading === read) reading = undefined;
+      });
+    reading = read;
   }
 
   /** A picture of the view under the sheet, the sheet and its shade left out */
@@ -218,7 +224,6 @@
     try {
       if (reading) {
         await reading;
-        reading = undefined;
         // It couldn't be read: the form says so, and Send again goes without it.
         if (shotFailed && !gone) return;
       }
@@ -237,7 +242,10 @@
       return;
     }
     sent = result;
-    setTimeout(onclose, 1800);
+    // (Closed by hand meanwhile: it may be open again for something else.)
+    setTimeout(() => {
+      if (!gone) onclose();
+    }, 1800);
   }
 
   const iconLine =
