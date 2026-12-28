@@ -182,7 +182,7 @@ class SubtaskFoldTest : NotesComposeTest() {
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String) =
         onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, tag)).fetchSemanticsNodes().size
 
-    private class Mem(var folded: List<String> = emptyList(), val slowFirst: Boolean = false) : ListStore {
+    private class Mem(@Volatile var folded: List<String> = emptyList(), val slowFirst: Boolean = false) : ListStore {
         val writes = java.util.concurrent.atomic.AtomicInteger()
         override fun look(listId: String) = ListLook()
         override fun saveLook(listId: String, look: ListLook) = Unit
@@ -195,8 +195,8 @@ class SubtaskFoldTest : NotesComposeTest() {
         override val foldedSubtaskChanges = MutableSharedFlow<List<String>>(replay = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
         override fun setSubtasksFolded(id: String, folded: Boolean) {
             if (slowFirst && writes.get() == 0) Thread.sleep(100)
-            writes.incrementAndGet()
             this.folded = if (folded) this.folded + id else this.folded - id
+            writes.incrementAndGet()
             foldedSubtaskChanges.tryEmit(this.folded)
         }
     }
@@ -237,10 +237,11 @@ class SubtaskFoldTest : NotesComposeTest() {
         wait { screens.watched.lastOrNull()?.takeIf { foldedIn(it) == listOf("a") } }
         vm.toggleSubtasks("p")
         wait { screens.watched.lastOrNull()?.takeIf { foldedIn(it) == listOf("a", "p") } }
-        assertEquals(listOf("a", "p"), store.folded)
+        // (The key has it at once, the device a moment later: it's saved beside.)
+        wait { store.folded.takeIf { it == listOf("a", "p") } }
         vm.toggleSubtasks("a")
         wait { screens.watched.lastOrNull()?.takeIf { foldedIn(it) == listOf("p") } }
-        assertEquals(listOf("p"), store.folded)
+        wait { store.folded.takeIf { it == listOf("p") } }
         // Another list's page folding hears of it too.
         store.setSubtasksFolded("x", true)
         wait { screens.watched.lastOrNull()?.takeIf { foldedIn(it) == listOf("p", "x") } }
