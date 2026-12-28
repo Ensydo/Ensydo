@@ -22,9 +22,9 @@ struct TypeStyle {
 }
 
 extension Typography {
-  /// A page's name, as large as Android's (ListHeader.kt, TITLE).
+  /// A page's name, as large as iOS' own.
   static let header = TypeStyle(
-    size: 30, line: 36, weight: .semibold, tracking: -0.02, tabular: false)
+    size: 34, line: 41, weight: .bold, tracking: -0.012, tabular: false)
 }
 
 extension View {

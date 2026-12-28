@@ -16941,6 +16941,16 @@
         }
       }
     },
+    "View options": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansicht"
+          }
+        }
+      }
+    },
     "View only": {
       "localizations": {
         "de": {

@@ -88,11 +88,8 @@ struct CalendarDaysView: View {
   }
 
   private var name: String {
-    guard let days = page.shown?.days, let first = days.first, let last = days.last,
-      first.date < last.date
-    else { return String(localized: "Calendar") }
-    return (Words.date(first.date)..<Words.date(last.date)).formatted(
-      .interval.day().month(.abbreviated).locale(Formats.shared.locale))
+    guard let shown = page.shown else { return Words.month(of: Words.iso(.now)) }
+    return Words.month(of: shown.from, year: shown.from.prefix(4) != shown.today.prefix(4))
   }
 
   var body: some View {
@@ -181,11 +178,11 @@ struct CalendarDaysView: View {
   @ViewBuilder private var tools: some View {
     if let shown = page.shown {
       HStack(spacing: 0) {
-        LayersButton(hub: hub)
         TodayButton(there: shown.days.contains(where: \.today)) {
           turn = shown.from < shown.today ? 1 : -1
           from = nil
         }
+        CalendarMenu(hub: hub)
       }
     }
   }

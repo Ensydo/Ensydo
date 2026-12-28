@@ -53,7 +53,7 @@ struct RoutinesView: View {
       root: true,
       below: AnyView(
         ViewTabs(
-          choices: RoutinesPage.Look.allCases.map { ($0, Words.look($0), "routines \($0.rawValue)") },
+          choices: RoutinesPage.Look.allCases.map { ($0, Words.look($0)) },
           chosen: $look))
     ) { Glyph(.routines, 30).foregroundStyle(Tone.mutedForeground) }
     .safeAreaInset(edge: .bottom, alignment: .trailing) {
