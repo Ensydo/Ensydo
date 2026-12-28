@@ -56,6 +56,8 @@
     get index() {
       return index;
     },
+    // Nor attached below: without a grip, dnd-kit made the whole line a disabled button, and a
+    // screen reader called its box unavailable (wfgdxuBA).
     get disabled() {
       return !!item.done;
     },
@@ -113,7 +115,7 @@
   out:lineMotion|global={item.id}
   data-hold-drag
   onclick={tapped}
-  {@attach sortable.attach}
+  {@attach !item.done && sortable.attach}
   {@attach swipeable({
     state: swipe,
     enabled: (dir) => dir === 'left' && !editing,
