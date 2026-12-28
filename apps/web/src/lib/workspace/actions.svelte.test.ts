@@ -73,6 +73,8 @@ describe('rows a trash or Undo moves stay marked until the change is shown', () 
     const ws = {
       sel: { selectedId: null },
       data: {
+        // (Not kept for the next start here, and no other tab does it.)
+        keepAct: () => () => false,
         view: { subtasks: new Map(), tasks: new Map() },
         engine: () => null,
         edit,

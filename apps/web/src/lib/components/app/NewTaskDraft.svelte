@@ -354,6 +354,8 @@
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   /** Saved on the device at least once: the database holds this one until it's done with */
   let saved = false;
+  /** When it was first saved */
+  let savedAt = 0;
   /**
    * Saves what's written on the device as it is now (#lib/kept-draft `save`): a reload for an
    * update or the app being killed in the background mustn't lose it (GtVBqv8a). Nothing until
@@ -364,6 +366,7 @@
     if (ended || added) return;
     const c = contents();
     if (!saved && !hasContent(c, files)) return;
+    if (!saved) savedAt = Date.now();
     saved = true;
     return keptDrafts.save(c, [...files]);
   }
@@ -614,6 +617,7 @@
             }
           : {}),
       }),
+      ...(saved || restored ? { drafted: restored ? 0 : savedAt } : {}),
       // Not a snapshot: Files are kept as they are.
       ...(files.length ? { files: [...files] } : {}),
     });
