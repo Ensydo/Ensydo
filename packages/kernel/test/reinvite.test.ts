@@ -130,6 +130,15 @@ describe('invited again', () => {
     expect(await bobReads()).toBe(false);
   });
 
+  it('invited again, left again before the new key: no key', async () => {
+    const { world, bob, list, invite, leaves, bobReads } = await shared();
+    await leaves(invite);
+    expect(await bob.accept()).toBe(1);
+    await leaves(async () => undefined);
+    world.addMember(list, bob.id);
+    expect(await bobReads()).toBe(false);
+  });
+
   it('with another key than they were invited with: no key', async () => {
     const { world, bob, invite, leaves, bobReads } = await shared();
     await leaves(invite);
@@ -149,44 +158,55 @@ describe('invited again', () => {
     expect(await bobReads()).toBe(false);
   });
 
-  it('taken out, the app closed before it could sync, and the server says they are still in it: no key', async () => {
-    const { world, ann, bob, list, bobReads } = await shared();
-    const storage = new MemoryStorage();
-    const online = world.transport(ann.id);
-    let cut = false;
-    const offline = async () => {
-      throw new Error('offline');
-    };
-    const device = async (transport: typeof online) =>
-      SyncEngine.create({
-        storage,
-        transport,
-        userId: ann.id,
-        masterKey: ann.masterKey,
-        historyHoldMs: 0,
+  it.each([
+    ['taken out', false],
+    ['invited again, taken out', true],
+  ])(
+    '%s, the app closed before it could sync, and the server says they are still in it: no key',
+    async (_, twice) => {
+      const { world, ann, bob, list, invite, leaves, bobReads } = await shared();
+      if (twice) {
+        await leaves(invite);
+        expect(await bob.accept()).toBe(1);
+        await ann.engine.sync();
+      }
+      const storage = new MemoryStorage();
+      const online = world.transport(ann.id);
+      let cut = false;
+      const offline = async () => {
+        throw new Error('offline');
+      };
+      const device = async (transport: typeof online) =>
+        SyncEngine.create({
+          storage,
+          transport,
+          userId: ann.id,
+          masterKey: ann.masterKey,
+          historyHoldMs: 0,
+        });
+      const engine = await device({
+        ...online,
+        pull: async (...a) => (cut ? offline() : online.pull(...a)),
+        push: async (...a) => (cut ? offline() : online.push(...a)),
       });
-    const engine = await device({
-      ...online,
-      pull: async (...a) => (cut ? offline() : online.pull(...a)),
-      push: async (...a) => (cut ? offline() : online.push(...a)),
-    });
-    await engine.sync();
-    const api: SharingApi = {
-      ...ann.s.api,
-      removeMember: async (space, user) => {
-        await ann.s.api.removeMember(space, user);
-        cut = true;
-      },
-    };
-    await expect(
-      removeFromList({ ...ann.s, api, engine }, await ann.lists(), { id: list }, bob.id),
-    ).rejects.toThrow('offline');
-    world.addMember(list, bob.id);
-    // Opened again, with a connection.
-    const again = await device(online);
-    await ann.housekeeping(again);
-    expect(await bobReads(again)).toBe(false);
-  });
+      await engine.sync();
+      const api: SharingApi = {
+        ...ann.s.api,
+        removeMember: async (space, user) => {
+          await ann.s.api.removeMember(space, user);
+          cut = true;
+        },
+      };
+      await expect(
+        removeFromList({ ...ann.s, api, engine }, await ann.lists(), { id: list }, bob.id),
+      ).rejects.toThrow('offline');
+      world.addMember(list, bob.id);
+      // Opened again, with a connection.
+      const again = await device(online);
+      await ann.housekeeping(again);
+      expect(await bobReads(again)).toBe(false);
+    },
+  );
 
   it('invited again, then taken out by an app that only marks the list, before the new key: no key', async () => {
     const { world, ann, bob, list, invite, leaves, bobReads } = await shared();
