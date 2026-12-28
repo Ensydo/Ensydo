@@ -169,9 +169,12 @@ struct CalendarDaysView: View {
 
   @ViewBuilder private var tools: some View {
     if let shown = page.shown {
-      TodayButton(there: shown.days.contains(where: \.today)) {
-        turn = shown.from < shown.today ? 1 : -1
-        from = nil
+      HStack(spacing: 0) {
+        LayersButton(hub: hub)
+        TodayButton(there: shown.days.contains(where: \.today)) {
+          turn = shown.from < shown.today ? 1 : -1
+          from = nil
+        }
       }
     }
   }
