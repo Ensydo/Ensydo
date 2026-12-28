@@ -1559,6 +1559,7 @@ jobs:
         uses: ./.github/actions/stack
 
       - name: Screenshots
+        id: specs
         env:
           LIMIT: 20
           NIGHTLY: ${{ needs.plan.outputs.nightly }}
@@ -1566,6 +1567,20 @@ jobs:
           axe=()
           [ "$NIGHTLY" = true ] && axe=(-e AXE=all)
           dev/gate.sh e2e shots -e MOTION_BASE_URL=http://localhost:8080 "${axe[@]}" -- -c playwright.screenshots.config.ts
+
+      # As the e2e job's: also when it failed only on its first try.
+      - name: Collect the test results
+        if: ${{ failure() || steps.specs.outputs.flaky > 0 }}
+        run: docker cp e2e:/repo/apps/web/test-results test-results || true
+
+      - name: Upload the test results
+        if: ${{ failure() || steps.specs.outputs.flaky > 0 }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-results
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
 
   # motion:check on the image in 2 shards: the push set the plan picked, or
   # all of it (bug guards too) in a full run.
