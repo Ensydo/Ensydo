@@ -148,4 +148,45 @@ struct SharedListTests {
     #expect(!left.areas.flatMap(\.lists).contains { $0.id == list })
     #expect(ann.problem == nil)
   }
+
+  // @feature:groups.manage
+  @Test func aGroupIsMadeAndRun() async throws {
+    let (ann, _) = try await person("ann")
+    let (ben, bensEmail) = try await person("ben")
+    #expect(await ann.sharing.createGroup("Family") == nil)
+    let made = try await screen(ann, .page(.groups), as: Groups.self) { !$0.groups.isEmpty }
+    let group = try #require(made.groups.first)
+    #expect(group.name == "Family")
+    #expect(group.mine)
+    #expect(group.people.map(\.me) == [true])
+
+    let inviting = Inviting(.group(group.id), ann.sharing, language: "en")
+    var invited = false
+    for _ in 0..<50 where !invited {
+      invited = await inviting.invite(bensEmail, viewer: false)
+      if !invited {
+        await inviting.answer(false)
+        try await Task.sleep(for: .milliseconds(200))
+      }
+    }
+    #expect(invited)
+    let asked = try await screen(ann, .page(.groups), as: Groups.self) {
+      $0.groups.first?.people.count == 2
+    }
+    let him = try #require(asked.groups.first?.people.last)
+    #expect(him.invited && him.canWithdraw && !him.canManage)
+    #expect(inviting.suggestions(String(bensEmail.prefix(6)), in: try #require(asked.groups.first)).isEmpty)
+    await inviting.invite(bensEmail, viewer: false)
+    #expect(inviting.problem == .alreadyMember)
+
+    #expect(await ann.sharing.remove(him.id, fromGroup: group.id) == nil)
+    #expect(await ann.sharing.renameGroup(group.id, "Us") == nil)
+    _ = try await screen(ann, .page(.groups), as: Groups.self) {
+      $0.groups.first?.name == "Us" && $0.groups.first?.people.count == 1
+    }
+    #expect(await ann.sharing.endGroup(group.id) == nil)
+    _ = try await screen(ann, .page(.groups), as: Groups.self) { $0.groups.isEmpty }
+    _ = await ann.signOut(force: true)
+    _ = await ben.signOut(force: true)
+  }
 }
