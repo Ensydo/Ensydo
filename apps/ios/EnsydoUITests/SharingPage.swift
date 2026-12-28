@@ -8,7 +8,7 @@ nonisolated final class SharingPage: Sendable {
   private let queue = DispatchQueue(label: "sharing-page")
 
   /// Its button shares the picture, as pages with pictures do: in the simulator Safari has no menu
-  /// for a held one.
+  /// for a held one. Its heading then says "Sent", or why not.
   init(title: String, picture: Data) throws {
     let page = Data(
       """
@@ -20,8 +20,8 @@ nonisolated final class SharingPage: Sendable {
       <script type="module">
         const picture = await (await fetch("/leak.png")).blob();
         const file = new File([picture], "leak.png", { type: "image/png" });
-        share.onclick = () => navigator.share({ files: [file] })
-          .catch((e) => { document.querySelector("h1").textContent = e; });
+        const say = (text) => { document.querySelector("h1").textContent = text; };
+        share.onclick = () => navigator.share({ files: [file] }).then(() => say("Sent"), say);
         share.disabled = false;
       </script></body></html>
       """.utf8)
