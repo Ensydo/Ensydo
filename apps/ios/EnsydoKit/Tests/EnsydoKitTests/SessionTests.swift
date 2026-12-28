@@ -1061,6 +1061,31 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  /// Every list's notes, with their first lines; one added there is a note.
+  @Test func notesHaveAPageOfTheirOwn() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    var draft = NewTask.Draft()
+    draft.notes = "Router in the hall\nNew password in March"
+    await s.add("Wi-Fi", from: .list(home), note: true, draft: draft)
+    await s.add("Water the plants", from: .list(home))
+    let id = try #require(await s.add("New note", from: .notes, note: true))
+
+    let page = try await screen(s, .gathered(.notes), as: Gathered.self) {
+      $0.groups.flatMap(\.rows).count == 2
+    }
+    #expect(page.groups.map(\.key.kind) == ["week"])
+    #expect(page.nextChangeAt != nil)
+    #expect(!page.offersDone && page.done.isEmpty)
+    let rows = page.groups.flatMap(\.rows)
+    #expect(rows.filter(\.isNote).count == 2)
+    let wifi = rows.first { $0.title == "Wi-Fi" }
+    #expect(wifi?.preview == ["Router in the hall", "New password in March"])
+    #expect(wifi?.listId == home)
+    #expect(rows.contains { $0.id == id })
+    #expect(s.problem == nil)
+  }
+
   @Test func anAreaHoldsListsAndShowsTheirTasks() async throws {
     let s = try await started()
     let home = try #require(await s.createList("Home"))
