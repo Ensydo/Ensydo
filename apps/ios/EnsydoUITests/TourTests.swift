@@ -464,6 +464,35 @@ nonisolated final class TourTests: XCTestCase {
       abs(peaches.frame.minX - market.frame.minX), app.frame.width, "it isn't in the column")
   }
 
+  // @feature:tasks.context-menu
+  @MainActor func testHoldingATask() {
+    let app = launch("-demo", "YES", "-list", "Groceries")
+    let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    see(milk, "the list")
+    milk.press(forDuration: 1.2)
+    let priority = app.buttons["Priority"].firstMatch
+    see(priority, "its menu")
+    look(1)
+    priority.tap()
+    let high = app.buttons["High"].firstMatch
+    see(high, "the priorities")
+    high.tap()
+    look(1)
+    let box = app.buttons["check Oat milk"]
+    XCTAssert((box.value as? String)?.hasPrefix("High") == true, "it has no priority")
+
+    // Its dates, without its card.
+    milk.press(forDuration: 1.2)
+    let when = app.buttons["When"].firstMatch
+    see(when, "its menu again")
+    when.tap()
+    let tomorrow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tomorrow'")).firstMatch
+    see(tomorrow, "the days")
+    look(1)
+    tomorrow.tap()
+    look(1)
+  }
+
   // @feature:history.completed
   // @feature:history.archive
   // @feature:history.trash

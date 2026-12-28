@@ -211,6 +211,9 @@ private struct Tabs: View {
       TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72)
         .tint(Tone.primaryText)
     }
+    .sheet(item: $card.held) {
+      HeldTaskSheet($0, hub: session.hub).says().tint(Tone.primaryText)
+    }
     .sheet(item: $routine.routine) {
       RoutineSheet(id: $0.id, hub: session.hub).says().tint(Tone.primaryText)
     }
