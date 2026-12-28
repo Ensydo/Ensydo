@@ -156,6 +156,140 @@ struct BackupTests {
     s.close()
   }
 
+  /// Everything a profile has, as its pages show it.
+  private struct Held: Equatable {
+    /// The Inbox's open tasks.
+    var open: [String] = []
+    var done: [String] = []
+    var trash: [String] = []
+    /// Its lists, each with its tasks.
+    var lists: [String] = []
+  }
+
+  private func held(_ s: Session) async throws -> Held {
+    // Read again until two looks in a row agree: a page follows a write a moment later.
+    var last: Held?
+    for _ in 0..<40 {
+      var now = Held()
+      now.open = try await titles(s, count: 0)
+      now.done = try await screen(s, .completed(wontdo: false, folded: [], limit: nil), as: Completed.self) {
+        _ in true
+      }.days.flatMap(\.rows).map(\.title).sorted()
+      now.trash = (try await screen(s, .trash, as: Bin.self) { _ in true }.tasks ?? []).map(\.title).sorted()
+      let browse = try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }
+      for list in browse.areas.flatMap(\.lists) {
+        let rows = try await screen(s, .list(list.id), as: ListScreen.self) { _ in true }
+          .parts.flatMap(\.rows).map(\.task.title).sorted()
+        now.lists.append("\(list.name): \(rows.joined(separator: ", "))")
+      }
+      now.lists.sort()
+      if now == last { return now }
+      last = now
+      try await Task.sleep(for: .milliseconds(250))
+    }
+    Issue.record("the pages never settled")
+    return try #require(last)
+  }
+
+  /// A local profile backed up and then used: tasks renamed, done, thrown away, deleted for good and
+  /// added, one list deleted for good.
+  private func usedSince(_ device: Device) async throws -> (Session, backup: URL, key: String) {
+    let (s, key) = try await written(device)
+    let list = try await inbox(s)
+    var ids: [String: String] = [:]
+    for title in ["Call the dentist", "Pay the rent", "Old idea", "Deleted for good"] {
+      ids[title] = await s.add(title, from: .list(list))
+    }
+    let trip = try #require(await s.createList("Trip"))
+    await s.add("Book the train", from: .list(trip))
+    let home = try #require(await s.createList("Home"))
+    await s.add("Fix the lamp", from: .list(home))
+    _ = try await titles(s, count: 6)
+    let made = try await s.makeBackup(withFiles: true).get()
+    // Saved where the user keeps it: the app's own copy goes at its next start.
+    let saved = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + ".zip")
+    try FileManager.default.moveItem(at: made.url, to: saved)
+    s.drop(made)
+
+    let rows = try await screen(s, .list(list), as: ListScreen.self) { _ in true }
+      .parts.flatMap(\.rows).map(\.task)
+    s.retitle(try #require(rows.first { $0.title == "Call the dentist" }), "Call the dentist on Monday")
+    s.complete([try #require(ids["Pay the rent"])])
+    s.trash([try #require(ids["Old idea"]), try #require(ids["Deleted for good"])])
+    s.trashList(trip)
+    _ = try await screen(s, .trash, as: Bin.self) { $0.lists.count == 1 && $0.tasks?.count == 2 }
+    s.purge(task: try #require(ids["Deleted for good"]))
+    s.purge(list: trip)
+    s.forget(try #require(s.undoable))
+    _ = try await screen(s, .trash, as: Bin.self) { $0.lists.isEmpty && $0.tasks?.count == 1 }
+    await s.add("Newer than the backup", from: .list(list))
+    return (s, saved, key)
+  }
+
+  /// What's there once the backup is back in: what changed since stays, what's gone is back.
+  private let whole = Held(
+    open: [
+      "Call the dentist on Monday", "Deleted for good", "Newer than the backup", "Renew the passport",
+      "Water the plants",
+    ], done: ["Pay the rent"], trash: ["Old idea"], lists: ["Home: Fix the lamp", "Trip: Book the train"])
+
+  // @feature:backup.restore
+  @Test func aBackupGoesIntoTasksChangedSinceAndLosesNone() async throws {
+    let device = Device()
+    let (s, backup, key) = try await usedSince(device)
+    #expect(
+      try await held(s)
+        == Held(
+          open: [
+            "Call the dentist on Monday", "Newer than the backup", "Renew the passport",
+            "Water the plants",
+          ], done: ["Pay the rent"], trash: ["Old idea"], lists: ["Home: Fix the lamp"]))
+    let picked = try await s.pick(backup: backup).get()
+    let first = try await s.restore(picked, recoveryKey: key).get()
+    #expect(first.restored > 0 && first.filesFailed == 0)
+    #expect(try await held(s) == whole)
+    // The same one again: nothing twice.
+    let again = try await s.restore(picked, recoveryKey: key).get()
+    #expect(again.restored == 0 && again.filesFailed == 0)
+    #expect(try await held(s) == whole)
+    #expect(try await opened(s) == words)
+    s.close()
+    // Nor after a start.
+    let later = await device.session()
+    #expect(try await held(later) == whole)
+    #expect(try await opened(later) == words)
+    later.close()
+  }
+
+  /// The app closes in the middle of a restore: what was there is all there, and the same backup
+  /// put in again finishes it.
+  // @feature:backup.restore
+  @Test(arguments: [0, 2, 5, 10, 20, 40, 80])
+  func aRestoreCutOffIsFinishedByTheNext(after ms: Int) async throws {
+    let device = Device()
+    let (s, backup, key) = try await usedSince(device)
+    let before = try await held(s)
+    let picked = try await s.pick(backup: backup).get()
+    let running = Task { await s.restore(picked, recoveryKey: key) }
+    try await Task.sleep(for: .milliseconds(ms))
+    s.close()
+    let ended = await running.value
+
+    let next = await device.session()
+    try #require(next.phase == .open)
+    let cut = try await held(next)
+    #expect(Set(cut.open).isSuperset(of: before.open) && cut.open.count == Set(cut.open).count)
+    #expect(cut.done == before.done && cut.trash == before.trash)
+    #expect(cut.lists.contains("Home: Fix the lamp") && cut.lists.count <= 2)
+    let there = try await next.pick(backup: backup).get()
+    let end = try await next.restore(there, recoveryKey: key).get()
+    #expect(end.filesFailed == 0)
+    #expect(try await held(next) == whole)
+    #expect(try await opened(next) == words)
+    next.close()
+  }
+
   // @feature:backup.restore
   @Test(.enabled(if: server != nil)) func anAccountsBackupComesBackWithoutItsServer() async throws {
     let server = try #require(server)
