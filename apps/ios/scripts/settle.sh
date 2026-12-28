@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Waits until the simulator has started and left the machine some rest: for its first minutes it
-# takes the whole of it, and a test's waits would run out. After four minutes it goes on anyway.
+# takes the whole of it, and a test's waits would run out. Once started, it goes on after four minutes
+# even without the rest.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/sim.sh

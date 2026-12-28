@@ -25,10 +25,13 @@ tests() {
 }
 sum() { shasum -a 256 "$file" | cut -d ' ' -f 1; }
 
+xcode() { xcodebuild -version 2>/dev/null | tr '\n' ' ' || true; }
+
 case $mode in
 tests) tests ;;
 pack)
   tests >/dev/null
+  xcode >"$build/Products/xcode"
   # Without what only the compiler reads.
   tar -czf "$file" --exclude '*.swiftmodule' --exclude '*.o' -C "$build" Products
   sum
@@ -43,6 +46,9 @@ unpack)
   tests
   app=$build/Products/Debug-iphonesimulator/Ensydo.app
   [ -x "$app/Ensydo" ] || { echo "no app that runs in $file" >&2; exit 1; }
+  # GitHub's Macs don't all get a new Xcode on the same day.
+  [ "$(cat "$build/Products/xcode")" = "$(xcode)" ] ||
+    echo "::warning::built with $(cat "$build/Products/xcode"), run with $(xcode)" >&2
   ;;
 *)
   echo "$usage" >&2

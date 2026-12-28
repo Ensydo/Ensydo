@@ -231,13 +231,17 @@ jobs:
           name: ios-inspect-cli
           path: apps/cli/dist
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
 
   inspection:
     needs: [build, cli]
     # Skipped with `cli` when it isn't asked for.
     runs-on: macos-26
     timeout-minutes: 75
+    # One per branch, whether of a run with `both` or of one with only the inspection.
+    concurrency:
+      group: ios-inspection-mac-${{ github.ref }}
+      cancel-in-progress: true
     defaults:
       run:
         shell: bash
