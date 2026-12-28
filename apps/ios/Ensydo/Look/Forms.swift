@@ -130,7 +130,7 @@ struct FormField: View {
     switch kind {
     case .email: .username
     case .password: .password
-    case .newPassword: .newPassword
+    case .newPassword: Launch.typedPassword ? .oneTimeCode : .newPassword
     case .code: .oneTimeCode
     case .server: .URL
     case .key, .plain: nil
