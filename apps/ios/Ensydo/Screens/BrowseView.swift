@@ -19,6 +19,9 @@ struct BrowseView: View {
   @Environment(Session.self) private var session
   @State private var adding = Launch.newList
   @State private var addingArea = false
+  /// The list or area just made: it opens once its sheet is gone, as iOS drops a page pushed under
+  /// one.
+  @State private var made: Browse.Place?
   @State private var arranging = false
   @State private var editing: Browse.Place?
   /// Whether an area's lists go along: asked before it's archived or deleted.
@@ -34,6 +37,11 @@ struct BrowseView: View {
   init(hub: ScreenHub) {
     self.hub = hub
     _tiles = State(initialValue: ScreenModel(.tiles, hub))
+  }
+
+  private func openMade() {
+    if let made { ways.open(.list(made)) }
+    made = nil
   }
 
   var body: some View {
@@ -128,11 +136,11 @@ struct BrowseView: View {
       if !Task.isCancelled { session.tick() }
     }
     .task(id: favourites.stored) { await favourites.run(hub) }
-    .sheet(isPresented: $adding) {
-      ListForm(new: session.browse.shown.model?.freshColor) { ways.open(.list($0)) }.says()
+    .sheet(isPresented: $adding, onDismiss: openMade) {
+      ListForm(new: session.browse.shown.model?.freshColor) { made = $0 }.says()
     }
-    .sheet(isPresented: $addingArea) {
-      ListForm(new: nil, area: true) { ways.open(.list($0)) }.says()
+    .sheet(isPresented: $addingArea, onDismiss: openMade) {
+      ListForm(new: nil, area: true) { made = $0 }.says()
     }
     .sheet(item: $editing) { ListForm(area: $0).says() }
     .sheet(isPresented: $arranging) { ArrangeSheet().says().tint(Tone.primaryText) }
