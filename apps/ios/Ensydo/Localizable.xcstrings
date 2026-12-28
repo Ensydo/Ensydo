@@ -21,6 +21,16 @@
         }
       }
     },
+    "%@ (you)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (du)"
+          }
+        }
+      }
+    },
     "%@ after": {
       "localizations": {
         "de": {
@@ -2189,6 +2199,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Admin bitten, %@ einzuladen"
+          }
+        }
+      }
+    },
+    "Assign": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuweisen"
+          }
+        }
+      }
+    },
+    "Assignee": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuständig"
           }
         }
       }
