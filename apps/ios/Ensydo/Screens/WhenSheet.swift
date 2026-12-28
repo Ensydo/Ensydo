@@ -217,31 +217,27 @@ private struct MainPage: View {
   private var tiles: some View {
     TilePairs {
       PageTile(
-        icon: .clock, label: time == nil && length != nil ? "Duration" : "Start time",
+        id: "time", icon: .clock, label: time == nil && length != nil ? "Duration" : "Start time",
         value: time == nil && length == nil
           ? nil : [time, length].compactMap { $0 }.joined(separator: " · "),
         clear: { edit(.clearTime) }
       ) { show(.time) }
       .disabled(start == nil)
-      .accessibilityIdentifier("tile time")
       PageTile(
-        icon: .deadline, label: "Deadline", value: dates.chip.flatMap(Words.deadline),
+        id: "deadline", icon: .deadline, label: "Deadline", value: dates.chip.flatMap(Words.deadline),
         red: true, clear: { edit(.deadline(nil)) }
       ) { show(.deadline) }
-      .accessibilityIdentifier("tile deadline")
     } below: {
       PageTile(
-        icon: .repeats, label: "Repeat", value: dates.picker.repeat.map(Words.repeats),
+        id: "repeat", icon: .repeats, label: "Repeat", value: dates.picker.repeat.map(Words.repeats),
         clear: { edit(.repeat(.unit(nil))) }
       ) { show(.repeats) }
       .disabled(start == nil)
-      .accessibilityIdentifier("tile repeat")
       PageTile(
-        icon: .bell, label: "Reminder", value: Words.reminders(dates.reminders),
+        id: "reminder", icon: .bell, label: "Reminder", value: Words.reminders(dates.reminders),
         clear: { edit(.clearReminders(ofDeadline: false)) }
       ) { show(.reminders) }
       .disabled(start == nil)
-      .accessibilityIdentifier("tile reminder")
     }
   }
 }
@@ -273,11 +269,11 @@ private struct DeadlinePage: View {
       ) { edit(.deadline($0)) }
       TilePairs {
         PageTile(
-          icon: .clock, label: "Time", value: deadline?.time.map(Words.time), red: true,
+          id: "deadline time", icon: .clock, label: "Time", value: deadline?.time.map(Words.time), red: true,
           clear: { edit(.time(nil, ofDeadline: true)) }
         ) { show(.deadlineTime) }
         PageTile(
-          icon: .bell, label: "Reminder", value: Words.reminders(dates.deadlineReminders), red: true,
+          id: "deadline reminder", icon: .bell, label: "Reminder", value: Words.reminders(dates.deadlineReminders), red: true,
           clear: { edit(.clearReminders(ofDeadline: true)) }
         ) { show(.deadlineReminders) }
       } below: {
@@ -807,6 +803,7 @@ private struct QuickTile<Mark: View>: View {
 
 /// What a page holds: its name, or what's set there with a cross that takes it away.
 private struct PageTile: View {
+  let id: String
   let icon: Icon
   let label: LocalizedStringKey
   let value: String?
@@ -834,12 +831,14 @@ private struct PageTile: View {
       }
       .accessibilityLabel(label)
       .accessibilityValue(value ?? "")
+      .accessibilityIdentifier("tile \(id)")
       if value != nil {
         Button(action: clear) {
           Glyph(.close, 14).foregroundStyle(Tone.mutedForeground)
             .frame(width: 40).frame(maxHeight: .infinity).contentShape(.rect)
         }
         .accessibilityLabel("Remove")
+        .accessibilityIdentifier("clear \(id)")
       }
     }
     .buttonStyle(.plain)
