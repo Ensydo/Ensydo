@@ -295,6 +295,13 @@ private struct Says: ViewModifier {
   /// What a tap on a routine asks, while its sheet is open: that sheet is then the one in front.
   @State private var asked: RoutineAsk?
   @State private var ended = false
+  @State private var askKey = false
+  @State private var keySheet: KeySheet?
+
+  private enum KeySheet: String, Identifiable {
+    case check, new
+    var id: String { rawValue }
+  }
 
   private var here: Bool { stack.open.last == id }
 
@@ -342,6 +349,30 @@ private struct Says: ViewModifier {
       Button("Later", role: .cancel) {}
     } message: {
       Text("Log in again to go on syncing. Everything you changed is still on this phone.")
+    }
+    .onChange(of: session.recoveryCheckDue, initial: true) { _, due in askKey = due && here }
+    // @feature:backup.recovery-key-check
+    .alert("Still have your recovery key?", isPresented: $askKey) {
+      Button("Check it") {
+        session.recoveryCheckOpened()
+        keySheet = .check
+      }
+      Button("I can’t find it") {
+        Task { await session.checkRecoveryKeyLater() }
+        keySheet = .new
+      }
+      Button("Not now", role: .cancel) { Task { await session.checkRecoveryKeyLater() } }
+    } message: {
+      Text("It’s the only way back in if you forget your password.")
+    }
+    .sheet(item: $keySheet) { sheet in
+      Group {
+        switch sheet {
+        case .check: CheckRecoveryKeySheet()
+        case .new: RecoveryKeySheet {}
+        }
+      }
+      .tint(Tone.primaryText)
     }
     .alert(
       "Couldn’t stop sharing “\(name)”",
