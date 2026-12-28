@@ -85,7 +85,7 @@ private struct LicenseText: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(16)
     }
-    .background(Tone.ground)
+    .background(Tone.ground.ignoresSafeArea())
     .navigationTitle(Text(verbatim: package.name))
     .navigationBarTitleDisplayMode(.inline)
   }
