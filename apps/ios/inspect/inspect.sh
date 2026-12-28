@@ -106,12 +106,18 @@ screens inspect/screens.txt
 echo "looked after $SECONDS s"
 # shellcheck source=people.sh
 . inspect/people.sh
+# The calendar's own host, which the app fetches it from.
+mkdir -p "$server/calendar"
+python3 inspect/calendar.py "$server/calendar/team.ics"
+python3 -m http.server 8090 --bind 127.0.0.1 --directory "$server/calendar" >"$out/calendar.log" 2>&1 &
+calendars=$!
 if (cd "$root" && people) >"$out/people.log" 2>&1; then
   screens inspect/shared.txt
 else
   tail -20 "$out/people.log" >&2
   status=1
 fi
+kill "$calendars" || true
 
 # What's readable of the account's files goes into no backup of the phone's.
 swift inspect/backup.swift "$(xcrun simctl get_app_container "$sim" com.ensydo.ios data)" || status=1

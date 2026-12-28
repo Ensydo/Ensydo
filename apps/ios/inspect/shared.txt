@@ -1,5 +1,9 @@
 # The screens with other people's work on them, after people.sh: a name, and the arguments of
 # Launch that open it. Apart from screens.txt, whose pictures Android's side takes too.
+# The first one adds it; the account keeps it.
+calendars|-tab lists -settings calendars -calendar http://127.0.0.1:8090/team.ics
+events|-tab today
+event|-event 'Kitchen plans'
 calendar|-tab calendar
 shared-inbox|-tab inbox
 shared-list|-list Groceries
