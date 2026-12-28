@@ -182,3 +182,69 @@ test('P right after picking the calendar, while it loads: Plan mode, not a lost 
   await expect(a.getByTestId('calendar-tray')).toBeVisible();
   await ctx.close();
 });
+
+// @feature:account.menu
+test('Enter and Tab on a button while Completed loads are the button’s, a menu opened then gets no key held before it (xDzlhfj8)', async ({
+  browser,
+}) => {
+  // Held for the view as every key was, Enter on the account button right after opening Completed
+  // opened nothing, and none of the keys came back once the view was there.
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  });
+  const a = await ctx.newPage();
+  const completed = await holdPart(a, 'completed-view');
+  await setUp(a, `e2e-lazy-completed-${Date.now()}`);
+  const account = a.getByTestId('sidebar-account');
+  const menu = a.getByRole('menu');
+
+  await a.getByTestId('sidebar-history').click();
+  await expect.poll(completed.asked).toBe(true);
+  await account.focus();
+  await a.keyboard.press('Enter');
+  await expect(menu).toBeVisible();
+  await a.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(account).toBeFocused();
+  await a.keyboard.press('Tab');
+  await expect(account).not.toBeFocused();
+  // Enter on the page is kept; the menu opened after it doesn't get it once the view is there.
+  await a.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await a.keyboard.press('Enter');
+  await account.focus();
+  await a.keyboard.press('Enter');
+  // (On an item: what a key pressed now would run.)
+  await a.keyboard.press('ArrowDown');
+  await expect(menu.locator('[role^=menuitem]:focus')).toBeVisible();
+  completed.release();
+  await expect(a.getByTestId('completed-view')).toBeVisible();
+  // (Pressed two frames after the view came.)
+  await a.evaluate(
+    () =>
+      new Promise((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 200))),
+      ),
+  );
+  await expect(menu).toBeVisible();
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+  await ctx.close();
+});
+
+// @feature:keys.global
+test('? pressed while Completed loads comes once it’s there (xDzlhfj8)', async ({ browser }) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  });
+  const a = await ctx.newPage();
+  const completed = await holdPart(a, 'completed-view');
+  await setUp(a, `e2e-lazy-completed-key-${Date.now()}`);
+  await a.getByTestId('sidebar-history').click();
+  await expect.poll(completed.asked).toBe(true);
+  await a.keyboard.press('?');
+  await expect(a.getByRole('dialog')).toHaveCount(0);
+  completed.release();
+  await expect(a.getByRole('dialog')).toBeVisible();
+  await ctx.close();
+});

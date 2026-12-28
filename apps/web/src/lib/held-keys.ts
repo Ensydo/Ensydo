@@ -19,7 +19,8 @@ export interface HoldKeys {
    * A view instead of a dialog (the calendar and the other views of the main pane;
    * agiJHkae): the keys pressed while it loads are its own (P for Plan right after picking
    * the calendar went nowhere, T made a task in the list), so they're kept and pressed again
-   * once it's there (`stop().keys`). Keys with ⌘/Ctrl/Alt and typing in a field pass.
+   * once it's there (`stop().keys`). Keys with ⌘/Ctrl/Alt, typing in a field and what the
+   * focused control takes itself (`forControl`) pass.
    */
   replay?: boolean;
 }
@@ -38,6 +39,28 @@ export interface Held {
 const typing = (t: EventTarget | null) =>
   !!(t as Element | null)?.closest?.('input, textarea, select, [contenteditable=true]');
 
+const CONTROL =
+  'button, a[href], summary, [role=button], [role=tab], [role=checkbox], [role=switch]';
+/** Controls that take the arrows, too: tabs, choices, a button whose menu they open */
+const ARROWED = '[role=tab], [role=radio], [role=slider], [aria-haspopup]';
+/** Open over the page: every key in it is its own */
+const OVER =
+  '[role=menu], [role=dialog], [role=alertdialog], [role=listbox], [data-slot=popover-content]';
+
+/**
+ * A key for what has the focus, not for the view still loading beside it: Tab, Enter and Space on
+ * a button or link, anything in an open menu. Held, Enter on the account button right after
+ * opening Completed did nothing, and Tab didn't move on (xDzlhfj8, app-menu.spec's flake).
+ */
+function forControl(key: string, target: EventTarget | null): boolean {
+  if (key === 'Tab') return true;
+  const at = target as Element | null;
+  if (!at?.closest) return false;
+  if (at.closest(OVER)) return true;
+  if (key === 'Enter' || key === ' ') return !!at.closest(CONTROL);
+  return key.startsWith('Arrow') && !!at.closest(ARROWED);
+}
+
 export function holdKeys(target: EventTarget, keys: HoldKeys): Held {
   let enter = false;
   const kept: HeldKey[] = [];
@@ -46,6 +69,7 @@ export function holdKeys(target: EventTarget, keys: HoldKeys): Held {
     if (e.isComposing) return;
     if (keys.replay) {
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      if (forControl(e.key, e.target)) return;
       heldInputs.count++;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -78,4 +102,15 @@ export function holdKeys(target: EventTarget, keys: HoldKeys): Held {
 export function pressKey(doc: Document, key: HeldKey = { key: 'Enter', code: 'Enter' }) {
   const el = doc.activeElement ?? doc.body;
   el.dispatchEvent(new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true }));
+}
+
+/**
+ * Presses the keys kept for a view (`replay`) now that it's there. Not one that what has the focus
+ * by now would take: a menu opened with Enter meanwhile ran its first item on the Enter held
+ * before it (xDzlhfj8).
+ */
+export function pressKept(doc: Document, keys: HeldKey[]) {
+  for (const key of keys)
+    if (!typing(doc.activeElement) && !forControl(key.key ?? '', doc.activeElement))
+      pressKey(doc, key);
 }
