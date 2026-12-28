@@ -66,3 +66,16 @@ export function spikes(lumas: { t: number; l: number }[]) {
   }
   return out;
 }
+
+/**
+ * Whether a spike's frame is only a moment of a motion under way: the frames around it are two
+ * different pictures that happen to be as bright. `aside`: how far the frame's picture is from the
+ * one before and the one after (mean difference per pixel, 0-255); `across`: those two from each
+ * other. After a flash the screen is back to what it was, so `across` is next to nothing beside
+ * `aside`; here it's at least half of it. Two on 27 Dec (xDzlhfj8): the + growing into the new
+ * task's card, small and blue, then large and pale (38 and 25 aside, 25 across), and the page
+ * shaded a frame before a menu covered it (16 and 18 aside, 13 across).
+ */
+export function underWay(aside: [number, number], across: number) {
+  return across >= Math.min(...aside) / 2;
+}
