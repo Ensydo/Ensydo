@@ -50,6 +50,7 @@ use serde_json::{Value, json};
 
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
+use crate::features::ask::question::MadeTask;
 use crate::features::calendar;
 use crate::features::shared;
 use crate::features::sync::{self, Call, Engine};
@@ -1156,6 +1157,91 @@ fn plan_quick(
             .insert("start".into(), json!({ "date": date, "time": null }));
     }
     Ok(p)
+}
+
+/// The tasks picked of Ask's answer ([`crate::features::ask::Event::Make`]), to be written one after
+/// the other in the adds' queue.
+pub(crate) struct Batch {
+    plans: Vec<(Result<Plan, NotAdded>, Option<ListEnd>)>,
+    cx: Cx,
+    now: f64,
+    ends: Rc<RefCell<BTreeMap<String, String>>>,
+    turn: sync::turns::Turn,
+}
+
+/// What [`Batch::write`] will write: each task as the web's `AskSession.make` adds it, its title
+/// as it is, in its list while a task can go there, else in the Inbox.
+pub(crate) fn batch(adds: &Adds, screens: &Screens, now: i64, tasks: &[MadeTask]) -> Batch {
+    let (view, cx) = (screens.view(), screens.cx_at(now).into_owned());
+    #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+    let at = now as f64;
+    let cutoff = iso_string(at - COLD_DAYS * DAY_MS).ok();
+    let plans = tasks
+        .iter()
+        .map(|t| {
+            let planned = plan_made(view, &cx, now, t);
+            let known = planned.as_ref().ok().and_then(|p| {
+                let list = shown_list(view, &p.list_id)?;
+                Some(list_end(view, list, cutoff.as_deref()?))
+            });
+            (planned, known)
+        })
+        .collect();
+    Batch {
+        plans,
+        cx,
+        now: at,
+        ends: Rc::clone(&adds.ends),
+        turn: adds.turns.turn(),
+    }
+}
+
+/// One task of a [`Batch`].
+fn plan_made(view: &ViewData, cx: &Cx, now: i64, task: &MadeTask) -> Result<Plan, NotAdded> {
+    let title = one_line(task.title.expose());
+    if title.is_empty() {
+        return Err(NotAdded::NoTitle);
+    }
+    // A plain Inbox task's values, from no screen; nothing is read from its title.
+    let input = QuickAddInput {
+        text: "-".to_owned(),
+        ignored: Vec::new(),
+        now,
+        note: false,
+        picked: false,
+    };
+    let list = task.list.as_ref().map(|l| l.id.as_str());
+    let mut p = plan_quick(view, cx, &input, list, task.date.as_deref())?;
+    p.values.insert("title".into(), json!(title));
+    let body = task.note.as_ref().map_or("", |n| n.expose().trim());
+    p.values.insert("body".into(), json!(body));
+    Ok(p)
+}
+
+impl Batch {
+    /// Writes them, in their order, up to the first that fails: the ids of those written, and
+    /// the error.
+    pub(crate) async fn write(self, engine: Option<Rc<Engine>>) -> (Vec<String>, Option<String>) {
+        self.turn.wait().await;
+        let mut ids = Vec::new();
+        let Some(engine) = engine else {
+            return (ids, Some("the engine isn't open".to_owned()));
+        };
+        for (planned, known) in self.plans {
+            let added = match planned {
+                Ok(plan) => {
+                    let (at, ends) = ((self.cx.clone(), self.now), Rc::clone(&self.ends));
+                    add(Rc::clone(&engine), plan, Vec::new(), known, at, ends, None).await
+                }
+                Err(e) => Err(e.to_string()),
+            };
+            match added {
+                Ok(id) => ids.push(id),
+                Err(e) => return (ids, Some(e)),
+            }
+        }
+        (ids, None)
+    }
 }
 
 /// `/^\d{4}-\d{2}-\d{2}$/`.

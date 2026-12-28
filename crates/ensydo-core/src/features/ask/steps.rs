@@ -44,16 +44,16 @@ pub(super) struct Asked {
     pub has: Vec<String>,
 }
 
-fn text<'a>(o: &'a Obj, key: &str) -> &'a str {
+pub(super) fn text<'a>(o: &'a Obj, key: &str) -> &'a str {
     o.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
-fn one_line(s: &str) -> String {
+pub(super) fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// At most `max` characters of `s`, `…` for the rest.
-fn cut(s: &str, max: usize) -> String {
+pub(super) fn cut(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_owned();
     }
@@ -126,6 +126,7 @@ pub(super) fn ask(view: &ViewData, cx: &Cx, id: &str) -> Option<Asked> {
     Some(Asked {
         prompt: Prompt {
             system: system.into(),
+            earlier: Vec::new(),
             user: lines.join("\n").into(),
         },
         lists: lists

@@ -353,7 +353,14 @@ impl Core {
             #[cfg(feature = "screens")]
             Event::Feedback(e) => feedback::update(&self.feedback, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
-            Event::Ask(e) => ask::update(&self.ask, &self.screens, &mut self.sync, e, &mut fx),
+            Event::Ask(e) => ask::update(
+                &self.ask,
+                &self.screens,
+                &self.adds,
+                &mut self.sync,
+                e,
+                &mut fx,
+            ),
             #[cfg(feature = "screens")]
             Event::Report(e) => report::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
