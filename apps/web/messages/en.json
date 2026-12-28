@@ -4681,6 +4681,7 @@
   ],
   "steps_suggest": "Suggest steps",
   "steps_thinking": "Suggesting steps…",
+  "steps_stop": "Stop",
   "steps_heading": "Suggested steps",
   "steps_keep": "Add this step",
   "steps_drop": "Leave this step out",

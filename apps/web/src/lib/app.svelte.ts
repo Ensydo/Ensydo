@@ -830,8 +830,11 @@ class App {
         await Dexie.delete(`${this.db.name}-meaning`).catch(() => {});
         // Ask's key and what it sent (lib/ai/store.ts)
         await Dexie.delete(`${this.db.name}-ai`).catch(() => {});
-        // …and where Ask may send without asking (lib/ai/setting.ts): the next person is asked
-        localStorage.removeItem('ensydo:ai-consent');
+        // …its model, and where Ask may send without asking (lib/ai/setting.ts): the next person
+        // is asked. Set empty, not removed: for a missing item a PersistedState already loaded
+        // answers with what it held when the page started.
+        localStorage.setItem('ensydo:ai-model', 'null');
+        localStorage.setItem('ensydo:ai-consent', '{}');
         // Usage statistics' yes or no and the device's ID (usage-stats.ts): the next person is asked
         for (const key of ['ensydo:usage-share', 'ensydo:usage-device', 'ensydo:usage-days'])
           localStorage.removeItem(key);
