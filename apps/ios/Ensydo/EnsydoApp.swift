@@ -69,7 +69,11 @@ enum Launch {
   static let local = fresh && UserDefaults.standard.bool(forKey: "local")
   /// `-signin YES`: the welcome page with the sign-in open; `signup`, `mailed`, `code`, `forgot`,
   /// `sent` and `unlock` open that step of it.
-  static let signIn = UserDefaults.standard.string(forKey: "signin")
+  static var signIn: String? {
+    started ? nil : UserDefaults.standard.string(forKey: "signin")
+  }
+  /// The start screen was left once: it's a plain one when it comes back (the account deleted).
+  static var started = false
   /// `-typedpassword YES`: iOS doesn't offer a password of its own, whose sheet lies over the field
   /// a UI test types into.
   static let typedPassword = UserDefaults.standard.bool(forKey: "typedpassword")
