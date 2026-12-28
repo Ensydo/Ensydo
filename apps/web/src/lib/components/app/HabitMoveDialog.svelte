@@ -695,7 +695,7 @@
   <BottomSheet
     bind:open={() => !!habit, (o) => !o && onclose()}
     label={title}
-    class="px-4 pt-1 pb-[env(safe-area-inset-bottom)]"
+    class="px-4 pt-1 pb-safe-bottom"
     testid="habit-move"
     bind:ref={surface}
   >

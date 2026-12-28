@@ -107,6 +107,63 @@ html[data-font-scale] {
   --spacing-section-mark: var(--section-mark);
 }
 
+/* ------------------------------------------------------------------ Edges of the screen and page
+   Paddings that follow something measured at run time, so nobody spells the sum out where it's
+   used. All take the variants and merge like p-4 does (lib/utils.ts `mergeTheme`).
+   - pt-/pb-/pl-/pr-safe-top|bottom|left|right: the phone's notch and home bar, nothing more.
+   - pb-safe-5: the inset plus 5 steps of --spacing; pb-safe-or-4: the inset, at least 4 steps.
+   - pb-nav-room: room for the bottom bar at the end of a scroller.
+   - ps-view-start, pe-view-end: a view's gutter (--gs/--ge, else --g) plus 1rem. view-bar-*
+     also makes up for the scrollbar's width (--sb), view-bar-end-room for the room kept at the
+     end too (--r); view-rows-* is 0.5rem past the gutter, at least 1.5rem. */
+@theme inline {
+  --spacing-safe-top: env(safe-area-inset-top);
+  --spacing-safe-bottom: env(safe-area-inset-bottom);
+  --spacing-safe-left: env(safe-area-inset-left);
+  --spacing-safe-right: env(safe-area-inset-right);
+  --spacing-nav-room: var(--nav-room, 7rem);
+  --spacing-view-start: calc(var(--gs, var(--g, 0rem)) + 1rem);
+  --spacing-view-end: calc(var(--ge, var(--g, 0rem)) + 1rem);
+  --spacing-view-bar-start: calc(var(--gs, var(--g, 0rem)) + 1rem + var(--sb, 0px));
+  --spacing-view-bar-end: calc(var(--ge, var(--g, 0rem)) + 1rem + var(--sb, 0px));
+  --spacing-view-bar-end-room: calc(
+    var(--ge, var(--g, 0rem)) + 1rem + var(--sb, 0px) + var(--r, 0px)
+  );
+  --spacing-view-rows-start: max(1.5rem, calc(var(--gs, var(--g, 0rem)) + 0.5rem));
+  --spacing-view-rows-end: max(1.5rem, calc(var(--ge, var(--g, 0rem)) + 0.5rem));
+  /* rounded-inherit: the corners of the box it covers */
+  --radius-inherit: inherit;
+}
+/* In rem, not --spacing(): that one is rounded to whole pixels (lib/whole-pixels.ts). */
+@utility pt-safe-* {
+  padding-top: calc(env(safe-area-inset-top) + --value(number) * 0.25rem);
+}
+@utility pt-safe-or-* {
+  padding-top: max(--value(number) * 0.25rem, env(safe-area-inset-top));
+}
+@utility pb-safe-* {
+  padding-bottom: calc(env(safe-area-inset-bottom) + --value(number) * 0.25rem);
+}
+@utility pb-safe-or-* {
+  padding-bottom: max(--value(number) * 0.25rem, env(safe-area-inset-bottom));
+}
+@utility pl-safe-* {
+  padding-left: calc(env(safe-area-inset-left) + --value(number) * 0.25rem);
+}
+@utility pl-safe-or-* {
+  padding-left: max(--value(number) * 0.25rem, env(safe-area-inset-left));
+}
+@utility pr-safe-* {
+  padding-right: calc(env(safe-area-inset-right) + --value(number) * 0.25rem);
+}
+@utility pr-safe-or-* {
+  padding-right: max(--value(number) * 0.25rem, env(safe-area-inset-right));
+}
+/* No callout (copy, share…) on a long press where the press means something of ours */
+@utility touch-callout-none {
+  -webkit-touch-callout: none;
+}
+
 /* --------------------------------------------------------------------------------- Colours
    What the shadcn tokens (foreground, muted, accent, border, destructive…) don't name. Status
    colours come in one tone per theme: text-success, bg-success/10 for a soft fill. */

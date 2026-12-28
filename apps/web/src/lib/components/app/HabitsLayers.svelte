@@ -63,7 +63,7 @@
     <!-- The title stays at the top; the rows under it scroll (WR5VGfHi). -->
     <h3 class="shrink-0 px-5 pt-1 pb-2 text-sm font-medium">{m.habits_shown_title()}</h3>
     <div
-      class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+      class="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pb-safe-5"
       data-sheet-scroll
       data-testid="habits-layers-scroll"
     >

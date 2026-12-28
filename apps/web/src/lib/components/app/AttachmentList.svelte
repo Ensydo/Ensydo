@@ -446,7 +446,7 @@
                   data-testid="drawing-preview"
                 />
                 <span
-                  class="ring-foreground/15 pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset"
+                  class="ring-foreground/15 pointer-events-none absolute inset-0 rounded-inherit ring-1 ring-inset"
                   aria-hidden="true"
                 ></span>
               {:else if pv?.src}
@@ -454,7 +454,7 @@
                 <!-- A hairline over the picture's edge: a white screenshot stays visible on a white
                      page, like documents' pages (Rv6bVNX1). -->
                 <span
-                  class="ring-foreground/15 pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset"
+                  class="ring-foreground/15 pointer-events-none absolute inset-0 rounded-inherit ring-1 ring-inset"
                   aria-hidden="true"
                 ></span>
               {:else if pv === undefined && previews.has(a.id)}
@@ -501,7 +501,7 @@
             <span class="bg-muted relative block size-full overflow-hidden rounded-control">
               <img src={u.src} alt={u.name} class="size-full object-cover" />
               <span
-                class="ring-foreground/15 pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset"
+                class="ring-foreground/15 pointer-events-none absolute inset-0 rounded-inherit ring-1 ring-inset"
                 aria-hidden="true"
               ></span>
               {@render progressBar(u, 'bg-background/80 absolute inset-x-1.5 bottom-1.5')}

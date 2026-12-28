@@ -136,7 +136,7 @@
 
 {#if shell.phone}
   <BottomSheet bind:open={sheet} label={m.nav_invitations()} testid="invitations-sheet">
-    <div class="flex flex-col gap-3 px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div class="flex flex-col gap-3 px-4 pt-1 pb-safe-or-4">
       <span class="text-base font-semibold">{m.nav_invitations()}</span>
       {@render many()}
     </div>

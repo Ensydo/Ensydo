@@ -162,6 +162,13 @@ scripts, `MOTION.*` and `EASE.*` from `lib/motion.svelte.ts`, never a literal ms
 Tailwind's spacing steps (`gap-2`, `px-3`…); arbitrary `[…px]` spacing only to line something up
 with a measured part (and say what in a comment).
 
+Paddings that follow something measured at run time have names (kit.css "Edges of the screen and
+page"): `pt-safe-top`, `pb-safe-bottom` (the notch and the home bar; `pb-safe-5` adds 5 steps,
+`pb-safe-or-4` keeps at least 4), `pb-nav-room` (a scroller's end over the bottom bar),
+`ps-view-start`/`pe-view-end` (a view's gutter; `view-bar-*` with the scrollbar, `view-rows-*` for
+its rows). Scrollbars are Tailwind's `scrollbar-none`, `scrollbar-thin`,
+`scrollbar-gutter-stable|both`.
+
 ## Edges: nothing clipped
 
 Nothing may cut off a border, ring or outline (**Why:** it's easy to miss, and it keeps coming

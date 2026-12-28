@@ -119,7 +119,7 @@
     {#if !phoneDay}
       <div
         data-cal-solid
-        class="bg-background relative z-20 grid touch-pan-y [scrollbar-gutter:stable] overflow-y-hidden"
+        class="bg-background relative z-20 grid touch-pan-y scrollbar-gutter-stable overflow-y-hidden"
         style={cols}
       >
         <!-- The hours scroll on under the glass header; over their labels' column it's solid, or
@@ -178,7 +178,7 @@
     <div
       class={cn(
         // Solid: nothing of the hours or the page's lines shows through it (vIohy5ee)
-        'group/allday bg-background relative z-20 grid touch-pan-y [scrollbar-gutter:stable] overflow-y-hidden pb-1',
+        'group/allday bg-background relative z-20 grid touch-pan-y scrollbar-gutter-stable overflow-y-hidden pb-1',
         'border-b border-(--cal-line)',
       )}
       style={cols}
@@ -262,7 +262,7 @@
          the browser's after 10 px, the page springing back (vIohy5ee). It opens at the morning:
          phones pull down to search from above it (data-pull-above, pull-search.ts). -->
     <div
-      class="min-h-0 flex-1 touch-pan-y overflow-y-auto [scrollbar-gutter:stable]"
+      class="min-h-0 flex-1 touch-pan-y overflow-y-auto scrollbar-gutter-stable"
       data-testid={main ? 'calendar-hours' : undefined}
       data-pull-above
       {@attach scroller}
@@ -270,7 +270,7 @@
     >
       <!-- Room for 0:00's and 24:00's labels at its ends, and on phones for the nav pill, so
            the day can be scrolled up to its end above it (vIohy5ee) -->
-      <div class="pt-2 pb-2 max-sm:pb-[var(--nav-room,7rem)]">
+      <div class="pt-2 pb-2 max-sm:pb-nav-room">
         <div class="relative grid" style="{cols}; height: {cal.HOUR * 24}px" data-hour={cal.HOUR}>
           <div class="relative">
             {#each cal.HOURS as h (h)}

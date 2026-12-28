@@ -97,7 +97,7 @@
 <!-- pointer-events: the menu that opened it (Attach → Drawing) keeps the page's off while it fades
      out; the first stroke must still draw (wVmBOEc3). -->
 <div
-  class="bg-background text-foreground pointer-events-auto fixed inset-0 z-(--z-editor) flex flex-col pt-[env(safe-area-inset-top)]"
+  class="bg-background text-foreground pointer-events-auto fixed inset-0 z-(--z-editor) flex flex-col pt-safe-top"
   role="dialog"
   aria-modal="true"
   aria-label={name}
@@ -118,7 +118,7 @@
       {readOnly ? m.drawing_view_only() : edited ? m.drawing_saves_on_close() : ''}
     </div>
   </div>
-  <div class="relative min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">
+  <div class="relative min-h-0 flex-1 pb-safe-bottom">
     <div bind:this={el} class="absolute inset-0"></div>
     {#if loading}
       <div class="text-muted-foreground absolute inset-0 grid place-items-center">

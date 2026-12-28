@@ -875,7 +875,7 @@
         'flex shrink-0 flex-col gap-1',
         p.touch
           ? // Its chips where what's above them starts (hILmi7XO).
-            cn('bg-popover -mx-4 ps-5 pe-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]')
+            cn('bg-popover -mx-4 ps-5 pe-4 pt-2 pb-safe-or-3')
           : 'pt-2',
       )}
       data-sheet-footer={(p.touch && !p.draft) || undefined}

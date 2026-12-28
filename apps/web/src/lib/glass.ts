@@ -291,7 +291,7 @@ export function wearGlass(doc: Document): () => void {
       put(scroller, '--glass-pad', px(head + pull));
       // Phones: the room under the view's last row reaches past the nav pill's top, the Undo card
       // (Undo) included, by a little more (pi19zwsK), so the last task can be scrolled up into
-      // sight above it. (The views' bottom padding reads it: max-sm:pb-[var(--nav-room,…)].)
+      // sight above it. (The views' bottom padding reads it: max-sm:pb-nav-room.)
       // Not less while the list is at its end: Undo's card leaving would pull every row down at
       // once, a layout shift no tap asked for. The room shrinks back at a later measure, once the
       // list is scrolled away from its end.

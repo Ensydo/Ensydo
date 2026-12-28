@@ -126,7 +126,7 @@
 {#snippet wheel(w: Wheel, label: string, items: string[])}
   <div
     bind:this={els[w]}
-    class="relative z-10 w-16 snap-y snap-mandatory overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    class="relative z-10 w-16 snap-y snap-mandatory overflow-y-auto overscroll-contain scrollbar-none [&::-webkit-scrollbar]:hidden"
     style:height="{ROW * (AROUND * 2 + 1)}px"
     style:mask-image="linear-gradient(transparent, #000 35%, #000 65%, transparent)"
     role="listbox"
