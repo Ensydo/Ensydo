@@ -1892,7 +1892,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * The sync poll of the core that's open, made with the first sync, and the server's event
      * stream it listens to (`sync.live`): open while the app is on screen.
      */
-    private fun poll(): SyncPoll = syncPoll ?: SyncPoll(viewModelScope, ::syncOnce, reconnect = { syncStream?.start() }).also { p ->
+    private fun poll(): SyncPoll = syncPoll ?: SyncPoll(viewModelScope, ::syncOnce, reconnect = { syncStream?.start() }, now = SystemClock::elapsedRealtime).also { p ->
         syncPoll = p
         val h = http
         syncStream = state.session?.let { s ->

@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.core
 
 import com.ensydo.nativeapp.core.SyncPoll.Companion.BACKOFF_MS
 import com.ensydo.nativeapp.core.SyncPoll.Companion.CATCH_UP_SPREAD_MS
+import com.ensydo.nativeapp.core.SyncPoll.Companion.ONLINE_MS
+import com.ensydo.nativeapp.core.SyncPoll.Companion.ONLINE_RETRY_MS
 import com.ensydo.nativeapp.core.SyncPoll.Companion.STALE_MS
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -80,7 +82,7 @@ class SyncPollTest {
         s.poll.online()
         runCurrent()
         assertEquals(4, s.syncs)
-        assertEquals(BACKOFF_MS[0], s.poll.delay)
+        assertEquals(ONLINE_RETRY_MS, s.poll.delay)
         s.poll.stop()
     }
 
@@ -92,7 +94,7 @@ class SyncPollTest {
             syncs++
             if (syncs == 1) gate.await()
             true
-        }, random = { 0.5 })
+        }, random = { 0.5 }, now = { testScheduler.currentTime })
         poll.run()
         runCurrent()
         poll.run()
@@ -112,15 +114,15 @@ class SyncPollTest {
             syncs++
             if (syncs == 1) gate.await()
             false
-        }, random = { 0.5 })
+        }, random = { 0.5 }, now = { testScheduler.currentTime })
         poll.run()
         runCurrent()
         poll.online()
         gate.complete(Unit)
         runCurrent()
         assertEquals(2, syncs)
-        // That one failed as well: the usual pauses from here.
-        assertEquals(BACKOFF_MS[1], poll.delay)
+        // That one failed as well: soon again, not at once.
+        assertEquals(ONLINE_RETRY_MS, poll.delay)
         poll.stop()
     }
 
@@ -141,7 +143,7 @@ class SyncPollTest {
         val poll = SyncPoll(this, {
             syncs++
             false
-        }, random = { 0.5 })
+        }, random = { 0.5 }, now = { testScheduler.currentTime })
         poll.run()
         assertEquals(1, syncs)
         assertEquals(BACKOFF_MS[0], poll.delay)
@@ -154,7 +156,7 @@ class SyncPollTest {
 
     @Test
     fun thePausesAreSpreadByHalfEitherWay() = runTest {
-        val poll = SyncPoll(this, { false }, random = { 0.0 })
+        val poll = SyncPoll(this, { false }, random = { 0.0 }, now = { testScheduler.currentTime })
         poll.run()
         runCurrent()
         assertEquals(BACKOFF_MS[0] / 2, poll.delay)
@@ -335,5 +337,100 @@ class SyncPollTest {
         runCurrent()
         assertEquals(3, s.syncs)
         s.poll.stop()
+    }
+
+    // One failed sync while the stream stays up: the server's pings (every 25 s) come before every
+    // pause ends. A change waited on the phone until the next edit (8nq2R9Xq).
+    // @feature:sync.live
+    @Test
+    fun theStreamsPingsDontPutARetryOffHoweverLongThePause() = runTest {
+        // The longest pauses: 45 s, 90 s, 180 s.
+        val s = Setup(this, random = 1.0)
+        s.ok = false
+        s.poll.heard("ready")
+        runCurrent()
+        assertEquals(1, s.syncs)
+        var ping = 25_000L
+        for (pause in BACKOFF_MS) {
+            val before = s.syncs
+            val due = testScheduler.currentTime + pause * 3 / 2
+            while (ping < due) {
+                after(ping - testScheduler.currentTime)
+                assertEquals("not before its time", before, s.syncs)
+                s.poll.heard("ping")
+                ping += 25_000
+            }
+            after(due - testScheduler.currentTime)
+            assertEquals("the retry after $pause ms", before + 1, s.syncs)
+        }
+        s.poll.stop()
+    }
+
+    // Neither does what else asks for the timer anew: the stream dropping, the app going off screen.
+    @Test
+    fun aDroppedStreamOrLeavingTheAppDoesntPutARetryOff() = runTest {
+        val s = Setup(this)
+        s.ok = false
+        s.poll.heard("ready")
+        runCurrent()
+        after(20_000)
+        s.poll.closed()
+        s.poll.visible(false)
+        after(BACKOFF_MS[0] - 20_000)
+        assertEquals(2, s.syncs)
+        s.poll.stop()
+    }
+
+    // @feature:sync.live
+    @Test
+    fun backOnlineASyncThatFailsIsSoonTriedAgainForAWhileThenWithTheUsualPauses() = runTest {
+        val s = Setup(this)
+        s.poll.heard("ready")
+        runCurrent()
+        s.ok = false
+        s.poll.online()
+        runCurrent()
+        assertEquals(ONLINE_RETRY_MS, s.poll.delay)
+        after(ONLINE_MS)
+        assertEquals(2 + (ONLINE_MS / ONLINE_RETRY_MS).toInt(), s.syncs)
+        // The server is down for long: no more of the quick ones, and the usual pauses from the first.
+        for (pause in BACKOFF_MS) {
+            assertEquals(pause, s.poll.delay)
+            after(pause)
+        }
+        assertEquals(BACKOFF_MS[2], s.poll.delay)
+        s.poll.stop()
+    }
+
+    // Back online, the stream connects again too: its catch-up, spread out after a short cut, doesn't
+    // put the quick retry off, nor does the retry's pause put the catch-up off (8nq2R9Xq).
+    // @feature:sync.live
+    @Test
+    fun aShortCutsCatchUpAndARetryRunAtTheEarlierOfTheTwo() = runTest {
+        val s = Setup(this, random = 0.9)
+        s.poll.heard("ready")
+        runCurrent()
+        s.poll.down()
+        s.ok = false
+        s.poll.online()
+        runCurrent()
+        val quick = s.poll.delay!!
+        s.poll.heard("ready")
+        assertEquals("the quick retry stays", quick, s.poll.delay)
+        after(quick)
+        assertEquals(3, s.syncs)
+        s.poll.stop()
+
+        val slow = Setup(this, random = 0.4)
+        slow.poll.heard("ready")
+        runCurrent()
+        slow.ok = false
+        slow.poll.run()
+        runCurrent()
+        assertEquals(BACKOFF_MS[0] * 9 / 10, slow.poll.delay)
+        slow.poll.down()
+        slow.poll.heard("ready")
+        assertEquals("the catch-up comes first", CATCH_UP_SPREAD_MS * 4 / 10, slow.poll.delay)
+        slow.poll.stop()
     }
 }

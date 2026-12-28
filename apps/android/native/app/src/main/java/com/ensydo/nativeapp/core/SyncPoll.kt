@@ -36,8 +36,8 @@ class SyncPoll(
     private val reconnect: () -> Unit = {},
     /** In [0, 1). */
     private val random: () -> Double = Math::random,
-    /** The time, ms. */
-    private val now: () -> Long = System::currentTimeMillis,
+    /** The time, ms, on a clock nobody sets: a phone back online often corrects its own, which would move a retry. */
+    private val now: () -> Long,
 ) {
     /** The stream is connected and has been heard from lately. */
     var live = false
@@ -45,8 +45,14 @@ class SyncPoll(
     private var lastHeard = 0L
     private var visible = true
 
-    /** Failed syncs in a row. */
+    /** Failed syncs in a row, without the quick ones right after coming back online: the next usual pause. */
     private var failures = 0
+
+    /** When the sync after a failed one runs: set once, as the sync fails, so the stream's pings don't put it off; null: the last one worked. */
+    private var retryAt: Long? = null
+
+    /** When the device was last back online; null: not since the poll started. */
+    private var onlineAt: Long? = null
 
     /** Polls in a row while the stream was down. */
     private var polls = 0
@@ -112,6 +118,8 @@ class SyncPoll(
     /** Back online: the stream may have died with the old network. */
     fun online() {
         if (live && now() - lastHeard >= STALE_MS) stale()
+        onlineAt = now()
+        failures = 0
         backOnline = running != null
         run()
     }
@@ -119,7 +127,7 @@ class SyncPoll(
     /** A sync failed outside the poll (the unlock of a cold start): retry it like a failed one. */
     fun failed() {
         if (stopped || running != null) return
-        failures++
+        failure()
         schedule()
     }
 
@@ -152,8 +160,13 @@ class SyncPoll(
                     } catch (_: Exception) {
                         false
                     }
-                    failures = if (ok) 0 else failures + 1
-                    if (!again || stopped || (failures != 0 && !backOnline)) break
+                    if (ok) {
+                        failures = 0
+                        retryAt = null
+                    } else {
+                        failure()
+                    }
+                    if (!again || stopped || (!ok && !backOnline)) break
                     again = false
                     backOnline = false
                 }
@@ -191,10 +204,10 @@ class SyncPoll(
         delay = null
         if (stopped || running != null) return
         val at = now()
-        val catchUp = catchUpAt
+        // Both waiting: one sync does for both, at the earlier time.
+        val due = listOfNotNull(catchUpAt, retryAt).minOrNull()
         val (wait, poll) = when {
-            catchUp != null -> max(0, catchUp - at) to true
-            failures > 0 -> step(failures - 1) to true
+            due != null -> max(0, due - at) to true
             !visible -> return
             !live -> step(polls) to true
             else -> max(0, lastHeard + STALE_MS - at) to false
@@ -219,11 +232,27 @@ class SyncPoll(
         }
     }
 
-    private fun step(n: Int): Long = (BACKOFF_MS[min(n, BACKOFF_MS.size - 1)] * (0.5 + random())).roundToLong()
+    /** A sync failed: when the next one runs. */
+    private fun failure() {
+        val at = now()
+        val back = onlineAt
+        retryAt = at + if (back != null && at - back < ONLINE_MS) spread(ONLINE_RETRY_MS) else step(failures++)
+    }
+
+    private fun step(n: Int): Long = spread(BACKOFF_MS[min(n, BACKOFF_MS.size - 1)])
+
+    private fun spread(ms: Long): Long = (ms * (0.5 + random())).roundToLong()
 
     companion object {
         /** Pauses between polls while the stream is down, and between retries after a failed sync (the web's). */
         val BACKOFF_MS = longArrayOf(30_000, 60_000, 120_000)
+
+        /**
+         * Right after coming back online the first requests often still fail (Android says so
+         * before the network carries anything): those syncs are tried again after this, for [ONLINE_MS].
+         */
+        const val ONLINE_RETRY_MS = 3_000L
+        const val ONLINE_MS = 30_000L
 
         /** The server pings every 25 s: nothing heard for this long means the stream died silently. */
         const val STALE_MS = 60_000L
