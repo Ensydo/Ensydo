@@ -146,8 +146,10 @@ nonisolated final class TourTests: XCTestCase {
     app.activate()
     XCTAssert(field.waitForNonExistence(timeout: 15), "quick add still open")
     app.buttons["view options"].tap()
+    see(app.buttons["view more"], "the view options")
+    app.buttons["view more"].tap()
     let completed = app.switches["Show completed"]
-    see(completed, "the view options")
+    see(completed, "more of the view options")
     // Its switch: a tap in the middle of the row doesn't turn it.
     completed.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
     look(1)
@@ -311,7 +313,7 @@ nonisolated final class TourTests: XCTestCase {
     look(1.5)
     see(app.buttons["Add task"], "the month's plus")
     app.buttons["upcoming list"].tap()
-    see(app.otherElements["week"].firstMatch, "the list")
+    see(app.buttons["check Dentist"], "the list")
   }
 
   // @feature:tasks.drag-reorder
@@ -903,7 +905,10 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["list template"], "what it can be made from")
     XCTAssertFalse(app.buttons["save list"].isEnabled, "an empty list without a name")
     app.buttons["list template"].tap()
-    app.buttons["Groceries"].tap()
+    // Browse, under the sheet, has the list of that name.
+    app.buttons.matching(
+      NSPredicate(format: "label == 'Groceries' AND identifier != 'list Groceries'")
+    ).firstMatch.tap()
     look(0.8)
     XCTAssertTrue(app.buttons["save list"].isEnabled, "it takes the template's name")
     app.buttons["save list"].tap()
