@@ -174,3 +174,33 @@ test('the adds show T until it has been used 8 times', async ({ browser }) => {
   await expect(a.locator('main [data-column-add] kbd')).toHaveCount(0);
   await ctx.close();
 });
+
+// (wfgdxuBA) The view options keep the keys while they're open: a card opened behind them got none
+// of what was typed, and Enter didn't add it.
+// @feature:tasks.add
+test('T with the view options open: no new task behind them; closed, it opens one that gets the keys', async ({
+  page,
+}) => {
+  await setUp(page, `e2e-add-keys-${Date.now()}`, async (s) => {
+    await s.tasks(s.inbox, ['Groceries']);
+  });
+  await page.getByTestId('view-options').click();
+  await page
+    .getByTestId('view-options-menu')
+    .getByRole('radiogroup', { name: 'Layout' })
+    .getByRole('radio', { checked: false })
+    .first()
+    .click();
+  await page.keyboard.press('t');
+  const card = page.getByTestId('new-task-card');
+  await expect(page.getByTestId('view-options-menu')).toBeVisible();
+  await expect(card).toHaveCount(0);
+
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('t');
+  await expect(card.getByLabel('Title')).toBeFocused();
+  await page.keyboard.type('Post office');
+  await page.keyboard.press('Enter');
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId('task').filter({ hasText: 'Post office' })).toBeVisible();
+});
