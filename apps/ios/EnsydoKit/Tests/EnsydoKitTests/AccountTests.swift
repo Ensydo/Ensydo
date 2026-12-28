@@ -295,6 +295,8 @@ struct AccountTests {
     #expect(access.keys == [])
 
     #expect(try await access.makeKey("Backup").get().text.contains(" --key "))
+    // Its row comes after it.
+    try await wait("the key's row") { access.keys?.isEmpty == false }
     let key = try #require(access.keys?.first)
     #expect(key.name == "Backup")
     #expect(!key.usedEver)
@@ -315,6 +317,7 @@ struct AccountTests {
     #expect(access.agents?.first?.sessions == [])
 
     #expect(try await access.makeKey("Cloud", for: id).get().login?.hasSuffix("--key -") == true)
+    try await wait("the agent's key's row") { access.agentKeys[id]?.isEmpty == false }
     let its = try #require(access.agentKeys[id]?.first)
     #expect(its.name == "Cloud")
     #expect(await access.revokeKey(its.id, of: id) == nil)
