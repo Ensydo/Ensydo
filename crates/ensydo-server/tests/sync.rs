@@ -495,6 +495,16 @@ with_db!(
         assert_eq!(res.accepted.len(), 2);
         assert_eq!(shown(&res.conflicts), ["trip milk 7 two"]);
         assert!(changed.contains(&"+ trip milk 7 two".into()), "{changed:?}");
+        // A note of one's own is changed like any other.
+        let note = a_push(vec![put("bob", "note", "new", 2)], vec![], &[]);
+        let (res, changed) = w.push("bob", note).await;
+        assert!(res.conflicts.is_empty(), "{res:?}");
+        assert!(
+            changed
+                .iter()
+                .any(|l| l.starts_with("+ bob note") && l.ends_with("new")),
+            "{changed:?}"
+        );
         // What was deleted for good doesn't come back.
         let back = a_push(vec![put("trip", "gone", "back", 4)], vec![], &[]);
         let (res, changed) = w.push("bob", back).await;
