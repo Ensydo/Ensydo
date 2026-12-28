@@ -10,6 +10,8 @@ import type { AiError } from './client';
 export interface StepDraft {
   /** Waiting for the answer */
   busy: boolean;
+  /** Stops the request under way (`dropSteps`) */
+  abort: AbortController;
   /** Asking before the first request to a place (the consent part, in place) */
   consent: ConsentAsk | null;
   steps: string[];

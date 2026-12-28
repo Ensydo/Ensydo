@@ -7,10 +7,10 @@ import type { Task } from '@ensydo/kernel';
 import { localDate } from '../dates';
 import { getLocale } from '../i18n';
 import type { Workspace } from '../workspace/workspace.svelte';
-import { agree, aiStore, modelSetup } from './ask.svelte';
+import { agree, modelSetup, sendKept } from './ask.svelte';
 import { openAsk } from './ask-ui.svelte';
 import { context } from './ask-changes';
-import { AiError, chat } from './client';
+import { AiError } from './client';
 import { stepDrafts } from './step-drafts.svelte';
 import { readSteps, stepsRequest } from './steps';
 
@@ -19,7 +19,15 @@ export async function suggestSteps(ws: Workspace, task: Task): Promise<void> {
   if (stepDrafts[task.id]?.busy || stepDrafts[task.id]?.adding) return;
   const setup = await modelSetup();
   if (!setup) return openAsk();
-  stepDrafts[task.id] = { busy: true, consent: null, steps: [], error: null, adding: false };
+  const abort = new AbortController();
+  stepDrafts[task.id] = {
+    busy: true,
+    abort,
+    consent: null,
+    steps: [],
+    error: null,
+    adding: false,
+  };
   const draft = stepDrafts[task.id]!;
   const list = ws.data.view.lists.find((l) => l.id === task.listId);
   const people = context(ws).sharedWith(task.listId);
@@ -42,22 +50,15 @@ export async function suggestSteps(ws: Workspace, task: Task): Promise<void> {
     language: getLocale() === 'de' ? 'German' : 'English',
   });
   try {
-    await (
-      await aiStore()
-    )?.logSent({
-      at: Date.now(),
-      provider: setup.provider.id,
-      base: setup.base,
-      model: setup.model,
-      request,
-    });
-    const steps = readSteps(await chat(setup, request), [
+    const steps = readSteps(await sendKept(setup, request, abort.signal), [
       ...has,
       ...task.checklist.map((c) => c.text),
     ]);
     if (!steps.length) throw new AiError('answer', 'no steps');
     draft.steps = steps;
   } catch (e) {
+    // Stopped: the draft is gone
+    if (abort.signal.aborted) return;
     draft.error = e instanceof AiError ? e : new AiError('server', String(e));
   } finally {
     draft.busy = false;
@@ -79,10 +80,11 @@ export async function keepSteps(ws: Workspace, task: Task, at?: number): Promise
   if (!draft.steps.length) delete stepDrafts[task.id];
 }
 
-/** Leaves a step out (`at`), or the whole draft */
+/** Leaves a step out (`at`), or the whole draft (stopping its request when it's still waiting) */
 export function dropSteps(taskId: string, at?: number): void {
   const draft = stepDrafts[taskId];
   if (!draft) return;
   if (at !== undefined) draft.steps = draft.steps.filter((_, i) => i !== at);
+  if (at === undefined) draft.abort.abort();
   if (at === undefined || (!draft.steps.length && !draft.busy)) delete stepDrafts[taskId];
 }

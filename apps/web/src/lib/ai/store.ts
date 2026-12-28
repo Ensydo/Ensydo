@@ -3,8 +3,8 @@
  * (`<account db>-ai`, deleted with it at logout: app.svelte.ts `forget`), every row sealed with the
  * device's storage key (core's `sealJson`):
  *
- * - `secrets`: the model's API key (or a home computer's token), one per provider. Never synced
- *   and never sent anywhere but to that provider.
+ * - `secrets`: the model's API key (or a home computer's token), one per place (a provider at an
+ *   address, setting.ts `consentKey`). Never synced and never sent anywhere but there.
  * - `sent`: what each request sent ("What was sent", Settings › Assist), kept 30 days. Only the time
  *   is plain, so old rows go without opening them.
  * - `undo`: the last change Ask made (changes.ts `Applied`), for "Undo last Ask change", 24 h.
@@ -18,6 +18,7 @@ import { randomUuid } from '@ensydo/kernel/uuid';
 import type { ChatRequest } from './client';
 import { UNDO_MS, type Applied } from './changes';
 import type { ProviderId } from './providers';
+import { consentKey } from './setting';
 
 interface SealedRow {
   id: string;
@@ -52,6 +53,10 @@ export class AiDb extends Dexie {
     super(aiDbName(accountDb));
     this.version(1).stores({ secrets: 'id', sent: 'id, at' });
     this.version(2).stores({ undo: 'id' });
+    // Keys were kept by provider alone, without the address they were typed for: pasted once more
+    this.version(3)
+      .stores({})
+      .upgrade((tx) => tx.table('secrets').clear());
   }
 }
 
@@ -72,17 +77,20 @@ export class AiStore {
     private readonly sealer: Sealer,
   ) {}
 
-  async key(provider: ProviderId): Promise<string | null> {
-    const row = await this.db.secrets.get(provider);
+  /** The key typed for `provider` at `base`: another address of the same provider has none */
+  async key(provider: ProviderId, base: string): Promise<string | null> {
+    const id = consentKey(provider, base);
+    const row = await this.db.secrets.get(id);
     if (!row) return null;
     const { c, k } = this.sealer;
-    return c.openJson<{ key: string }>(k, SECRETS, provider, row.s).key;
+    return c.openJson<{ key: string }>(k, SECRETS, id, row.s).key;
   }
 
-  async setKey(provider: ProviderId, key: string | null): Promise<void> {
-    if (!key) return void (await this.db.secrets.delete(provider));
+  async setKey(provider: ProviderId, base: string, key: string | null): Promise<void> {
+    const id = consentKey(provider, base);
+    if (!key) return void (await this.db.secrets.delete(id));
     const { c, k } = this.sealer;
-    await this.db.secrets.put({ id: provider, s: c.sealJson(k, SECRETS, provider, { key }) });
+    await this.db.secrets.put({ id, s: c.sealJson(k, SECRETS, id, { key }) });
   }
 
   /** Keeps what a request sent (and drops what's past KEEP_MS) */

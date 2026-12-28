@@ -107,6 +107,8 @@ async function send(s: ModelSetup, path: string, init: RequestInit, signal?: Abo
       ...init,
       headers: headers(s),
       signal,
+      // A server that sends the request on elsewhere: refused, as the consent named this address
+      redirect: 'error',
       // Never the page's cookies or referrer to someone else's server
       credentials: 'omit',
       referrerPolicy: 'no-referrer',

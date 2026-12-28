@@ -25,7 +25,7 @@
   let base = $state(modelChoice.current?.base ?? '');
   let model = $state(modelChoice.current?.model ?? '');
   let key = $state('');
-  /** The key stored for the picked provider (shown as dots, replaced by typing) */
+  /** A key is stored for the picked provider at this address (shown as dots, replaced by typing) */
   let stored = $state(false);
   let models = $state<string[]>([]);
   let status = $state('');
@@ -37,10 +37,11 @@
 
   $effect(() => {
     const id = p?.id;
+    const at = base;
     if (!id) return;
     let gone = false;
     void aiStore()
-      .then((s) => s?.key(id))
+      .then((s) => s?.key(id, at))
       .then((k) => {
         if (!gone) stored = !!k;
       });
@@ -60,9 +61,10 @@
     model = modelChoice.current?.provider === pick ? modelChoice.current.model : np.model;
   }
 
+  /** The key typed, else the one stored for exactly this address */
   async function keyNow(): Promise<string | null> {
     if (key.trim()) return key.trim();
-    return p ? ((await (await aiStore())?.key(p.id)) ?? null) : null;
+    return p ? ((await (await aiStore())?.key(p.id, base)) ?? null) : null;
   }
 
   function problem(e: unknown): string {
@@ -97,6 +99,7 @@
       status = m.ai_find_found({ names: found.map((f) => f.provider.name).join(', ') });
       const first = found[0]!;
       pick = first.provider.id;
+      key = '';
       base = first.provider.base;
       models = first.models;
       model = first.models[0] ?? '';
@@ -111,10 +114,10 @@
       return;
     }
     const store = await aiStore();
-    if (key.trim()) await store?.setKey(p.id, key.trim());
+    if (key.trim()) await store?.setKey(p.id, base, key.trim());
     modelChoice.current = { provider: p.id, base: base.trim(), model: model.trim() };
     key = '';
-    stored = !!(await store?.key(p.id));
+    stored = !!(await store?.key(p.id, base));
     status = m.ai_saved({ name: p.name });
   }
 
@@ -124,8 +127,9 @@
       // Set up again later, it asks again before sending
       const { [consentKey(was.provider, was.base)]: _gone, ...rest } = aiConsent.current;
       aiConsent.current = rest;
+      // (The saved model's key, whatever is picked above by now)
+      await (await aiStore())?.setKey(was.provider, was.base, null);
     }
-    if (p) await (await aiStore())?.setKey(p.id, null);
     modelChoice.current = null;
     pick = NONE;
     key = '';

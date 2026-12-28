@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
 import { localCrypto } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { UNDO_MS } from './changes';
-import { AiDb, AiStore, KEEP_MS } from './store';
+import { AiDb, AiStore, KEEP_MS, aiDbName } from './store';
 
 /** The question: long enough that sealed bytes never spell it by chance ('Q?' did, 1 in ~300) */
 const QUESTION = 'What is due before the trip to Lisbon next week?';
@@ -21,19 +22,40 @@ describe('what Ask keeps on this device, sealed (cNWkU9Bm)', async () => {
     return { db, store: new AiStore(db, { c, k }) };
   };
 
-  it('keeps a provider’s key sealed, and forgets it', async () => {
+  it('keeps a key sealed, for the provider at its address only, and forgets it', async () => {
     const { db, store } = fresh();
-    expect(await store.key('openai')).toBeNull();
-    await store.setKey('openai', 'sk-secret');
-    expect(await store.key('openai')).toBe('sk-secret');
-    expect(await store.key('anthropic')).toBeNull();
-    const row = (await db.secrets.get('openai'))!;
+    const home = 'http://10.0.0.5:11434/v1';
+    expect(await store.key('ollama', home)).toBeNull();
+    await store.setKey('ollama', home, 'sk-secret');
+    expect(await store.key('ollama', home)).toBe('sk-secret');
+    // The same server, whatever its path; never another host, port, scheme or provider
+    expect(await store.key('ollama', 'http://10.0.0.5:11434')).toBe('sk-secret');
+    for (const other of [
+      'http://10.0.0.6:11434/v1',
+      'http://10.0.0.5:1234/v1',
+      'https://10.0.0.5:11434/v1',
+    ])
+      expect(await store.key('ollama', other), other).toBeNull();
+    expect(await store.key('other', home)).toBeNull();
+    const row = (await db.secrets.toArray())[0]!;
     expect(new TextDecoder().decode(row.s)).not.toContain('sk-secret');
     // Sealed for its own row: moved to another provider's, it doesn't open
-    await db.secrets.put({ id: 'anthropic', s: row.s });
-    await expect(store.key('anthropic')).rejects.toThrow();
-    await store.setKey('openai', null);
-    expect(await store.key('openai')).toBeNull();
+    await db.secrets.put({ id: 'other http://10.0.0.5:11434', s: row.s });
+    await expect(store.key('other', home)).rejects.toThrow();
+    await store.setKey('ollama', home, null);
+    expect(await store.key('ollama', home)).toBeNull();
+  });
+
+  it('drops a key kept before keys had an address, and keeps the rest', async () => {
+    const name = `acct-old-${++n}`;
+    const old = new Dexie(aiDbName(name));
+    old.version(2).stores({ secrets: 'id', sent: 'id, at', undo: 'id' });
+    await old.table('secrets').put({ id: 'ollama', s: new Uint8Array([1]) });
+    await old.table('sent').put({ id: 'x', at: 1, s: new Uint8Array([1]) });
+    old.close();
+    const db = new AiDb(name);
+    expect(await db.secrets.count()).toBe(0);
+    expect(await db.sent.count()).toBe(1);
   });
 
   it('lists what was sent newest first, for 30 days, and clears it', async () => {
