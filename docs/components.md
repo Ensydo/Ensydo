@@ -9,38 +9,42 @@ and `src/routes/kit.css`; where a component comes from: [ui-libraries.md](ui-lib
 
 ## Need X → use Y
 
-| Need                                   | Use                                                                                                                                             |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Any button                             | `Button`: `variant` default, outline, secondary, ghost, quiet, muted, destructive, link                                                         |
-| A red action beside others             | `Button variant="destructive-ghost"`; as a settings row's outlined button `destructive-outline`; a question's solid red one `destructive-solid` |
-| Its size                               | `size` xs, sm, default, lg; icon-only: icon-xs, icon-sm, icon, icon-lg, icon-round (−, +, a sheet's close)                                      |
-| A phone sheet's button                 | `Button size="sheet"` (as round as its cards; `sheet-lg` the one Save), `touch` for a plain one                                                 |
-| Side-by-side choices as buttons        | `Button size="choice"` (`choice-lg` in a phone's sheet); small round ones `chip`                                                                |
-| A link inside a sentence               | `Button variant="link" size="inline"` (the surrounding text's size)                                                                             |
-| A header's or toolbar's icon button    | `Button size="icon-bar"` (dense with a mouse, 44 px on touch; `icon-bar-lg`: bigger icon)                                                       |
-| Text field, one line                   | `Input` (`h-control-lg` for a form's main field; `variant` filled, title)                                                                       |
-| A name heading its editor, with icon   | `IconNameField` (icon tile + `Input variant="title"`)                                                                                           |
-| A field with an icon, button or suffix | `InputGroup` (`.Root` `size` lg, sheet; `.Button` `size="action"`: its Add; `.Input`, `.Addon`, `.Text`, `.Textarea`)                           |
-| Text field, several lines              | `Textarea`                                                                                                                                      |
-| The sidebar head's search field        | `SearchWell` (`.Root`, `.Field`, `.Action`: the tool switcher's track look)                                                                     |
-| Pick one of a few, inline              | `Segment`s on a track with `segmented` (kit.css); `segmented-lg` where it leads a page                                                          |
-| Pick one of many                       | `Select` (never a native `<select>`; `.Trigger variant="filled"` beside its label in a sheet)                                                   |
-| On/off                                 | `Switch`; a tick in a list: `Checkbox`                                                                                                          |
-| A value on a range                     | `Slider`                                                                                                                                        |
-| Tabs over content                      | `Tabs`                                                                                                                                          |
-| A menu from a button / right click     | `DropdownMenu` / `ContextMenu`                                                                                                                  |
-| The same button many times on a page   | `DropdownMenu.Late`: the menu is built as the pointer or focus comes to the button                                                              |
-| A row in a sheet or popover            | `MenuRow` (`large` in a phone's sheet, `chosen`, `action`); on another element `menuRow()` (lib/utils.ts)                                       |
-| Which tag it is                        | `TagDot` (`components/app`; `row` in a menu): the tag icon means tags in general                                                                |
-| Search with a list                     | `Command`                                                                                                                                       |
-| Overlay: centred / from an edge        | `Dialog` / `Sheet`; a question: `AlertDialog`                                                                                                   |
-| A small panel by its trigger           | `Popover`; a hint: `Tooltip` (or `tip()`)                                                                                                       |
-| A date grid                            | `Calendar`                                                                                                                                      |
-| A person                               | `Avatar`                                                                                                                                        |
-| Loading                                | `Skeleton`, `Progress`                                                                                                                          |
-| A shortcut                             | `Kbd` (`variant` quiet, on-primary)                                                                                                             |
-| A line between things                  | `Separator` (rarely: the app has almost no lines)                                                                                               |
-| The app's sidebar                      | `Sidebar` (`.MenuButton`, `.Trigger`…)                                                                                                          |
+| Need                                              | Use                                                                                                                                             |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Any button                                        | `Button`: `variant` default, outline, secondary, ghost, quiet, muted, destructive, link                                                         |
+| A red action beside others                        | `Button variant="destructive-ghost"`; as a settings row's outlined button `destructive-outline`; a question's solid red one `destructive-solid` |
+| Its size                                          | `size` xs, sm, default, lg; icon-only: icon-xs, icon-sm, icon, icon-lg, icon-round (−, +, a sheet's close)                                      |
+| A phone sheet's button                            | `Button size="sheet"` (as round as its cards; `sheet-lg` the one Save), `touch` for a plain one                                                 |
+| Side-by-side choices as buttons                   | `Button size="choice"` (`choice-lg` in a phone's sheet); small round ones `chip`                                                                |
+| A link inside a sentence                          | `Button variant="link" size="inline"` (the surrounding text's size)                                                                             |
+| A header's or toolbar's icon button               | `Button size="icon-bar"` (dense with a mouse, 44 px on touch; `icon-bar-lg`: bigger icon)                                                       |
+| A button that is only words                       | `TextButton` (`variant` quiet; link, link-quiet: underlined, in a sentence)                                                                     |
+| Text field, one line                              | `Input` (`h-control-lg` for a form's main field; `variant` filled, title)                                                                       |
+| A name heading its editor, with icon              | `IconNameField` (icon tile + `Input variant="title"`)                                                                                           |
+| A field with an icon, button or suffix            | `InputGroup` (`.Root` `size` lg, sheet; `.Button` `size="action"`: its Add; `.Input`, `.Addon`, `.Text`, `.Textarea`)                           |
+| Text field, several lines                         | `Textarea`                                                                                                                                      |
+| Pick a file                                       | `FilePick`, never seen; a Button opens it (`ref.click()`)                                                                                       |
+| The text field in a row or well with its own edge | `InlineField` (`size` sm, lg, row): only the text                                                                                               |
+| The sidebar head's search field                   | `SearchWell` (`.Root`, `.Field`, `.Action`: the tool switcher's track look)                                                                     |
+| Pick one of a few, inline                         | `Segment`s on a track with `segmented` (kit.css); `segmented-lg` where it leads a page                                                          |
+| Pick one of many                                  | `Select` (never a native `<select>`; `.Trigger variant="filled"` beside its label in a sheet)                                                   |
+| On/off                                            | `Switch`; a tick in a list: `Checkbox`                                                                                                          |
+| A value on a range                                | `Slider`                                                                                                                                        |
+| Tabs over content                                 | `Tabs`                                                                                                                                          |
+| A menu from a button / right click                | `DropdownMenu` / `ContextMenu`                                                                                                                  |
+| The same button many times on a page              | `DropdownMenu.Late`: the menu is built as the pointer or focus comes to the button                                                              |
+| A row in a sheet or popover                       | `MenuRow` (`large` in a phone's sheet, `chosen`, `action`); on another element `menuRow()` (lib/utils.ts)                                       |
+| A row of a settings card that opens               | `CardRow` (`size` lg: two lines or an avatar, xl)                                                                                               |
+| Which tag it is                                   | `TagDot` (`components/app`; `row` in a menu): the tag icon means tags in general                                                                |
+| Search with a list                                | `Command`                                                                                                                                       |
+| Overlay: centred / from an edge                   | `Dialog` / `Sheet`; a question: `AlertDialog`                                                                                                   |
+| A small panel by its trigger                      | `Popover`; a hint: `Tooltip` (or `tip()`)                                                                                                       |
+| A date grid                                       | `Calendar`                                                                                                                                      |
+| A person                                          | `Avatar`                                                                                                                                        |
+| Loading                                           | `Skeleton`, `Progress`                                                                                                                          |
+| A shortcut                                        | `Kbd` (`variant` quiet, on-primary)                                                                                                             |
+| A line between things                             | `Separator` (rarely: the app has almost no lines)                                                                                               |
+| The app's sidebar                                 | `Sidebar` (`.MenuButton`, `.Trigger`…)                                                                                                          |
 
 ## Adding a look
 

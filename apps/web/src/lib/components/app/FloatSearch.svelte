@@ -1,6 +1,7 @@
 <script lang="ts">
   import { flushSync } from 'svelte';
   import { innerHeight } from 'svelte/reactivity/window';
+  import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import { m } from '#lib/i18n.js';
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
@@ -1214,13 +1215,13 @@
       class="fs-field bg-fill-quiet text-row order-first flex shrink-0 items-center gap-2.5 rounded-full ps-3 pe-1.5"
     >
       <Search class="text-muted-foreground size-5 shrink-0" />
-      <input
-        bind:this={input}
+      <InlineField
+        size="lg"
+        bind:ref={input}
         bind:value={query}
         type="search"
         enterkeyhint="search"
         autocomplete="off"
-        class="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-base outline-none [&::-webkit-search-cancel-button]:hidden"
         placeholder={m.search_placeholder()}
         aria-label={m.view_search()}
         data-testid="fs-input"

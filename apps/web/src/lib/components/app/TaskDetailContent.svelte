@@ -5,6 +5,8 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Plus from '@lucide/svelte/icons/plus';
   import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+  import { FilePick } from '#lib/components/ui/file-pick/index.js';
+  import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import MarkdownEditor from './LazyMarkdownEditor.svelte';
   import ChecklistEditor from './ChecklistEditor.svelte';
   import TaskCheckbox from './TaskCheckbox.svelte';
@@ -253,14 +255,14 @@
             }}
           >
             <Plus class="text-primary size-4 shrink-0" />
-            <input
+            <InlineField
               data-testid="subtask-add"
-              class="placeholder:text-muted-foreground h-8 min-w-0 flex-1 bg-transparent text-sm outline-none"
+              size="row"
               placeholder={m.add_subtask()}
               aria-label={m.add_subtask()}
               enterkeyhint="done"
               bind:value={d.newSubtask}
-              bind:this={d.subtaskInput}
+              bind:ref={d.subtaskInput}
               onblur={() => {
                 // Left without Enter (another field, Save, a tap outside): added, as the title is
                 // kept. Not when the window lost focus (another app or tab): typing goes on there
@@ -298,11 +300,9 @@
   {#if !p.draft}
     <TaskAttachments bind:this={d.attachments} task={p.task} />
   {:else if app.me?.files}
-    <input
-      bind:this={d.draftInput}
-      type="file"
+    <FilePick
+      bind:ref={d.draftInput}
       multiple
-      class="hidden"
       data-testid="draft-attach-input"
       onchange={(e) => {
         const picked = [...(e.currentTarget.files ?? [])];

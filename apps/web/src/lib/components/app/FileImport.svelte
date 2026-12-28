@@ -21,6 +21,7 @@
   import ListIcon from './ListIcon.svelte';
   import { ensurePersonalArea } from '#lib/nesting.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { FilePick } from '#lib/components/ui/file-pick/index.js';
   import { SettingsGroup, SettingsRow } from './settings/index.js';
 
   /**
@@ -174,15 +175,7 @@
   }
 </script>
 
-<input
-  bind:this={fileInput}
-  type="file"
-  {accept}
-  {multiple}
-  class="hidden"
-  data-testid="{testid}-file"
-  onchange={picked}
-/>
+<FilePick bind:ref={fileInput} {accept} {multiple} data-testid="{testid}-file" onchange={picked} />
 <!-- The file and what it is in one row, its button beside it (not a lone button in a card). -->
 <SettingsGroup {title}>
   <SettingsRow
