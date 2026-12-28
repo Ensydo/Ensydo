@@ -1055,7 +1055,7 @@ struct SessionTests {
     #expect(titles() == [["Apples"], ["Pears"]])
     #expect(page.shown.model?.groups.first?.key.kind == "priority")
     #expect(page.shown.model?.options.doneMode == "section")
-    #expect(page.shown.model?.options.overdueLast == true)
+    #expect(page.shown.model?.options.overdue == .bottom)
     // A change on the page as chosen reaches it.
     await s.add("Plums today !high", from: .other)
     await until { titles().first?.count == 2 }
@@ -1065,7 +1065,7 @@ struct SessionTests {
     page.choose("overdue", nil)
     page.reset()
     run = Task { await page.run() }
-    await until { titles().count == 1 && page.shown.model?.options.overdueLast == false }
+    await until { titles().count == 1 && page.shown.model?.options.overdue == .default }
     #expect(page.shown.model?.options.group == "due")
     #expect(page.shown.model?.options.sort == "priority")
     run.cancel()
@@ -1295,7 +1295,7 @@ struct SessionTests {
     // As the page does: another look is another run.
     run.cancel()
     page.foldSubtasks(trip)
-    #expect(page.look.listed["foldedSubtasks"] == [.string(trip)])
+    #expect(page.look.listed?["foldedSubtasks"] == [.string(trip)])
     run = Task { await page.run() }
     await until { rows.count == 1 }
     #expect(rows.map(\.fold) == [true])
@@ -1315,9 +1315,35 @@ struct SessionTests {
     run.cancel()
   }
 
-  /// An area can be laid out as a board elsewhere, and the core then leaves its lists out.
-  @Test func aListIsAskedForAsRows() {
-    #expect(ScreenKey.list("a").json["look"]?["layout"] == "list")
+  // @feature:lists.color-on-tasks
+  @Test func aNewListIsMadeAsItsFormSays() async throws {
+    let s = try await started()
+    let area = try #require(await s.createArea("Family", icon: nil, color: nil, personal: "Mine"))
+    let trips = try #require(await s.createList("Trips", color: "teal", board: true, into: area))
+    s.editList(trips, [.marked(true)])
+    let browse = try await screen(s, .browse, as: Browse.self) {
+      $0.areas.flatMap(\.lists).first { $0.id == trips }?.marked == true
+    }
+    #expect(browse.areas.first { $0.id == area }?.lists.map(\.id) == [trips])
+    #expect(try await screen(s, .list(trips), as: ListScreen.self).isBoard)
+    #expect(s.problem == nil)
+  }
+
+  /// Asked for as rows; picked as a board on another device it's still shown, without its lists.
+  @Test func anAreaLaidOutAsABoardIsShown() async throws {
+    let s = try await started()
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let area = try #require(await s.createArea("Family", icon: nil, color: nil, personal: "Mine"))
+    s.setLayout(area, to: "board")
+    _ = try await screen(s, .list(area), as: ListScreen.self) { $0.layout == "board" }
+    let page = Listing(area, s.hub, kept: kept)
+    var run = Task { await page.run() }
+    await until { page.look.asRows }
+    run.cancel()
+    run = Task { await page.run() }
+    await until { page.shown.model != nil }
+    #expect(page.shown.model?.isBoard == false)
+    run.cancel()
   }
 
   // @feature:board.columns

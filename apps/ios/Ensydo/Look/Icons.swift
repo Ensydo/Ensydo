@@ -77,6 +77,7 @@ enum Icon: String, CaseIterable {
   case routines = "repeat"
   case scan = "scan-text"
   case search = "search"
+  case rows = "rows-2"
   case section = "rows-3"
   case seen = "eye"
   case share = "user-round-plus"

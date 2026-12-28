@@ -2353,6 +2353,16 @@
         }
       }
     },
+    "After routines": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach den Routinen"
+          }
+        }
+      }
+    },
     "After your password, also a 6-digit code from an authenticator app on your phone. Passkeys don’t need it: they’re two factors already.": {
       "localizations": {
         "de": {
@@ -2719,6 +2729,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archivierte Listen"
+          }
+        }
+      }
+    },
+    "Area": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich"
           }
         }
       }
@@ -3493,6 +3513,16 @@
         }
       }
     },
+    "Cards in columns you drag between, like To do → Doing → Done. For projects with stages. You can change this any time under View.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karten in Spalten, die du verschiebst, etwa Offen → In Arbeit → Erledigt. Für Projekte mit Phasen. Das lässt sich jederzeit unter Ansicht ändern."
+          }
+        }
+      }
+    },
     "Category": {
       "localizations": {
         "de": {
@@ -4093,16 +4123,6 @@
         }
       }
     },
-    "Create": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erstellen"
-          }
-        }
-      }
-    },
     "Create an account": {
       "localizations": {
         "de": {
@@ -4113,12 +4133,32 @@
         }
       }
     },
+    "Create area": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich erstellen"
+          }
+        }
+      }
+    },
     "Create link": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Link erstellen"
+          }
+        }
+      }
+    },
+    "Create list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste erstellen"
           }
         }
       }
@@ -10185,6 +10225,16 @@
         }
       }
     },
+    "Show the list colour on its tasks in Today and other mixed views": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listenfarbe an ihren Aufgaben in Heute und anderen gemischten Ansichten zeigen"
+          }
+        }
+      }
+    },
     "Shows": {
       "localizations": {
         "de": {
@@ -11011,6 +11061,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgaben und Notizen: Titel, Beschreibungen, Checklisten"
+          }
+        }
+      }
+    },
+    "Tasks in order, in sections if you like. For errands, shopping and everyday to-dos. You can change this any time under View.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben der Reihe nach, auf Wunsch in Abschnitten. Für Besorgungen, Einkäufe und den Alltag. Das lässt sich jederzeit unter Ansicht ändern."
           }
         }
       }
@@ -12075,12 +12135,12 @@
         }
       }
     },
-    "Top": {
+    "Top, above routines": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Oben"
+            "value": "Oben, über den Routinen"
           }
         }
       }
