@@ -17,6 +17,7 @@ import {
   MemoryStorage,
   moveItem,
   purgeItems,
+  purgeList,
   readAttachment,
   restoreFiles,
   setCheckin,
@@ -46,7 +47,7 @@ async function setup(n: number, page?: number) {
     });
   const devices = await Promise.all(Array.from({ length: n }, newDevice));
   const list = await createList(devices[0]!, { name: 'Trip', order: 'a0' });
-  return { server, devices, list, newDevice };
+  return { server, devices, list, newDevice, masterKey };
 }
 
 async function settle(server: FakeServer, devices: SyncEngine[]) {
@@ -604,5 +605,80 @@ describe('a backup restored after its tasks were deleted for good', () => {
       cleanUp();
       expect(await read()).toEqual(data);
     });
+  });
+});
+
+describe('a backup restored after a list was deleted for good', () => {
+  const lists = async (e: SyncEngine) =>
+    (await ofTypes(e, 'list')).filter((r) => fields(r).name === 'Trip');
+  /** Syncs (not without a server); then the list is here once with its task, and on a new device. */
+  async function expectList(e: SyncEngine, online: Awaited<ReturnType<typeof setup>> | null) {
+    if (online) await settle(online.server, [e]);
+    const devices = [e];
+    if (online) devices.push(await online.newDevice());
+    if (online) await devices[1]!.sync();
+    let id = '';
+    for (const d of devices) {
+      const [list, ...more] = await lists(d);
+      expect(more).toEqual([]);
+      expect(await titled(d, 'one')).toMatchObject([{ spaceId: list?.id }]);
+      id = list!.id;
+    }
+    return id;
+  }
+
+  // Each time, however far its deletion got: not sent (without a server it never is), sent (the
+  // last pull still lists it), and heard of.
+  it.each([
+    ['without a server', false, 0],
+    ['before the deletion went out', true, 0],
+    ['right after it went out', true, 1],
+    ['later', true, 2],
+  ])('brings it back with its tasks, again and again: %s', async (_, online, syncs) => {
+    const world = await setup(1);
+    const [a] = world.devices as [SyncEngine];
+    await createItem(a, world.list, { title: 'one', order: 'a0' });
+    if (online) await settle(world.server, [a]);
+    const backup = await backupOf(a);
+    let list = world.list;
+    for (let i = 0; i < 3; i++) {
+      await purgeList(a, list);
+      for (let n = 0; n < syncs; n++) await a.sync();
+      expect(await lists(a)).toEqual([]);
+      expect(await a.restoreBackup(backup, manifest)).toMatchObject({ skipped: 0 });
+      const back = await expectList(a, online ? world : null);
+      expect(back).not.toBe(list);
+      // Restored again (for its files, say) it's the same one.
+      await a.restoreBackup(backup, manifest);
+      expect(await expectList(a, online ? world : null)).toBe(back);
+      list = back;
+    }
+  });
+
+  it.each([
+    ['without a server', false],
+    ['with one', true],
+  ])('brings it back into another account it was restored into: %s', async (_, online) => {
+    const world = await setup(1);
+    const [a] = world.devices as [SyncEngine];
+    await createItem(a, world.list, { title: 'one', order: 'a0' });
+    const backup = await backupOf(a);
+    const other = '22222222-2222-4222-8222-222222222222';
+    const server = new FakeServer(undefined, other);
+    const b = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId: other,
+      masterKey: world.masterKey,
+      historyHoldMs: 0,
+    });
+    for (let i = 0; i < 3; i++) {
+      await b.restoreBackup(backup, manifest);
+      if (online) await settle(server, [b]);
+      const list = await expectList(b, null);
+      await purgeList(b, list);
+      if (online) await settle(server, [b]);
+      expect(await lists(b)).toEqual([]);
+    }
   });
 });

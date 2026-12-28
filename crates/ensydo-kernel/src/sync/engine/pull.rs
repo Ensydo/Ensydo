@@ -23,8 +23,8 @@ use crate::sync::transport::{FileRef, Transport};
 
 /// A queue entry of `META_SPACE_DELETE_LOG` (`{ id }`).
 #[derive(Deserialize)]
-struct IdOnly {
-    id: String,
+pub(super) struct IdOnly {
+    pub(super) id: String,
 }
 
 /// How often one sync starts over for a new sync epoch: a server restored once needs one.
