@@ -285,6 +285,14 @@
     );
   }
 
+  /** Its slide or fade still on its way */
+  const slides = () =>
+    (sheet?.getAnimations() ?? []).filter(
+      (a) =>
+        a instanceof CSSTransition &&
+        (a.transitionProperty === 'transform' || a.transitionProperty === 'opacity'),
+    );
+
   function hide() {
     clearTimeout(openTimer);
     if (drop(up, id)) requestAnimationFrame(() => up.length || covered());
@@ -304,10 +312,23 @@
     // screen's bottom until it was taken away.)
     apply(height + (floating ? 0 : liftTo), ms, half);
     clearTimeout(closeTimer);
+    const gone = () => {
+      clearTimeout(closeTimer);
+      mounted = false;
+      onclosed?.();
+    };
     closeTimer = setTimeout(
       () => {
-        mounted = false;
-        onclosed?.();
+        // Its slide starts with the first frame after this, which a busy phone draws late: still
+        // sliding by now, it stays until it's out (it vanished on the way, or never slid,
+        // xDzlhfj8). A page that draws no frames (in the background) doesn't wait for good.
+        const sliding = slides();
+        if (!sliding.length) return gone();
+        const limit = (closeTimer = setTimeout(gone, 2000));
+        void Promise.allSettled(sliding.map((a) => a.finished)).then(() => {
+          // (Opened again meanwhile: `show` cleared the timer.)
+          if (closeTimer === limit && !open) gone();
+        });
       },
       slowed(reduced() ? fadeMs() : ms) + 20,
     );
