@@ -19,8 +19,9 @@
 #   the native Android app's emulator smoke (`native`, native-app.yml) when what it sees changed;
 #   the native Android theme against the web CSS (`tokens`) when the CSS or the generator changed.
 # - main's pushes: none of it when the merge queue's run passed the same commit (the queue merges
-#   its group's commit as it is; `reuse`), only `warm`: the caches pull requests read from main,
-#   each only when main doesn't have it yet. Otherwise (the queue bypassed) the always-on part.
+#   its group's commit as it is; `reuse`), only the `warm` jobs: the caches pull requests read from
+#   main, each only when main doesn't have it yet (`warm-missing`). Otherwise (the queue bypassed)
+#   the always-on part.
 # - next's pushes (the branch several agents push to, landed on main in batches): a fast run, not a gate.
 #   The always-on part, the Rust workspace, `kernel-tests`, the native app (its emulator smoke too)
 #   and one shard of core e2e specs (pr-gates.ts NEXT_SPECS). One run at a time: pushes that wait
@@ -103,8 +104,8 @@ env:
 jobs:
   # A merge group whose files (its tree) its pull request's run already passed: main hasn't moved
   # since, so nothing can turn out differently. main's push whose commit its merge group's run
-  # passed: the same. Its output `pr_run` (that run's ID) makes every other job skip (but `warm`)
-  # and `gate` pass (packages/release src/same-tree.ts). It looks only in merge groups and pushes
+  # passed: the same. Its output `pr_run` (that run's ID) makes every other job skip (but the
+  # `warm` ones) and `gate` pass (packages/release src/same-tree.ts). It looks only in merge groups and pushes
   # but runs on every event, its steps skipped: a skipped job would skip every job below it that has
   # no status check in its `if:` (GitHub's implicit success() looks at the whole chain). `gate`
   # needs it green. Same files aren't the same commits: it also checks the commits' metadata, on
@@ -175,21 +176,25 @@ jobs:
   # failure here leaves the run green, and a marker that outlived its build cache (two pushes
   # warming at once, a revert) heals at night: the nightly's image jobs and `server-cache` write
   # their scopes again.
-  warm:
+  warm-missing:
     needs: reuse
     if: github.event_name == 'push' && needs.reuse.outputs.pr_run != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     continue-on-error: true
     permissions:
       contents: read
       actions: read
     outputs:
+      sources: ${{ steps.keys.outputs.sources }}
+      app_key: ${{ steps.keys.outputs.app }}
+      site_key: ${{ steps.keys.outputs.site }}
+      app: ${{ steps.missing.outputs.app }}
+      site: ${{ steps.missing.outputs.site }}
       pnpm: ${{ steps.missing.outputs.pnpm }}
       pnpm_site: ${{ steps.missing.outputs.pnpm_site }}
       native: ${{ steps.missing.outputs.native_gradle == 'true' || steps.missing.outputs.native_robolectric == 'true' }}
     steps:
-      # The whole history: the build's sources and the site's changelog.
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -237,8 +242,25 @@ jobs:
           KEYS: ${{ steps.keys.outputs.list }}
         run: node packages/release/src/cli.ts cache-missing
 
+  # The builds take 16 min: the other warm jobs need only `warm-missing`, so main's run, which a
+  # release waits for, ends sooner (run 52253083003).
+  warm:
+    needs: warm-missing
+    if: needs.warm-missing.outputs.app == 'true' || needs.warm-missing.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # The whole history: the site's changelog.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
       - name: Set up Docker Buildx
-        if: steps.missing.outputs.app == 'true' || steps.missing.outputs.site == 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: image=ghcr.io/ensydo/mirror/docker.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
@@ -247,7 +269,7 @@ jobs:
       # The web app as `image-web` builds it; the server as the release builds it (its scope) and
       # as `image-server` does (its dependency cache).
       - name: Build the web app
-        if: steps.missing.outputs.app == 'true'
+        if: needs.warm-missing.outputs.app == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -255,10 +277,10 @@ jobs:
           cache-from: type=gha,scope=app
           cache-to: type=gha,scope=app,mode=max
           build-args: |
-            VERSION=${{ steps.keys.outputs.sources }}
+            VERSION=${{ needs.warm-missing.outputs.sources }}
 
       - name: Build the server
-        if: steps.missing.outputs.app == 'true'
+        if: needs.warm-missing.outputs.app == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -268,31 +290,31 @@ jobs:
 
       # image-server's dependency cache (.github/actions/server), which only main saves.
       - name: Build the server on the runner
-        if: steps.missing.outputs.app == 'true'
+        if: needs.warm-missing.outputs.app == 'true'
         uses: ./.github/actions/server
         with:
           save: 'true'
 
       - name: The app's build is cached
-        if: steps.missing.outputs.app == 'true'
+        if: needs.warm-missing.outputs.app == 'true'
         run: echo ok > warm-app.txt
 
       - name: Mark the app's build as cached
-        if: steps.missing.outputs.app == 'true'
+        if: needs.warm-missing.outputs.app == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: warm-app.txt
-          key: ${{ steps.keys.outputs.app }}
+          key: ${{ needs.warm-missing.outputs.app_key }}
 
       - name: History for the site's changelog
-        if: steps.missing.outputs.site == 'true'
+        if: needs.warm-missing.outputs.site == 'true'
         run: |
           mkdir -p apps/site/src/generated
           last=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || echo HEAD)
           apps/site/dev/git-log.sh "$last" > apps/site/src/generated/git-log.txt
 
       - name: Build the site image
-        if: steps.missing.outputs.site == 'true'
+        if: needs.warm-missing.outputs.site == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -301,15 +323,15 @@ jobs:
           cache-to: type=gha,scope=site,mode=max
 
       - name: The site's install is cached
-        if: steps.missing.outputs.site == 'true'
+        if: needs.warm-missing.outputs.site == 'true'
         run: echo ok > warm-site.txt
 
       - name: Mark the site's install as cached
-        if: steps.missing.outputs.site == 'true'
+        if: needs.warm-missing.outputs.site == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: warm-site.txt
-          key: ${{ steps.keys.outputs.site }}
+          key: ${{ needs.warm-missing.outputs.site_key }}
 
   # native-app.yml's caches (Gradle's, Robolectric's android-all jars, the Rust one), which only main
   # saves and only its `core` (Rust) and `unit` (Gradle, Robolectric) jobs write: main's pushes skip
@@ -317,16 +339,16 @@ jobs:
   # and every run fetched the jars from Maven Central, which answered 429 (VaultTest and AlarmsTest
   # red in the queue). Only `core` and `unit`.
   warm-native:
-    needs: warm
-    if: needs.warm.outputs.native == 'true'
+    needs: warm-missing
+    if: needs.warm-missing.outputs.native == 'true'
     uses: ./.github/workflows/native-app.yml
     with:
       warm: true
 
   # `check`'s pnpm store (the test jobs restore it too), in its container (the cache's version includes the store's path).
   warm-pnpm:
-    needs: warm
-    if: needs.warm.outputs.pnpm == 'true'
+    needs: warm-missing
+    if: needs.warm-missing.outputs.pnpm == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     continue-on-error: true
@@ -354,8 +376,8 @@ jobs:
 
   # `site`'s pnpm store, in its container.
   warm-pnpm-site:
-    needs: warm
-    if: needs.warm.outputs.pnpm_site == 'true'
+    needs: warm-missing
+    if: needs.warm-missing.outputs.pnpm_site == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     continue-on-error: true
