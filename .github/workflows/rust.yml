@@ -46,11 +46,11 @@ defaults:
 
 # The caches: only main's pushes save them (docs/decisions/2026-12-16-ci-caches-are-saved-only-on-main.md);
 # pull requests restore main's.
-# GIT_HTTP_LOW_SPEED: a checkout whose connection goes silent hung until its step's time limit (run
-# 52223773360): git gives up on it after 40 s, and actions/checkout asks again (three tries).
+# GIT_HTTP_LOW_SPEED: git gives up on a checkout whose connection goes silent or crawls, and
+# actions/checkout asks again (three tries; ci.yml).
 env:
-  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
-  GIT_HTTP_LOW_SPEED_TIME: '40'
+  GIT_HTTP_LOW_SPEED_LIMIT: '500000'
+  GIT_HTTP_LOW_SPEED_TIME: '30'
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
 

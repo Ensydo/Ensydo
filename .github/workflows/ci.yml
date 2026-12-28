@@ -95,11 +95,13 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# A checkout whose connection goes silent hung until its step's time limit (run 52223773360): git
-# gives up on it after 40 s, and actions/checkout asks again (three tries, inside its 5 minutes).
+# A checkout whose connection goes silent (run 52223773360) or crawls (87 MB at 150 kB/s took ten
+# minutes, and `reuse` over its five: run 52277952437) hung until its job's time limit. A good one
+# gets over 20 MB/s: under 500 kB/s for 30 s git gives up on it, and actions/checkout asks again
+# (three tries, inside its 5 minutes).
 env:
-  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
-  GIT_HTTP_LOW_SPEED_TIME: '40'
+  GIT_HTTP_LOW_SPEED_LIMIT: '500000'
+  GIT_HTTP_LOW_SPEED_TIME: '30'
 
 jobs:
   # A merge group whose files (its tree) its pull request's run already passed: main hasn't moved
