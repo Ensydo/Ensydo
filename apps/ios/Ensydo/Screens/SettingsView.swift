@@ -370,8 +370,8 @@ private struct SettingsPageView: View {
 
   @ViewBuilder private var rows: some View {
     switch page {
-    case .all, .privacy, .data, .calendars, .licenses, .feedback, .templates, .ticktick, .google, .todoist, .ics,
-      .pasted:
+    case .all, .privacy, .data, .calendars, .licenses, .feedback, .templates, .ticktick, .google,
+      .todoist, .ics, .pasted:
       EmptyView()
     case .importing: ImportPage()
     case .appearance: AppearancePage()
