@@ -16,11 +16,12 @@ nonisolated final class SharingPage: Sendable {
       <meta name="viewport" content="width=device-width"></head>
       <body style="font: 20px system-ui; margin: 24px"><h1>\(title)</h1>
       <img src="/leak.png" alt="The leak" style="width: 100%">
-      <button id="share" disabled style="font: inherit; margin-top: 24px">Share the picture</button>
+      <button id="share" disabled style="font: inherit; margin-top: 24px">Send the picture</button>
       <script type="module">
         const picture = await (await fetch("/leak.png")).blob();
         const file = new File([picture], "leak.png", { type: "image/png" });
-        share.onclick = () => navigator.share({ files: [file] });
+        share.onclick = () => navigator.share({ files: [file] })
+          .catch((e) => { document.querySelector("h1").textContent = e; });
         share.disabled = false;
       </script></body></html>
       """.utf8)

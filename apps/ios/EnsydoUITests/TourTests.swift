@@ -438,7 +438,7 @@ nonisolated final class TourTests: XCTestCase {
 
     // The picture on it, by the page's button.
     safari.activate()
-    let send = safari.webViews.buttons["Share the picture"]
+    let send = safari.webViews.buttons["Send the picture"]
     seeIn(safari, send, "the page again")
     XCTAssert(send.wait(for: \.isEnabled, toEqual: true, timeout: 15), "the page has no picture to share")
     // Safari comes back from behind the app: a tap while it moves is lost.
