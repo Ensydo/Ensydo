@@ -293,6 +293,8 @@ private struct Tabs: View {
       guard tellsCrash, let prefs = session.settings.shown.model?.prefs else { return }
       // Not into the start itself.
       try? await Task.sleep(for: .seconds(1))
+      // The demo takes back what's said while it fills.
+      await Launch.full()
       if Task.isCancelled { return }
       await session.tellCrash(
         ask: prefs.askReports, always: prefs.alwaysReports, sample: Launch.crash)
