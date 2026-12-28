@@ -73,7 +73,8 @@ export const sameChance = (ctx: BrowserContext) =>
 
 /**
  * The page at rest: synced (a long sync puts a badge on the picture), and nothing in it has
- * changed for a moment (what the app mounts when the browser is idle is there).
+ * changed for a moment (what the app mounts when the browser is idle is there), its fades at their
+ * end and its "1 minute ago"s all "just now".
  */
 export async function atRest(page: Page) {
   await expect(page.locator('[data-testid=sync-status][data-state=syncing]')).toHaveCount(0);
@@ -98,6 +99,18 @@ export async function atRest(page: Page) {
         }
       }),
   );
+  await page.evaluate(() => {
+    // A closed sheet's fades stand still halfway while nothing draws it: to their end.
+    for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
+    // Two sheets closing into each other leave the page's overscroll as either had it.
+    document.documentElement.style.removeProperty('overscroll-behavior-y');
+    // How long ago a comment was written depends on how fast the run is.
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode as Text;
+      if (/^\s*\d+ minutes? ago\s*$/.test(text.data)) text.data = 'just now';
+    }
+  });
 }
 
 /**
