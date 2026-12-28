@@ -705,6 +705,7 @@ private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, onAdd: (Cal
     // `grab`); the day under the finger is lit.
     val move = LocalMoveToDay.current
     val lift = remember { Lift() }
+    LiftSettles(lift, model)
     val weeksAt = remember { arrayOfNulls<LayoutCoordinates>(1) }
     var target by remember { mutableStateOf<String?>(null) }
     val weeks by rememberUpdatedState(model.weeks)
@@ -741,8 +742,8 @@ private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, onAdd: (Cal
     val drag = MonthDrag(
         lift,
         // (Only while a chip is held: a drag cancelled leaves its last day behind.)
-        plusDay ?: target?.takeIf { lift.item != null },
-        ghost = lift.item?.title ?: newTask,
+        plusDay ?: target?.takeIf { lift.held != null },
+        ghost = lift.held?.title ?: newTask,
         add = { onAdd(CalendarSpot(it, null)) },
         addLabel = newTask,
         said = { day, bars -> monthDaySays(resources, day, bars) },
@@ -753,7 +754,9 @@ private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, onAdd: (Cal
             val day = dayAt(finger)
             // Let go on the day it's already on: nothing to move (the web's `moved` check).
             val home = weeks.any { w -> w.days.any { it.date == day && it.items.any { i -> i.key == item.key } } }
-            if (day != null && !home && item.taskId != null) move(item.taskId, day)
+            val moves = day != null && !home && item.taskId != null
+            if (moves) move(item.taskId, day)
+            moves
         },
     )
     Box(modifier.fillMaxSize().onPlaced { lift.at = it }) {
@@ -773,7 +776,7 @@ private class MonthDrag(
     val said: (MonthDay, List<MonthBar>) -> String,
     val locale: Locale,
     val aim: (Offset) -> Unit,
-    val drop: (MonthItem, Offset) -> Unit,
+    val drop: (MonthItem, Offset) -> Boolean,
 )
 
 /** "Tuesday, 15 December, Today, Conference, Call mom, +2": a month's day with all that's on it, also what has no room. */

@@ -28,6 +28,9 @@ interface ScreenSource : ScreenReaders {
     /** Sends an event to the core; [event] is built on the core's thread (take the tap's time before). */
     fun send(event: () -> JSONObject)
 
+    /** Returns once the store has answered all that was sent before, however long that takes ([Driver.written]). */
+    suspend fun written() = Unit
+
     /** How routine writes ended (the core's `{"call":"checkin",…}`, `{"call":"routineSet",…}`, `{"call":"routineSaved",…}` and `{"call":"routineMoved",…}`): what to ask or toast next. */
     val checkins: Flow<String> get() = emptyFlow()
 
@@ -111,6 +114,10 @@ class ScreenHub : ScreenSource {
 
     override fun send(event: () -> JSONObject) {
         driver?.send(event)
+    }
+
+    override suspend fun written() {
+        driver?.written()
     }
 
     /**
