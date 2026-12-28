@@ -478,7 +478,7 @@ struct SessionTests {
   @Test func plainHttpOnlyReachesTheOwnNetwork() throws {
     for own in [
       "https://example.com", "http://localhost:8080", "http://127.0.0.1", "http://10.1.2.3",
-      "http://172.16.0.1", "http://172.31.0.1", "http://192.168.1.4:8080", "http://169.254.1.1",
+      "http://172.16.0.1", "http://172.31.0.1", "http://192.168.7.25:8080", "http://169.254.1.1",
       "http://100.64.0.1", "http://[::1]:8080", "http://[fd12::1]", "http://[fe80::1]",
       "http://nas.local", "http://nas", "HTTP://NAS",
     ] { #expect(Http.allowed(try #require(URL(string: own))), "\(own)") }
