@@ -60,6 +60,7 @@ public enum ScreenKey: Hashable, Sendable {
   case task(String)
   /// How this device shows it is part of which screen it is.
   case list(String, ListLook = .init())
+  case board(String, ListLook = .init())
   /// The tasks' tags, and those there are; what's typed; the ones on when it opened. `many`: they're
   /// a selection's. `draft`: a new task's so far, without a task.
   case tags(of: [String], String, first: [String]?, many: Bool = false, draft: [String]? = nil)
@@ -125,6 +126,8 @@ public enum ScreenKey: Hashable, Sendable {
     case .task(let id): ["screen": "task", "id": .string(id)]
     case .list(let id, let look):
       ["screen": "list", "id": .string(id), "look": look.listed]
+    case .board(let id, let look):
+      ["screen": "board", "id": .string(id), "look": look.listed]
     case .archive: ["screen": "archive"]
     case .trash: ["screen": "trash"]
     case .completed(let wontdo, let folded, let limit):

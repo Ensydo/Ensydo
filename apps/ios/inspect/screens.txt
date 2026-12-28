@@ -50,3 +50,4 @@ reminders|-tab reminders
 completed|-tab completed
 archive|-tab archive
 trash|-tab trash
+board|-list 'Website relaunch' -board YES

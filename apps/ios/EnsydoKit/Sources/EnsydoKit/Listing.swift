@@ -35,8 +35,8 @@ public struct ListLook: Hashable, Sendable, Codable {
     return look.isEmpty ? nil : .object(look)
   }
 
-  /// A list's. As rows: there are no boards here yet, and the core leaves an area's lists out of
-  /// one laid out as a board.
+  /// A list's. As rows, unless the user chose otherwise (`setLayout`): the core leaves an area's
+  /// lists out of one laid out as a board.
   var listed: JSON {
     var look: [String: JSON] = if case .object(let look) = json { look } else { [:] }
     look["layout"] = "list"
@@ -160,6 +160,27 @@ public final class Listing<Model: Viewed> {
   }
   private static func write(_ kept: UserDefaults, _ key: String, _ value: some Encodable) {
     kept.set(try? JSONEncoder().encode(value), forKey: key)
+  }
+}
+
+/// A list's board, in the look its page has. A new look keeps the old board until it's there.
+@MainActor
+@Observable
+public final class BoardModel {
+  public private(set) var shown: Board?
+  @ObservationIgnored private let id: String
+  @ObservationIgnored private let hub: ScreenHub
+
+  public init(_ list: String, _ hub: ScreenHub) {
+    id = list
+    self.hub = hub
+  }
+
+  /// Until it's cancelled: in a `.task(id:)` of the look.
+  public func run(_ look: ListLook) async {
+    let screen = ScreenModel<Board>(.board(id, look), hub)
+    screen.onModel = { [weak self] in self?.shown = $0 }
+    await screen.run()
   }
 }
 
