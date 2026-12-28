@@ -47,7 +47,7 @@ import { segmentOf, type VIEW_PATHS } from '#lib/routes.js';
 import { DexieStorage, EnsydoDb } from '#lib/storage.js';
 import { HOLD_MAX_MS, afterMotion, holdForMotion, warmCards, warmed } from '#lib/calm.js';
 import { FrameMeter } from './frames';
-import { addShowcase } from '#lib/showcase.js';
+import addShowcase from '#lib/showcase-add.js';
 import { HOLD_MS } from '#lib/mobile-nav/add-drag.svelte.js';
 import { localDate } from '#lib/dates.js';
 import { touchOnly } from '#lib/pointer.js';
