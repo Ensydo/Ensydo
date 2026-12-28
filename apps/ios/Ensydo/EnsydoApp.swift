@@ -83,6 +83,11 @@ enum Launch {
     ? LocalTasks(counts: .init(tasks: 12, lists: 3, routines: 0)) : nil
   /// `-demo YES -startsync YES`: Start syncing was tapped: the demo's tasks wait beside a log-in.
   static let startSync = UserDefaults.standard.bool(forKey: "startsync")
+  /// `-fresh YES -ended YES`: the start screen once the server ended the login that was here.
+  static let sampleEnded =
+    UserDefaults.standard.bool(forKey: "ended")
+    ? URL(string: "https://app.ensydo.com").map { Session.Waiting(server: $0, email: "ana@example.com") }
+    : nil
   /// `-server http://…`: what the sign-in's server field begins with.
   static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).
