@@ -33,7 +33,6 @@ struct CalendarView: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      head
       if let shown = page.shown {
         MonthWeeks(month: shown) { day = DayID(id: $0) }
           .id(shown.month)
@@ -47,10 +46,7 @@ struct CalendarView: View {
     .clipped()
     .animation(.snappy, value: page.shown?.month)
     .background(Tone.background.ignoresSafeArea())
-    .navigationTitle(name)
-    .navigationBarTitleDisplayMode(.inline)
-    // The page's own title says it.
-    .toolbar { ToolbarItem(placement: .principal) { Color.clear.accessibilityHidden(true) } }
+    .header(name, tools: tools) { Glyph(.calendar, 24).foregroundStyle(Tone.red) }
     .task(id: month) { await page.run(.calendar(month: month)) }
     .task(id: page.shown?.nextDayAt) {
       guard let at = page.shown?.nextDayAt else { return }
@@ -61,14 +57,9 @@ struct CalendarView: View {
     .sheet(item: $day) { DaySheet(day: $0.id, hub: hub).says().tint(Tone.primaryText) }
   }
 
-  private var head: some View {
-    HStack(spacing: 0) {
-      Text(name).type(Typography.title).foregroundStyle(Tone.foreground).lineLimit(1)
-        .minimumScaleFactor(0.7)
-        .contentTransition(.opacity)
-        .accessibilityAddTraits(.isHeader)
-      Spacer(minLength: 8)
-      if let shown = page.shown {
+  @ViewBuilder private var tools: some View {
+    if let shown = page.shown {
+      HStack(spacing: 0) {
         if shown.month != shown.thisMonth {
           Button("Today") {
             turn = shown.month < shown.thisMonth ? 1 : -1
@@ -77,15 +68,13 @@ struct CalendarView: View {
           .type(Typography.label).foregroundStyle(Tone.primaryText)
           .buttonStyle(.plain)
           .frame(minWidth: 44, minHeight: 44)
-          .padding(.trailing, 4)
+          .padding(.horizontal, 4)
           .accessibilityLabel("Go to today")
         }
         step(.chevronLeft, "Previous month") { go(to: shown.prev, shown, -1) }
         step(.chevronRight, "Next month") { go(to: shown.next, shown, 1) }
       }
     }
-    .padding(.leading, 16).padding(.trailing, 6)
-    .frame(minHeight: 52)
   }
 
   private func step(_ icon: Icon, _ name: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
