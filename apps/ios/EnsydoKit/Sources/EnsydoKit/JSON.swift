@@ -26,7 +26,11 @@ public enum JSON: Sendable, Hashable {
     }
   }
   /// Nil for `null` as well as for a missing field.
-  public var present: JSON? { self == .null ? nil : self }
+  public var present: JSON? {
+    // Not `? nil : self`: there `nil` is read as a JSON, so `null` stayed one.
+    if self == .null { return Optional.none }
+    return self
+  }
 
   /// One string per value: its objects' fields sorted, so equal keys are equal strings.
   public var text: String {
