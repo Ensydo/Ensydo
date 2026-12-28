@@ -136,7 +136,6 @@ private struct Header: ViewModifier {
         Text((try? AttributedString(markdown: about)) ?? AttributedString(about))
           .type(Typography.xs).foregroundStyle(Tone.mutedForeground)
           .padding(.leading, 48).padding(.trailing, 16)
-          .padding(.top, -4)
       }
       if let below { below }
       Color.clear.frame(height: below == nil ? 14 : 2)
