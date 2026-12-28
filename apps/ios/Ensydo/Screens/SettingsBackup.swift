@@ -27,6 +27,8 @@ struct BackupPage: View {
     }
   }
 
+  /// Out of the settings, to what a restore kept in Drafts.
+  let showDrafts: () -> Void
   @Environment(Session.self) private var session
   /// Kept on the device, as how it's shown is.
   @AppStorage("backup files") private var withFiles = true
@@ -80,7 +82,7 @@ struct BackupPage: View {
       case .replace, nil: break
       }
     } content: { keySheet($0) }
-    .sheet(isPresented: $restoring) { RestoreSheet(merge: true) }
+    .sheet(isPresented: $restoring) { RestoreSheet(merge: true, showDrafts: showDrafts) }
     .confirmationDialog(
       "\(unsynced ?? 0) changes haven’t been synced yet",
       isPresented: Binding { unsynced != nil } set: { if !$0 { unsynced = nil } },
@@ -446,6 +448,7 @@ struct SettingsNote: View {
 struct RestoreSheet: View {
   /// Into the open profile, which keeps what it has; else a new one on this device is made of it.
   let merge: Bool
+  var showDrafts: (() -> Void)?
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @State private var choosing = false
@@ -460,6 +463,13 @@ struct RestoreSheet: View {
     SheetForm("Restore from a backup", close: busy || result != nil ? nil : { dismiss() }) {
       if let result {
         outcome(result)
+        if result.inDrafts > 0, let showDrafts {
+          TextAction("Show Drafts") {
+            dismiss()
+            showDrafts()
+          }
+          .frame(maxWidth: .infinity).accessibilityIdentifier("show drafts")
+        }
         FormButton("Done") { dismiss() }.accessibilityIdentifier("restore done")
       } else {
         if merge {
