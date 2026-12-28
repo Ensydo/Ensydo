@@ -1,0 +1,264 @@
+"""Another device changes a task's notes while they're being typed in here: nobody's words may go, none may come twice,
+and typing goes on where it was. The other device is the CLI. run.sh starts it.
+
+    together.py [<case> ...]
+
+Every case runs, also after one that failed; the exit code says whether all passed."""
+
+import sys
+import time
+import traceback
+
+from killed import Cases
+from phone import ENTER, MOVE_END, PKG, Broken, Missed, Phone, cli, shell, tasks_there
+from user import typing_into
+
+BACKSPACE = 67
+# Longer than typing has to stop for the app to save it (300 ms), with the emulator's slowness.
+PAUSE = 1.5
+
+
+def paragraphs(text):
+    return [p for p in text.split("\n\n") if p.strip()]
+
+
+class Together(Cases):
+    def __init__(self, phone):
+        super().__init__(phone)
+        self.id = self.title = None
+
+    # --- the other device
+
+    def begin(self, body):
+        """A task with these notes, made on the other device, open here with the notes on the screen."""
+        self.title = f"{self.word()} {self.word()}"
+        cli("add", self.title, f"--body={body}")
+        self.id = next(t["id"] for t in tasks_there() if t["title"] == self.title)
+        self.make(self.title)
+        self.go_home()
+        self.phone.tap("nav-slot-0")
+        self.tap_row(self.title)
+        self.there("the notes made on the other device", lambda s: s.shows(paragraphs(body)[0]))
+
+    def edit(self, body, seen=True):
+        """The other device changes the notes. The new title in the same change says on the screen that it's here."""
+        title = f"{self.title} {self.word()}"
+        cli("edit", self.id, "--title", title, f"--body={body}")
+        self.tasks[title] = self.tasks.pop(self.title)
+        self.title = title
+        if seen:
+            self.arrived()
+
+    def arrived(self):
+        if not self.phone.wait(lambda s: s.text("card-title") == self.title, 30):
+            raise Broken("the other device's change never came")
+
+    def body(self):
+        return next(t["body"] for t in tasks_there() if t["id"] == self.id)
+
+    # --- typing
+
+    def focus(self, words):
+        """The caret at the end of the paragraph that says [words]."""
+        p = self.phone
+        for _ in range(3):
+            row = next((n for n in p.settle().every("notes-row-") if words in n.words()), None)
+            if row is None:
+                raise Broken(f"the notes don't show {words!r}")
+            p.tap(row)
+            if p.wait(lambda s: s.keyboard and typing_into(s.focused, "notes-row-0") and s.focused.text == words, 5):
+                p.settle()
+                return p.key(MOVE_END)
+        raise Missed(f"the caret in {words!r}")
+
+    def type(self, *words):
+        """Each of [words], with a pause after it that saves it."""
+        for w in words:
+            self.phone.type(w)
+            time.sleep(PAUSE)
+            self.phone.sound()
+
+    def in_row(self, words):
+        """What's typed is all in the paragraph with the caret, which didn't move."""
+        if not self.phone.wait(lambda s: s.focused and s.focused.text == words, 5):
+            now = self.phone.last.focused
+            raise Broken(f"typing went on in {now and now.text!r}, not in {words!r}")
+
+    def leave_field(self):
+        self.phone.hide_keyboard()
+        self.go_home()
+
+    def ends_as(self, *wanted, order=True):
+        """Both devices have these paragraphs, each once, and the phone shows them when the task is opened again."""
+        def same(body):
+            now = paragraphs(body)
+            return now == list(wanted) if order else sorted(now) == sorted(wanted)
+        self.leave_field()
+        end = time.monotonic() + 30
+        while not same(body := self.body()):
+            if time.monotonic() > end:
+                raise Broken(f"the other device has {body!r}, not the paragraphs {list(wanted)}")
+            time.sleep(1)
+        # A save that came late would still change it.
+        time.sleep(3)
+        if not same(body := self.body()):
+            raise Broken(f"the other device had it right, then {body!r}, not the paragraphs {list(wanted)}")
+        self.tap_row(self.title)
+        if len(wanted) < 6:
+            for words in wanted:
+                self.there(f"{words!r}, on the phone,", lambda s, w=words: s.shows(w), 10)
+
+    # --- the cases
+
+    def another_line(self):
+        self.begin("milk\n\nflour")
+        self.focus("milk")
+        self.type(" two")
+        self.edit("milk two\n\nflour\n\neggs")
+        self.type(" big", " cold", " fresh")
+        self.in_row("milk two big cold fresh")
+        self.ends_as("milk two big cold fresh", "flour", "eggs")
+
+    def new_line_above(self):
+        self.begin("bread\n\nmilk")
+        self.focus("bread")
+        self.phone.key(ENTER)
+        self.type("butter")
+        self.edit("bread\n\nbutter\n\nmilk\n\neggs")
+        self.type(" soft", " salted")
+        self.in_row("butter soft salted")
+        self.ends_as("bread", "butter soft salted", "milk", "eggs")
+
+    def same_line(self):
+        """Both had 'milk' and changed it: what the phone typed first wasn't sent when the other device wrote."""
+        self.begin("milk\n\nflour")
+        self.focus("milk")
+        self.phone.network(False)
+        try:
+            self.type(" 2")
+            self.edit("oat milk\n\nflour", seen=False)
+        finally:
+            self.phone.network(True)
+        self.arrived()
+        self.type(" l", "itres", " cold")
+        self.in_row("milk 2 litres cold")
+        self.ends_as("oat milk", "milk 2 litres cold", "flour", order=False)
+
+    def line_deleted(self):
+        self.begin("milk\n\nflour\n\neggs")
+        self.focus("flour")
+        self.type(" white")
+        self.edit("milk\n\neggs")
+        self.type(" fine", " sieved")
+        self.in_row("flour white fine sieved")
+        self.ends_as("milk", "flour white fine sieved", "eggs")
+
+    def undo_after(self):
+        """Ctrl+Z takes back what was typed here, never what the other device wrote."""
+        self.begin("milk\n\nflour")
+        self.focus("milk")
+        self.type(" two")
+        self.edit("milk two\n\nflour\n\neggs")
+        self.type(" big")
+        shell("input keycombination 113 54", check=True)
+        time.sleep(PAUSE)
+        now = self.phone.look().focused
+        if not now or not "milk two big".startswith(now.text) or now.text == "milk two big":
+            raise Broken(f"undo left {now and now.text!r}")
+        self.ends_as(now.text, "flour", "eggs")
+
+    def typed_and_taken_back(self):
+        """Nothing typed in the end: the other device's line still shows once the field is left, without opening the task again."""
+        self.begin("milk\n\nflour")
+        self.focus("milk")
+        self.type("x")
+        self.edit("milkx\n\nflour\n\neggs")
+        self.type("y")
+        self.phone.key(BACKSPACE)
+        time.sleep(PAUSE)
+        self.phone.hide_keyboard()
+        self.phone.tap("card-title")
+        shown = self.phone.wait(lambda s: s.shows("eggs"), 10)
+        self.ends_as("milkx", "flour", "eggs")
+        if not shown:
+            raise Broken("nothing is lost, but the other device's line only shows once the task is opened again")
+
+    def checkboxes(self):
+        """Boxes written in the notes themselves."""
+        self.begin("- [ ] milk\n- [ ] flour")
+        self.focus("milk")
+        self.type(" two")
+        self.edit("- [ ] milk two\n- [ ] flour\n- [x] eggs")
+        self.type(" big", " cold")
+        self.in_row("milk two big cold")
+        self.ends_as("- [ ] milk two big cold\n- [ ] flour\n- [x] eggs")
+
+    def checklist_on(self):
+        """The notes made into a checklist, and back, with the other device's line waiting."""
+        self.begin("milk\n\nflour")
+        self.focus("milk")
+        self.type(" two")
+        self.edit("milk two\n\nflour\n\neggs")
+        self.type(" big")
+        self.phone.edit("card-title")
+        self.phone.tap("checklist-toggle")
+        words = ("milk two big", "flour", "eggs")
+
+        def everywhere(t):
+            text = t["body"] + "\n" + "\n".join(c["text"] for c in t["checklist"])
+            return all(text.count(w) == 1 for w in words)
+
+        def has():
+            t = next(t for t in tasks_there() if t["id"] == self.id)
+            return everywhere(t), t["body"], t["checklist"]
+        for turn in ("on", "off"):
+            time.sleep(6)
+            good, body, lines = has()
+            print(f"        (checklist {turn}: notes {body!r}, lines {[c['text'] for c in lines]})", flush=True)
+            if not good:
+                raise Broken(f"with the checklist {turn}, the notes are {body!r} and the lines {lines}, not each of {words} once")
+            if turn == "on":
+                self.phone.edit("card-title")
+                self.phone.tap("checklist-toggle")
+        self.leave_field()
+
+    def long_text(self):
+        lines = [f"line {n} of many" for n in range(100)]
+        self.begin("\n\n".join(lines))
+        self.focus(lines[1])
+        self.type(" more")
+        lines[1] += " more"
+        theirs = [*lines[:50], "between", *lines[50:], "last"]
+        self.edit("\n\n".join(theirs))
+        self.type(" and", " more")
+        theirs[1] += " and more"
+        self.in_row(theirs[1])
+        self.ends_as(*theirs)
+
+
+CASES = ("another_line", "new_line_above", "same_line", "line_deleted", "undo_after", "typed_and_taken_back", "checkboxes", "checklist_on", "long_text")
+
+
+def main():
+    phone = Phone()
+    phone.open()
+    cases = Together(phone)
+    wanted, broken = sys.argv[1:] or CASES, []
+    for case in wanted:
+        start = time.monotonic()
+        try:
+            getattr(cases, case)()
+            print(f"ok      {case} ({time.monotonic() - start:.0f} s)", flush=True)
+        except (Broken, Missed, RuntimeError, OSError, AttributeError) as e:
+            print(f"BROKEN  {case}: {e if isinstance(e, Broken) else traceback.format_exc()}", flush=True)
+            broken.append(case)
+            phone.keep(f"together-{case}")
+            phone.trouble.clear()
+            shell(f"am force-stop {PKG}")
+            phone.open()
+    print(f"two devices in the same notes: {len(wanted) - len(broken)} of {len(wanted)} passed" + (f"; broken: {', '.join(broken)}" if broken else ""))
+    return 1 if broken else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
