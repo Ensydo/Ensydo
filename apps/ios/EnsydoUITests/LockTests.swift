@@ -20,11 +20,7 @@ nonisolated final class LockTests: XCTestCase {
     func see(_ e: XCUIElement, _ what: String) {
       seePastQuestions(e, what, in: app)
     }
-    /// iOS asks to save the password up to seconds later, and not every time.
-    func answered() {
-      let no = app.buttons["Not Now"]
-      if no.waitForExistence(timeout: 10) { no.tap() }
-    }
+    func answered() { answerPasswordQuestion(in: app) }
     let task = app.field("new task")
     func newTask() {
       see(app.buttons["add"].firstMatch, "the plus")

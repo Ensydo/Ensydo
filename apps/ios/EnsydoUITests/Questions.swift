@@ -12,6 +12,8 @@ extension XCTestCase {
         let button = from.buttons[name]
         if button.exists {
           button.tap()
+          // Closing, it would still swallow the next tap.
+          _ = button.waitForNonExistence(timeout: 10)
           asked = true
         }
       }
@@ -25,5 +27,14 @@ extension XCTestCase {
       Thread.sleep(forTimeInterval: 1)
     }
     XCTFail("not there: \(what)")
+  }
+
+  /// iOS asks to save the password up to seconds after the next page is there, and not every time:
+  /// it would lie over what's tapped next.
+  @MainActor func answerPasswordQuestion(in app: XCUIApplication) {
+    let no = app.buttons["Not Now"]
+    guard no.waitForExistence(timeout: 10) else { return }
+    no.tap()
+    _ = no.waitForNonExistence(timeout: 10)
   }
 }
