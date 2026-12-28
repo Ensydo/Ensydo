@@ -4643,46 +4643,6 @@
         }
       }
     },
-    "Deleted tasks and lists stay here for %lld days.": {
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Gelöschte Aufgaben und Listen bleiben %lld Tag hier."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Gelöschte Aufgaben und Listen bleiben %lld Tage hier."
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Deleted tasks and lists stay here for %lld day."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Deleted tasks and lists stay here for %lld days."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "Deletes your account on this server and everything only you have.": {
       "localizations": {
         "de": {
@@ -6519,6 +6479,46 @@
         }
       }
     },
+    "Kept for %lld days, then deleted for good": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bleibt %lld Tag, dann endgültig gelöscht"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bleibt %lld Tage, dann endgültig gelöscht"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Kept for %lld day, then deleted for good"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Kept for %lld days, then deleted for good"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Kept in Drafts: %lld you had deleted for good.": {
       "localizations": {
         "de": {
@@ -6951,6 +6951,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Listen darin: %@. Auch löschen oder behalten? Behaltene Listen kommen in deinen ersten Bereich."
+          }
+        }
+      }
+    },
+    "Lists you’ve set aside": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen, die du weggelegt hast"
           }
         }
       }
@@ -11095,6 +11105,26 @@
         }
       }
     },
+    "Tasks you decided not to do": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du nicht machst"
+          }
+        }
+      }
+    },
+    "Tasks you’ve done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du erledigt hast"
+          }
+        }
+      }
+    },
     "Teal": {
       "localizations": {
         "de": {
@@ -12821,16 +12851,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Was die App sendet"
-          }
-        }
-      }
-    },
-    "What you’ve done, set aside or deleted": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Was du erledigt, weggelegt oder gelöscht hast"
           }
         }
       }
