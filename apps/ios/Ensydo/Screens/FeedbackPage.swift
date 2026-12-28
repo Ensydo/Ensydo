@@ -41,7 +41,11 @@ struct FeedbackPage: View {
         )
         .foregroundStyle(Tone.mutedForeground)
         .padding(.top, 6)
-        WideButton("Send feedback") { writing = true }
+        WideButton("Send feedback") {
+          // One sent after its form was closed isn't thanked for in the next.
+          feedback.begin()
+          writing = true
+        }
           .accessibilityIdentifier("write feedback")
           .padding(.bottom, 6)
       }
@@ -364,6 +368,8 @@ private struct FeedbackForm: View {
           "What happened, or what’s missing?", $feedback.text, lines: 5...12, id: "feedback text")
         screenshot
       }
+      // What's sent is emptied then: nothing is added to it meanwhile.
+      .disabled(feedback.sending)
       FormCard {
         Toggle(isOn: $feedback.withDevice) {
           Text("Include device info").type(Typography.row).foregroundStyle(Tone.foreground)
