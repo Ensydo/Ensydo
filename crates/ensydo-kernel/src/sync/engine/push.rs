@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_types::protocol::{
     ForgetRecord, ForgetRequest, MAX_CIPHERTEXT_BYTES, MAX_PAYLOAD_BYTES, MAX_PUSH_BYTES,
-    MAX_PUSH_RECORDS, PushRecord, PushRequest, SpaceRole,
+    MAX_PUSH_RECORDS, PushRecord, PushRequest, ServerRecord, SpaceRole,
 };
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -31,6 +31,19 @@ pub(super) const MAX_REFUSED: usize = 10;
 const MAX_UNANSWERED: usize = 32;
 /// How long a refused record waits before it's sent again as it is.
 pub(super) const REFUSED_MS: i64 = 60 * 60 * 1000;
+
+/// The records of a push's answer that it sent: a server could give others back too, which a pull
+/// would say more of.
+fn asked_for<'a>(
+    given: &[ServerRecord],
+    sent: impl Iterator<Item = (&'a String, &'a String)>,
+) -> Vec<ServerRecord> {
+    let sent: BTreeSet<(&String, &String)> = sent.collect_set();
+    (given.iter())
+        .filter(|r| sent.contains(&(&r.space_id, &r.id)))
+        .cloned()
+        .collect()
+}
 
 /// `isOldDerivedId`: a derived record ID of an earlier generation (UUIDv8 with variant bits 10
 /// or 111: `isLegacyDerivedId`, `isOldKeyedId`). Indexed by UTF-16 unit as JS's `id[n]`; an ID
@@ -160,8 +173,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             // Written since: back here, moved again with its changes, and forgotten in another
             // round.
-            if !res.conflicts.is_empty() {
-                self.receive(&res.conflicts).await?;
+            let back = asked_for(&res.conflicts, batch.iter().map(|f| (&f.space_id, &f.id)));
+            if !back.is_empty() {
+                self.receive(&back).await?;
                 self.rekey_received().await?;
                 self.st().again = true;
             }
@@ -625,7 +639,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.check_files_of(&accepted).await?;
         let spaces: Vec<String> = res.accepted.iter().map(|a| a.space_id.clone()).collect();
         self.know_spaces(&spaces).await?;
-        self.receive(&res.conflicts).await?;
+        let sent = batch.iter().map(|(r, _)| (&r.space_id, &r.id));
+        self.receive(&asked_for(&res.conflicts, sent)).await?;
         self.drop_deleted(&res, &[]).await
     }
 

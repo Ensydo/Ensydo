@@ -78,6 +78,17 @@ fn records() -> Vec<LocalRecord> {
     ]
 }
 
+/// The read of every record among `requests` (asked after the spaces' own).
+fn asked_all(requests: &[Request]) -> u32 {
+    requests
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(StorageOp::All), Some(id)) => Some(id),
+            _ => None,
+        })
+        .unwrap()
+}
+
 fn asked(requests: &[Request]) -> (u32, StorageOp) {
     requests
         .iter()
@@ -109,7 +120,7 @@ fn started_with(server: Option<&str>, read: Option<Vec<LocalRecord>>) -> Core {
         email: None,
     }));
     let (meta, _) = asked(&out);
-    let (id, _) = asked(&core.resolve(meta, Answer::Meta { value: None }).unwrap());
+    let id = asked_all(&core.resolve(meta, Answer::Meta { value: None }).unwrap());
     if let Some(records) = read {
         core.resolve(id, Answer::Records { records }).unwrap();
     }

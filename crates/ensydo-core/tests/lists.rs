@@ -2652,6 +2652,21 @@ fn a_device_without_an_inbox_gets_one() {
 }
 
 #[test]
+fn no_inbox_is_made_before_the_first_sync_settled_which_it_is() {
+    let mut w = world(&[]);
+    let ensure = |w: &mut World| done(&w.lists(ListsEvent::EnsureInbox { now: NOON }));
+    let me = |inbox: &str| json!([{ "id": "me", "kind": "personal", "role": "owner", "members": 1, "inbox": inbox }]);
+    w.meta.insert("spaces".into(), me("?").to_string());
+    let (made, ids, error) = ensure(&mut w);
+    assert_eq!((made, ids), (None, vec![]));
+    assert!(error.is_some(), "asked again after the next sync");
+    // It found none.
+    w.meta.insert("spaces".into(), me("").to_string());
+    let (made, _, error) = ensure(&mut w);
+    assert!(made.is_some() && error.is_none());
+}
+
+#[test]
 fn an_inbox_from_another_device_stays_the_inbox() {
     let mut w = world(&[
         list("a1", &json!({})),
@@ -2659,6 +2674,40 @@ fn an_inbox_from_another_device_stays_the_inbox() {
     ]);
     let (made, ids, error) = done(&w.lists(ListsEvent::EnsureInbox { now: NOON }));
     assert_eq!((made.as_deref(), ids, error), (Some("in"), vec![], None));
+}
+
+// Beside the user's own, a shared list marked as an Inbox too is a list like any other: also for a
+// section added there. Without one of the own, a new one is made; one the user shares stays theirs.
+#[test]
+fn the_inbox_is_the_one_only_the_user_is_in() {
+    let space = |id: &str, role: &str, members: u32| json!({ "id": id, "kind": "list", "role": role, "members": members });
+    let marked = |id: &str, order: &str| list(id, &json!({ "inbox": true, "order": order }));
+    let ensure = |w: &mut World| done(&w.lists(ListsEvent::EnsureInbox { now: NOON }));
+    for role in ["editor", "owner"] {
+        let mut w = world(&[marked("shared", "a0"), marked("own", "a5")]);
+        let spaces = json!([space("shared", role, 2), space("own", "owner", 1)]);
+        w.meta.insert("spaces".into(), spaces.to_string());
+        assert_eq!(ensure(&mut w), (Some("own".into()), vec![], None));
+        for (id, added) in [("shared", true), ("own", false)] {
+            let (_, ids, error) = done(&w.lists(ListsEvent::AddSection {
+                now: NOON,
+                list: id.into(),
+                name: "Later".into(),
+                beside: None,
+                before: false,
+            }));
+            assert_eq!((!ids.is_empty(), error), (added, None), "{id}");
+        }
+    }
+    let mut w = world(&[marked("shared", "a0")]);
+    let spaces = json!([space("shared", "owner", 2)]);
+    w.meta.insert("spaces".into(), spaces.to_string());
+    assert_eq!(ensure(&mut w), (Some("shared".into()), vec![], None));
+    let spaces = json!([space("shared", "editor", 2)]);
+    w.meta.insert("spaces".into(), spaces.to_string());
+    let (made, ids, error) = ensure(&mut w);
+    assert_eq!((ids, error), (vec![made.clone().unwrap()], None));
+    assert_ne!(made.as_deref(), Some("shared"));
 }
 
 fn template(id: &str, fields: &Value) -> LocalRecord {

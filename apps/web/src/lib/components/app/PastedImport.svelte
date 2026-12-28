@@ -74,7 +74,7 @@
           importPasted(
             data.engine(),
             { ...found, name: title },
-            project(await data.engine().storage.all()),
+            project(await data.engine().storage.all(), await data.engine().spaces()),
             target === NEW ? null : target,
             app.synced.defaultReminder.current,
           ),

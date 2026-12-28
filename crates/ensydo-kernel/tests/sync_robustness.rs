@@ -350,6 +350,7 @@ impl Transport for Net {
                     pending_ready: None,
                     resend: None,
                     link: None,
+                    inbox: None,
                 })
                 .collect(),
             records,

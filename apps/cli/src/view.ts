@@ -156,7 +156,7 @@ const handle = (u: Member) => `@${oneLine((u.email ?? u.id).split('@')[0]!)}`;
 
 /** The CLI's view of the records: the app's (core's `project`), in the shapes the CLI prints. */
 export function project(records: LocalRecord[], spaces: SpaceInfo[]): View {
-  const view = projectView(records);
+  const view = projectView(records, { spaces: () => spaces });
   // Not in core's Task: only the reminders need it there.
   const snoozes = new Map<string, string>();
   for (const r of records) {

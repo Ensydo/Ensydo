@@ -907,7 +907,7 @@ mod tests {
 mod looks_tests {
     use std::cell::RefCell;
 
-    use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+    use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project};
     use ensydo_types::protocol::SpaceInfo;
     use indexmap::IndexMap;
     use serde_json::{Value, json};
@@ -955,6 +955,7 @@ mod looks_tests {
                 inbox_name: "Inbox",
                 me: Some("u1"),
                 watched: &watched,
+                owners: &ListOwners::default(),
             },
         )
     }

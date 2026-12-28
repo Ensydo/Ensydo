@@ -316,6 +316,7 @@ pub async fn spaces_of(
                     .try_get::<_, Option<bool>>("resend")?
                     .unwrap_or(false)
                     .then_some(True),
+                inbox: None,
                 link: r
                     .try_get::<_, Option<bool>>("link")?
                     .unwrap_or(false)

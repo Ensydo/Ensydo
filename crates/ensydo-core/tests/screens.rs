@@ -103,6 +103,17 @@ fn told(requests: &[Request]) -> Vec<ScreenKey> {
         .collect()
 }
 
+/// The read of every record among `requests` (asked after the spaces' own).
+fn asked_all(requests: &[Request]) -> u32 {
+    requests
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(StorageOp::All), Some(id)) => Some(id),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{requests:?}"))
+}
+
 fn asked(requests: &[Request]) -> Vec<(u32, StorageOp)> {
     requests
         .iter()
@@ -124,7 +135,7 @@ fn title(core: &Core, id: &str) -> Option<String> {
 fn loaded() -> Core {
     let mut core = Core::new();
     let out = started(&mut core, start(NOON));
-    let [(id, StorageOp::All)] = asked(&out)[..] else {
+    let [(_, StorageOp::GetMeta { .. }), (id, StorageOp::All)] = asked(&out)[..] else {
         panic!("{out:?}")
     };
     core.update(ev(screens::Event::Show { key: task_key("a") }));
@@ -150,6 +161,65 @@ fn a_screen_shown_before_the_load_is_loading_then_filled() {
     let core = loaded();
     assert_eq!(title(&core, "a").as_deref(), Some("Call"));
     assert_eq!(core.screen(&ScreenKey::today()), None);
+}
+
+/// Which list shows as the Inbox follows whose the lists are: as the app starts, and once a list
+/// marked as one comes later.
+#[test]
+fn the_inbox_shown_is_the_one_only_the_user_is_in() {
+    let marked = |id: &str, name: &str, order: &str| {
+        let fields = json!({ "name": name, "order": order, "inbox": true });
+        let list =
+            json!({ "type": "list", "schema": 4, "t": "0000000070000dev1", "fields": fields });
+        record(id, id, list, 1)
+    };
+    let space = |id: &str, role: &str, members: u32| json!({ "id": id, "kind": "list", "role": role, "members": members });
+    let inbox = |core: &Core| match core.screen(&ScreenKey::Browse) {
+        Some(Screen::Browse(b)) => b.inbox.as_ref().map(|p| p.id.clone()),
+        other => panic!("{other:?}"),
+    };
+    let own = || marked("own", "", "a5");
+
+    let mut core = Core::new();
+    let out = started(&mut core, start(NOON));
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Browse,
+    }));
+    let [
+        (spaces, StorageOp::GetMeta { ref key }),
+        (all, StorageOp::All),
+    ] = asked(&out)[..]
+    else {
+        panic!("{out:?}")
+    };
+    assert_eq!(key, "spaces");
+    let named = json!([space("shared", "editor", 2), space("own", "owner", 1)]);
+    core.resolve(
+        spaces,
+        Answer::Meta {
+            value: Some(named.to_string()),
+        },
+    )
+    .unwrap();
+    let records = vec![marked("shared", "Trip", "a0"), own()];
+    core.resolve(all, Answer::Records { records }).unwrap();
+    assert_eq!(inbox(&core).as_deref(), Some("own"));
+
+    // One the spaces don't name yet: they're read again, and it's not it meanwhile either.
+    let out = core.update(ev(screens::Event::Changed {
+        ids: vec!["later".into()],
+    }));
+    let [(id, StorageOp::GetMany { .. })] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let records = vec![Some(marked("later", "House", "Z0"))];
+    let out = core.resolve(id, Answer::Many { records }).unwrap();
+    assert_eq!(inbox(&core).as_deref(), Some("own"));
+    assert!(
+        (asked(&out).iter())
+            .any(|(_, op)| matches!(op, StorageOp::GetMeta { key } if key == "spaces")),
+        "{out:?}"
+    );
 }
 
 #[test]
@@ -245,8 +315,8 @@ fn an_older_read_never_replaces_a_newer_record_and_a_gone_one_goes() {
 #[test]
 fn changes_during_the_load_are_read_after_it_and_an_earlier_start_is_dropped() {
     let mut core = Core::new();
-    let first = asked(&started(&mut core, start(NOON)))[0].0;
-    let second = asked(&started(&mut core, start(NOON)))[0].0;
+    let first = asked_all(&started(&mut core, start(NOON)));
+    let second = asked_all(&started(&mut core, start(NOON)));
     let out = core.update(ev(screens::Event::Changed {
         ids: vec!["a".into()],
     }));
@@ -285,7 +355,7 @@ fn changes_during_the_load_are_read_after_it_and_an_earlier_start_is_dropped() {
 #[test]
 fn a_failed_load_shows_the_error_and_a_wrong_answer_is_refused() {
     let mut core = Core::new();
-    let id = asked(&started(&mut core, start(NOON)))[0].0;
+    let id = asked_all(&started(&mut core, start(NOON)));
     core.resolve(
         id,
         Answer::Failed {
@@ -294,7 +364,7 @@ fn a_failed_load_shows_the_error_and_a_wrong_answer_is_refused() {
     )
     .unwrap();
     assert!(core.view().error.is_some());
-    let id = asked(&started(&mut core, start(NOON)))[0].0;
+    let id = asked_all(&started(&mut core, start(NOON)));
     assert!(core.resolve(id, Answer::Done).is_err());
 }
 
@@ -312,12 +382,12 @@ fn fail(core: &mut Core, id: u32) {
 #[test]
 fn a_failed_load_is_tried_again_after_the_next_sync() {
     let mut core = Core::new();
-    let id = asked(&started(&mut core, start(NOON)))[0].0;
+    let id = asked_all(&started(&mut core, start(NOON)));
     core.update(ev(screens::Event::Show { key: task_key("a") }));
     fail(&mut core, id);
     assert!(core.view().error.is_some());
     let out = sync(&mut core);
-    let [(id, StorageOp::All)] = asked(&out)[..] else {
+    let [(_, StorageOp::GetMeta { .. }), (id, StorageOp::All)] = asked(&out)[..] else {
         panic!("{out:?}")
     };
     // One read at a time.
@@ -332,7 +402,7 @@ fn a_failed_load_is_tried_again_after_the_next_sync() {
 #[test]
 fn a_first_load_keeps_an_error_of_something_else() {
     let mut core = Core::new();
-    let all = asked(&started(&mut core, start(NOON)))[0].0;
+    let all = asked_all(&started(&mut core, start(NOON)));
     let list =
         serde_json::from_value(json!({ "feature": "list", "event": "open", "spaceId": "l1" }));
     let out = core.update(list.unwrap());
@@ -356,10 +426,10 @@ fn a_failed_load_is_tried_again_without_a_sync() {
     };
     for event in [show(), tick(), changed()] {
         let mut core = Core::new();
-        let id = asked(&started(&mut core, start(NOON)))[0].0;
+        let id = asked_all(&started(&mut core, start(NOON)));
         fail(&mut core, id);
         let out = core.update(event);
-        let [(id, StorageOp::All)] = asked(&out)[..] else {
+        let [(_, StorageOp::GetMeta { .. }), (id, StorageOp::All)] = asked(&out)[..] else {
             panic!("{out:?}")
         };
         // Once: not again while it's on its way.
@@ -392,7 +462,7 @@ fn a_sync_reads_again_only_what_moved() {
     let same = [("l1", l.rev, l.seq), ("a", a.rev, a.seq)];
     let ask = |core: &mut Core| {
         let out = sync(core);
-        let [(id, StorageOp::Versions)] = asked(&out)[..] else {
+        let [(_, StorageOp::GetMeta { .. }), (id, StorageOp::Versions)] = asked(&out)[..] else {
             panic!("{out:?}")
         };
         id
@@ -483,13 +553,14 @@ fn a_record_that_cannot_be_read_is_not_read_after_each_sync() {
 #[test]
 fn a_sync_during_the_first_load_compares_everything_after_it() {
     let mut core = Core::new();
-    let id = asked(&started(&mut core, start(NOON)))[0].0;
+    let id = asked_all(&started(&mut core, start(NOON)));
     core.update(ev(screens::Event::Show { key: task_key("a") }));
     assert!(asked(&sync(&mut core)).is_empty());
     let records = vec![list(), task("a", "Call", 1)];
     let out = core.resolve(id, Answer::Records { records }).unwrap();
     // (And the comment not sent, for the card shown.)
     let [
+        (_, StorageOp::GetMeta { .. }),
         (id, StorageOp::Versions),
         (_, StorageOp::GetMeta { key: ref drafts }),
     ] = asked(&out)[..]
@@ -918,7 +989,7 @@ fn today_follows_changes_days_and_reloads() {
 
     let reload = |core: &mut Core, records: Vec<LocalRecord>| {
         let out = started(core, start(NOON));
-        let [(id, StorageOp::All)] = asked(&out)[..] else {
+        let [(_, StorageOp::GetMeta { .. }), (id, StorageOp::All)] = asked(&out)[..] else {
             panic!("{out:?}")
         };
         core.resolve(id, Answer::Records { records }).unwrap();
@@ -975,8 +1046,14 @@ fn a_start_shows_the_kept_screens_until_every_record_is_read() {
     // The card shown before the answer, and Today shown after it, show what was kept at once.
     assert_eq!(told(&out), vec![task_key("a")]);
     assert_eq!(title(&core, "a").as_deref(), Some("Call"));
-    // The calendar files first (read ahead for Today's events), then every record.
-    let [(_, StorageOp::Calendars), (id, StorageOp::All)] = asked(&out)[..] else {
+    // The calendar files first (read ahead for Today's events) and whose the lists are, then
+    // every record.
+    let [
+        (_, StorageOp::Calendars),
+        (_, StorageOp::GetMeta { .. }),
+        (id, StorageOp::All),
+    ] = asked(&out)[..]
+    else {
         panic!("{out:?}")
     };
     let out = core.update(ev(screens::Event::Show {
@@ -1002,8 +1079,14 @@ fn a_start_shows_the_kept_screens_until_every_record_is_read() {
 
     let mut core = Core::new();
     let out = started_with(&mut core, NOON, Some(kept()));
-    // The calendar files first (read ahead for Today's events), then every record.
-    let [(_, StorageOp::Calendars), (id, StorageOp::All)] = asked(&out)[..] else {
+    // The calendar files first (read ahead for Today's events) and whose the lists are, then
+    // every record.
+    let [
+        (_, StorageOp::Calendars),
+        (_, StorageOp::GetMeta { .. }),
+        (id, StorageOp::All),
+    ] = asked(&out)[..]
+    else {
         panic!("{out:?}")
     };
     let out = core
@@ -1029,7 +1112,7 @@ fn kept_screens_of_another_day_or_none_are_not_shown() {
         let out = started_with(&mut core, now, value);
         assert!(told(&out).is_empty(), "{out:?}");
         assert_eq!(core.screen(&task_key("a")), Some(&Screen::Loading));
-        let [(_, StorageOp::All)] = asked(&out)[..] else {
+        let [(_, StorageOp::GetMeta { .. }), (_, StorageOp::All)] = asked(&out)[..] else {
             panic!("{out:?}")
         };
     }
@@ -1044,7 +1127,7 @@ fn kept_screens_of_another_day_or_none_are_not_shown() {
             },
         )
         .unwrap();
-    let [(_, StorageOp::All)] = asked(&out)[..] else {
+    let [(_, StorageOp::GetMeta { .. }), (_, StorageOp::All)] = asked(&out)[..] else {
         panic!("{out:?}")
     };
     assert!(core.view().error.is_none());
@@ -1055,7 +1138,7 @@ fn kept_screens_go_when_the_records_cannot_be_read() {
     let mut core = Core::new();
     let out = started_with(&mut core, NOON, Some(kept()));
     assert_eq!(title(&core, "a").as_deref(), Some("Call"));
-    let [_, (id, StorageOp::All)] = asked(&out)[..] else {
+    let [_, _, (id, StorageOp::All)] = asked(&out)[..] else {
         panic!("{out:?}")
     };
     let out = core

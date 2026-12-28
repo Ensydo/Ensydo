@@ -825,28 +825,21 @@ mod tests {
         let start = r#"{"feature":"screens","event":"start","now":1797395400000,
             "zone":"America/New_York","me":"u1","inboxName":"Inbox",
             "language":{"language":"en","dayFirst":false}}"#;
-        let asked: serde_json::Value =
-            serde_json::from_str(&core.update(start, Vec::new()).unwrap().json).unwrap();
-        // The kept screens (none), then every record (none).
-        let id = asked[0]["id"].as_u64().unwrap();
-        let asked: serde_json::Value = serde_json::from_str(
-            &core
-                .resolve(
-                    u32::try_from(id).unwrap(),
-                    r#"{"answer":"meta","value":null}"#,
-                    Vec::new(),
-                )
-                .unwrap()
-                .json,
-        )
-        .unwrap();
-        let id = asked[0]["id"].as_u64().unwrap();
-        core.resolve(
-            u32::try_from(id).unwrap(),
-            r#"{"answer":"records","records":[]}"#,
-            Vec::new(),
-        )
-        .unwrap();
+        let ids = |m: &super::Message| -> Vec<u32> {
+            let asked: Vec<serde_json::Value> = serde_json::from_str(&m.json).unwrap();
+            let id = |r: &serde_json::Value| u32::try_from(r["id"].as_u64().unwrap()).unwrap();
+            asked.iter().map(id).collect()
+        };
+        let none = r#"{"answer":"meta","value":null}"#;
+        // The kept screens (none), then the spaces (none) and every record (none).
+        let asked = core.update(start, Vec::new()).unwrap();
+        let asked = core.resolve(ids(&asked)[0], none, Vec::new()).unwrap();
+        let [spaces, all] = ids(&asked)[..2] else {
+            panic!("{}", asked.json)
+        };
+        core.resolve(spaces, none, Vec::new()).unwrap();
+        core.resolve(all, r#"{"answer":"records","records":[]}"#, Vec::new())
+            .unwrap();
         let today = r#"{"screen":"today"}"#;
         let show = format!(r#"{{"feature":"screens","event":"show","key":{today}}}"#);
         core.update(&show, Vec::new()).unwrap();
@@ -918,7 +911,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .find(|r| r["effect"]["effect"] == "storage")
+                .find(|r| r["effect"]["effect"] == "storage" && r["effect"]["key"] != "spaces")
                 .unwrap();
             (
                 u32::try_from(r["id"].as_u64().unwrap()).unwrap(),

@@ -1524,6 +1524,7 @@ async fn unassign_me(s: &CoreSharer, lists: &[NestedList], list: &str) -> Result
             payload: r.payload,
         }));
     }
+    let owners = (s.engine.list_owners().await).map_err(|e| Failure::from_engine(&e))?;
     let watched = IndexMap::new();
     let view = project(
         records,
@@ -1531,6 +1532,7 @@ async fn unassign_me(s: &CoreSharer, lists: &[NestedList], list: &str) -> Result
             inbox_name: "Inbox",
             me: Some(&s.me),
             watched: &watched,
+            owners: &owners,
         },
     );
     let mine: Vec<(String, ensydo_kernel::tasks::Obj)> = view
@@ -1728,6 +1730,7 @@ async fn lists_view(s: &CoreSharer) -> Result<ViewData, Failure> {
     let records = ensydo_kernel::nesting::lists_view_records(&s.engine, false)
         .await
         .map_err(|e| Failure::from_engine(&e))?;
+    let owners = (s.engine.list_owners().await).map_err(|e| Failure::from_engine(&e))?;
     let watched = IndexMap::new();
     Ok(project(
         records.into_iter().map(|r| Record {
@@ -1739,6 +1742,7 @@ async fn lists_view(s: &CoreSharer) -> Result<ViewData, Failure> {
             inbox_name: "Inbox",
             me: Some(&s.me),
             watched: &watched,
+            owners: &owners,
         },
     ))
 }
