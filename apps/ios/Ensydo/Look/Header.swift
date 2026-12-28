@@ -329,7 +329,7 @@ private struct Name: View {
 
 /// Goes away with the page, softly under the bar.
 private struct Going: ViewModifier {
-  static let space = "head"
+  nonisolated static let space = "head"
   let slide: Slide
   /// Where it begins below the bar.
   @State private var top: CGFloat = 0
