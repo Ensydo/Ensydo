@@ -45,7 +45,8 @@ struct NotificationsPage: View {
 
   var body: some View {
     SettingsGroup(hint: "The server learns when a reminder is due, never what it says.") {
-      Picker(
+      SettingsPicker(
+        "Default reminder", "Added when a task without reminders gets a time",
         selection: Binding {
           settings.notify.reminder
         } set: { minutes in
@@ -53,10 +54,9 @@ struct NotificationsPage: View {
         }
       ) {
         ForEach(reminders, id: \.minutes) { Text($0.words).tag($0.minutes) }
-      } label: {
-        SettingsWithHint("Default reminder", "Added when a task without reminders gets a time")
       }
-      Picker(
+      SettingsPicker(
+        "Overdue", "One notification with what’s overdue",
         selection: Binding {
           settings.notify.nudge
         } set: { nudge in
@@ -66,10 +66,9 @@ struct NotificationsPage: View {
         }
       ) {
         ForEach(nudges, id: \.self) { Text(Words.nudge($0)).tag($0) }
-      } label: {
-        SettingsWithHint("Overdue", "One notification with what’s overdue")
       }
-      Picker(
+      SettingsPicker(
+        "Streak", "A reminder on the last day to keep a routine’s streak",
         selection: Binding {
           settings.notify.streak
         } set: { time in
@@ -79,8 +78,6 @@ struct NotificationsPage: View {
         }
       ) {
         ForEach(streaks, id: \.self) { Text($0.map(Words.time) ?? String(localized: "Off")).tag($0) }
-      } label: {
-        SettingsWithHint("Streak", "A reminder on the last day to keep a routine’s streak")
       }
     }
     SettingsGroup {
