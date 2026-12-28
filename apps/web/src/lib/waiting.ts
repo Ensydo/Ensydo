@@ -62,16 +62,20 @@ export const refusedForGood = (err: unknown) =>
 
 /** How long to wait before trying again when the server didn't answer and no `online` came */
 const RETRY_MS = 30_000;
+const LONGEST_MS = 5 * 60_000;
 
-/** Until it's worth trying again: the browser is back online, or RETRY_MS later. */
-export const connection = () =>
+/**
+ * Until it's worth trying again: the browser is back online, or RETRY_MS later, twice that the
+ * next time, … (`tried`: how often it was), as each try encrypts the whole file again.
+ */
+export const connection = (tried: number) =>
   new Promise<void>((resolve) => {
     const done = () => {
       clearTimeout(timer);
       removeEventListener('online', done);
       resolve();
     };
-    const timer = setTimeout(done, RETRY_MS);
+    const timer = setTimeout(done, Math.min(RETRY_MS * 2 ** (tried - 1), LONGEST_MS));
     addEventListener('online', done);
   });
 
@@ -80,3 +84,13 @@ export type Adopt = (name: string) => Promise<Owner>;
 
 /** What the server refused since the page started: tried again at the next start, not each sync */
 export const refused = new Set<string>();
+
+/** One tab at a time does this for the file at `key`; where there are no locks, there's one tab. */
+export const oneTab = async <T>(key: string, run: () => Promise<T>): Promise<T> => {
+  if (!navigator.locks) return run();
+  let done!: T;
+  await navigator.locks.request(`ensydo:adopting:${key}`, async () => {
+    done = await run();
+  });
+  return done;
+};

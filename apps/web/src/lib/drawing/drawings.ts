@@ -22,6 +22,7 @@ import {
   refused,
   refusedForGood,
   waitingKeys,
+  oneTab,
   type Adopt,
   type Owner,
 } from '../waiting.js';
@@ -180,7 +181,7 @@ const sending = new Set<string>();
 
 /**
  * Uploads a waiting drawing and removes the versions it replaces; while the server can't be
- * reached, tries again when the browser is back online (or every RETRY_MS). `direct`: the
+ * reached, tries again when the browser is back online (or a while later). `direct`: the
  * drawing just saved, for when this device can't keep it (no database): sent from memory. A task that
  * moved meanwhile is followed; one that's gone gets a new one from `adopt`, given only right after a
  * sync (before, the moved one may only not have come yet).
@@ -194,7 +195,7 @@ async function deliver(
   sending.add(key);
   let coming: ReturnType<typeof startUpload> | null = null;
   let shownFor = '';
-  let told = false;
+  let tried = 0;
   try {
     for (;;) {
       const stored = await readPending(key);
@@ -203,10 +204,10 @@ async function deliver(
       if (!kept || json === undefined) return;
       let owner = await ownerNow(engine, kept.owner);
       if (!owner) {
-        if (!adopt) return;
-        owner = await adopt(kept.name);
-        // Known here before it's up: a start in between goes on with this task.
-        await writePending({ ...kept, owner, seen: [] }, json, key);
+        if (!adopt || tried) return;
+        owner = await adoptOnce(key, kept, json, adopt);
+        // (Another tab was first, and is sending it.)
+        if (!owner) return;
         feedback.note(m.attachment_adopted({ name: kept.name }));
       }
       const p = { ...kept, owner };
@@ -238,9 +239,8 @@ async function deliver(
           feedback.warn({ key: 'drawing', message: m.drawing_failed() });
           return;
         }
-        if (!told) feedback.note(m.drawing_waiting());
-        told = true;
-        await connection();
+        if (!tried) feedback.note(m.drawing_waiting());
+        await connection(++tried);
       }
     }
   } finally {
@@ -248,6 +248,19 @@ async function deliver(
     sending.delete(key);
   }
 }
+
+/**
+ * A new task for a drawing whose own is gone, known here before it's up, so a start in between goes
+ * on with it. One tab makes it: null when another did.
+ */
+const adoptOnce = (key: string, kept: Pending, json: string, adopt: Adopt): Promise<Owner | null> =>
+  oneTab(key, async () => {
+    const now = await readPending(key);
+    if (app.db && now?.p.owner.id !== kept.owner.id) return null;
+    const owner = await adopt(kept.name);
+    await writePending({ ...(now?.p ?? kept), owner, seen: [] }, now?.json ?? json, key);
+    return owner;
+  });
 
 /**
  * Up with it: merged first with versions saved elsewhere since it was opened (synced in

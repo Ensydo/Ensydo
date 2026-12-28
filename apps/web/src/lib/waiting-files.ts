@@ -21,9 +21,9 @@ import {
 
 /**
  * A new task's files: its card is gone once it's added, so nothing on screen has them anymore.
- * Each is kept on this device first (the `drafts` table) and goes up from there, one after
- * another; offline or with the server away it's tried again when the connection is back, and
- * after a restart. It leaves the table only once the task has it.
+ * Each is kept on this device first (the `drafts` table) and goes up from there, one at a
+ * time; offline or with the server away it's tried again when the connection is back, and
+ * after a restart, and the others don't wait for it. It leaves the table only once the task has it.
  */
 
 interface Waiting {
@@ -36,6 +36,14 @@ interface Kept {
   file: File;
 }
 type Coming = ReturnType<typeof startUpload>;
+interface How {
+  /** The file just picked, for the first try, or when this device can't keep it */
+  direct?: Kept;
+  coming?: Coming;
+  adopt?: Adopt;
+  /** Shared by files that start together: one note says that they wait */
+  batch: { told: boolean };
+}
 
 async function read(key: string): Promise<Kept | null> {
   const row = app.db
@@ -80,7 +88,10 @@ export async function attachFiles(owner: Owner, files: File[]) {
   for (const { key, kept } of jobs)
     // (No room on the device: sent from memory.)
     await write(key, kept).catch((err: unknown) => reportError('new task: keeping a file', err));
-  for (const { key, kept, coming } of jobs) await deliver(engine, key, { direct: kept, coming });
+  const batch = { told: false };
+  await Promise.all(
+    jobs.map(({ key, kept, coming }) => deliver(engine, key, { direct: kept, coming, batch })),
+  );
 }
 
 /** Keys on their way now, so one isn't sent twice */
@@ -94,11 +105,15 @@ const alone = (key: string, run: () => Promise<void>): Promise<void> =>
       })
     : run();
 
-async function deliver(
-  engine: SyncEngine,
-  key: string,
-  how: { direct?: Kept; coming?: Coming; adopt?: Adopt },
-) {
+/** One file at a time is read, encrypted and sent; one that waits to try again lets the next go. */
+let last: Promise<unknown> = Promise.resolve();
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const mine = last.then(run);
+  last = mine.catch(() => undefined);
+  return mine;
+}
+
+async function deliver(engine: SyncEngine, key: string, how: How) {
   sending.add(key);
   try {
     await alone(key, () => send(engine, key, how));
@@ -114,70 +129,79 @@ async function deliver(
 /**
  * Sends one file until the task has it, the server refuses it, or its task is gone: then it goes
  * on a new one (`adopt`, given only right after a sync: before, a moved task may only not have
- * come yet).
+ * come yet). After waiting that's no longer known, so the next sync goes on with it.
  */
 async function send(
   engine: SyncEngine,
   key: string,
-  { direct, coming, adopt }: { direct?: Kept; coming?: Coming; adopt?: Adopt },
-) {
+  { direct, coming, adopt, batch }: How,
+): Promise<void> {
   let shownFor = coming ? direct?.w.owner.taskId : undefined;
-  let told = false;
-  try {
+  /** Whether to try again */
+  const attempt = async (first: boolean): Promise<boolean> => {
     // (Logged out, or into another account, meanwhile: it isn't this one's anymore.)
-    while (app.engine === engine) {
-      const stored = await read(key);
-      const kept = stored ?? direct;
-      if (!kept) return;
-      const { w, file } = kept;
-      let owner = await ownerNow(engine, w.owner);
-      if (!owner) {
-        if (!adopt) return;
-        owner = await adopt(file.name);
-        // Known here before it's up: a start in between goes on with this task.
-        await write(key, { w: { ...w, owner }, file });
-        feedback.note(m.attachment_adopted({ name: file.name }));
-      }
-      if (await isUp(engine, owner, w.addedAt)) return await forget(key);
-      if (shownFor !== owner.taskId) {
-        coming?.done();
-        coming = startUpload(owner.taskId, file.name, file);
-        shownFor = owner.taskId;
-      }
-      try {
-        const id = await addAttachment(engine, owner.id, {
-          name: file.name,
-          type: file.type,
-          data: new Uint8Array(await file.arrayBuffer()),
-          addedAt: w.addedAt,
-          onProgress: coming?.progress,
-        });
-        coming?.done(id);
-        app.changed();
-        return await forget(key);
-      } catch (err) {
-        if (!stored) {
-          // This device had no room for it either: nothing would try again after a restart.
-          feedback.warn({ key: `attach:${file.name}`, message: fileErrorMessage(err) });
-          return;
-        }
-        if (refusedForGood(err)) {
-          refused.add(key);
-          feedback.warn({
-            key: `attach:${file.name}`,
-            message: `${fileErrorMessage(err)} ${m.attachment_kept({ name: file.name })}`,
-          });
-          return;
-        }
-        if (!told) feedback.note(m.attachment_waiting({ name: file.name }));
-        told = true;
-        await connection();
-      }
+    if (app.engine !== engine) return false;
+    // The one just picked needn't be opened again. (Later it may have changed on the disk.)
+    const kept = first && direct ? direct : ((await read(key)) ?? direct);
+    if (!kept) return false;
+    const { w, file } = kept;
+    let owner = await ownerNow(engine, w.owner);
+    if (!owner) {
+      if (!adopt || !first) return false;
+      owner = await adopt(file.name);
+      // Known here before it's up: a start in between goes on with this task.
+      await write(key, { w: { ...w, owner }, file });
+      feedback.note(m.attachment_adopted({ name: file.name }));
     }
+    if (await isUp(engine, owner, w.addedAt)) {
+      await forget(key);
+      return false;
+    }
+    if (shownFor !== owner.taskId) {
+      coming?.done();
+      coming = startUpload(owner.taskId, file.name, file);
+      shownFor = owner.taskId;
+    }
+    try {
+      const id = await addAttachment(engine, owner.id, {
+        name: file.name,
+        type: file.type,
+        data: new Uint8Array(await file.arrayBuffer()),
+        addedAt: w.addedAt,
+        onProgress: coming?.progress,
+      });
+      coming?.done(id);
+      app.changed();
+    } catch (err) {
+      if (!(await isKept(key))) {
+        // This device had no room for it either: nothing would try again after a restart.
+        feedback.warn({ key: `attach:${file.name}`, message: fileErrorMessage(err) });
+        return false;
+      }
+      if (refusedForGood(err)) {
+        refused.add(key);
+        feedback.warn({
+          key: `attach:${file.name}`,
+          message: `${fileErrorMessage(err)} ${m.attachment_kept({ name: file.name })}`,
+        });
+        return false;
+      }
+      if (!batch.told) feedback.note(m.attachment_waiting({ name: file.name }));
+      batch.told = true;
+      return true;
+    }
+    await forget(key);
+    return false;
+  };
+  try {
+    for (let tried = 1; await inTurn(() => attempt(tried === 1)); tried++) await connection(tried);
   } finally {
     coming?.done();
   }
 }
+
+/** Whether this device has it (one it had no room for goes from memory) */
+const isKept = async (key: string) => (await waitingKeys(app.db, (k) => k === key)).length > 0;
 
 /** Whether the task got it already: the app closed between that and forgetting it here. */
 async function isUp(engine: SyncEngine, owner: Owner, addedAt: string): Promise<boolean> {
@@ -198,5 +222,6 @@ export async function sendWaitingFiles(adopt: Adopt) {
   // In the order they were picked; claimed at once, for the sync that ends meanwhile.
   keys.sort();
   for (const k of keys) sending.add(k);
-  for (const k of keys) await deliver(engine, k, { adopt });
+  const batch = { told: false };
+  await Promise.all(keys.map((k) => deliver(engine, k, { adopt, batch })));
 }

@@ -147,6 +147,24 @@ describe("a new task's files", () => {
     await vi.waitFor(async () => expect(await countWaiting(db)).toBe(0));
   });
 
+  it("don't wait for one that keeps failing", async () => {
+    // A proxy cuts off the first, whatever its try: no answer of the server's.
+    const key = `file:${task}`;
+    let big = true;
+    answer = () => {
+      if (big) {
+        big = false;
+        throw new TypeError('Failed to fetch');
+      }
+    };
+    void attachFiles(owner(), [file('video.mp4'), file('ticket.txt')]);
+    await vi.waitFor(async () => expect(await filesOf(task)).toEqual(['ticket.txt']));
+    const left = await db.drafts.toCollection().primaryKeys();
+    expect(left.filter((k) => String(k).startsWith(key))).toHaveLength(1);
+    online();
+    await vi.waitFor(async () => expect(await filesOf(task)).toEqual(['video.mp4', 'ticket.txt']));
+  });
+
   it('go up after a restart, once', async () => {
     void pickOffline('scan.txt', 'ticket.txt');
     await vi.waitFor(() => expect(said).toHaveLength(1));
@@ -285,6 +303,38 @@ describe('a drawing that waits', () => {
       expect(await filesOf(made[0]!)).toHaveLength(1);
     });
     expect(made).toHaveLength(1);
+    expect(await countWaiting(db)).toBe(0);
+  });
+
+  it('goes on one new task when two tabs find its own gone', async () => {
+    const queues = new Map<string, Promise<unknown>>();
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (name: string, run: () => Promise<unknown>) => {
+          const mine = (queues.get(name) ?? Promise.resolve()).then(run);
+          queues.set(name, mine);
+          return mine;
+        },
+      },
+    });
+    await drawOffline();
+    await purgeItems(engine, [task]);
+    restart();
+    await vi.waitFor(async () => {
+      await sendWaitingDrawings(never);
+      expect(await countWaiting(db)).toBe(1);
+    });
+    vi.resetModules();
+    const other = await import('./drawing/drawings');
+    let made = 0;
+    const adopt: Adopt = async (title) => {
+      // (Both tabs have looked by the time one has made it.)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const id = await createItem(engine, list, { title, order: `a${++made}` });
+      return { id, taskId: id, listId: list };
+    };
+    await Promise.all([sendWaitingDrawings(adopt), other.sendWaitingDrawings(adopt)]);
+    expect(made).toBe(1);
     expect(await countWaiting(db)).toBe(0);
   });
 
