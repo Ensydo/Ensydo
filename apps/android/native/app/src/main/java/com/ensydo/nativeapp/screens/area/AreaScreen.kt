@@ -67,7 +67,7 @@ fun AreaScreen(
     /** The area is gone (deleted, or no longer shared while open): the page leaves, as a trashed list's does. */
     onMissing: () -> Unit,
     /** Its description written (the core's list description event, as a list's page writes it). */
-    onDescribe: (String) -> Unit,
+    onDescribe: (String, String?) -> Unit,
     /** What its description's editor runs on. */
     notesCore: NotesCore,
     /** Its own task let go among its own tasks (the core's batch `drop` on the area); null: no dragging. */

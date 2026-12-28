@@ -66,7 +66,7 @@ class FilterNotesTest : NotesComposeTest() {
                     ui,
                     onOpenTask = {},
                     onCheck = { _, _ -> },
-                    onDescribe = { written += it },
+                    onDescribe = { md, _ -> written += md },
                     notesCore = FakeNotesCore(),
                 )
             }
