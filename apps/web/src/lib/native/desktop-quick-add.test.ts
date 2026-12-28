@@ -101,6 +101,18 @@ describe("the desktop app's quick-add window", () => {
     expect(lists).toHaveLength(1);
   });
 
+  it('refuses, saving nothing, while the first sync has not brought the Inbox', async () => {
+    const id = `desktop-${Math.random()}`;
+    await mainWindow(id);
+    store.set('ensydo:me', JSON.stringify({ id, email: '' }));
+    await expect(saveQuickAdd('Milk')).rejects.toThrow('first sync');
+    expect(told).toEqual([]);
+    const db = new EnsydoDb(dbName(id));
+    const records = await new DexieStorage(db).all();
+    db.close();
+    expect(records.filter((r) => r.payload?.type !== 'key')).toEqual([]);
+  });
+
   it("refuses, saving nothing, before an updated app's main window unlocked once", async () => {
     // No ID key kept yet (an app from before keyed IDs): the window keeps the text for another go.
     const id = `desktop-${Math.random()}`;

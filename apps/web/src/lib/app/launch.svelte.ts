@@ -4,8 +4,10 @@ import {
   findReminder,
   NUDGE_ITEM,
   isEventReminder,
+  newId,
   META_EVENT_REMINDERS,
   readEventReminders,
+  RecordTooLargeError,
   orderAtEnd,
   orderBetween,
   storedOldReminderKey,
@@ -13,8 +15,17 @@ import {
   type LocalRecord,
   type SyncEngine,
 } from '@ensydo/kernel';
-import { clearShare, peekShare, sharedSummary, sharedTask } from '../share';
-import { inboxIdOf, hotListFromStorage } from '../tasks';
+import {
+  changeKept,
+  clearShare,
+  keptShares,
+  peekShare,
+  restash,
+  sharedSummary,
+  sharedTask,
+  type StashedShare,
+} from '../share';
+import { hotListFromStorage, inboxFor } from '../tasks';
 
 /** A task to show */
 export interface Focus {
@@ -47,6 +58,8 @@ export class Launch {
     private readonly changed: () => void,
     /** The local records, in memory where the workspace has them */
     private readonly records: () => Promise<LocalRecord[]>,
+    /** Whether there is no account (local mode) */
+    private readonly local: () => boolean,
   ) {}
 
   /** Shows a task by ID (from a notification), once it's in local storage. */
@@ -90,14 +103,16 @@ export class Launch {
 
   /**
    * The Inbox's list ID; creates the Inbox if there is none. Concurrent calls share one
-   * creation. Prefer calling it after a sync, so a new device doesn't create a second Inbox.
+   * creation. Fails while the account's may still be on its way (`inboxFor`); `empty`: the
+   * server has just answered that the account has nothing yet.
    */
-  inboxId(): Promise<string> {
+  inboxId(empty = false): Promise<string> {
     this.inboxPromise ??= (async () => {
       const engine = this.engine()!;
       // The lists' records: every record was read here when the workspace had none (boJce3yp).
-      const existing = inboxIdOf(await engine.storage.listRecords(), await engine.spaces());
-      if (existing) return existing;
+      const inbox = await inboxFor(engine, this.local(), await engine.storage.listRecords());
+      if (inbox.id) return inbox.id;
+      if (inbox.wait && !empty) throw new Error('no first sync yet');
       const id = await createList(engine, {
         name: 'Inbox',
         order: orderBetween(null, null),
@@ -111,38 +126,74 @@ export class Launch {
 
   /**
    * Saves content shared from another app (Web Share Target) as an Inbox task.
-   * `early`: only into an Inbox this device has already, else it waits (a first sync cut short may
-   * not have brought the Inbox yet, and a new one would be a second).
+   * While the account's Inbox may still be on its way (`early`: while there is none here) it's
+   * kept on this device, also when the app closes, and saved after a sync. One call at a time.
    */
-  async saveShared(early = false) {
-    const engine = this.engine();
-    const here = async (e: SyncEngine) =>
-      inboxIdOf(await e.storage.listRecords(), await e.spaces()) !== null;
-    if (early && (!engine || !(await here(engine)))) return;
-    await this.saveSharedText();
+  saveShared(early = false): Promise<void> {
+    const run = this.saving.then(() => this.saveSharedText(early));
+    this.saving = run.catch(() => undefined);
+    return run;
   }
+  private saving: Promise<void> = Promise.resolve();
+  /** Those no task can hold: tried once per start */
+  private readonly tooLarge = new Set<string | undefined>();
 
-  async newInboxTask(engine: SyncEngine, values: { title: string; body: string }) {
+  /** A new task at the Inbox's end; `id`: one that may be there already (not made twice). */
+  async newInboxTask(engine: SyncEngine, values: { title: string; body: string }, id?: string) {
+    const made = id ? await engine.storage.get(id) : undefined;
+    if (made) return { listId: made.spaceId, taskId: made.id };
     const listId = await this.inboxId();
     const inList = await hotListFromStorage(engine.storage, listId);
-    const taskId = await createItem(engine, listId, {
-      ...values,
-      order: inList ? orderAtEnd(inList) : orderBetween(null, null),
-    });
-    return { listId, taskId };
+    const order = inList ? orderAtEnd(inList) : orderBetween(null, null);
+    return { listId, taskId: await createItem(engine, listId, { ...values, order }, id) };
   }
 
-  private async saveSharedText() {
-    const engine = this.engine();
-    const shared = peekShare();
-    if (!shared || !engine) return;
-    clearShare();
+  /** Saves one as a task and shows it (one kept is there already where the app closed after it). */
+  private async saveOne(engine: SyncEngine, shared: StashedShare) {
     // Open, with the caret at its title's end: shared, it's often to be put in other words.
     this.focus = {
-      ...(await this.newInboxTask(engine, sharedTask(shared))),
+      ...(await this.newInboxTask(engine, sharedTask(shared), shared.id)),
       title: true,
       ...(shared.fromLink ? { fromLink: sharedSummary(shared) } : {}),
     };
     this.changed();
+  }
+
+  private async saveSharedText(early: boolean) {
+    const engine = this.engine();
+    if (!engine) return;
+    const now = peekShare();
+    if (!now && !keptShares().length) return;
+    if (now && !now.id) restash(Object.assign(now, { id: await newId() }));
+    const inbox = await inboxFor(engine, this.local(), await engine.storage.listRecords());
+    if (inbox.wait || (early && !inbox.id)) {
+      if (!now) return;
+      if (await changeKept((kept) => [...kept, now])) clearShare();
+      return;
+    }
+    // The other tabs keep and save them too: one tab at a time.
+    // One that can't be saved (too large) stays kept and holds up none of the others.
+    const failed: unknown[] = [];
+    await changeKept(async (kept) => {
+      const left: StashedShare[] = [];
+      for (const shared of kept) {
+        if (this.tooLarge.has(shared.id)) left.push(shared);
+        else
+          await this.saveOne(engine, shared).catch((err: unknown) => {
+            if (err instanceof RecordTooLargeError) this.tooLarge.add(shared.id);
+            failed.push(err);
+            left.push(shared);
+          });
+      }
+      return left;
+    });
+    if (now && !this.tooLarge.has(now.id)) {
+      await this.saveOne(engine, now).catch((err: unknown) => {
+        if (err instanceof RecordTooLargeError) this.tooLarge.add(now.id);
+        throw err;
+      });
+      clearShare();
+    }
+    if (failed.length) throw failed[0];
   }
 }

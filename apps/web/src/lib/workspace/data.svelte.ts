@@ -48,7 +48,7 @@ import {
   restBatch,
   screenRows,
 } from '#lib/first-rows.js';
-import { DexieStorage, keysOf, startCutoff } from '#lib/storage.js';
+import { DexieStorage, keysOf, spacesIn, startCutoff } from '#lib/storage.js';
 import { OlderCounts } from './older-counts.svelte.js';
 import type { ColdBy, ReadReason, ReadSpanGate } from './read-span.js';
 import { spanSinkOn } from '#lib/telemetry-span.js';
@@ -94,6 +94,14 @@ const EDIT_STUCK_MS = 8_000;
 const KEPT_CHANGES = 16;
 /** Failed reads in a row before the user is told the list may be out of date */
 const READ_FAILURES_SHOWN = 3;
+
+/** What of the spaces says which list is the Inbox (the kernel's `ListOwners`), to compare */
+const ownersIn = (spaces: readonly SpaceInfo[]) =>
+  spaces
+    .filter((s) => s.kind === 'list' || s.kind === 'personal')
+    .map((s) => [s.id, s.role, s.members > 1, !!s.link, !!s.rekey, s.inbox ?? '-'].join(':'))
+    .sort()
+    .join();
 
 /** The local data, read from the database as it changes, and the queue local edits run in. */
 export class LocalData {
@@ -156,15 +164,7 @@ export class LocalData {
       .sort()
       .join(),
   );
-  /** Whose each list is, for which one is the Inbox: those of its spaces it depends on, joined */
-  readonly #owners = $derived(
-    app.spaces
-      .filter((s) => s.kind === 'list' || s.kind === 'personal')
-      .map((s) => `${s.id}:${s.role}:${s.members > 1 || !!s.link}:${s.inbox ?? '-'}`)
-      .sort()
-      .join(),
-  );
-  /** The spaces as the view was last built with: read with the lists' records, or a sync's */
+  /** The stored spaces the view is built with; only the reads set them, in their order */
   #spaces: readonly SpaceInfo[] = [];
   readonly #builder = new ViewBuilder({
     inboxName,
@@ -251,16 +251,6 @@ export class LocalData {
       if (watched !== null && now !== watched && untrack(() => this.loaded))
         this.view = this.#builder.watchedChanged();
       watched = now;
-    });
-    // A list shared, or its people gone (empty before this session's first sync: the reads have the
-    // stored ones).
-    let owners = '';
-    $effect(() => {
-      const now = this.#owners;
-      if (!now || now === owners) return;
-      owners = now;
-      this.#spaces = untrack(() => app.spaces);
-      if (untrack(() => this.loaded)) this.view = this.#builder.watchedChanged();
     });
     $effect(() => {
       const db = app.db;
@@ -389,6 +379,8 @@ export class LocalData {
       let settings: LocalRecord | undefined;
       let all = true;
       const changedIds = new Set<string>();
+      /** The stored spaces changed (a sync settled which list is the Inbox): read again */
+      let spacesChanged = false;
       // How long the last read took, so reads during a big sync don't take all the time.
       let lastReadMs = 0;
       /** Changes came in during a read: read them a moment after it */
@@ -463,8 +455,16 @@ export class LocalData {
               const mark = this.#shown.mark;
               const whole = all;
               const ids = [...changedIds];
+              const spacesToo = spacesChanged;
               all = false;
+              spacesChanged = false;
               changedIds.clear();
+              /** Whose the lists are changed, so maybe which one is the Inbox */
+              let owners = false;
+              const takeSpaces = (spaces: readonly SpaceInfo[]) => {
+                owners = ownersIn(spaces) !== ownersIn(this.#spaces);
+                this.#spaces = spaces;
+              };
               const changed: LocalRecord[] = [];
               const removed: string[] = [];
               /** What the view builder gets: `changed`/`removed` with the edits under way on top */
@@ -473,7 +473,12 @@ export class LocalData {
               // in a read of its own: one that shows something else (an edit read back, older
               // tasks) isn't held up by it; it goes on after.
               const fromLater =
-                laterReady && !whole && !ids.length && !coldWanted.size && !includeComments.size;
+                laterReady &&
+                !whole &&
+                !ids.length &&
+                !spacesToo &&
+                !coldWanted.size &&
+                !includeComments.size;
               if (laterReady && !whole && !fromLater) moreLater = true;
               const span = spanFor(fromLater ? 'later' : reason, pass - 1);
               if (span) span.whole = whole;
@@ -564,7 +569,7 @@ export class LocalData {
                 }
                 // (Read all again: `records` keeps the ones shown till then.)
                 this.#records ??= [...byId.values()];
-                this.#spaces = spaces;
+                takeSpaces(spaces);
                 byId.clear();
                 // withStart: a tab from an older version may have written here (storage.ts).
                 settings = undefined;
@@ -576,6 +581,7 @@ export class LocalData {
                 coldChanged = true;
                 span?.lap('merge');
               } else {
+                if (spacesToo && !ids.length) takeSpaces(await storedSpaces(storage));
                 if (ids.length) {
                   // This read has them as they are now: newer than what the later pass read.
                   for (const id of ids) laterRead.delete(id);
@@ -592,9 +598,11 @@ export class LocalData {
                           known,
                         )
                       : await storage.getMany(ids, known);
-                  const spaces = got.some((r) => r && r.id === r.spaceId)
-                    ? await storedSpaces(storage)
-                    : null;
+                  // (After the records, as above. Changed while this read is held: read again after.)
+                  const spaces =
+                    spacesToo || got.some((r) => r && r.id === r.spaceId)
+                      ? await storedSpaces(storage)
+                      : null;
                   span?.compare(ids, got, (id) => byId.get(id));
                   // Changes from elsewhere wait for a motion that plays now: working out the
                   // view and drawing it would take its frames (FexwPUA7). After the database was
@@ -610,7 +618,7 @@ export class LocalData {
                     await holdUnlessWanted();
                     span?.lap('held');
                   }
-                  if (spaces) this.#spaces = spaces;
+                  if (spaces) takeSpaces(spaces);
                   ids.forEach((id, i) => {
                     const rec = got[i];
                     // Unchanged: as it is in the view already.
@@ -689,6 +697,7 @@ export class LocalData {
                 if (
                   !changed.length &&
                   !removed.length &&
+                  !owners &&
                   !wanted.length &&
                   !forView.changed.length &&
                   !forView.removed.length &&
@@ -706,13 +715,15 @@ export class LocalData {
               span?.lap('merge');
               // Working out what to show: only what changed, after the first read. (An edit's
               // read-back that has it as it showed changes nothing: PendingChanges.read.)
-              const view = whole
+              let view = whole
                 ? this.#builder.reset(
                     this.#overlay(() => this.#shown.all(byId, mark)) ?? byId.values(),
                   )
                 : forView!.changed.length || forView!.removed.length
                   ? this.#builder.update(forView!.changed, forView!.removed)
                   : this.view;
+              // (Also after an update: one with nothing new in it doesn't look at the owners.)
+              if (owners && !whole) view = this.#builder.watchedChanged();
               span?.built(
                 whole ? records : forView!.changed.length,
                 whole ? 0 : forView!.removed.length,
@@ -905,8 +916,19 @@ export class LocalData {
         return this.loaded ? this.view : null;
       };
       const changed = (parts: Record<string, unknown>) => {
+        // (`all`: the page is back from the back/forward cache, which heard of no change meanwhile.)
+        if (parts.all) all = true;
+        const spaces = !!parts.all || spacesIn(parts, db.name);
+        if (spaces) spacesChanged = true;
         const part = parts[`idb://${db.name}/records/`];
-        if (!part) return;
+        if (!part) {
+          if (!spaces) return;
+          if (reading) {
+            later = true;
+            interrupt();
+          } else schedule();
+          return;
+        }
         const keys = keysOf(part);
         if (keys) for (const k of keys) changedIds.add(k);
         else all = true;

@@ -85,13 +85,13 @@ describe('the native queue', () => {
       { qid: 'q1', at, type: 'done', itemId: a },
       { qid: 'q2', at, type: 'done', itemId: b },
     );
-    expect(await applyQueue(e, records)).toBe(2);
+    expect(await applyQueue(e, false, records)).toBe(2);
     expect((await item(e, a)).completedAt).toBeTruthy();
     expect((await item(e, b)).completedAt).toBeTruthy();
     expect(acked).toEqual(['q1', 'q2']);
 
     // The ack got lost: the same entries again change nothing.
-    expect(await applyQueue(e, records)).toBe(0);
+    expect(await applyQueue(e, false, records)).toBe(0);
     expect(acked).toEqual(['q1', 'q2', 'q1', 'q2']);
   });
 
@@ -108,17 +108,58 @@ describe('the native queue', () => {
       { qid: 'q2', at, type: 'done', itemId: pill, occ: '2030-01-10' },
       { qid: 'q3', at, type: 'done', itemId: pill, occ: '2030-01-11' },
     );
-    expect(await applyQueue(e, records)).toBe(3);
+    expect(await applyQueue(e, false, records)).toBe(3);
     expect((await item(e, pill)).start).toEqual({ date: '2030-01-12', time: '09:00' });
+  });
+
+  it('keeps an add for the Inbox until the first sync is through, one for a list goes in', async () => {
+    const fresh = await engine();
+    const lists = () => fresh.storage.listRecords();
+    const home = await createList(fresh, { name: 'Home', order: 'a' });
+    // (However old it is by then.)
+    const long = at - 8 * 24 * 60 * 60 * 1000;
+    queue.push(
+      { qid: 'q1', id: 'milk', at: long, type: 'add', title: 'Milk' },
+      { qid: 'q2', id: 'lamp', at, type: 'add', title: 'Lamp', list: home },
+    );
+    expect(await applyQueue(fresh, false, lists)).toBe(1);
+    expect(acked).toEqual(['q2']);
+    expect((await fresh.storage.get('lamp'))?.spaceId).toBe(home);
+    expect(await lists()).toHaveLength(1);
+
+    const own = await createList(fresh, { name: 'Inbox', order: 'b', inbox: true });
+    await fresh.storage.setMeta('pulledAll', '1');
+    queue.pop();
+    expect(await applyQueue(fresh, false, lists)).toBe(1);
+    expect((await fresh.storage.get('milk'))?.spaceId).toBe(own);
+    expect(acked).toEqual(['q2', 'q1']);
+  });
+
+  it('makes the Inbox for an add without an account, or where the account has none', async () => {
+    for (const local of [true, false]) {
+      const fresh = await engine();
+      if (!local) await fresh.storage.setMeta('pulledAll', '1');
+      queue.splice(0, queue.length, {
+        qid: `q-${local}`,
+        id: 'milk',
+        at,
+        type: 'add',
+        title: 'Milk',
+      });
+      expect(await applyQueue(fresh, local, () => fresh.storage.listRecords())).toBe(1);
+      const [inbox, ...more] = await fresh.storage.listRecords();
+      expect(more).toEqual([]);
+      expect((await fresh.storage.get('milk'))?.spaceId).toBe(inbox!.id);
+    }
   });
 
   it('waits for a task this device has no copy of yet', async () => {
     queue.push({ qid: 'q1', at, type: 'done', itemId: 'not-here-yet' });
-    expect(await applyQueue(e, records)).toBe(0);
+    expect(await applyQueue(e, false, records)).toBe(0);
     expect(acked).toEqual([]);
     // But not forever.
     queue[0] = { ...queue[0]!, at: at - 8 * 24 * 60 * 60 * 1000 };
-    expect(await applyQueue(e, records)).toBe(1);
+    expect(await applyQueue(e, false, records)).toBe(1);
     expect(acked).toEqual(['q1']);
   });
 
@@ -133,11 +174,11 @@ describe('the native queue', () => {
       { qid: 'q1', at, type: 'add', title: 'Captured' },
       { qid: 'q2', at, type: 'add', title: 'Next' },
     );
-    expect(await applyQueue(e, records)).toBe(0);
-    expect(await applyQueue(e, records)).toBe(0);
+    expect(await applyQueue(e, false, records)).toBe(0);
+    expect(await applyQueue(e, false, records)).toBe(0);
     expect(acked).toEqual([]);
     broken = false;
-    expect(await applyQueue(e, records)).toBe(2);
+    expect(await applyQueue(e, false, records)).toBe(2);
     expect(acked).toEqual(['q1', 'q2']);
     const titles = (await records()).flatMap((r) =>
       r.payload?.type === 'item' ? [r.payload.fields.title] : [],
@@ -151,9 +192,9 @@ describe('the native queue', () => {
       throw new Error('broken');
     };
     queue.push({ qid: 'q1', at, type: 'add', title: 'Never' });
-    for (let i = 0; i < 4; i++) expect(await applyQueue(e, records)).toBe(0);
+    for (let i = 0; i < 4; i++) expect(await applyQueue(e, false, records)).toBe(0);
     expect(acked).toEqual([]);
-    expect(await applyQueue(e, records)).toBe(1);
+    expect(await applyQueue(e, false, records)).toBe(1);
     expect(acked).toEqual(['q1']);
   });
 
@@ -173,10 +214,10 @@ describe('the native queue', () => {
     const locked = await SyncEngine.create(opts);
     const all = () => storage.all() as Promise<LocalRecord[]>;
     queue.push({ qid: 'q1', at, type: 'add', title: 'Added from the widget' });
-    for (let i = 0; i < 8; i++) expect(await applyQueue(locked, all)).toBe(0);
+    for (let i = 0; i < 8; i++) expect(await applyQueue(locked, false, all)).toBe(0);
     expect(acked).toEqual([]);
     locked.unlock(mk);
-    expect(await applyQueue(locked, all)).toBe(1);
+    expect(await applyQueue(locked, false, all)).toBe(1);
     expect(acked).toEqual(['q1']);
     const titles = (await all()).flatMap((r) =>
       r.payload?.type === 'item' ? [r.payload.fields.title] : [],
@@ -197,7 +238,7 @@ describe('the native queue', () => {
       },
       { qid: 'q3', at, type: 'add', title: 'Inbox thing', list: 'gone' },
     );
-    expect(await applyQueue(e, records)).toBe(3);
+    expect(await applyQueue(e, false, records)).toBe(3);
     const items = (await records()).flatMap((r) =>
       r.payload?.type === 'item' ? [{ listId: r.spaceId, ...r.payload.fields }] : [],
     );
@@ -217,7 +258,7 @@ describe('the native queue', () => {
       // Picked when it was a list, say: an area isn't a place for a task.
       { qid: 'q2', at, type: 'add', title: 'Picked', list: area },
     );
-    expect(await applyQueue(e, records)).toBe(2);
+    expect(await applyQueue(e, false, records)).toBe(2);
     const items = (await records()).flatMap((r) =>
       r.payload?.type === 'item' ? [{ listId: r.spaceId, ...r.payload.fields }] : [],
     );
@@ -237,7 +278,7 @@ describe('the native queue', () => {
       },
       { qid: 'q2', at, type: 'add', title: 'Note', body: 'more text' },
     );
-    expect(await applyQueue(e, records)).toBe(2);
+    expect(await applyQueue(e, false, records)).toBe(2);
     const items = (await records()).flatMap((r) =>
       r.payload?.type === 'item' ? [r.payload.fields] : [],
     );
@@ -270,7 +311,7 @@ describe('the native queue', () => {
       { qid: 'q3', at, type: 'add', title: 'Right after' },
     );
     // As the app and the background page call it: the lists' records only
-    expect(await applyQueue(e)).toBe(3);
+    expect(await applyQueue(e, false)).toBe(3);
     expect(reads).toEqual({ all: 0, space: 0 });
     e.storage.all = all;
     const items = (await records()).flatMap((r) =>
@@ -304,7 +345,7 @@ describe('the native queue', () => {
       // Applied once only, even if its ack was lost.
       { qid: 'q5', at, type: 'add', id, title: 'Top 10 #1 tomorrow', literal: true },
     );
-    expect(await applyQueue(e, records)).toBe(5);
+    expect(await applyQueue(e, false, records)).toBe(5);
     const saved = await item(e, id);
     expect(saved).toMatchObject({
       title: '[Top 10 #1 tomorrow](https://example.com/top)',
