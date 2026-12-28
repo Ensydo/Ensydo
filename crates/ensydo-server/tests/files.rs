@@ -511,6 +511,83 @@ async fn the_cleanup_keeps_the_files_of_items_that_are_still_there() {
     db.finish().await;
 }
 
+/// The cleanup deletes one file after the other, which can take minutes: a task that comes back
+/// meanwhile (an Undo, a move back) still has its attachment.
+#[tokio::test]
+async fn the_cleanup_leaves_a_file_whose_task_comes_back_while_it_runs() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let list = db.list(ann).await;
+    let (files, dir) = files();
+    // In the order the cleanup takes them.
+    let [first, undone, moved_back] = [1, 2, 3].map(Uuid::from_u128);
+    let mut items = Vec::new();
+    for id in [first, undone, moved_back] {
+        let up = upload(list, id, ann);
+        items.push(up.item);
+        put_file(&db.pool, &files, up, Body::from("sealed"))
+            .await
+            .unwrap();
+    }
+    let mut conn = db.pool.get().await.unwrap();
+    let old = "update files set created_at = now() - interval '2 days'";
+    conn.execute(old, &[]).await.unwrap();
+
+    // It stops at the first one, the others on its list already.
+    let hold = conn.transaction().await.unwrap();
+    hold.execute("select 1 from files where id = $1 for update", &[&first])
+        .await
+        .unwrap();
+    let pool = db.pool.clone();
+    let cleanup = tokio::spawn(async move {
+        let mut conn = pool.get().await.unwrap();
+        clean_up_files(&mut conn, &files, 24).await.unwrap()
+    });
+    let other = db.pool.get().await.unwrap();
+    let waiting = "select exists (select 1 from pg_stat_activity
+                   where datname = current_database() and wait_event_type = 'Lock')";
+    let stops = async {
+        while !other
+            .query_one(waiting, &[])
+            .await
+            .unwrap()
+            .get::<_, bool>(0)
+        {
+            assert!(!cleanup.is_finished());
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), stops)
+        .await
+        .expect("the cleanup stops at the first file");
+    other
+        .execute(
+            "insert into records (space_id, id, key_id, seq, ciphertext)
+             values ($1, $2, 'k', 1, 'sealed')",
+            &[&list, &items[1]],
+        )
+        .await
+        .unwrap();
+    let again = "update files set created_at = now() where id = $1";
+    other.execute(again, &[&moved_back]).await.unwrap();
+    hold.rollback().await.unwrap();
+
+    let cleaned = tokio::time::timeout(Duration::from_secs(20), cleanup)
+        .await
+        .expect("the cleanup goes on");
+    assert_eq!(cleaned.unwrap(), 1);
+    assert_eq!(db.rows(list).await, [undone, moved_back]);
+    let folder = dir.join(list.to_string());
+    assert!(!folder.join(first.to_string()).exists());
+    for id in [undone, moved_back] {
+        let stored = std::fs::read(folder.join(id.to_string())).unwrap();
+        assert_eq!(stored, b"sealed");
+    }
+    drop((conn, other));
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
 /// A task keeps its files' IDs when it moves, so two lists can hold the same one: deleting it in
 /// one leaves the other list's alone, and the list's other files.
 #[tokio::test]
