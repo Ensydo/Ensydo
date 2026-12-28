@@ -1,9 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.ui.account.DeviceLinkActions
 import com.ensydo.nativeapp.ui.account.DeviceLinkAskDialog
 import com.ensydo.nativeapp.ui.account.DeviceLinkBody
@@ -45,7 +41,7 @@ class DeviceLinkScreenshotTest {
     private fun dark(x: Int, y: Int) = finder(x, y) ?: (((x * 7 + y * 13) xor (x * y)) % 3 == 0)
 
     private fun capture(name: String, shown: LinkShown) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { DeviceLinkBody(shown, DeviceLinkActions()) } }
+        EnsydoTheme { SheetSurface { DeviceLinkBody(shown, DeviceLinkActions()) } }
     }
 
     // @feature:account.unlock-other-device

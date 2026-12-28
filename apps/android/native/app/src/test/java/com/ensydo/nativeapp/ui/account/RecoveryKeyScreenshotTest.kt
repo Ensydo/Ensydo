@@ -16,6 +16,7 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalRipples
 import com.ensydo.nativeapp.ui.SettingsFrame
+import com.ensydo.nativeapp.ui.SheetSurface
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +40,7 @@ class RecoveryKeyScreenshotTest {
             // The page itself, or a sheet of it.
             if (!sheet) SettingsFrame { Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), content = body) }
             else CompositionLocalProvider(LocalRipples provides true) {
-                Column(Modifier.fillMaxWidth().background(LocalColors.current.popover).padding(vertical = 8.dp), content = body)
+                SheetSurface(body)
             }
         }
     }

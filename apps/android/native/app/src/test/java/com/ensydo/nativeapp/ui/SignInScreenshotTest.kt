@@ -1,11 +1,7 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.UiState
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -22,7 +18,7 @@ class SignInScreenshotTest {
     private val state = UiState(phase = Phase.SignedOut)
 
     private fun capture(name: String, body: @Composable ColumnScope.() -> Unit) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { body() } }
+        EnsydoTheme { SheetSurface { body() } }
     }
 
     @Test

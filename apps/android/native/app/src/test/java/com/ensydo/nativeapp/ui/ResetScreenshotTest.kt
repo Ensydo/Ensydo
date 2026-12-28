@@ -1,11 +1,7 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.Forgot
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.Reset
@@ -30,7 +26,7 @@ class ResetScreenshotTest {
     private val reset = Reset("https://app.ensydo.com", "tok", "ada@example.com")
 
     private fun capture(name: String, body: @Composable ColumnScope.() -> Unit) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { body() } }
+        EnsydoTheme { SheetSurface { body() } }
     }
 
     // @feature:account.forgot-password
