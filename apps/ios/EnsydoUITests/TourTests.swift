@@ -318,6 +318,50 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:tasks.drag-reorder
   // @feature:sections.manage
+  @MainActor func testDragWays() {
+    continueAfterFailure = true
+    for rows in ["now", "free", "insert"] {
+      let app = launch("-demo", "YES", "-list", "Groceries", "-rows", rows)
+      _ = app.buttons["check Oat milk"].waitForExistence(timeout: 15)
+      look(1)
+      func at(_ t: String) -> CGRect { app.buttons["check \(t)"].frame }
+      func order() -> String {
+        var all = ["Oat milk", "Coffee beans", "Sourdough", "Basil"].map { ($0, at($0).minY) }
+        let market = app.descendants(matching: .any)["section Market"].firstMatch
+        if market.exists { all.append(("MARKET", market.frame.minY)) }
+        return all.sorted { $0.1 < $1.1 }.map(\.0).joined(separator: ", ")
+      }
+      func drag(_ title: String, to y: CGFloat, _ what: String) {
+        let row = app.descendants(matching: .any)["open \(title)"].firstMatch
+        let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        let end = start.withOffset(CGVector(dx: 0, dy: y - row.frame.midY))
+        start.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1)
+        look(1.5)
+        let menu = app.buttons["Duplicate"].exists
+        print("WAYS \(rows) \(what): \(order()) menu=\(menu)")
+        if menu {
+          app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.7)).tap()
+          look(1)
+        }
+      }
+      drag("Oat milk", to: at("Sourdough").midY, "onto the third")
+      drag("Coffee beans", to: at("Basil").midY, "onto the last")
+      drag("Sourdough", to: at("Basil").maxY + 14, "under the last")
+      app.buttons["list menu"].tap()
+      app.buttons["Add section"].tap()
+      let name = app.alerts.textFields.firstMatch
+      _ = name.waitForExistence(timeout: 10)
+      name.enter("Market")
+      app.alerts.buttons["Add"].tap()
+      let market = app.descendants(matching: .any)["section Market"].firstMatch
+      _ = market.waitForExistence(timeout: 10)
+      look(1)
+      drag("Oat milk", to: market.frame.midY, "onto the heading")
+      drag("Basil", to: market.frame.maxY + 20, "under the heading")
+      app.terminate()
+    }
+  }
+
   @MainActor func testDragging() {
     let app = launch("-demo", "YES", "-list", "Groceries")
     let milk = app.buttons["check Oat milk"]

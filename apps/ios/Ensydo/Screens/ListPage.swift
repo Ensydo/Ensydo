@@ -1,5 +1,6 @@
 import EnsydoKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ListPage: View {
   let place: Browse.Place
@@ -16,6 +17,7 @@ struct ListPage: View {
   }
 
   @State private var filtering = false
+  @State private var held: String?
   /// The page after a drop, until the core has it: the row stays where it was let go.
   @State private var dropped: [ListScreen.Line]?
   @State private var picking = Picking()
@@ -133,15 +135,40 @@ struct ListPage: View {
         ListRoutines(list: list)
         // One run of headings and rows, so a row can be dragged from section to section.
         let lines = dropped ?? list.lines(folded: model.folded)
+        let way = UserDefaults.standard.string(forKey: "rows") ?? "now"
+        if way == "insert" {
+          ForEach(lines + [.end]) { one in
+            if list.drags(one) {
+              line(one, most: list.options.lines).onDrag {
+                held = one.id
+                return NSItemProvider(object: one.id as NSString)
+              }
+            } else {
+              line(one, most: list.options.lines)
+            }
+          }
+          .onInsert(of: [.text]) { to, _ in
+            print("WAY insert to \(to)")
+            guard let from = lines.firstIndex(where: { $0.id == held }),
+              let (drop, page) = list.dropping(from, before: min(to, lines.count), of: lines)
+            else { return }
+            dropped = page
+            session.drop(drop, in: list.id)
+          }
+        } else {
         ForEach(lines + [.end]) { one in
-          line(one, most: list.options.lines).moveDisabled(picking.on || area || !list.drags(one))
+          line(one, most: list.options.lines).moveDisabled(
+            way == "free" ? (picking.on || area || (one.row != nil && !list.drags(one)))
+              : (picking.on || area || !list.drags(one)))
         }
         .onMove { from, to in
+          print("WAY move \(from) to \(to)")
           guard let from = from.first, let (drop, page) = list.dropping(
               from, before: min(to, lines.count), of: lines)
           else { return }
           dropped = page
           session.drop(drop, in: list.id)
+        }
         }
       }
     }
