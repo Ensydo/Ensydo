@@ -93,6 +93,8 @@ final class Ways {
   var tab = MainTab.first { didSet { if tab != oldValue { see(.tab(tab)) } } }
   var pages: [MainTab: [Place]] = [:]
   var start: Start?
+  /// Help's "Try it": pointed at until it's tried.
+  var tip: HelpTip?
 
   /// A tab, a list or a filter, as Search offers it again.
   enum Seen: Hashable {
@@ -237,6 +239,7 @@ private struct Tabs: View {
         covered: covered, browsing: ways.tab == .browse, page: ways.pages[ways.tab]?.count ?? 0,
         show: showGuided)
     }
+    .overlay { TipHost(covered: covered) }
     .onChange(of: ways.tab) { if ways.tab == .routines { session.guide.went() } }
     .onChange(of: ways.pages[ways.tab]?.last) { _, place in
       if place == .calendar { session.guide.went() }
