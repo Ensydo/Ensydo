@@ -127,10 +127,9 @@ private struct MainPage: View {
     .background(Tone.cardsCard, in: .rect(cornerRadius: Corner.control, style: .continuous))
     .accessibilityLabel("Type a date")
     .accessibilityIdentifier("when-type")
-    .task(id: typed) {
-      let text = typed
-      let reading = await session.reading(text)
-      if !Task.isCancelled { read = (text, reading) }
+    .task(id: typed) { [typed] in
+      let reading = await session.reading(typed)
+      if !Task.isCancelled { read = (typed, reading) }
     }
     if typed.trimmingCharacters(in: .whitespaces).isEmpty { quick } else { reading }
     // Without a start none is marked: today is only what a time would go with.
@@ -651,20 +650,15 @@ private struct OtherPart: View {
   let edit: (WhenEdit) -> Void
   let done: () -> Void
   @Environment(Session.self) private var session
-  @State private var wheel = ReminderWheel()
-  /// The answer with what it's for: Add waits for the one for where the wheels stand.
-  @State private var answer: (asked: Ask, other: OtherReminder)?
+  @State private var own = OwnReminder()
 
-  private struct Ask: Hashable {
-    let due: DateFact
-    let wheel: ReminderWheel
-    let set: [Double]
+  private var ask: OwnReminder.Ask {
+    .init(due: due, wheel: own.wheel, set: set.map(\.minutes))
   }
-  private var ask: Ask { Ask(due: due, wheel: wheel, set: set.map(\.minutes)) }
 
   var body: some View {
     VStack(spacing: 10) {
-      if let now = answer?.other {
+      if let now = own.answer {
         if now.timed { before(now) } else { onDay(now) }
         adding(now)
       } else {
@@ -672,24 +666,20 @@ private struct OtherPart: View {
         Color.clear.frame(height: 212)
       }
     }
-    .task(id: ask) {
-      let asked = ask
-      guard let other = await session.reminder(asked.wheel, before: due, set: asked.set),
-        !Task.isCancelled
-      else { return }
-      answer = (asked, other)
-      // Fewer of a longer unit: 48 hours at most, of 60 minutes.
-      if other.amount != asked.wheel.amount { wheel.amount = other.amount }
+    // What it's started for: read again in there, the wheels can still be where they were before,
+    // and nothing would ask for where they stand now.
+    .task(id: ask) { [ask] in
+      await own.run(ask) { await session.reminder($0.wheel, before: $0.due, set: $0.set) }
     }
   }
 
   private func before(_ now: OtherReminder) -> some View {
     HStack(spacing: 0) {
-      Picker("How long before", selection: $wheel.amount) {
+      Picker("How long before", selection: $own.wheel.amount) {
         ForEach(1...max(now.most, 1), id: \.self) { Text(verbatim: "\($0)").tag($0) }
       }
       .accessibilityIdentifier("reminder amount")
-      Picker("Unit", selection: $wheel.unit) {
+      Picker("Unit", selection: $own.wheel.unit) {
         ForEach(now.units, id: \.self) { Text(Words.reminderUnit($0)).tag($0) }
       }
       .accessibilityIdentifier("reminder unit")
@@ -702,7 +692,7 @@ private struct OtherPart: View {
 
   private func onDay(_ now: OtherReminder) -> some View {
     HStack(spacing: 0) {
-      Picker("Day", selection: $wheel.day) {
+      Picker("Day", selection: $own.wheel.day) {
         ForEach(now.days, id: \.self) { Text(Words.reminderDay($0)).tag($0) }
       }
       .pickerStyle(.wheel)
@@ -711,10 +701,10 @@ private struct OtherPart: View {
         "Time",
         selection: Binding {
           Calendar.current.date(
-            bySettingHour: wheel.hour, minute: wheel.minute, second: 0, of: .now) ?? .now
+            bySettingHour: own.wheel.hour, minute: own.wheel.minute, second: 0, of: .now) ?? .now
         } set: {
           let at = Calendar.current.dateComponents([.hour, .minute], from: $0)
-          (wheel.hour, wheel.minute) = (at.hour ?? 9, at.minute ?? 0)
+          (own.wheel.hour, own.wheel.minute) = (at.hour ?? 9, at.minute ?? 0)
         }, displayedComponents: .hourAndMinute
       )
       .datePickerStyle(.wheel)
@@ -735,7 +725,7 @@ private struct OtherPart: View {
         edit(.reminder(minutes: Double(now.minutes), on: true, ofDeadline: deadline))
         done()
       }
-      .disabled(!now.canAdd || answer?.asked != ask)
+      .disabled(!own.canAdd(ask))
     }
   }
 }

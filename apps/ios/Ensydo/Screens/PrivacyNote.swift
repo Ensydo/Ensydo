@@ -68,9 +68,11 @@ struct PrivacyNote: View {
     .settingsList()
     .navigationTitle("Privacy")
     .navigationBarTitleDisplayMode(.inline)
-    .task(id: server) {
+    .task(id: server) { [server] in
       note = nil
-      if let server { note = await ServerNote.ask(server) }
+      guard let server else { return }
+      let said = await ServerNote.ask(server)
+      if !Task.isCancelled { note = said }
     }
   }
 
