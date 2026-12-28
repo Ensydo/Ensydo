@@ -48,7 +48,7 @@ id = "generic-api-key"
     '''(^|/)__snapshots__/''',
     '''\.fixture\.json$''',
     # The Firebase client config, see gcp-api-key.
-    '''(^|/)apps/android/android/app/src/play/google-services\.json$''',
+    '''(^|/)apps/android/native/app/src/play/google-services\.json$''',
     '''(^|/)crates/ensydo-server/\.env\.development$''',
   ]
   [[rules.allowlists]]
@@ -80,4 +80,4 @@ id = "gcp-api-key"
   # Its API key ships inside every Android build and only works for the app it's restricted to; it
   # identifies the project, it doesn't grant access.
   description = "The Firebase client config"
-  paths = ['''(^|/)apps/android/android/app/src/play/google-services\.json$''']
+  paths = ['''(^|/)apps/android/native/app/src/play/google-services\.json$''']

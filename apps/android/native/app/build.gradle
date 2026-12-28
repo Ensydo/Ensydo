@@ -390,7 +390,7 @@ dependencies {
     testImplementation "androidx.compose.ui:ui-test-manifest:$composeUiTestVersion"
 }
 
-// FCM's Firebase project (not a secret): the Capacitor app's file, which names com.ensydo.app only.
+// FCM's Firebase project (not a secret): src/play/google-services.json, which names com.ensydo.app only.
 // Under this app's own ID there is none, so its Play build wakes through UnifiedPush.
 if (appId == capacitorId) {
     apply plugin: 'com.google.gms.google-services'
@@ -401,7 +401,7 @@ if (appId == capacitorId) {
     afterEvaluate {
         tasks.withType(com.google.gms.googleservices.GoogleServicesTask).configureEach {
             if (!name.contains('Play')) return
-            googleServicesJsonFiles.set([file('../../android/app/src/play/google-services.json')])
+            googleServicesJsonFiles.set([file('src/play/google-services.json')])
             missingGoogleServicesStrategy.set(com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy.ERROR)
         }
     }
