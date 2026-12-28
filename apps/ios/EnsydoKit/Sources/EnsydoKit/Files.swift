@@ -286,6 +286,18 @@ public struct CommentFiles: Hashable, Sendable {
     _ = send(["event": "cancel", "transfer": .string(transfer)])
   }
 
+  // MARK: A backup's
+
+  /// Sends an event of `transfer`'s and waits for its end.
+  func run(_ transfer: String, _ event: [String: JSON]) async -> JSON {
+    await withCheckedContinuation { waiter in
+      waiting[transfer] = waiter
+      var event = event
+      event["transfer"] = .string(transfer)
+      if !send(event) { settle(transfer, ["outcome": "failed", "code": "not_open"]) }
+    }
+  }
+
   // MARK: The core's notes
 
   func sent(_ transfer: String, _ share: Double) {
