@@ -213,7 +213,11 @@ describe("the native smoke's adb", () => {
     expect(tap(1, 'error: device offline', undefined, '', through).tunnel).toBe(
       'reverse tcp:8080 tcp:1\n',
     );
+    expect(readFileSync(join(dir, 'tunnel-lost'), 'utf8')).toBe('lost\n');
+    rmSync(join(dir, 'tunnel-lost'));
+    // Without it there's nothing to lose: the app has no reason to say it's offline.
     expect(tap(1, 'error: device offline').tunnel).toBe('');
+    expect(existsSync(join(dir, 'tunnel-lost'))).toBe(false);
   });
 
   it('never repeats a tap that was cut off', () => {
