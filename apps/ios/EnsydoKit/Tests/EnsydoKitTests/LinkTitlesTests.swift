@@ -42,7 +42,7 @@ import Testing
       "https://example.com/docs": "<html><head><title>The docs &amp; more</title></head></html>",
       "https://example.com/untitled": "<html><body>No title</body></html>",
     ]
-    let titles = LinkTitles(on: { true }) { asked.add($0); return pages[$0.absoluteString] }
+    let titles = LinkTitles(on: { true }) { url, _ in asked.add(url); return pages[url.absoluteString] }
     let urls = ["https://example.com/docs", "https://example.com/untitled", "https://offline.org"]
     #expect(await titles.titles(urls) == ["https://example.com/docs": "The docs & more"])
     // Again: what was read isn't read again; what wasn't reached is.
@@ -54,7 +54,7 @@ import Testing
   @Test func switchedOffNothingIsReadOrUsed() async {
     let asked = Asked()
     var on = false
-    let titles = LinkTitles(on: { on }) { asked.add($0); return "<title>T</title>" }
+    let titles = LinkTitles(on: { on }) { url, _ in asked.add(url); return "<title>T</title>" }
     #expect(await titles.titles(["https://example.com/a"]).isEmpty)
     #expect(asked.sorted == [])
     on = true
@@ -62,7 +62,7 @@ import Testing
 
     // Switched off while the page is on its way.
     let late = Mutex(true)
-    let cut = LinkTitles(on: { late.withLock { $0 } }) { _ in
+    let cut = LinkTitles(on: { late.withLock { $0 } }) { _, _ in
       late.withLock { $0 = false }
       return "<title>T</title>"
     }
@@ -72,9 +72,113 @@ import Testing
   // @feature:tasks.link-titles
   @Test func aTaskReadsNoMoreThanItsShare() async {
     let asked = Asked()
-    let titles = LinkTitles(on: { true }) { asked.add($0); return nil }
+    let titles = LinkTitles(on: { true }) { url, _ in asked.add(url); return nil }
     _ = await titles.titles((0..<50).map { "https://example.com/\($0)" })
     #expect(asked.sorted.count == LinkTitles.most)
+  }
+
+  // @feature:tasks.link-titles
+  @Test func onlyAFewPagesAreReadAtOnceForAllTasks() async {
+    let count = Mutex((now: 0, most: 0))
+    let titles = LinkTitles(on: { true }) { _, _ in
+      count.withLock { $0.now += 1; $0.most = max($0.most, $0.now) }
+      try? await Task.sleep(for: .milliseconds(20))
+      count.withLock { $0.now -= 1 }
+      return "<title>T</title>"
+    }
+    async let one = titles.titles((0..<10).map { "https://a.org/\($0)" })
+    async let two = titles.titles((0..<10).map { "https://b.org/\($0)" })
+    let found = await (one.count, two.count)
+    #expect(found == (10, 10))
+    #expect(count.withLock { $0.most } == LinkTitles.atOnce)
+  }
+
+  // @feature:tasks.link-titles
+  @Test func aLinkWaitsForItsTitleWhenTheFieldIsEnteredAgain() {
+    let server = "https://app.ensydo.com"
+    var notes = Typed("See")
+    notes.enter()
+    notes.text = "See https://a.org"
+    _ = notes.take()
+    #expect(LinkTitles.typed(in: &notes, server: server) == ["https://a.org"])
+    notes.follow("See https://a.org", typing: false)
+    // Entered again before the title came, and typed on.
+    notes.enter()
+    notes.text = "See https://a.org now"
+    notes.follow("See [A](https://a.org)", typing: true)
+    #expect(LinkTitles.typed(in: &notes, server: server) == ["https://a.org"])
+    // With its title, and taken back to the address by hand: left as it is.
+    _ = notes.take()
+    notes.follow("See [A](https://a.org) now", typing: false)
+    notes.enter()
+    notes.text = "See https://a.org now"
+    #expect(LinkTitles.typed(in: &notes, server: server) == [])
+  }
+
+  // @feature:tasks.link-titles
+  @Test func someoneElsesLinkIsNotVisitedForBeingInAnOpenField() {
+    var notes = Typed("See")
+    notes.enter()
+    notes.follow("See https://theirs.org", typing: true)
+    #expect(LinkTitles.typed(in: &notes, server: "") == [])
+    notes.text += " and https://mine.org"
+    #expect(LinkTitles.typed(in: &notes, server: "") == ["https://mine.org"])
+  }
+
+  // @feature:tasks.link-titles
+  @Test func aPageIsReadInItsOwnLetters() async {
+    #expect(PageRead.text(Data([0x4d, 0xfc, 0x80]), charset: "iso-8859-1") == "Mü€")
+    #expect(PageRead.text(Data([0xb1]), charset: "iso-8859-2") == "ą")
+    #expect(PageRead.text(Data([0x93, 0xfa]), charset: "shift_jis") == "日")
+    #expect(PageRead.text(Data("ü".utf8), charset: nil) == "ü")
+    // Unreadable: no title rather than a broken one.
+    let titles = LinkTitles(on: { true }) { _, _ in
+      "<title>\(PageRead.text(Data([0x4d, 0xfc]), charset: nil))</title>"
+    }
+    #expect(await titles.titles(["https://a.org"]).isEmpty)
+  }
+
+  // @feature:tasks.link-titles
+  @Test func everyPlaceItIsSentToIsLookedAtFirst() async throws {
+    /// The page `start` ends at, with where it was asked.
+    func ends(
+      _ moves: [String: String], allowed: @escaping @Sendable (Int) -> Bool = { _ in true }
+    ) async throws -> (String?, [String]) {
+      let asked = Asked()
+      let html = await WebPage.html(
+        try #require(URL(string: "https://a.org/")), while: { allowed(asked.sorted.count) },
+        resolves: { host, _ in host != "inside.example.com" },
+        read: { url, _ in
+          asked.add(url)
+          return moves[url.absoluteString].map { .moved($0) } ?? .page("here")
+        })
+      return (html, asked.sorted)
+    }
+    #expect(try await ends(["https://a.org/": "/b", "https://a.org/b": "https://c.org/"]).0 == "here")
+    for to in [
+      "http://c.org/", "https://me:secret@c.org/", "https://inside.example.com/", "https://router/",
+      "file:///etc/passwd",
+    ] {
+      let (html, asked) = try await ends(["https://a.org/": to])
+      #expect(html == nil && asked == ["https://a.org/"], "\(to)")
+    }
+    // In a circle.
+    let (html, asked) = try await ends(["https://a.org/": "/"])
+    #expect(html == nil && asked.count == WebPage.hops + 1)
+    // Switched off on the way.
+    let (cut, once) = try await ends(["https://a.org/": "/b"]) { $0 < 1 }
+    #expect(cut == nil && once.count == 1)
+  }
+
+  // @feature:tasks.link-titles
+  @Test func aNameNobodyAnswersForIsGivenUp() async {
+    let from = Date()
+    #expect(
+      await !WebPage.isOnTheInternet("a.org", within: 0.2) { _ in
+        Thread.sleep(forTimeInterval: 3)
+        return true
+      })
+    #expect(Date().timeIntervalSince(from) < 2)
   }
 
   private func bytes(_ address: String) -> [UInt8] {
@@ -158,7 +262,7 @@ extension SessionTests {
   // @feature:tasks.link-titles
   @Test func aLinkInANewTaskAndInItsNotesGetsItsTitle() async throws {
     let session = try await started()
-    session.pages = LinkTitles(on: { true }) { "<title>Page of \($0.host ?? "")</title>" }
+    session.pages = LinkTitles(on: { true }) { url, _ in "<title>Page of \(url.host ?? "")</title>" }
     let id = try #require(await session.add("Read https://a.org/x and rest", from: .other))
     let card = try await screen(session, .task(id), as: TaskCard.self) {
       $0.row.title.contains("Page of")
@@ -166,11 +270,41 @@ extension SessionTests {
     #expect(card.row.title == "Read [Page of a.org](https://a.org/x) and rest")
     // In the notes only what wasn't there before.
     session.note(card.row, "https://b.org and https://c.org")
-    session.titleLinks(in: id, "https://b.org and https://c.org", before: "https://b.org")
+    var notes = Typed("https://b.org")
+    notes.enter()
+    notes.text = "https://b.org and https://c.org"
+    session.titleLinks(in: id, &notes)
     let noted = try await screen(session, .task(id), as: TaskCard.self) {
       $0.body.contains("Page of")
     }
     #expect(noted.body == "https://b.org and [Page of c.org](https://c.org)")
     #expect(session.problem == nil)
+  }
+
+  // @feature:tasks.link-titles
+  @Test func wordsSavedAsTheTitleArrivesStay() async throws {
+    let session = try await started()
+    session.pages = LinkTitles(on: { true }) { _, _ in "<title>A</title>" }
+    let id = try #require(await session.add("Read https://a.org/x", from: .other))
+    let card = try await screen(session, .task(id), as: TaskCard.self) {
+      $0.row.title.contains("[A]")
+    }
+    for round in 0..<10 {
+      // The title is known by now and comes at once.
+      var notes = Typed(round == 0 ? "" : "[A](https://a.org/x) call Anna \(round - 1)")
+      notes.enter()
+      notes.text = "https://a.org/x"
+      session.note(card.row, notes.text)
+      session.titleLinks(in: id, &notes)
+      session.note(card.row, "https://a.org/x call Anna \(round)")
+      let last = Typed("")
+      notes = last
+      notes.text = "https://a.org/x call Anna \(round)"
+      session.titleLinks(in: id, &notes)
+      let noted = try await screen(session, .task(id), as: TaskCard.self) {
+        $0.body.contains("[A]") && $0.body.contains("\(round)")
+      }
+      #expect(noted.body == "[A](https://a.org/x) call Anna \(round)")
+    }
   }
 }
