@@ -8,7 +8,7 @@ import {
   type updateChecklist,
 } from '@ensydo/kernel';
 import { setSealedItem } from './sealed-local';
-import { onGoing } from './unsaved';
+import { onGoing, onShown } from './unsaved';
 
 /**
  * Titles and descriptions whose write isn't done as the page goes away, kept for the next start
@@ -81,6 +81,8 @@ export interface TypedDraft {
   key: string;
   draft: unknown;
   at: number;
+  /** It has files: those saved with it, only its text could be kept */
+  files?: boolean;
 }
 type NewValues = Partial<ItemValues> & { title: string };
 type NewLines = Parameters<typeof updateChecklist>[2];
@@ -216,17 +218,30 @@ export class KeptEdits {
     if (this.#keptDrafts.has(db)) this.#keepDrafts(db);
   }
 
+  /** Hidden, or closing: what fails now may only fail for that */
+  #away = false;
+
   /** The page goes away: keeps what's still being written. */
   keep() {
+    this.#away = true;
     for (const db of this.#drafting.keys()) this.#keepDrafts(db);
     for (const db of this.#writing.keys()) this.#keep(db);
     for (const db of this.#acting.keys()) this.#keepActs(db);
   }
 
   /**
+   * The page is looked at again. What failed meanwhile isn't kept any longer: the screen says so (a
+   * comment has its text back in the field), and the next start mustn't do it as well.
+   */
+  shown() {
+    this.#away = false;
+    for (const db of [...this.#keptActs.keys()]) this.#keepActs(db);
+  }
+
+  /**
    * Notes what's being done in `db` until `write` is done. One that fails is let go
-   * (the screen says so and shows what's stored), but stays kept if the page is going away: that
-   * can make it fail.
+   * (the screen says so and shows what's stored), but stays kept while the page is going away
+   * (`shown`): that can make it fail.
    *
    * Returns whether another page has done it since: this one was left, not closed (a phone's
    * browser, Back to it), and the app started in another tab. Done here too, a repeating task
@@ -244,7 +259,10 @@ export class KeptEdits {
         all.delete(act);
         if (this.#keptActs.has(db)) this.#keepActs(db);
       },
-      () => all.delete(act),
+      () => {
+        all.delete(act);
+        if (!this.#away && this.#keptActs.has(db)) this.#keepActs(db);
+      },
     );
     return () => {
       this.#lookTaken(db);
@@ -384,3 +402,4 @@ export class KeptEdits {
 
 export const keptEdits = new KeptEdits();
 onGoing(() => keptEdits.keep());
+onShown(() => keptEdits.shown());
