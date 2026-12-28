@@ -364,8 +364,30 @@ struct PlanningHours: View {
 }
 
 struct HelpPage: View {
+  /// Out of the account and its settings.
+  let leave: () -> Void
+  @Environment(Session.self) private var session
+  @Environment(Ways.self) private var ways
+  @State private var touring = false
+
   var body: some View {
     SettingsGroup {
+      // @feature:onboarding.tour
+      Button {
+        touring = true
+        Task {
+          defer { touring = false }
+          if await ways.tour(session) { leave() }
+        }
+      } label: {
+        HStack(spacing: 12) {
+          Glyph(.forYou, 18).foregroundStyle(Tone.foreground).frame(width: 22)
+          SettingsWithHint(
+            "Take the tour", "Sample lists to try every feature on. End the tour with one tap.")
+        }
+      }
+      .disabled(touring)
+      .accessibilityIdentifier("take the tour")
       SettingsLink("Guide", "ensydo.com/guide", .guide, to: "https://ensydo.com/guide/")
     }
     SettingsGroup("Tips") {
