@@ -319,7 +319,8 @@ struct BackupTests {
   }
 
   /// The app closes in the middle of a restore: what was there is all there, and the same backup
-  /// put in again finishes it.
+  /// put in again finishes it. (Where a wait cuts it off is up to the machine; the core's own test,
+  /// ensydo-sync-e2e's backup.rs, stops it after each of its writes.)
   // @feature:backup.restore
   @Test(arguments: [0, 2, 5, 10, 20, 40, 80])
   func aRestoreCutOffIsFinishedByTheNext(after ms: Int) async throws {
@@ -330,7 +331,7 @@ struct BackupTests {
     let running = Task { await s.restore(picked, recoveryKey: key) }
     try await Task.sleep(for: .milliseconds(ms))
     s.close()
-    let ended = await running.value
+    _ = await running.value
 
     let next = await device.session()
     try #require(next.phase == .open)
