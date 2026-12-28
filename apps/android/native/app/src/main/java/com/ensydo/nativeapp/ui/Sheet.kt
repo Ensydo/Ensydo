@@ -87,6 +87,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** A rounded rect at a given place inside the shaped element (for clips that move every frame). */
 class RectShape(private val rect: Rect, private val radius: Float) : Shape {
@@ -129,8 +130,9 @@ fun settleMs(dy: Float, v: Float, density: Float): Int =
 
 /**
  * The app's one bottom sheet: the platform's ModalBottomSheet (drag, scrim, system insets,
- * predictive back) dressed with Ensydo's tokens: the popover colour, the sheet's corners and
- * scrim, the grip. The content keeps clear of the keyboard.
+ * predictive back) dressed with Ensydo's tokens: the grey ground its white groups lie on, its corners
+ * and scrim, the grip. The content keeps clear of the keyboard. Done with ([visible] false) it rides
+ * down, and until it's gone [content] is drawn still, so it keeps what it showed ([rememberHeld]).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -145,24 +147,15 @@ fun EnsydoSheet(
     /** True while it shows a secret (a recovery key being typed, a device link): kept out of screenshots and the recents. */
     secure: Boolean = false,
     /**
-     * The look being tried ([sheetLook]): its corners, and it rides down when it's done with; until
-     * it's gone, [content] is drawn still, so it keeps what it showed ([rememberHeld]). Null: gone at once.
-     */
-    look: SheetLook? = null,
-    /**
      * A tall one rests half open first (the web's `detents`), from where it goes all the way up or
      * closes; Back from all the way up goes to half, as Android's sheets do. A sheet no taller than
      * half the screen opens whole.
      */
     half: Boolean = false,
-    /** With a [look]: it has ridden down and is gone (what opened it can forget it now). */
+    /** It has ridden down and is gone (what opened it can forget it now). */
     onGone: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    if (look == null) {
-        if (visible) SheetWindow(onDismiss, dismissible, secure, null, rememberModalBottomSheetState(skipPartiallyExpanded = !half, confirmValueChange = { dismissible || it != SheetValue.Hidden }), content = content)
-        return
-    }
     var gone by remember { mutableStateOf(!visible) }
     if (!visible && gone) return
     val open by rememberUpdatedState(visible)
@@ -191,7 +184,7 @@ fun EnsydoSheet(
         gone = true
         leaves()
     }
-    SheetWindow({ if (open) onDismiss() }, dismissible, secure, look, state, peek, keepUp = { open }) {
+    SheetWindow({ if (open) onDismiss() }, dismissible, secure, state, peek, keepUp = { open }) {
         CompositionLocalProvider(LocalSheetRides provides { state.isAnimationRunning }) {
             // On its way down a tap does nothing more, nor a key or TalkBack.
             Column(
@@ -203,9 +196,6 @@ fun EnsydoSheet(
         }
     }
 }
-
-/** The look of the sheet around: its title and buttons follow it. Null: not in a sheet, or one that hasn't moved to the new look. */
-internal val LocalSheetLook = staticCompositionLocalOf<SheetLook?> { null }
 
 /** Whether the sheet around is riding up or down now: then its place can't follow a height that changes frame by frame. */
 internal val LocalSheetRides = staticCompositionLocalOf { { false } }
@@ -233,7 +223,7 @@ internal fun <T> rememberHeld(live: Boolean, value: T): T {
 @Composable
 fun <T : Any> HeldSheet(value: T?, onDismiss: () -> Unit, half: Boolean = false, content: @Composable ColumnScope.(T) -> Unit) {
     val held = rememberHeld(value != null, value)
-    EnsydoSheet(visible = value != null, onDismiss = onDismiss, look = SheetLook.Tiles, half = half) { if (held != null) content(held) }
+    EnsydoSheet(visible = value != null, onDismiss = onDismiss, half = half) { if (held != null) content(held) }
 }
 
 /** How many frames a sheet closed by hand has to be taken away in, before it counts as left hidden. */
@@ -244,7 +234,7 @@ internal val sheetsUp = mutableIntStateOf(0)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boolean, look: SheetLook?, state: SheetState, peek: BackPeek = rememberBackPeek(LocalDev.current.backSheets()), keepUp: () -> Boolean = { true }, content: @Composable ColumnScope.() -> Unit) {
+private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boolean, state: SheetState, peek: BackPeek, keepUp: () -> Boolean, content: @Composable ColumnScope.() -> Unit) {
     DisposableEffect(Unit) {
         sheetsUp.intValue++
         onDispose { sheetsUp.intValue-- }
@@ -278,9 +268,8 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
                 }
             }
     }
-    // (A sheet opened from a grey page isn't grey itself.)
-    val c = LocalColors.current.let { if (look?.joined == true) it.greySheet else it.plain }
-    val r = sheetRadius(look)
+    val c = LocalColors.current.greySheet
+    val r = Radii.radius4xl
     val glass = sheetGlass(c)
     val under = LocalColors.current.background
     val shot = rememberShot(LocalAppBehind.current.takeIf { glass != null && glass.blur > 0.dp }, under)
@@ -319,7 +308,7 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
         Column(Modifier.clearOfSides().imePadding().semantics { testTagsAsResourceId = true }) {
             if (tried) SheetBack(peek, state, dismissible, onDismiss)
             if (!dismissible) handle(Modifier)
-            CompositionLocalProvider(LocalColors provides remember(c, glass) { c.on(glass) }, LocalSheetLook provides look) { content() }
+            CompositionLocalProvider(LocalColors provides remember(c, glass) { c.on(glass) }) { content() }
         }
     }
 }
@@ -328,9 +317,9 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
 @Composable
 internal fun SheetSurface(content: @Composable ColumnScope.() -> Unit) {
     val c = LocalColors.current.greySheet
-    val r = sheetRadius(SheetLook.Tiles)
+    val r = Radii.radius4xl
     Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
-        CompositionLocalProvider(LocalColors provides c, LocalSheetLook provides SheetLook.Tiles) { content() }
+        CompositionLocalProvider(LocalColors provides c) { content() }
     }
 }
 

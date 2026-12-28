@@ -29,7 +29,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -56,7 +55,6 @@ import com.ensydo.nativeapp.screens.list.sampleFilteredList
 import com.ensydo.nativeapp.ui.dates.OtherReminder
 import com.ensydo.nativeapp.ui.dates.TimeWheel
 import com.ensydo.nativeapp.ui.dates.WhenContent
-import com.ensydo.nativeapp.ui.dates.WhenEdit
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.emptyCard
@@ -326,7 +324,7 @@ class SheetsAccessibilityTest : NotesComposeTest() {
     fun `the handle closes the sheet`() {
         var closed = 0
         var dismissible by mutableStateOf(true)
-        show { key(dismissible) { EnsydoSheet(visible = true, onDismiss = { closed++ }, dismissible = dismissible) { SheetTitle("Tags") } } }
+        show { key(dismissible) { EnsydoSheet(visible = true, onDismiss = { closed++ }, dismissible = dismissible) { SheetHead("Tags") } } }
         rule.onNodeWithContentDescription("Close").performClick()
         rule.waitForIdle()
         assertEquals(1, closed)
@@ -342,7 +340,7 @@ class SheetsAccessibilityTest : NotesComposeTest() {
     fun `the page behind a sheet says it closes the sheet, in German too`() {
         var closed = 0
         var dismissible by mutableStateOf(true)
-        show { key(dismissible) { EnsydoSheet(visible = true, onDismiss = { closed++ }, dismissible = dismissible) { SheetTitle("Tags") } } }
+        show { key(dismissible) { EnsydoSheet(visible = true, onDismiss = { closed++ }, dismissible = dismissible) { SheetHead("Tags") } } }
         rule.onNodeWithContentDescription("Tabelle schließen").assertDoesNotExist()
         // The page behind it and the handle.
         rule.onAllNodesWithContentDescription("Schließen").assertCountEquals(2)

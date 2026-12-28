@@ -30,7 +30,6 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.rememberHeld
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.SheetText
 import java.util.Locale
 
@@ -44,7 +43,7 @@ import java.util.Locale
 fun SyncNeededHost(name: String?, canStart: Boolean, onStart: () -> Unit, onDismiss: () -> Unit) {
     // Kept while the sheet goes down, so its title doesn't vanish mid-slide.
     val shown = rememberHeld(name != null, name)
-    EnsydoSheet(visible = name != null, onDismiss = onDismiss, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = name != null, onDismiss = onDismiss) {
         SheetForm {
             if (shown != null) {
                 SyncNeededBody(shown, canStart, onStart = {

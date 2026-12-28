@@ -20,7 +20,7 @@ import com.ensydo.nativeapp.ui.lucide.StickyNote
 // @feature:tasks.add-hold-menu
 @Composable
 fun AskSoonSheet(visible: Boolean, onDismiss: () -> Unit) {
-    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = SheetLook.Tiles) { AskSoonBody() }
+    EnsydoSheet(visible = visible, onDismiss = onDismiss) { AskSoonBody() }
 }
 
 @Composable

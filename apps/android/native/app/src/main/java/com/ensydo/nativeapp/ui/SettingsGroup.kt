@@ -233,7 +233,7 @@ internal fun ConfirmSheet(
 ) {
     var up by remember { mutableStateOf(true) }
     val close = { if (!busy) up = false }
-    EnsydoSheet(visible = up, onDismiss = close, look = SheetLook.Tiles, onGone = onCancel) {
+    EnsydoSheet(visible = up, onDismiss = close, onGone = onCancel) {
         // Large text on a small phone: the words scroll (Tab stops at them then, for Page Down), the buttons stay in sight.
         val scroll = rememberScrollState()
         val scrolls by remember { derivedStateOf { scroll.maxValue in 1..<Int.MAX_VALUE } }

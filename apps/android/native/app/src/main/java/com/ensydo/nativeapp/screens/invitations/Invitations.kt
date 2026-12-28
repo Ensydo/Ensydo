@@ -55,7 +55,6 @@ import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.PICK_GAP
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.rememberHeld
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.TextAction
 import kotlinx.coroutines.delay
 
@@ -96,7 +95,7 @@ fun InvitationBanner(vm: InvitationsViewModel, modifier: Modifier = Modifier) {
 fun InvitationSheets(vm: InvitationsViewModel) {
     val state by vm.state.collectAsState()
     val actions = remember(vm) { vm.actions() }
-    EnsydoSheet(visible = state.sheet, onDismiss = { vm.showAll(false) }, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = state.sheet, onDismiss = { vm.showAll(false) }) {
         SheetForm {
             SheetHead(stringResource(R.string.nav_invitations), lines = 3)
             InvitationList(rememberHeld(state.sheet, state), actions, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 16.dp), inSheet = true)
@@ -276,7 +275,7 @@ fun InvitationRows() {
 // @feature:share.name-prompt
 @Composable
 fun NameSheet(state: InvitationsState, onSave: (String) -> Unit, onSkip: () -> Unit, onDismiss: () -> Unit) {
-    EnsydoSheet(visible = state.naming != null, onDismiss = onDismiss, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = state.naming != null, onDismiss = onDismiss) {
         val s = rememberHeld(state.naming != null, state)
         SheetForm {
             val row = s.naming ?: return@SheetForm

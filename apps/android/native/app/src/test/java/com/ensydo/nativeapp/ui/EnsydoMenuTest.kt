@@ -91,4 +91,10 @@ class EnsydoMenuTest : NotesComposeTest() {
         val own = root.walkTopDown().filter { it.extension == "kt" && Regex("""\bDropdownMenu\(""").containsMatchIn(it.readText()) }
         assertEquals("use EnsydoMenu", listOf("EnsydoMenu.kt"), own.map { it.name }.toList())
     }
+
+    @Test
+    fun noFileAsksInADialogOfItsOwn() {
+        val own = File("src/main/java").walkTopDown().filter { it.extension == "kt" && Regex("""\bAlertDialog\(""").containsMatchIn(it.readText()) }
+        assertEquals("use ConfirmSheet", emptyList<String>(), own.map { it.name }.toList())
+    }
 }

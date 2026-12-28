@@ -54,7 +54,6 @@ import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.FieldGroup
 import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.rememberHeld
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.SheetText
 import java.time.Instant
 import java.time.ZoneId
@@ -240,7 +239,6 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
     EnsydoSheet(
         visible = backup.keyFor != null && recovery.key != null,
         dismissible = false,
-        look = SheetLook.Tiles,
         onDismiss = actions.key.onClose,
     ) {
         val (key, keyFor) = rememberHeld(backup.keyFor != null && recovery.key != null, recovery to backup.keyFor)
@@ -334,7 +332,7 @@ private fun Line(text: String, color: androidx.compose.ui.graphics.Color, tag: S
 // @feature:backup.restore
 @Composable
 fun RestoreBackupSheet(restore: RestoreUi, actions: RestoreActions) {
-    EnsydoSheet(visible = restore.open, onDismiss = actions.onClose, dismissible = !restore.busy, secure = true, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = restore.open, onDismiss = actions.onClose, dismissible = !restore.busy, secure = true) {
         SheetForm {
             RestoreBody(rememberHeld(restore.open, restore), actions)
         }

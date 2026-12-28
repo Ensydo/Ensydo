@@ -62,9 +62,6 @@ enum class SheetLook {
 fun sheetLook(): SheetLook =
     devPick(DevSwitches.Sheets)?.let { p -> SheetLook.entries.getOrNull(DevSwitches.Sheets.options.indexOf(p)) } ?: SheetLook.Tiles
 
-/** A sheet's corners in [look]: the joined groups' sheet is rounder, as its groups are. */
-fun sheetRadius(look: SheetLook?): Dp = if (look?.joined == true) Radii.radius4xl else EnsydoTokens.radius.sheet
-
 private val GAP = 2.dp
 
 /** The corners of one of [cols] × [rows] joined surfaces: large at the group's ends, small where two meet. */

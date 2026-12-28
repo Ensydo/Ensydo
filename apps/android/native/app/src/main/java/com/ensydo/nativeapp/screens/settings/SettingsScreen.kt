@@ -85,7 +85,6 @@ import com.ensydo.nativeapp.ui.PickGroup
 import com.ensydo.nativeapp.ui.PickRow
 import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.swipeLabel
 import com.ensydo.nativeapp.ui.systemAnimates
 import com.ensydo.nativeapp.ui.tap
@@ -489,7 +488,7 @@ internal fun <T> SelectRow(
         Txt(label(on), Type.meta, c.mutedForeground, Modifier.testTag("$tag-value"), maxLines = Int.MAX_VALUE)
     }
     // (A long list, the overdue digest's, scrolls inside the sheet.)
-    EnsydoSheet(visible = open, onDismiss = { open = false }, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = open, onDismiss = { open = false }) {
         SheetHead(title)
         SheetGroups(Modifier.testTag("$tag-dialog")) {
             if (desc != null) Txt(desc, Type.meta, c.mutedForeground, Modifier.padding(horizontal = 8.dp), maxLines = Int.MAX_VALUE)

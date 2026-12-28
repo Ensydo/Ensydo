@@ -2,17 +2,14 @@ package com.ensydo.nativeapp.screens.share
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.SheetSurface
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
 import org.junit.Test
@@ -38,13 +35,7 @@ class ShareRequestsScreenshotTest {
             Box(Modifier.fillMaxSize().background(c.background)) {
                 JoiningBannersContent(sample.requests.filter { it.accepted }, Modifier.padding(top = 24.dp).padding(horizontal = 12.dp))
                 Box(Modifier.fillMaxSize().background(c.sheetScrim))
-                val r = EnsydoTokens.radius.sheet
-                Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp),
-                ) {
-                    ShareRequestContent(sample.requests.first().copy(keyChanged = keyChanged), busy = false, failed = false, onAccept = {}, onDecline = {})
-                }
+                Box(Modifier.align(Alignment.BottomCenter)) { SheetSurface { ShareRequestContent(sample.requests.first().copy(keyChanged = keyChanged), busy = false, failed = false, onAccept = {}, onDecline = {}) } }
             }
         }
     }

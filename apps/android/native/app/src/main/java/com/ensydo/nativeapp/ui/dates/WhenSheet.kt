@@ -63,7 +63,6 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.PICK_GAP
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.SheetNav
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.joinedShape
@@ -96,7 +95,7 @@ fun WhenSheet(
 ) {
     val open = visible && model != null
     val held = rememberHeld(open, model)
-    EnsydoSheet(visible = open, onDismiss = onDismiss, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = open, onDismiss = onDismiss) {
         if (held != null) WhenContent(held, first, onEdit, onDismiss, Modifier, read, other)
     }
 }
