@@ -402,6 +402,8 @@ struct CalendarDaysView: View {
     return GeometryReader { room in
       let wide = room.size.width / CGFloat(count)
       BlockFace(item: held.item, time: time.joined(separator: " – "), low: end == nil)
+        // Its place moves softly, not the words in it: they'd cross each other.
+        .transaction { $0.animation = nil }
         .background(Tone.background, in: .rect(cornerRadius: 3))
         .frame(width: max(0, wide - 2), height: height(minute, end))
         .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
@@ -451,7 +453,8 @@ struct CalendarDaysView: View {
     if now != held { held = now }
     let hours = room.hours
     // Above them is a day without a time, not further up.
-    let next = finger.y < hours.minY ? 0 : finger.y < hours.minY + 28 ? -1 : finger.y > hours.maxY - 48 ? 1 : 0
+    // Their frame ends over the tab bar and the plus already.
+    let next = finger.y < hours.minY ? 0 : finger.y < hours.minY + 28 ? -1 : finger.y > hours.maxY - 12 ? 1 : 0
     if next != edge { edge = next }
   }
 
