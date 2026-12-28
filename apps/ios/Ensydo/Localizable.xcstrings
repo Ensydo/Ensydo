@@ -3033,6 +3033,16 @@
         }
       }
     },
+    "Anonymous usage statistics only if you say yes on a device: which features it uses, under a random ID, never what you write, not tied to your account, kept 30 days.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anonyme Nutzungsstatistiken nur, wenn du auf einem Gerät zustimmst: welche Funktionen es nutzt, unter einer zufälligen ID, nie, was du schreibst, nicht mit deinem Konto verbunden, 30 Tage aufbewahrt."
+          }
+        }
+      }
+    },
     "Another account logs in with that address.": {
       "localizations": {
         "de": {
@@ -4369,6 +4379,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kopf frei.\nEnsydo behält die Liste."
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
           }
         }
       }
@@ -6945,6 +6965,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hilfe & Tipps"
+          }
+        }
+      }
+    },
+    "Help improve Ensydo: share anonymous usage statistics?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hilf, Ensydo besser zu machen: anonyme Nutzungsstatistiken teilen?"
           }
         }
       }
@@ -9691,6 +9721,16 @@
         }
       }
     },
+    "Nothing is shared. Settings › Privacy & security can change that.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wird nichts geteilt. Unter Einstellungen › Datenschutz & Sicherheit lässt sich das ändern."
+          }
+        }
+      }
+    },
     "Nothing marked won’t do.": {
       "localizations": {
         "de": {
@@ -12001,6 +12041,16 @@
         }
       }
     },
+    "Share anonymous usage statistics": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anonyme Nutzungsstatistiken teilen"
+          }
+        }
+      }
+    },
     "Share “%@”": {
       "localizations": {
         "de": {
@@ -13177,6 +13227,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Textgröße und Animationen richten sich nach den Einstellungen deines iPhones."
+          }
+        }
+      }
+    },
+    "Thank you. Settings › Privacy & security turns it off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danke. Unter Einstellungen › Datenschutz & Sicherheit lässt es sich abschalten."
           }
         }
       }
@@ -14941,6 +15001,16 @@
         }
       }
     },
+    "Usage statistics": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzungsstatistiken"
+          }
+        }
+      }
+    },
     "Use for new lists": {
       "localizations": {
         "de": {
@@ -15307,6 +15377,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wann Erinnerungen fällig sind, nie zu welcher Aufgabe"
+          }
+        }
+      }
+    },
+    "Which features this device uses, like the calendar or routines. Never what you write, not tied to your account, kept 30 days.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welche Funktionen dieses Gerät nutzt, etwa den Kalender oder Routinen. Nie, was du schreibst, nicht mit deinem Konto verbunden, 30 Tage gespeichert."
+          }
+        }
+      }
+    },
+    "Which features this device uses, under a random ID of this device. Never what you write, not tied to your account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welche Funktionen dieses Gerät nutzt, unter einer zufälligen ID dieses Geräts. Nie, was du schreibst, nicht mit deinem Konto verbunden."
           }
         }
       }

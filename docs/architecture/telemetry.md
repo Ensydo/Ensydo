@@ -109,11 +109,11 @@ through offers.ts); Settings → Privacy & security has the switch. A yes makes 
 span of it (`honourOptOut`), stores rows `(day, device, event, platform)` in `usage_events` and
 deletes them after 30 days (`usage.ts`, an hourly sweep). The device ID never meets the account.
 
-The native Android app does the same in the core (`crates/ensydo-core/src/features/usage.rs`,
+The native apps do the same in the core (`crates/ensydo-core/src/features/usage.rs`,
 `screens` feature only): its choice, ID, unsent days and first day in the store's meta
 (`usageStats`, cleared with the store at a logout), `/api/me`'s `usageStats` asked once a start,
 and the report sent with `ServerOp::Fetch`'s `anonymous` flag, which the shell sends without the
-session's token. The same body, with `platform: "android"`. Nothing it read is written back across
+session's token. The same body, with `platform: "android"` or `"ios"`. Nothing it read is written back across
 a wait for the server: a report's answer is applied to the meta as it is then, only while it holds
 the same choice and ID and the store wasn't cleared, so a no or a logout meanwhile stays. So far it notes only `active`.
 
