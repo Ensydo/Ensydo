@@ -122,7 +122,17 @@ feedback testFeedback
 licenses testLicenses
 notification testNotification
 help testTourFromHelp
-guide testGuide"
+guide testGuide
+arranging testArrangingLists
+board testBoard
+calendars testCalendarAndUpdates
+comments testComments
+favourites testFavourites
+holding testHoldingATask
+holding-add testHoldingAdd
+template testListFromATemplate
+notes testNotes
+upcoming-calendar testUpcomingAsCalendar"
 
 recorder=
 stop_recording() {
