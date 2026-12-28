@@ -5,6 +5,10 @@ import Observation
 public enum Gathering: Hashable, Sendable {
   /// Assigned to the user.
   case assigned
+  /// Neither put off nor starting later.
+  case anytime
+  /// Put off.
+  case someday
   /// A saved filter, by its id.
   case filter(String)
   /// With the tag, or one inside it.
@@ -13,6 +17,8 @@ public enum Gathering: Hashable, Sendable {
   var json: JSON {
     switch self {
     case .assigned: ["kind": "assigned"]
+    case .anytime: ["kind": "anytime"]
+    case .someday: ["kind": "someday"]
     case .filter(let id): ["kind": "filter", "id": .string(id)]
     case .tag(let tag): ["kind": "tag", "tag": .string(tag)]
     }
@@ -22,6 +28,8 @@ public enum Gathering: Hashable, Sendable {
   var name: String {
     switch self {
     case .assigned: "assigned"
+    case .anytime: "anytime"
+    case .someday: "someday"
     case .filter(let id): "filter:\(id)"
     case .tag(let tag): "tag:\(tag)"
     }
@@ -38,6 +46,8 @@ public enum ScreenKey: Hashable, Sendable {
   case browse
   /// What Browse says about today's routines.
   case tiles
+  /// Browse's favourites, as this device keeps them, and what else can be one.
+  case favourites([String])
   case alarms
   /// Of these kinds; none: all.
   case reminders(Set<RemindersPage.Kind> = [])
@@ -80,6 +90,11 @@ public enum ScreenKey: Hashable, Sendable {
         ?? ["screen": "calendarDays", "count": 7]
     case .browse: ["screen": "browse"]
     case .tiles: ["screen": "tiles"]
+    case .favourites(let values):
+      // What iOS has a page for, besides lists and views. Without favourites the core writes none.
+      .object(
+        ["screen": "bar", "slots": .array([]), "opens": .array(["filter", "assigned"])]
+          .merging(values.isEmpty ? [:] : ["favourites": .array(values.map(JSON.string))]) { $1 })
     case .alarms: ["screen": "alarms"]
     case .reminders(let kinds):
       kinds.isEmpty
