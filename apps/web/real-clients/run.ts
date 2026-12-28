@@ -66,6 +66,9 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
     oracle.lookAtComments(d, view);
     return view;
   };
+  /** What went wrong on it by itself, but for what it rightly refused */
+  const hear = (d: Device) =>
+    problems.push(...d.problems().filter((p) => !oracle.rightlyRefused(d.person, p)));
   const make = async (kind: 'phone' | 'cli' | 'web', person: Person, name: string, off: number) => {
     const n = lines.length + 1;
     const tell = (what: string) => say(`${name}: ${what}`);
@@ -170,7 +173,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
           count('missed');
         }
         await look(d);
-        problems.push(...d.problems());
+        hear(d);
       }
     };
     const restarts = async (random: Random) => {
@@ -216,6 +219,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
     const all = await Promise.all(
       devices.map(async (device) => ({ device, view: await look(device) })),
     );
+    devices.forEach(hear);
     oracle.check(all);
     await Promise.all(fresh.map((d) => filesOpen(d, attached, problems, count)));
 
