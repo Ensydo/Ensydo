@@ -9,6 +9,8 @@ public enum PageKey: Hashable, Sendable {
   case invitations
   /// What's new since it was `opened` (ms); the most changes, nil for the core's.
   case updates(opened: Int64, limit: Int? = nil)
+  /// Everything that happened, or what happened to one task; the most changes.
+  case activity(Activity.Filter, limit: Int)
   /// `2026-12`, nil for this one.
   case calendar(month: String?)
   /// So many days from this one, nil for today.
@@ -23,6 +25,9 @@ public enum PageKey: Hashable, Sendable {
     case .updates(let opened, let limit):
       limit.map { ["screen": "updates", "opened": .int(opened), "limit": .int(Int64($0))] }
         ?? ["screen": "updates", "opened": .int(opened)]
+    case .activity(let filter, let limit):
+      .object(
+        filter.json.merging(["screen": "activity", "limit": .int(Int64(limit))]) { $1 })
     case .calendar(let month):
       month.map { ["screen": "calendar", "month": .string($0)] } ?? ["screen": "calendar"]
     case .calendarDays(let from, let count):
