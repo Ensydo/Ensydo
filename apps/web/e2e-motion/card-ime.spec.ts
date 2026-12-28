@@ -641,6 +641,15 @@ async function plusInPlace(page: Page, late: number) {
   expect(down, `down with the keyboard: ${shownRows}`).toBeGreaterThan(before - 20);
 }
 
+/** What the page notes of the sheet's slide, frame by frame */
+interface Slide {
+  tops_: (number | null)[];
+  topsOn_: boolean;
+  last_: number | null;
+  /** How long the slide takes, on its own clock (ms) */
+  ms_: number;
+}
+
 test('phone app: the task sheet closed with the keyboard up goes all the way', async ({ page }) => {
   // (Standing on the keyboard, which goes as it closes, it grows by the keyboard's height: gone by
   // its height alone, a band of it stayed at the screen's bottom until it was taken away.)
@@ -656,56 +665,48 @@ test('phone app: the task sheet closed with the keyboard up goes all the way', a
   await stage.settled();
   await ime(page, KEYBOARD_TOP);
   await stage.settled();
+  // Each frame: where the sheet is, and where its slide's last frame puts it, on the slide's own
+  // clock (the last one a runner drew before the sheet went is whichever it got to: a busy one's
+  // 841, the slide not done). By the page itself and in one go: asked for after the Escape, the
+  // sheet was often gone already, and one that's gone measures 0 (xDzlhfj8).
   await page.evaluate(() => {
-    const w = window as unknown as { tops_: (number | null)[]; topsOn_: boolean };
+    const w = window as unknown as Slide;
     w.tops_ = [];
+    w.last_ = null;
+    w.ms_ = 0;
     w.topsOn_ = true;
+    const endOf = (a: Animation) => {
+      const end = a.effect?.getComputedTiming().endTime;
+      return typeof end === 'number' && isFinite(end) ? end : null;
+    };
     requestAnimationFrame(function look() {
       if (!w.topsOn_) return;
-      const r = document.querySelector('[data-testid="task-sheet"]')?.getBoundingClientRect();
-      w.tops_.push(r ? Math.round(r.top) : null);
       requestAnimationFrame(look);
+      const sheet = document.querySelector('[data-testid="task-sheet"]');
+      w.tops_.push(sheet ? Math.round(sheet.getBoundingClientRect().top) : null);
+      const ends = (sheet?.getAnimations({ subtree: true }) ?? [])
+        .map(endOf)
+        .filter((e) => e !== null);
+      if (!sheet || !ends.length) return;
+      // (Each then goes on from where it was.)
+      const all = document.getAnimations().filter((a) => endOf(a) !== null);
+      const was = all.map((a) => a.currentTime);
+      w.ms_ = Math.max(...ends);
+      for (const a of all) a.currentTime = Math.min(w.ms_ - 1, endOf(a)!);
+      w.last_ = sheet.getBoundingClientRect().top;
+      all.forEach((a, i) => (a.currentTime = was[i]!));
     });
   });
   await page.keyboard.press('Escape');
   await ime(page, null);
-  // Its slide's last frame, on its own clock: the last one a runner drew before the sheet went
-  // is whichever it got to (a busy one's: 841, the slide not done).
-  const last = await page.evaluate(async () => {
-    const finite = (a: Animation) => {
-      const end = a.effect?.getComputedTiming().endTime;
-      return typeof end === 'number' && isFinite(end) ? end : null;
-    };
-    const sheet = document.querySelector('[data-testid="task-sheet"]');
-    // (Its transition runs once the frame after the close has its style)
-    await new Promise((r) => requestAnimationFrame(r));
-    const ends = (sheet?.getAnimations({ subtree: true }) ?? []).map(finite);
-    const end = Math.max(...ends.filter((e): e is number => e !== null));
-    if (!sheet || !isFinite(end)) return null;
-    const all = document.getAnimations().filter((a) => finite(a) !== null);
-    // (Each goes on from where it was: `play()` at its end would start it over.)
-    const was = all.map((a) => a.currentTime);
-    for (const a of all) {
-      a.pause();
-      a.currentTime = Math.min(end - 1, finite(a)!);
-    }
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const top = sheet.getBoundingClientRect().top;
-    all.forEach((a, i) => {
-      a.currentTime = was[i]!;
-      a.play();
-    });
-    return top;
+  await expect(page.getByTestId('task-sheet')).toHaveCount(0);
+  const { tops, last, ms } = await page.evaluate(() => {
+    const w = window as unknown as Slide;
+    w.topsOn_ = false;
+    return { tops: w.tops_, last: w.last_, ms: w.ms_ };
   });
   expect(last, 'it slides away').not.toBeNull();
-  await expect(page.getByTestId('task-sheet')).toHaveCount(0);
-  const tops = await page.evaluate(() => {
-    const w = window as unknown as { tops_: (number | null)[]; topsOn_: boolean };
-    w.topsOn_ = false;
-    return w.tops_;
-  });
-  const drawn = tops.filter((t): t is number => t !== null);
-  expect(drawn.length, `it slid away: ${tops.join(' ')}`).toBeGreaterThan(3);
+  expect(ms, `it slid away over several frames: ${tops.join(' ')}`).toBeGreaterThan(60);
   expect(last!, `out of sight before it went: ${tops.join(' ')}`).toBeGreaterThanOrEqual(
     VIEWPORTS.phone.height - 2,
   );
