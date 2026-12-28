@@ -39,8 +39,13 @@ enum Launch {
   static let demo = UserDefaults.standard.bool(forKey: "demo")
   /// `-fresh YES`: a throwaway profile, still to be started.
   static let fresh = UserDefaults.standard.bool(forKey: "fresh")
-  /// `-signin YES`: the welcome page with the sign-in open.
-  static let signIn = UserDefaults.standard.bool(forKey: "signin")
+  /// `-signin YES`: the welcome page with the sign-in open; `signup`, `mailed`, `code`, `forgot`,
+  /// `sent` and `unlock` open that step of it.
+  static let signIn = UserDefaults.standard.string(forKey: "signin")
+  /// `-recoverykey YES`: the page a new account's recovery key is shown on, with a made-up one.
+  static let sampleKey =
+    UserDefaults.standard.bool(forKey: "recoverykey")
+    ? "7K2M-9QXD-4HTB-W3RN-E8VC-5YPG-6JZA-T1FS" : nil
   /// `-server http://…`: what the sign-in's server field begins with.
   static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).

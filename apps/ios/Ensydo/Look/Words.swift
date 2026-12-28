@@ -33,6 +33,35 @@ enum Words {
       Date.FormatStyle(date: .omitted, time: .shortened, locale: Formats.shared.locale))
   }
 
+  /// "3 days ago"; under a minute, "just now".
+  static func ago(_ ago: Devices.Ago?) -> String {
+    let unit: Calendar.Component =
+      switch ago?.unit {
+      case "day": .day
+      case "hour": .hour
+      default: .minute
+      }
+    guard let count = ago?.count, let at = Calendar.current.date(byAdding: unit, value: -count, to: .now)
+    else { return String(localized: "just now") }
+    return at.formatted(
+      Date.RelativeFormatStyle(
+        presentation: .numeric, unitsStyle: .wide, locale: Formats.shared.locale))
+  }
+
+  /// A signed-in device by its kind: "Firefox on Linux".
+  static func device(_ name: Devices.Name) -> String {
+    switch (name.kind, name.browser, name.os) {
+    case ("app", _, _): String(localized: "Android app")
+    case ("cli", _, _): String(localized: "Command line")
+    case ("extension", let browser?, _): String(localized: "\(browser) extension")
+    // Every browser on iOS says which it is: this is Ensydo's own app (Http.app).
+    case ("browser", "Browser", "iOS"): String(localized: "iPhone app")
+    case ("browser", let browser?, let os?): String(localized: "\(browser) on \(os)")
+    case ("browser", let browser?, nil): browser
+    default: String(localized: "Unknown device")
+    }
+  }
+
   /// `1 h 15 min`, `3 days`.
   static func length(_ length: TaskCard.Length.Word) -> String {
     let whole = Duration.seconds(
