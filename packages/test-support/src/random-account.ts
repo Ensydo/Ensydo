@@ -453,7 +453,9 @@ export class RandomUser {
   /** What's the user's alone: settings, filters, calendars, marks on lists and tasks */
   private async personal(list: LocalRecord, task: LocalRecord | undefined) {
     const { engine, rand } = this;
-    const order = `a${rand.int(9)}`;
+    const n = rand.int(9);
+    const order = `a${n}`;
+    const areas = (await this.see()).of('list').filter((r) => fieldsOf(r).kind === 'area');
     const acts: (() => Promise<unknown>)[] = [
       () => updateSettings(engine, { defaultReminder: rand.int(60) }),
       () =>
@@ -478,7 +480,8 @@ export class RandomUser {
         }),
       () => setListLayout(engine, list.id, 'board'),
       () => setNotifyLevel(engine, list.id, 'all'),
-      () => setPlacement(engine, list.id, null),
+      // (Which area comes from `n`: another draw would make every seed another account.)
+      () => setPlacement(engine, list.id, n % 3 ? (areas[n % areas.length]?.id ?? null) : null),
       async () => task && setFollow(engine, task.id, true),
       async () => task && markRead(engine, task.id, this.iso()),
       async () => task && markReminderSeen(engine, task.id, this.clock.now),
