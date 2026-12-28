@@ -152,6 +152,13 @@ struct CalendarLayersSheet: View {
     .accessibilityValue(row.shown ? "Shown" : "Hidden")
     .accessibilityAddTraits([.isButton, .isToggle])
     .accessibilityAction { session.changeLayers(row.toggle) }
+    .accessibilityActions {
+      if let only = row.only {
+        Button("Show only this") { session.changeLayers(only) }
+        Button("Show all \(title(group))") { session.changeLayers(group.showAll) }
+        Button("Hide all \(title(group))") { session.changeLayers(group.hideAll) }
+      }
+    }
     .accessibilityIdentifier("layer \(row.key)")
   }
 
