@@ -1,4 +1,5 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Maps, Sets and Dates here are built fresh and never mutated. */
+import { saving } from '#lib/saving.js';
 import { guide } from '#lib/guide.svelte.js';
 import { intoNotebook } from './notebooks.js';
 import type { TaskKey } from '#lib/task-keys.js';
@@ -584,12 +585,17 @@ export class TaskActions {
    * Checks a task off (`done`) or opens it again. Checked off, Undo opens it again (a repeating
    * one moves back, its completed copy dropped); `undo: false` leaves that to the caller, which
    * gets what puts it back (`completeAll`).
+   *
+   * A write from the tap on (`saving`): its check shows a moment before it's asked for, and a
+   * reload the app makes in between lost it (LvfQ3dSJ).
    */
-  toggle = async (
+  toggle = (
     task: Task,
     done: boolean,
     { undo = true }: { undo?: boolean } = {},
-  ): Promise<(() => Promise<unknown>) | undefined> => {
+  ): Promise<(() => Promise<unknown>) | undefined> => saving(this.#toggle(task, done, undo));
+
+  async #toggle(task: Task, done: boolean, undo: boolean) {
     actionLabel(done ? 'check' : 'uncheck');
     const engine = this.#engine;
     // The row slides from the open tasks to the completed ones, or back.
@@ -653,7 +659,7 @@ export class TaskActions {
       });
     }
     return back;
-  };
+  }
 
   /** The repeating task whose Won't do asks first: this occurrence or the series (WontDoDialog) */
   wontDoAsking = $state<Task | null>(null);
