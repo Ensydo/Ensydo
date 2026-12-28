@@ -23,7 +23,7 @@ export interface PlusTap {
 let tapped: PlusTap | null = null;
 
 /** How long a tap waits for its card: older, the card opened some other way */
-const STALE_MS = 1500;
+const STALE_MS = -1;
 
 /**
  * The + was tapped to add. Its box at rest: its middle as drawn, its own size (a pressed scale
