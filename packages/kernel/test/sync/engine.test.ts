@@ -271,6 +271,41 @@ describe('SyncEngine', () => {
       expect(await titles(c)).toEqual(['kept', 'moved']);
     });
 
+    it('what one was not allowed to delete stays after a restore too, whatever one may do by then', async () => {
+      const server = new FakeServer();
+      server.epoch = E1;
+      const mk = await generateKey();
+      const make = () =>
+        SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: server.transport(),
+          userId,
+          masterKey: mk,
+        });
+      const a = await make();
+      const b = await make();
+      const list = await createList(a, { name: 'Shared', order: 'a0' });
+      const other = await createList(a, { name: 'Other', order: 'a1' });
+      const item = await createItem(a, list, { title: 'x', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      // b deleted both before it heard that it may only view them: the server keeps them.
+      for (const id of [list, other]) server.roles.set(id, 'viewer');
+      await purgeItems(b, [item]);
+      await purgeList(b, other);
+      await b.sync();
+      expect((await b.storage.get(item))?.payload?.type).toBe('item');
+
+      server.roles.clear();
+      server.epoch = E2;
+      await b.sync();
+      await b.sync();
+      expect(server.records.get(`${list}/${item}`)?.ciphertext).toBeTruthy();
+      expect(server.spaces.has(other)).toBe(true);
+      expect((await b.storage.get(item))?.payload?.type).toBe('item');
+      expect((await b.storage.get(other))?.payload?.type).toBe('list');
+    });
+
     it("after a restore, seen marks of the old history don't hide news and reminders upload again", async () => {
       const server = new FakeServer();
       server.epoch = E1;
