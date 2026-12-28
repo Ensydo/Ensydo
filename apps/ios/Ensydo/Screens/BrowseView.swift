@@ -70,6 +70,13 @@ struct BrowseView: View {
           .accessibilityIdentifier("assigned")
           .pageRow()
         }
+        row(String(localized: "Calendar")) {
+          Glyph(.calendar, 20).foregroundStyle(Tone.mutedForeground)
+        } action: {
+          ways.open(.calendar)
+        }
+        .accessibilityIdentifier("calendar")
+        .pageRow()
         if !browse.filters.isEmpty { filters(browse.filters) }
         ForEach(Array(browse.areas.enumerated()), id: \.offset) { _, area in
           let named = browse.headings || area.shared
@@ -174,13 +181,13 @@ struct BrowseView: View {
       }
       .accessibilityIdentifier("account")
       Button {
-        ways.open(.reminders)
+        ways.open(.updates)
       } label: {
         Glyph(.bell, 20).foregroundStyle(Tone.mutedForeground)
           .frame(width: 44, height: 48).contentShape(.rect)
       }
-      .accessibilityLabel("Reminders")
-      .accessibilityIdentifier("reminders")
+      .accessibilityLabel("Updates")
+      .accessibilityIdentifier("updates")
       Button {
         account = .init(page: .all)
       } label: {
