@@ -2,7 +2,7 @@
   import { syncStatus } from '#lib/trial-status.js';
   import { billing } from '#lib/billing.svelte.js';
   import { m } from '#lib/i18n.js';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { app } from '#lib/app.svelte.js';
   import { syncFlow, takeSyncLink, actOnSyncLink } from '#lib/sync-flow.svelte.js';
   import { preloadMarkdownEditor } from '#lib/markdown-editor.svelte.js';
@@ -93,17 +93,26 @@
   performance.mark('ensydo:js');
 
   /**
+   * A part the start needs didn't come: the error page, which app.html's script reloads once the
+   * server has it again (a release replaced it, LvfQ3dSJ).
+   */
+  let partMissing = $state(false);
+  function startFailed(what: string, err: unknown) {
+    reportError(what, err);
+    app.message = err instanceof Error ? err.message : String(err);
+    app.screen = 'error';
+    partMissing = true;
+    void tick().then(() => dispatchEvent(new Event('ensydo:part-missing')));
+  }
+
+  /**
    * The app itself is the biggest part: it loads (and is parsed) while boot waits for the
    * server, not before boot starts.
    */
   let MainApp = $state<Component | null>(null);
   import('#lib/components/app/MainApp.svelte')
     .then((mod) => (MainApp = mod.default))
-    .catch((err: unknown) => {
-      reportError('app chunk', err);
-      app.message = err instanceof Error ? err.message : String(err);
-      app.screen = 'error';
-    });
+    .catch((err: unknown) => startFailed('app chunk', err));
 
   /**
    * The screens before the app (a first visit, signing in, the passphrase, the recovery key) load
@@ -183,11 +192,7 @@
       void screens.trialOffer.load().catch((err: unknown) => reportError('screen chunk', err));
   });
   $effect(() => {
-    screen?.load().catch((err: unknown) => {
-      reportError('screen chunk', err);
-      app.message = err instanceof Error ? err.message : String(err);
-      app.screen = 'error';
-    });
+    screen?.load().catch((err: unknown) => startFailed('screen chunk', err));
   });
   const starting = $derived(
     app.screen === 'loading' ||
@@ -276,6 +281,7 @@
     <div
       class="text-muted-foreground fixed inset-x-0 bottom-24 z-(--z-toast) flex flex-col items-center gap-4 p-4 text-center text-sm"
       data-testid="loading"
+      data-part-missing={partMissing ? '' : undefined}
     >
       <p class="sr-only">{m.loading()}</p>
       {#if slow}
@@ -317,6 +323,7 @@
   {:else}
     <div
       class="flex min-h-dvh flex-col items-center justify-center gap-4 p-4 pt-safe-or-4 pb-safe-or-4 text-center"
+      data-part-missing={partMissing ? '' : undefined}
     >
       <p class="text-sm">{app.message}</p>
       <Button variant="outline" onclick={() => location.reload()}>{m.action_try_again()}</Button>

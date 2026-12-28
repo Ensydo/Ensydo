@@ -1,5 +1,5 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import { setUp, syncStatus, tasks, test, withServiceWorker } from './helpers';
+import { holdWrites, setUp, syncStatus, tasks, test, withServiceWorker } from './helpers';
 
 /**
  * A new version of the app arriving while a page of the old one is open (lib/update.ts,
@@ -119,6 +119,50 @@ test('the older version files go once no page of it is open (4xV0Ca4a)', async (
   await ctx.close();
 });
 
+test("a new version whose files another's clearing up took while it installed has them all in the end (LvfQ3dSJ)", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const ctx = await browser.newContext(withServiceWorker);
+  // The worker asks for its page last, once the files are in: held there.
+  let asked = () => {};
+  const atPage = new Promise<void>((r) => (asked = r));
+  let go = () => {};
+  const gone = new Promise<void>((r) => (go = r));
+  let first = true;
+  await ctx.route('**/', async (route) => {
+    if (route.request().serviceWorker() && first) {
+      first = false;
+      asked();
+      await gone;
+    }
+    await route.continue();
+  });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  await atPage;
+  const name = (await page.evaluate(async () => caches.keys())).find((k) =>
+    k.startsWith('shell-'),
+  )!;
+  const all = (await cached(page, name))!;
+  const taken = all.filter((p) => p.startsWith('/_app/immutable/')).slice(0, 5);
+  expect(taken).toHaveLength(5);
+  await page.evaluate(
+    async ({ name, taken }) => {
+      const cache = await caches.open(name);
+      for (const path of taken) await cache.delete(path);
+    },
+    { name, taken },
+  );
+  expect(await cached(page, name)).toHaveLength(all.length - 5);
+  go();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {
+    timeout: 60_000,
+  });
+  expect(await cached(page, name)).toEqual(expect.arrayContaining([...all, '/']));
+  await ctx.close();
+});
+
 test("the app's own reload waits for the connection where no service worker can answer it: not the browser's offline page (U3IMpruF)", async ({
   browser,
 }) => {
@@ -145,6 +189,149 @@ test("the app's own reload waits for the connection where no service worker can 
   await ctx.setOffline(false);
   await reloaded;
   await expect(tasks(page).filter({ hasText: 'Still here' })).toBeVisible();
+  await ctx.close();
+});
+
+test("a task ticked while the app's own reload waits for a restarting server is stored before it goes (LvfQ3dSJ)", async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await setUp(
+    page,
+    `e2e-reload-tick-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    (s) => s.tasks(s.inbox, ['Ticked', 'Left']),
+  );
+  const row = (title: string) => tasks(page).filter({ hasText: title });
+  await expect(row('Ticked')).toBeVisible();
+  let up = false;
+  let asked = 0;
+  await page.route('**/*', (route) => {
+    if (route.request().method() !== 'HEAD') return route.fallback();
+    asked++;
+    return up ? route.fallback() : route.fulfill({ status: 502 });
+  });
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event('vite:preloadError', { cancelable: true })),
+  );
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  const letGo = await holdWrites(page);
+  await row('Ticked').getByLabel('Mark as done').click();
+  await expect(row('Ticked').getByRole('checkbox')).toBeChecked();
+  const reloaded = page.waitForEvent('load');
+  const answered = page.waitForResponse((r) => r.request().method() === 'HEAD' && r.ok());
+  up = true;
+  await answered;
+  await page.waitForTimeout(500);
+  await letGo();
+  await reloaded;
+  await expect(row('Left')).toBeVisible();
+  await expect(row('Ticked')).toHaveCount(0);
+  await ctx.close();
+});
+
+for (const [what, file] of [
+  ['code', '**/_app/immutable/entry/start.*.js'],
+  ['styles', '**/_app/immutable/**/*.css'],
+] as const)
+  test(`a page whose ${what} a release has just replaced opens again by itself, not left on its outline (LvfQ3dSJ)`, async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await ctx.newPage();
+    let loads = 0;
+    page.on('domcontentloaded', () => loads++);
+    // The page came from the server before, the file is asked from the one after.
+    await page.route(file, (route) =>
+      loads === 0 ? route.fulfill({ status: 404, body: '' }) : route.continue(),
+    );
+    await page.goto('/', { waitUntil: 'commit' });
+    await expect.poll(() => loads).toBe(2);
+    await expect(page.getByRole('button').first()).toBeVisible();
+    expect(loads).toBe(2);
+    await ctx.close();
+  });
+
+test('a start that misses a file right after another reload tries again soon, not left on its outline (LvfQ3dSJ)', async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await setUp(page, `e2e-boot-again-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, (s) =>
+    s.tasks(s.inbox, ['Here']),
+  );
+  await expect(tasks(page)).toHaveCount(1);
+  // It has just loaded again for a release, and the next one takes the file it isn't through with:
+  // the app's main part, by what only that one has in it. (Vite reports it, not a rejection.)
+  await page.evaluate(() => sessionStorage.setItem('ensydo:reloaded', String(Date.now())));
+  let loads = 0;
+  let missed = 0;
+  page.on('domcontentloaded', () => loads++);
+  await page.route('**/_app/immutable/**/*.js', async (route) => {
+    if (loads > 1) return route.continue();
+    const response = await route.fetch();
+    if (!(await response.text()).includes('data-plan-column')) return route.fulfill({ response });
+    missed++;
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await page.reload({ waitUntil: 'commit' });
+  await expect.poll(() => missed).toBeGreaterThan(0);
+  await expect(tasks(page)).toHaveCount(1, { timeout: 25_000 });
+  expect(loads).toBe(2);
+  await ctx.close();
+});
+
+test("a start whose first screen didn't come right after another reload opens it by itself, not left on the error page (LvfQ3dSJ)", async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await page.goto('/');
+  await expect(page.getByTestId('start-screen')).toBeVisible();
+  await page.evaluate(() => sessionStorage.setItem('ensydo:reloaded', String(Date.now())));
+  let loads = 0;
+  let missed = 0;
+  page.on('domcontentloaded', () => loads++);
+  await page.route('**/_app/immutable/**/*.js', async (route) => {
+    if (loads > 1) return route.continue();
+    const response = await route.fetch();
+    if (!(await response.text()).includes('start-restore')) return route.fulfill({ response });
+    missed++;
+    return route.fulfill({ status: 404, body: '' });
+  });
+  await page.reload({ waitUntil: 'commit' });
+  await expect.poll(() => missed).toBeGreaterThan(0);
+  await expect(page.locator('#boot-shell')).toHaveCount(0);
+  await expect(page.getByTestId('start-screen')).toBeVisible({ timeout: 25_000 });
+  expect(loads).toBe(2);
+  await ctx.close();
+});
+
+test("another's stylesheet that never loads (a browser extension's) doesn't reload the page (LvfQ3dSJ)", async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    addEventListener('DOMContentLoaded', () => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://extension.invalid/look.css';
+      link.onerror = () => (document.documentElement.dataset.refused = '');
+      document.head.append(link);
+    });
+  });
+  let loads = 0;
+  page.on('domcontentloaded', () => loads++);
+  await page.goto('/');
+  await expect(page.locator('html[data-refused]')).toHaveCount(1);
+  await expect(page.getByTestId('start-screen')).toBeVisible();
+  // (It would go at once: this tab hasn't reloaded yet.)
+  await page.waitForTimeout(3000);
+  expect(loads).toBe(1);
   await ctx.close();
 });
 

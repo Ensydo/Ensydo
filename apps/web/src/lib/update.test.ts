@@ -191,6 +191,17 @@ describe('the server refusing to sync with the version', () => {
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 
+  it('offers the update when it reloaded less than a minute ago (LvfQ3dSJ)', async () => {
+    const { serverRefused } = await start();
+    serverRefused();
+    // app.html's script reloaded the page as it started.
+    sessionStorage.setItem('ensydo:reloaded', String(Date.now()));
+    sw.take();
+    await settle();
+    expect(reloadPage).not.toHaveBeenCalled();
+    expect(feedback.update).not.toBeNull();
+  });
+
   it('does nothing where the page does not update this way (the Android app)', async () => {
     vi.resetModules();
     const { serverRefused } = await import('./update');
@@ -259,4 +270,12 @@ describe('a file of the version that fails to load', () => {
     await settle();
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
+});
+
+it("stores what's being typed before the reload app.html asks for (LvfQ3dSJ)", async () => {
+  await start();
+  const asked = new Event('ensydo:reload', { cancelable: true });
+  // Taken over: app.html doesn't reload by itself.
+  expect(window.dispatchEvent(asked)).toBe(false);
+  expect(reloadPage).toHaveBeenCalledTimes(1);
 });
