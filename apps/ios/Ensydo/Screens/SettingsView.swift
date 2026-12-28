@@ -61,6 +61,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
 /// Who's signed in, how the sync is doing, and the way to Settings.
 struct AccountView: View {
   @Environment(Session.self) private var session
+  @Environment(Ways.self) private var ways
   @Environment(\.dismiss) private var dismiss
   @AppStorage(Theme.key) private var theme = Theme.system
   @State private var unsynced: Int?
@@ -88,6 +89,22 @@ struct AccountView: View {
           HStack(spacing: 12) {
             SettingsLabel("Theme", .theme)
             ThemePicker(theme: $theme)
+          }
+          if let steps = session.first.screen, steps.begun, steps.open > 0 {
+            Button {
+              session.first.open()
+              ways.pages[.inbox] = nil
+              ways.tab = .inbox
+              dismiss()
+            } label: {
+              HStack(spacing: 12) {
+                SettingsLabel("Get started (steps)", .rocket).frame(maxWidth: .infinity, alignment: .leading)
+                Text("\(steps.done) of \(steps.steps.count)").monospacedDigit()
+                  .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+              }
+              .contentShape(.rect)
+            }
+            .accessibilityIdentifier("get started")
           }
           NavigationLink(value: SettingsPage.all) { SettingsLabel("Settings", .settings) }
             .accessibilityIdentifier("settings")
