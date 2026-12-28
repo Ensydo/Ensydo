@@ -63,7 +63,7 @@ struct RoutinesView: View {
     .sheet(isPresented: $adding) {
       RoutineEditorSheet(session: session).says().tint(Tone.primaryText)
     }
-    .task(id: look) { await model.run(look) }
+    .task(id: look) { [look] in await model.run(look) }
   }
 
   private func header(_ days: ArraySlice<RoutinesPage.Day>) -> some View {
