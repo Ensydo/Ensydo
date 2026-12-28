@@ -219,7 +219,10 @@ struct KeyBox: View {
 
   var body: some View {
     VStack(spacing: 4) {
-      ForEach(lines, id: \.self) { Text(verbatim: $0) }
+      // A key's groups stay in their lines, smaller in large text; a token or a command wraps.
+      ForEach(lines, id: \.self) {
+        Text(verbatim: $0).lineLimit(lines.count > 1 ? 1 : nil).minimumScaleFactor(0.5)
+      }
     }
     .font(.system(.callout, design: .monospaced).weight(.medium))
     .foregroundStyle(Tone.foreground)
