@@ -95,4 +95,26 @@ struct PagesTests {
     fit = try day(bars: [], items: 2).fit(0)
     #expect(fit.more == 2)
   }
+
+  // @feature:calendar.drag-move
+  @Test func aDraggedTaskGoesToTheQuarterHourUnderIt() {
+    func place(_ x: Double, _ y: Double, mirrored: Bool = false) -> CalendarDrag.Place {
+      CalendarDrag.place(
+        x: x, y: y, grab: 12, top: 100, width: 300, days: 3, hour: 48, mirrored: mirrored)
+    }
+    // Held 12 points below its top: a quarter hour.
+    #expect(place(150, 48 * 9 + 12) == .init(day: 1, minute: 9 * 60))
+    #expect(place(299, 48 * 9 + 17) == .init(day: 2, minute: 9 * 60))
+    #expect(place(299, 48 * 9 + 19) == .init(day: 2, minute: 9 * 60 + 15))
+    // Above the hours that show it's all day; beside the days, the nearest.
+    #expect(place(-5, 99) == .init(day: 0, minute: nil))
+    #expect(place(900, 5000) == .init(day: 2, minute: 23 * 60 + 45))
+    #expect(place(20, 200, mirrored: true).day == 2)
+    #expect(CalendarDrag.snapped(-20) == 0 && CalendarDrag.snapped(7) == 0 && CalendarDrag.snapped(8) == 15)
+
+    #expect(CalendarDrag.end(y: 48 * 10, start: 540, hour: 48) == 600)
+    #expect(CalendarDrag.end(y: 0, start: 540, hour: 48) == 555)
+    #expect(CalendarDrag.times(around: 610) == [550, 600, 615, 670].map(CalendarDrag.snapped))
+    #expect(CalendarDrag.times(around: 0) == [15, 60])
+  }
 }

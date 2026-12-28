@@ -1109,6 +1109,32 @@ struct SessionTests {
     #expect(week.days.count == 7 && !week.days[0].today)
   }
 
+  // @feature:calendar.drag-move
+  @Test func aTaskIsDraggedInTheCalendar() async throws {
+    let s = try await started()
+    let page = ScreenKey.page(.calendarDays(from: nil, count: 3))
+    let dates = try await screen(s, page, as: CalendarDays.self).days.map(\.date)
+    await s.add("Bake", from: .calendar(date: dates[0], minute: nil))
+    let first = try await screen(s, page, as: CalendarDays.self) { $0.days[0].untimed.count == 1 }
+    let id = try #require(first.days[0].untimed.first?.taskId)
+
+    // Onto the hours of another day, at the quarter hour shown.
+    s.schedule(id, on: dates[1], minute: CalendarDrag.snapped(10 * 60 + 11))
+    var days = try await screen(s, page, as: CalendarDays.self) { $0.days[1].blocks.count == 1 }
+    #expect(days.days[1].blocks[0].from == "10:15" && days.days[0].untimed.isEmpty)
+    s.stretch(id, to: 12 * 60)
+    days = try await screen(s, page, as: CalendarDays.self) { $0.days[1].blocks.first?.to != nil }
+    #expect(days.days[1].blocks[0].to == "12:00")
+
+    // In the month it keeps its time, and its length.
+    s.schedule(id, keepingItsTimeOn: dates[2])
+    days = try await screen(s, page, as: CalendarDays.self) { $0.days[2].blocks.count == 1 }
+    #expect(days.days[2].blocks[0].from == "10:15" && days.days[2].blocks[0].to == "12:00")
+    s.schedule(id, on: dates[2], minute: nil)
+    days = try await screen(s, page, as: CalendarDays.self) { $0.days[2].untimed.count == 1 }
+    #expect(days.days[2].blocks.isEmpty)
+  }
+
   // @feature:comments.draft
   // @feature:comments.reply-edit-delete
   @Test func aCommentIsChangedDeletedAndBack() async throws {
