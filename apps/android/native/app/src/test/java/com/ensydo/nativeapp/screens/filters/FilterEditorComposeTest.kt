@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -105,8 +106,8 @@ class FilterEditorComposeTest : NotesComposeTest() {
         })
         rule.setContent { EnsydoTheme { FilterEditorSheet(host) } }
         rule.runOnUiThread { host.open(null) }
-        rule.await { asked.size == 1 }
-        rule.waitForIdle()
+        // (Asked isn't answered yet: the fields come with the core's answer.)
+        rule.await { rule.onAllNodesWithTag("filter-name").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("filter-name").performTextInput("Mine")
         rule.onNodeWithTag("filter-list-l1").performScrollTo().performClick()
         rule.onNodeWithTag("filter-save").performClick()
@@ -141,8 +142,8 @@ class FilterEditorComposeTest : NotesComposeTest() {
         })
         rule.setContent { EnsydoTheme { FilterEditorSheet(host) } }
         rule.runOnUiThread { host.open(null) }
-        rule.await { asked.size == 1 }
-        rule.waitForIdle()
+        // (Asked isn't answered yet: the fields come with the core's answer.)
+        rule.await { rule.onAllNodesWithTag("filter-name").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("filter-name").performTextInput("Mine")
         rule.onNodeWithTag("filter-list-l1").performScrollTo().performClick()
         rule.await { asked.size == 2 }
