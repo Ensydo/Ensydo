@@ -34,7 +34,7 @@
   let base = untrack(() => value);
   let known = base;
 
-  // Changed elsewhere: show it, unless it's being typed in (then once the field is left).
+  // Changed elsewhere: show it, unless it's being typed in (then, where it merges, once the field is left).
   $effect(() => {
     const next = value;
     untrack(() => {
@@ -117,7 +117,7 @@
         queueMicrotask(() => {
           focused = false;
           shown = false;
-          if (!pending) text = base = known;
+          if (merges && !pending) text = base = known;
         });
       }}
     />
