@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import {
   emailOf,
   inNewList,
@@ -19,6 +19,18 @@ const cli = (...args: string[]) => serverCli([...args]);
 
 /** Desktop: the account menu at the top of the sidebar */
 const accountMenu = (page: Page) => page.getByTestId('sidebar-account').click();
+
+/** A shown picture's own size and a hash of its pixels (the page's CSP doesn't fetch blob: URLs) */
+const pixels = (img: Locator) =>
+  img.evaluate(async (el: HTMLImageElement) => {
+    await el.decode();
+    const canvas = new OffscreenCanvas(el.naturalWidth, el.naturalHeight);
+    const g = canvas.getContext('2d')!;
+    g.drawImage(el, 0, 0);
+    const { data } = g.getImageData(0, 0, canvas.width, canvas.height);
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    return { size: `${el.naturalWidth}x${el.naturalHeight}`, hash: [...hash].join() };
+  });
 
 // @feature:feedback.offline-queue @feature:feedback.send @feature:feedback.thread @feature:admin.feedback
 test('feedback sent offline waits, goes once online, and the admin’s reply reaches the sender', async ({
@@ -143,6 +155,48 @@ test('feedback sent offline waits, goes once online, and the admin’s reply rea
   await sender.getByTestId('menu-feedback').click();
   await sender.getByTestId('feedback-sheet').getByTestId('feedback-previous').click();
   await expect(sender.getByTestId('feedback-thread-row').filter({ hasText: text })).toBeVisible();
+
+  await ctxA.close();
+  await ctxS.close();
+});
+
+// @feature:feedback.send @feature:admin.feedback
+test('a picture picked with Add screenshot reaches the admin with the feedback', async ({
+  browser,
+}) => {
+  const text = `Look at this picture ${Date.now()}`;
+  const adminName = `e2e-feedback-picture-${Date.now()}`;
+  const ctxA = await browser.newContext(ownAddress());
+  const admin = await ctxA.newPage();
+  await setUp(admin, adminName);
+  cli('set-role', emailOf(adminName), 'admin');
+
+  const ctxS = await browser.newContext();
+  const sender = await ctxS.newPage();
+  await sender.goto('/');
+  await sender.getByRole('button', { name: 'Get started' }).click();
+  await expect(sender.getByTestId('list')).toHaveText([/Inbox/]);
+  await accountMenu(sender);
+  await sender.getByTestId('menu-feedback').click();
+  const sheet = sender.getByTestId('feedback-sheet');
+  await sheet.getByTestId('feedback-text').fill(text);
+  const chooser = sender.waitForEvent('filechooser');
+  await sheet.getByTestId('feedback-add-screenshot').click();
+  await (await chooser).setFiles('static/icons/icon-192.png');
+  const attached = await pixels(sheet.getByTestId('feedback-screenshot'));
+  expect(attached.size).toBe('192x192');
+  await sheet.getByTestId('feedback-submit').click();
+  await expect(sheet).toBeHidden();
+
+  // Stored on the server and shown to the admin: the same picture, pixel for pixel.
+  await admin.reload();
+  await accountMenu(admin);
+  await admin.getByTestId('open-admin').click();
+  await settingsTab(admin, 'Feedback');
+  await admin.getByTestId('inbox-row').filter({ hasText: text }).click();
+  const thread = admin.getByTestId('admin-item');
+  await expect(thread.getByTestId('admin-sender-message')).toContainText(text);
+  expect(await pixels(thread.getByTestId('admin-screenshot'))).toEqual(attached);
 
   await ctxA.close();
   await ctxS.close();

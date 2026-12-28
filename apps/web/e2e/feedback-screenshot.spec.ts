@@ -179,6 +179,23 @@ test('Escape while blacking out goes back to the form, even with the focus gone'
   await expect(sheet.getByTestId('feedback-screenshot')).toHaveCount(0);
 });
 
+// @feature:feedback.send
+test('a picture picked with Add screenshot is attached', async ({ page }) => {
+  const sheet = await openFeedback(page);
+  const chooser = page.waitForEvent('filechooser');
+  await sheet.getByTestId('feedback-add-screenshot').click();
+  await (await chooser).setFiles('static/icons/icon-192.png');
+  await expect(sheet.getByTestId('feedback-screenshot')).toBeVisible();
+  await expect(sheet.getByTestId('feedback-add-screenshot')).toHaveCount(0);
+
+  // Taken off and the same one picked again: attached again.
+  await sheet.getByRole('button', { name: 'Remove screenshot' }).click();
+  const again = page.waitForEvent('filechooser');
+  await sheet.getByTestId('feedback-add-screenshot').click();
+  await (await again).setFiles('static/icons/icon-192.png');
+  await expect(sheet.getByTestId('feedback-screenshot')).toBeVisible();
+});
+
 // @feature:feedback.screenshot-redact
 test('phone: a screenshot from the sheet, blacked out without moving the sheet', async ({
   page,
