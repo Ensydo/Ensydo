@@ -13,10 +13,12 @@
     "e2e-screenshots",
     "e2e-marketing",
     "e2e-perf",
+    "e2e-releases",
     "playwright.config.ts",
     "playwright.screenshots.config.ts",
     "playwright.marketing.config.ts",
-    "playwright.perf.config.ts"
+    "playwright.perf.config.ts",
+    "playwright.releases.config.ts"
   ],
   "exclude": ["src/service-worker"]
 }
