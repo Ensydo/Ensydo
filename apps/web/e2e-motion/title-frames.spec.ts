@@ -15,14 +15,13 @@
  */
 import { expect, test, type Page } from './fixtures';
 import { fileURLToPath } from 'node:url';
-import { ALL_SCENARIOS } from '../src/lib/motion-lab/scenarios';
 import { perform, touchOnlyPhone } from './perform';
 import { closeScreens, screenAt } from './screen';
-import { openStage } from './stage';
+import { openStage, scenarioOf } from './stage';
 
 /** The scenario (TITLE_ID): a desktop's list by default; a phone's (path-phone-one) works too */
 const ID = process.env.TITLE_ID ?? 'path-desktop-one';
-const SCENARIO = ALL_SCENARIOS.find((s) => s.id === ID)!;
+const SCENARIO = scenarioOf(ID);
 const PHONED = SCENARIO.viewport === 'phone';
 const TYPES = {
   own: '',

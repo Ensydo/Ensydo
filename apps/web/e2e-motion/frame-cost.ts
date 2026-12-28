@@ -394,13 +394,20 @@ export async function frameCost(
  */
 export async function quiet(stage: Stage) {
   // (An endless animation on the stage would never let this end: it times out after 30 s.)
+  // (Not a countdown's ring, `data-not-motion`: it runs until what it counts down has gone by
+  // itself, and the next step finds nothing to do.)
   // (What a gesture starts may begin a frame or two after it: a Back's popstate.)
   await stage.page.waitForTimeout(150);
   await stage.page.waitForFunction(
     () =>
       !document
         .getAnimations()
-        .some((a) => a.playState === 'running' && a.timeline instanceof DocumentTimeline),
+        .some(
+          (a) =>
+            a.playState === 'running' &&
+            a.timeline instanceof DocumentTimeline &&
+            !(a.effect as KeyframeEffect | null)?.target?.closest('[data-not-motion]'),
+        ),
     null,
     { polling: 100, timeout: 30_000 },
   );

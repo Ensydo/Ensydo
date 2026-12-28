@@ -30,6 +30,13 @@ export const PHONE = {
   deviceScaleFactor: 2,
 };
 
+/** The scenario `id`; an unknown one fails, or a check for a renamed scenario would play nothing */
+export function scenarioOf(id: string) {
+  const scenario = ALL_SCENARIOS.find((s) => s.id === id);
+  if (!scenario) throw new Error(`no motion scenario "${id}"`);
+  return scenario;
+}
+
 /** A desktop's */
 export const DESKTOP = { viewport: VIEWPORTS.desktop };
 
@@ -163,9 +170,7 @@ export async function openStage(page: Page, scenario: string, options: StageOpti
     /** A finger on the screen, moved by CDP touch events (a step a frame, as a real one) */
     finger: async () => touch(await session(), page),
   };
-  if (setup)
-    for (const action of ALL_SCENARIOS.find((s) => s.id === scenario)?.setup ?? [])
-      await stage.run(action);
+  if (setup) for (const action of scenarioOf(scenario).setup ?? []) await stage.run(action);
   return stage;
 }
 

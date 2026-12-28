@@ -10,9 +10,8 @@
  * close. A row in the middle of the screen, so nothing scrolls: the title has no reason to move.
  */
 import { expect, test, type Page } from './fixtures';
-import { ALL_SCENARIOS } from '../src/lib/motion-lab/scenarios';
 import { perform, touchOnlyPhone } from './perform';
-import { DESKTOP, openStage, PHONE } from './stage';
+import { DESKTOP, openStage, PHONE, scenarioOf } from './stage';
 
 const IDS = ['path-phone-one', 'path-phone-two', 'path-desktop-one', 'path-desktop-two'];
 const ONLY = process.env.MOTION_ONLY?.split(',');
@@ -40,8 +39,8 @@ async function redTop(page: Page) {
 }
 
 for (const id of IDS) {
-  const scenario = ALL_SCENARIOS.find((s) => s.id === id);
-  if (!scenario || (ONLY && !ONLY.includes(id))) continue;
+  const scenario = scenarioOf(id);
+  if (ONLY && !ONLY.includes(id)) continue;
   test(`title rests where its row's was: ${id}`, async ({ browser }) => {
     const phone = scenario.viewport === 'phone';
     const context = await browser.newContext({
