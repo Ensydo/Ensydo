@@ -110,6 +110,7 @@ enum Icon: String, CaseIterable {
   case computer = "monitor"
   case key = "key-round"
   case leaves = "external-link"
+  case video = "video"
 
   /// Its shapes, on a 24 × 24 field.
   @MainActor var path: Path { Self.paths[rawValue] ?? Path() }

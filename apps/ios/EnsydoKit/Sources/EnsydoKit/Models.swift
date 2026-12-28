@@ -200,6 +200,8 @@ public struct Today: Hashable, Sendable, Decodable, Viewed {
   /// How many Reschedule would move.
   public let reschedule: Int
   public let filters: ListFilters
+  /// The calendars' events of the day.
+  public let events: DayEvents
 
   /// Open tasks on the page.
   public var open: Int {
@@ -234,6 +236,8 @@ public struct Upcoming: Hashable, Sendable, Decodable, Viewed {
   public let parts: [Part]
   public let done: [TaskRow]
   public let filters: ListFilters
+  /// The calendars' events of the week.
+  public let events: WeekEvents
 }
 
 /// Tasks from every list that have something in common (the core's `ViewScreen`), or every note
