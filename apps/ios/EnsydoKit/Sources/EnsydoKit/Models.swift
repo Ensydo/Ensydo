@@ -580,6 +580,11 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
   public let layout: String?
   /// The tour's first list.
   public let tour: Bool?
+  /// Its routines; none while the filter hides them.
+  public let routines: [RoutineRow]
+  /// The day its routines are checked in on, and when that ends (ms).
+  public let today: String
+  public let nextDayAt: Int64?
 }
 
 /// A list's view options: what applies and what there is to choose, in order.
