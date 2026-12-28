@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 
 use super::{Result, fail, type_of};
 use crate::js::cmp_utf16;
-use crate::moved::former_ids;
+use crate::merge::Obj;
+use crate::moved::{former_ids, set_by_move};
 use crate::sorted::CollectSorted as _;
 use crate::sync::engine::SyncEngine;
 use crate::sync::shell::Shell;
@@ -18,8 +19,57 @@ fn is_item(r: &LocalRecord) -> bool {
     r.payload.as_ref().is_some_and(|p| type_of(p) == "item")
 }
 
-/// The record of the task `id`, or if it's gone, of the task it was moved to. Its ID is the one
-/// to write to.
+/// Finds tasks by the ID an edit was asked for. What it takes to find a gone one (every record)
+/// is read once, and only where the edit would fail otherwise.
+#[derive(Default)]
+pub(crate) struct Lookup {
+    /// The user's lists and every record, once a task was gone.
+    read: Option<(BTreeMap<String, SpaceInfo>, Vec<LocalRecord>)>,
+}
+
+impl Lookup {
+    /// The record of the task `id`, or if it's gone, of the task it was moved to. Its ID is the
+    /// one to write to. A record this device can't read (yet) isn't gone: nothing stands in for
+    /// it.
+    ///
+    /// # Errors
+    /// The storage's.
+    pub(crate) async fn find<St: StorageAdapter, T: Transport, Sh: Shell>(
+        &mut self,
+        engine: &SyncEngine<St, T, Sh>,
+        id: &str,
+    ) -> Result<Option<LocalRecord>> {
+        if let Some(there) = engine.storage.get(id).await? {
+            return Ok(Some(there).filter(is_item));
+        }
+        if self.read.is_none() {
+            let spaces = engine.spaces().await?;
+            let spaces = spaces.into_iter().map(|s| (s.id.clone(), s)).collect_map();
+            self.read = Some((spaces, engine.storage.all().await?));
+        }
+        Ok(self
+            .read
+            .as_ref()
+            .and_then(|(spaces, all)| moved_from(spaces, all, id))
+            .cloned())
+    }
+
+    /// [`Lookup::find`], an error for none.
+    ///
+    /// # Errors
+    /// `No item …`; the storage's.
+    pub(crate) async fn item<St: StorageAdapter, T: Transport, Sh: Shell>(
+        &mut self,
+        engine: &SyncEngine<St, T, Sh>,
+        id: &str,
+    ) -> Result<LocalRecord> {
+        self.find(engine, id)
+            .await?
+            .ok_or_else(|| fail(format!("No item {id}")))
+    }
+}
+
+/// [`Lookup::item`] for one task.
 ///
 /// # Errors
 /// `No item …`; the storage's.
@@ -27,12 +77,10 @@ pub(crate) async fn item_here<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
 ) -> Result<LocalRecord> {
-    find_item(engine, id)
-        .await?
-        .ok_or_else(|| fail(format!("No item {id}")))
+    Lookup::default().item(engine, id).await
 }
 
-/// [`item_here`], `None` for no item.
+/// [`Lookup::find`] for one task.
 ///
 /// # Errors
 /// The storage's.
@@ -40,37 +88,72 @@ pub(crate) async fn find_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
 ) -> Result<Option<LocalRecord>> {
-    match engine.storage.get(id).await? {
-        Some(r) if r.payload.is_some() => Ok(Some(r).filter(is_item)),
-        gone => moved_from(engine, id, gone.map(|r| r.space_id).as_deref()).await,
-    }
+    Lookup::default().find(engine, id).await
 }
 
-/// The task that was moved from `id`, which was in `space`. Of several (moved at once on two
-/// devices) the one in that list, as `rejoin_moved` picks it; then one in a list only this user is
-/// in, before one of a shared list, whose members could write any ID into `formerIds`; else the
-/// same one on every device. Never one that can only be viewed.
+/// Puts in place of each of `ids` that's gone the ID of the task it was moved to: for whoever reads
+/// a task before writing it. One that's nowhere stays; two that are one task now become one.
 ///
-/// Reads every record, but only where the edit would fail otherwise.
-async fn moved_from<St: StorageAdapter, T: Transport, Sh: Shell>(
+/// # Errors
+/// The storage's.
+pub async fn ids_here<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    ids: &mut Vec<String>,
+) -> Result<()> {
+    let mut lookup = Lookup::default();
+    let mut here: Vec<String> = Vec::with_capacity(ids.len());
+    for id in ids.drain(..) {
+        let id = lookup.find(engine, &id).await?.map_or(id, |r| r.id);
+        if !here.contains(&id) {
+            here.push(id);
+        }
+    }
+    *ids = here;
+    Ok(())
+}
+
+/// [`ids_here`] for one task.
+///
+/// # Errors
+/// The storage's.
+pub async fn id_here<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
-    space: Option<&str>,
-) -> Result<Option<LocalRecord>> {
-    // A list the server doesn't know (not synced yet) is this user's own.
-    let spaces: BTreeMap<String, SpaceInfo> = engine
-        .spaces()
+) -> Result<String> {
+    Ok(find_item(engine, id)
         .await?
-        .into_iter()
-        .map(|s| (s.id.clone(), s))
-        .collect_map();
+        .map_or_else(|| id.to_owned(), |r| r.id))
+}
+
+/// What of `changes`, asked for the task `id`, is set on `record`, where it is now: all of it, but
+/// after a move nothing the move itself sets (the old list's section, parent, order and people
+/// mean nothing where it went).
+#[must_use]
+pub fn changes_here(id: &str, record: &str, changes: &Obj) -> Obj {
+    let mut here = changes.clone();
+    if id != record {
+        here.retain(|name, _| !set_by_move("item", name));
+    }
+    here
+}
+
+/// The task that was moved from `id`. Of several (moved at once on two devices) one in a list only
+/// this user is in comes first: members of a shared one could write any ID into `formerIds`. Then
+/// the same one on every device. Never one that can only be viewed.
+fn moved_from<'a>(
+    spaces: &BTreeMap<String, SpaceInfo>,
+    all: &'a [LocalRecord],
+    id: &str,
+) -> Option<&'a LocalRecord> {
+    // A list the server doesn't know (not synced yet) is this user's own.
     let viewed = |s: &str| spaces.get(s).is_some_and(|s| s.role == SpaceRole::Viewer);
     let shared = |s: &str| spaces.get(s).is_some_and(|s| s.members > 1);
-    let rank = |r: &LocalRecord| (Some(r.space_id.as_str()) != space, shared(&r.space_id));
-    let all = engine.storage.all().await?;
-    Ok(all
-        .into_iter()
+    all.iter()
         .filter(|r| is_item(r) && !viewed(&r.space_id))
         .filter(|r| former_ids(r).any(|former| former == id))
-        .min_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| cmp_utf16(&a.id, &b.id))))
+        .min_by(|a, b| {
+            shared(&a.space_id)
+                .cmp(&shared(&b.space_id))
+                .then_with(|| cmp_utf16(&a.id, &b.id))
+        })
 }
