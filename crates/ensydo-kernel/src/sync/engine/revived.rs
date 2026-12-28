@@ -15,7 +15,7 @@ use super::keyring::{MayWrite, restore_one};
 use super::restored::{
     field, id_about, note_former, renamed, renamed_in_place, type_of, under_new_id,
 };
-use super::{EngineError, FileCheck, QueuedPurge, Result, SyncEngine, meta};
+use super::{EngineError, FileCheck, MoveBase, QueuedPurge, Result, SyncEngine, meta};
 use crate::keys::{record_ids, revived_id};
 use crate::merge::{Obj, merge_payloads};
 use crate::moved::live_files;
@@ -55,7 +55,7 @@ fn text<'p>(p: &'p Obj, name: &str) -> Option<&'p str> {
     field(p, name).and_then(Value::as_str)
 }
 
-fn former_ids(p: &Obj) -> impl Iterator<Item = &str> {
+pub(super) fn former_ids(p: &Obj) -> impl Iterator<Item = &str> {
     field(p, "formerIds")
         .and_then(Value::as_array)
         .into_iter()
@@ -192,6 +192,26 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             && may_write.can(&r.space_id)
             && r.payload.as_ref().is_some_and(may_revive)
             && !in_trash(&r.id, &r.space_id, r.payload.as_ref())
+    }
+
+    /// A restore wrote these over a move's purges that are still to go out (the copy the move made
+    /// is gone): they're records of their own again, and nothing of them goes to a copy.
+    pub(super) async fn take_back_moves(&self, ids: &BTreeSet<String>) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
+            for p in queue.iter_mut().filter(|p| ids.contains(&p.purge.id)) {
+                p.copies = None;
+            }
+            queue
+        })
+        .await?;
+        self.update_queue::<MoveBase>(meta::MOVE_BASES, |mut list| {
+            list.retain(|b| !ids.contains(&b.id));
+            list
+        })
+        .await
     }
 
     /// A restore wrote these over purges of them that are still to go out: those don't any more,
