@@ -380,6 +380,46 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["upcoming month"], "the month still open")
   }
 
+  // @feature:calendar.layers
+  @MainActor func testCalendarLayers() {
+    let app = launch("-demo", "YES", "-tab", "upcoming")
+    see(app.buttons["upcoming days"], "the views")
+    app.buttons["upcoming days"].tap()
+    let task = app.buttons["Update the client on the timeline"].firstMatch
+    see(task, "the task of Work")
+    app.buttons["calendar layers"].tap()
+    let work = app.buttons.matching(
+      NSPredicate(format: "identifier BEGINSWITH 'layer list:' AND label == 'Work'")).firstMatch
+    see(work, "Work among the lists")
+    look(1.5)
+    func sheet(closed: Bool) {
+      if closed {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
+        XCTAssert(app.buttons["Show all"].waitForNonExistence(timeout: 10), "the sheet is still open")
+      } else {
+        app.buttons["calendar layers"].tap()
+        see(work, "Work")
+      }
+    }
+    work.tap()
+    see(app.buttons["Show all"], "that something is hidden")
+    look(1)
+    sheet(closed: true)
+    XCTAssert(task.waitForNonExistence(timeout: 10), "a hidden list's task still shows")
+    sheet(closed: false)
+    app.buttons["Show all"].tap()
+    see(app.buttons["Hide all"], "that nothing is hidden")
+    // Only this one, from what a hold offers.
+    work.press(forDuration: 1.2)
+    see(app.buttons["Show only this"], "what a hold offers")
+    look(1)
+    app.buttons["Show only this"].tap()
+    see(app.buttons["Show all"], "that the others are hidden")
+    look(1)
+    sheet(closed: true)
+    see(task, "the task of the only list shown")
+  }
+
   // @feature:tasks.drag-reorder
   // @feature:sections.manage
   @MainActor func testDragging() {

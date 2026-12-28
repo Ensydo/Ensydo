@@ -15,6 +15,8 @@ public enum PageKey: Hashable, Sendable {
   case calendar(month: String?)
   /// So many days from this one, nil for today.
   case calendarDays(from: String?, count: Int)
+  /// Which lists, routines and calendars it shows.
+  case calendarLayers
   /// The calendars by link, for Settings; an event of one.
   case calendars
   case calendarEvent(String)
@@ -36,6 +38,7 @@ public enum PageKey: Hashable, Sendable {
     case .calendarDays(let from, let count):
       from.map { ["screen": "calendarDays", "from": .string($0), "count": .int(Int64(count))] }
         ?? ["screen": "calendarDays", "count": .int(Int64(count))]
+    case .calendarLayers: ["screen": "calendarLayers"]
     case .calendars: ["screen": "calendars"]
     case .calendarEvent(let key): ["screen": "calendarEvent", "key": .string(key)]
     }

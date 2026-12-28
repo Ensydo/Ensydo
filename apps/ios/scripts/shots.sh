@@ -86,6 +86,7 @@ both upcoming -demo YES -tab upcoming
 both card -demo YES -card "Order internet for the new flat"
 both comments -demo YES -card "Order internet for the new flat" -comments YES
 both calendar -demo YES -tab calendar
+both calendar-layers -demo YES -tab calendar -layers YES
 both updates -demo YES -tab updates
 both lists -demo YES -tab lists
 both list -demo YES -list "Moving to the new flat"
@@ -127,6 +128,7 @@ arranging testArrangingLists
 board testBoard
 calendars testCalendarAndUpdates
 calendar-dragging testCalendarDragging
+calendar-layers testCalendarLayers
 comments testComments
 favourites testFavourites
 holding testHoldingATask
