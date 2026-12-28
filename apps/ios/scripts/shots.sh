@@ -129,6 +129,7 @@ dragging testDragging
 selecting testSelecting
 history testHistory
 settings-search testSettingsSearch
+settings-search-early testSettingsSearchFromTheStart
 areas testAreas
 reminders testRemindersPage
 length testLengthAndOwnReminder

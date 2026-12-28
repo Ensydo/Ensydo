@@ -549,8 +549,13 @@ struct SessionTests {
     let words = SettingsWords(
       settings: ["settings_theme": "Thema"],
       pages: ["appearance": .init(name: "Darstellung", about: ""), "tags": .init(name: "Tags", about: "Farbe")])
-    let running = Task { await finder.run("thema", words) }
+    // Without its page a setting isn't found; with it, the same text finds it.
+    let early = Task { await finder.run("thema", .init(settings: words.settings, pages: [:])) }
     await until { finder.found != nil }
+    early.cancel()
+    #expect(finder.found?.hits == [])
+    let running = Task { await finder.run("thema", words) }
+    await until { finder.found?.hits.isEmpty == false }
     running.cancel()
     #expect(finder.found?.hits == [.init(section: "appearance", title: "Thema", setting: true)])
     let other = Task { await finder.run("farbe", words) }
