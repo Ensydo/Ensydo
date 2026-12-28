@@ -561,6 +561,12 @@ impl Copies {
         engine
             .purge(&self.originals, &self.copied, &self.made())
             .await?;
+        // A comment written since they were copied (its files took a while, another tab): it goes
+        // along now. One written after this finds its task gone itself (`create_comment`).
+        if !comments_of(engine, &self.originals, None).await?.is_empty() {
+            engine.look_at_moves(&self.originals).await?;
+            engine.rejoin_moved().await;
+        }
         CutMove::forget(engine, &self.made()).await?;
         Ok(())
     }
