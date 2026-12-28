@@ -2623,6 +2623,22 @@ describe('the identity reset (M51bVT2d): every key changes once, shared lists ke
     expect(world.shares.length).toBe(sent);
   });
 
+  it('someone whose security code was compared counts as not compared under their new key', async () => {
+    const world = new World();
+    const [ann, bob] = [
+      await world.user('ann', { old: true }),
+      await world.user('bob', { old: true }),
+    ];
+    await trustContact(ann.engine, bob.info, true);
+    expect(await checkKey(ann.engine, bob.info)).toEqual({ status: 'known', verified: true });
+    world.reset();
+    await ann.restart();
+    await bob.restart();
+    // The first look takes the new key, the later ones find it noted.
+    for (let i = 0; i < 2; i++)
+      expect(await checkKey(ann.engine, bob.info)).toEqual({ status: 'known', verified: false });
+  });
+
   it('sends an invitation bundled with a group’s again without it, and goes on after a refused one (noykaVGa)', async () => {
     const world = new World();
     const people = [];
