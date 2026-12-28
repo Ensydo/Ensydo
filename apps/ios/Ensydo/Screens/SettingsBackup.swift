@@ -36,6 +36,8 @@ struct BackupPage: View {
   @State private var backingUp = false
   @State private var exporting = false
   @State private var leaving: Leaving?
+  /// The page is there: a file made after it closed goes nowhere, and is deleted.
+  @State private var here = true
   @State private var saving = false
   @State private var saved: MadeBackup?
   @State private var failed = false
@@ -57,6 +59,8 @@ struct BackupPage: View {
       delete
     }
     .settingsList()
+    .onAppear { here = true }
+    .onDisappear { here = false }
     .task { keyKnown = await session.recoveryKnown() }
     .sheet(item: $newKey) {
       guard keyIsSaved else { return }
@@ -181,6 +185,7 @@ struct BackupPage: View {
   // MARK: Where a file goes
 
   private func offer(_ file: Leaving) {
+    guard here else { return drop(file) }
     leaving = file
     saving = true
   }
@@ -201,12 +206,15 @@ struct BackupPage: View {
   }
 
   private func forget() {
-    switch leaving {
+    if let leaving { drop(leaving) }
+    leaving = nil
+  }
+
+  private func drop(_ file: Leaving) {
+    switch file {
     case .backup(let made): session.drop(made)
     case .export(let export): session.drop(export)
-    case nil: break
     }
-    leaving = nil
   }
 
   // MARK: The rest
@@ -379,7 +387,6 @@ struct RestoreSheet: View {
                 .type(Typography.row).foregroundStyle(Tone.foreground)
             }
             FormField("Recovery key", $key, .key, id: "recovery key", focus: $focus)
-              .privacySensitive()
               .disabled(busy)
             FormError(words: problem)
           }
