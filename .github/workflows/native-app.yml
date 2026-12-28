@@ -4,16 +4,16 @@
 # sign in, the list, a task added and one ticked, both reaching the other device, and the cold start
 # to the last opened list painted, timed and reported in the run's summary (goal ≤ 1 s; reported,
 # not judged: a shared runner's emulator is too noisy for a limit); and, on an emulator of its own
-# beside it (`smoke-attachments`), files on a card (a voice memo and an .mp3 played, a picture pasted
+# beside it, files on a card (`smoke-attachments`: a voice memo and an .mp3 played, a picture pasted
 # from another app, 30 photos scrolled with the frames and memory measured and reported the same
-# way: smoke/attachments.sh).
-# The jobs (VZbYkqFI): `core` builds the Rust core for Android first, so a change that breaks the
-# Rust → NDK build fails in ~4 min and starts nothing else; then `unit` (the unit tests and the
-# screenshot checks), `apk` (the release APK alone) and `server` (the Rust server and the CLI) run
-# side by side, and `smoke` and `smoke-attachments` each run an emulator once the APK and the server
-# are there, alongside the unit tests (the attachments' part in the one run added ~11 min to it).
-# One job of core, unit tests and APK before the smoke run took ~12 min; the APK alone after the
-# core takes about half that, and the run's wall time is the longer of the two paths.
+# way) and the words in pictures (`smoke-words`; both smoke/attachments.sh).
+# The jobs (VZbYkqFI, gDc9Y7II): `core` builds the Rust core for the runner and its Kotlin bindings,
+# all that compiling the app needs, so Rust that doesn't build fails in ~2 min and starts nothing
+# else; then `unit` (the unit tests and the screenshot checks), `apk` (the release APK, with the core
+# for Android built beside it: one long step on one CPU, there before Gradle packs it) and `server`
+# (the Rust server and the CLI) run side by side, and `smoke`, `smoke-attachments` and `smoke-words`
+# each run an emulator once the APK and the server are there. The run's wall time is `core`, `apk`
+# and the longest of the three, so the three are kept about as long as each other.
 # A gate (YAFjltcK): CI (ci.yml `native`) calls it when its plan finds a change it sees
 # (packages/release src/pr-gates.ts NATIVE_SEES), on pull requests, in the merge queue and in full
 # runs, and `gate` is red when it is. Run workflow starts it on its own.
@@ -52,8 +52,8 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: '30'
 
 jobs:
-  # The core for the emulator and the APK (x86_64 only, the emulator's; a phone build adds
-  # arm64-v8a): its .so and Kotlin bindings, for `unit` and `apk`.
+  # The core for the runner itself, for the unit tests that call it, and its Kotlin bindings, for
+  # `unit` and `apk`.
   core:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -70,7 +70,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
-          shared-key: native-app
+          shared-key: native-bindings
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # The toolchain is crates/rust-toolchain.toml's; the generator must be the uniffi version
@@ -79,17 +79,15 @@ jobs:
         timeout-minutes: 15
         working-directory: crates
         run: |
-          rustup target add x86_64-linux-android
-          command -v cargo-ndk || cargo install --locked cargo-ndk --version 4.1.2
           version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
           uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
 
       - name: Build the core
         timeout-minutes: 20
         run: |
-          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" x86_64
-          # The runner's own build of it, for the unit tests that use the real core (-PrustLib).
+          # No Android library: `apk` builds that.
+          crates/dev/core-android.sh --bindings "$RUNNER_TEMP/rust-core"
+          # The build they came from, for the unit tests that use the real core (-PrustLib).
           mkdir "$RUNNER_TEMP/rust-core/host"
           strip --strip-debug -o "$RUNNER_TEMP/rust-core/host/libensydo_core_uniffi.so" crates/target/debug/libensydo_core_uniffi.so
 
@@ -186,7 +184,8 @@ jobs:
           # No call into an Android newer than the oldest one the app installs on.
           tasks+=(:app:lintPlayRelease)
           if [ "$SAVES" = true ]; then tasks+=(:app:assemblePlayRelease); fi
-          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PrustLib="$RUNNER_TEMP/rust-core/host" "${tasks[@]}"
+          # The tests in several processes: they're most of this job, and the machine has four CPUs.
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PrustLib="$RUNNER_TEMP/rust-core/host" -PtestForks=3 "${tasks[@]}"
 
       # Main's warm run stays green when the tests fail (above); this says so.
       - name: Say that the tests failed
@@ -218,7 +217,8 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
-  # The release APK for the smoke run, alone: it doesn't wait for the unit tests.
+  # The release APK for the smoke run, alone: it doesn't wait for the unit tests. The core is for the
+  # emulator (x86_64 only; a phone build adds arm64-v8a).
   apk:
     needs: core
     if: ${{ !inputs.warm }}
@@ -231,6 +231,23 @@ jobs:
       - name: Checkout code
         timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The core for Android (native-meaning-measure.yml reads this cache too).
+      - name: Cache Rust
+        timeout-minutes: 5
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: native-app
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # The toolchain is crates/rust-toolchain.toml's.
+      - name: Rust tools
+        timeout-minutes: 15
+        working-directory: crates
+        run: |
+          rustup target add x86_64-linux-android
+          command -v cargo-ndk || cargo install --locked cargo-ndk --version 4.1.2
 
       # `unit`'s cache (the same key: change both), only read here.
       - name: Gradle cache
@@ -262,6 +279,8 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile --ignore-scripts --filter '@ensydo/web'
 
+      # The core for Android builds beside Gradle, which needs it only to pack the APK: all the
+      # Kotlin and R8 (or, without R8, the Kotlin) first, then the packing once the library is there.
       - name: The APK
         timeout-minutes: 20
         working-directory: apps/android/native
@@ -271,7 +290,16 @@ jobs:
           ENSYDO_VERSION_CODE: ${{ inputs.successor && '2000000000' || '1' }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PensydoReadable="$READABLE" -PensydoCoreNames=true :app:assemblePlayRelease
+          CORE_BINDINGS="$RUNNER_TEMP/rust-core" ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ../../../crates/dev/core-android.sh "$RUNNER_TEMP/core-android" x86_64 > "$RUNNER_TEMP/core-android.log" 2>&1 &
+          core=$!
+          # The app's build goes by the folder's name which processors it's for.
+          mkdir -p "$RUNNER_TEMP/rust-core/jniLibs/x86_64"
+          build() { ./gradlew --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PensydoReadable="$READABLE" -PensydoCoreNames=true "$@"; }
+          if [ "$READABLE" = true ]; then build :app:compilePlayReleaseKotlin; else build :app:minifyPlayReleaseWithR8; fi
+          wait "$core" || { cat "$RUNNER_TEMP/core-android.log"; echo "::error::the core for Android didn't build"; exit 1; }
+          cat "$RUNNER_TEMP/core-android.log"
+          cp "$RUNNER_TEMP"/core-android/jniLibs/x86_64/*.so "$RUNNER_TEMP/rust-core/jniLibs/x86_64/"
+          build :app:assemblePlayRelease
           cp app/build/outputs/apk/play/release/app-play-release.apk "$RUNNER_TEMP/ensydo-native.apk"
           ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}" ../scripts/check-identity.sh "$RUNNER_TEMP/ensydo-native.apk"
           node ../scripts/check-firebase.ts "$RUNNER_TEMP/ensydo-native.apk"
@@ -386,7 +414,7 @@ jobs:
           retention-days: 14
 
   # smoke.sh's files on a card (smoke/attachments.sh) on an emulator of its own, beside `smoke`: the
-  # same sign-in, then only the attachments' part; its test files (ffmpeg from apt) are made while
+  # same sign-in, then only the recordings, the pasted pictures and the photos; its test files (ffmpeg from apt) are made while
   # the emulator boots. A gate like `smoke`.
   smoke-attachments:
     needs: [apk, server]
@@ -429,6 +457,54 @@ jobs:
         uses: ./.github/actions/upload
         with:
           name: ensydo-native-smoke-attachments
+          path: |
+            ${{ runner.temp }}/smoke
+            !${{ runner.temp }}/smoke/cli-home
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The words in pictures (smoke/attachments.sh), the same way on a third emulator.
+  smoke-words:
+    needs: [apk, server]
+    if: ${{ !inputs.warm && !inputs.parts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the APK
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ensydo-native-apk
+          path: ${{ runner.temp }}
+      - name: The Rust server and the CLI
+        timeout-minutes: 15
+        uses: ./.github/actions/native-server
+      - name: The words in pictures on the emulator
+        timeout-minutes: 25
+        env:
+          SMOKE_PART: words
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_HOST_SERVER: http://127.0.0.1:8080
+          SMOKE_APP_SERVER: http://10.0.2.2:8080
+        run: apps/android/native/smoke/smoke.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
+
+      - name: Server logs
+        timeout-minutes: 2
+        if: ${{ failure() }}
+        run: ENSYDO_IMAGE=unused docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml logs --tail 200 app
+
+      - name: Upload the screenshots
+        timeout-minutes: 5
+        if: ${{ always() }}
+        uses: ./.github/actions/upload
+        with:
+          name: ensydo-native-smoke-words
           path: |
             ${{ runner.temp }}/smoke
             !${{ runner.temp }}/smoke/cli-home
