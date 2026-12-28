@@ -127,6 +127,8 @@ html[data-font-scale] {
      its size (lib/checkbox.ts) */
   --spacing-tick: 1.1875rem;
   --radius-tick: 32%;
+  /* A checklist's line on phones, at least */
+  --spacing-check-line: 2.25rem;
   /* A thin bar: storage used, the bottom bar's mark */
   --spacing-bar-thin: 3px;
   /* The line of a calendar's bar: on a desktop, in the phone's month */
@@ -468,6 +470,10 @@ html[data-font-scale] {
 /* Fades out towards its end, by `--cut`: a name that runs under the row's own buttons. */
 @utility fade-cut {
   mask-image: linear-gradient(to left, transparent var(--cut), #000 calc(var(--cut) + 0.75rem));
+}
+/* A folding list's clip leaves room for its lines' highlight and rings */
+@utility clip-room {
+  overflow-clip-margin: 0.375rem;
 }
 /* Excalidraw's own dark mode on a light picture: inverted, its colours turned back. */
 @utility drawing-invert {

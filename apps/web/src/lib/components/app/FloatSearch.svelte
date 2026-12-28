@@ -1,6 +1,8 @@
 <script lang="ts">
   import { flushSync } from 'svelte';
   import { innerHeight } from 'svelte/reactivity/window';
+  import { ScrimButton } from '#lib/components/ui/scrim/index.js';
+  import { SearchButton } from '#lib/components/ui/search-button/index.js';
   import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import { m } from '#lib/i18n.js';
   import Search from '@lucide/svelte/icons/search';
@@ -472,7 +474,7 @@
   let gone = $state(false);
   /** Where it sat on the keyboard as it was pulled away (`kbTop`) */
   let goneTop: number | null = null;
-  let scrimEl = $state<HTMLElement>();
+  let scrimEl = $state<HTMLButtonElement>();
   /** Something between the touch and this is scrolled down (a pull down scrolls it first) */
   function scrolledBack(el: Element | null) {
     for (; el && el !== floatEl; el = el.parentElement) if (el.scrollTop > 0) return true;
@@ -1012,9 +1014,7 @@
   <div class="flex flex-col" data-testid="fs-options">
     <div class="fs-label text-muted-foreground px-2.5 font-semibold">{kindLabel(kind)}</div>
     {#each options as o (o.key)}
-      <button
-        type="button"
-        class="fs-row text-row flex w-full items-center gap-2.5 rounded-xl px-2.5 text-left"
+      <SearchButton
         data-testid="fs-option"
         onpointerdown={(e) => e.preventDefault()}
         onclick={() => addFilter(o.filter)}
@@ -1042,7 +1042,7 @@
           <Circle class="text-muted-foreground size-5 shrink-0" />
         {/if}
         <span class="min-w-0 flex-1 truncate">{o.label}</span>
-      </button>
+      </SearchButton>
     {/each}
     {#if !options.length}
       <p class="text-muted-foreground py-4 text-center text-sm">{m.search_none()}</p>
@@ -1051,19 +1051,16 @@
 {/snippet}
 
 {#if open}
-  <button
-    type="button"
-    class={cn(
-      'bg-scrim/60 fixed inset-0 z-(--z-overlay) duration-(--motion-sheet) transition-opacity',
-      (docking || gone || !shadeIn) && 'pointer-events-none opacity-0',
-    )}
+  <ScrimButton
+    shown={!docking && !gone && shadeIn}
+    class="z-(--z-overlay) duration-(--motion-sheet) transition-opacity"
     aria-label={m.close_details()}
     data-testid="fs-scrim"
-    bind:this={scrimEl}
+    bind:ref={scrimEl}
     onclick={() => {
       if (performance.now() - liftedAt > 500) dismiss();
     }}
-  ></button>
+  />
   <div
     class={cn(
       'fs-float text-popover-foreground fixed flex flex-col overflow-hidden',
@@ -1092,9 +1089,7 @@
           </div>
           {#each FILTER_PREFIXES as [kind] (kind)}
             {@const Icon = kindIcon[kind]}
-            <button
-              type="button"
-              class="fs-row text-row flex w-full items-center gap-2.5 rounded-xl px-2.5 text-left"
+            <SearchButton
               data-testid="fs-filter-kind"
               onpointerdown={(e) => e.preventDefault()}
               onclick={() => (menu = kind)}
@@ -1102,7 +1097,7 @@
               <Icon class="text-muted-foreground size-5 shrink-0" />
               <span class="min-w-0 flex-1 truncate">{kindLabel(kind)}</span>
               <span class="text-muted-foreground shrink-0 text-sm">{kindExample(kind)}</span>
-            </button>
+            </SearchButton>
           {/each}
           <div
             class="text-muted-foreground mt-1 flex flex-col gap-1 border-t px-2.5 pt-2.5 pb-1 text-sm"
@@ -1131,12 +1126,8 @@
             <div class="flex flex-col">
               <div class="fs-label text-muted-foreground px-2.5 font-semibold">{g.label}</div>
               {#each g.hits as h (h.key)}
-                <button
-                  type="button"
-                  class={cn(
-                    'fs-row text-row flex w-full items-center gap-2.5 rounded-xl px-2.5 text-left',
-                    first === h && 'bg-accent',
-                  )}
+                <SearchButton
+                  on={first === h}
                   data-testid="fs-result"
                   data-fs-kind={h.key.split(':')[0]}
                   onclick={() => pick(h)}
@@ -1182,7 +1173,7 @@
                   {#if h.sub}
                     <span class="max-w-[40%] shrink-0 truncate text-xs opacity-60">{h.sub}</span>
                   {/if}
-                </button>
+                </SearchButton>
               {/each}
             </div>
           {/each}
@@ -1197,9 +1188,8 @@
       <div class="-order-1 flex shrink-0 flex-wrap gap-1.5 px-1" data-testid="fs-filter-chips">
         {#each filters as f, i (i)}
           {@const [prefix, value] = chipParts(f)}
-          <button
-            type="button"
-            class="bg-fill-quiet flex h-8 max-w-48 items-center gap-1.5 rounded-full ps-3 pe-2.5 text-sm"
+          <SearchButton
+            look="filter"
             data-testid="fs-filter-chip"
             aria-label={m.search_remove_filter({ name: `${prefix}${value}` })}
             onpointerdown={(e) => e.preventDefault()}
@@ -1207,7 +1197,7 @@
           >
             <span class="truncate"><span class="text-muted-foreground">{prefix}</span>{value}</span>
             <X class="text-muted-foreground size-3 shrink-0" />
-          </button>
+          </SearchButton>
         {/each}
       </div>
     {/if}
@@ -1252,27 +1242,23 @@
         }}
       />
       {#if query}
-        <button
-          type="button"
-          class="text-muted-foreground grid size-8 shrink-0 place-items-center rounded-full"
+        <SearchButton
+          look="icon"
           aria-label={m.action_clear()}
           onclick={() => {
             query = '';
             input?.focus({ preventScroll: true });
-          }}><X class="size-4" /></button
+          }}><X class="size-4" /></SearchButton
         >
       {/if}
-      <button
-        type="button"
-        class={cn(
-          'text-muted-foreground grid size-8 shrink-0 place-items-center rounded-full',
-          (menu || filters.length > 0) && 'bg-accent text-foreground',
-        )}
+      <SearchButton
+        look="icon"
+        on={!!menu || filters.length > 0}
         aria-label={m.search_filter()}
         aria-pressed={menu !== null}
         data-testid="fs-filter-button"
         onpointerdown={(e) => e.preventDefault()}
-        onclick={() => (menu = menu ? null : 'kinds')}><ListFilter class="size-4" /></button
+        onclick={() => (menu = menu ? null : 'kinds')}><ListFilter class="size-4" /></SearchButton
       >
     </label>
   </div>
@@ -1307,10 +1293,6 @@
   }
   .fs-results {
     gap: var(--fs-group, 0.5rem);
-  }
-  .fs-row {
-    height: var(--fs-row, 2.375rem);
-    flex: none;
   }
   .fs-label {
     font-size: var(--fs-label, 0.75rem);

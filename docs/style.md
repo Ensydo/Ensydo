@@ -89,7 +89,7 @@ buttons). A task's checkbox uses `rounded-tick` (32% of its size, the same in th
 Sizes several places share that are no step of the spacing (kit.css "Measures"): `max-h-menu` (60vh),
 `max-h-popover` (70vh), `max-h-dialog` / `-dialog-tall` / `-dialog-full` (85, 90, 92dvh) and
 `max-h-menu-full` for what floats and scrolls; `border-mark` and `ring-mark` (1.5 px) for a line that
-marks something; `size-tick` for a row's checkbox on phones; `h-bar-thin` (3 px);
+marks something; `size-tick` for a row's checkbox on phones; `min-h-check-line` for a checklist's line there; `h-bar-thin` (3 px);
 `leading-event` / `-event-phone` and `h-event-phone` for a calendar's bars; `stroke-bold` for the icon in a filled button.
 `h-[round(0.75rem,1px)]` is `h-3`: every step of the spacing is rounded to whole pixels already.
 

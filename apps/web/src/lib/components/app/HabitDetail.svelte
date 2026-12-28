@@ -486,7 +486,7 @@
       <Button
         variant="outline"
         size="icon-round"
-        class="text-foreground"
+        ink
         aria-label={m.habit_remove_one()}
         disabled={progress.count === 0}
         onclick={() =>

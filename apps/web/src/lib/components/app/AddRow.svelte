@@ -11,6 +11,7 @@
   import { m } from '#lib/i18n.js';
   import { tips } from '#lib/tips.svelte.js';
   import { addKey } from '#lib/add-key.svelte.js';
+  import { AddButton } from '#lib/components/ui/add-button/index.js';
   import { Kbd } from '#lib/components/ui/kbd/index.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
 
@@ -89,15 +90,14 @@
     <!-- + New ☐ Task: one button (2026-12-02), the + in the rows' checkbox column (17 px,
          9 px in) and "New" on their titles' line (11 px on), as TaskRow has them; then Note
          (and Routine) of their own. -->
-    <button
-      type="button"
-      class="group/add hover:text-foreground hover:bg-fill-quiet focus-ring flex h-6 shrink-0 items-center rounded-md ps-[9px] pe-2.5 pt-0.5"
+    <AddButton
+      look="first"
       aria-label={label ?? m.add_task()}
       data-testid="add-row-task"
       {...tip(m.new_task(), 'T')}
       onclick={() => open()}
     >
-      <Plus class="size-[17px] {LIFT}" aria-hidden="true" />
+      <Plus class={LIFT} aria-hidden="true" />
       <span class="ms-[11px]">{m.sidebar_new()}</span>
       <!-- (As far from New as the buttons are from each other: pe-2.5, gap-0.5, ps-2.5) -->
       <span class="ms-[1.375rem] flex items-center gap-1.5"
@@ -105,7 +105,7 @@
       >
       <!-- T beside it until it's been used a few times (lib/add-key) -->
       {#if addKey.hint}<Kbd variant="quiet" class="ms-2 pointer-coarse:hidden">T</Kbd>{/if}
-    </button>
+    </AddButton>
     {@render kind(m.add_kind_note(), 'N', noteMark, () => open('note'), 'add-row-note')}
     {#if routineList}{@const l = routineList}{@render kind(
         m.add_kind_habit(),
@@ -116,9 +116,8 @@
       )}{/if}
   </div>
 {:else}
-  <button
-    type="button"
-    class="text-muted-foreground hover:text-foreground focus-ring flex w-full items-center gap-3 rounded-md px-2 text-left text-sm"
+  <AddButton
+    look="row"
     aria-label={label}
     data-add-row
     data-fallback={fallback || undefined}
@@ -133,7 +132,7 @@
     {#if addKey.hint && !text}<Kbd variant="quiet" class="pointer-coarse:hidden"
         >{notes ? 'N' : 'T'}</Kbd
       >{/if}
-  </button>
+  </AddButton>
 {/if}
 
 {#snippet kind(
@@ -143,15 +142,9 @@
   onclick: () => void,
   testid: string,
 )}
-  <button
-    type="button"
-    class="group/add hover:text-foreground hover:bg-fill-quiet focus-ring flex h-6 items-center gap-1.5 rounded-md px-2.5 pt-0.5"
-    data-testid={testid}
-    {...tip(name, key)}
-    {onclick}
-  >
+  <AddButton look="kind" data-testid={testid} {...tip(name, key)} {onclick}>
     {@render icon()}{name}
-  </button>
+  </AddButton>
 {/snippet}
 
 <!-- The rows' own marks (2026-12-02): an open task's checkbox, a note's page -->

@@ -8,9 +8,13 @@
     ref = $bindable(null),
     checked = $bindable(false),
     indeterminate = $bindable(false),
+    size,
     class: className,
     ...restProps
-  }: WithoutChildrenOrChild<CheckboxPrimitive.RootProps> = $props();
+  }: WithoutChildrenOrChild<CheckboxPrimitive.RootProps> & {
+    /** `line`: a checklist's, bigger on phones as a list row's */
+    size?: 'line';
+  } = $props();
 </script>
 
 <CheckboxPrimitive.Root
@@ -18,6 +22,7 @@
   data-slot="checkbox"
   class={cn(
     'border-input dark:bg-input/30 data-checked:bg-state data-checked:text-state-foreground dark:data-checked:bg-state data-checked:border-state aria-invalid:aria-checked:border-state aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 focus-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 flex size-4 items-center justify-center rounded-check border transition-colors aria-invalid:ring-3 peer relative shrink-0 outline-none after:absolute after:-inset-x-3 after:-inset-y-2 disabled:cursor-not-allowed disabled:opacity-50',
+    size === 'line' && 'size-tick md:size-4',
     className,
   )}
   bind:checked

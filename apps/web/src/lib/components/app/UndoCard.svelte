@@ -11,6 +11,7 @@
   import { m } from '#lib/i18n.js';
   import { colorText } from '#lib/lists.js';
   import type { List } from '#lib/tasks.js';
+  import { UndoButton } from '#lib/components/ui/undo-button/index.js';
   import { cn } from '#lib/utils.js';
   import ListIcon from './ListIcon.svelte';
   import TimeLeft from './TimeLeft.svelte';
@@ -111,15 +112,17 @@
     >
       {#key e.id}
         {#if e.undo}
-          <button
-            type="button"
-            class="undo-card-button relative flex shrink-0 items-center justify-center rounded-full"
+          <UndoButton
+            look="card"
             aria-label={m.action_undo()}
             onclick={() => feedback.undo(e.id)}
-            bind:clientWidth={undoSize}
             data-testid="undo"
           >
-            <span class="text-foreground pointer-events-none absolute inset-0">
+            <!-- (As big as the button: the ring is drawn to it) -->
+            <span
+              class="text-foreground pointer-events-none absolute inset-0"
+              bind:clientWidth={undoSize}
+            >
               <TimeLeft
                 shape="ring"
                 size={undoSize || 44}
@@ -129,7 +132,7 @@
               />
             </span>
             <Undo2 class="size-5" />
-          </button>
+          </UndoButton>
           <span
             class={cn('flex min-w-0 flex-col', wide && 'flex-1')}
             in:motionIn={{ preset: preset('fade') }}
@@ -168,20 +171,17 @@
           </span>
         {/if}
         {#if e.action}
-          <button
-            type="button"
-            class="undo-card-word text-primary-text flex min-w-0 shrink items-center rounded-full text-row font-semibold"
+          <UndoButton
+            look="card-act"
             onclick={() => feedback.act(e.id)}
-            data-testid="feedback-action"><span class="truncate">{e.action.label}</span></button
+            data-testid="feedback-action"><span class="truncate">{e.action.label}</span></UndoButton
           >
         {/if}
         {#if e.undo && follow}
-          <button
-            type="button"
-            class={cn(
-              'undo-card-follow flex shrink-0 items-center gap-1 rounded-full bg-current/14',
-              follow.list.color ? colorText(follow.list.color) : 'text-primary-text',
-            )}
+          <UndoButton
+            look="card-show"
+            accent={!follow.list.color}
+            class={follow.list.color && colorText(follow.list.color)}
             aria-label={m.undo_show_in({ list: follow.name || m.untitled() })}
             onclick={onfollow}
             data-testid="undo-show"
@@ -192,7 +192,7 @@
               <ListIcon list={follow.list} class="size-5 shrink-0" />
             {/if}
             <ChevronRight class="size-4.5 shrink-0 opacity-70" />
-          </button>
+          </UndoButton>
         {/if}
       {/key}
     </div>
@@ -247,23 +247,5 @@
   }
   .undo-card-note > :global(:last-child:not(button)) {
     padding-right: 12px;
-  }
-  .undo-card-button,
-  .undo-card-follow,
-  .undo-card-word {
-    height: calc(var(--card-h) - 2 * var(--rim));
-  }
-  .undo-card-button {
-    width: calc(var(--card-h) - 2 * var(--rim));
-    background: color-mix(in oklab, var(--foreground) 5%, var(--island-bg, var(--popover)));
-  }
-  :global(.dark) .undo-card-button {
-    background: color-mix(in oklab, var(--foreground) 10%, var(--island-bg, var(--popover)));
-  }
-  .undo-card-follow {
-    padding: 0 10px 0 14px;
-  }
-  .undo-card-word {
-    padding: 0 14px;
   }
 </style>
