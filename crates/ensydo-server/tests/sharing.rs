@@ -3216,3 +3216,149 @@ with_db!(
         assert_eq!((open(home).await, open(work).await), (0, 1));
     }
 );
+
+with_db!(
+    a_link_opens_its_own_list_as_long_as_its_owner_wants,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let (trip, shop) = (w.list(&ann).await, w.list(&ann).await);
+        let path = |list: Uuid| format!("/api/spaces/{list}/link");
+        let token = |list: Uuid| key(&list.simple().to_string(), 43, "");
+        let make = async |list: Uuid, token: String, expires: Value, status: StatusCode| {
+            let id = new_id();
+            let made =
+                json!({ "id": sid(id), "token": token, "sealed": SEALED, "expiresAt": expires });
+            let a = w.call(&ann, "POST", &path(list), Some(made)).await;
+            assert_eq!(a.status, status, "{}", a.body);
+            id
+        };
+        let open = async |token: String| w.get(&bob, &format!("/api/view/{token}?again")).await;
+        let works = async |list: Uuid| open(token(list)).await.status == StatusCode::OK;
+        let info = async |list: Uuid| w.get(&ann, &path(list)).await.json()["link"].clone();
+
+        let later = json!("2999-01-01T00:00:00.000Z");
+        let trips = make(trip, token(trip), later.clone(), StatusCode::NO_CONTENT).await;
+        let shops = make(shop, token(shop), Value::Null, StatusCode::NO_CONTENT).await;
+        // The other list has more in it, and later.
+        w.sql(&format!(
+            "insert into records (space_id, id, key_id, seq, ciphertext) values
+               ('{trip}', gen_random_uuid(), 'k:1', 1, 'trip'),
+               ('{shop}', gen_random_uuid(), 'k:1', 1, 'shop'),
+               ('{shop}', gen_random_uuid(), 'k:1', 9, 'shop')"
+        ))
+        .await;
+
+        // Each opens its own list, tells of itself, and counts its own visits.
+        for (list, link, records, expires) in
+            [(trip, trips, 1, &later), (shop, shops, 2, &Value::Null)]
+        {
+            let page = open(token(list)).await.json();
+            assert_eq!(page["space"], sid(list));
+            assert_eq!(page["records"].as_array().unwrap().len(), records);
+            assert_eq!(page["more"], false);
+            let info = info(list).await;
+            assert_eq!((&info["id"], &info["expiresAt"]), (&sid(link), expires));
+        }
+        w.get(&bob, &format!("/api/view/{}", token(trip))).await;
+        // An open page that looks for changes, however often, isn't another visit.
+        for _ in 0..2 {
+            w.get(&bob, &format!("/api/view/{}?since=1", token(trip)))
+                .await;
+        }
+        assert_eq!(info(trip).await["opens"], 1);
+        assert_eq!(info(shop).await["opens"], 0);
+
+        // There's one until it's turned off, whether it ends some day or never: a second one is
+        // refused, and the first goes on.
+        for list in [trip, shop] {
+            make(
+                list,
+                key("second", 43, ""),
+                Value::Null,
+                StatusCode::CONFLICT,
+            )
+            .await;
+            assert!(works(list).await);
+        }
+
+        // A new seal leaves the day it ends, and the other list's link.
+        let seal = Some(json!({ "sealed": "AmI=" }));
+        w.ok(&ann, "PUT", &path(trip), seal).await;
+        assert_eq!(info(trip).await["expiresAt"], later);
+        assert_eq!(open(token(trip)).await.json()["sealed"], "AmI=");
+        assert_eq!(open(token(shop)).await.json()["sealed"], SEALED);
+
+        // Turned off: this one. Another can be made then, also after one that ran out.
+        w.ok(&ann, "DELETE", &path(trip), None).await;
+        assert!(!works(trip).await);
+        assert!(works(shop).await);
+        make(trip, token(trip), later, StatusCode::NO_CONTENT).await;
+        assert!(works(trip).await);
+        w.sql(&format!(
+            "update view_links set expires_at = now() - interval '1 second'
+               where space_id = '{trip}'"
+        ))
+        .await;
+        assert!(!works(trip).await);
+        assert_eq!(info(trip).await, Value::Null);
+        make(
+            trip,
+            key("new", 43, ""),
+            Value::Null,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
+        assert!(!works(trip).await);
+        assert_eq!(open(key("new", 43, "")).await.status, StatusCode::OK);
+
+        // Handed over: the new owner never made this link, so it opens nothing any more, though
+        // Ann is still in the list.
+        w.sql(&format!(
+            "insert into space_members (space_id, user_id, role)
+               values ('{trip}', '{}', 'editor')",
+            bob.id
+        ))
+        .await;
+        let to = Some(json!({ "to": bob.sid }));
+        w.ok(&ann, "POST", &format!("/api/spaces/{trip}/owner"), to)
+            .await;
+        assert_eq!(open(key("new", 43, "")).await.status, StatusCode::NOT_FOUND);
+    }
+);
+
+with_db!(
+    a_long_list_comes_through_its_link_in_pages,
+    async |url: String| {
+        let w = world(&url);
+        let ann = w.user("ann").await;
+        let list = w.list(&ann).await;
+        let token = key("pages", 43, "");
+        let made = json!({
+            "id": sid(new_id()), "token": token, "sealed": SEALED, "expiresAt": Value::Null,
+        });
+        w.ok(
+            &ann,
+            "POST",
+            &format!("/api/spaces/{list}/link"),
+            Some(made),
+        )
+        .await;
+        // Three of 2.5 MB: a page ends with the one that takes it past 4 MiB.
+        w.sql(&format!(
+            "insert into records (space_id, id, key_id, seq, ciphertext)
+           select '{list}', gen_random_uuid(), 'k:1', n, convert_to(repeat('x', 2500000), 'UTF8')
+           from generate_series(1, 3) n"
+        ))
+        .await;
+        let mut since = 0;
+        for (records, more) in [(2, true), (1, false)] {
+            let path = format!("/api/view/{token}?since={since}");
+            let page = w.get(&ann, &path).await.json();
+            assert_eq!(page["records"].as_array().unwrap().len(), records);
+            assert_eq!(page["more"], more);
+            since = page["cursor"].as_i64().unwrap();
+        }
+        assert_eq!(since, 3);
+    }
+);
