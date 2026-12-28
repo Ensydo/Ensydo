@@ -96,7 +96,7 @@ jobs:
         timeout-minutes: 15
         run: apps/ios/scripts/build.sh
 
-      # Pictures take about 16 minutes, tests about 30.
+      # Pictures take about 16 minutes, tests about 45.
       - name: Run it
         timeout-minutes: 60
         env:
