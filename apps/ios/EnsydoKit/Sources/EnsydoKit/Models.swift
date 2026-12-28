@@ -54,6 +54,46 @@ public struct Avatar: Hashable, Sendable, Decodable {
   public let letters: String
 }
 
+/// Who a task is assigned to.
+public struct Assignee: Hashable, Sendable, Decodable, Identifiable {
+  public let id: String
+  /// Empty when they share no profile.
+  public let name: String
+  public let you: Bool
+  public let avatar: Avatar
+}
+
+/// A row says only its person's id; the screen says each of those people once.
+struct RowPerson: Hashable, Sendable, Decodable {
+  /// Those a screen names, by id, and the lists they're no longer in.
+  struct Named: Sendable {
+    static let key = CodingUserInfoKey(rawValue: "rowPeople")!
+    let people: [String: Assignee]
+    let gone: [String: [String]]
+
+    /// Nil when it names nobody: they come first in its text (screens/row_people.rs).
+    init?(_ text: String) throws {
+      guard text.hasPrefix(#"{"rowPeople":"#) else { return nil }
+      func read<T: Decodable>(_ name: String) throws -> T? {
+        try RawJSON.field(text, name).map { try JSONDecoder().decode(T.self, from: Data($0.utf8)) }
+      }
+      people = try read("rowPeople") ?? [:]
+      gone = try read("rowGone") ?? [:]
+    }
+  }
+
+  let id: String
+  let person: Assignee?
+  let left: [String]
+
+  init(from decoder: any Decoder) throws {
+    id = try decoder.singleValueContainer().decode(String.self)
+    let named = decoder.userInfo[Named.key] as? Named
+    person = named?.people[id]
+    left = named?.gone[id] ?? []
+  }
+}
+
 public struct DateFact: Hashable, Sendable, Decodable {
   public enum Word: String, Sendable, Decodable {
     case today, tomorrow, yesterday, weekday, date, dateWithYear
@@ -117,7 +157,11 @@ public struct TaskRow: Hashable, Sendable, Decodable, Identifiable {
   public let listMark: ListMark?
   public let area: Area?
   public let sectionName: String?
+  /// Whom it's assigned to: an id, which the screen's `rowPeople` says who it is.
+  let assignee: RowPerson?
 
+  /// Who it's assigned to, to show; nil also for someone no longer in its list.
+  public var who: Assignee? { assignee.flatMap { $0.left.contains(listId) ? nil : $0.person } }
   public var isNote: Bool { kind == "note" }
 }
 
@@ -326,6 +370,7 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
     public let name: String
   }
   public let row: TaskRow
+  public let assignee: Assignee?
   /// Its tags' colours as stored, by tag.
   public let tagColors: [String: String]?
   /// What stands for it in its link (`/t/<code>`).
