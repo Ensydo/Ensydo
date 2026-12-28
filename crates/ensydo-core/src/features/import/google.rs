@@ -237,9 +237,10 @@ pub fn parse_google_tasks(text: &str, now: f64, tz: &Tz) -> Result<Vec<ImportLis
                 } else {
                     own_title.to_owned()
                 };
-                let rest = if own_title.is_empty() {
-                    let lines: Vec<&str> = notes.split('\n').skip(1).collect();
-                    js_trim(&lines.join("\n")).to_owned()
+                // Without a title the first line is it; one that's cut to fit stays whole in the
+                // notes.
+                let rest = if own_title.is_empty() && title == first {
+                    js_trim(notes.get(first.len()..).unwrap_or("")).to_owned()
                 } else {
                     notes.to_owned()
                 };
@@ -486,6 +487,28 @@ mod tests {
         assert_eq!(
             t.body,
             "[https://example.com/a b(c)](https://example.com/a%20b(c))"
+        );
+    }
+
+    #[test]
+    fn a_long_first_line_that_names_a_task_stays_whole_in_its_notes() {
+        let line = format!("{}the end", "word ".repeat(40));
+        let task = |notes: &str| {
+            let list = json!({ "title": "L", "items": [{ "id": "a", "notes": notes }] });
+            let file = json!({ "kind": "tasks#taskLists", "items": [list] });
+            parse(&file.to_string())
+                .unwrap_or_default()
+                .remove(0)
+                .tasks
+                .remove(0)
+        };
+        let long = task(&format!("{line}\nmore"));
+        assert_eq!(long.title, "word ".repeat(40));
+        assert_eq!(long.body, format!("{line}\nmore"));
+        let short = task("Buy milk\nmore");
+        assert_eq!(
+            (short.title.as_str(), short.body.as_str()),
+            ("Buy milk", "more")
         );
     }
 }

@@ -111,8 +111,12 @@ export function parseGoogleTasks(text: string): TickTickList[] {
       });
     const tasks = sorted.map(({ t }, order): TickTickTask => {
       const notes = t.notes?.trim() ?? '';
-      const title = t.title?.trim() || notes.split('\n')[0]!.slice(0, 200);
-      const body = [t.title?.trim() ? notes : notes.split('\n').slice(1).join('\n').trim()]
+      const ownTitle = t.title?.trim();
+      const first = notes.split('\n')[0]!;
+      const title = ownTitle || first.slice(0, 200);
+      // Without a title the first line is it; one that's cut to fit stays whole in the notes.
+      const rest = title === first ? notes.slice(first.length).trim() : notes;
+      const body = [ownTitle ? notes : rest]
         .concat(linkLines(t.links))
         .filter(Boolean)
         .join('\n\n');
