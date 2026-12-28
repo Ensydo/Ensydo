@@ -1519,6 +1519,7 @@ public final class Session {
   public func complete(_ ids: [String], showing: Duration = .zero) {
     hub.hold(for: showing)
     batch("complete", ids)
+    guide.completed(ids)
   }
   public func reopen(_ ids: [String]) { batch("reopen", ids) }
   public func trash(_ ids: [String]) { batch("trash", ids) }
