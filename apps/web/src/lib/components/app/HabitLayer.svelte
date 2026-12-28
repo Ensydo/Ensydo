@@ -6,7 +6,6 @@
   import type { Habit } from '#lib/tasks.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import BottomSheet from './BottomSheet.svelte';
-  import HabitEditor from './HabitEditor.svelte';
   import { part } from '#lib/lazy.svelte.js';
   import Lazy from './Lazy.svelte';
   import OpenHabit from './OpenHabit.svelte';
@@ -20,6 +19,8 @@
    */
   /** Share (or Move to a list): loads on first use, it isn't needed for the first screen */
   const moveDialogPart = part(() => import('./HabitMoveDialog.svelte'));
+  /** The editor: H opens it, so among the first loaded ahead */
+  const editorPart = part(() => import('./HabitEditor.svelte'), { first: true });
   const ws = getWorkspace();
   const { habits, shell } = ws;
   const phone = $derived(shell.phone);
@@ -90,17 +91,29 @@
   {/snippet}
 </Lazy>
 
-<HabitEditor
-  habit={habits.editing}
-  creating={habits.creating}
-  {phone}
-  categories={ws.data.view.habitCategories}
-  newCategory={habits.newCategory}
-  lists={habits.lists}
-  newList={habits.newList}
-  usedColors={usedColors(ws.data.view)}
-  onsave={habits.save}
-  onclose={habits.editorClosed}
-/>
+<Lazy
+  part={editorPart}
+  when={!!habits.editing || habits.creating}
+  keys={{
+    cancel: habits.editorClosed,
+    text: habits.creating ? { get: () => habits.typed, set: (t) => (habits.typed = t) } : undefined,
+  }}
+>
+  {#snippet children(HabitEditor)}
+    <HabitEditor
+      habit={habits.editing}
+      creating={habits.creating}
+      {phone}
+      categories={ws.data.view.habitCategories}
+      newCategory={habits.newCategory}
+      lists={habits.lists}
+      newList={habits.newList}
+      typed={habits.typed}
+      usedColors={usedColors(ws.data.view)}
+      onsave={habits.save}
+      onclose={habits.editorClosed}
+    />
+  {/snippet}
+</Lazy>
 
 <RoutineAsk />

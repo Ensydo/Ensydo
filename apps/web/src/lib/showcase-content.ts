@@ -1,17 +1,17 @@
+import { filterNames, projectBodies, type ShowcaseLocale } from './showcase';
+
 /**
- * The copy of the showcase project (`showcase.ts`), in the two languages the app speaks. It lives
+ * The copy of the showcase project (`showcase-add.ts`), in the two languages the app speaks. It lives
  * here and not in the message files: it is a few hundred short texts that belong together, and
  * the builder picks the language itself (so it can be tested for either). Keys: `<id>` is a title
  * or a name, `<id>.body` its description (Markdown). German has to have every key English has.
  * Keep it short: titles say what to try, descriptions are one to three sentences.
+ * The texts a showcase is known by later are in `showcase.ts`, which every start loads.
  */
-export type ShowcaseLocale = 'en' | 'de';
-
 const en = {
   // The area, and the list of the same name first in it
   project: 'Tour',
-  'project.body':
-    "Real tasks to try the app on: change, complete or delete them. Each list covers one part of the app; a task's title says what to try.\n\nDone? The banner below ends the tour; **Settings › Help** starts it again.",
+  'project.body': projectBodies.en,
   'sec.start': 'Start here',
   welcome: 'Open this task to read its description',
   'welcome.body':
@@ -180,13 +180,12 @@ const en = {
   'quick3.body': '"tonight" puts it in *This Evening*. `~Tour` files it in a list by name.',
 
   // Saved filter
-  filter: 'Tour: high priority',
+  filter: filterNames.en,
 } as const;
 
 const de: Record<keyof typeof en, string> = {
   project: 'Rundgang',
-  'project.body':
-    'Echte Aufgaben zum Ausprobieren: ändere, erledige oder lösche sie. Jede Liste zeigt einen Teil der App; der Titel einer Aufgabe sagt, was du ausprobieren kannst.\n\nFertig? Das Banner darunter beendet den Rundgang; unter **Einstellungen › Hilfe** startest du ihn wieder.',
+  'project.body': projectBodies.de,
   'sec.start': 'Hier anfangen',
   welcome: 'Öffne diese Aufgabe und lies die Beschreibung',
   'welcome.body':
@@ -361,7 +360,7 @@ const de: Record<keyof typeof en, string> = {
   'quick3.body':
     '"heute Abend" legt sie in *Heute Abend*. `~Rundgang` legt sie in eine Liste nach Namen.',
 
-  filter: 'Rundgang: hohe Priorität',
+  filter: filterNames.de,
 };
 
 export const showcaseContent: Record<ShowcaseLocale, Record<keyof typeof en, string>> = { en, de };
@@ -412,27 +411,3 @@ export const showcaseTouch: Record<ShowcaseLocale, Partial<Record<ShowcaseKey, s
       'Die **Priorität** hat vier Stufen. Das Kästchen ist danach gefärbt, und Ansichten können danach sortieren.',
   },
 };
-
-/**
- * The project's description in showcases added before the app remembered them (setting
- * `showcases`): how `findShowcase` still knows them
- */
-export const legacyProjectBodies = [
-  // "Each list in this area" (older text, before the shorter tour copy)
-  "Real tasks to try the app on: change, complete or delete them. Each list in this area covers one part of the app; each task's title says what to try, its description explains the feature.\n\nDone? The banner below ends the tour; **Settings › Help** starts it again.",
-  'Echte Aufgaben zum Ausprobieren: ändere, erledige oder lösche sie. Jede Liste hier zeigt einen Teil der App; der Titel jeder Aufgabe sagt, was du ausprobieren kannst, die Beschreibung erklärt die Funktion.\n\nFertig? Das Banner darunter beendet den Rundgang; unter **Einstellungen › Hilfe** startest du ihn wieder.',
-  // "Each list inside" (older text, from before lists were in an area)
-  "Real tasks to try the app on: change, complete or delete them. Each list inside covers one area; each task's title says what to try, its description explains the feature.\n\nDone? The banner below ends the tour; **Settings › Help** starts it again.",
-  'Echte Aufgaben zum Ausprobieren: ändere, erledige oder lösche sie. Jede Liste darin zeigt einen Bereich; der Titel jeder Aufgabe sagt, was du ausprobieren kannst, die Beschreibung erklärt die Funktion.\n\nFertig? Das Banner darunter beendet den Rundgang; unter **Einstellungen › Hilfe** startest du ihn wieder.',
-  // "End the tour at the top of this list" (older text; 7PC9CFC9)
-  'A tour of the app, made of real tasks you can change, complete and delete.\n\nEvery **list inside** this project covers one area; every task says in its title what to try and explains the feature in its description. Dates are relative to the day it was added.\n\nDone with it? **End the tour** at the top of this list moves it all to the trash, its filter too. You can start it again from **Settings › Help** any time.',
-  'Eine Tour durch die App, aus echten Aufgaben, die du ändern, erledigen und löschen kannst.\n\nJede **Liste in diesem Projekt** zeigt einen Bereich; der Titel jeder Aufgabe sagt, was du ausprobieren kannst, und die Beschreibung erklärt die Funktion. Die Daten sind relativ zum Tag, an dem das Projekt angelegt wurde.\n\nFertig damit? **Rundgang beenden** oben in dieser Liste legt alles in den Papierkorb, auch seinen Filter. Unter **Einstellungen › Hilfe** kannst du ihn jederzeit wieder starten.',
-  // Named Showcase (older text; NDThBpTl)
-  'A tour of the app, made of real tasks you can change, complete and delete.\n\nEvery **list inside** this project covers one area; every task says in its title what to try and explains the feature in its description. Dates are relative to the day it was added.\n\nDone with it? **Remove showcase** at the top of this list moves it all to the trash, its filter too. You can add it again from **Settings › Help** any time.',
-  'Eine Tour durch die App, aus echten Aufgaben, die du ändern, erledigen und löschen kannst.\n\nJede **Liste in diesem Projekt** zeigt einen Bereich; der Titel jeder Aufgabe sagt, was du ausprobieren kannst, und die Beschreibung erklärt die Funktion. Die Daten sind relativ zum Tag, an dem das Projekt angelegt wurde.\n\nFertig damit? **Showcase entfernen** oben in dieser Liste legt alles in den Papierkorb, auch ihren Filter. Unter **Einstellungen › Hilfe** kannst du sie jederzeit wieder hinzufügen.',
-  'A tour of the app, made of real tasks you can change, complete and delete.\n\nEvery **list inside** this project covers one area; every task says in its title what to try and explains the feature in its description. Dates are relative to the day it was added.\n\nDone with it? Open the list menu (⋯) and delete the project. You can add it again from the **Help** menu any time.',
-  'Eine Tour durch die App, aus echten Aufgaben, die du ändern, erledigen und löschen kannst.\n\nJede **Liste in diesem Projekt** zeigt einen Bereich; der Titel jeder Aufgabe sagt, was du ausprobieren kannst, und die Beschreibung erklärt die Funktion. Die Daten sind relativ zum Tag, an dem das Projekt angelegt wurde.\n\nFertig damit? Öffne das Listenmenü (⋯) und lösche das Projekt. Über das Menü **Hilfe** kannst du es jederzeit wieder hinzufügen.',
-];
-
-/** The saved filter's name in showcases added before it was the Tour */
-export const legacyFilterNames = ['Showcase: high priority', 'Showcase: hohe Priorität'];
