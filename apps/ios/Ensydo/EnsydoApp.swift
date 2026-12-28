@@ -135,6 +135,10 @@ enum Launch {
   static let tags = UserDefaults.standard.bool(forKey: "tags")
   /// `-tab lists -settings account`: the account sheet, or a page of its settings (`SettingsPage`).
   static let settings = UserDefaults.standard.string(forKey: "settings")
+  /// `-demo YES -tab lists -settings google -importfile <path>`: with that file picked (the
+  /// simulator reads the Mac's), or `-settings pasted -importtext <text>`: with that pasted.
+  static let importFile = demo ? UserDefaults.standard.string(forKey: "importfile") : nil
+  static let importText = demo ? UserDefaults.standard.string(forKey: "importtext") : nil
 
   /// `-list Home -share YES`: with its people, link and invitations open.
   static let share = UserDefaults.standard.bool(forKey: "share")
