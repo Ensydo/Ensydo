@@ -62,6 +62,8 @@ struct TaskCardView: View {
   @State private var giving = false
   /// The title's link that was tapped.
   @State private var tapped: URL?
+  /// The title shows as written though the keyboard isn't up yet.
+  @State private var rewriting = false
   /// The heights of what it says and of its band: the sheet opens as tall as both.
   @State private var text: CGFloat = 300
   @State private var foot: CGFloat = 112
@@ -336,7 +338,7 @@ struct TaskCardView: View {
 
   // @feature:tasks.title
   @ViewBuilder private func titleLine(_ card: TaskCard) -> some View {
-    if focus != .title, card.row.hasTitleLinks, title.text == card.row.title {
+    if focus != .title, !rewriting, card.row.hasTitleLinks, title.text == card.row.title {
       // Its links by their words. A title can be all link, so a tap on one asks; beside them, or by
       // "Edit title", it's edited as written.
       Text(Words.title(card.row, links: true))
@@ -355,13 +357,25 @@ struct TaskCardView: View {
         ) { url in
           Button("Open link") { openURL(url) }
           Button("Copy link") { UIPasteboard.general.url = url }
-          Button("Edit title") { focus = .title }
+          Button("Edit title") { rewrite() }
         }
-        .accessibilityAction(named: "Edit title") { focus = .title }
+        .accessibilityAction(named: "Edit title") { rewrite() }
         .accessibilityIdentifier("title")
         .background(alignment: .topLeading) { titleField(card).opacity(0).accessibilityHidden(true) }
     } else {
       titleField(card)
+    }
+  }
+
+  /// The menu it was chosen in takes the focus with it as it closes: asked for until it's there.
+  private func rewrite() {
+    rewriting = true
+    Task {
+      for _ in 0..<15 where focus != .title {
+        try? await Task.sleep(for: .milliseconds(200))
+        focus = .title
+      }
+      rewriting = false
     }
   }
 
