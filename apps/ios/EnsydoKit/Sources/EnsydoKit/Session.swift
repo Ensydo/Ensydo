@@ -985,6 +985,10 @@ public final class Session {
     batch("tag", ids, ["tag": .string(tag), "add": .bool(add)])
   }
   public func pin(_ ids: [String]) { batch("pin", ids) }
+  /// To a member of their list; nil: to nobody.
+  public func assign(_ ids: [String], to user: String?) {
+    batch("assign", ids, ["assignee": JSON(user)])
+  }
   public func duplicate(_ ids: [String]) { batch("duplicate", ids) }
   /// Open tasks into notes, or notes into tasks.
   public func convert(_ ids: [String], toNote: Bool) {

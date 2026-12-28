@@ -297,7 +297,7 @@ struct TaskDetails: View {
   private var count: Int {
     [
       when != nil, place != nil, section != nil, !task.tags.isEmpty, task.comments > 0,
-      task.attachments > 0, notes, progress != nil,
+      task.attachments > 0, notes, progress != nil, task.who != nil,
     ].filter { $0 }.count
   }
 
@@ -341,6 +341,9 @@ struct TaskDetails: View {
           if task.tags.count > 1 { Text(verbatim: "+\(task.tags.count - 1)").fixedSize() }
         }
         .layoutPriority(-1)
+      }
+      if let who = task.who {
+        Face(avatar: who.avatar, size: 18).accessibilityElement().accessibilityLabel(Words.assigned(who))
       }
       if task.comments > 0 {
         Group {
