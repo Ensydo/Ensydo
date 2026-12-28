@@ -1339,6 +1339,11 @@ public final class Session {
     send("comments", "add", ["taskId": .string(task), "body": .string(body)])
   }
 
+  /// Be told of the task's comments and when it's done, or not.
+  public func follow(_ task: String, _ on: Bool) {
+    send("comments", "follow", ["taskId": .string(task), "on": .bool(on)])
+  }
+
   /// With the files picked for it; true once it's written, and its draft is gone.
   public func commentWithFiles(on task: String, _ body: String) async -> Bool {
     let files = files
