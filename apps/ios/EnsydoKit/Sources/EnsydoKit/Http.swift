@@ -104,9 +104,18 @@ public final class Http: Transport {
   public func send(_ request: ServerRequest) async throws -> (status: Int, body: Data) {
     var r = try prepared(request)
     if request.method != "GET" { r.httpBody = request.body }
-    let (data, response) = try await session.data(for: r)
-    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-    return (http.statusCode, data)
+    let probe = base.contains(":8081")
+    let from = SyncPoll.clock()
+    if probe { print("PROBE \(from) ask \(request.method) \(request.path)") }
+    do {
+      let (data, response) = try await session.data(for: r)
+      guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+      if probe { print("PROBE \(SyncPoll.clock()) \(http.statusCode) \(request.method) \(request.path) since \(from)") }
+      return (http.statusCode, data)
+    } catch {
+      if probe { print("PROBE \(SyncPoll.clock()) ERROR \(error) \(request.path) since \(from)") }
+      throw error
+    }
   }
 
   func prepared(_ request: ServerRequest) throws -> URLRequest {

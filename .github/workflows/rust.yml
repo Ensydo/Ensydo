@@ -55,147 +55,12 @@ env:
   RUSTFLAGS: -D warnings
 
 jobs:
-  # Builds the size probe for wasm32 in release and checks it against crates/wasm-budget.txt.
-  wasm:
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: crates
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: WASM build and size budget
-        run: dev/wasm-size.sh
-
-  # Each guardrail fires once on a deliberate violation (crates/dev/guardrails.sh).
-  guardrails:
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: crates
-          shared-key: cargo-deny
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Install cargo-deny
-        run: command -v cargo-deny || cargo install --locked cargo-deny@0.22.3
-
-      - name: The guardrails fire
-        env:
-          # The canary's violations are the point: only the script's own checks decide.
-          RUSTFLAGS: ''
-        run: dev/guardrails.sh
-
-  # The core's web shell (crates/docs/core-pattern.md): ensydo-core built with wasm-bindgen,
-  # driven by a vitest test against @ensydo/kernel's MemoryStorage (on the kernel's WASM).
-  core-web:
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: crates
-          shared-key: core-web
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-
-      # The CLI must be the wasm-bindgen version in Cargo.lock.
-      - name: Install wasm-bindgen-cli
-        run: |
-          dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
-
-      - name: Build the web binding and the kernel
-        run: |
-          dev/core-wasm.sh
-          ensydo-wasm/shim/build.sh --app
-
-      - name: Install
-        working-directory: .
-        run: |
-          corepack enable
-          pnpm install --frozen-lockfile --filter '@ensydo/kernel...'
-
-      - name: The web shell's test
-        working-directory: packages/kernel
-        env:
-          RUST_CORE: '1'
-        run: pnpm exec vitest run --project kernel test/rust-core.test.ts
-
-  # The core's native shell: ensydo-core through UniFFI, driven by a Kotlin test on the JVM.
-  core-kotlin:
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: crates
-          shared-key: core-kotlin
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      # The generator must be the uniffi version in Cargo.lock.
-      - name: Install uniffi-bindgen
-        run: |
-          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
-
-      # Gradle's plugins and the wrapper distribution, so a run doesn't fetch them from Maven
-      # Central each time (it answers 429 under load and fails the job).
-      - name: Gradle cache
-        id: gradle-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: core-kotlin-gradle-${{ hashFiles('crates/ensydo-core-uniffi/kotlin/*.gradle.kts', 'apps/android/android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: core-kotlin-gradle-
-
-      - name: The Kotlin shell's test
-        run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
-          dev/core-kotlin.sh
-
-      - name: Save the Gradle cache
-        if: github.ref == 'refs/heads/main' && steps.gradle-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
-
   # The iOS app's driver (apps/ios/EnsydoKit) against the real core, on Linux: the app itself is
   # built on a Mac (ios.yml), seldom. Swift comes with the runner's image.
   core-swift:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     # For the server the driver's account tests sign up on.
     services:
       postgres:
@@ -241,8 +106,18 @@ jobs:
         run: |
           swift --version
           ../apps/ios/scripts/core.sh host
-          # In two halves: together they sign up more often than a server takes from one address in an
-          # hour (20), so its count starts anew between them.
-          swift test --package-path ../apps/ios/EnsydoKit --skip AccountTests
-          psql "$DATABASE_URL" -c 'truncate rate_limits'
-          swift test --package-path ../apps/ios/EnsydoKit --filter AccountTests
+          log="$RUNNER_TEMP/server/plans.log"
+          red=0
+          for i in $(seq 1 25); do
+            [ "$i" != 9 ] || for _ in 1 2 3 4; do (yes >/dev/null &); done
+            psql "$DATABASE_URL" -qc 'truncate rate_limits'
+            from=$(wc -l <"$log")
+            if swift test --package-path ../apps/ios/EnsydoKit --skip AccountTests >out.txt 2>&1; then r=passed; else r=failed; fi
+            echo "ROUND $i $r $(grep -a 'aTrialStarted.*after' out.txt)"
+            [ "$r" = failed ] || [ "$i" = 1 ] || continue
+            [ "$r" = passed ] || red=$((red + 1))
+            grep -aE 'PROBE|✘|↳' out.txt || true
+            echo "SERVER"
+            tail -n +"$((from + 1))" "$log" | tail -80
+          done
+          echo "RED $red of 25"

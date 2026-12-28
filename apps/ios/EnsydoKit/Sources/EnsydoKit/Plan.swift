@@ -114,6 +114,9 @@ extension Session {
   }
 
   private func tellPlan(_ event: String, _ more: [String: JSON] = [:]) {
+    if server == nil || server?.absoluteString.contains(":8081") == true {
+      print("PROBE \(SyncPoll.clock()) tell \(event) server \(server?.absoluteString ?? "none")")
+    }
     guard server != nil else { return }
     let all = more.merging(["feature": "plan", "event": .string(event), "now": now]) { $1 }
     let starts = event == "startTrial"
@@ -126,6 +129,9 @@ extension Session {
 
   /// What the core says of the plan.
   func planned(_ call: JSON) {
+    if server?.absoluteString.contains(":8081") == true {
+      print("PROBE \(SyncPoll.clock()) planned \(call["view"]?.text ?? "none")")
+    }
     guard server != nil, let told = Plan(call["view"]) else { return }
     plan = told
     if let end = told.trial {
