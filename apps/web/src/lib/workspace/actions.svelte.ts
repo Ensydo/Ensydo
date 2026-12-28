@@ -1016,43 +1016,45 @@ export class TaskActions {
     // They leave this list at once (moveTree marks them again as it goes).
     for (const t of tree) markMoving(t.id, QUICK_MARK_MS);
     const sections = new Map<string, string | null>();
-    const id = await this.#edit(
-      async () => {
-        const copy = await this.moveTree(task.id, listId, null, (from, to) => {
-          sections.set(to, was.get(from) ?? null);
-        });
-        if (section !== undefined) await updateItem(this.#engine(), copy, { section });
-        return copy;
-      },
-      // In the other list at once, under their old IDs: the copies come with the read-back.
-      {
-        shows: tree.map((t) => ({
-          id: t.id,
-          fields: {
-            section: t.id === task.id ? (section ?? null) : null,
-            ...(t.id === task.id ? { parent: null } : {}),
-          },
-          spaceId: listId,
-        })),
-      },
+    const id = await sel.alongMove(task.id, () =>
+      this.#edit(
+        async () => {
+          const copy = await this.moveTree(task.id, listId, null, (from, to) => {
+            sections.set(to, was.get(from) ?? null);
+          });
+          if (section !== undefined) await updateItem(this.#engine(), copy, { section });
+          return copy;
+        },
+        // In the other list at once, under their old IDs: the copies come with the read-back.
+        {
+          shows: tree.map((t) => ({
+            id: t.id,
+            fields: {
+              section: t.id === task.id ? (section ?? null) : null,
+              ...(t.id === task.id ? { parent: null } : {}),
+            },
+            spaceId: listId,
+          })),
+        },
+      ),
     );
     if (!id) return;
-    if (sel.selectedId === task.id) sel.selectedId = id;
     undoable(
       m.toast_moved_to({ list: this.#ws.model.listNames.get(listId) ?? m.toast_another_list() }),
       async () => {
         // Back where it was: in its section, under its parent again if it had one.
-        const back = await this.#edit(() =>
-          this.moveTree(id, task.listId, task.parent, async (from, to) => {
-            const section = sections.get(from);
-            // Each one its own (not taking along the ones put back with no section).
-            if (section)
-              await updateItems(this.#engine(), [{ id: to, changes: { section } }], {
-                along: false,
-              });
-          }),
+        await sel.alongMove(id, () =>
+          this.#edit(() =>
+            this.moveTree(id, task.listId, task.parent, async (from, to) => {
+              const section = sections.get(from);
+              // Each one its own (not taking along the ones put back with no section).
+              if (section)
+                await updateItems(this.#engine(), [{ id: to, changes: { section } }], {
+                  along: false,
+                });
+            }),
+          ),
         );
-        if (back && sel.selectedId === id) sel.selectedId = back;
       },
       { short: m.undo_moved(), to: { listId, taskId: id } },
     );

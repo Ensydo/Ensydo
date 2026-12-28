@@ -42,6 +42,25 @@ export class Selection {
     // Another task: what was asked of the one before isn't for it.
     if (this.startPart && this.startPart.id !== id) this.startPart = null;
   }
+  /** The open task, while it moves to another list (`alongMove`) */
+  #moving = $state<string | null>(null);
+  /**
+   * Moves a task to another list (`move`, giving its new ID) and stays on it if it's the open one.
+   * A move makes a copy, and the view shows that in the task's place a moment before the move is
+   * done: `selected` is the copy from then on. It was none meanwhile, so a phone's task sheet
+   * started to close and came up again after every move, and on a busy one went for good with
+   * what was open over it (Move to again: xDzlhfj8).
+   */
+  async alongMove(id: string, move: () => Promise<string | undefined>) {
+    if (this.#selectedId === id) this.#moving = id;
+    try {
+      const copy = await move();
+      if (copy && this.#selectedId === id) this.selectedId = copy;
+      return copy;
+    } finally {
+      if (this.#moving === id) this.#moving = null;
+    }
+  }
   /** Several tasks selected (Ctrl/⌘- or Shift-click): the details pane acts on all of them. */
   readonly picked = new KeyedSet<string>();
   /** Where a Shift-click range starts */
@@ -73,11 +92,16 @@ export class Selection {
   /** The task whose title has the focus in its row: it keeps its place in a sorted view till left */
   titleTyping = $state<string | null>(null);
 
-  readonly selected = $derived(
-    this.selectedId && this.#ws.nav.current !== 'trash'
-      ? (this.#ws.data.view.tasks.get(this.selectedId) ?? null)
-      : null,
-  );
+  readonly selected = $derived.by(() => {
+    const id = this.selectedId;
+    if (!id || this.#ws.nav.current === 'trash') return null;
+    const { tasks } = this.#ws.data.view;
+    const open = tasks.get(id);
+    if (open || this.#moving !== id) return open ?? null;
+    // (Every task looked at, but only as the view changes between the copy and the move's end.)
+    for (const t of tasks.values()) if (t.formerIds.includes(id)) return t;
+    return null;
+  });
   readonly pickedTasks = $derived(
     [...this.picked].flatMap((id) => this.#ws.data.view.tasks.get(id) ?? []),
   );

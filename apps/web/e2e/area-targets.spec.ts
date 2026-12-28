@@ -104,3 +104,39 @@ test('quick add: "~name" is the list of that name, never an area', async ({ brow
   await expect(tasks(a).getByTestId('task-title')).toHaveText(['Buy stamps']);
   await ctx.close();
 });
+
+// @feature:tasks.move
+test('phone: the task sheet stays up as its task moves to another list, and Move to opened again right away stays open (xDzlhfj8)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 800 } });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-move-again-${Date.now()}`, async (s) => {
+    await s.list('Chores');
+    s.open(await s.list('Errands', { tasks: ['Sweep'] }));
+  });
+  await tasks(a).getByTestId('task-title').tap();
+  const sheet = a.getByTestId('task-sheet');
+  const place = a.getByTestId('place-sheet');
+  await sheet.getByTestId('detail-place').tap();
+  // A move makes a copy: between the old one going and the copy opening the sheet had no task,
+  // and started to slide away (on a busy phone it went, Move to with it).
+  await a.evaluate(() => {
+    const w = window as unknown as { left: number };
+    w.left = 0;
+    const sheet = document.querySelector<HTMLElement>('[data-testid=task-sheet]')!;
+    new MutationObserver(() => {
+      // (Going, a sheet takes no taps.)
+      if (sheet.style.pointerEvents === 'none') w.left++;
+    }).observe(sheet, { attributes: true, attributeFilter: ['style'] });
+  });
+  const chores = place.getByTestId('move-target').filter({ hasText: 'Chores' });
+  await chores.tap();
+  await expect(place).toBeHidden();
+  await sheet.getByTestId('detail-place').tap();
+  await expect(sheet.getByTestId('detail-place')).toContainText('Chores');
+  await saved(a);
+  await expect(chores).toHaveAttribute('aria-pressed', 'true');
+  expect(await a.evaluate(() => (window as unknown as { left: number }).left)).toBe(0);
+  await ctx.close();
+});
