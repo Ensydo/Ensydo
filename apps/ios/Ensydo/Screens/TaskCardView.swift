@@ -371,8 +371,9 @@ struct TaskCardView: View {
   private func rewrite() {
     rewriting = true
     Task {
-      for _ in 0..<15 where focus != .title {
+      for _ in 0..<15 {
         try? await Task.sleep(for: .milliseconds(200))
+        if focus == .title { break }
         focus = .title
       }
       rewriting = false
