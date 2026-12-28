@@ -621,6 +621,46 @@
         }
       }
     },
+    "%lld files haven’t been uploaded yet": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Datei ist noch nicht hochgeladen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Dateien sind noch nicht hochgeladen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld file hasn’t been uploaded yet"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld files haven’t been uploaded yet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld hours": {
       "localizations": {
         "de": {
@@ -2499,6 +2539,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Android, Desktop und die Browser-Erweiterung, auf ensydo.com."
+          }
+        }
+      }
+    },
+    "Another account’s data is kept apart on this phone now. Log in once more.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Daten eines anderen Kontos liegen auf diesem iPhone jetzt getrennt. Melde dich noch einmal an."
           }
         }
       }
@@ -6785,6 +6835,26 @@
         }
       }
     },
+    "Log in again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wieder anmelden"
+          }
+        }
+      }
+    },
+    "Log in again to go on syncing. Everything you changed is still on this phone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich wieder an, um weiter zu synchronisieren. Alles, was du geändert hast, ist noch auf diesem iPhone."
+          }
+        }
+      }
+    },
     "Log in or sign up": {
       "localizations": {
         "de": {
@@ -6831,6 +6901,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abmelden und verwerfen"
+          }
+        }
+      }
+    },
+    "Log out without them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne sie abmelden"
           }
         }
       }
@@ -12155,6 +12235,16 @@
         }
       }
     },
+    "Use https:// here. Plain http only works in your own network.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimm hier https://. Einfaches http geht nur im eigenen Netzwerk."
+          }
+        }
+      }
+    },
     "Use the authenticator app": {
       "localizations": {
         "de": {
@@ -12181,6 +12271,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wiederherstellungsschlüssel nehmen"
+          }
+        }
+      }
+    },
+    "Use without an account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Konto nutzen"
           }
         }
       }
@@ -12655,6 +12755,16 @@
         }
       }
     },
+    "You were logged out": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du wurdest abgemeldet"
+          }
+        }
+      }
+    },
     "Your account was deleted.": {
       "localizations": {
         "de": {
@@ -12681,6 +12791,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Ersatzcodes"
+          }
+        }
+      }
+    },
+    "Your changes are still on this phone and sync after that": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Änderungen sind noch auf diesem iPhone und werden danach synchronisiert"
           }
         }
       }
@@ -12735,12 +12855,12 @@
         }
       }
     },
-    "Your login ended. Log out and in again to sync.": {
+    "Your login ended. Log in again to sync.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Anmeldung ist abgelaufen. Melde dich ab und wieder an, um zu synchronisieren."
+            "value": "Deine Anmeldung ist abgelaufen. Melde dich wieder an, um zu synchronisieren."
           }
         }
       }
