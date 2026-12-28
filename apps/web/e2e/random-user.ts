@@ -9,6 +9,7 @@ import { createItem, orderBetween, type SyncEngine } from '@ensydo/kernel';
 import { held, heldIn, type Held, type HeldTask } from './held';
 import {
   aimDrag,
+  allLists,
   headerAdd,
   inNewList,
   layers,
@@ -29,6 +30,12 @@ import {
 export class Broken extends Error {}
 /** The screen had nothing for this step (no row to tick); not an error, another step is taken */
 class Missed extends Error {}
+
+/** Why a press found nothing: what it waited for and what it last met, on one line */
+function missedBy(message: string) {
+  const lines = message.split('\n').map((l) => l.trim().slice(0, 160));
+  return [...lines.slice(0, 3), ...lines.slice(3).slice(-6)].join(' | ');
+}
 
 /** mulberry32: the same seed makes the same choices while the screens are the same */
 function seeded(seed: number) {
@@ -76,6 +83,7 @@ export class RandomUser {
   #trash = new Set<string>();
   #lists: string[] = [];
   #sections: string[] = [];
+  #areas: string[] = [];
   /** As it was before the last change, when Undo takes that back */
   #before: { tasks: Map<string, Known>; trash: Set<string> } | null = null;
   /** The Undo that showed before the last change (its entry), so not that change's */
@@ -149,6 +157,7 @@ export class RandomUser {
       list: 'Inbox',
       section: null,
       parent: null,
+      note: false,
       done: false,
       priority: 0,
       checklist: [],
@@ -192,20 +201,31 @@ export class RandomUser {
       .evaluateAll((all) => all.at(-1)?.getAttribute('data-entry') ?? null);
   }
 
-  /** The task that's open; opens one when none is */
-  async #opened(): Promise<Known> {
+  /** The task (not a note) that's open; opens one when none is, or not one that `can` */
+  #task = (can: (t: Known) => boolean = () => true) => this.#opened((t) => !t.note && can(t));
+
+  async #opened(can: (t: Known) => boolean = () => true): Promise<Known> {
+    // (A card on its way out is none: the task just added, or deleted.)
+    await settled(this.page);
     if (await this.#detail.count()) {
       const title = await this.#field.inputValue({ timeout: PRESS });
       const task = this.#tasks.get(title);
-      if (task) return task;
-      if (title) throw new Broken(`the open task's title is ${JSON.stringify(title)}`);
+      if (task && can(task)) return task;
+      if (task) return this.#open(can);
+      // (One just deleted: its card is on its way out.)
+      if (this.#trash.has(title))
+        await this.#sees(`the deleted ${title}'s details close`, () =>
+          expect(this.#detail).toHaveCount(0, { timeout: SHOWS }),
+        );
+      else if (title) throw new Broken(`the open task's title is ${JSON.stringify(title)}`);
     }
-    return this.#open();
+    return this.#open(can);
   }
 
-  async #open(): Promise<Known> {
+  async #open(can: (t: Known) => boolean = () => true): Promise<Known> {
     await this.#closed();
-    const title = this.#one(await this.#rows(), 'a row');
+    const rows = (await this.#rows()).filter((t) => can(this.#tasks.get(t)!));
+    const title = this.#one(rows, 'a row');
     this.#told('open', title);
     await this.#press(this.#row(title).getByTestId('task-title'));
     await this.#sees(`${title}'s details open`, () =>
@@ -323,7 +343,7 @@ export class RandomUser {
   };
 
   checklist = async () => {
-    const task = await this.#opened();
+    const task = await this.#task();
     const add = this.#detail.getByTestId('checklist-add');
     if (!(await add.count())) await this.#press(this.#detail.getByTestId('checklist-toggle'));
     const word = this.#word();
@@ -334,7 +354,7 @@ export class RandomUser {
   };
 
   tickLine = async () => {
-    const task = await this.#opened();
+    const task = await this.#task((t) => t.checklist.length > 0);
     const line = this.#one(task.checklist, 'a checklist line');
     const word = line.slice(4);
     const item = this.#detail.getByTestId('checklist-item');
@@ -357,8 +377,7 @@ export class RandomUser {
   };
 
   subtask = async () => {
-    const task = await this.#opened();
-    if (task.parent !== null || task.done) throw new Missed('a task to add one to');
+    const task = await this.#task((t) => t.parent === null && !t.done);
     const add = this.#detail.getByLabel('Add a subtask');
     if (!(await add.count())) {
       await this.#press(this.#detail.getByTestId('detail-more'));
@@ -380,7 +399,9 @@ export class RandomUser {
   tick = async () => {
     await this.#closed();
     const title = this.#one(
-      (await this.#rows()).filter((t) => this.#free(this.#tasks.get(t)!)),
+      (await this.#rows()).filter(
+        (t) => !this.#tasks.get(t)!.note && this.#free(this.#tasks.get(t)!),
+      ),
       'a row to tick',
     );
     const task = this.#tasks.get(title)!;
@@ -392,7 +413,7 @@ export class RandomUser {
   };
 
   priority = async () => {
-    const task = await this.#opened();
+    const task = await this.#task();
     const [name, value] = this.#one([
       ['No priority', 0],
       ['Low', 1],
@@ -433,8 +454,7 @@ export class RandomUser {
   };
 
   move = async () => {
-    const task = await this.#opened();
-    if (task.parent !== null) throw new Missed('a task to move');
+    const task = await this.#opened((t) => t.parent === null);
     const to = this.#one(this.#lists.filter((l) => l !== task.list));
     this.#told('move', task.title, 'to', to);
     await this.#press(this.#detail.getByTestId('detail-more'));
@@ -593,6 +613,42 @@ export class RandomUser {
     this.#change(() => this.#lists.push(name), { kept: false });
   };
 
+  note = async () => {
+    const list = this.#at;
+    if (list === null || !this.#lists.includes(list)) throw new Missed('a list');
+    await this.#closed();
+    const title = `${this.#word()} ${this.#word()}`;
+    this.#told('add the note', title, 'to', list);
+    if (!this.#phone && this.#chance(0.5)) await this.page.keyboard.press('n');
+    else await headerAdd(this.page, 'note');
+    const card = this.page.locator('[data-testid=new-task-card], [data-testid=new-task-sheet]');
+    await this.#sees("the new note's card", () => expect(card).toBeVisible({ timeout: SHOWS }));
+    const field = card.getByLabel('Title');
+    await field.fill(title, { timeout: PRESS });
+    await field.press('Enter');
+    this.#change(() => this.#new(title, { list, section: undefined, note: true }));
+  };
+
+  area = async () => {
+    if (this.#areas.length > 3) throw new Missed('room for another area');
+    await this.#closed();
+    const { page } = this;
+    const name = this.#word();
+    this.#told('make the area', name);
+    if (this.#phone) {
+      await this.#press((await allLists(page)).getByTestId('sidebar-new'));
+      await this.#press(page.getByTestId('new-sheet').getByTestId('new-area'));
+    } else {
+      if (this.#at === null) await this.#press(page.getByTestId('tool-tasks').first());
+      await this.#press(page.getByTestId('sidebar-new').first());
+      await this.#press(page.getByTestId('new-area'));
+    }
+    const dialog = page.getByRole('dialog').filter({ visible: true });
+    await dialog.getByLabel('Name').fill(name, { timeout: PRESS });
+    await this.#press(dialog.getByRole('button', { name: 'Create area' }));
+    this.#change(() => this.#areas.push(name), { kept: false });
+  };
+
   section = async () => {
     const list = this.#at;
     if (list === null || list === 'Inbox' || !this.#lists.includes(list))
@@ -694,6 +750,8 @@ export class RandomUser {
     ['layout', 3],
     ['list', 1],
     ['section', 2],
+    ['note', 4],
+    ['area', 1],
     ['back', 7],
     ['keys', 3],
     ['network', 3],
@@ -762,6 +820,7 @@ export class RandomUser {
         if (task[what] !== undefined && t[what] !== task[what])
           wrong.push(`${title}: ${what} is ${t[what]}, not ${task[what]}`);
       };
+      if (t.note !== task.note) wrong.push(`${title} is a ${t.note ? 'note' : 'task'}`);
       same('done');
       same('priority');
       if (!this.#moved) for (const what of ['list', 'section', 'parent'] as const) same(what);
@@ -778,6 +837,9 @@ export class RandomUser {
     for (const s of this.#sections)
       if (there.sections.filter((o) => o === s).length !== 1)
         wrong.push(`the section ${s} isn't there once`);
+    for (const a of this.#areas)
+      if (there.areas.filter((o) => o === a).length !== 1)
+        wrong.push(`the area ${a} isn't there once`);
     return wrong;
   }
 
@@ -839,7 +901,7 @@ export class RandomUser {
         if (e instanceof Missed && this.did.length === told) continue;
         // Begun, then its button wasn't there: told, so a run that only misses is seen.
         this.#missed++;
-        this.#told(`(${name}: missed: ${e.message.split('\n').slice(0, 8).join(' | ')})`);
+        this.#told(`(${name}: missed: ${missedBy(e.message)})`);
         await this.home();
         return;
       }
@@ -852,6 +914,7 @@ export class RandomUser {
     const start = await held(this.page);
     this.#lists = [...start.lists];
     this.#sections = [...start.sections];
+    this.#areas = [...start.areas];
     for (const { notes: _, comments: __, ...t } of start.tasks) this.#new(t.title, t);
     await this.#goTo('Inbox');
     let unsynced = 0;
