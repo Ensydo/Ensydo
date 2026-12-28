@@ -161,6 +161,25 @@ describe('keptDrafts', () => {
     await db.delete();
   });
 
+  it('takes what was still being written as the page went, unless a newer one is saved', async () => {
+    const db = (app.db = new EnsydoDb(`drafts-${n++}`));
+    await keptDrafts.load();
+    const { put } = keptDrafts.savedIn(db);
+    const get = () => sealed(db).drafts.get('new');
+    keptDrafts.keep(draft({ title: 'Ca' }), [new File(['x'], 'x.jpg')], 50);
+    await keptDrafts.written();
+    await put({ key: 'new', draft: draft({ title: 'Call' }), at: 60 });
+    expect((await get())!.draft).toMatchObject({ title: 'Call' });
+    await put({ key: 'new', draft: draft({ title: 'C' }), at: 55 });
+    await put({ key: 'new', draft: null, at: 55 });
+    expect((await get())!.draft).toMatchObject({ title: 'Call' });
+    // Its file is still with it.
+    expect(await sealed(db).drafts.get('new:files')).toBeDefined();
+    await put({ key: 'new', draft: null, at: 70 });
+    expect(await get()).toBeUndefined();
+    await db.delete();
+  });
+
   it('writes files only when they change, in a row of their own', async () => {
     const db = (app.db = new EnsydoDb(`drafts-${n++}`));
     await keptDrafts.load();
