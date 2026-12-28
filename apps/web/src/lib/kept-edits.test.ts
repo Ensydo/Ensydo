@@ -13,6 +13,8 @@ import {
 } from '@ensydo/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KeptEdits, stampsOf } from './kept-edits';
+// (Loaded here, not in the first test: `restore` imports it when there's something kept.)
+import './kept-restore';
 import { setSealedItem, useLocalSealer } from './sealed-local';
 
 // Its values are its own keys, as a browser's (Object.keys).
