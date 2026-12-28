@@ -108,6 +108,13 @@ class CommentFiles(
     /** The files the app made itself that wait here, by path. */
     fun own(): Set<String> = state.value.values.flatMapTo(HashSet()) { s -> s.files.mapNotNull { it.path } }
 
+    // @feature:tasks.move
+    /**
+     * Task [from] was moved to another list, where it's [to]: its comment's files go along, one on
+     * its way too (its end is then [to]'s: what was sent goes from its field, or stays with why not).
+     */
+    fun moved(from: String, to: String) = state.update { m -> m[from]?.let { m - from + (to to it) } ?: m }
+
     /** [task]'s comment has files to send with it. */
     fun has(task: String): Boolean = state.value[task]?.files?.isNotEmpty() == true
 
