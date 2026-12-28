@@ -660,6 +660,88 @@ mod tests {
         assert!(checked_push(bad).is_none());
     }
 
+    #[test]
+    fn a_full_push_is_taken_and_one_past_it_is_not() {
+        let id = "0190a6f2-7b7c-7cc2-8f6e-3a1b2c3d4e5f";
+        let push = |records: usize, bytes: usize, purges: usize, lists: usize| {
+            let record = ensydo_types::protocol::PushRecord {
+                space_id: id.into(),
+                id: id.into(),
+                key_id: "master".into(),
+                ciphertext: vec![3; bytes],
+                base_seq: 0,
+                create_only: None,
+                trashed: None,
+                trashed_anew: None,
+            };
+            let purge = ensydo_types::protocol::Purge {
+                space_id: id.into(),
+                id: id.into(),
+                base_seq: None,
+            };
+            checked_push(PushRequest {
+                protocol: Some(SYNC_PROTOCOL),
+                records: vec![record; records],
+                purges: vec![purge; purges],
+                delete_spaces: vec![id.into(); lists],
+            })
+            .is_some()
+        };
+        let (most, lists) = (MAX_PUSH_RECORDS, MAX_PUSH_SPACE_DELETES);
+        assert!(push(most, 1, most, lists));
+        assert!(!push(most + 1, 1, 0, 0));
+        assert!(!push(0, 1, most + 1, 0));
+        assert!(!push(0, 1, 0, lists + 1));
+        // A task as big as the app lets it get still syncs.
+        assert!(push(1, MAX_CIPHERTEXT_BYTES, 0, 0));
+        assert!(!push(1, MAX_CIPHERTEXT_BYTES + 1, 0, 0));
+    }
+
+    #[test]
+    fn forgetting_names_real_records() {
+        let id = "0190a6f2-7b7c-7cc2-8f6e-3a1b2c3d4e5f";
+        let forget = |space: &str, record: &str, seq: u64, count: usize| {
+            let one = ensydo_types::protocol::ForgetRecord {
+                space_id: space.into(),
+                id: record.into(),
+                seq,
+            };
+            checked_forget(ForgetRequest {
+                protocol: Some(SYNC_PROTOCOL),
+                records: vec![one; count],
+                tombstones: None,
+            })
+            .is_some()
+        };
+        assert!(forget(id, id, 1, MAX_PUSH_RECORDS));
+        assert!(!forget(id, id, 1, MAX_PUSH_RECORDS + 1));
+        assert!(!forget("nope", id, 1, 1));
+        assert!(!forget(id, "nope", 1, 1));
+        assert!(!forget(id, id, 0, 1));
+    }
+
+    /// Another website can make a signed-in browser send a form or plain text here, not this type.
+    #[test]
+    fn only_the_apps_own_content_type_is_taken() {
+        let refused = |kind: Option<&str>| {
+            let mut headers = HeaderMap::new();
+            if let Some(kind) = kind {
+                headers.insert(header::CONTENT_TYPE, kind.parse().unwrap());
+            }
+            wire_body(&headers).map(|r| r.status())
+        };
+        assert_eq!(refused(Some(WIRE_TYPE)), None);
+        let no = Some(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        for kind in [
+            None,
+            Some("text/plain"),
+            Some("application/x-www-form-urlencoded"),
+            Some("multipart/form-data; boundary=x"),
+        ] {
+            assert_eq!(refused(kind), no, "{kind:?}");
+        }
+    }
+
     fn pull_of(cursors: &[(String, u64)]) -> Option<PullRequest> {
         #[derive(Serialize)]
         struct Body<'a> {
