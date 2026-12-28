@@ -706,6 +706,16 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
                     | Call::RoutineSaved { written, .. },
                 error: None,
             }) => ids.extend(written.iter().cloned()),
+            // The tasks Ask made.
+            #[cfg(feature = "screens")]
+            Effect::Sync(SyncOp::Done {
+                call:
+                    Call::Ask {
+                        outcome: Some(crate::features::ask::Outcome::Made { ids: made }),
+                        ..
+                    },
+                ..
+            }) => ids.extend(made.iter().cloned()),
             Effect::Files(op) => ids.extend(op.wrote()),
             // A backup restored: many records, lists among them, written by the engine itself
             // (a first restore's go in behind screens that are open already): every record's

@@ -1218,6 +1218,21 @@ fn picked_tasks_are_made_as_written_and_nothing_goes_out() {
 }
 
 #[test]
+fn tasks_made_are_on_the_screens_at_once() {
+    let mut w = World::with_inbox();
+    assert_eq!(w.choose(Provider::Ollama, HOME, KeyInput::None), None);
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.ask(AskEvent::Make {
+        now: NOON,
+        call: 9,
+        tasks: vec![made("Zebra crossing", None)],
+    });
+    w.reply = says(&json!({"answer": "It's in the Inbox.", "tasks": [], "make": []}));
+    w.question("Where's the zebra?");
+    assert!(w.told().contains("Zebra crossing"), "{}", w.told());
+}
+
+#[test]
 fn a_task_that_cannot_be_made_ends_the_making_there() {
     let mut w = World::with_inbox();
     let before = w.records.len();
