@@ -273,7 +273,7 @@ nonisolated final class TourTests: XCTestCase {
     today.tap()
     see(app.buttons["Next day"], "the day")
     look(1.5)
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
     XCTAssert(app.buttons["Next day"].waitForNonExistence(timeout: 10), "the day is still open")
 
     app.navigationBars.buttons.firstMatch.tap()
