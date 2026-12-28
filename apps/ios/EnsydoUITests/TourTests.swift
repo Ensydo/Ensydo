@@ -593,6 +593,16 @@ nonisolated final class TourTests: XCTestCase {
       abs(peaches.frame.minX - market.frame.minX), app.frame.width, "it isn't in the column")
   }
 
+  /// Taps a line of a held task's menu, once more if nothing came of it. While that menu is open iOS
+  /// keeps an animation of its own paused, so a test waits a minute before each tap, and once in eight
+  /// runs the simulator then lost the tap: sent to the right place, and the menu didn't move.
+  @MainActor private func choose(_ line: XCUIElement, _ took: () -> Bool) {
+    line.tap()
+    if took() { return }
+    print("TAP LOST: the menu didn't take it, tapping once more")
+    line.tap()
+  }
+
   // @feature:tasks.context-menu
   @MainActor func testHoldingATask() {
     let app = launch("-demo", "YES", "-list", "Groceries")
@@ -602,10 +612,10 @@ nonisolated final class TourTests: XCTestCase {
     let priority = app.buttons["Priority"].firstMatch
     see(priority, "its menu")
     look(1)
-    priority.tap()
     let high = app.buttons["High"].firstMatch
+    choose(priority) { high.waitForExistence(timeout: 15) }
     see(high, "the priorities")
-    high.tap()
+    choose(high) { high.waitForNonExistence(timeout: 15) }
     look(1)
     let box = app.buttons["check Oat milk"]
     XCTAssert((box.value as? String)?.hasPrefix("High") == true, "it has no priority")
@@ -614,8 +624,8 @@ nonisolated final class TourTests: XCTestCase {
     milk.press(forDuration: 1.2)
     let when = app.buttons["When"].firstMatch
     see(when, "its menu again")
-    when.tap()
     let tomorrow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tomorrow'")).firstMatch
+    choose(when) { tomorrow.waitForExistence(timeout: 15) }
     see(tomorrow, "the days")
     look(1)
     tomorrow.tap()
