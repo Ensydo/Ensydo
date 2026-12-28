@@ -114,6 +114,8 @@ public struct ServerNote: Hashable, Sendable {
   public var operatorEmail: String?
   public var diagnostics: Diagnostics
   public var sendsEmail: Bool
+  /// It takes anonymous usage statistics from devices that say yes.
+  public var usageStats = false
 
   /// Asks a server, signed in or not; nil when it isn't reached.
   public static func ask(_ server: URL) async -> ServerNote? {
@@ -137,7 +139,7 @@ public struct ServerNote: Hashable, Sendable {
       }
     return ServerNote(
       operatorName: text("name"), operatorEmail: text("email"), diagnostics: diagnostics,
-      sendsEmail: told["email"]?.bool ?? true)
+      sendsEmail: told["email"]?.bool ?? true, usageStats: told["usageStats"]?.bool == true)
   }
 }
 
@@ -390,12 +392,15 @@ extension Session {
     try? await account("safetyCode").get()["code"]?.string
   }
 
-  /// Whether this server takes diagnostics about this user; nil: it takes none, or wasn't reached.
+  /// What this server may be told: diagnostics about this user, and this device's anonymous usage
+  /// statistics; nil: it takes none, or wasn't reached.
   // @feature:settings.diagnostics
-  public func diagnostics() async -> Bool? {
-    guard let told = try? await account("telemetry").get(), told["available"]?.bool == true
-    else { return nil }
-    return told["on"]?.bool
+  public func reports() async -> (diagnostics: Bool?, usage: Bool?) {
+    guard let told = try? await account("telemetry").get() else { return (nil, nil) }
+    let takes = told["usageStats"]?.bool == true
+    return (
+      told["available"]?.bool == true ? told["on"]?.bool : nil, takes ? await usageShared() : nil
+    )
   }
 
   public func setDiagnostics(_ on: Bool) async -> String? {
