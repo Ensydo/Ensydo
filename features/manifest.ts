@@ -36,7 +36,7 @@ export const APPS: Manifest['APPS'] = {
 export const FEATURES: Feature[] = [
   // Android (m6z6i52m): the login's Continue with the browser signs in and unlocks, and Play's install referrer (an invitation, or opened from the web) opens it; without the browser's key it asks for the password or a passkey instead of opening locked.
   { id: 'account.app-handoff', title: 'Continue an invitation or login between the browser and the Android app', web: 'done', android: 'done' },
-  { id: 'account.change-email', title: 'Change the email address, confirmed with a code sent to the new one', web: 'done', android: 'done' },
+  { id: 'account.change-email', title: 'Change the email address, confirmed with a code sent to the new one', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.change-password', title: 'Change the password (other devices are logged out)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.delete', title: 'Delete my account and all its data', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.email-confirm', title: 'Confirm my email address with the emailed link or code', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
@@ -112,7 +112,7 @@ export const FEATURES: Feature[] = [
   { id: 'backup.local-setup', title: 'Turn on backups for local-only use with its recovery key', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'backup.move-server', title: 'Move between Ensydo\'s service and a self-hosted server via backup', web: 'done', android: 'done' },
   { id: 'backup.recovery-key', title: 'Show, copy, download or save the recovery key as text or PDF', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'backup.recovery-key-check', title: 'Periodic check that I still have my recovery key', web: 'done', android: 'done' },
+  { id: 'backup.recovery-key-check', title: 'Periodic check that I still have my recovery key', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'backup.recovery-key-new', title: 'Make a new recovery key', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Android: into a new account by restoring, then Start syncing; the account gets keys of its own (the web keeps the backup's), so backups from before the move restore as a local profile but don't merge into it (other_keys).
   { id: 'backup.restore', title: 'Restore from a backup into a new account, new device, local mode or the current account (merge)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },

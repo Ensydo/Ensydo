@@ -2593,6 +2593,16 @@
         }
       }
     },
+    "Another account logs in with that address.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit dieser Adresse meldet sich schon ein anderes Konto an."
+          }
+        }
+      }
+    },
     "Another account’s data is kept apart on this phone now. Log in once more.": {
       "localizations": {
         "de": {
@@ -3513,6 +3523,16 @@
         }
       }
     },
+    "Change email": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail-Adresse ändern"
+          }
+        }
+      }
+    },
     "Change password": {
       "localizations": {
         "de": {
@@ -3563,12 +3583,42 @@
         }
       }
     },
+    "Check": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfen"
+          }
+        }
+      }
+    },
+    "Check it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfen"
+          }
+        }
+      }
+    },
     "Check your email": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Schau in deine E-Mails"
+          }
+        }
+      }
+    },
+    "Check your recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederherstellungsschlüssel prüfen"
           }
         }
       }
@@ -3949,6 +3999,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link zu diesem Kommentar kopieren"
+          }
+        }
+      }
+    },
+    "Couldn’t check it just now. Try again later.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerade ließ er sich nicht prüfen. Versuch es später noch mal."
           }
         }
       }
@@ -4729,6 +4789,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erledigt, weiter zum nächsten Termin"
+          }
+        }
+      }
+    },
+    "Done: you log in with %@ now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erledigt: du meldest dich jetzt mit % an."
           }
         }
       }
@@ -6009,6 +6079,16 @@
         }
       }
     },
+    "I can’t find it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich finde ihn nicht"
+          }
+        }
+      }
+    },
     "I saved it": {
       "localizations": {
         "de": {
@@ -6295,6 +6375,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie ist geteilt, weil sie in %@ liegt. Wenn du sie verschiebst, kannst du sie weiter mit denselben Leuten teilen oder nur für dich behalten."
+          }
+        }
+      }
+    },
+    "It’s the only way back in if you forget your password.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur mit ihm kommst du wieder rein, wenn du dein Passwort vergisst."
           }
         }
       }
@@ -7435,6 +7525,16 @@
         }
       }
     },
+    "New email": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue E-Mail-Adresse"
+          }
+        }
+      }
+    },
     "New key": {
       "localizations": {
         "de": {
@@ -7881,6 +7981,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht alles wird synchronisiert"
+          }
+        }
+      }
+    },
+    "Not now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht jetzt"
           }
         }
       }
@@ -8641,6 +8751,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Passwort geändert. Deine anderen Geräte wurden abgemeldet."
+          }
+        }
+      }
+    },
+    "Paste or type it. It’s checked on this iPhone and isn’t sent anywhere.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Füge ihn ein oder tippe ihn ab. Er wird auf diesem iPhone geprüft und nirgendwohin geschickt."
           }
         }
       }
@@ -10455,6 +10575,16 @@
         }
       }
     },
+    "Still have your recovery key?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hast du deinen Wiederherstellungsschlüssel noch?"
+          }
+        }
+      }
+    },
     "Stop repeating": {
       "localizations": {
         "de": {
@@ -11141,6 +11271,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das ist nicht dein Passwort."
+          }
+        }
+      }
+    },
+    "That’s not your recovery key. Check it and try again, or make a new one in Settings › Privacy & security.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht dein Wiederherstellungsschlüssel. Prüf ihn und versuch es noch mal, oder erstell unter Einstellungen › Datenschutz & Sicherheit einen neuen."
+          }
+        }
+      }
+    },
+    "That’s the address you have now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist deine jetzige Adresse."
+          }
+        }
+      }
+    },
+    "That’s your recovery key. Keep it somewhere safe.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist dein Wiederherstellungsschlüssel. Bewahr ihn gut auf."
           }
         }
       }
@@ -12491,6 +12651,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wir schicken einen 6-stelligen Code an %@."
+          }
+        }
+      }
+    },
+    "We send a code to the new address. Your account moves once you type it here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wir schicken einen Code an die neue Adresse. Dein Konto zieht um, sobald du ihn hier eingibst."
           }
         }
       }
