@@ -11,6 +11,13 @@ extension Session {
     let rest: NewTask.Draft
   }
 
+  /// What was typed in the pages that keep it while the app runs, as their store closed.
+  struct Unsent {
+    let feedback: Feedback.Draft
+    /// The tasks to import.
+    let pasted: String
+  }
+
   /// A form has text in it that's nowhere else, or has none any more.
   public func unsaved(_ form: UUID, _ has: Bool) {
     if has { unsavedForms.insert(form) } else { unsavedForms.remove(form) }
