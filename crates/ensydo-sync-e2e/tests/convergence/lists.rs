@@ -10,6 +10,9 @@
 //! - nothing a device showed as done is missing. What each action changed is read from the
 //!   device's store before and after it, so it's what the user saw, whatever the action was.
 //!
+//! [`Run::wide`] is the hard case of the same: three devices each, offline for long at a time, the
+//! app killed three times as often, and more moves and lists trashed and deleted for good.
+//!
 //! What may be missing: a change that hadn't left the device when its user lost the right to
 //! write in the list, and one to a task somebody else deleted for good. A change to a task
 //! somebody else moved out of the user's reach may be kept on the device instead (`rescued`).
@@ -107,6 +110,8 @@ pub struct Run {
     rng: Rng,
     accounts: Vec<Account>,
     devices: Vec<Device>,
+    /// More devices, longer offline, cut off more often ([`Run::wide`]).
+    wide: bool,
     tasks: BTreeMap<String, Task>,
     /// Who could write where at the last look (user, space).
     writers: BTreeSet<(String, String)>,
@@ -412,6 +417,15 @@ pub(super) fn sign_in(
 
 impl Run {
     pub fn new(seed: u64) -> Option<Self> {
+        Self::start(seed, false)
+    }
+
+    /// Three devices each, offline for long, killed often, with more moves and deleted lists.
+    pub fn wide(seed: u64) -> Option<Self> {
+        Self::start(seed, true)
+    }
+
+    fn start(seed: u64, wide: bool) -> Option<Self> {
         let server = Server::start_discoverable()?;
         replay_randomness(seed);
         let clock = Clock::new();
@@ -422,7 +436,7 @@ impl Run {
         let people = if seed.is_multiple_of(3) { 3 } else { 2 };
         for (person, name) in ["ana", "bob", "cem"].into_iter().take(people).enumerate() {
             let account = server.sign_up(name);
-            for i in 0..2 {
+            for i in 0..if wide { 3 } else { 2 } {
                 // Half of the clocks are off, by up to an hour.
                 let off = if rng.chance(50) {
                     0
@@ -466,6 +480,7 @@ impl Run {
             rng,
             accounts,
             devices,
+            wide,
             tasks: BTreeMap::new(),
             writers: BTreeSet::new(),
             shut_out: BTreeSet::new(),
@@ -564,9 +579,11 @@ impl Run {
                 if lost.contains(&(users[people[e.phone]].clone(), e.space.clone())) {
                     e.sure = false;
                 }
+                // (Not the activity log's entry of it, which may stay here a while.)
+                let its = |p: &Obj| (is(p, "item") || is(p, "comment")) && has_edit(p, e);
                 let held: Vec<&LocalRecord> = records[e.phone]
                     .values()
-                    .filter(|r| r.payload.as_ref().is_some_and(|p| has_edit(p, e)))
+                    .filter(|r| r.payload.as_ref().is_some_and(its))
                     .collect();
                 if let Some(r) = held.first() {
                     e.space.clone_from(&r.space_id);
@@ -758,6 +775,7 @@ impl Run {
         // A move is where being cut off matters most, and it asks for more.
         let moving = matches!(event, Event::Batch(Batch::Move { .. }));
         let (often, long) = if moving { (30, 40) } else { (6, 14) };
+        let often = if self.wide { often * 2 } else { often };
         if may_die && self.rng.chance(often) {
             let n = self.rng.below(long);
             self.devices[d].phone.kill_after = Some(n);
@@ -826,7 +844,11 @@ impl Run {
         let open: Vec<_> = all.iter().filter(|(_, i)| null(i, "deletedAt")).collect();
         let trashed: Vec<_> = all.iter().filter(|(_, i)| !null(i, "deletedAt")).collect();
         let picked = (!open.is_empty()).then(|| open[self.rng.below(open.len())].clone());
-        let roll = self.rng.below(100);
+        let mut roll = self.rng.below(100);
+        // Moves and lists going meet what others did far away: more of them.
+        if self.wide && self.rng.chance(12) {
+            roll = if self.rng.chance(50) { 50 } else { 78 };
+        }
         match roll {
             0..11 => self.add(d, now, &open),
             11..18 => {
@@ -957,6 +979,10 @@ impl Run {
             57..68 => self.share(d, now),
             68..72 => {
                 let offline = !self.devices[d].phone.offline;
+                // Back online only after a long while.
+                if self.wide && !offline && self.rng.chance(75) {
+                    return;
+                }
                 self.devices[d].phone.offline = offline;
                 self.say(
                     d,
@@ -1345,7 +1371,7 @@ impl Run {
             self.count("edit during a sync");
             edit = Some((id, item, title));
         }
-        if self.rng.chance(12) {
+        if self.rng.chance(if self.wide { 35 } else { 12 }) {
             let n = self.rng.below(60);
             self.devices[d].phone.kill_after = Some(n);
         }
@@ -1555,6 +1581,12 @@ impl Run {
                 Some((on, r.space_id.as_str(), comment_key(f["body"].as_str()?), f))
             })
             .collect();
+        // What the tasks there were before they were moved.
+        let named: Vec<Value> = live
+            .values()
+            .filter_map(|i| fields(&i.payload).get("formerIds")?.as_array().cloned())
+            .flatten()
+            .collect();
         let members = self.members();
         let in_both = |from: &str, to: &str| {
             self.accounts.iter().any(|a| {
@@ -1563,7 +1595,7 @@ impl Run {
             })
         };
         // What a new sign-in of either person shows.
-        let served: BTreeSet<String> = held[self.accounts.len() * 2..]
+        let served: BTreeSet<String> = held[held.len() - self.accounts.len()..]
             .iter()
             .flat_map(|records| items(records).into_values().map(|i| i.key))
             .collect();
@@ -1706,6 +1738,12 @@ impl Run {
                                         && !in_both(space, &i.space)
                                 })
                         })
+                        // In two lists: written on the one that went on into a list deleted for
+                        // good. It has nowhere to go, as long as no task that's left was that one.
+                        || went.contains(key)
+                            && left_behind
+                                .iter()
+                                .any(|(on, _, c, f)| reads(c, f, v) && !named.contains(on))
                 };
                 missing(
                     &mut problems,
