@@ -14,9 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -35,20 +32,16 @@ import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
-import com.ensydo.nativeapp.screens.rememberCoreScreen
 import com.ensydo.nativeapp.ui.rowTap
 import com.ensydo.nativeapp.ui.rowHeight
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.LanguageChoice
-import com.ensydo.nativeapp.ui.SearchField
-import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.ThemeChoice
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Ok
 import com.ensydo.nativeapp.ui.PersonAvatar
@@ -56,7 +49,6 @@ import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.Bot
@@ -83,8 +75,6 @@ import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** How a section is named and drawn (sections.ts' `label`, `desc` and `icon`). */
 @Immutable
@@ -140,7 +130,7 @@ private fun groupLabel(id: String): Int? = when (id) {
 
 /** A search row's label by its message name (the core's `search`: the rows this app has); `null`: a name only a newer core lists. */
 @StringRes
-private fun searchLabel(name: String): Int? = when (name) {
+internal fun searchLabel(name: String): Int? = when (name) {
     "settings_language" -> R.string.settings_language
     "settings_time_format" -> R.string.settings_time_format
     "settings_date_format" -> R.string.settings_date_format
@@ -168,10 +158,10 @@ private fun searchLabel(name: String): Int? = when (name) {
 }
 
 /**
- * Settings (the web's phone layout): the search box, the profile's card on top, then the sections
- * in their groups, as the core lists them; a section opens its page ([onOpen], its id). Typing
- * shows what matches instead: settings and sections; a setting opens its page scrolled to it
- * ([onOpen]'s second argument, its item: SettingsFocus.kt).
+ * Settings (the web's phone layout): the profile's card on top, then the sections in their groups,
+ * as the core lists them; a section opens its page ([onOpen], its id). The header's search shows
+ * what matches instead ([SearchedPage]); a found setting opens its page scrolled to it ([onOpen]'s
+ * second argument, its item: SettingsFocus.kt).
  */
 @Composable
 fun SettingsHome(
@@ -192,52 +182,27 @@ fun SettingsHome(
     onOpen: (String, String?) -> Unit,
 ) {
     val c = LocalColors.current
-    val noAccount = LocalNoAccount.current
-    var query by rememberSaveable { mutableStateOf("") }
     val sections = synced?.sections.orEmpty().let { all -> if (plan) all else all.filterNot { it.id == "plan" } }
-    // The app's words for what the core searches; the core matches and orders them.
-    val labels = buildMap {
-        for (entry in synced?.search.orEmpty()) searchLabel(entry.label)?.let { put(entry.label, stringResource(it)) }
-    }
-    val words = buildMap {
-        for (s in sections) {
-            val look = sectionLook(s.id, noAccount) ?: continue
-            put(s.id, SectionWords(stringResource(look.label), look.desc?.let { stringResource(it) }.orEmpty()))
-        }
-    }
-    val key by produceState<String?>(null, query, labels, words) {
-        value = if (query.isBlank()) null else withContext(Dispatchers.Default) { SettingsHits.key(query, labels, words) }
-    }
-    val found by rememberCoreScreen(screens, key, "settingsSearch", SettingsHits::parse)
     val head = PageHead(stringResource(R.string.settings_title), LucidePaths.Settings, c.foreground)
-    SettingsFrame { Page(head, ui, rememberLazyListState(), Modifier.testTag(Route.Settings.tag), more = false) {
-        item(key = "search", contentType = "search") {
-            // @feature:settings.sections-nav
-            SearchField(query, { query = it }, stringResource(R.string.settings_search), "settings-search", Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp))
-        }
-        if (query.isNotBlank()) {
-            // A hit's title is its label in the app's words: back to the message name, then its item.
-            val items = labels.entries.associate { (name, text) -> text to settingItem(name) }
-            results(query, found) { hit -> onOpen(hit.page, if (hit.setting) items[hit.title] else null) }
-        } else {
-            // @feature:backup.recovery-key
-            if (recoveryUnsaved) {
-                item(key = "recovery-unsaved", contentType = "group") {
-                    Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
-                        SectionRow(
-                            LucidePaths.KeyRound,
-                            stringResource(R.string.rk_title),
-                            null,
-                            "settings-recovery-unsaved",
-                            under = stringResource(R.string.recovery_unsaved_desc),
-                            tint = c.warning,
-                        ) { onOpen("privacy", null) }
-                    }
+    val search = SettingsSearch(screens, synced, plan, onOpen)
+    SearchedPage(head, ui, rememberLazyListState(), Route.Settings.tag, search) {
+        // @feature:backup.recovery-key
+        if (recoveryUnsaved) {
+            item(key = "recovery-unsaved", contentType = "group") {
+                Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
+                    SectionRow(
+                        LucidePaths.KeyRound,
+                        stringResource(R.string.rk_title),
+                        null,
+                        "settings-recovery-unsaved",
+                        under = stringResource(R.string.recovery_unsaved_desc),
+                        tint = c.warning,
+                    ) { onOpen("privacy", null) }
                 }
             }
-            sectionList(sections, values, developer, onStartSync, me) { onOpen(it, null) }
         }
-    } }
+        sectionList(sections, values, developer, onStartSync, me) { onOpen(it, null) }
+    }
 }
 
 /** The user as the profile's card shows them: their circle, named by [email] while they have no name. */
@@ -278,36 +243,6 @@ private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: M
         item(key = "group-developer", contentType = "group") {
             Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
                 SectionRow(LucidePaths.Code, stringResource(R.string.settings_developer), null, "settings-section-developer") { onOpen("developer") }
-            }
-        }
-    }
-}
-
-/**
- * What matches ([found], the core's last answer): each setting under its section's name, then the
- * sections; or that nothing does, once the core has answered for this [query].
- */
-private fun LazyListScope.results(query: String, found: SettingsHits?, onOpen: (SettingsHit) -> Unit) {
-    val hits = found?.hits.orEmpty()
-    item(key = "results", contentType = "group") {
-        val c = LocalColors.current
-        if (hits.isEmpty()) {
-            if (found?.query != query) return@item
-            Txt(
-                stringResource(R.string.settings_search_none, query.trim()),
-                Type.body,
-                c.mutedForeground,
-                Modifier.padding(horizontal = 24.dp).announced().testTag("settings-search-none"),
-                maxLines = 3,
-            )
-        } else {
-            Group(null, modifier = Modifier.padding(bottom = 24.dp).testTag("settings-results")) {
-                hits.forEachIndexed { i, hit ->
-                    val look = sectionLook(hit.page, LocalNoAccount.current)
-                    val where = if (hit.setting) look?.let { stringResource(it.label) } else null
-                    // @feature:settings.sections-nav
-                    SectionRow(look?.icon ?: LucidePaths.Settings, hit.title, where, "settings-hit-$i") { onOpen(hit) }
-                }
             }
         }
     }

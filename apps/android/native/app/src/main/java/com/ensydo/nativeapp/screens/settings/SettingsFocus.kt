@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.settings
 
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -46,11 +48,32 @@ internal fun settingItem(label: String): String? = when (label) {
  */
 @Composable
 internal fun ScrollToSetting(state: LazyListState, key: String?) {
-    val reduced = LocalMotion.current.reduced
+    val show = rememberShow(state)
+    LaunchedEffect(state, key) { if (key != null) show(key) }
+}
+
+/** What the search on a page of Settings found on that page itself: its [item], null for the page's top; each time anew. */
+internal class FoundHere(val item: String?)
+
+/** As [ScrollToSetting], for a setting found on the page that's open: from its top, as it would open. */
+@Composable
+internal fun ScrollToFound(state: LazyListState, found: FoundHere?) {
+    val show = rememberShow(state)
+    LaunchedEffect(state, found) {
+        if (found == null) return@LaunchedEffect
+        // (The page is laid out again in place of what was found.)
+        withFrameNanos { }
+        state.scrollToItem(0)
+        if (found.item != null) show(found.item)
+    }
+}
+
+@Composable
+private fun rememberShow(state: LazyListState): suspend (String) -> Unit {
+    val reduced by rememberUpdatedState(LocalMotion.current.reduced)
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val clear by rememberUpdatedState(with(LocalDensity.current) { (status + PILL_HEIGHT + 12.dp).roundToPx() })
-    LaunchedEffect(state, key) {
-        if (key == null) return@LaunchedEffect
+    return remember(state) { { key ->
         // Each new layout of the page: there, or a screen further down while there's more.
         snapshotFlow { state.layoutInfo }.take(LOOKS).firstOrNull { info ->
             val shown = info.visibleItemsInfo.firstOrNull { it.key == key }
@@ -61,7 +84,7 @@ internal fun ScrollToSetting(state: LazyListState, key: String?) {
             }
             shown != null
         }
-    }
+    } }
 }
 
 /** How many of the page's layouts [ScrollToSetting] looks through for its item. */

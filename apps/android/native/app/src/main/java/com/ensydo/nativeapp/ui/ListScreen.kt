@@ -421,6 +421,7 @@ fun Page(
             if (first == null) content() else item(key = "first-sync") { FirstSync(first, retry, Modifier.fillParentMaxHeight(0.7f)) }
         }
     } }
+    val search = LocalHeadSearch.current
     val rows: @Composable () -> Unit = { PullSearch(listState, ui) {
         if (morph != null && tones != null) {
             UnderMorph({
@@ -451,9 +452,9 @@ fun Page(
                 )
                 if (through == null) {
                     val below = with(density) { BELOW.roundToPx() }
-                    SunkHeader(flat, head, tones, buttons, ground = Modifier.sunkGround(tones) { if (abouts) (below - aboutPlace.taken(below)).toFloat() else 0f })
+                    SunkHeader(flat, head, tones, buttons, ground = Modifier.sunkGround(tones) { if (abouts) (below - aboutPlace.taken(below)).toFloat() else 0f }, search = search)
                 } else {
-                    SunkHeader(flat, head, tones, buttons, ground = Modifier.sunkThrough(tones, through, rememberPane(behind, through.glass.blur, c.background)))
+                    SunkHeader(flat, head, tones, buttons, ground = Modifier.sunkThrough(tones, through, rememberPane(behind, through.glass.blur, c.background)), search = search)
                 }
             }
         }
@@ -567,6 +568,12 @@ fun Page(
             val said = Modifier.clearAndSetSemantics { if (pill) text = AnnotatedString(head.title) }
             HeadTitle(head, Type.title, c.foreground, place, said, remember { IntoIsland(PILL_NARROWER) { pillT } })
             DisposableEffect(Unit) { onDispose { move.shown = false } }
+        }
+
+        // The other header looks (all but the usual one, F, are trials) have the page's own search on that one's header, over theirs.
+        if (search?.open == true && flat != SUNK_STAYS) {
+            val t = rememberSunkTones(head)
+            SunkHeader(SUNK_STAYS, head, t, buttons, search = search)
         }
     }
 }

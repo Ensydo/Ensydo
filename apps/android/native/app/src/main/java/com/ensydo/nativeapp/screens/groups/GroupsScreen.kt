@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.screens.groups
 import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.rowHeight
 import com.ensydo.nativeapp.ui.rowTap
-import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.FieldAndButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,21 +11,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,17 +43,22 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
-import com.ensydo.nativeapp.screens.board.bottomRoom
+import com.ensydo.nativeapp.screens.settings.LocalSettingsSearch
+import com.ensydo.nativeapp.screens.settings.SearchedPage
+import com.ensydo.nativeapp.screens.settings.backToSettings
+import com.ensydo.nativeapp.screens.settings.sectionHead
 import com.ensydo.nativeapp.screens.share.Contact
 import com.ensydo.nativeapp.screens.share.InviteAskDialog
 import com.ensydo.nativeapp.screens.share.NoMail
 import com.ensydo.nativeapp.screens.share.SharePending
 import com.ensydo.nativeapp.ui.Checkbox
+import com.ensydo.nativeapp.ui.lucide.Users
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.EnsydoMenu
@@ -76,12 +74,12 @@ import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.QuietAction
+import com.ensydo.nativeapp.ui.Rippled
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.WordsAndEnd
-import com.ensydo.nativeapp.ui.lucide.ArrowLeft
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Layers
@@ -103,58 +101,33 @@ private const val MAX_NAME = 100
  */
 // @feature:groups.manage
 @Composable
-fun GroupsScreen(vm: GroupsViewModel, onBack: () -> Unit, onOpen: (String) -> Unit) {
+fun GroupsScreen(vm: GroupsViewModel, chrome: Chrome, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val state by vm.state.collectAsState()
     val ui by vm.ui.collectAsState()
-    GroupsContent(state, ui, vm, onBack, onOpen)
+    GroupsContent(state, ui, vm, chrome, onBack, onOpen)
 }
 
 /** The list's page drawn from its [state] and [ui]. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GroupsContent(state: ScreenState<GroupsModel>, ui: GroupsUi, actions: GroupsActions, onBack: () -> Unit, onOpen: (String) -> Unit) {
+fun GroupsContent(state: ScreenState<GroupsModel>, ui: GroupsUi, actions: GroupsActions, chrome: Chrome, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val model = (state as? ScreenState.Ready)?.model
     val list = rememberErrorList(ui.failures)
-    SettingsFrame { Column(Modifier.fillMaxSize().testTag(Route.Groups.tag)) {
-        Bar(stringResource(R.string.settings_groups), "groups-back", onBack)
-        if (model == null) return@Column
-        LazyColumn(Modifier.fillMaxSize().testTag("groups-list"), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = bottomRoom())) {
-            if (model.offline || model.failed || ui.error != null) {
-                item(key = "error", contentType = "error") { ErrorLine(ui.error ?: GroupsError.Offline) }
-            }
-            item(key = "groups", contentType = "group") {
-                Group(null, modifier = Modifier.testTag("groups-page")) {
-                    for (g in model.groups) GroupLine(g) { onOpen(g.id) }
-                    if (model.groups.isEmpty() && !model.loading && !model.failed) {
-                        Txt(stringResource(R.string.groups_none), Type.row, LocalColors.current.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).testTag("groups-none"), maxLines = 4)
-                    }
-                    NewGroup(ui, actions::create)
+    SearchedPage(sectionHead("groups"), chrome, list, Route.Groups.tag, LocalSettingsSearch.current, "groups") {
+        backToSettings(onBack)
+        if (model == null) return@SearchedPage
+        if (model.offline || model.failed || ui.error != null) {
+            item(key = "error", contentType = "error") { ErrorLine(ui.error ?: GroupsError.Offline) }
+        }
+        item(key = "groups", contentType = "group") {
+            Group(null, modifier = Modifier.testTag("groups-page")) {
+                for (g in model.groups) GroupLine(g) { onOpen(g.id) }
+                if (model.groups.isEmpty() && !model.loading && !model.failed) {
+                    Txt(stringResource(R.string.groups_none), Type.row, LocalColors.current.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).testTag("groups-none"), maxLines = 4)
                 }
+                NewGroup(ui, actions::create)
             }
         }
-    } }
-}
-
-/** The stock Material 3 app bar of both pages: Back and the title. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Bar(title: String, backTag: String, onBack: () -> Unit) {
-    val c = LocalColors.current
-    val back = stringResource(R.string.action_back)
-    TopAppBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = {
-            IconButton(onClick = onBack, modifier = Modifier.testTag(backTag).semantics { contentDescription = back }) {
-                Ico(LucidePaths.ArrowLeft, c.foreground)
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = c.background,
-            titleContentColor = c.foreground,
-            navigationIconContentColor = c.foreground,
-            actionIconContentColor = c.foreground,
-        ),
-    )
+    }
 }
 
 /**
@@ -277,100 +250,100 @@ private sealed interface GroupAsk {
  */
 // @feature:groups.manage
 @Composable
-fun GroupScreen(vm: GroupsViewModel, id: String, server: String?, onBack: () -> Unit) {
+fun GroupScreen(vm: GroupsViewModel, id: String, chrome: Chrome, server: String?, onBack: () -> Unit) {
     val state by vm.state.collectAsState()
     val ui by vm.ui.collectAsState()
     val model = (state as? ScreenState.Ready)?.model
     val back by rememberUpdatedState(onBack)
     val missing = model != null && !model.loading && !model.failed && model.groups.none { it.id == id }
     LaunchedEffect(missing, ui.gone) { if (missing || ui.gone == id) back() }
-    GroupContent(state, id, ui, vm, server, onBack)
+    GroupContent(state, id, ui, vm, chrome, server, onBack)
 }
 
 /** A group's page drawn from the core's [state] (its group [id]) and [ui]. */
 @Composable
-fun GroupContent(state: ScreenState<GroupsModel>, id: String, ui: GroupsUi, actions: GroupsActions, server: String?, onBack: () -> Unit) {
+fun GroupContent(state: ScreenState<GroupsModel>, id: String, ui: GroupsUi, actions: GroupsActions, chrome: Chrome, server: String?, onBack: () -> Unit) {
     val model = (state as? ScreenState.Ready)?.model
     val group = model?.groups?.find { it.id == id }
     val c = LocalColors.current
     var ask by remember { mutableStateOf<GroupAsk?>(null) }
     val groupName = group?.name ?: stringResource(R.string.groups_unnamed)
     val list = rememberErrorList(ui.failures)
-    SettingsFrame { Column(Modifier.fillMaxSize().testTag(Route.Group(id).tag)) {
-        Bar(groupName, "group-back", onBack)
-        if (group == null) return@Column
-        LazyColumn(Modifier.fillMaxSize().testTag("group-page"), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = bottomRoom()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            if (model.offline || ui.error != null) {
-                item(key = "error", contentType = "error") { ErrorLine(ui.error ?: GroupsError.Offline, group.ownerName) }
+    SearchedPage(PageHead(groupName, LucidePaths.Users, c.foreground), chrome, list, Route.Group(id).tag, LocalSettingsSearch.current) {
+        backToSettings(onBack, R.string.settings_groups)
+        if (group == null) return@SearchedPage
+        if (model.offline || ui.error != null) {
+            item(key = "error", contentType = "error") { ErrorLine(ui.error ?: GroupsError.Offline, group.ownerName) }
+        }
+        item(key = "people", contentType = "group") {
+            Group(
+                stringResource(R.string.groups_people),
+                modifier = Modifier.padding(bottom = 24.dp),
+                note = if (group.mine) stringResource(R.string.groups_people_note_owner) else stringResource(R.string.groups_people_note, group.ownerName.ifEmpty { stringResource(R.string.untitled) }),
+            ) {
+                for (p in group.people) PersonLine(p, ui.busy, onWithdraw = { actions.remove(group.id, p.id) }, onAsk = { ask = it })
+                for (w in group.pending) PendingLine(w, ui.busy) { actions.withdrawPending(group.id, w.id) }
+                if (group.mine) Invite(group, ui, actions, server)
             }
-            item(key = "people", contentType = "group") {
-                Group(
-                    stringResource(R.string.groups_people),
-                    note = if (group.mine) stringResource(R.string.groups_people_note_owner) else stringResource(R.string.groups_people_note, group.ownerName.ifEmpty { stringResource(R.string.untitled) }),
-                ) {
-                    for (p in group.people) PersonLine(p, ui.busy, onWithdraw = { actions.remove(group.id, p.id) }, onAsk = { ask = it })
-                    for (w in group.pending) PendingLine(w, ui.busy) { actions.withdrawPending(group.id, w.id) }
-                    if (group.mine) Invite(group, ui, actions, server)
+        }
+        if (group.mine) {
+            item(key = "name", contentType = "group") {
+                Group(stringResource(R.string.groups_name), modifier = Modifier.padding(bottom = 24.dp)) {
+                    var name by rememberSaveable(group.id) { mutableStateOf(group.name.orEmpty()) }
+                    LaunchedEffect(ui.renamed) { if (ui.renamed > 0) name = name.trim() }
+                    FieldRow(
+                        name,
+                        { name = it.take(MAX_NAME) },
+                        stringResource(R.string.groups_name),
+                        "group-name",
+                        stringResource(R.string.groups_rename),
+                        "group-rename",
+                        enabled = !ui.busy && name.isNotBlank() && name.trim() != group.name,
+                        quiet = true,
+                    ) { actions.rename(group.id, name) }
                 }
             }
-            if (group.mine) {
-                item(key = "name", contentType = "group") {
-                    Group(stringResource(R.string.groups_name)) {
-                        var name by rememberSaveable(group.id) { mutableStateOf(group.name.orEmpty()) }
-                        LaunchedEffect(ui.renamed) { if (ui.renamed > 0) name = name.trim() }
-                        FieldRow(
-                            name,
-                            { name = it.take(MAX_NAME) },
-                            stringResource(R.string.groups_name),
-                            "group-name",
-                            stringResource(R.string.groups_rename),
-                            "group-rename",
-                            enabled = !ui.busy && name.isNotBlank() && name.trim() != group.name,
-                            quiet = true,
-                        ) { actions.rename(group.id, name) }
-                    }
+        }
+        item(key = "shared", contentType = "group") {
+            Group(stringResource(R.string.groups_shared), modifier = Modifier.padding(bottom = 24.dp).testTag("group-shared")) {
+                if (group.shared.isEmpty()) {
+                    Txt(stringResource(R.string.groups_shared_none, groupName), Type.row, c.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), maxLines = 4)
                 }
-            }
-            item(key = "shared", contentType = "group") {
-                Group(stringResource(R.string.groups_shared), modifier = Modifier.testTag("group-shared")) {
-                    if (group.shared.isEmpty()) {
-                        Txt(stringResource(R.string.groups_shared_none, groupName), Type.row, c.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), maxLines = 4)
-                    }
-                    for (s in group.shared) {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag("group-shared-row"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Ico(if (s.area) LucidePaths.Layers else LucidePaths.List, c.mutedForeground, 18.dp)
-                            Txt(s.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground, Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-            item(key = "end", contentType = "group") {
-                Group(null, note = if (group.mine) stringResource(R.string.groups_owner_leave_hint) else null) {
-                    if (group.mine) {
-                        EndAction(stringResource(R.string.groups_end), LucidePaths.Trash2, "group-end", !ui.busy) { ask = GroupAsk.End }
-                    } else {
-                        EndAction(stringResource(R.string.groups_leave), LucidePaths.LogOut, "group-leave", !ui.busy) { actions.openLeave(group.id) }
+                for (s in group.shared) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag("group-shared-row"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Ico(if (s.area) LucidePaths.Layers else LucidePaths.List, c.mutedForeground, 18.dp)
+                        Txt(s.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground, Modifier.weight(1f))
                     }
                 }
             }
         }
-        ask?.let { a ->
-            AskDialog(a, groupName, onYes = {
-                ask = null
-                when (a) {
-                    is GroupAsk.Owner -> actions.makeOwner(group.id, a.who.id)
-                    is GroupAsk.Remove -> actions.remove(group.id, a.who.id)
-                    GroupAsk.End -> actions.end(group.id)
+        item(key = "end", contentType = "group") {
+            Group(null, note = if (group.mine) stringResource(R.string.groups_owner_leave_hint) else null) {
+                if (group.mine) {
+                    EndAction(stringResource(R.string.groups_end), LucidePaths.Trash2, "group-end", !ui.busy) { ask = GroupAsk.End }
+                } else {
+                    EndAction(stringResource(R.string.groups_leave), LucidePaths.LogOut, "group-leave", !ui.busy) { actions.openLeave(group.id) }
                 }
-            }, onNo = { ask = null })
+            }
         }
-        ui.leaving?.let { owned ->
-            LeaveDialog(groupName, group.ownerName, owned, onLeave = { actions.leave(group.id, it) }, onCancel = actions::closeLeave)
-        }
-        ui.ask?.let { a ->
-            InviteAskDialog(a, onYes = { actions.answer(group.id, true) }, onNo = { actions.answer(group.id, false) }, tag = "group-invite", newDesc = R.string.groups_new_email_desc, adminDesc = R.string.groups_new_admin_desc)
-        }
-    } }
+    }
+    if (group == null) return
+    ask?.let { a ->
+        AskDialog(a, groupName, onYes = {
+            ask = null
+            when (a) {
+                is GroupAsk.Owner -> actions.makeOwner(group.id, a.who.id)
+                is GroupAsk.Remove -> actions.remove(group.id, a.who.id)
+                GroupAsk.End -> actions.end(group.id)
+            }
+        }, onNo = { ask = null })
+    }
+    ui.leaving?.let { owned ->
+        Rippled { LeaveDialog(groupName, group.ownerName, owned, onLeave = { actions.leave(group.id, it) }, onCancel = actions::closeLeave) }
+    }
+    ui.ask?.let { a ->
+        InviteAskDialog(a, onYes = { actions.answer(group.id, true) }, onNo = { actions.answer(group.id, false) }, tag = "group-invite", newDesc = R.string.groups_new_email_desc, adminDesc = R.string.groups_new_admin_desc)
+    }
 }
 
 /** End group or Leave group: a destructive row with its icon. */

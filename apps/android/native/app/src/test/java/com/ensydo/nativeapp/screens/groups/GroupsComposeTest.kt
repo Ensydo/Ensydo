@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.groups
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -23,6 +24,7 @@ import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -105,14 +107,14 @@ class GroupsComposeTest : NotesComposeTest() {
     private fun type(tag: String, text: String) = rule.onAllNodes(hasTestTag(tag) and inSight, useUnmergedTree = true)[0].performTextInput(text)
 
     /** Scrolls the page until [tag]'s row is composed. */
-    private fun scrollTo(tag: String) = rule.onNodeWithTag("group-page").performScrollToNode(hasTestTag(tag))
+    private fun scrollTo(tag: String) = rule.onNodeWithTag("tasks").performScrollToNode(hasTestTag(tag))
 
     private fun shown(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun list(opened: MutableList<String> = mutableListOf()): Fake {
         val screens = Fake()
         val vm = GroupsViewModel(screens)
-        rule.setContent { EnsydoTheme { GroupsScreen(vm, onBack = {}, onOpen = { opened += it }) } }
+        rule.setContent { EnsydoTheme { GroupsScreen(vm, remember { Chrome() }, onBack = {}, onOpen = { opened += it }) } }
         await { count("group-row") == 2 }
         return screens
     }
@@ -120,7 +122,7 @@ class GroupsComposeTest : NotesComposeTest() {
     private fun page(id: String, backs: MutableList<Unit> = mutableListOf(), noRoom: Boolean = false): Fake {
         val screens = Fake(noRoom)
         val vm = GroupsViewModel(screens)
-        rule.setContent { EnsydoTheme { GroupScreen(vm, id, "https://ensydo.example", onBack = { backs += Unit }) } }
+        rule.setContent { EnsydoTheme { GroupScreen(vm, id, remember { Chrome() }, "https://ensydo.example", onBack = { backs += Unit }) } }
         await { count("group-person") > 0 }
         return screens
     }
@@ -318,8 +320,8 @@ class GroupsComposeTest : NotesComposeTest() {
         val model = model()
         var ui by mutableStateOf(GroupsUi())
         val actions = GroupsViewModel(Fake())
-        rule.setContent { EnsydoTheme { GroupContent(ScreenState.Ready(model), model.groups[0].id, ui, actions, null) {} } }
-        comesIntoSight("group-page", "group-end", { ui }) { ui = it }
+        rule.setContent { EnsydoTheme { GroupContent(ScreenState.Ready(model), model.groups[0].id, ui, actions, remember { Chrome() }, null) {} } }
+        comesIntoSight("tasks", "group-end", { ui }) { ui = it }
     }
 
     @Test
@@ -328,8 +330,8 @@ class GroupsComposeTest : NotesComposeTest() {
         val model = model().let { m -> m.copy(groups = List(12) { m.groups[0].copy(id = "g$it") }) }
         var ui by mutableStateOf(GroupsUi())
         val actions = GroupsViewModel(Fake())
-        rule.setContent { EnsydoTheme { GroupsContent(ScreenState.Ready(model), ui, actions, {}) {} } }
-        comesIntoSight("groups-list", "new-group-name", { ui }) { ui = it }
+        rule.setContent { EnsydoTheme { GroupsContent(ScreenState.Ready(model), ui, actions, remember { Chrome() }, {}) {} } }
+        comesIntoSight("tasks", "new-group-name", { ui }) { ui = it }
     }
 
     /** Each error twice in a row, the second without the page ever being told the first is over. */
