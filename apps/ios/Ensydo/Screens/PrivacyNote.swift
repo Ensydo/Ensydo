@@ -101,6 +101,12 @@ struct PrivacyNote: View {
       "To the server a list is a random ID: it never sees its name or contents. It knows who is a member now and with which role, who invited whom (also the email address of someone without an account) until the invitation is answered or expires, who is in which group and which lists a group shares, how many encrypted entries and files the list has, how big they are, which entries are in the trash and since when (so it can delete them after 30 days), and when each file was added. Of former members it keeps only who left a list their group still shares, and who left by deleting their account, until the list has a new key. For a list’s read-only link it keeps a hash of the link, its expiry and how often it was opened, never the part after the # that opens it."
     )
     if server != nil { detail("Diagnostics", diagnostics) }
+    if note?.usageStats == true {
+      detail(
+        "Usage statistics",
+        "Anonymous usage statistics only if you say yes on a device: which features it uses, under a random ID, never what you write, not tied to your account, kept 30 days."
+      )
+    }
     detail(
       "Notifications",
       "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task."

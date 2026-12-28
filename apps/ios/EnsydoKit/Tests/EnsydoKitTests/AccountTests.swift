@@ -245,6 +245,42 @@ struct AccountTests {
     s.close()
   }
 
+  // @feature:onboarding.usage-stats-offer
+  @Test func asksOnTheSecondDayWhetherItMaySendUsageStatistics() async throws {
+    let server = try #require(server)
+    let device = Device()
+    func start(before days: Double) async -> Session {
+      let s = Session(
+        keys: device.keys, folder: device.folder, clock: { Date() - days * 86_400 })
+      await s.start()
+      return s
+    }
+    var s = await start(before: 1)
+    #expect(await s.signUp(server: server, email: email, password: password) == .signedIn)
+    s.keptRecoveryKey()
+    #expect(await s.sync())
+    // Answered by now: the calls go one after another.
+    #expect(await s.reports().usage == false)
+    #expect(!s.usageOffered)
+    s.close()
+
+    s = await start(before: 0)
+    try await wait("the question") { s.usageOffered }
+    #expect(await s.shareUsage(true))
+    #expect(!s.usageOffered)
+    #expect(s.undoable?.kind == "usageThanks" && s.undoable?.canUndo == false)
+    #expect(await s.reports().usage == true)
+
+    // Settings takes it back without a word.
+    s.undoable = nil
+    #expect(await s.shareUsage(false) == false)
+    #expect(s.undoable == nil)
+    #expect(await s.sync())
+    #expect(await s.reports().usage == false)
+    #expect(!s.usageOffered)
+    s.close()
+  }
+
   // @feature:account.sign-up
   // @feature:account.change-password
   // @feature:account.logout-others
