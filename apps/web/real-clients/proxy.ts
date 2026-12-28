@@ -44,6 +44,8 @@ export class Line {
   readonly met: Partial<Record<Fault, number>> = {};
   /** Requests on their way */
   open = 0;
+  /** What the server said to a file's copy, each side `list file` */
+  onCopy: (copy: { from: string; to: string; status: number }) => void = () => {};
 
   private constructor(
     readonly name: string,
@@ -115,6 +117,15 @@ export class Line {
           res.on('end', () =>
             done({ status: res.statusCode!, headers: res.headers, body: Buffer.concat(parts) }),
           );
+          const [, to, id] = /^\/api\/spaces\/([^/]+)\/files\/([^/]+)\/copy$/.exec(req.url!) ?? [];
+          if (to && id) {
+            const { from, source } = JSON.parse(body.toString()) as Record<string, string>;
+            this.onCopy({
+              from: `${from} ${source ?? id}`,
+              to: `${to} ${id}`,
+              status: res.statusCode!,
+            });
+          }
         },
       );
       up.on('error', failed);
