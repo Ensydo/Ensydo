@@ -89,7 +89,6 @@ struct StartView: View {
   }
 
   /// The server ended the login of the account that was open: what it has here waits for the next.
-  // @feature:sync.session-ended
   @ViewBuilder private func again(_ waiting: Session.Waiting) -> some View {
     WideButton("Log in again") { signingIn = true }
       .accessibilityIdentifier("sign in")
