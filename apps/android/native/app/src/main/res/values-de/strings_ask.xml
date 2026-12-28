@@ -29,11 +29,11 @@
     <string name="ask_error_server">%1$s hat mit einem Fehler geantwortet: %2$s</string>
     <string name="ask_retry">Noch mal versuchen</string>
     <string name="ai_consent_cloud_title">Deine Aufgaben an %1$s senden?</string>
-    <string name="ai_consent_cloud">Für die Antwort sendet „Fragen“ deine Frage und deine Aufgaben (Titel, Termine und Listen; Beschreibungen und Checklisten derer, um die es geht) an %1$s unter %2$s. Dort sind sie nicht mehr von Ensydo verschlüsselt, und was %1$s davon behält, regeln die Bedingungen von %1$s.</string>
+    <string name="ai_consent_cloud">Für die Antwort sendet „Fragen“ deine Frage und deine Aufgaben (Titel, Termine, Prioritäten, Tags und Listen; Beschreibungen und Checklisten derer, um die es geht) an %1$s unter %2$s. Dort sind sie nicht mehr von Ensydo verschlüsselt, und was %1$s davon behält, regeln die Bedingungen von %1$s.</string>
     <string name="ai_consent_home_network">„Fragen“ sendet deine Frage und deine Aufgaben an %1$s unter %2$s, einen Computer in deinem Netzwerk. Nichts geht an die Server von Ensydo.</string>
     <string name="ai_consent_home_elsewhere">„Fragen“ sendet deine Frage und deine Aufgaben an %1$s unter %2$s. Nichts geht an die Server von Ensydo.</string>
     <string name="ai_consent_home_this">„Fragen“ sendet deine Frage und deine Aufgaben an %1$s auf diesem Gerät. Nichts geht an die Server von Ensydo.</string>
-    <string name="ai_consent_shared">Aufgaben geteilter Listen gehen mit: %1$s.</string>
+    <string name="ai_consent_shared">Aufgaben geteilter Listen gehen mit, samt den Namen der Leute darin: %1$s.</string>
     <string name="ai_consent_home_title">Deine Aufgaben an %1$s senden?</string>
     <string name="ai_consent_log">Dieses Gerät behält jede Anfrage 30 Tage, unter Einstellungen › Assistenz › Was gesendet wurde.</string>
     <string name="ai_consent_send">Senden</string>
