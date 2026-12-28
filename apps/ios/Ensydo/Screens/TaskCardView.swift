@@ -13,8 +13,6 @@ final class OpenCard {
   }
   /// Those opened last since the app started, newest first: Search's recent ones.
   private(set) var opened: [String] = []
-  /// A new task written and not added.
-  @ObservationIgnored var unadded: [(title: String, rest: NewTask.Draft)] = []
   /// A task held in a list, whose dates or tags are changed without its card.
   struct Held: Identifiable, Hashable {
     enum Does: Hashable { case when, tags }
@@ -141,6 +139,7 @@ struct TaskCardView: View {
       addLine()
       addSubtask()
     }
+    .unsaved(!(newLine + subtask).allSatisfy(\.isWhitespace))
     // The app may be ended any time after it left the screen, or while someone's typing.
     .onChange(of: scene) { if scene != .active { save(focus) } }
     .task(id: title.text + notes.text) {

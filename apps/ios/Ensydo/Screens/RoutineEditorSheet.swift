@@ -55,6 +55,7 @@ struct RoutineEditorSheet: View {
     .presentationDetents([.large])
     .presentationDragIndicator(.visible)
     .interactiveDismissDisabled(editor.changed)
+    .unsaved(editor.changed)
     .onAppear {
       editor.start(id, list: list)
       if editor.missing { dismiss() }
