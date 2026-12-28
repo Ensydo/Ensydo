@@ -166,7 +166,11 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
             await d.restart();
             await over;
           } else await done;
-          if (act.do === 'accept' && !cut) d.person.invited = false;
+          if (act.do === 'accept') {
+            // (They may have been taken out while they said yes.)
+            oracle.accepts(d.person);
+            if (!cut) d.person.invited = false;
+          }
           count(`${d.name.split('-')[1]!.replace(/\d/, '')}: ${act.do}`);
         } catch (e) {
           if (!(e instanceof Missed)) throw e;

@@ -67,8 +67,12 @@ export class Oracle {
   readonly #allowed = new Map<Person, Set<string>>();
   /** `user list`: how often they were invited there */
   readonly #invites = new Map<string, number>();
-  /** `user list`: who was taken out, and not invited again since */
-  readonly #removed = new Set<string>();
+  /** `user list`: who was asked to be taken out, and not invited again since; what said so before */
+  readonly #removed = new Map<string, string>();
+  /** Those of them who are out: a device noted it, which it does once the server did it */
+  readonly #out = new Set<string>();
+  /** `user list`: the newest stamp of whether they're out */
+  readonly #noted = new Map<string, string>();
   readonly problems: string[] = [];
   seen = 0;
 
@@ -81,16 +85,21 @@ export class Oracle {
     this.#allowed.get(p)!.add(list);
     const at = `${p.user} ${list}`;
     this.#invites.set(at, (this.#invites.get(at) ?? 0) + 1);
-    this.#removed.delete(at);
+    this.#back(at);
   }
   /** (An invitation from before they were taken out may be what they say yes to.) */
   accepts(p: Person) {
-    for (const at of this.#removed)
-      if (at.startsWith(`${p.user} `) && this.#invites.get(at)! > 1) this.#removed.delete(at);
+    for (const at of this.#removed.keys())
+      if (at.startsWith(`${p.user} `) && this.#invites.get(at)! > 1) this.#back(at);
+  }
+  #back(at: string) {
+    this.#removed.delete(at);
+    this.#out.delete(at);
   }
   removed(user: string, list: string) {
     this.shutOut(user, list);
-    this.#removed.add(`${user} ${list}`);
+    const at = `${user} ${list}`;
+    if (!this.#removed.has(at)) this.#removed.set(at, this.#noted.get(at) ?? '');
   }
   shutOut(user: string, list: string) {
     this.#shutOut.add(`${user} ${list}`);
@@ -138,10 +147,19 @@ export class Oracle {
       if (!p || OWN.has(p.type)) continue;
       if (!allowed.has(r.spaceId))
         this.problems.push(`${d.name} has ${describe(r)} of a list that's not theirs`);
+      if (isOf('member')(r)) this.#noteMember(r, p);
       if (roles.get(r.spaceId) === 'viewer' && r.dirty) continue;
       this.seen++;
       this.#remember(d, r, p);
     }
+  }
+
+  #noteMember(r: Rec, p: Payload) {
+    const at = `${String(field(r, 'user'))} ${r.spaceId}`;
+    const stamp = timeOf(p, 'removed');
+    const since = this.#removed.get(at);
+    if (since !== undefined && field(r, 'removed') === true && stamp > since) this.#out.add(at);
+    if (stamp > (this.#noted.get(at) ?? '')) this.#noted.set(at, stamp);
   }
 
   #remember(d: Device, r: Rec, p: Payload) {
@@ -205,7 +223,7 @@ export class Oracle {
     const isAway = (d: Device, space: string) => away.has(`${d.person.user} ${space}`);
     for (const { device, view } of all)
       for (const s of view.spaces)
-        if (isAway(device, s.id) && this.#removed.has(`${device.person.user} ${s.id}`))
+        if (this.#out.has(`${device.person.user} ${s.id}`))
           problems.push(`${device.name} still has the list ${s.id}, which they were taken out of`);
 
     const shown = all.map(({ device, view }) => {
