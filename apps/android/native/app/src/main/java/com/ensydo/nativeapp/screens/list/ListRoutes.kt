@@ -71,7 +71,7 @@ private fun RouteScope.ListRoute(route: Route) {
             below = below,
             onPainted = if (below) ({}) else vm::pagePainted,
             onDrop = { id, slot -> vm.dropTask(id, listId, slot) },
-            onDescribe = { md -> vm.setListDescription(listId, md) },
+            onDescribe = { md, was -> vm.setListDescription(listId, md, was) },
             notesCore = remember(state.session?.server) { UniffiNotesCore(state.session?.server.orEmpty()) },
             // @feature:habits.in-list
             routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },

@@ -3,15 +3,20 @@
   import type { Editor } from '@tiptap/core';
   import MarkdownEditor from './LazyMarkdownEditor.svelte';
   import { m } from '#lib/i18n.js';
+  import { mergeTyped } from '@ensydo/kernel';
 
   /** The notes under a list's title: Markdown, edited in place, saved while typing. */
   let {
     value,
     onsave,
+    merges = false,
     hideEmpty = false,
   }: {
     value: string;
-    onsave: (markdown: string) => void;
+    /** `was`: the text it was typed over */
+    onsave: (markdown: string, was: string) => void;
+    /** What's saved is merged with what came in while it was typed (a list's), not written over it */
+    merges?: boolean;
     /** Phones: no line at all while empty (the list menu adds notes) */
     hideEmpty?: boolean;
   } = $props();
@@ -25,12 +30,16 @@
   let editor = $state.raw<Editor | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending = false;
+  /** The text the field's was typed over, and the newest there is (as task-detail/edit-buffer) */
+  let base = untrack(() => value);
+  let known = base;
 
-  // Changed elsewhere: show it, unless it's being typed in.
+  // Changed elsewhere: show it, unless it's being typed in (then, where it merges, once the field is left).
   $effect(() => {
     const next = value;
     untrack(() => {
-      if (!focused && !pending) text = next;
+      known = next;
+      if (!focused && !pending) text = base = next;
     });
   });
 
@@ -38,7 +47,10 @@
     clearTimeout(timer);
     if (!pending) return;
     pending = false;
-    onsave(text);
+    const was = base;
+    known = merges ? mergeTyped(known, was, text) : text;
+    base = text;
+    onsave(text, was);
   }
   onDestroy(flush);
 
@@ -105,6 +117,7 @@
         queueMicrotask(() => {
           focused = false;
           shown = false;
+          if (merges && !pending) text = base = known;
         });
       }}
     />

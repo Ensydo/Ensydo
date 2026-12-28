@@ -205,7 +205,7 @@ fun ListPageScreen(
     onPainted: () -> Unit = {},
     below: Boolean = false,
     onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
-    onDescribe: (String) -> Unit = {},
+    onDescribe: (String, String?) -> Unit = { _, _ -> },
     notesCore: NotesCore = UniffiNotesCore(""),
     routines: RoutineLayerViewModel? = null,
     local: Boolean = false,
@@ -332,7 +332,7 @@ fun ListContent(
     onFilter: ((ListFilter) -> ListFilter) -> Unit = {},
     onTags: (Boolean) -> Unit = {},
     viewMoreOpen: Boolean = false,
-    onDescribe: (String) -> Unit = {},
+    onDescribe: (String, String?) -> Unit = { _, _ -> },
     notesCore: NotesCore = UniffiNotesCore(""),
     board: ScreenState<BoardModel> = ScreenState.Loading,
     onLayout: ((String) -> Unit)? = null,
@@ -756,7 +756,8 @@ internal fun ListNotes(
     id: String,
     description: String,
     describe: Long,
-    onDescribe: (String) -> Unit,
+    /** Written, typed over the second (null when not known). */
+    onDescribe: (String, String?) -> Unit,
     core: NotesCore,
     /** The tasks it links to: their chips' titles; one tapped opens with [onOpenTask]. */
     linked: Map<String, LinkedTask> = emptyMap(),
@@ -769,7 +770,7 @@ internal fun ListNotes(
     val opened = describe != first
     val notes = remember(id) { NotesDraft() }
     notes.take(description)
-    SaveNotes(notes, onDescribe)
+    SaveNotes(notes) { md -> onDescribe(md, notes.from) }
     val shown = notes.shown ?: ""
     val app = LocalNoteLinks.current
     val open by rememberUpdatedState(onOpenTask)

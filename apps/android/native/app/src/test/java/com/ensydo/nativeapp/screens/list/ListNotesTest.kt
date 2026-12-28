@@ -34,6 +34,7 @@ import org.junit.Test
 @OptIn(ExperimentalTestApi::class)
 class ListNotesTest : NotesComposeTest() {
     private val written = mutableListOf<String>()
+    private val over = mutableListOf<String?>()
     private val ui = Chrome()
     private val core = FakeNotesCore()
 
@@ -51,7 +52,7 @@ class ListNotesTest : NotesComposeTest() {
                     "route-list",
                     rememberLazyListState(),
                     {}, { _, _ -> }, {}, {}, {}, {}, {},
-                    onDescribe = { written += it },
+                    onDescribe = { md, _ -> written += md },
                     notesCore = FakeNotesCore(),
                 )
             }
@@ -108,7 +109,7 @@ class ListNotesTest : NotesComposeTest() {
     @Test
     fun aChangeFromElsewhereDoesNotReplaceWhatIsBeingTyped() {
         var stored by mutableStateOf("Plan")
-        rule.setContent { EnsydoTheme { ListNotes("l1", stored, 0L, { written += it }, core) } }
+        rule.setContent { EnsydoTheme { ListNotes("l1", stored, 0L, { md, was -> written += md; over += was }, core) } }
         await { count("notes-row-0") > 0 }
         rule.onNodeWithTag("notes-row-0").performTextInput("!")
         await { text("notes-row-0") == "edit1" }
@@ -117,6 +118,8 @@ class ListNotesTest : NotesComposeTest() {
         assertEquals("edit1", text("notes-row-0"))
         await { rule.mainClock.advanceTimeBy(100); written.isNotEmpty() }
         assertEquals(listOf("md1"), written)
+        // Over what the field had: the core keeps the tablet's lines.
+        assertEquals(listOf<String?>("Plan"), over)
     }
 
     // Edit description builds the editor anew: with what was written, not what the page opened with.
@@ -125,7 +128,7 @@ class ListNotesTest : NotesComposeTest() {
     fun editDescriptionOpensWhatWasWritten() {
         var stored by mutableStateOf("Plan")
         var describe by mutableStateOf(0L)
-        rule.setContent { EnsydoTheme { ListNotes("l1", stored, describe, { written += it; stored = it }, core) } }
+        rule.setContent { EnsydoTheme { ListNotes("l1", stored, describe, { md, _ -> written += md; stored = md }, core) } }
         await { count("notes-row-0") > 0 }
         rule.onNodeWithTag("notes-row-0").performTextInput("!")
         await { rule.mainClock.advanceTimeBy(100); written == listOf("md1") }
@@ -145,7 +148,7 @@ class ListNotesTest : NotesComposeTest() {
                 EnsydoTheme {
                     ListContent(
                         ScreenState.Ready(sampleList.copy(description = description)), emptySet(), ui, PageHead("Work", LucidePaths.List, Color.Black), "route-list",
-                        rememberLazyListState(), {}, { _, _ -> }, {}, {}, {}, {}, {}, onDescribe = { written += it }, notesCore = FakeNotesCore(),
+                        rememberLazyListState(), {}, { _, _ -> }, {}, {}, {}, {}, {}, onDescribe = { md, _ -> written += md }, notesCore = FakeNotesCore(),
                     )
                 }
             }
