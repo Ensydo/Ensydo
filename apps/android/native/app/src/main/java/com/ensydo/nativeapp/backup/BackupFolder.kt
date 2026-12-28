@@ -178,14 +178,15 @@ object BackupFolder {
 
     /**
      * Writes a backup of [owner] into their folder: a new file named [name], filled by [write] ([skipped]: the
-     * records it couldn't read); then the earlier backups this install made there for [owner] go but the one before
-     * it and the newest complete one. The new file's document ID is written down before it's
+     * records it couldn't read; [unfetched]: the attachments there was no copy of to give it, null
+     * when they're left out by the setting); then the earlier backups this install made there for
+     * [owner] go but the ones [toDrop] keeps. The new file's document ID is written down before it's
      * filled, so a run cut off half-way is deleted by a later one. A failure deletes the
      * half-written file and returns null. When the folder is changed or let go meanwhile, the
      * finished file stays in the one it went to and nothing is noted of it: the new folder has no
      * backup yet.
      */
-    fun write(c: Context, owner: String, name: String, skipped: Int = 0, write: (java.io.OutputStream) -> BackupZip.Written): BackupZip.Written? {
+    fun write(c: Context, owner: String, name: String, skipped: Int, unfetched: Int?, write: (java.io.OutputStream) -> BackupZip.Written): BackupZip.Written? {
         val tree = tree(c, owner) ?: return null
         val cr = c.contentResolver
         val doc = try {
@@ -197,7 +198,7 @@ object BackupFolder {
         val id = DocumentsContract.getDocumentId(doc)
         val noted = synchronized(this) {
             (tree(c, owner) == tree).also {
-                if (it) saveMade(c, owner, made(c, owner) + Made(id, System.currentTimeMillis(), written = false, complete = false))
+                if (it) saveMade(c, owner, made(c, owner) + Made(id, System.currentTimeMillis(), written = false, complete = false, files = unfetched != null))
             }
         }
         if (!noted) {
@@ -211,21 +212,21 @@ object BackupFolder {
             if (delete(c, tree, id)) synchronized(this) { saveMade(c, owner, made(c, owner).filterNot { it.id == id }) }
             return null
         }
-        val complete = written.missing == 0 && skipped == 0
+        val missing = (unfetched ?: 0) + written.missing
         synchronized(this) {
-            if (tree(c, owner) == tree) finished(c, owner, tree, id, written, complete)
+            if (tree(c, owner) == tree) finished(c, owner, tree, id, written.bytes, missing, complete = missing == 0 && skipped == 0)
         }
         return written
     }
 
     /** The backup [id] is written: noted as the last one, and the earlier ones it replaces go. */
-    private fun finished(c: Context, owner: String, tree: Uri, id: String, written: BackupZip.Written, complete: Boolean) {
+    private fun finished(c: Context, owner: String, tree: Uri, id: String, bytes: Long, missing: Int, complete: Boolean) {
         val now = System.currentTimeMillis()
         saveMade(c, owner, made(c, owner).map { if (it.id == id) it.copy(at = now, written = true, complete = complete) else it })
         val gone = toDrop(made(c, owner), id).filter { delete(c, tree, it) }.toSet()
         val left = made(c, owner).filterNot { it.id in gone }
         saveMade(c, owner, left)
-        val last = Last(now, written.bytes, written.missing, left.filter { it.written }.asReversed().map { it.id })
+        val last = Last(now, bytes, missing, left.filter { it.written }.asReversed().map { it.id })
         prefs(c).edit().putString(
             KEY_LAST,
             JSONObject().put("at", last.at).put("bytes", last.bytes).put("missing", last.missing).put("ids", JSONArray(last.ids)).toString(),
@@ -235,14 +236,16 @@ object BackupFolder {
     /**
      * A backup this install made in the folder: its document ID, when, whether it was finished
      * ([written]; one that isn't was cut off), and whether it's [complete] (no attachment missing,
-     * no record skipped).
+     * no record skipped). [files]: attachments were to be in it (one from before this was noted
+     * counts as such).
      */
-    data class Made(val id: String, val at: Long, val written: Boolean, val complete: Boolean)
+    data class Made(val id: String, val at: Long, val written: Boolean, val complete: Boolean, val files: Boolean = true)
 
     /**
      * Which of [made] (in the order they were made) go once [newest] is written: all but it, the
      * finished one before it, and the newest complete one, which a backup with something missing
-     * never pushes out; one that was cut off goes too. Only this install's: backups another
+     * never pushes out, nor one without attachments (switched off) the newest complete one with
+     * them; one that was cut off goes too. Only this install's: backups another
      * install or a download put in the folder are never touched.
      */
     internal fun toDrop(made: List<Made>, newest: String): List<String> {
@@ -250,6 +253,7 @@ object BackupFolder {
         val keep = mutableSetOf(newest)
         written.firstOrNull { it.id != newest }?.let { keep += it.id }
         written.firstOrNull { it.complete }?.let { keep += it.id }
+        written.firstOrNull { it.complete && it.files }?.let { keep += it.id }
         return made.map { it.id }.filterNot { it in keep }
     }
 
@@ -258,7 +262,7 @@ object BackupFolder {
         val a = JSONArray(prefs(c).getString(MADE + owner, "[]"))
         List(a.length()) { i ->
             val o = a.getJSONObject(i)
-            Made(o.getString("id"), o.optLong("at"), o.optBoolean("written"), o.optBoolean("complete"))
+            Made(o.getString("id"), o.optLong("at"), o.optBoolean("written"), o.optBoolean("complete"), o.optBoolean("files", true))
         }
     } catch (_: Exception) {
         emptyList()
@@ -267,7 +271,7 @@ object BackupFolder {
     /** Written at once: the ID of a file about to be filled must be there if the process dies. */
     private fun saveMade(c: Context, owner: String, made: List<Made>) {
         val a = JSONArray()
-        for (m in made) a.put(JSONObject().put("id", m.id).put("at", m.at).put("written", m.written).put("complete", m.complete))
+        for (m in made) a.put(JSONObject().put("id", m.id).put("at", m.at).put("written", m.written).put("complete", m.complete).put("files", m.files))
         prefs(c).edit().putString(MADE + owner, a.toString()).commit()
     }
 
