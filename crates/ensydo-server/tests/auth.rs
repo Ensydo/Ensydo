@@ -1197,6 +1197,11 @@ async fn passkeys_and_their_challenges() {
         key: None,
     };
     assert!(!passkeys::add(c, &extra).await.unwrap(), "over the limit");
+    let theirs = NewPasskey {
+        user_id: other,
+        ..extra
+    };
+    assert!(passkeys::add(c, &theirs).await.unwrap(), "a limit each");
     let list = passkeys::list(c, id).await.unwrap();
     assert_eq!(list.len(), 20);
     let first = passkeys::find(c, "pk-0").await.unwrap().unwrap();
@@ -1211,6 +1216,20 @@ async fn passkeys_and_their_challenges() {
             .await
             .unwrap()
     );
+    // What happens to one passkey happens to no other: 1 is changed, 2 used, 1 deleted.
+    let others = async |changed: &'static [&'static str]| -> Vec<String> {
+        c.query(
+            "select p::text from passkeys p where id <> all($1) order by id",
+            &[&changed],
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect()
+    };
+    let before = others(&["pk-1", "pk-2"]).await;
+    assert_eq!(before.len(), 19);
     assert!(passkeys::set_key(c, id, "pk-1", Some(&slot)).await.unwrap());
     assert!(!passkeys::touch(c, other, "pk-1").await.unwrap());
     assert!(passkeys::touch(c, id, "pk-1").await.unwrap());
@@ -1221,6 +1240,7 @@ async fn passkeys_and_their_challenges() {
     assert!(!passkeys::delete(c, other, "pk-1").await.unwrap());
     assert!(passkeys::delete(c, id, "pk-1").await.unwrap());
     assert!(passkeys::find(c, "pk-1").await.unwrap().is_none());
+    assert_eq!(others(&["pk-1", "pk-2"]).await, before);
 }
 
 #[tokio::test]
