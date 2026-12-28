@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { tick } from 'svelte';
   import { HOLD_MAX_MS, animationsBusyFor, calm } from '#lib/calm.js';
   import { cardRows, screenRows } from '#lib/first-rows.js';
   import { motionBusyFor } from '#lib/motion-label.js';
@@ -64,6 +65,31 @@
   let heldRows = 0;
   /** Row height to assume until some were measured, px */
   const ROW_ESTIMATE = 40;
+
+  /** Each list's look for empty boxes in sight (buildInSight), on the whole page */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- called, never shown
+  const looks = new Map<() => boolean, HTMLElement | Window>();
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- called, never shown
+  const lookingAgain = new Set<HTMLElement | Window>();
+  /**
+   * Looks for empty boxes in sight again once those just found are built, still before the frame
+   * is drawn: a chunk's rows are rarely as tall as its box was (rows of 33 px in a box of 40 px
+   * each; a section's first chunk with none of its rows yet, data.firstRows), so building it brings
+   * the next box up into sight, also another section's. Seen only by the observer, after the
+   * frame, that one showed empty for a frame or two (xDzlhfj8). Each round builds a chunk or
+   * more, so it ends. Only the lists in the same scroller: a board's other columns don't move, and
+   * keep building a chunk a frame.
+   */
+  function lookAgain(scroller: HTMLElement | Window) {
+    if (lookingAgain.has(scroller)) return;
+    lookingAgain.add(scroller);
+    void tick().then(() => {
+      lookingAgain.delete(scroller);
+      let built = false;
+      for (const [look, its] of looks) if (its === scroller && look()) built = true;
+      if (built) lookAgain(scroller);
+    });
+  }
 
   /** The nearest element around `el` that scrolls vertically (or none: the page). */
   function scrollerOf(el: HTMLElement): HTMLElement | null {
@@ -287,7 +313,8 @@
     );
     if (!scrolled) {
       scrolled = scrollerOf(el) ?? window;
-      scrolled.addEventListener('scroll', buildInSight, { passive: true });
+      scrolled.addEventListener('scroll', onScroll, { passive: true });
+      looks.set(buildInSight, scrolled);
     }
     return observer;
   };
@@ -298,10 +325,12 @@
    * showed empty for a frame or more, behind each observer's report (0RgR2UO2). Only the boxes'
    * positions are read; the observers still do everything else. A box not reported yet (just laid
    * out: the rows above it may still be one-line rows' height, so it can look in sight) waits for
-   * its first report, as above.
+   * its first report, as above. Returns whether it built any: then what's below them moved
+   * (lookAgain).
    */
   let scrolled: HTMLElement | Window | undefined;
-  const buildInSight = () => {
+  const buildInSight = (): boolean => {
+    let built = false;
     seeTop();
     const v =
       scrolled instanceof HTMLElement
@@ -324,7 +353,12 @@
         job.cancelled = true;
         job.add();
       } else near.add(c.index);
+      built = true;
     }
+    return built;
+  };
+  const onScroll = () => {
+    if (buildInSight() && scrolled) lookAgain(scrolled);
   };
   /**
    * Watches the boxes of chunks waiting for their frame (stage), with no margin: one that
@@ -404,7 +438,8 @@
     release();
     observer?.disconnect();
     sight?.disconnect();
-    scrolled?.removeEventListener('scroll', buildInSight);
+    scrolled?.removeEventListener('scroll', onScroll);
+    looks.delete(buildInSight);
     for (const job of waiting.values()) job.cancelled = true;
     waiting.clear();
   });
