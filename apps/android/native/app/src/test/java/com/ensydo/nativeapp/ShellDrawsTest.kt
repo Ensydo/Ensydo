@@ -77,6 +77,7 @@ private object Shell {
     /** JSON reads of a field's name that aren't a record's, and why. */
     private val readsAllowed = mapOf(
         "com/ensydo/nativeapp/core/Driver.kt" to setOf("body"), // an HTTP request's body in the core's effect
+        "com/ensydo/nativeapp/core/ModelRequests.kt" to setOf("body"), // the same, of a request to Ask's model
         "com/ensydo/nativeapp/screens/list/ListLook.kt" to setOf("done"), // a view config's board Completed column, kept as the core wrote it
         "com/ensydo/nativeapp/store/ReviewPrompt.kt" to setOf("done"), // the core's own answer (its AllDone screen): nothing is left in the list
         "com/ensydo/nativeapp/capture/KeptShares.kt" to setOf("title"), // what another app shared: no task yet
