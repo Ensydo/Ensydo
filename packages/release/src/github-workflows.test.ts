@@ -254,9 +254,26 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     const native = read('native-app.yml');
     const host = '"$RUNNER_TEMP/rust-core/host';
     expect(native).toContain(`strip --strip-debug -o ${host}/libensydo_core_uniffi.so"`);
-    const units = native.split('\n').filter((l) => /^\s*\.\/gradlew .*tasks\[@\]/.test(l));
+    const units = native.split('\n').filter((l) => /^\s*g=\(\.\/gradlew /.test(l));
     expect(units).toHaveLength(1);
     expect(units[0]).toContain(`-PrustLib=${host}"`);
+  });
+
+  // gDc9Y7II: what Gradle keeps from compiling and lint, beside three test processes, was more than the machine has.
+  it('the native unit tests run in a small Gradle of their own, after everything is built', () => {
+    const native = read('native-app.yml');
+    const lines = native
+      .split('\n')
+      .filter((l) => /^\s*("\$\{g\[@\]\}"|build\+?=)/.test(l) || /build\+=/.test(l));
+    const tests = lines.filter((l) => /UnitTest\b|verifyRoborazzi/.test(l));
+    expect(tests).toHaveLength(1);
+    expect(tests[0]).toBe(lines.at(-1));
+    expect(tests[0]).toContain('-Dorg.gradle.jvmargs="-Xmx2g ');
+    expect(tests[0]).not.toMatch(/compile|lint|assemble|build\[@\]/);
+    // A task compiled by the second would bring the first's memory back.
+    expect(lines.join('\n')).toMatch(
+      /build=\(.*:compileDebugUnitTestSources .*:compilePlayReleaseUnitTestSources .*:compileFossReleaseUnitTestSources /,
+    );
   });
 
   it('next’s run is lighter and can’t stand in for `gate`', () => {

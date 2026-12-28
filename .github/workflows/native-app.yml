@@ -180,13 +180,17 @@ jobs:
           SAVES: ${{ github.ref == 'refs/heads/main' && (steps.gradle-cache.outputs.cache-hit != 'true' || steps.robolectric-cache.outputs.cache-hit != 'true') }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          # The tests run on the Play build; the F-Droid build has no Google libraries, and runs those of what differs in it.
-          tasks=(:shared:testDebugUnitTest :app:verifyRoborazziPlayRelease :app:noGoogleInFoss :app:testFossReleaseUnitTest --tests '*.store.*' --tests '*.push.*')
+          g=(./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PrustLib="$RUNNER_TEMP/rust-core/host" -PtestForks=3)
+          # First everything but the tests. Compiling and lint leave Gradle with 7.5 GB, which it only
+          # gives back when it ends: beside three test processes of 2 GB and more, the machine's 16 ran out.
+          build=(:shared:compileDebugUnitTestSources :app:compilePlayReleaseUnitTestSources :app:compileFossReleaseUnitTestSources :app:noGoogleInFoss)
           # No call into an Android newer than the oldest one the app installs on.
-          tasks+=(:app:lintPlayRelease)
-          if [ "$SAVES" = true ]; then tasks+=(:app:assemblePlayRelease); fi
-          # The tests in several processes: they're most of this job, and the machine has four CPUs.
-          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PrustLib="$RUNNER_TEMP/rust-core/host" -PtestForks=3 "${tasks[@]}"
+          build+=(:app:lintPlayRelease)
+          if [ "$SAVES" = true ]; then build+=(:app:assemblePlayRelease); fi
+          "${g[@]}" "${build[@]}"
+          # Then the tests, in several processes (the machine has four CPUs) beside a small Gradle. They run on
+          # the Play build; the F-Droid build has no Google libraries, and runs those of what differs in it.
+          "${g[@]}" -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8" :shared:testDebugUnitTest :app:verifyRoborazziPlayRelease :app:testFossReleaseUnitTest --tests '*.store.*' --tests '*.push.*'
 
       # Gradle's log leaves out an exception's suppressed ones (an earlier test's, in the same process); these have them.
       - name: Upload the failed tests' results
