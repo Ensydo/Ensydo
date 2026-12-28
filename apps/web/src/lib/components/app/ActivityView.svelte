@@ -6,6 +6,8 @@
   import Search from '@lucide/svelte/icons/search';
   import UserRound from '@lucide/svelte/icons/user-round';
   import X from '@lucide/svelte/icons/x';
+  import { InlineField } from '#lib/components/ui/inline-field/index.js';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import { app } from '#lib/app.svelte.js';
   import {
     allEvents,
@@ -156,22 +158,20 @@
           class="border-input bg-background focus-within:ring-ring/50 flex h-9 items-center gap-2 rounded-md border px-2.5 focus-within:ring-2"
         >
           <Search class="text-muted-foreground size-4 shrink-0" />
-          <input
+          <InlineField
             id="history-search"
-            class="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none"
             placeholder={m.history_search()}
             bind:value={query}
             data-testid="history-search"
           />
           {#if filtering}
-            <button
-              type="button"
-              class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-xs whitespace-nowrap"
+            <TextButton
+              class="flex items-center gap-1 whitespace-nowrap"
               onclick={clear}
               data-testid="history-clear"
             >
               <X class="size-3.5" />{m.history_clear()}
-            </button>
+            </TextButton>
           {/if}
         </label>
         <!-- One chip per filter, each opening its choices (a sheet on phones). A scroller clips

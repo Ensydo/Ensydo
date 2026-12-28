@@ -2,6 +2,7 @@
   import { SettingsBanner, SettingsGroup, SettingsRow, SettingsSelect } from './settings/index.js';
   import type { AccountInfo } from '@ensydo/kernel';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { CardRow } from '#lib/components/ui/card-row/index.js';
   import Ban from '@lucide/svelte/icons/ban';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -299,12 +300,7 @@
       <ul class="contents">
         {#each accounts as a (a.id)}
           <li class="row-rule">
-            <button
-              type="button"
-              class="hover:bg-accent active:bg-accent flex min-h-13 w-full items-center gap-3 px-4 py-2.5 text-start focus-ring-inset"
-              onclick={() => open(a.id)}
-              data-testid="server-account"
-            >
+            <CardRow size="lg" onclick={() => open(a.id)} data-testid="server-account">
               <span
                 class="bg-muted flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold"
                 >{name(a)[0]?.toUpperCase()}</span
@@ -333,7 +329,7 @@
                 >
               </span>
               <ChevronRight class="text-muted-foreground size-4 shrink-0" />
-            </button>
+            </CardRow>
           </li>
         {/each}
       </ul>

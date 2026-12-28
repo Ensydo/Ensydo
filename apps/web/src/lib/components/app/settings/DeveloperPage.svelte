@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import { CardRow } from '#lib/components/ui/card-row/index.js';
   import { Switch } from '#lib/components/ui/switch/index.js';
   import { m } from '#lib/i18n.js';
   import { reloadPage } from '#lib/native/platform.js';
@@ -32,19 +33,13 @@
 </script>
 
 {#snippet devAction(name: string, desc: string, run: () => void, busy: boolean, testid: string)}
-  <button
-    type="button"
-    class="hover:bg-accent active:bg-accent flex min-h-11 items-center gap-3 px-4 py-2.5 text-start row-rule focus-ring-inset disabled:pointer-events-none disabled:opacity-50"
-    disabled={busy}
-    onclick={run}
-    data-testid={testid}
-  >
+  <CardRow class="row-rule" disabled={busy} onclick={run} data-testid={testid}>
     <span class="flex min-w-0 flex-1 flex-col gap-0.5">
       <span class="text-sm font-medium">{name}</span>
       <span class="text-muted-foreground text-meta">{desc}</span>
     </span>
     <RefreshCw class={cn('text-muted-foreground size-4 shrink-0', busy && 'animate-spin')} />
-  </button>
+  </CardRow>
 {/snippet}
 
 {#if prefs.devSettings.current}

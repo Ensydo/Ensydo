@@ -6,6 +6,7 @@
   import { Button } from '#lib/components/ui/button/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import { unconfirmed } from '#lib/email-confirm.js';
   import { m } from '#lib/i18n.js';
   import { ui } from '#lib/ui.svelte.js';
@@ -140,11 +141,10 @@
           <span class="text-meta text-warning">
             {m.email_not_confirmed()}
             {#if !confirming}
-              <button
-                type="button"
-                class="text-foreground underline underline-offset-2"
+              <TextButton
+                variant="link"
                 onclick={() => (confirmOpen = true)}
-                data-testid="email-confirm-open">{m.email_confirm_action()}</button
+                data-testid="email-confirm-open">{m.email_confirm_action()}</TextButton
               >
             {/if}
           </span>
@@ -182,16 +182,15 @@
           <div class="flex flex-col gap-2">
             <div class="flex items-baseline justify-between gap-2">
               <Label for="new-email">{m.email_change_new()}</Label>
-              <button
-                type="button"
-                class="text-muted-foreground hover:text-foreground text-xs underline underline-offset-2"
+              <TextButton
+                variant="link-quiet"
                 disabled={busy}
                 onclick={() => {
                   sentTo = null;
                   code = '';
                   error = null;
                 }}
-                data-testid="email-change-other">{m.signup_other_email()}</button
+                data-testid="email-change-other">{m.signup_other_email()}</TextButton
               >
             </div>
             <p
@@ -212,16 +211,15 @@
             />
             <p class="text-muted-foreground text-xs">
               {m.email_code_sent({ email: sentTo })}
-              <button
-                type="button"
-                class="text-foreground underline underline-offset-2"
+              <TextButton
+                variant="link"
                 disabled={busy}
                 onclick={async () => {
                   busy = true;
                   error = null;
                   await sendCode().catch(() => (error = m.settings_offline()));
                   busy = false;
-                }}>{m.email_code_again()}</button
+                }}>{m.email_code_again()}</TextButton
               >
             </p>
           </div>

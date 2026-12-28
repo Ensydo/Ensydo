@@ -7,6 +7,7 @@
   import { app } from '#lib/app.svelte.js';
   import { shrinkAvatar } from '#lib/avatar.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { FilePick } from '#lib/components/ui/file-pick/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { m } from '#lib/i18n.js';
   import { colorName } from '#lib/color-names.js';
@@ -151,14 +152,7 @@
   </SettingsRow>
   {#if shows === 'picture'}
     <SettingsRow class="items-start">
-      <input
-        bind:this={fileInput}
-        type="file"
-        accept="image/*"
-        class="hidden"
-        data-testid="avatar-file"
-        onchange={picked}
-      />
+      <FilePick bind:ref={fileInput} accept="image/*" data-testid="avatar-file" onchange={picked} />
       <Button variant="outline" size="sm" onclick={() => fileInput?.click()} disabled={!profile}>
         {profile?.avatar ? m.profile_picture_change() : m.profile_picture_upload()}
       </Button>

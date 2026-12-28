@@ -4,6 +4,7 @@
   import { app } from '#lib/app.svelte.js';
   import { groups, createGroup, refreshGroups } from '#lib/groups.svelte.js';
   import { m } from '#lib/i18n.js';
+  import { CardRow } from '#lib/components/ui/card-row/index.js';
   import * as InputGroup from '#lib/components/ui/input-group/index.js';
   import MemberAvatar from '../MemberAvatar.svelte';
   import GroupPage from './GroupPage.svelte';
@@ -79,12 +80,7 @@
       <ul class="contents">
         {#each groups.list as g (g.id)}
           <li class="row-rule">
-            <button
-              type="button"
-              class="hover:bg-accent active:bg-accent flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-start focus-ring-inset"
-              onclick={() => open(g)}
-              data-testid="group-row"
-            >
+            <CardRow size="xl" onclick={() => open(g)} data-testid="group-row">
               <span class="flex shrink-0 -space-x-2" aria-hidden="true">
                 {#each g.members.slice(0, 3) as p (p.id)}
                   <MemberAvatar
@@ -104,7 +100,7 @@
                 >
               </span>
               <ChevronRight class="text-muted-foreground size-4 shrink-0" />
-            </button>
+            </CardRow>
           </li>
         {/each}
       </ul>
