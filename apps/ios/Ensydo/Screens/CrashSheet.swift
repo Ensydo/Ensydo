@@ -82,12 +82,12 @@ struct CrashSheet: View {
 
   private var sent: some View {
     VStack(alignment: .leading, spacing: 4) {
-      fact("Error", report.message)
-      fact("Where", report.place)
-      fact("Screen", report.screen)
-      fact("Version", report.version)
-      fact("When", report.at)
-      fact("Open for", report.uptime)
+      SentFact("Error", report.message)
+      SentFact("Where", report.place)
+      SentFact("Screen", report.screen)
+      SentFact("Version", report.version)
+      SentFact("When", report.at)
+      SentFact("Open for", report.uptime)
       if !report.stack.isEmpty {
         Text("Code lines").padding(.top, 4)
         Text(verbatim: report.stack.joined(separator: "\n"))
@@ -101,14 +101,5 @@ struct CrashSheet: View {
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-  }
-
-  private func fact(_ name: LocalizedStringKey, _ value: String) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Text(name).frame(width: 96, alignment: .leading)
-      Text(verbatim: value).foregroundStyle(Tone.foreground)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    .accessibilityElement(children: .combine)
   }
 }
