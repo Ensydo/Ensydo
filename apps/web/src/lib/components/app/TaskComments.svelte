@@ -8,7 +8,7 @@
   import { m } from '#lib/i18n.js';
   import { unnamed } from '#lib/people.js';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { openViewer, type ViewerItem } from '#lib/viewer.js';
   import { app } from '#lib/app.svelte.js';
   import { timeAgo } from '#lib/devices.js';
@@ -64,12 +64,10 @@
     commentEdits,
     dropCommentEdit,
     dropSavedEdit,
-    dropSentDraft,
     editedComment,
     editKey,
     keepCommentDraft,
     keepCommentEdit,
-    onCommentSent,
     type CommentEdit,
   } from '#lib/comment-drafts.js';
   import { keptEdits } from '#lib/kept-edits.js';
@@ -131,7 +129,10 @@
   let startedFor = '';
   $effect(() => {
     if (task.id === startedFor) return;
+    // (Moved to another list while it's open, it has a new ID: still the same.)
+    const moved = untrack(formerIds).includes(startedFor);
     startedFor = task.id;
+    if (moved) return;
     started = false;
     opened = false;
   });
@@ -328,51 +329,74 @@
    * Empties the field (its editor keeps its own text while it has the focus). Without an update
    * event, which would save the empty field as the draft of whatever task is shown by then.
    */
-  function emptyField() {
+  function clearField() {
+    typings++;
     draft = '';
     fieldEditor?.commands.clearContent(false);
+    void keepCommentDraft(app.db, task.id, '', former);
   }
-  /** Its kept draft goes too */
-  function clearField() {
-    emptyField();
-    void keepCommentDraft(app.db, task.id, '');
-  }
+  /** Counts the changes of the field here, so that a draft read before one isn't shown after it */
+  let typings = 0;
   /** Typed: kept on this device until it's sent or emptied (#lib/comment-drafts). */
   function typed(md: string) {
+    typings++;
     draft = md;
-    void keepCommentDraft(app.db, task.id, md);
+    void keepCommentDraft(app.db, task.id, md, former);
   }
-  /** The details are closed: there's no field any more */
-  let closed = false;
-  onDestroy(() => (closed = true));
-  // Sent, its files up only now, and opened again meanwhile with its text. (Only the field: the
-  // kept draft may be more by now, written in another tab.)
-  onDestroy(
-    onCommentSent((id, body) => {
-      if (id === task.id && draft.trim() === body) emptyField();
-    }),
-  );
+  /**
+   * The IDs the task had before it moved to another list, for what was kept under them. (Not one
+   * that's a task here: anyone in a shared list can write any ID there. The newest: each is looked
+   * up.)
+   */
+  const formerIds = () => task.formerIds.slice(-20).filter((id) => !data?.view.tasks.has(id));
+  /** The IDs it moved from while it's open here: still stored till the move is through */
+  let movedFrom: string[] = [];
+  /** The same, looked up: a long done or deleted task isn't in the view, only stored. */
+  async function formerTasks(): Promise<string[]> {
+    const ids = formerIds();
+    const storage = data?.reader()?.storage;
+    const stored = await Promise.all(ids.map((id) => storage?.get(id).catch(() => undefined)));
+    return ids.filter((id, i) => {
+      if (movedFrom.includes(id)) return true;
+      const p = stored[i]?.payload;
+      return !(p?.type === 'item' && (p.fields.completedAt || p.fields.deletedAt));
+    });
+  }
+  /** Whose drafts go once this one is sent or emptied */
+  let former: string[] = [];
   // Another task: its own unsent comment, if one was kept (the field shows with it).
   let draftFor = '';
   $effect(() => {
     const id = task.id;
     if (id === draftFor) return;
-    const switched = !!draftFor;
+    // Moved to another list while it's open: the same task, what's written stays in the field.
+    const moved = untrack(formerIds).includes(draftFor);
+    const switched = !!draftFor && !moved;
+    movedFrom = moved ? [...movedFrom, draftFor] : [];
+    // (The others only once they're looked up: one may be another task's.)
+    former = movedFrom;
     draftFor = id;
     if (switched) {
       draft = '';
       pending = [];
-      editingId = null;
       // Quietly: its update event was saved as the new task's draft, deleting the one kept there.
       fieldEditor?.commands.clearContent(false);
     }
-    void commentDraft(app.db, id).then((kept) => {
-      if (!kept || draftFor !== id || draft.trim()) return;
-      draft = kept;
-      started = true;
-    });
+    if (switched || moved) editingId = null;
+    void showKeptDraft(id);
     void openKeptEdit(id);
   });
+  async function showKeptDraft(id: string) {
+    const before = typings;
+    const ids = await formerTasks();
+    if (draftFor !== id) return;
+    former = ids;
+    const kept = await commentDraft(app.db, id, ids);
+    // (Written in, or emptied, since: that counts.)
+    if (!kept || draftFor !== id || draft.trim() || typings !== before) return;
+    draft = kept;
+    started = true;
+  }
 
   function addFiles(files: File[]) {
     const max = app.me?.files?.maxFileBytes;
@@ -457,7 +481,7 @@
     if (editingId && editEditor && focusEdit) editEditor.commands.focus('end');
   });
   const mine = () => task.comments.filter((c) => c.author === me);
-  const editsHere = () => commentEdits(app.db, [task.id, ...task.formerIds]);
+  const editsHere = async () => commentEdits(app.db, [task.id, ...(await formerTasks())]);
 
   /** An edit that was never saved opens with its task again. */
   async function openKeptEdit(id: string) {
@@ -547,6 +571,9 @@
     const body = draft.trim();
     // Its ID now: the edit's turn may come once the details have closed (dldyHTzs).
     const taskId = task.id;
+    const sentFormer = former;
+    /** Still the task shown, under a new ID if it moved to another list meanwhile */
+    const here = () => draftFor === taskId || formerIds().includes(taskId);
     const author = me;
     const before = task.comments.length;
     // Where the details were scrolled to: scrolled up from there meanwhile (while it's stored, or
@@ -576,10 +603,10 @@
           ]
         : undefined;
       const back = () => {
-        if (!shows || draftFor !== taskId || draft.trim()) return;
+        if (!shows || !here() || draft.trim()) return;
         draft = body;
         started = true;
-        void keepCommentDraft(app.db, taskId, body);
+        void keepCommentDraft(app.db, task.id, body);
       };
       if (shows) {
         clearField();
@@ -648,12 +675,16 @@
       if (sent) {
         // Only what was sent goes: more may be written by now, or another task be open.
         pending = pending.filter((f) => !files.includes(f));
-        if (!closed && draftFor === taskId) {
-          if (draft.trim() === body) emptyField();
+        if (here()) {
+          if (draft.trim() === body) clearField();
           void showSent(before, from, top);
+        } else {
+          // Another task is open: this one's draft goes, also if it moved to another list since.
+          const copies = [...data.view.tasks.values()].filter((t) => t.formerIds.includes(taskId));
+          const ids = [...sentFormer, ...copies.map((t) => t.id)];
+          if ((await commentDraft(app.db, taskId, ids)).trim() === body)
+            void keepCommentDraft(app.db, taskId, '', ids);
         }
-        // Its draft too, where the task was closed or just opened again.
-        void dropSentDraft(app.db, taskId, body);
       }
     } catch (err) {
       problem = fileErrorMessage(err);
