@@ -9175,6 +9175,16 @@
         }
       }
     },
+    "Schedule": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termine"
+          }
+        }
+      }
+    },
     "Search": {
       "localizations": {
         "de": {
@@ -11695,6 +11705,16 @@
         }
       }
     },
+    "Video call": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videoanruf"
+          }
+        }
+      }
+    },
     "View": {
       "localizations": {
         "de": {
@@ -12405,6 +12425,16 @@
         }
       }
     },
+    "all day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ganztägig"
+          }
+        }
+      }
+    },
     "assignees": {
       "localizations": {
         "de": {
@@ -13083,6 +13113,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "times"
+          }
+        }
+      }
+    },
+    "until %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bis %@"
           }
         }
       }
