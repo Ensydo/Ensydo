@@ -4,20 +4,15 @@ import SwiftUI
 /// Lists others want to share, on top of the Inbox: one as it is, several behind one line.
 struct InvitationCard: View {
   @Environment(Session.self) private var session
-  @State private var page: ScreenModel<Invitations>
   @State private var all = Launch.invitations
   /// The invitation accepted, while the profile has no name to give.
   @State private var naming: Invitations.Invitation?
   @State private var name = ""
   let joined: (Answering.Joined) -> Void
 
-  init(hub: ScreenHub, joined: @escaping (Answering.Joined) -> Void) {
-    _page = State(initialValue: ScreenModel(.page(.invitations), hub))
-    self.joined = joined
-  }
-
   var body: some View {
-    let invitations = page.shown.model?.invitations ?? []
+    let page = session.invitations.shown.model
+    let invitations = page?.invitations ?? []
     VStack(spacing: 0) {
       if invitations.count == 1, let one = invitations.first {
         row(one).padding(16)
@@ -41,9 +36,8 @@ struct InvitationCard: View {
       }
     }
     .frame(maxWidth: .infinity)
-    .animation(.snappy, value: page.shown.model)
+    .animation(.snappy, value: page)
     .pageRow()
-    .task { await page.run() }
     .sheet(isPresented: $all) {
       VStack(alignment: .leading, spacing: 24) { ForEach(invitations) { row($0) } }
         .padding(.horizontal, 20).padding(.vertical, 28)
@@ -99,8 +93,8 @@ struct InvitationCard: View {
         WideButton("Decline", quiet: true) { Task { await answering.decline(one) } }
         if one.canAccept {
           WideButton("Accept") {
-            if page.shown.model?.askName == true {
-              name = page.shown.model?.nameGuess ?? ""
+            if let page = session.invitations.shown.model, page.askName {
+              name = page.nameGuess
               naming = one
             } else {
               accept(one, nil)

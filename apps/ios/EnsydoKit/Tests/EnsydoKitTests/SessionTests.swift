@@ -700,6 +700,30 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:comments.draft
+  // @feature:comments.reply-edit-delete
+  @Test func aCommentIsChangedDeletedAndBack() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Fix the bike", from: .today))
+    s.draft("The rear", on: id)
+    var card = try await screen(s, .task(id), as: TaskCard.self) { $0.draft == "The rear" }
+    #expect(card.draft == "The rear")
+    s.comment(on: id, "The rear one")
+    card = try await screen(s, .task(id), as: TaskCard.self) { !$0.comments.isEmpty }
+    let comment = try #require(card.comments.first)
+    #expect(comment.own && !comment.unread)
+    s.edit(comment, "The front one")
+    card = try await screen(s, .task(id), as: TaskCard.self) { $0.comments.first?.editedAt != nil }
+    #expect(card.comments.map(\.body) == ["The front one"])
+    s.deleteComment(comment.id)
+    card = try await screen(s, .task(id), as: TaskCard.self) { $0.comments.isEmpty }
+    #expect(card.comments.isEmpty)
+    let done = try #require(s.undoable)
+    s.undo(done)
+    card = try await screen(s, .task(id), as: TaskCard.self) { !$0.comments.isEmpty }
+    #expect(card.comments.map(\.body) == ["The front one"])
+  }
+
   @Test func aListIsShownAsThisDeviceChose() async throws {
     let s = try await started()
     let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
