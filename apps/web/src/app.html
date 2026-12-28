@@ -192,6 +192,79 @@
         }
       })();
     </script>
+    <script>
+      // The app's code or styles don't come: a release replaced them between this page and its
+      // files (LvfQ3dSJ). Once the server answers, the page loads again. Nothing is on screen here,
+      // so 10 s after the last time is enough (lib/update.ts, once the app runs: a minute): two
+      // releases may follow each other, or the first reload met the server restarting. Each reload
+      // that didn't help doubles the wait, up to 5 min, so a broken release can't loop.
+      (() => {
+        const KEY = 'ensydo:reloaded';
+        const TIMES = 'ensydo:reloads';
+        // Still the outline, or the app's error page because a part didn't come (+page.svelte).
+        const starting = () => !!document.querySelector('#boot-shell, [data-part-missing]');
+        let stuck = false;
+        // Without its styles it's no use even if it starts; code may have come after all.
+        let bare = false;
+        const again = async () => {
+          if (!bare && !starting()) {
+            stuck = false;
+            return;
+          }
+          try {
+            const since = Date.now() - Number(sessionStorage.getItem(KEY) ?? 0);
+            const times = since < 600_000 ? Number(sessionStorage.getItem(TIMES) ?? 0) : 0;
+            if (since >= Math.min(10_000 * 2 ** times, 300_000)) {
+              // (HEAD: the service worker answers a GET from its cache, server or not. A sign-in
+              // proxy's redirect and a server without HEAD are answers too.)
+              const res = await fetch('/', {
+                method: 'HEAD',
+                cache: 'no-store',
+                redirect: 'manual',
+                signal: AbortSignal.timeout(15000),
+              });
+              const up = res.type === 'opaqueredirect' || res.status < 500 || res.status === 501;
+              if (up && (bare || starting())) {
+                sessionStorage.setItem(KEY, String(Date.now()));
+                sessionStorage.setItem(TIMES, String(times + 1));
+                // The app runs, only without its styles: it stores what's being typed first
+                // (lib/update.ts).
+                if (starting() || dispatchEvent(new Event('ensydo:reload', { cancelable: true })))
+                  location.reload();
+                return;
+              }
+            }
+          } catch {}
+          setTimeout(() => void again(), 2000);
+        };
+        const missing = () => {
+          if (stuck || !starting() || !location.protocol.startsWith('http')) return;
+          stuck = true;
+          void again();
+        };
+        addEventListener('unhandledrejection', (e) => {
+          if (/dynamically imported module|module script failed/i.test(e.reason?.message ?? ''))
+            missing();
+        });
+        // (Vite's own word for it, for the parts it loads later, whether or not the app catches the
+        // rejection; lib/update.ts, once it listens, doesn't reload twice within a minute.)
+        addEventListener('vite:preloadError', missing);
+        // A screen didn't come, and the error page is up instead (+page.svelte).
+        addEventListener('ensydo:part-missing', missing);
+        addEventListener(
+          'error',
+          (e) => {
+            const el = e.target;
+            if (!(el instanceof HTMLLinkElement) || el.rel !== 'stylesheet') return;
+            // Only the app's own: an extension may add one that never loads.
+            if (!el.href.startsWith(location.origin + '/_app/immutable/')) return;
+            bare ||= starting();
+            missing();
+          },
+          true,
+        );
+      })();
+    </script>
     %sveltekit.head%
   </head>
   <body>
