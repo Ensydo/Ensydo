@@ -141,6 +141,8 @@ export class RandomUser {
     readonly name = 'u',
     /** The spaces this user may write (a list viewed only: false) */
     readonly mayWrite: (space: string) => boolean = () => true,
+    /** Without one it never syncs, and has no files (nowhere to keep them here) */
+    readonly server = true,
   ) {}
 
   token = (kind: string) => `${kind}-${this.name}${++this.tokens}`;
@@ -182,7 +184,7 @@ export class RandomUser {
     const { engine, rand } = this;
     // The server takes a file only into a list it knows, and the apps sync first. Not always: a
     // backup has what waits here too.
-    this.online = rand.chance(0.6);
+    this.online = rand.chance(0.6) && this.server;
     if (this.online) await engine.sync();
     const { of, lists, items } = await this.see();
     const list = rand.pick(lists);
@@ -194,6 +196,7 @@ export class RandomUser {
     }
     // What sends or copies a file
     const files = this.online ? 1 : 0;
+    const copies = this.online || !this.server ? 1 : 0;
     const actions: [number, string, () => Promise<unknown>][] = [
       [20, 'task', () => this.task(list.id)],
       [14, 'edit', async () => task && this.edit(task)],
@@ -247,14 +250,14 @@ export class RandomUser {
       [6, 'line', async () => task && this.line(task)],
       [4, 'complete', async () => task && completeItem(engine, task.id, new Date(this.clock.now))],
       [
-        4 * files,
+        4 * copies,
         'move',
         async () => {
           const to = rand.pick(lists);
           if (task && to && to.id !== task.spaceId) await moveTree(engine, task.id, to.id);
         },
       ],
-      [2 * files, 'duplicate', async () => task && duplicateItem(engine, task.id)],
+      [2 * copies, 'duplicate', async () => task && duplicateItem(engine, task.id)],
       [
         4,
         'trash',
@@ -308,7 +311,7 @@ export class RandomUser {
         },
       ],
       [
-        2 * files,
+        2 * copies,
         'change habit',
         async () => {
           if (!habit) return;
