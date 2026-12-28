@@ -48,6 +48,7 @@ const view = (l: List, tasks: Task[], sections: View['sections'] = []): View => 
   sections,
   tasks,
   coreLists: [],
+  everyCoreList: [],
   areas: [],
   routineLists: new Set(),
   members: new Map(),

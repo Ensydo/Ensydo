@@ -38,6 +38,8 @@
 //! those alone, so no task is read), then
 //! [`ensydo_kernel::nesting::nested_lists_of`], which walks the view's ordered `lists` as the web
 //! does (`view.lists`: the active lists, so an archived or trashed one isn't shared along).
+//! Taking someone out, a new role, handing on and leaving walk every list instead
+//! ([`every_nested_list_of`]): an archived or trashed one keeps its members and its key.
 //!
 //! **A changed key is trusted only as the user saw it:** [`Outcome::KeyChanged`] carries the key
 //! (and its fingerprint) the server gave; [`Event::Invite`] comes back with that fingerprint as
@@ -83,9 +85,9 @@ use ensydo_kernel::account::{
 };
 use ensydo_kernel::nesting::{
     NestedList, NestingState, RemoveError, Sharer as _, complete_pending_invites,
-    confirm_key_versions, ensure_owners, invite_to_list, invited_done, leave_list, make_owner,
-    nested_lists_of, note_invited, reencrypt_lists, rekey_lists, remove_from_list, resend_invites,
-    set_role, take_new_keys,
+    confirm_key_versions, ensure_owners, every_nested_list_of, invite_to_list, invited_done,
+    leave_list, make_owner, nested_lists_of, note_invited, reencrypt_lists, rekey_lists,
+    remove_from_list, resend_invites, set_role, take_new_keys,
 };
 use ensydo_kernel::sharing::{
     KeyStatus, SharingError, check_key, list_contacts, peek_key, trust_contact, update_profile,
@@ -93,7 +95,7 @@ use ensydo_kernel::sharing::{
 use ensydo_kernel::sync::gate::Lock;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::sync::transport::{Method, encode_uri_component as enc};
-use ensydo_kernel::view::{Record, ViewOptions, project};
+use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
 use ensydo_types::protocol::{SpaceKind, SpaceRole};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -1182,7 +1184,7 @@ impl Flows {
                 _ => return Ok(()),
             };
             // (Removing someone changes keys, not how the lists nest: one read does for all.)
-            let lists = lists_of(&s).await.map_err(|f| f.code)?;
+            let lists = every_list_of(&s).await.map_err(|f| f.code)?;
             for person in people.filter(|p| *p != s.me).collect::<Vec<_>>() {
                 remove_from_list(&s, &lists, id, &person)
                     .await
@@ -1351,14 +1353,14 @@ async fn run(
         Event::SetRole {
             list, user, role, ..
         } => {
-            let lists = lists_of(s).await?;
+            let lists = every_list_of(s).await?;
             set_role(s, &lists, &list, &user, role.into())
                 .await
                 .map_err(|e| sharing_failure(&e))?;
             Ok(Outcome::RoleSet)
         }
         Event::Remove { list, user, .. } => {
-            let lists = lists_of(s).await?;
+            let lists = every_list_of(s).await?;
             match remove_from_list(s, &lists, &list, &user).await {
                 Ok(was_member) => Ok(Outcome::Removed { was_member }),
                 Err(RemoveError::StillInLists { lists, cause }) => Err(Failure {
@@ -1370,14 +1372,14 @@ async fn run(
             }
         }
         Event::MakeOwner { list, user, .. } => {
-            let lists = lists_of(s).await?;
+            let lists = every_list_of(s).await?;
             let along = make_owner(s, &lists, &list, &user)
                 .await
                 .map_err(|e| sharing_failure(&e))?;
             Ok(Outcome::OwnerMade { along })
         }
         Event::Leave { list, .. } => {
-            let lists = lists_of(s).await?;
+            let lists = every_list_of(s).await?;
             unassign_me(s, &lists, &list).await?;
             leave_list(s, &lists, &list)
                 .await
@@ -1663,14 +1665,25 @@ impl Failure {
     }
 }
 
-/// Every list the store holds as the flows read them (`nested_lists_of` over `project`): the
-/// records are read here, the lists worked out from them.
+/// The active lists the store holds as the flows read them ([`nested_lists_of`] over `project`):
+/// for sharing along and nesting.
 pub(crate) async fn lists_of(s: &CoreSharer) -> Result<Vec<NestedList>, Failure> {
+    lists_view(s).await.map(|v| nested_lists_of(&v))
+}
+
+/// Every list the store holds, the archived and trashed ones too ([`every_nested_list_of`]): for
+/// the flows that take someone out, change their role or hand a list on.
+async fn every_list_of(s: &CoreSharer) -> Result<Vec<NestedList>, Failure> {
+    lists_view(s).await.map(|v| every_nested_list_of(&v))
+}
+
+/// The view of the lists alone: their records are read here, the lists worked out from them.
+async fn lists_view(s: &CoreSharer) -> Result<ViewData, Failure> {
     let records = ensydo_kernel::nesting::lists_view_records(&s.engine, false)
         .await
         .map_err(|e| Failure::from_engine(&e))?;
     let watched = IndexMap::new();
-    let view = project(
+    Ok(project(
         records.into_iter().map(|r| Record {
             id: r.id,
             space_id: r.space_id,
@@ -1681,8 +1694,7 @@ pub(crate) async fn lists_of(s: &CoreSharer) -> Result<Vec<NestedList>, Failure>
             me: Some(&s.me),
             watched: &watched,
         },
-    );
-    Ok(nested_lists_of(&view))
+    ))
 }
 
 /// `findUser`: `None` for no such account (404, or a malformed address: 400).
