@@ -130,13 +130,19 @@ describe('type tuner', () => {
     const title = read('../../task-title.ts');
     expect(title).toContain('text-[1.125rem] leading-[round(1.4em,1px)]');
     expect(title).toContain('text-[1.03125rem] leading-[round(1.5556em,1px)]');
+    const kit = read('../../../routes/kit.css');
     const check = read('../app/ChecklistRow.svelte');
-    expect(check).toContain('mt-[0.53125rem] size-tick md:mt-[0.5rem] md:size-4');
-    expect(read('../../../routes/kit.css')).toContain('--spacing-tick: 1.1875rem;');
-    expect(check).toContain('text-row');
-    expect(check).toContain('py-[0.5625rem] text-row');
-    expect(check).toContain('md:py-2 md:text-check');
-    expect(check).toContain('min-h-[2.25rem]');
+    expect(check).toContain("'mt-[0.53125rem] md:mt-[0.5rem]'");
+    expect(check).toMatch(/<Checkbox\s+size="line"/);
+    expect(read('../ui/checkbox/checkbox.svelte')).toContain(
+      "size === 'line' && 'size-tick md:size-4'",
+    );
+    expect(kit).toContain('--spacing-tick: 1.1875rem;');
+    const checkText = read('../ui/checklist/checklist-field.svelte');
+    expect(checkText).toContain('py-[0.5625rem] text-row');
+    expect(checkText).toContain('md:py-2 md:text-check');
+    expect(check).toContain('min-h-check-line');
+    expect(kit).toContain('--spacing-check-line: 2.25rem;');
     expect(check).toContain('md:min-h-8');
     const header = read('../app/PageHeader.svelte');
     // (font-title on phones too since the Inter tuning, aDP35hJU)

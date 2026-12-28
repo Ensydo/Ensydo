@@ -146,7 +146,7 @@ export function shipped(device: Device, root: number, s: Settings = {}): Values 
     // layout.css .markdown-editor .tiptap
     body: rem(0.9375),
     bodyLine: 1.5,
-    // ChecklistRow: the description's (0.9375rem: 15 px), the box
+    // ChecklistRow, ChecklistField: the description's (0.9375rem: 15 px), the box
     // 1rem / 1.1875rem, the line min-h-8 / 2.25rem
     checkText: rem(0.9375),
     checkBox: desk ? rem(1) : rem(1.1875),
