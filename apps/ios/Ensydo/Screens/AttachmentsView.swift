@@ -1,4 +1,5 @@
 import EnsydoKit
+import ImageIO
 import QuickLook
 import SwiftUI
 
@@ -218,6 +219,7 @@ private struct FileTile: View {
   @Environment(Session.self) private var session
   @Environment(\.displayScale) private var scale
   @State private var picture: UIImage?
+  @State private var said = ""
 
   private var page: Bool { file.group == .page }
 
@@ -233,8 +235,11 @@ private struct FileTile: View {
               Glyph(file.kind == .video ? .play : .picture, 24).foregroundStyle(Tone.mutedForeground)
             }
             if opening { ProgressView() }
+            Text(said).font(.system(size: 9)).foregroundStyle(.red)
           }
         }
+        .onAppear { said = Previews.said }
+        .onReceive(NotificationCenter.default.publisher(for: .init("tilesaid"))) { _ in said = Previews.said }
         .overlay(alignment: .bottomTrailing) {
           if page {
             Text(file.label).type(Typography.chipMedium).foregroundStyle(.white)
@@ -269,6 +274,11 @@ private struct FileTile: View {
   private var pictures: [String: UIImage] = [:]
   /// Whose they are: another profile's start anew.
   private weak var files: Files?
+  static var said = "-"
+  static func say(_ t: String) {
+    said += "\n" + t
+    NotificationCenter.default.post(name: .init("tilesaid"), object: nil)
+  }
 
   /// Larger ones are fetched only when they're opened.
   private static let most: Int64 = 20 << 20
@@ -283,16 +293,46 @@ private struct FileTile: View {
     case .image, .drawing, .video, .pdf, .text: break
     default: return nil
     }
+    Self.say("\(file.kind) \(file.size ?? -1) opening")
     guard (file.size ?? .max) <= Self.most,
       let opened = await files.open(file, of: item, quietly: true)
-    else { return nil }
+    else {
+      Self.say("not opened, cancelled \(Task.isCancelled)")
+      return nil
+    }
+    Self.say("opened")
     defer { files.close(opened) }
     let request = QLThumbnailGenerator.Request(
       fileAt: opened.url, size: CGSize(width: 160, height: 200), scale: scale,
       representationTypes: .thumbnail)
-    guard let made = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
-    else { return nil }
-    let picture = made.uiImage
+    let start = Date()
+    let limit = Task {
+      try await Task.sleep(for: .seconds(5))
+      Self.say("QL cancel")
+      QLThumbnailGenerator.shared.cancel(request)
+    }
+    var picture: UIImage?
+    do {
+      let m = try await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
+      Self.say("QL type \(m.type.rawValue)")
+      picture = m.uiImage
+    } catch {
+      let e = error as NSError
+      Self.say("QL \(e.domain) \(e.code)")
+    }
+    limit.cancel()
+    Self.say("\(Int(Date().timeIntervalSince(start) * 1000)) ms")
+    if picture == nil {
+      let from = CGImageSourceCreateWithURL(opened.url as CFURL, nil)
+      let small = from.flatMap {
+        CGImageSourceCreateThumbnailAtIndex($0, 0, [
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceCreateThumbnailWithTransform: true,
+          kCGImageSourceThumbnailMaxPixelSize: 600] as CFDictionary)
+      }
+      Self.say("ImageIO \(small?.width ?? 0)")
+      picture = small.map { UIImage(cgImage: $0) }
+    }
     if self.files === files { pictures[file.id] = picture }
     return picture
   }

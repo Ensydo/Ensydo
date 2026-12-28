@@ -464,6 +464,7 @@ nonisolated final class TourTests: XCTestCase {
       NSPredicate(format: "identifier BEGINSWITH 'file '")).firstMatch
     see(file, "the picture on its task")
     XCTAssertEqual(file.identifier, "file leak.png")
+    look(8)
     // Its tile shows it, and not the sign for a picture.
     var blue = 0.0
     for _ in 0..<15 {
