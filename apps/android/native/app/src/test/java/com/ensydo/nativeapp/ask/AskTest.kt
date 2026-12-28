@@ -244,4 +244,132 @@ class AskTest {
         assertFalse(offersSteps(subtasks = true, done = true))
         assertFalse(offersSteps(subtasks = false, done = false))
     }
+
+    private fun ask(question: String): AskExchange {
+        Ask.talk.draft = question
+        Ask.talk.send()
+        return Ask.talk.exchanges.last()
+    }
+    private fun ended(outcome: String?, call: Int = lastCall()) = said("""{"call":"ask","asked":$call,"outcome":$outcome}""")
+    private val plan = """{"outcome":"answer","text":"Three tasks.","tasks":[{"id":"t1","title":"Move","list":"Home"}],"make":[
+        {"title":"Boxes","list":{"id":"l1","name":"Trip","shared":true},"date":"2027-01-04","note":"Big ones"},
+        {"title":"Van","list":null,"date":null,"note":null},{"title":"Keys","list":null,"date":null,"note":null}]}"""
+
+    // @feature:ask.ask
+    @Test
+    fun aQuestionGoesWithTheAnsweredOnesBeforeIt() {
+        ask(" What's due? ")
+        assertEquals("What's due?", sent.last().getString("question"))
+        assertEquals("", Ask.talk.draft)
+        // One at a time.
+        Ask.talk.draft = "And then?"
+        Ask.talk.send()
+        assertEquals(1, Ask.talk.exchanges.size)
+        ended("""{"outcome":"answer","text":"Two things.","tasks":[],"make":[]}""")
+        ask("Broken")
+        ended("""{"outcome":"failed","kind":"rate","message":null}""")
+        ask("Which first?")
+        assertEquals("""[{"question":"What's due?","answer":"Two things."}]""", sent.last().getJSONArray("earlier").toString())
+    }
+
+    // @feature:ask.consent
+    @Test
+    fun aQuestionAsksFirstAndCancelPutsItBack() {
+        val ex = ask("What's due?")
+        ended(asks)
+        assertTrue(ex.reply is AskReply.Asks)
+        assertEquals(listOf("question"), names())
+        Ask.talk.stop()
+        assertEquals("What's due?", Ask.talk.draft)
+        assertEquals(emptyList<AskExchange>(), Ask.talk.exchanges)
+        assertEquals("nothing went out", listOf("question"), names())
+        val again = ask("What's due?")
+        ended(asks)
+        Ask.talk.agree(again)
+        assertEquals(listOf("question", "question", "agree", "question"), names())
+        assertEquals("""["l1"]""", sent[2].getJSONArray("shared").toString())
+        assertEquals(AskReply.Busy, again.reply)
+    }
+
+    // @feature:ask.ask
+    @Test
+    fun aStoppedQuestionsAnswerComesTooLateAndWithoutAModelItsBackInTheField() {
+        ask("One")
+        val late = lastCall()
+        Ask.talk.draft = "Another"
+        Ask.talk.stop()
+        assertEquals("stop", sent.last().getString("event"))
+        assertEquals("what's typed stays", "Another", Ask.talk.draft)
+        ended(plan, late)
+        assertEquals(emptyList<AskExchange>(), Ask.talk.exchanges)
+        ask("Two")
+        ended("""{"outcome":"noModel"}""")
+        assertEquals("Two", Ask.talk.draft)
+        assertFalse("its sheet says so itself", Ask.needsSetup)
+        assertEquals("open", sent.last().getString("event"))
+    }
+
+    // @feature:ask.make-tasks
+    @Test
+    fun onlyTickedTasksAreMadeAndNoneTwice() {
+        val ex = ask("Plan the move")
+        ended(plan)
+        assertEquals("none is ticked at first", emptySet<Int>(), ex.picked)
+        Ask.talk.make(ex)
+        assertEquals("question", sent.last().getString("event"))
+        Ask.talk.pick(ex, 2)
+        Ask.talk.pick(ex, 0)
+        Ask.talk.make(ex)
+        val make = sent.last()
+        assertEquals("make", make.getString("event"))
+        val tasks = make.getJSONArray("tasks")
+        assertEquals(listOf("Boxes", "Keys"), List(tasks.length()) { tasks.getJSONObject(it).getString("title") })
+        assertEquals("l1", tasks.getJSONObject(0).getJSONObject("list").getString("id"))
+        assertEquals("Big ones", tasks.getJSONObject(0).getString("note"))
+        Ask.talk.make(ex)
+        assertEquals("once at a time", 1, names().count { it == "make" })
+        // Writing the second one failed: the first isn't made again.
+        ended("""{"outcome":"made","ids":["n1"]}""")
+        assertEquals(setOf(0), ex.made)
+        assertEquals(setOf(2), ex.picked)
+        assertTrue(ex.makeFailed)
+        Ask.talk.make(ex)
+        assertEquals("Keys", sent.last().getJSONArray("tasks").getJSONObject(0).getString("title"))
+        ended("""{"outcome":"made","ids":["n2"]}""")
+        assertEquals(setOf(0, 2), ex.made)
+        assertFalse(ex.makeFailed)
+    }
+
+    // @feature:ask.ask
+    @Test
+    fun theConversationGoesWithTheAccount() {
+        ask("What's due?")
+        ended(plan)
+        Ask.talk.draft = "typed"
+        Ask.detach()
+        assertEquals(emptyList<AskExchange>(), Ask.talk.exchanges)
+        assertEquals("", Ask.talk.draft)
+    }
+
+    // @feature:ask.ask
+    @Test
+    fun aQuestionTheCoreIsntGivenFailsInsteadOfWaiting() {
+        val ex = ask("What's due?")
+        Ask.note(AskNote.refused(sent.last())!!)
+        assertEquals(AskReply.Failed(null), ex.reply)
+        Ask.talk.retry(ex)
+        ended(plan)
+        Ask.talk.pick(ex, 1)
+        Ask.talk.make(ex)
+        Ask.note(AskNote.refused(sent.last())!!)
+        assertTrue(ex.makeFailed)
+        assertEquals("still ticked", setOf(1), ex.picked)
+    }
+
+    // @feature:ask.sent-log
+    @Test
+    fun whatWasSentShowsTheConversationThatWentAlong() {
+        val note = AskNote.parse(JSONObject("""{"call":"askRequest","slot":1,"at":2,"prompt":{"system":"S","earlier":[{"question":"Q1","answer":"A1"}],"user":"Q2"}}"""), false)
+        assertEquals("S\n\nQ1\n\nA1\n\nQ2", (note as AskNote.Request).text)
+    }
 }

@@ -85,6 +85,9 @@ class Chrome {
 
     /** + held's Ask: what it will be, until Settings › Assist. */
     var askSoon by mutableStateOf(false)
+
+    /** Ask's sheet (+ held's Ask, search's "Ask about your tasks"). */
+    var askOpen by mutableStateOf(false)
     var searchLifted by mutableStateOf(false)
     var sheet by mutableStateOf<SheetKind?>(null)
     var card by mutableStateOf<CardRequest?>(null)
