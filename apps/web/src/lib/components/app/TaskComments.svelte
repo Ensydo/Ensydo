@@ -629,12 +629,14 @@
           }),
         { long: true },
       );
-      // (Another task opened while it went up: its field, files and draft stay.)
-      if (sent && draftFor !== taskId) void keepCommentDraft(app.db, taskId, '');
-      else if (sent) {
-        clearField();
-        pending = [];
-        void showSent(before, from, top);
+      if (sent) {
+        // Only what was sent goes: more may be written by now, or another task be open.
+        pending = pending.filter((f) => !files.includes(f));
+        if (draftFor === taskId) {
+          if (draft.trim() === body) clearField();
+          void showSent(before, from, top);
+        } else if ((await commentDraft(app.db, taskId)).trim() === body)
+          void keepCommentDraft(app.db, taskId, '');
       }
     } catch (err) {
       problem = fileErrorMessage(err);
