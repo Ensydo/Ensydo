@@ -151,7 +151,8 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             if let ScreenKey::Task { id } = &key
                 && s.loaded
             {
-                s.comment_drafts.read(id, fx);
+                let ids = s.draft_ids(id);
+                s.comment_drafts.read(&ids, fx);
             }
             // A members screen asks for its people each time it's shown (the dialog's `load()`),
             // unless an ask is on its way already, and is told once, after the ask ([`people`]).
@@ -289,7 +290,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             }
         }
         Event::CommentDraft { task, body } => {
-            s.comment_drafts.keep(task, body, fx);
+            s.keep_draft(task, body, fx);
         }
         Event::CardTask { id } => {
             if s.held != id {
@@ -394,17 +395,7 @@ pub fn resolve(
                 s.reload(fx);
             }
             // A card shown before every record was read: its draft now.
-            let cards: Vec<String> = s
-                .shown
-                .keys()
-                .filter_map(|k| match k {
-                    ScreenKey::Task { id } => Some(id.clone()),
-                    _ => None,
-                })
-                .collect();
-            for id in cards {
-                s.comment_drafts.read(&id, fx);
-            }
+            s.read_card_drafts(fx);
         }
         (Waiting::Versions { generation }, Answer::Versions { versions }) => {
             if generation == s.generation {
@@ -420,6 +411,8 @@ pub fn resolve(
                 return Err(WrongAnswer);
             }
             s.apply(ids.into_iter().zip(records).collect(), true, fx);
+            // A shown card's task may have come from another list just now, with its draft.
+            s.read_card_drafts(fx);
         }
         (Waiting::CalendarCache, answer) => {
             let cx = s.cx.as_ref().filter(|_| s.loaded);
@@ -467,7 +460,10 @@ pub fn resolve(
             answer @ (Answer::Done | Answer::Failed { .. }),
         ) => {
             let stored = matches!(answer, Answer::Done);
-            s.comment_drafts.written(epoch, task, write, stored);
+            if s.comment_drafts.written(epoch, task.clone(), write, stored) {
+                let former = s.draft_ids(&task).split_off(1);
+                s.comment_drafts.clear(&former, fx);
+            }
         }
         (
             Waiting::CommentDraft { epoch, task },
@@ -478,12 +474,14 @@ pub fn resolve(
                 _ => None,
             };
             let card = ScreenKey::Task { id: task.clone() };
+            let shows = value.as_ref().is_some_and(|v| !v.trim().is_empty());
             // (Not if one was typed since: it's newer.) A card shown already gets its draft.
-            if s.comment_drafts.read_back(epoch, task, value)
-                && s.loaded
-                && s.shown.contains_key(&card)
-            {
-                s.refresh_only(fx, BTreeSet::new(), vec![card]);
+            if s.comment_drafts.read_back(epoch, task, value) && s.loaded {
+                if shows {
+                    s.refresh_only(fx, BTreeSet::new(), vec![card]);
+                }
+                // Nothing under the ID a moved task has now: under the ones it had before.
+                s.read_card_drafts(fx);
             }
         }
         (Waiting::Kept { generation }, answer @ (Answer::Meta { .. } | Answer::Failed { .. })) => {
