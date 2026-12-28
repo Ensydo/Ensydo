@@ -87,17 +87,17 @@ enum Words {
     }
   }
 
-  /// Said quietly after it: "Dec 26 · in 3 days".
+  /// Said quietly after it: "Dec 26 · in 3 days", tomorrow's "Thu, Dec 24".
   static func dayHint(_ iso: String, days: Int) -> String? {
     if days <= 0 { return nil }
     let day = date(iso)
     let today = Calendar.current.date(byAdding: .day, value: -days, to: day) ?? day
     let sameYear = Calendar.current.isDate(day, equalTo: today, toGranularity: .year)
-    let written = day.formatted(
-      sameYear
-        ? .dateTime.day().month(.abbreviated) : .dateTime.day().month(.abbreviated).year())
-    // Tomorrow's heading already says how far.
-    return days == 1 ? written : written + " · " + String(localized: "in \(days) days")
+    var form = Date.FormatStyle.dateTime.day().month(.abbreviated)
+    if !sameYear { form = form.year() }
+    // Tomorrow's heading already says how far, but not which day of the week.
+    if days == 1 { return day.formatted(form.weekday(.abbreviated)) }
+    return day.formatted(form) + " · " + String(localized: "in \(days) days")
   }
 
   /// A card's start, nil without one.
@@ -142,6 +142,15 @@ enum Words {
   }
 
   /// A day as the core takes it, `2026-12-22`.
+  static func iso(_ day: Date, plus days: Int) -> String {
+    iso(Calendar(identifier: .gregorian).date(byAdding: .day, value: days, to: day) ?? day)
+  }
+
+  static func days(from: String, to: String) -> Int {
+    Calendar(identifier: .gregorian)
+      .dateComponents([.day], from: date(from), to: date(to)).day ?? 0
+  }
+
   static func iso(_ day: Date) -> String {
     let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: day)
     return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
