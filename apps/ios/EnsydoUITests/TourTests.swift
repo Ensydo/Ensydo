@@ -436,19 +436,18 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["close card"].tap()
     XCTAssert(title.waitForNonExistence(timeout: 10), "the card is still open")
 
-    // The picture on it, from its own menu.
+    // The picture on it, by the page's button.
     safari.activate()
-    see(picture, "the page again")
-    let entry = safari.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share'")).firstMatch
-    // Safari comes back from behind the app: a press while it moves is lost. A busy simulator lifts
-    // the picture late, and its menu comes only while the finger is still there.
-    for seconds in [3.0, 5, 8] {
+    let send = safari.webViews.buttons["Share the picture"]
+    seeIn(safari, send, "the page again")
+    XCTAssert(send.wait(for: \.isEnabled, toEqual: true, timeout: 15), "the page has no picture to share")
+    // Safari comes back from behind the app: a tap while it moves is lost.
+    let sheet = safari.otherElements["ActivityListView"]
+    for _ in 0..<3 {
       Thread.sleep(forTimeInterval: 1)
-      picture.press(forDuration: seconds)
-      if entry.waitForExistence(timeout: 5) { break }
+      send.tap()
+      if sheet.waitForExistence(timeout: 10) { break }
     }
-    seeIn(safari, entry, "Share in the picture's menu")
-    entry.tap()
     shareToEnsydo(safari)
     app.activate()
     let file = app.descendants(matching: .any).matching(
