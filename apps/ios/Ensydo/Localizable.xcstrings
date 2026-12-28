@@ -3253,6 +3253,16 @@
         }
       }
     },
+    "Cards": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karten"
+          }
+        }
+      }
+    },
     "Category": {
       "localizations": {
         "de": {
@@ -6225,6 +6235,16 @@
         }
       }
     },
+    "Layout": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansicht"
+          }
+        }
+      }
+    },
     "Leave list": {
       "localizations": {
         "de": {
@@ -6851,6 +6871,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nach unten"
+          }
+        }
+      }
+    },
+    "Move left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach links"
+          }
+        }
+      }
+    },
+    "Move right": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach rechts"
           }
         }
       }

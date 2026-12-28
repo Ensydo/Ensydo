@@ -572,6 +572,8 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
   public let member: Bool?
   /// An area, not a list.
   public let area: Bool?
+  /// `list`, `board` or `notebook`: the user's choice, on all their devices.
+  public let layout: String?
   /// The tour's first list.
   public let tour: Bool?
 }
