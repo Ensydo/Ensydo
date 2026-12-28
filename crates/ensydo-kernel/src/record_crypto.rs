@@ -401,6 +401,12 @@ mod tests {
         assert_eq!(fix("a@d83d"), Some(json("a@fffd")));
         assert_eq!(fix("@de00b"), Some(json("@fffdb")));
         assert_eq!(fix("@d83d@d83d@de00"), Some(json("@fffd@d83d@de00")));
+        // A cut emoji costs only itself: not the note's line breaks and quotes, nor a whole emoji
+        // (the rat's second half is the first there is, U+DC00).
+        assert_eq!(
+            fix("a\\n\\\"b\\\" @d83d@dc00 @d83d"),
+            Some(json("a\\n\\\"b\\\" @d83d@dc00 @fffd"))
+        );
         // A pair, an escaped backslash before "ud83d", other escapes: nothing to fix.
         assert_eq!(fix("@d83d@de00 \\\\ud83d \\n @00e9"), None);
         let fixed = fix("x@d83d").unwrap_or_default();
