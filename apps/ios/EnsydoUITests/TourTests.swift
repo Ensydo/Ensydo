@@ -358,7 +358,7 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertLessThan(task.frame.maxY, hours.frame.minY + 4, "it still has a time")
     // Held and let go where it is, it doesn't open.
     drag(0.5, by: 0, 0)
-    XCTAssert(day.isHittable, "a hold opened it")
+    XCTAssert(app.buttons["upcoming month"].isHittable, "a hold opened it")
 
     // In the month, today's first task to the day beside it.
     app.buttons["upcoming month"].tap()
@@ -388,7 +388,7 @@ nonisolated final class TourTests: XCTestCase {
     let task = app.buttons["Update the client on the timeline"].firstMatch
     see(task, "the task of Work")
     app.buttons["calendar layers"].tap()
-    let work = app.buttons.matching(
+    let work = app.descendants(matching: .any).matching(
       NSPredicate(format: "identifier BEGINSWITH 'layer list:' AND label == 'Work'")).firstMatch
     see(work, "Work among the lists")
     look(1.5)

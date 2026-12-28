@@ -52,11 +52,14 @@ public enum CalendarDrag {
 
   /// The ends an action gives it: the quarters beside its own.
   public static func ends(of block: CalendarDays.Block) -> [Int] {
-    let end = block.point ? block.start : block.end
-    let least = block.start + quarter
+    ends(start: block.start, end: block.point ? block.start : block.end)
+  }
+
+  static func ends(start: Int, end: Int) -> [Int] {
+    let least = start + quarter
     let later = max(end + 1, least)
     return [(end - 1) / quarter * quarter, (later + quarter - 1) / quarter * quarter]
-      .filter { (least...(day - quarter)).contains($0) }
+      .filter { $0 >= least && $0 <= day - quarter }
   }
 }
 
