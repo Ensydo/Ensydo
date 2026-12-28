@@ -9,6 +9,8 @@ public enum AddedFrom: Hashable, Sendable {
   case list(String)
   /// A tag's page: with the tag.
   case tag(String)
+  /// Into the Inbox; Someday's put off.
+  case anytime, someday
   /// An area's page: into the Inbox.
   case area
   case other
@@ -19,6 +21,8 @@ public enum AddedFrom: Hashable, Sendable {
     case .upcoming: ["from": "upcoming"]
     case .list(let id): ["from": "list", "id": .string(id)]
     case .tag(let tag): ["from": "tag", "tag": .string(tag)]
+    case .anytime: ["from": "anytime"]
+    case .someday: ["from": "someday"]
     case .area: ["from": "area"]
     case .other: ["from": "other"]
     }

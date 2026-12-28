@@ -731,6 +731,22 @@
         }
       }
     },
+    "%lld of %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld von %2$lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
     "%lld of %lld done": {
       "localizations": {
         "de": {
@@ -1611,6 +1627,16 @@
         }
       }
     },
+    "Add favourites": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoriten hinzufügen"
+          }
+        }
+      }
+    },
     "Add item": {
       "localizations": {
         "de": {
@@ -1651,12 +1677,38 @@
         }
       }
     },
+    "Add to favourites": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu Favoriten hinzufügen"
+          }
+        }
+      }
+    },
     "Add “%@”": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ hinzufügen"
+          }
+        }
+      }
+    },
+    "Add, short": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
           }
         }
       }
@@ -1827,6 +1879,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Menge"
+          }
+        }
+      }
+    },
+    "Anytime": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jederzeit"
           }
         }
       }
@@ -2971,6 +3033,16 @@
         }
       }
     },
+    "Edit favourites": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoriten bearbeiten"
+          }
+        }
+      }
+    },
     "Edit list": {
       "localizations": {
         "de": {
@@ -3371,6 +3443,16 @@
         }
       }
     },
+    "Everything you can do whenever it suits you": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles, was du jederzeit angehen kannst"
+          }
+        }
+      }
+    },
     "Expand": {
       "localizations": {
         "de": {
@@ -3387,6 +3469,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgeklappt"
+          }
+        }
+      }
+    },
+    "Favourites": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favoriten"
+          }
+        }
+      }
+    },
+    "Favourites are full": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Favoritenplätze sind belegt"
           }
         }
       }
@@ -3417,6 +3519,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Filter"
+          }
+        }
+      }
+    },
+    "Five is the most. Take one out first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehr als fünf geht nicht. Nimm erst einen heraus"
           }
         }
       }
@@ -3567,6 +3679,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Symbol und Farbe"
+          }
+        }
+      }
+    },
+    "Ideas and plans for later": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ideen und Pläne für später"
           }
         }
       }
@@ -4407,6 +4529,16 @@
         }
       }
     },
+    "No open tasks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine offenen Aufgaben."
+          }
+        }
+      }
+    },
     "No priority": {
       "localizations": {
         "de": {
@@ -5163,6 +5295,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Frist entfernen"
+          }
+        }
+      }
+    },
+    "Remove from favourites": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus Favoriten entfernen"
           }
         }
       }
@@ -6403,6 +6545,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Monat"
+          }
+        }
+      }
+    },
+    "This spot opens": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Platz öffnet"
           }
         }
       }

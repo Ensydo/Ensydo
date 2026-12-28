@@ -26,8 +26,13 @@ struct BrowseView: View {
   @State private var account = Launch.settings.map { AccountSheet(page: SettingsPage(rawValue: $0)) }
   @State private var tiles: ScreenModel<Tiles>
   @Environment(Ways.self) private var ways
+  @Environment(Favourites.self) private var favourites
+  private let hub: ScreenHub
 
-  init(hub: ScreenHub) { _tiles = State(initialValue: ScreenModel(.tiles, hub)) }
+  init(hub: ScreenHub) {
+    self.hub = hub
+    _tiles = State(initialValue: ScreenModel(.tiles, hub))
+  }
 
   var body: some View {
     List {
@@ -35,6 +40,7 @@ struct BrowseView: View {
         head(browse)
         search
         routines
+        if let cells = favourites.shown { FavouritesRow(cells: cells).pageRow() }
         if let inbox = browse.inbox {
           row(inbox.name, count: inbox.count) {
             ListIconView(icon: inbox.icon, color: Tone.inbox, size: 20)
@@ -60,6 +66,7 @@ struct BrowseView: View {
           } action: {
             ways.open(.assigned)
           }
+          .modifier(FavouriteHold(value: "assigned"))
           .accessibilityIdentifier("assigned")
           .pageRow()
         }
@@ -91,9 +98,11 @@ struct BrowseView: View {
     }
     .page()
     .animation(.snappy, value: session.browse.shown.model)
+    .animation(.snappy, value: favourites.shown)
     .titled(String(localized: "Browse"))
     .sheet(item: $account) { AccountView(page: $0.page).says() }
     .task { await tiles.run() }
+    .task(id: favourites.stored) { await favourites.run(hub) }
     .sheet(isPresented: $adding) {
       ListForm(new: session.browse.shown.model?.freshColor) { ways.open(.list($0)) }.says()
     }
@@ -263,6 +272,7 @@ struct BrowseView: View {
       } action: {
         ways.open(.filter(filter))
       }
+      .modifier(FavouriteHold(value: "filter:\(filter.id)"))
       .accessibilityIdentifier("filter \(filter.name)")
       .pageRow()
     }
@@ -317,6 +327,7 @@ struct BrowseView: View {
 
   @ViewBuilder private func items(_ area: Browse.Area, _ place: Browse.Place) -> some View {
     Button { editing = place } label: { Label { Text(area.legacy ? "Edit list" : "Edit area") } icon: { Icon.edit.image() } }
+    FavouriteButton(value: place.id)
     if let at = area.movable {
       if at.at > 0 {
         Button("Move up", systemImage: "arrow.up") { session.moveArea(place.id, to: at.at - 1) }
@@ -360,6 +371,7 @@ struct BrowseView: View {
     } action: {
       ways.open(.list(place))
     }
+    .modifier(FavouriteHold(value: place.id))
     .accessibilityIdentifier("list \(place.name)")
     .pageRow()
   }
