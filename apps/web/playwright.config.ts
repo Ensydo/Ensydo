@@ -1,6 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 import { leaseTestInstance } from '../../dev/test-lease';
 
+// A run in the hour before midnight takes a zone where it's evening (the workers and browsers
+// inherit it), so no test starts on one day and ends on the next: a task's feed card is one per
+// day, and activity.spec had two (xDzlhfj8). midnight.spec tests the change of day, on its own clock.
+if (new Date().getHours() === 23) process.env.TZ = 'America/Sao_Paulo';
+
 // E2E_BASE_URL runs the tests against an already running app (e.g. the Docker image, see
 // dev/compose.e2e.yaml). Otherwise the build is served locally by dev/e2e-server.sh.
 const external = process.env.E2E_BASE_URL;
