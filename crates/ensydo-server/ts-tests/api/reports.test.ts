@@ -36,7 +36,7 @@ describe('usage statistics', () => {
       report([{ day: daysAgo(10), events: ['active'] }]),
       report([{ day: '2026-02-31', events: ['active'] }]),
       report([]),
-      { ...report([{ day: today(), events: [] }]), platform: 'ios' },
+      { ...report([{ day: today(), events: [] }]), platform: 'watch' },
       { ...report([{ day: today(), events: [] }]), device: 'mine' },
     ]) {
       const res = await c.json('/api/usage', 'POST', bad);
