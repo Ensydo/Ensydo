@@ -58,7 +58,7 @@ enum MainTab: Hashable {
 /// A page opened on a tab's own.
 enum Place: Hashable {
   case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
-  case anytime, someday, search, reminders, completed, archive, trash
+  case anytime, someday, search, calendar, updates, reminders, completed, archive, trash
   /// The places with their stars, or what else that favourite can open.
   case favourites, favourite(Choice)
 }
@@ -114,7 +114,9 @@ private struct PlacePage: View {
     case .favourites: FavouritesView(hub: hub)
     case .favourite(let one): FavouritesView(changing: one, hub: hub)
     case .search: SearchView(hub: hub)
-    case .reminders: RemindersView(hub: hub)
+    case .calendar: CalendarView(hub: hub)
+    case .updates: UpdatesPage(hub: hub, part: .forYou)
+    case .reminders: UpdatesPage(hub: hub, part: .reminders)
     case .completed: CompletedView(hub: hub)
     case .archive: BinView(.archive, hub: hub) { ways.open(.list($0)) }
     case .trash: BinView(.trash, hub: hub) { _ in }
@@ -139,6 +141,10 @@ private struct TabStack<Root: View>: View {
     }
     .tint(Tone.primaryText)
   }
+}
+
+extension Updates.List {
+  var place: Browse.Place { .init(id: id, name: name, icon: mark.icon, color: mark.color) }
 }
 
 private struct Tabs: View {
@@ -213,7 +219,7 @@ private struct Tabs: View {
     .onAppear {
       let places: [String: Place] = [
         "search": .search, "completed": .completed, "archive": .archive, "trash": .trash,
-        "assigned": .assigned, "reminders": .reminders,
+        "assigned": .assigned, "reminders": .reminders, "calendar": .calendar, "updates": .updates,
         "anytime": .anytime, "someday": .someday, "favourites": .favourites,
       ]
       guard let place = Launch.tag.map(Place.tag) ?? Launch.tab.flatMap({ places[$0] })

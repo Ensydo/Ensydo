@@ -20,7 +20,6 @@ struct ListPage: View {
   /// Put away or deleted here: back to where it was opened.
   @State private var leaving = false
   @Environment(Session.self) private var session
-  @Environment(OpenPlace.self) private var going: OpenPlace?
   @Environment(Ways.self) private var ways
 
   /// A section without a name of its own (what's in none) has no heading.
@@ -120,9 +119,9 @@ struct ListPage: View {
   private func joined(_ at: Answering.Joined) {
     Task {
       await session.sync()
-      if at.routines { return going?.place = .routines }
+      if at.routines { return ways.tab = .routines }
       for _ in 0..<60 {
-        if let place = session.browse.shown.model?.place(at.list) { return going?.place = .list(place) }
+        if let place = session.browse.shown.model?.place(at.list) { return ways.open(.list(place)) }
         try? await Task.sleep(for: .milliseconds(500))
       }
     }
