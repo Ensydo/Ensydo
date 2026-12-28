@@ -15,9 +15,15 @@ import { randomUUID } from 'node:crypto';
 import { parseDue, parseRemind, parseRepeat, run } from '../../../apps/cli/src/cli';
 import { SqliteStorage } from '../../../apps/cli/src/storage';
 import { withEngine } from '../../../apps/cli/src/session';
-import { coldCutoff, createHabit, DEFAULT_KDF, DEVICE_COPY, localDate } from '@ensydo/kernel';
-import { sodium } from '@ensydo/kernel/sodium';
-import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import {
+  coldCutoff,
+  createHabit,
+  DEFAULT_KDF,
+  DEVICE_COPY,
+  localDate,
+  type KdfParams,
+} from '@ensydo/kernel';
+import { afterAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { emailLookup, setupServer } from './server';
 
 const { app, sql } = setupServer();
@@ -25,34 +31,39 @@ const { app, sql } = setupServer();
 /**
  * Argon2id at DEFAULT_KDF (256 MiB × 3) takes ~0.9 s per sign-up or login, and seconds under
  * load: one test here derived 10 times, 17 s of its 20 s timeout on a busy box (9twzZJNa). These
- * tests are about the CLI's flows, so a hash of every input stands in for it: the same password,
- * salt (a login's is the email) and parameters give the same keys, any other gives others, as with
- * Argon2id (core's keys tests run the real one). `realKdf(true)` runs the real one: the parameters
- * test keeps one real end-to-end derivation.
+ * tests are about the CLI's flows, so its login keys come from the kernel at almost no cost, with
+ * the parameters asked for mixed into the password: the same email, password and parameters give
+ * the same keys, any other gives others, as at full cost (core's keys tests run that).
+ * `kdfCost.real` turns the full cost on: the parameters test keeps real derivations, and the test
+ * after it checks that the CLI's go through here.
  */
-const s = await sodium();
-const argon2id = s.crypto_pwhash.bind(s);
-let real = false;
-const realKdf = (on: boolean) => {
-  real = on;
-};
-s.crypto_pwhash = ((
-  len: number,
-  pw: string | Uint8Array,
-  salt: Uint8Array,
-  ops: number,
-  mem: number,
-  alg: number,
-) =>
-  real
-    ? argon2id(len, pw, salt, ops, mem, alg)
-    : s.crypto_generichash(
-        len,
-        typeof pw === 'string' ? s.from_string(pw) : pw,
-        s.crypto_generichash(32, s.from_string(`${alg}:${ops}:${mem}:${s.to_hex(salt)}`), null),
-      )) as typeof s.crypto_pwhash;
-afterAll(() => {
-  s.crypto_pwhash = argon2id;
+const kdfCost = vi.hoisted(() => ({ real: false, cheap: 0 }));
+vi.mock(import('@ensydo/kernel'), async (importOriginal) => {
+  const kernel = await importOriginal();
+  const cheap = (password: string, kdf: KdfParams) => {
+    kdfCost.cheap++;
+    return {
+      password: `${kdf.alg}:${kdf.opslimit}:${kdf.memlimit}:${password}`,
+      kdf: { ...kdf, opslimit: 1, memlimit: 64 * 1024 },
+    };
+  };
+  return {
+    ...kernel,
+    newLoginKeys: async (email, password, target = kernel.DEFAULT_KDF) => {
+      if (kdfCost.real) return kernel.newLoginKeys(email, password, target);
+      const low = cheap(password, target);
+      return { ...(await kernel.deriveLoginKeys(email, low.password, low.kdf)), kdf: target };
+    },
+    deriveAllLoginKeys: async (email, password, params) => {
+      if (kdfCost.real) return kernel.deriveAllLoginKeys(email, password, params);
+      const low = cheap(password, params.kdf);
+      const keys = await kernel.deriveAllLoginKeys(email, low.password, {
+        ...params,
+        kdf: low.kdf,
+      });
+      return { ...keys, kdf: params.kdf };
+    },
+  };
 });
 
 /** What the link in the confirmation email does: only confirmed emails find someone to share with. */
@@ -1088,8 +1099,10 @@ describe('cli', () => {
         >`select login_kdf from users where email_hmac = ${emailLookup(email)}`
       )[0]!.login_kdf;
     // A new account gets DEFAULT_KDF; logging in again asks first and derives the same.
-    realKdf(true);
-    onTestFinished(() => realKdf(false));
+    kdfCost.real = true;
+    onTestFinished(() => {
+      kdfCost.real = false;
+    });
     const a = cli(`kdf-${randomUUID()}@example.com`);
     expect((await a.ensydo('signup', app.url, a.email)).code).toBe(0);
     expect(await kdfOf(a.email)).toEqual(DEFAULT_KDF);
@@ -1112,6 +1125,14 @@ describe('cli', () => {
     expect((await b.ensydo('login', app.url, b.email)).code).toBe(0);
     expect(await kdfOf(b.email)).toBeNull();
     expect((await b.ensydo('ls')).code).toBe(0);
+  });
+
+  it("takes this file's cheap login keys, not Argon2id at full cost", async () => {
+    kdfCost.cheap = 0;
+    const a = cli(`cheap-${randomUUID()}@example.com`);
+    expect((await a.ensydo('signup', app.url, a.email)).code).toBe(0);
+    expect((await a.ensydo('login', app.url, a.email)).code).toBe(0);
+    expect(kdfCost.cheap).toBe(2);
   });
 
   it('refuses a wrong password', async () => {
