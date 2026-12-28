@@ -18,6 +18,7 @@ struct EnsydoApp: App {
             if !Launch.steps { session.first.hide(quietly: true) }
             await session.fillDemo()
             if Launch.routines { await session.fillDemoRoutines() }
+            Launch.filled = true
             if Launch.startSync { _ = await session.startSyncing() }
           } else if Launch.local, session.phase == .welcome {
             await session.startLocal()
@@ -81,6 +82,11 @@ private struct FinishedCalendars: CalendarNet {
 enum Launch {
   /// `-demo YES`: a throwaway profile with the demo's tasks, apart from the user's.
   static let demo = UserDefaults.standard.bool(forKey: "demo")
+  /// The demo's tasks are all there: an import is read against its lists.
+  static var filled = !demo
+  static func full() async {
+    while !filled, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+  }
   /// `-demo YES -steps YES`: with Get started, which the demo otherwise goes without.
   static let steps = UserDefaults.standard.bool(forKey: "steps")
   /// `-fresh YES`: a throwaway profile, still to be started.
