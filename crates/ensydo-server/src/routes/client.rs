@@ -222,7 +222,10 @@ impl ProblemReport {
             && self.stack.len() <= 30
             && self.stack.iter().all(|s| js_len(s) <= 200)
             && js_len(&self.version) <= 40
-            && matches!(self.platform.as_str(), "android" | "desktop" | "web")
+            && matches!(
+                self.platform.as_str(),
+                "android" | "desktop" | "ios" | "web"
+            )
             && screen
     }
 }
@@ -384,5 +387,12 @@ mod tests {
         assert!(report("/settings/sharing").valid());
         assert!(!report("settings").valid());
         assert!(!report("/l/AbC").valid());
+        for (platform, taken) in [("android", true), ("ios", true), ("watch", false)] {
+            let told = ProblemReport {
+                platform: platform.into(),
+                ..report("/")
+            };
+            assert_eq!(told.valid(), taken, "{platform}");
+        }
     }
 }

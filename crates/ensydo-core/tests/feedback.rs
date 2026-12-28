@@ -682,6 +682,25 @@ fn a_report_of_a_panic_in_the_core_names_its_place_in_the_code() {
     );
 }
 
+/// iOS tells of a crash by its kind and where in which binary it was: that survives the cleaning.
+#[test]
+fn an_iphone_s_report_keeps_where_in_the_app_it_was() {
+    let frames = ["at Ensydo +0x1a2b3c", "at libswiftCore.dylib +0xabcdef12"];
+    let report = report::build(
+        &Crash {
+            place: "app".into(),
+            name: "EXC_BREAKPOINT SIGTRAP".into(),
+            frames: frames.map(String::from).to_vec(),
+            at: NOW,
+            ..Crash::default()
+        },
+        "0.1.0",
+    );
+    assert_eq!(report["kind"], "crash app exc_breakpoint sigtrap");
+    assert_eq!(report["message"], "EXC_BREAKPOINT SIGTRAP");
+    assert_eq!(report["stack"], json!(frames));
+}
+
 #[test]
 fn only_the_runtime_s_own_messages_go_never_content() {
     let report = |name: &str, message: &str, cause: bool| {
