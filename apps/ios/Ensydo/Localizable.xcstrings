@@ -1791,6 +1791,16 @@
         }
       }
     },
+    "Adds what’s in a backup to your data. Nothing here is replaced: where something changed since the backup, the newer change wins.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fügt den Inhalt einer Sicherung zu deinen Daten hinzu. Hier wird nichts ersetzt: Wo sich seit der Sicherung etwas geändert hat, gewinnt die neuere Änderung."
+          }
+        }
+      }
+    },
     "After %lld times": {
       "localizations": {
         "de": {
@@ -1931,6 +1941,16 @@
         }
       }
     },
+    "All your data as a JSON file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle deine Daten als JSON-Datei"
+          }
+        }
+      }
+    },
     "All your routines in one view": {
       "localizations": {
         "de": {
@@ -1967,6 +1987,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Menge"
+          }
+        }
+      }
+    },
+    "An encrypted copy of all your data, attachments included. Only your recovery key opens it. Keep it somewhere safe: it brings your data to a new phone or account, even without a server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine verschlüsselte Kopie all deiner Daten samt Anhängen. Nur dein Wiederherstellungsschlüssel öffnet sie. Bewahr sie gut auf: Damit bekommst du deine Daten auf ein neues Handy oder in ein neues Konto, auch ohne Server."
+          }
+        }
+      }
+    },
+    "An encrypted copy of your tasks, attachments included, as a file. It opens with a recovery key, which you note down once, before the first download.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine verschlüsselte Kopie deiner Aufgaben samt Anhängen, als Datei. Sie öffnet sich mit einem Wiederherstellungsschlüssel, den du dir einmal notierst, vor dem ersten Download."
           }
         }
       }
@@ -2301,6 +2341,36 @@
         }
       }
     },
+    "Attachments left out because they couldn’t be fetched: %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhänge, die nicht geladen werden konnten und fehlen: %lld."
+          }
+        }
+      }
+    },
+    "Attachments that couldn’t be restored: %lld. Keep the backup, and restore it again to try them once more.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhänge, die nicht wiederhergestellt werden konnten: %lld. Behalte die Sicherung und stell sie noch einmal wieder her, um es erneut zu versuchen."
+          }
+        }
+      }
+    },
+    "Attachments that couldn’t be uploaded: %lld. Restore again once you’re online.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhänge, die nicht hochgeladen werden konnten: %lld. Stell die Sicherung noch einmal wieder her, sobald du online bist."
+          }
+        }
+      }
+    },
     "Automatic": {
       "localizations": {
         "de": {
@@ -2351,6 +2421,56 @@
         }
       }
     },
+    "Back up your tasks or export them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichere deine Aufgaben oder exportiere sie."
+          }
+        }
+      }
+    },
+    "Backed up (%@).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesichert (%@)."
+          }
+        }
+      }
+    },
+    "Backing up…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gesichert …"
+          }
+        }
+      }
+    },
+    "Backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung"
+          }
+        }
+      }
+    },
+    "Backup & export": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung & Export"
+          }
+        }
+      }
+    },
     "Backup code": {
       "localizations": {
         "de": {
@@ -2367,6 +2487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ersatzcodes"
+          }
+        }
+      }
+    },
+    "Backup from %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung vom %@"
           }
         }
       }
@@ -2597,6 +2727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nochmal wählen, um sie auszuschließen"
+          }
+        }
+      }
+    },
+    "Choose backup file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherungsdatei wählen"
           }
         }
       }
@@ -2881,6 +3021,26 @@
         }
       }
     },
+    "Couldn’t make the backup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sicherung hat nicht geklappt."
+          }
+        }
+      }
+    },
+    "Couldn’t restore the backup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Wiederherstellung hat nicht geklappt."
+          }
+        }
+      }
+    },
     "Couldn’t save your keys: the server didn’t answer. Try again in a moment.": {
       "localizations": {
         "de": {
@@ -3151,6 +3311,26 @@
         }
       }
     },
+    "Delete everything": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles löschen"
+          }
+        }
+      }
+    },
+    "Delete everything on this device?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles auf diesem Gerät löschen?"
+          }
+        }
+      }
+    },
     "Delete for everyone": {
       "localizations": {
         "de": {
@@ -3341,6 +3521,26 @@
         }
       }
     },
+    "Deletes your tasks, lists and settings from this device and signs you out. What has reached the server stays there; if some changes haven’t yet, you’re asked again first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löscht deine Aufgaben, Listen und Einstellungen von diesem Gerät und meldet dich ab. Was schon auf dem Server ist, bleibt dort; sind noch Änderungen nicht dort, wirst du vorher noch einmal gefragt."
+          }
+        }
+      }
+    },
+    "Deletes your tasks, lists and settings from this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löscht deine Aufgaben, Listen und Einstellungen von diesem Gerät."
+          }
+        }
+      }
+    },
     "Deleting your account": {
       "localizations": {
         "de": {
@@ -3457,6 +3657,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heute nicht aussetzen"
+          }
+        }
+      }
+    },
+    "Download": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herunterladen"
+          }
+        }
+      }
+    },
+    "Download all your data as a JSON file: lists, sections, tasks with subtasks, notes, dates, repeats, reminders, tags, checklists, comments, attachment details (not the files themselves), done and trashed tasks, and routines. The file is made on this device and nothing is sent anywhere. It isn’t encrypted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lade alle deine Daten als JSON-Datei herunter: Listen, Abschnitte, Aufgaben mit Unteraufgaben, Notizen, Datumsangaben, Wiederholungen, Erinnerungen, Tags, Checklisten, Kommentare, Anhang-Angaben (ohne die Dateien selbst), erledigte und gelöschte Aufgaben sowie Routinen. Die Datei entsteht auf diesem Gerät und wird nirgendwohin gesendet. Sie ist nicht verschlüsselt."
           }
         }
       }
@@ -3677,6 +3897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leer: aus deinem Namen."
+          }
+        }
+      }
+    },
+    "Encrypted backup file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselte Sicherungsdatei"
           }
         }
       }
@@ -4101,6 +4331,16 @@
         }
       }
     },
+    "Export": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export"
+          }
+        }
+      }
+    },
     "Files": {
       "localizations": {
         "de": {
@@ -4501,6 +4741,16 @@
         }
       }
     },
+    "Include attachments": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhänge mitsichern"
+          }
+        }
+      }
+    },
     "Indigo": {
       "localizations": {
         "de": {
@@ -4651,6 +4901,16 @@
         }
       }
     },
+    "Kept in Drafts: %lld you had deleted for good.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Entwürfen: %lld, die du endgültig gelöscht hattest."
+          }
+        }
+      }
+    },
     "Language": {
       "localizations": {
         "de": {
@@ -4793,6 +5053,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Späteste zuerst"
+          }
+        }
+      }
+    },
+    "Left out (unreadable, or lists you can’t edit): %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgelassen (nicht lesbar, oder Listen, die du nicht bearbeiten kannst): %lld."
+          }
+        }
+      }
+    },
+    "Left out because they couldn’t be read: %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgelassen, weil sie nicht lesbar waren: %lld."
           }
         }
       }
@@ -6307,6 +6587,16 @@
         }
       }
     },
+    "Pick a backup file (ensydo-backup-….zip, from Settings › Backup & export) and type its recovery key. Its tasks are set up on this device, without an account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle eine Sicherungsdatei (ensydo-backup-….zip, aus Einstellungen › Sicherung & Export) und gib ihren Wiederherstellungsschlüssel ein. Ihre Aufgaben werden auf diesem Gerät eingerichtet, ohne Konto."
+          }
+        }
+      }
+    },
     "Pick how often it repeats below.": {
       "localizations": {
         "de": {
@@ -6707,6 +6997,16 @@
         }
       }
     },
+    "Replaces the recovery key your backups open with. Backups made before still open with the old one only.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ersetzt den Wiederherstellungsschlüssel, mit dem sich deine Sicherungen öffnen. Ältere Sicherungen öffnen sich weiter nur mit dem alten."
+          }
+        }
+      }
+    },
     "Reply…": {
       "localizations": {
         "de": {
@@ -6747,6 +7047,36 @@
         }
       }
     },
+    "Restore": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restore from a backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus einer Sicherung wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restore from backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus Sicherung wiederherstellen"
+          }
+        }
+      }
+    },
     "Restore list %@": {
       "localizations": {
         "de": {
@@ -6763,6 +7093,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgabe %@ wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restored: %lld new or newer than here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederhergestellt: %lld neu oder neuer als hier."
+          }
+        }
+      }
+    },
+    "Restoring…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird wiederhergestellt …"
           }
         }
       }
@@ -8007,6 +8357,16 @@
         }
       }
     },
+    "That didn’t work. Try again in a moment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das hat nicht geklappt. Versuch es gleich noch einmal."
+          }
+        }
+      }
+    },
     "That isn’t this account’s recovery key.": {
       "localizations": {
         "de": {
@@ -8023,6 +8383,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieses Bild ließ sich nicht verwenden. Versuch es mit einem anderen."
+          }
+        }
+      }
+    },
+    "That recovery key doesn’t open this backup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Wiederherstellungsschlüssel öffnet diese Sicherung nicht."
           }
         }
       }
@@ -8083,6 +8453,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das aktuelle Passwort ist falsch."
+          }
+        }
+      }
+    },
+    "The export didn’t work.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Export hat nicht geklappt."
           }
         }
       }
@@ -8237,6 +8617,26 @@
         }
       }
     },
+    "This backup belongs to another account. Restore it when you set up a new account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Sicherung gehört zu einem anderen Konto. Stell sie wieder her, wenn du ein neues Konto einrichtest."
+          }
+        }
+      }
+    },
+    "This backup was made by a newer version of the app. Update the app first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Sicherung stammt von einer neueren Version der App. Aktualisiere die App zuerst."
+          }
+        }
+      }
+    },
     "This device": {
       "localizations": {
         "de": {
@@ -8263,6 +8663,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das ist dein neuer Wiederherstellungsschlüssel. Sobald du ihn bestätigst, funktioniert der alte nicht mehr. Ältere Sicherungen lassen sich nur mit dem alten Schlüssel öffnen, bewahr ihn also auf, bis du eine neue Sicherung gemacht hast."
+          }
+        }
+      }
+    },
+    "This is your recovery key. Keep it somewhere safe, away from this device: without it, a backup can’t be opened, and nobody can reset it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist dein Wiederherstellungsschlüssel. Bewahre ihn sicher auf, nicht auf diesem Gerät: Ohne ihn lässt sich eine Sicherung nicht öffnen, und niemand kann ihn zurücksetzen."
+          }
+        }
+      }
+    },
+    "This isn’t a backup of this app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist keine Sicherung dieser App."
           }
         }
       }
@@ -9047,6 +9467,16 @@
         }
       }
     },
+    "Without them the backup is smaller, but restoring brings tasks back without their files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne sie ist die Sicherung kleiner, aber Aufgaben kommen beim Wiederherstellen ohne ihre Dateien zurück."
+          }
+        }
+      }
+    },
     "Won’t do": {
       "localizations": {
         "de": {
@@ -9297,12 +9727,32 @@
         }
       }
     },
-    "Your tasks, lists, files, devices, passkeys and agents are deleted for good. This can’t be undone. What you wrote in other people’s lists stays, shown as by a deleted user. To keep a copy, make a backup first in the web app (Settings › Backup & export).": {
+    "Your tasks, lists and settings are deleted for good. They’re nowhere else, unless you made a backup.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Aufgaben, Listen, Dateien, Geräte, Passkeys und Agenten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Was du in Listen anderer geschrieben hast, bleibt und wird als von einem gelöschten Konto angezeigt. Für eine Kopie mach vorher in der Web-App eine Sicherung (Einstellungen › Sicherung & Export)."
+            "value": "Deine Aufgaben, Listen und Einstellungen werden endgültig gelöscht. Sonst gibt es sie nirgends, außer du hast eine Sicherung gemacht."
+          }
+        }
+      }
+    },
+    "Your tasks, lists and settings go from this device, and you’re signed out here. What’s on the server stays there.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben, Listen und Einstellungen verschwinden von diesem Gerät, und du wirst hier abgemeldet. Was auf dem Server ist, bleibt dort."
+          }
+        }
+      }
+    },
+    "Your tasks, lists, files, devices, passkeys and agents are deleted for good. This can’t be undone. What you wrote in other people’s lists stays, shown as by a deleted user. To keep a copy, make a backup first (Settings › Backup & export).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben, Listen, Dateien, Geräte, Passkeys und Agenten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen. Was du in Listen anderer geschrieben hast, bleibt und wird als von einem gelöschten Konto angezeigt. Für eine Kopie mach vorher eine Sicherung (Einstellungen › Sicherung & Export)."
           }
         }
       }
