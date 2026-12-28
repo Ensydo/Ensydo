@@ -3,7 +3,8 @@
 The answers for the Play Console's _Policy and programmes → App content_ pages, for
 `com.ensydo.app` on https://app.ensydo.com. They follow what the app and the server do, as the
 privacy page lists it (`privacy_*` in `apps/web/messages/en.json`, shown at
-https://app.ensydo.com/privacy). When what the app sends changes, update this file and the form.
+https://app.ensydo.com/privacy). When what the app sends changes, update this file and the form,
+and `apps/ios/Ensydo/PrivacyInfo.xcprivacy` for iOS.
 
 ## The rule that shapes the answers
 
