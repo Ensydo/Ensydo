@@ -383,6 +383,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       'site',
       'image-server',
       'image-web',
+      'image-site',
       'image',
       'kernel',
       'desktop-e2e',
@@ -534,7 +535,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     // The build caches it writes are those the image's jobs read.
     for (const [scope, of] of [
       ['app', 'image-web'],
-      ['site', 'image'],
+      ['site', 'image-site'],
     ] as const) {
       expect(job(of), of).toContain(`cache-from: type=gha,scope=${scope}\n`);
       expect(job('warm')).toContain(`cache-to: type=gha,scope=${scope},mode=max\n`);
