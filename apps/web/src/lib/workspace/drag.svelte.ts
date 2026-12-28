@@ -738,8 +738,16 @@ export class Drag {
    * changed, not those a group growing above them pushes down, so it's off there.
    */
   #setIds(next: DragIds) {
-    // A click each time the dragged row passes another: only when it did.
-    if (this.touch && this.dragging && JSON.stringify(next) !== JSON.stringify(this.#ids)) buzz();
+    // A click each time the dragged row passes another: only when it did. Not when the rows moved
+    // under a finger holding still (a banner above them, a sync): its next buzz says "let go now
+    // and it's selected".
+    if (
+      this.touch &&
+      this.dragging &&
+      this.#moved &&
+      JSON.stringify(next) !== JSON.stringify(this.#ids)
+    )
+      buzz();
     if (!this.groupMode || !this.dragIds) {
       // dnd-kit moves the rows whose place in their section changed, but not what moves with
       // them: a task's subtask rows (not sortable) jumped (DZsoMOsN), and a row into another

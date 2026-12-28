@@ -1717,8 +1717,10 @@ export async function holdToSelect(page: Page, target: Locator) {
       value: () => (w.__buzzes++, true),
     });
   });
-  const point = [await stillPoint(target)];
+  // (The session first: what moves the rows between the measuring and the touch, a banner say,
+  // puts another row under the finger.)
   const cdp = await page.context().newCDPSession(page);
+  const point = [await stillPoint(target)];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point });
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __buzzes: number }).__buzzes), {

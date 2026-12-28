@@ -995,6 +995,50 @@ test('phone: a long press selects a task (no menu), taps add or remove, the bar 
   await ctx.close();
 });
 
+test('phone: rows that move under a finger held still don’t buzz as if held long enough', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-hold-moved-${Date.now()}`, async (s) =>
+    s.open(await s.list('Work', { tasks: ['One', 'Two', 'Three', 'Four', 'Five', 'Six'] })),
+  );
+  await touchAgain(a);
+  await a.setViewportSize({ width: 390, height: 844 });
+  const row = tasks(a).filter({ hasText: 'Five' });
+  await stillPoint(row.getByTestId('task-title'));
+  await a.evaluate(() => {
+    const w = window as unknown as { __buzzedAt: number[] };
+    w.__buzzedAt = [];
+    Object.defineProperty(navigator, 'vibrate', {
+      configurable: true,
+      value: () => (w.__buzzedAt.push(performance.now()), true),
+    });
+    // As a banner coming in above the list once the finger is down, before the drag starts: the
+    // row two above is under it then.
+    const rows = document.querySelectorAll<HTMLElement>('main [data-testid=task]');
+    const [to, from] = [rows[2]!, rows[4]!].map((r) => r.getBoundingClientRect().top);
+    addEventListener(
+      'touchstart',
+      () => (rows[0]!.parentElement!.style.marginTop = `${from! - to! - 12}px`),
+      { capture: true, once: true },
+    );
+  });
+  const buzzedAt = () =>
+    a.evaluate(() => (window as unknown as { __buzzedAt: number[] }).__buzzedAt);
+  const cdp = await ctx.newCDPSession(a);
+  const point = await stillPoint(row.getByTestId('task-title'));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  // Let go at the second buzz: it says "now it's selected".
+  await expect
+    .poll(async () => (await buzzedAt()).length, { intervals: [20] })
+    .toBeGreaterThanOrEqual(2);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(a.getByTestId('batch-count')).toHaveText('1');
+  await expect(row).toHaveAttribute('data-selected', 'true');
+  await ctx.close();
+});
+
 test(
   'phone: the batch bar has 44 px buttons within the screen, Move to among them',
   { tag: '@visual' },
