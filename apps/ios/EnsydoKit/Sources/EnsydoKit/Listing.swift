@@ -70,6 +70,8 @@ public final class Listing<Model: Viewed> {
   @ObservationIgnored private let key: (ListLook) -> ScreenKey
   @ObservationIgnored private let hub: ScreenHub
   @ObservationIgnored private let kept: UserDefaults
+  /// The one that's running.
+  @ObservationIgnored private weak var screen: ScreenModel<Model>?
 
   private static var defaultView: String { "lists look" }
   private static var foldedSubtasks: String { "folded subtasks" }
@@ -91,6 +93,9 @@ public final class Listing<Model: Viewed> {
     }
   }
 
+  /// As a screen's `written`.
+  public func written() async { await screen?.written() }
+
   /// Until it's cancelled: in a `.task(id:)` of the look.
   public func run() async {
     if isList {
@@ -101,6 +106,7 @@ public final class Listing<Model: Viewed> {
       if folded != look.foldedSubtasks { look.foldedSubtasks = folded }
     }
     let screen = ScreenModel<Model>(key(look), hub)
+    self.screen = screen
     let narrowed = look.filter.on
     screen.onModel = { [weak self] in
       guard let self else { return }

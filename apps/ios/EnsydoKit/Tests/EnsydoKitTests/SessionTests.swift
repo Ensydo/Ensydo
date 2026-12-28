@@ -916,6 +916,77 @@ struct SessionTests {
     #expect(lists == [site, mail])
   }
 
+  // The same for a list's page, whose screen changes with its look.
+  @Test func aListsPageHasWhatWasWritten() async throws {
+    let s = try await started()
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let home = try #require(await s.createList("Home"))
+    await s.add("Pears", from: .list(home))
+    let page = Listing(home, s.hub, kept: kept)
+    // Nothing to wait for while it isn't shown.
+    await page.written()
+    let watching = Task { await page.run() }
+    defer { watching.cancel() }
+    var titles: [String] { page.shown.model?.parts.flatMap(\.rows).map(\.task.title) ?? [] }
+    await until { titles == ["Pears"] }
+
+    let driver = try #require(s.driver)
+    driver.storing.suspend()
+    let adding = Task { await s.add("Quinces", from: .list(home)) }
+    try await Task.sleep(for: .milliseconds(100))
+    var written = false
+    let waiting = Task {
+      await page.written()
+      written = true
+    }
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(!written)
+    driver.storing.resume()
+    await waiting.value
+    #expect(titles.count == 2)
+    _ = await adding.value
+  }
+
+  // A new look is a new screen: who waits for the old one is let go, whenever it changes.
+  @Test(arguments: [false, true])
+  func aNewLookLetsGoOfWhoWaitsForADrop(afterTheWrite: Bool) async throws {
+    let s = try await started()
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let home = try #require(await s.createList("Home"))
+    await s.add("Pears", from: .list(home))
+    let page = Listing(home, s.hub, kept: kept)
+    var watching = Task { await page.run() }
+    await until { page.shown.model != nil }
+
+    let driver = try #require(s.driver)
+    driver.storing.suspend()
+    let adding = Task { await s.add("Quinces", from: .list(home)) }
+    try await Task.sleep(for: .milliseconds(100))
+    var written = false
+    let waiting = Task {
+      await page.written()
+      written = true
+    }
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(!written)
+    if afterTheWrite { driver.storing.resume() }
+    // As the page's `.task(id:)` does it.
+    watching.cancel()
+    page.showsDone = true
+    watching = Task { await page.run() }
+    defer { watching.cancel() }
+    if !afterTheWrite {
+      try await Task.sleep(for: .milliseconds(100))
+      driver.storing.resume()
+    }
+    await until { written }
+    #expect(written)
+    await until { page.shown.model?.parts.flatMap(\.rows).count == 2 }
+    #expect(page.shown.model?.parts.flatMap(\.rows).count == 2)
+    waiting.cancel()
+    _ = await adding.value
+  }
+
   // @feature:lists.reorder @feature:views.phone-arrange
   @Test func listsAndAreasAreDraggedIntoPlace() async throws {
     let s = try await started()
