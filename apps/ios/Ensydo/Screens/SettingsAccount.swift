@@ -683,6 +683,7 @@ struct ReauthForm: View {
   @State private var password = ""
   @State private var problem: String?
   @State private var busy = false
+  @State private var asking: Task<Void, Never>?
   @FocusState private var focus: String?
 
   var body: some View {
@@ -694,14 +695,17 @@ struct ReauthForm: View {
     }
     FormButton("Confirm", busy: busy, action: confirm).disabled(password.isEmpty || busy)
       .onAppear { focus = "password" }
+      // Closed meanwhile: what waited for the password isn't wanted any more.
+      .onDisappear { asking?.cancel() }
   }
 
   private func confirm() {
     guard !busy, !password.isEmpty else { return }
     busy = true
     problem = nil
-    Task {
+    asking = Task {
       let end = await session.confirmPassword(password)
+      guard !Task.isCancelled else { return }
       busy = false
       switch end {
       case nil: done()
@@ -756,6 +760,7 @@ private struct TwoStepSheet: View {
     }
     // The codes are shown only once: a stray swipe mustn't take them away.
     .interactiveDismissDisabled(busy || shown)
+    .unsaved(shown)
     .confirmationDialog(
       "Turn two-factor authentication off? Your password alone signs in again.",
       isPresented: $turningOff, titleVisibility: .visible
