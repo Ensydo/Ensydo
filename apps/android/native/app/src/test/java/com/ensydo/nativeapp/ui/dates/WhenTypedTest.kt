@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.testing.setContentStillCaret
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -44,7 +45,7 @@ class WhenTypedTest : NotesComposeTest() {
     private fun show() {
         val model = WhenModel.parse(JSONObject(emptyCard))
         val reading = WhenReading.parse(readingJson)
-        rule.setContent {
+        rule.setContentStillCaret {
             EnsydoTheme {
                 WhenContent(
                     model,
