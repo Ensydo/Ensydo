@@ -57,7 +57,7 @@ data class AskFailure(val kind: String, val message: String?)
 @Immutable
 data class AskShared(val id: String, val name: String)
 
-/** The place a person is asked about before the first request to it; [home]: `this` device, the `network`, or null for elsewhere. */
+/** The place a person is asked about before the first request to it; [home]: their own server on `this` device, the `network` or `elsewhere`, or null for someone else's. */
 @Immutable
 data class AskConsent(val provider: AskProvider, val base: String, val host: String, val home: String?, val shared: List<AskShared>)
 

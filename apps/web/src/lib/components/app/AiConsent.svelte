@@ -22,7 +22,9 @@
       ? m.ai_consent_home_this({ name: c.provider.name })
       : c.home === 'network'
         ? m.ai_consent_home_network({ name: c.provider.name, host: c.host })
-        : m.ai_consent_cloud({ name: c.provider.name, host: c.host })}
+        : c.home === 'elsewhere'
+          ? m.ai_consent_home_elsewhere({ name: c.provider.name, host: c.host })
+          : m.ai_consent_cloud({ name: c.provider.name, host: c.host })}
   </p>
   {#if c.shared.length}
     <p class="text-sm" data-testid="ask-consent-shared">

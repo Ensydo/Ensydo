@@ -4520,6 +4520,7 @@
   "ai_consent_home_title": "Deine Aufgaben an {name} senden?",
   "ai_consent_home_this": "„Fragen“ sendet deine Frage und deine Aufgaben an {name} auf diesem Computer. Nichts geht an die Server von Ensydo.",
   "ai_consent_home_network": "„Fragen“ sendet deine Frage und deine Aufgaben an {name} unter {host}, einen Computer in deinem Netzwerk. Nichts geht an die Server von Ensydo.",
+  "ai_consent_home_elsewhere": "„Fragen“ sendet deine Frage und deine Aufgaben an {name} unter {host}. Nichts geht an die Server von Ensydo.",
   "ai_consent_log": "Dieses Gerät behält jede Anfrage 30 Tage, unter Einstellungen › Assistenz › Was gesendet wurde.",
   "ai_consent_send": "Senden",
   "ai_consent_cancel": "Abbrechen",

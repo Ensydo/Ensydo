@@ -128,6 +128,15 @@ class AskComposeTest : NotesComposeTest() {
         assertEquals(listOf("agree", "steps"), sent.takeLast(2).map { it.getString("event") })
     }
 
+    // @feature:ask.consent
+    @Test
+    fun aServerElsewhereIsNotCalledTheOwnNetwork() {
+        drafts()
+        answered("""{"outcome":"needsConsent","provider":"ollama","base":"https://models.example.com/v1","host":"models.example.com","home":"elsewhere","shared":[]}""")
+        rule.onNodeWithText("Ollama at models.example.com.", substring = true).assertExists()
+        rule.onNodeWithText("your network", substring = true).assertDoesNotExist()
+    }
+
     // @feature:tasks.suggest-steps
     @Test
     fun aFailureSaysWhyAndCanBeTriedAgainOrLeft() {
