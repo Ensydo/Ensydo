@@ -209,7 +209,7 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
         );
         if (floats !== (FLOATS.includes(id) || FLOATS.includes(`${id}/${name}`)))
           found.push(
-            `${name}: the new task's card ${floats ? 'floats over the page' : 'is in place'}`,
+            `${name}: the new task's card ${floats ? 'floats over the page' : 'is in place'} (${await placeSeen(page)})`,
           );
       }
       if (after) {
@@ -449,6 +449,30 @@ async function apart(decoder: Page, one: Frame, other: Frame, box: Box) {
     },
     [one.data, other.data, box] as const,
   );
+}
+
+/**
+ * What decides where a new task's card opens, as it is now: whether there's a card at all, how far
+ * the list is scrolled, and whether its last row is built and where (seen once on the emulator,
+ * with nothing to tell why; 5Pc6Ajlu).
+ */
+async function placeSeen(page: Page) {
+  return page.evaluate(() => {
+    const card = document.querySelector('[data-testid=new-task-card]');
+    const list = document
+      .querySelector('main [data-testid=section-tasks]')
+      ?.closest<HTMLElement>('.overflow-y-auto');
+    const rows = document.querySelectorAll('main [data-testid=task]');
+    const last = rows[rows.length - 1]?.getBoundingClientRect();
+    return [
+      card ? `card ${card.hasAttribute('data-floating') ? 'floating' : 'not floating'}` : 'no card',
+      list
+        ? `list at ${Math.round(list.scrollTop)} of ${list.scrollHeight - list.clientHeight}`
+        : 'no list',
+      `${rows.length} rows, the last ${last ? `${Math.round(last.top)}–${Math.round(last.bottom)}` : 'none'}`,
+      `window ${innerHeight}`,
+    ].join(', ');
+  });
 }
 
 /** Waits until what the action started is over, as motion.spec.ts's next action would */
