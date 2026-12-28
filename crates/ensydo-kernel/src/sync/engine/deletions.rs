@@ -437,8 +437,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         })
         .await?;
         self.drop_space(space_id, false).await?;
-        // A space the server doesn't have (never synced, or no server at all) is gone already.
-        if !self.spaces().await?.iter().any(|s| s.id == space_id) {
+        // A space the server doesn't have (never synced, or no server at all) is gone already. One
+        // with a cursor is there, also when it isn't listed here yet (the app ended during its
+        // first pull): it may be someone else's, and its keys gone on every device of the user's.
+        let there = self.cursors().await?.get(space_id).is_some()
+            || self.spaces().await?.iter().any(|s| s.id == space_id);
+        if !there {
             self.purge_keys(space_id).await?;
         }
         Ok(())
