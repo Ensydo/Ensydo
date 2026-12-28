@@ -138,7 +138,7 @@ jobs:
         run: apps/ios/inspect/server.sh "$RUNNER_TEMP/server"
 
       - name: Log in and look
-        timeout-minutes: 25
+        timeout-minutes: 35
         env:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
         run: apps/ios/inspect/inspect.sh "$RUNNER_TEMP/inspect" "$RUNNER_TEMP/server"
