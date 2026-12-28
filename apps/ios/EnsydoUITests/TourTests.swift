@@ -333,7 +333,7 @@ nonisolated final class TourTests: XCTestCase {
       let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
       let end = start.withOffset(CGVector(dx: 0, dy: y - row.frame.midY))
       // Held longer, its menu opens instead.
-      start.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.5)
+      start.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1.5)
       look(2.5)
     }
     drag("Oat milk", to: basil.frame.maxY + 14)
@@ -598,7 +598,8 @@ nonisolated final class TourTests: XCTestCase {
     let names = (0..<grips.count).map { grips.element(boundBy: $0).label }
     let last = grips.element(boundBy: names.count - 1)
     let before = grips.element(boundBy: names.count - 2)
-    last.press(forDuration: 0.6, thenDragTo: before, withVelocity: .slow, thenHoldForDuration: 0.4)
+    // Held at the end: a slow simulator gets the drag late, and let go by then it's put back.
+    last.press(forDuration: 1, thenDragTo: before, withVelocity: .slow, thenHoldForDuration: 1.5)
     look(1)
     let now = (0..<grips.count).map { grips.element(boundBy: $0).label }
     XCTAssertNotEqual(now, names, "the last list moved up")
