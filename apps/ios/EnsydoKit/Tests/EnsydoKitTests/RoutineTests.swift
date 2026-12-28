@@ -194,6 +194,7 @@ extension SessionTests {
     let tiles = try await screen(s, .tiles, as: Tiles.self)
     #expect(tiles.routines == 4)
     #expect(tiles.due > 0 && tiles.done <= tiles.due)
+    #expect(!tiles.calendars && tiles.next == nil && tiles.nextChangeAt != nil)
     #expect(s.problem == nil)
     #expect(s.routineAsk == nil)
     #expect(s.undoable == nil)
