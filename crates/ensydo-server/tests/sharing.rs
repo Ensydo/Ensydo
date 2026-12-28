@@ -2580,17 +2580,21 @@ impl Street {
         let before = self.lines(w).await;
         let a = w.call(user, method, &path, body).await;
         assert_eq!(a.status, status, "{method} {path}: {}", a.body);
-        let mut new = self.lines(w).await;
-        let mut changes = Vec::new();
-        for line in before {
-            match new.iter().position(|l| *l == line) {
-                Some(at) => drop(new.remove(at)),
-                None => changes.push(format!("- {line}")),
-            }
-        }
-        changes.extend(new.into_iter().map(|l| format!("+ {l}")));
-        changes
+        differences(before, self.lines(w).await)
     }
+}
+
+/// Lines gone (`-`) and new ones (`+`).
+fn differences(before: Vec<String>, mut after: Vec<String>) -> Vec<String> {
+    let mut changes = Vec::new();
+    for line in before {
+        match after.iter().position(|l| *l == line) {
+            Some(at) => drop(after.remove(at)),
+            None => changes.push(format!("- {line}")),
+        }
+    }
+    changes.extend(after.into_iter().map(|l| format!("+ {l}")));
+    changes
 }
 
 /// The path of someone in a list.
@@ -3360,5 +3364,341 @@ with_db!(
             since = page["cursor"].as_i64().unwrap();
         }
         assert_eq!(since, 3);
+    }
+);
+
+/// Three groups with much the same people and lists: what a change to one must leave alone.
+struct Club {
+    names: Vec<(Uuid, String)>,
+}
+
+impl Club {
+    /// Ann owns the groups `home` and `work`, Bob owns `kite`. Bob, Cy and Dan are in all three;
+    /// Eve and Fay are invited to Ann's, with `trip` (`home`) or `shop` (`work`) in it. Of Ann's
+    /// lists, where Bob edits and Cy looks, `trip` is shared with `home` (by Bob) and `work`,
+    /// `shop` with `home`; Bob's `den` with `home` and `nook` with `kite`: Eve and Gus are in
+    /// those two on their own.
+    async fn new(w: &World, people: [&User; 7]) -> Club {
+        let [ann, bob, cy, dan, eve, fay, gus] = people.map(|u| u.id);
+        let [home, work, kite, trip, shop, den, nook] = std::array::from_fn(|_| new_id());
+        let mut names: Vec<_> = people
+            .iter()
+            .map(|u| (u.id, u.email.split('-').next().unwrap().to_owned()))
+            .collect();
+        names.extend(
+            [
+                (home, "home"),
+                (work, "work"),
+                (kite, "kite"),
+                (trip, "trip"),
+                (shop, "shop"),
+                (den, "den"),
+                (nook, "nook"),
+            ]
+            .map(|(id, name)| (id, name.to_owned())),
+        );
+        let mut sql = "delete from groups where id::text not like 'b0b0b0b0%';
+             delete from spaces where kind = 'list' and id::text not like 'b0b0b0b0%';"
+            .to_owned();
+        for (list, owner) in [(trip, ann), (shop, ann), (den, bob), (nook, bob)] {
+            sql += &format!("insert into spaces (id, kind) values ('{list}', 'list');");
+            let mut members = vec![(owner, "owner")];
+            members.extend(if owner == ann {
+                [(bob, "editor"), (cy, "viewer")]
+            } else {
+                [(eve, "editor"), (gus, "editor")]
+            });
+            for (user, role) in members {
+                sql += &format!(
+                    "insert into space_members (space_id, user_id, role)
+                       values ('{list}', '{user}', '{role}');"
+                );
+            }
+        }
+        for (group, owner, other) in [(home, ann, bob), (work, ann, bob), (kite, bob, ann)] {
+            sql += &format!("insert into groups (id, owner_id) values ('{group}', '{owner}');");
+            for user in [owner, other, cy, dan] {
+                sql += &format!(
+                    "insert into group_members (group_id, user_id, sealed, sealed_by)
+                       values ('{group}', '{user}', '{NAME}', '{owner}');"
+                );
+            }
+            // Dan left the lists once.
+            for (list, user) in [(trip, dan), (trip, cy)] {
+                sql += &format!(
+                    "insert into space_group_optouts (space_id, user_id, group_id)
+                       values ('{list}', '{user}', '{group}');"
+                );
+            }
+        }
+        for (list, group, by) in [
+            (trip, home, bob),
+            (trip, work, ann),
+            (shop, home, ann),
+            (den, home, bob),
+            (nook, kite, bob),
+        ] {
+            sql += &format!(
+                "insert into space_groups (space_id, group_id, added_by)
+                   values ('{list}', '{group}', '{by}');"
+            );
+        }
+        for (group, list) in [(home, trip), (work, shop)] {
+            for (to, list) in [(eve, list), (fay, if group == home { den } else { list })] {
+                sql += &format!(
+                    "with i as (insert into group_invites (group_id, from_user, to_user, sealed)
+                       values ('{group}', '{ann}', '{to}', '{SEALED}') returning id)
+                     insert into space_shares
+                       (space_id, from_user, to_user, kind, sealed, group_id, group_invite_id)
+                       select '{list}', '{ann}', '{to}', 'invite', '{SEALED}', '{group}', id from i;"
+                );
+            }
+        }
+        w.sql(&sql).await;
+        Club { names }
+    }
+
+    fn id(&self, name: &str) -> Uuid {
+        self.names.iter().find(|(_, n)| n == name).unwrap().0
+    }
+
+    /// All the server has on groups and their lists, a line each.
+    async fn lines(&self, w: &World) -> Vec<String> {
+        let db = w.pool.get().await.unwrap();
+        let rows = db
+            .query(
+                "select concat_ws(' ', id, 'is owned by', owner_id) from groups
+                 union all select concat_ws(' ', group_id, 'has', user_id, sealed) from group_members
+                 union all select concat_ws(' ', group_id, 'invites', to_user) from group_invites
+                 union all select concat_ws(' ', space_id, 'is shared with', group_id, 'by', added_by)
+                   from space_groups
+                 union all select concat_ws(' ', space_id, 'was left by', user_id, 'in', group_id)
+                   from space_group_optouts
+                 union all select concat_ws(' ', space_id, 'has', user_id, role) from space_members
+                 union all select concat_ws(' ', space_id, 'has', user_id, 'through', group_id)
+                   from space_member_groups
+                 union all select concat_ws(' ', space_id, kind, 'to', to_user, 'with', group_id)
+                   from space_shares
+                 union all select concat_ws(' ', id, 'needs a new key') from spaces
+                   where rekey_at is not null",
+                &[],
+            )
+            .await
+            .unwrap();
+        let named = |mut line: String| {
+            for (id, name) in &self.names {
+                line = line.replace(&id.to_string(), name);
+            }
+            line
+        };
+        let mut lines: Vec<_> = rows.iter().map(|r| named(r.get(0))).collect();
+        lines.sort();
+        lines
+    }
+
+    /// Does a request and says what it changed. (`{home}` in the path is that group's ID.)
+    async fn changes(
+        &self,
+        w: &World,
+        user: &User,
+        (method, path, body): (&str, &str, Option<Value>),
+        status: StatusCode,
+    ) -> Vec<String> {
+        let mut to = path.to_owned();
+        for (id, name) in &self.names {
+            to = to.replace(&format!("{{{name}}}"), &id.to_string());
+        }
+        let before = self.lines(w).await;
+        let a = w.call(user, method, &to, body).await;
+        assert_eq!(a.status, status, "{method} {path}: {}", a.body);
+        differences(before, self.lines(w).await)
+    }
+}
+
+with_db!(
+    a_change_to_one_group_leaves_the_others_and_their_lists_alone,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let (dan, eve) = (w.user("dan").await, w.user("eve").await);
+        let (fay, gus) = (w.user("fay").await, w.user("gus").await);
+        let people = [&ann, &bob, &cy, &dan, &eve, &fay, &gus];
+        let (done, no) = (StatusCode::NO_CONTENT, StatusCode::FORBIDDEN);
+        let nothing = [""; 0];
+
+        // Renamed, for those in it only.
+        let c = Club::new(&w, people).await;
+        let new = json!({ "names": [
+            { "user": bob.sid, "sealed": "AmI=" }, { "user": eve.sid, "sealed": "AmI=" },
+        ] });
+        assert_eq!(
+            c.changes(
+                &w,
+                &ann,
+                ("PUT", "/api/groups/{home}/names", Some(new)),
+                done
+            )
+            .await,
+            [
+                format!("- home has bob {NAME}"),
+                "+ home has bob AmI=".into()
+            ]
+        );
+
+        // Shared with one more group: by who may invite to the list, and is in both.
+        let link = |group: &str| Some(json!({ "group": c.id(group).to_string() }));
+        let shop = "/api/spaces/{shop}/groups";
+        for (user, status) in [(&cy, no), (&dan, StatusCode::NOT_FOUND)] {
+            let none = c
+                .changes(&w, user, ("POST", shop, link("work")), status)
+                .await;
+            assert_eq!(none, nothing);
+        }
+        assert_eq!(
+            c.changes(&w, &bob, ("POST", shop, link("work")), done)
+                .await,
+            [
+                "+ shop has bob through work",
+                "+ shop has cy through work",
+                "+ shop is shared with work by bob",
+            ]
+        );
+        // And no longer: by the list's owner, or whoever shared it while they may still edit.
+        let link = "/api/spaces/{shop}/groups/{home}";
+        assert_eq!(
+            c.changes(&w, &bob, ("DELETE", link, None), no).await,
+            nothing
+        );
+        let link = "/api/spaces/{trip}/groups/{home}";
+        assert_eq!(
+            c.changes(&w, &cy, ("DELETE", link, None), no).await,
+            nothing
+        );
+        let role = |role: &str| {
+            format!(
+                "update space_members set role = '{role}' where space_id = '{}' and user_id = '{}'",
+                c.id("trip"),
+                bob.id
+            )
+        };
+        w.sql(&role("viewer")).await;
+        assert_eq!(
+            c.changes(&w, &bob, ("DELETE", link, None), no).await,
+            nothing
+        );
+        w.sql(&role("editor")).await;
+        let changed = c.changes(&w, &bob, ("DELETE", link, None), done).await;
+        assert!(
+            changed.contains(&"- trip is shared with home by bob".into()),
+            "{changed:?}"
+        );
+        assert!(
+            changed
+                .iter()
+                .all(|l| l.contains("trip") && !l.contains("work")),
+            "{changed:?}"
+        );
+
+        // Eve joins one: with the list that came with it, and it's a reason to be in the one of
+        // its lists she's in already. Nobody else is in anything for it.
+        let c = Club::new(&w, people).await;
+        let invite = {
+            let mine = w.groups(&eve).await["invites"].clone();
+            let of = |i: &&Value| i["groupId"] == sid(c.id("home"));
+            let id = mine.as_array().unwrap().iter().find(of).unwrap()["id"].clone();
+            format!("/api/groups/invites/{}", id.as_str().unwrap())
+        };
+        let joined = c
+            .changes(&w, &eve, ("POST", &format!("{invite}/accept"), None), done)
+            .await;
+        assert_eq!(
+            joined,
+            [
+                "- home invites eve".to_owned(),
+                "- trip invite to eve with home".into(),
+                "+ den has eve through home".into(),
+                format!("+ home has eve {SEALED}"),
+                "+ trip has eve editor".into(),
+                "+ trip has eve through home".into(),
+            ]
+        );
+        // Or isn't invited after all.
+        let c = Club::new(&w, people).await;
+        assert_eq!(
+            c.changes(
+                &w,
+                &ann,
+                (
+                    "DELETE",
+                    &format!("/api/groups/{{home}}/members/{}", eve.id),
+                    None
+                ),
+                done
+            )
+            .await,
+            [
+                "- home invites eve",
+                "- trip invite to eve with home",
+                "+ trip needs a new key"
+            ]
+        );
+        // Dan leaves one: what he left of the others' lists stays noted.
+        let leave = format!("/api/groups/{{home}}/members/{}", dan.id);
+        assert_eq!(
+            c.changes(&w, &dan, ("DELETE", &leave, None), done).await,
+            [
+                format!("- home has dan {NAME}"),
+                "- trip was left by dan in home".into()
+            ]
+        );
+
+        // Whoever can't open an invitation (no post-quantum key yet) isn't sent one, nor asked
+        // for in a list.
+        let c = Club::new(&w, people).await;
+        w.sql(&format!(
+            "update user_keys set kem_public_key = null where user_id in ('{}', '{}')",
+            gus.id, dan.id
+        ))
+        .await;
+        let invite = json!({ "to": gus.sid, "sealed": SEALED, "shares": [] });
+        let post = ("POST", "/api/groups/{home}/invites", Some(invite));
+        let none = c.changes(&w, &ann, post, StatusCode::NOT_FOUND).await;
+        assert_eq!(none, nothing);
+        assert_eq!(
+            w.missing(&ann, c.id("home"), c.id("shop")).await,
+            Vec::<Value>::new()
+        );
+
+        // What Ann's app shows of it: who is in it and who is invited, with all it needs to send
+        // them something.
+        let home = w.groups(&ann).await["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["id"] == sid(c.id("home")))
+            .unwrap()
+            .clone();
+        let info = |u: &User| {
+            json!({ "id": u.sid, "email": u.email, "publicKey": u.public_key,
+                "kemPublicKey": kem(u), "agentOf": null })
+        };
+        let of = |list: &str, u: &User| {
+            let list = home[list].as_array().unwrap();
+            list.iter().find(|p| p["id"] == u.sid).cloned().unwrap()
+        };
+        assert_eq!(home["members"].as_array().unwrap().len(), 4);
+        assert_eq!(home["invited"].as_array().unwrap().len(), 2);
+        assert_eq!(of("members", &bob), info(&bob));
+        let mut invited = of("invited", &eve);
+        let id = invited.as_object_mut().unwrap().remove("inviteId").unwrap();
+        assert_eq!(invited, info(&eve));
+        // (The ID withdraws it.)
+        let path = format!("/api/groups/invites/{}", id.as_str().unwrap());
+        assert_eq!(
+            c.changes(&w, &ann, ("DELETE", &path, None), done)
+                .await
+                .len(),
+            3
+        );
     }
 );
