@@ -68,6 +68,7 @@ struct TaskCardView: View {
   /// the old one until it has.
   @State private var turning: Bool?
   @FocusState private var focus: Field?
+  @Environment(\.dynamicTypeSize) private var textSize
 
   private enum Field: Hashable { case title, notes, newLine, subtask }
 
@@ -76,6 +77,9 @@ struct TaskCardView: View {
     _model = State(initialValue: ScreenModel(.task(id), hub))
     _others = State(initialValue: Assignees(hub))
   }
+
+  /// It's the one the guide is about.
+  private var guided: Bool { session.guide.running && session.guide.taskId == id }
 
   /// A long task starts at two thirds of the screen or so, with the page still seen behind it.
   private var fit: CGFloat { min(max(text + foot, 240), 600) }
@@ -108,9 +112,13 @@ struct TaskCardView: View {
       }
     }
     .overlay { GuideHost(card: id, covered: dating != nil) }
-    .onAppear { session.guide.opened(id) }
+    .onAppear {
+      session.guide.opened(id)
+      // Large text needs the room, else the bubble lies over what it points at.
+      if guided, textSize.isAccessibilitySize { whole = true }
+    }
     // What it opens is the lesson.
-    .onChange(of: dating) { if dating != nil { session.guide.ok(.when) } }
+    .onChange(of: dating) { if dating != nil, guided { session.guide.ok(.when) } }
     .background(Tone.card)
     .presentationDetents(
       [.height(fit), .large],
@@ -482,6 +490,9 @@ struct TaskCardView: View {
         .accessibilityIdentifier("attach")
       }
       Menu { more(card) } label: { BandIcon(icon: .more) }
+        .simultaneousGesture(
+          TapGesture().onEnded { session.guide.ok(.more) },
+          including: guided && session.guide.beat == .more ? .all : .subviews)
         .guideMark(.more, task: card.id)
         .accessibilityLabel("More")
         .accessibilityIdentifier("more")
