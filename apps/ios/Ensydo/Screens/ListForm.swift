@@ -144,7 +144,7 @@ struct ListForm: View {
 
   private var choice: some View {
     Menu {
-      Picker("Template", selection: .init(get: { template?.id }, set: take)) {
+      Picker("Template", selection: Binding { template?.id } set: { take($0) }) {
         Text("Empty list").tag(String?.none)
         ForEach(templates) { Text(Self.word($0)).tag(String?.some($0.id)) }
       }
