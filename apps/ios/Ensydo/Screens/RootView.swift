@@ -344,10 +344,12 @@ private struct UndoToast: View {
             .fontWeight(.semibold)
             .foregroundStyle(Tone.stateForeground)
           }
-          Button("Undo") { session.undo(done) }
-            .fontWeight(.semibold)
-            .foregroundStyle(Tone.stateLink)
-            .accessibilityIdentifier("undo")
+          if done.canUndo {
+            Button("Undo") { session.undo(done) }
+              .fontWeight(.semibold)
+              .foregroundStyle(Tone.stateLink)
+              .accessibilityIdentifier("undo")
+          }
         }
         .font(.subheadline)
         .padding(.horizontal, 18)
@@ -356,7 +358,8 @@ private struct UndoToast: View {
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .id(done)
         .task(id: done) {
-          AccessibilityNotification.Announcement("\(words). Undo").post()
+          let undo = String(localized: "Undo")
+          AccessibilityNotification.Announcement(done.canUndo ? "\(words). \(undo)" : words).post()
           try? await Task.sleep(for: .seconds(voiceOver ? 20 : 6))
           if !Task.isCancelled { session.forget(done) }
         }
