@@ -274,7 +274,9 @@ const clock = (random: Random) =>
 function before(a: Act, d: Device, oracle: Oracle) {
   if (a.do === 'share') oracle.invited(a.email, a.list);
   if (a.do === 'share' && a.role === 'viewer') oracle.shutOutEmail(a.email, a.list);
-  if (a.do === 'role' || a.do === 'remove') oracle.shutOut(a.user, a.list);
+  if (a.do === 'role') oracle.shutOut(a.user, a.list);
+  if (a.do === 'remove') oracle.removed(a.user, a.list);
+  if (a.do === 'accept') oracle.accepts(d.person);
   if (a.do === 'leave') oracle.shutOut(d.person.user, a.list);
   if (a.do === 'purge') oracle.purged(a.item);
 }
