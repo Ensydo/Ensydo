@@ -195,7 +195,10 @@ on the stack's database (`E2E_DATABASE_URL`). That's what CI and the release run
   `node apps/web/dev/look-diff.ts <before> <after> [<folder for the diffs>]`. It fails on one
   differing pixel, on any element's box or computed style that differs (also where no pixel shows
   it), and on a screen only one run has. With `LOOK_CHECK` the phone has a notch and a home bar,
-  so the safe-area paddings count too.
+  so the safe-area paddings count too. `LOOK_CHECK=desktop` and
+  `LOOK_CHECK=phone` take one layout each, to run side by side. Settings shows the build's version
+  and a list's sheet the server's port: give both builds the same `VERSION` and both runs the same
+  `TEST_INSTANCE`. It takes the pictures at the normal Text size only.
 
 ## Keeping the main thread free
 

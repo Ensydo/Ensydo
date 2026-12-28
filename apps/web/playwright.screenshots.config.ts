@@ -26,7 +26,19 @@ export default defineConfig({
         actionTimeout: 15_000,
         launchOptions: {
           // Same as the e2e config, and /dev/shm in a container is only 64 MB: big pictures crash it.
-          args: [...(base.projects![0]!.use!.launchOptions!.args ?? []), '--disable-dev-shm-usage'],
+          args: [
+            ...(base.projects![0]!.use!.launchOptions!.args ?? []),
+            '--disable-dev-shm-usage',
+            // Pictures to compare: each tile drawn whole, by one thread. Redrawing only the part
+            // that changed leaves other rounding at an icon's edge from run to run.
+            ...(process.env.LOOK_CHECK
+              ? [
+                  '--disable-partial-raster',
+                  '--num-raster-threads=1',
+                  '--disable-gpu-rasterization',
+                ]
+              : []),
+          ],
         },
       },
     },
