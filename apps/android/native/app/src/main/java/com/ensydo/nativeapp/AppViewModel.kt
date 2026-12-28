@@ -2862,7 +2862,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     oldCopyGoes()
                     deletedLocally(getApplication(), keys, File(dbPath()), move)
                     runCatching { Aside.sweep(getApplication()) }
-                    viewModelScope.launch(Dispatchers.Main) { state = state.copy(signingIn = false) }
+                    viewModelScope.launch(Dispatchers.Main) {
+                        // Read once they're gone: the look below may have come before this.
+                        lost.look()
+                        state = state.copy(signingIn = false)
+                    }
                 }
             },
         )
