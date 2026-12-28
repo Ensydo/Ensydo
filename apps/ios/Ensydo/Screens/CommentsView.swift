@@ -1,0 +1,278 @@
+import EnsydoKit
+import SwiftUI
+
+/// A task's comments on its card, oldest first, and the field to write the next one.
+// @feature:comments.add
+struct CommentsView: View {
+  let card: TaskCard
+  @Environment(Session.self) private var session
+  @Environment(\.scenePhase) private var scene
+  /// Those new when the card opened keep their dot after they're marked read.
+  @State private var fresh: Set<String> = []
+
+  private struct Read: Equatable {
+    let upTo: String?
+    let active: Bool
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Comments").type(Typography.label).foregroundStyle(Tone.mutedForeground)
+        .accessibilityAddTraits(.isHeader)
+      ForEach(card.comments) { comment in
+        CommentRow(comment: comment, task: card.code, new: comment.unread || fresh.contains(comment.id))
+      }
+      Composer(card: card)
+    }
+    // @feature:comments.unread
+    .task(id: Read(upTo: card.readUpTo, active: scene == .active)) {
+      guard scene == .active, let upTo = card.readUpTo else { return }
+      fresh.formUnion(card.comments.filter(\.unread).map(\.id))
+      session.read(commentsOn: card.id, upTo: upTo)
+    }
+  }
+}
+
+private struct CommentRow: View {
+  let comment: TaskCard.Comment
+  /// The task's code, for a link to it.
+  let task: String
+  let new: Bool
+  @Environment(Session.self) private var session
+  /// Its text while it's being edited.
+  @State private var edited: String?
+  @FocusState private var typing: Bool
+
+  private var who: String {
+    if comment.own { return String(localized: "You") }
+    return comment.name.isEmpty ? String(localized: "Someone") : comment.name
+  }
+
+  private var link: URL? {
+    session.link(to: task).flatMap { URL(string: "\($0.absoluteString)#c-\(comment.code)") }
+  }
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 10) {
+      Face(avatar: comment.avatar, size: 28)
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 6) {
+          Text(who).type(Typography.label).foregroundStyle(Tone.foreground).lineLimit(1)
+          Text(
+            comment.editedAt == nil
+              ? Words.ago(comment.ago) : "\(Words.ago(comment.ago)) · \(String(localized: "edited"))"
+          )
+          .type(Typography.xs).foregroundStyle(Tone.mutedForeground).lineLimit(1)
+          if new {
+            Circle().fill(Tone.primary).frame(width: 6, height: 6).accessibilityHidden(true)
+            Text("New").type(Typography.xs).foregroundStyle(Tone.primaryText)
+          }
+          Spacer(minLength: 0)
+          if edited == nil, comment.own || link != nil { menu }
+        }
+        .frame(minHeight: 20)
+        if edited != nil {
+          editor
+        } else if !comment.body.isEmpty {
+          Text(Words.marked(comment.body)).type(Typography.body).foregroundStyle(Tone.foreground)
+            .tint(Tone.link).textSelection(.enabled)
+        }
+        if !comment.files.isEmpty {
+          FilesView(files: comment.files, item: comment.id, small: true).padding(.top, 4)
+        }
+      }
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("comment \(comment.body)")
+  }
+
+  // @feature:comments.reply-edit-delete
+  private var menu: some View {
+    Menu {
+      if let link {
+        Button { UIPasteboard.general.url = link } label: {
+          Label { Text("Copy link to this comment") } icon: { Icon.link.image() }
+        }
+      }
+      if comment.own {
+        Button {
+          edited = comment.body
+          // Its field is there from the next frame on.
+          Task { typing = true }
+        } label: {
+          Label { Text("Edit comment") } icon: { Icon.edit.image() }
+        }
+        Button(role: .destructive) { session.deleteComment(comment.id) } label: {
+          Label { Text("Delete comment") } icon: { Icon.trash.image() }
+        }
+      }
+    } label: {
+      Glyph(.more, 16).foregroundStyle(Tone.mutedForeground)
+        .frame(width: 44, height: 44).contentShape(.rect)
+        // Taller than its line, which stays as low as another's.
+        .padding(.vertical, -12).padding(.trailing, -14)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Comment menu")
+    .accessibilityIdentifier("comment menu")
+  }
+
+  private var editor: some View {
+    VStack(alignment: .trailing, spacing: 0) {
+      TextField(
+        "Edit comment", text: .init(get: { edited ?? "" }, set: { edited = $0 }), axis: .vertical
+      )
+      .type(Typography.body)
+      .focused($typing)
+      .padding(.horizontal, 10).padding(.vertical, 6)
+      .background(Tone.muted, in: .rect(cornerRadius: Corner.tile, style: .continuous))
+      .accessibilityIdentifier("edit comment")
+      HStack(spacing: 4) {
+        Button("Cancel") { edited = nil }.foregroundStyle(Tone.mutedForeground)
+          .frame(minWidth: 44, minHeight: 44).padding(.horizontal, 8)
+        Button("Save") {
+          let text = (edited ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+          if text != comment.body { session.edit(comment, text) }
+          edited = nil
+        }
+        .foregroundStyle(Tone.primaryText)
+        .frame(minWidth: 44, minHeight: 44).padding(.horizontal, 8)
+        // One with files may be without words.
+        .disabled(blank && comment.files.isEmpty)
+      }
+      .type(Typography.rowMedium)
+      .buttonStyle(.plain)
+    }
+  }
+
+  private var blank: Bool { (edited ?? "").allSatisfy(\.isWhitespace) }
+}
+
+/// The next comment: its words, kept on this device until they're sent, and its files.
+// @feature:comments.draft
+private struct Composer: View {
+  let card: TaskCard
+  @Environment(Session.self) private var session
+  @Environment(\.scenePhase) private var scene
+  @State private var text: String
+  /// What the core has of it.
+  @State private var kept: String
+  @FocusState private var typing: Bool
+
+  init(card: TaskCard) {
+    self.card = card
+    _text = State(initialValue: card.draft ?? "")
+    _kept = State(initialValue: card.draft ?? "")
+  }
+
+  private var held: CommentFiles { session.files.comments[card.id] ?? CommentFiles() }
+  private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  var body: some View {
+    let held = held
+    VStack(alignment: .leading, spacing: 4) {
+      VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .bottom, spacing: 8) {
+          TextField(
+            card.comments.isEmpty ? "Add a comment" : "Reply…", text: $text,
+            prompt: .quiet(card.comments.isEmpty ? "Add a comment" : "Reply…"), axis: .vertical
+          )
+          .type(Typography.body)
+          .focused($typing)
+          .padding(.vertical, 4)
+          // They go with the files: nothing typed meanwhile is lost.
+          .disabled(held.sending)
+          .accessibilityIdentifier("add comment")
+          if !held.sending {
+            AttachButton { files in
+              session.files.add(files, toCommentOn: card.id)
+            } label: {
+              Glyph(.attachment, 16).foregroundStyle(Tone.mutedForeground)
+                .frame(width: 28, height: 28).padding(8).contentShape(.rect).padding(-8)
+            }
+            .accessibilityIdentifier("comment attach")
+          }
+          SendButton(ready: !held.sending && (!words.isEmpty || !held.files.isEmpty), send: send)
+            .accessibilityLabel("Send comment")
+            .accessibilityIdentifier("send comment")
+        }
+        if !held.files.isEmpty { chips(held) }
+        if held.sending { progress(held) }
+      }
+      .padding(.leading, 10)
+      .padding(4)
+      .background(Tone.muted, in: .rect(cornerRadius: Corner.tile, style: .continuous))
+      if let problem = held.problem { Problem(verbatim: Words.file(problem: problem)) }
+    }
+    .task(id: text) {
+      try? await Task.sleep(for: .milliseconds(300))
+      if !Task.isCancelled { keep() }
+    }
+    .onChange(of: scene) { if scene != .active { keep() } }
+    .onDisappear(perform: keep)
+    // Written on another card of this app, or read late from the store.
+    .onChange(of: card.draft) { if !typing, text == kept { (text, kept) = (card.draft ?? "", card.draft ?? "") } }
+  }
+
+  private func keep() {
+    guard text != kept else { return }
+    kept = text
+    session.draft(text, on: card.id)
+  }
+
+  private func send() {
+    guard !held.files.isEmpty else {
+      session.comment(on: card.id, words)
+      return empty()
+    }
+    keep()
+    Task { if await session.files.comment(on: card.id, words) { empty() } }
+  }
+
+  private func empty() {
+    text = ""
+    typing = false
+    keep()
+  }
+
+  private func chips(_ held: CommentFiles) -> some View {
+    Flow(spacing: 6) {
+      ForEach(held.files) { file in
+        HStack(spacing: 0) {
+          Text(file.name).type(Typography.xs).foregroundStyle(Tone.foreground)
+            .lineLimit(1).truncationMode(.middle)
+            .padding(.vertical, 5)
+          if held.sending {
+            Color.clear.frame(width: 8, height: 1)
+          } else {
+            Button { session.files.remove(file, fromCommentOn: card.id) } label: {
+              Glyph(.close, 12).foregroundStyle(Tone.mutedForeground)
+                .frame(width: 26, height: 26).padding(.vertical, 9).contentShape(.rect)
+                .padding(.vertical, -9)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(file.name)")
+          }
+        }
+        .padding(.leading, 8)
+        .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.row, style: .continuous))
+      }
+    }
+    .padding(.trailing, 6).padding(.bottom, 2)
+  }
+
+  private func progress(_ held: CommentFiles) -> some View {
+    HStack(spacing: 8) {
+      ShareBar(share: held.share)
+      Text(held.share, format: .percent.precision(.fractionLength(0))).type(Typography.xs)
+        .foregroundStyle(Tone.mutedForeground).monospacedDigit()
+      Button("Cancel") { session.files.cancelComment(on: card.id) }
+        .type(Typography.xs).foregroundStyle(Tone.primaryText)
+        .buttonStyle(.plain)
+        .frame(minHeight: 28)
+    }
+    .padding(.trailing, 6).padding(.bottom, 2)
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Uploading files")
+  }
+}
