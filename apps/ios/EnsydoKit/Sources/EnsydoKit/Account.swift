@@ -106,6 +106,20 @@ public struct DeviceAsk: Hashable, Sendable, CustomStringConvertible, CustomRefl
   public var customMirror: Mirror { Mirror(self, children: [:]) }
 }
 
+/// Someone's invitation to a server, as its link and that server say. It holds the link's secret:
+/// shown and logged nowhere.
+// @feature:account.sign-up-invite-only
+public struct Invitation: Hashable, Sendable, CustomStringConvertible, CustomReflectable {
+  public let server: URL
+  /// Who invited, if the server says.
+  public let from: String?
+  /// Where it was sent: the account is made with this address. Empty: any.
+  public let email: String
+  let token: String
+  public var description: String { "Invitation" }
+  public var customMirror: Mirror { Mirror(self, children: [:]) }
+}
+
 /// What a server says about itself (`GET /api/instance`): who runs it, and what it takes.
 public struct ServerNote: Hashable, Sendable {
   public enum Diagnostics: Hashable, Sendable { case none, off, on }
