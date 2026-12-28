@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Stable
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Column
@@ -307,7 +306,7 @@ internal fun SunkAbout(t: HeaderTones, place: AboutPlace, above: Dp, filters: (@
 
 /**
  * The header in [look]: icon and title in one line with the buttons, what the page is and its
- * [filters] under them. [name]: on the title's words.
+ * [filters] under them. [name]: on the title's words. [search]: the page's own, whose field takes the line while it's open.
  */
 @Composable
 internal fun SunkHeader(
@@ -318,6 +317,7 @@ internal fun SunkHeader(
     filters: (@Composable () -> Unit)? = null,
     name: Modifier = Modifier,
     ground: Modifier = Modifier.sunkGround(t),
+    search: HeadSearch? = null,
 ) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(
@@ -326,10 +326,12 @@ internal fun SunkHeader(
             .then(ground)
             .padding(top = status + ABOVE, bottom = (if (filters == null) BELOW else BELOW_FILTERS) + SUNK_CORNER - TUCK),
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp).heightIn(min = headSize().band(LocalDensity.current)), verticalAlignment = Alignment.CenterVertically) {
-            HeadTitle(head, headSize().style, t.ink, Modifier.weight(1f), name.testTag("list-title").semantics { heading() })
-            Spacer(Modifier.width(8.dp))
-            Buttons(t, buttons, joined = true)
+        HeadSearchLine(search, t, Modifier.padding(horizontal = 12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp).heightIn(min = headSize().band(LocalDensity.current)), verticalAlignment = Alignment.CenterVertically) {
+                HeadTitle(head, headSize().style, t.ink, Modifier.weight(1f), name.testTag("list-title").semantics { heading() })
+                Spacer(Modifier.width(8.dp))
+                Buttons(t, buttons, joined = true)
+            }
         }
         // (One that stays is one line: its page has it, SunkSubtitle.)
         if (look != SUNK_STAYS) SunkSubtitle(head, t, Modifier.padding(start = HEAD_UNDER, end = 16.dp, top = 2.dp))
