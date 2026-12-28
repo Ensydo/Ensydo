@@ -230,6 +230,9 @@ private struct Tabs: View {
     .sheet(item: $card.day, onDismiss: { card.dayClosed() }) {
       DaySheet(day: $0.id, hub: session.hub) { card.chosen = $0 }.says().tint(Tone.primaryText)
     }
+    .sheet(item: $card.event) {
+      EventSheet(key: $0.id, hub: session.hub).says().tint(Tone.primaryText)
+    }
     .sheet(item: $routine.routine) {
       RoutineSheet(id: $0.id, hub: session.hub).says().tint(Tone.primaryText)
     }

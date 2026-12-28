@@ -288,6 +288,8 @@ struct DaySheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var page: Turning<CalendarDays>
   @State private var from: String
+  @State private var event: OpenCard.ID?
+  @Environment(Session.self) private var session
 
   init(day: String, hub: ScreenHub, choose: @escaping (String) -> Void) {
     self.choose = choose
@@ -334,6 +336,9 @@ struct DaySheet: View {
       }
     }
     .task(id: from) { await page.run(.calendarDays(from: from, count: 1)) }
+    .sheet(item: $event) {
+      EventSheet(key: $0.id, hub: session.hub).says().tint(Tone.primaryText)
+    }
     .presentationDetents([.medium, .large])
     .presentationDragIndicator(.visible)
     .presentationBackground(Tone.card)
@@ -358,6 +363,10 @@ struct DaySheet: View {
         facts(item, time)
       }
       .buttonStyle(.plain)
+    } else if item.kind == .event {
+      Button { event = .init(id: item.key) } label: { facts(item, time) }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("event")
     } else {
       facts(item, time).accessibilityElement(children: .combine)
     }

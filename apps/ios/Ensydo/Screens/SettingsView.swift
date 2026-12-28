@@ -29,7 +29,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .appearance: String(localized: "How the app looks and feels.")
     case .notifications: String(localized: "Reminders on this device.")
     case .general: String(localized: "Language, time and the first day of the week.")
-    case .calendars: String(localized: "The hours your days are planned in.")
+    case .calendars: String(localized: "Events from other calendars, and the hours your days are planned in.")
     case .tags: String(localized: "Rename a tag or change its colour.")
     case .data: String(localized: "Back up your tasks or export them.")
     case .privacy:
@@ -294,6 +294,8 @@ private struct SettingsPageView: View {
         SecurityPage()
       } else if page == .data {
         BackupPage()
+      } else if page == .calendars {
+        CalendarSettings(settings: session.settings.shown.model, hub: session.hub)
       } else {
         List { rows }.settingsList()
       }
@@ -303,17 +305,16 @@ private struct SettingsPageView: View {
 
   @ViewBuilder private var rows: some View {
     switch page {
-    case .all, .privacy, .data: EmptyView()
+    case .all, .privacy, .data, .calendars: EmptyView()
     case .appearance: AppearancePage()
     case .help: HelpPage()
     case .about: AboutPage()
-    case .profile, .notifications, .general, .calendars, .tags:
+    case .profile, .notifications, .general, .tags:
       if let settings = session.settings.shown.model {
         switch page {
         case .profile: ProfilePage(settings: settings)
         case .notifications: NotificationsPage(settings: settings)
         case .general: RegionPage(settings: settings)
-        case .calendars: CalendarsPage(settings: settings)
         default: TagsPage(tags: settings.tags)
         }
       }

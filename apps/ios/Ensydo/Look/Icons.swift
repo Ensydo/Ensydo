@@ -78,6 +78,8 @@ enum Icon: String, CaseIterable {
   case search = "search"
   case section = "rows-3"
   case seen = "eye"
+  case place = "map-pin"
+  case people = "users"
   case share = "user-round-plus"
   case skip = "skip-forward"
   case task = "square-check"

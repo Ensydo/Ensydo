@@ -21,6 +21,16 @@
         }
       }
     },
+    "%@ (organizer)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (organisiert)"
+          }
+        }
+      }
+    },
     "%@ (you)": {
       "localizations": {
         "de": {
@@ -661,6 +671,46 @@
         }
       }
     },
+    "%lld guests": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Gast"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Gäste"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld guest"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld guests"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld hours": {
       "localizations": {
         "de": {
@@ -831,6 +881,16 @@
         }
       }
     },
+    "%lld maybe": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld vielleicht"
+          }
+        }
+      }
+    },
     "%lld minutes": {
       "localizations": {
         "de": {
@@ -927,6 +987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld neue Änderungen seit deinem letzten Blick"
+          }
+        }
+      }
+    },
+    "%lld no": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld nein"
           }
         }
       }
@@ -1877,6 +1947,56 @@
         }
       }
     },
+    "%lld yes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ja"
+          }
+        }
+      }
+    },
+    "+ %lld guests": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "+ %lld Gast"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "+ %lld Gäste"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "+ %lld guest"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "+ %lld guests"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "+%lld more": {
       "localizations": {
         "de": {
@@ -2143,6 +2263,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgabe am %@ hinzufügen"
+          }
+        }
+      }
+    },
+    "Add calendar": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalender hinzufügen"
           }
         }
       }
@@ -2503,6 +2633,16 @@
         }
       }
     },
+    "All-day events": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ganztägige Termine"
+          }
+        }
+      }
+    },
     "Allow notifications": {
       "localizations": {
         "de": {
@@ -2813,6 +2953,16 @@
         }
       }
     },
+    "As the calendar sets them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie im Kalender eingestellt"
+          }
+        }
+      }
+    },
     "Ask the admin to invite %@": {
       "localizations": {
         "de": {
@@ -2899,6 +3049,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Um %@"
+          }
+        }
+      }
+    },
+    "At %@ that day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um %@ am selben Tag"
           }
         }
       }
@@ -3069,6 +3229,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "At the start": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Beginn"
           }
         }
       }
@@ -3433,6 +3603,26 @@
         }
       }
     },
+    "Calendar link (ICS)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalender-Link (ICS)"
+          }
+        }
+      }
+    },
+    "Calendar removed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalender entfernt"
+          }
+        }
+      }
+    },
     "Calendars": {
       "localizations": {
         "de": {
@@ -3533,6 +3723,16 @@
         }
       }
     },
+    "Change link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link ändern"
+          }
+        }
+      }
+    },
     "Change password": {
       "localizations": {
         "de": {
@@ -3629,6 +3829,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abgehakt"
+          }
+        }
+      }
+    },
+    "Checking…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird geprüft …"
           }
         }
       }
@@ -4013,6 +4223,16 @@
         }
       }
     },
+    "Couldn’t fetch the calendar.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Kalender konnte nicht abgerufen werden."
+          }
+        }
+      }
+    },
     "Couldn’t load who’s in it. Check your connection.": {
       "localizations": {
         "de": {
@@ -4059,6 +4279,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Sicherung hat nicht geklappt."
+          }
+        }
+      }
+    },
+    "Couldn’t reach the calendar’s host.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server des Kalenders war nicht erreichbar."
           }
         }
       }
@@ -5333,6 +5563,16 @@
         }
       }
     },
+    "Events from other calendars, and the hours your days are planned in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termine aus anderen Kalendern und die Stunden, in denen deine Tage geplant werden."
+          }
+        }
+      }
+    },
     "Every": {
       "localizations": {
         "de": {
@@ -5859,6 +6099,16 @@
         }
       }
     },
+    "Google: Settings › your calendar › Secret address in iCal format. Outlook: Settings › Calendar › Shared calendars › Publish, ICS link. iCloud: Calendar Information › Public Calendar.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google: Einstellungen › dein Kalender › Privatadresse im iCal-Format. Outlook: Einstellungen › Kalender › Freigegebene Kalender › Veröffentlichen, ICS-Link. iCloud: Kalenderinformationen › Öffentlicher Kalender."
+          }
+        }
+      }
+    },
     "Gray": {
       "localizations": {
         "de": {
@@ -6159,6 +6409,16 @@
         }
       }
     },
+    "In Today and Upcoming": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Heute und Demnächst"
+          }
+        }
+      }
+    },
     "In a list": {
       "localizations": {
         "de": {
@@ -6415,6 +6675,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mitmachen"
+          }
+        }
+      }
+    },
+    "Join %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ beitreten"
+          }
+        }
+      }
+    },
+    "Join video call": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Videoanruf beitreten"
           }
         }
       }
@@ -6691,6 +6971,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ verlassen?"
+          }
+        }
+      }
+    },
+    "Left empty, it’s called what the calendar calls itself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bleibt das Feld leer, heißt er, wie der Kalender sich selbst nennt."
           }
         }
       }
@@ -7171,6 +7461,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neuen erstellen"
+          }
+        }
+      }
+    },
+    "Make a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgabe daraus machen"
           }
         }
       }
@@ -7725,6 +8025,16 @@
         }
       }
     },
+    "No calendars yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Kalender."
+          }
+        }
+      }
+    },
     "No category": {
       "localizations": {
         "de": {
@@ -7981,6 +8291,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht alles wird synchronisiert"
+          }
+        }
+      }
+    },
+    "Not fetched yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht abgerufen"
           }
         }
       }
@@ -8605,6 +8925,16 @@
         }
       }
     },
+    "Open link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link öffnen"
+          }
+        }
+      }
+    },
     "Open your authenticator app and type the 6-digit code for Ensydo.": {
       "localizations": {
         "de": {
@@ -9095,6 +9425,16 @@
         }
       }
     },
+    "Read-only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur lesen"
+          }
+        }
+      }
+    },
     "Recovery key": {
       "localizations": {
         "de": {
@@ -9111,6 +9451,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rot"
+          }
+        }
+      }
+    },
+    "Refresh calendars": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalender aktualisieren"
+          }
+        }
+      }
+    },
+    "Refresh now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt aktualisieren"
           }
         }
       }
@@ -9201,6 +9561,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anhang entfernen"
+          }
+        }
+      }
+    },
+    "Remove calendar": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalender entfernen"
           }
         }
       }
@@ -10985,6 +11355,16 @@
         }
       }
     },
+    "Task added to the Inbox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgabe im Eingang angelegt"
+          }
+        }
+      }
+    },
     "Task deleted for good": {
       "localizations": {
         "de": {
@@ -11061,6 +11441,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorlage %@ gelöscht"
+          }
+        }
+      }
+    },
+    "Tentative": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorläufig"
           }
         }
       }
@@ -11185,6 +11575,16 @@
         }
       }
     },
+    "That isn’t a calendar link.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist kein Kalender-Link."
+          }
+        }
+      }
+    },
     "That isn’t a link for unlocking a device. Paste the one the new device shows.": {
       "localizations": {
         "de": {
@@ -11201,6 +11601,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das ist nicht der Wiederherstellungsschlüssel dieses Kontos."
+          }
+        }
+      }
+    },
+    "That link doesn’t return a calendar.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter diesem Link ist kein Kalender."
           }
         }
       }
@@ -11305,6 +11715,36 @@
         }
       }
     },
+    "The calendar is too large (over 10 MB).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Kalender ist zu groß (über 10 MB)."
+          }
+        }
+      }
+    },
+    "The calendar’s host refused (HTTP %@).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server des Kalenders hat abgelehnt (HTTP %@)."
+          }
+        }
+      }
+    },
+    "The calendar’s host took too long.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server des Kalenders hat zu lange gebraucht."
+          }
+        }
+      }
+    },
     "The code it shows now": {
       "localizations": {
         "de": {
@@ -11365,16 +11805,6 @@
         }
       }
     },
-    "The hours your days are planned in.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Zeiten, in denen deine Tage geplant werden."
-          }
-        }
-      }
-    },
     "The iPhone sets your reminders itself, without a push service. The server learns when one is due, never for which task.": {
       "localizations": {
         "de": {
@@ -11401,6 +11831,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Schlüssel dazu ist auf dem Handy geblieben, auf dem sie entstanden sind. Mit einem Konto kannst du dich wieder anmelden und bekommst sie zurück."
+          }
+        }
+      }
+    },
+    "The link redirects too often.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Link leitet zu oft weiter."
           }
         }
       }
@@ -11651,6 +12091,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieses Konto ist gesperrt. Frag den Admin des Servers."
+          }
+        }
+      }
+    },
+    "This app fetches calendars straight from where they’re hosted: they don’t pass through the Ensydo server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese App ruft Kalender direkt bei ihrem Anbieter ab: Sie laufen nicht über den Ensydo-Server."
           }
         }
       }
@@ -12475,12 +12925,32 @@
         }
       }
     },
+    "Updated %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisiert %@"
+          }
+        }
+      }
+    },
     "Updates": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Neuigkeiten"
+          }
+        }
+      }
+    },
+    "Updating…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird aktualisiert …"
           }
         }
       }
@@ -13065,6 +13535,16 @@
         }
       }
     },
+    "You: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du: %@"
+          }
+        }
+      }
+    },
     "Your account was deleted.": {
       "localizations": {
         "de": {
@@ -13325,6 +13805,16 @@
         }
       }
     },
+    "You’re offline.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du bist offline."
+          }
+        }
+      }
+    },
     "You’re this server’s only admin: make someone else admin first (Admin › People).": {
       "localizations": {
         "de": {
@@ -13501,6 +13991,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stunden"
+          }
+        }
+      }
+    },
+    "iOS only opens secure links, which start with https.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS öffnet nur sichere Links, die mit https beginnen."
           }
         }
       }
@@ -13695,6 +14195,16 @@
         }
       }
     },
+    "maybe": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vielleicht"
+          }
+        }
+      }
+    },
     "minutes": {
       "localizations": {
         "de": {
@@ -13731,6 +14241,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Monate in Folge"
+          }
+        }
+      }
+    },
+    "no": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nein"
+          }
+        }
+      }
+    },
+    "no answer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "keine Antwort"
           }
         }
       }
@@ -13777,6 +14307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Done"
+          }
+        }
+      }
+    },
+    "organizer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "organisiert"
           }
         }
       }
@@ -14103,6 +14643,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wochen in Folge"
+          }
+        }
+      }
+    },
+    "yes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ja"
           }
         }
       }
