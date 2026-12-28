@@ -435,7 +435,12 @@ export class RandomUser {
     await this.#press(this.#detail.getByTestId('detail-more'));
     await this.#offersUndo();
     await this.#press(this.page.getByTestId('more-move'));
-    await this.#press(this.page.getByTestId('move-target').filter({ hasText: to }).first());
+    // (A list with sections opens them first; the list itself is the first there.)
+    const target = this.page.getByTestId('move-target').filter({ hasText: to });
+    const sections = this.page.getByTestId('move-list').filter({ hasText: to });
+    await expect(target.or(sections).first()).toBeVisible({ timeout: PRESS });
+    if (await sections.count()) await this.#press(sections.first());
+    await this.#press(target.first());
     this.#change(
       () => {
         for (const t of this.#under(task.title))
