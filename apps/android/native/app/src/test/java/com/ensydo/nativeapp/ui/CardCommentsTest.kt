@@ -436,4 +436,39 @@ class CardCommentsTest {
             assertTrue("$save and $next", save.bottom <= next.top + 1)
         }
     }
+
+    // @feature:comments.reply-edit-delete
+    @Test
+    fun anEditNotSavedIsOpenAgainWithItsCardUntilItsCancelled() {
+        var open by mutableStateOf(true)
+        var edits by mutableStateOf(emptyMap<String, String>())
+        val comments = CardModel.parse(json).comments
+        val actions = CommentActions(
+            {}, {}, { _, _ -> }, {}, {},
+            onEditing = { id, body -> edits = if (body == null) edits - id else edits + (id to body) },
+        )
+        val typing = FakeNotesCore()
+        compose.setContent {
+            EnsydoTheme { if (open) CardCommentsSection("t1", comments, "", actions, typing, edits = edits) }
+        }
+        compose.onNodeWithTag("comment-menu-c2").performClick()
+        compose.onNodeWithTag("comment-edit-c2").performClick()
+        compose.waitForIdle()
+        // Begun, nothing typed: nothing to keep.
+        assertEquals(emptyMap<String, String>(), edits)
+        compose.await { compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(isFocused()).performTextInput("!")
+        compose.await { edits == mapOf("c2" to "md1") }
+
+        open = false
+        compose.waitForIdle()
+        open = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("comment-editor-c2").assertExists()
+        compose.onNodeWithTag("comment-editor-c1").assertDoesNotExist()
+        compose.onNodeWithTag("comment-cancel-c2").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyMap<String, String>(), edits)
+        compose.onNodeWithTag("comment-editor-c2").assertDoesNotExist()
+    }
 }
