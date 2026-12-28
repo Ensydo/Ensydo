@@ -119,7 +119,8 @@ import testGoogleTakeout
 appearance testAppearance
 feedback testFeedback
 licenses testLicenses
-notification testNotification"
+notification testNotification
+help testTourFromHelp"
 
 recorder=
 stop_recording() {
