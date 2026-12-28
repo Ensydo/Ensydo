@@ -25,15 +25,71 @@ export async function commentDraft(db: EnsydoDb | null, taskId: string): Promise
  * in the order they're made, so the last one stays.
  */
 export function keepCommentDraft(db: EnsydoDb | null, taskId: string, text: string): Promise<void> {
+  return store(db, key(taskId), text.trim() ? text : null);
+}
+
+/** Writes go in the order they're made; null keeps nothing. */
+function store(db: EnsydoDb | null, k: string, draft: unknown): Promise<void> {
   if (!db) return Promise.resolve();
-  const k = key(taskId);
   // A full disk or a private window: it's kept until the page goes.
   return saving<unknown>(
-    text.trim()
-      ? sealed(db).drafts.put({ key: k, draft: text, files: [], at: Date.now() })
-      : sealed(db).drafts.delete(k),
+    draft === null
+      ? sealed(db).drafts.delete(k)
+      : sealed(db).drafts.put({ key: k, draft, files: [], at: Date.now() }),
   ).then(
     () => undefined,
     () => undefined,
   );
 }
+
+/**
+ * A comment being edited and not saved, kept the same way, until it's saved or cancelled. `was`
+ * is its text before: a task moved to another list has copies of its comments under new IDs.
+ */
+export interface CommentEdit {
+  /** The task and comment it was written for */
+  taskId: string;
+  id: string;
+  was: string;
+  text: string;
+}
+const editsOf = (taskId: string) => `comment-edit:${taskId}:`;
+const editKey = (e: { taskId: string; id: string }) => editsOf(e.taskId) + e.id;
+
+export const keepCommentEdit = (db: EnsydoDb | null, e: CommentEdit): Promise<void> =>
+  store(db, editKey(e), e.text === e.was ? null : e);
+export const dropCommentEdit = (
+  db: EnsydoDb | null,
+  e: { taskId: string; id: string },
+): Promise<void> => store(db, editKey(e), null);
+
+/** The edits kept for a task, under the IDs it had before too (`formerIds`) */
+export async function commentEdits(
+  db: EnsydoDb | null,
+  taskIds: readonly string[],
+): Promise<CommentEdit[]> {
+  if (!db) return [];
+  const { drafts } = sealed(db);
+  const keys = await drafts.primaryKeys().catch(() => []);
+  const rows = await Promise.all(
+    keys
+      .filter((k) => taskIds.some((id) => k.startsWith(editsOf(id))))
+      .map((k) => drafts.get(k).catch(() => undefined)),
+  );
+  return rows
+    .filter((r) => r !== undefined)
+    .sort((a, b) => a.at - b.at)
+    .map((r) => r.draft as CommentEdit);
+}
+
+/**
+ * The comment of `mine` (those of task `taskId`) an edit is of by now: itself, or, when its task
+ * moved to another list, its copy there
+ */
+export const editedComment = <C extends { id: string; body: string }>(
+  e: CommentEdit,
+  taskId: string,
+  mine: readonly C[],
+): C | undefined =>
+  mine.find((c) => c.id === e.id) ??
+  (e.taskId === taskId ? undefined : mine.find((c) => c.body === e.was));
