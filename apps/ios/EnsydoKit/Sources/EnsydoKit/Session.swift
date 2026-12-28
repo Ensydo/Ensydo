@@ -52,7 +52,7 @@ public struct Undoable: Hashable, Sendable {
   public var canUndo: Bool {
     ![
       "startDone", "startLater", "guideDone", "guideDoneAway", "usageThanks", "usageClosed",
-      "draftMoved", "draftDeleted",
+      "draftMoved", "draftDeleted", "crashed",
     ].contains(kind)
   }
   public let count: Int
@@ -828,6 +828,16 @@ public final class Session {
   // @feature:backup.recovery-key-check
   public internal(set) var recoveryCheckDue = false
   @ObservationIgnored private var recoveryAsked = false
+  /// The crash still to be told of.
+  // @feature:feedback.crash-report
+  public internal(set) var crash: Crash?
+  /// Its report, offered while its card shows, and where that is.
+  public internal(set) var crashReport: CrashReport?
+  /// The one already sent without asking.
+  @ObservationIgnored var sentCrash: Crash?
+  /// Send report was tapped: its sheet opens over the page in front.
+  public var crashAsk: CrashReport?
+
   /// It's time to ask whether this device may send anonymous usage statistics.
   // @feature:onboarding.usage-stats-offer
   public internal(set) var usageOffered = false
@@ -1125,7 +1135,9 @@ public final class Session {
   /// The store being emptied for good, while the core does it.
   static let leaving = "leaving"
   private static let sessionGone: Set = ["unauthenticated", "http_401"]
-  private static let quiet: Set = ["sync", "import", "feedback", "feedbackThreads", "guide", "tips", "usage"]
+  private static let quiet: Set = ["sync", "import", "feedback", "feedbackThreads", "guide", "tips", "usage",
+    "report",
+  ]
   private static let codeAgain: Set = ["wrong_code", "unreachable"]
 
   /// Where the login-device token of an email's last sign-in is kept: each server gives its own,
@@ -1602,6 +1614,7 @@ public final class Session {
     recoveryCheckDue = false
     recoveryAsked = false
     usageOffered = false
+    (crashReport, crashAsk) = (nil, nil)
     sessionEnded = false
     locker?.cancel()
     locker = nil
@@ -1851,7 +1864,11 @@ public final class Session {
   }
 
   func say(_ done: Undoable) { undoable = done }
-  public func forget(_ done: Undoable) { if undoable == done { undoable = nil } }
+  public func forget(_ done: Undoable) {
+    guard undoable == done else { return }
+    undoable = nil
+    if done.kind == "crashed" { crash = nil }
+  }
 
   // MARK: The trash
 
