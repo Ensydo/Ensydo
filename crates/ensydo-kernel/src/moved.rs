@@ -1374,6 +1374,31 @@ mod tests {
         }))
     }
 
+    /// A routine moved out of a list: the day there may already hold what everyone did.
+    #[test]
+    fn a_day_brought_out_of_a_list_never_lowers_the_count() {
+        const EARLY: &str = "0000000010000aaaa";
+        const LATE: &str = "0000000090000bbbb";
+        let day = |count: i64, t: &str| {
+            json!({ "t": t, "ts": { "count": t, "for": t, "skipped": t },
+                    "fields": { "count": count, "for": "anna", "skipped": false } })
+        };
+        let log = |day: Value| log_payload("walk", "me", 2026, &obj(json!({ "2026-12-01": day })));
+        let brought = |theirs: Value, had: Value| {
+            let next = log(higher_count(&theirs, Some(&had)));
+            let merged = merge_payloads(&log(had), &next, None).unwrap();
+            fields_of(&merged)["days"]["2026-12-01"]["fields"]["count"].clone()
+        };
+        for (theirs, had) in [(EARLY, LATE), (LATE, EARLY)] {
+            assert_eq!(brought(day(3, theirs), day(1, had)), 3);
+            assert_eq!(brought(day(1, theirs), day(3, had)), 3);
+        }
+        // Whom it was for means nothing out of the list.
+        let own = higher_count(&day(1, LATE), None);
+        assert_eq!(own["fields"], json!({ "count": 1, "skipped": false }));
+        assert_eq!(own["ts"], json!({ "count": LATE, "skipped": LATE }));
+    }
+
     #[test]
     fn a_brought_time_holds_only_for_the_value_it_was_noted_for() {
         let mut copy = item(("a", "5"), ("x", "1"));
