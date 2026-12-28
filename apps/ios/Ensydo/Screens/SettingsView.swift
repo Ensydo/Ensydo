@@ -510,6 +510,8 @@ private struct AllSettings: View {
         "settings_week_start": String(localized: "Week starts on"),
         "settings_theme": String(localized: "Theme"),
         "settings_counts": String(localized: "Show task counts in Browse"),
+        "settings_swipe_right": String(localized: "Swipe right"),
+        "settings_swipe_left": String(localized: "Swipe left"),
         "default_reminder": String(localized: "Default reminder"),
         "nudge_setting": String(localized: "Overdue"),
         "settings_recovery": String(localized: "Recovery key"),
