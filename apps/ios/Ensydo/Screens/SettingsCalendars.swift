@@ -196,6 +196,7 @@ private struct AddCalendar: View {
       }
     }
     .onChange(of: check?.done == true) { _, done in if done { dismiss() } }
+    .unsaved(!(link + name).allSatisfy(\.isWhitespace))
     // An answer still on its way adds nothing then.
     .onDisappear { session.forgetCalendarCheck() }
   }
