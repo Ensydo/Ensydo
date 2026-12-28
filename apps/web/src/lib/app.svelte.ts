@@ -799,6 +799,8 @@ class App {
         // Usage statistics' yes or no and the device's ID (usage-stats.ts): the next person is asked
         for (const key of ['ensydo:usage-share', 'ensydo:usage-device', 'ensydo:usage-days'])
           localStorage.removeItem(key);
+        // The synced settings' copies: the next account would take them over as its own
+        this.prefs.forget();
       }
     }
     keepMe(null);

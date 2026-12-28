@@ -2,6 +2,8 @@ import type { LocalRecord, SyncEngine } from '@ensydo/kernel';
 import type { AppMe } from '../app.svelte';
 import { getSealedItem, setSealedItem } from '../sealed-local';
 
+/** Someone used an account in this browser: after a logout it opens the login, not the start screen. */
+export const ACCOUNT_KEY = 'ensydo:account';
 /** The user the app last started with here (an account, or local mode's profile) */
 const ME_KEY = 'ensydo:me';
 /**

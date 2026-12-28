@@ -17,10 +17,9 @@ import type { Account, Screen } from './account.svelte';
 import type { Launch } from './launch.svelte';
 import { routeLaunch } from './launch-route';
 import { LOCAL_FILES } from './local-mode.svelte';
-import { keepMe, knownMe } from './records';
+import { ACCOUNT_KEY, keepMe, knownMe } from './records';
+import type { SyncedSettings } from './synced-settings.svelte';
 
-/** Someone used an account in this browser: after a logout it opens the login, not the start screen. */
-const ACCOUNT_KEY = 'ensydo:account';
 /** Why the page started over (App.restart), for the login screen after it: this tab only */
 export const ENDED_KEY = 'ensydo:session-ended';
 export type Ended = 'logged-out' | 'deleted' | 'expired';
@@ -52,6 +51,7 @@ export interface BootHost {
   joinLocal(): void;
   readonly pendingJoin: JoinAsk | null;
   askJoin(join: JoinAsk): void;
+  readonly synced: Pick<SyncedSettings, 'openedBy'>;
   readonly currentServer: string;
   openedLink(url: string): boolean;
   refreshMe(): Promise<AppMe | null>;
@@ -319,6 +319,7 @@ export class Boot {
 
   /** Opens the user's local database (the one read early, if it's theirs). */
   openDb(me: AppMe) {
+    this.app.synced.openedBy(me);
     // Opened already by this start's offline-first try (startOnDevice), which had no copy.
     const tried = this.triedOnDevice === me.id;
     this.triedOnDevice = null;

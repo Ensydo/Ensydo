@@ -22,6 +22,8 @@ import com.ensydo.nativeapp.movein.OldCopy
 import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.ui.account.DeviceName
 import com.ensydo.nativeapp.ui.account.DeviceRow
 import com.ensydo.shared.Vault
@@ -215,6 +217,45 @@ class AccountInboxTest {
         until("logged out") { vm.states.value.phase == Phase.SignedOut }
         assertNull(vm.states.value.logoutUnsynced)
         until("the store before gone") { !before.exists() }
+    }
+
+    // @feature:account.logout
+    // @feature:settings.swipe-actions
+    /**
+     * Logged out, then another account on the same phone: it has none of the last one's settings, on
+     * screen or in its record (on the web it took them over, the yes to sending crash reports too, VpYYdP0k).
+     */
+    @Test
+    fun theNextAccountGetsNoneOfTheSettingsOfTheOneLoggedOut() {
+        assumeTrue(RealCore.available)
+        fun of(s: SettingsViewModel) = shown(s)?.let { it.swipeLeft to it.alwaysReports }
+        // (The test's server keeps the records of its USER only: that's the next one.)
+        server.user = "0190a000-0000-7000-8000-000000000002"
+        val vm = signedUp()
+        until("its Inbox") { vm.states.value.browse?.inbox != null && vm.states.value.syncStatus == "idle" }
+        val settings = settingsOf(vm)
+        until("its settings") { of(settings) == ("select" to false) }
+        settings.setAll(mapOf("swipeLeft" to "none", "alwaysReports" to true))
+        until("its choices") { of(settings) == ("none" to true) }
+        vm.logout(force = true)
+        until("logged out") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn }
+
+        server.user = NewAccountServer.USER
+        vm.signUp(server.url, "b@example.org", "another long password")
+        until("the next one's Inbox") { vm.states.value.session?.userId == NewAccountServer.USER && vm.states.value.browse?.inbox != null }
+        until("its own settings") { of(settings) == ("select" to false) }
+        // One change of theirs, so they have a settings record: the server's, on another device.
+        settings.set("showCounts", false)
+        until("their choice") { shown(settings)?.showCounts == false }
+        synced(vm)
+        stop()
+        SQLiteDatabase.openDatabase(app.noBackupFilesDir.resolve("ensydo.db").path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("delete from records")
+            db.execSQL("delete from meta where key in ('cursors', 'pulledAll', 'spaces', 'sharesTag')")
+        }
+        val there = settingsOf(start())
+        until("their record") { shown(there)?.showCounts == false }
+        assertEquals("select" to false, of(there))
     }
 
     // @feature:account.logout
@@ -832,6 +873,12 @@ class AccountInboxTest {
     private fun filesThere() = server.files.keys.map { it.substringAfterLast('/') }.toSet()
 
     private fun localFiles() = Transfers.localOf(app).list().orEmpty().filter { it.endsWith(".local") }.toSet()
+
+    /** The settings as the app follows them, one for the activity. */
+    private fun settingsOf(vm: AppViewModel) =
+        ViewModelProvider.create(store, viewModelFactory { initializer { SettingsViewModel(vm.screens) } })[SettingsViewModel::class]
+
+    private fun shown(settings: SettingsViewModel) = (settings.state.value as? ScreenState.Ready)?.model
 
     /** A sync, and what follows it. */
     private fun synced(vm: AppViewModel) {

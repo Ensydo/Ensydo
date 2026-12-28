@@ -97,6 +97,130 @@ describe('synced preferences', () => {
     expect((await settingsFields(e))?.swipeLeft).toBe('complete');
   });
 
+  it('leave nothing to the next account at a logout, nor come back before somebody opens (VpYYdP0k)', async () => {
+    const e = await engine();
+    let current: SyncEngine | null = e;
+    const s = new SyncedSettings(
+      () => current,
+      () => {},
+    );
+    s.openedBy({ id: 'a' });
+    await s.update({ alwaysReports: true, swipeLeft: 'none', accent: 'red', weekStart: 'sun' });
+    const record = await settingsFields(e);
+    current = null;
+    s.forget();
+    // Its record is still on screen, and a tip counted late still says so.
+    s.load(record, false);
+    await s.update({ tipsSeen: { late: 'now' } });
+    expect([...store]).toEqual([['ensydo:settings-of', '']]);
+
+    const next = await engine();
+    current = next;
+    s.openedBy({ id: 'b' });
+    s.load(null, true);
+    expect(s.alwaysReports.current).toBe(false);
+    expect(s.swipeLeft.current).toBe('select');
+    expect(s.values.accent).toBe(DEFAULT_ACCENT);
+    expect(formats.week).toBe('auto');
+    // Theirs work from here on, and nothing of the other's went along.
+    await s.update({ showCounts: false });
+    expect(await settingsFields(next)).toEqual({ showCounts: false });
+  });
+
+  /** The settings at a start of the page where `me` opens */
+  const opened = (me: { id: string }, engine: SyncEngine | null = null) => {
+    const s = new SyncedSettings(
+      () => engine,
+      () => {},
+    );
+    s.openedBy(me);
+    return s;
+  };
+  const YES = 'ensydo:always-reports';
+
+  it('are not the next account’s when the last one’s session only ended (VpYYdP0k)', () => {
+    opened({ id: 'a' }).alwaysReports.current = true;
+    expect(opened({ id: 'a' }).alwaysReports.current).toBe(true);
+    expect(opened({ id: 'b' }).alwaysReports.current).toBe(false);
+    expect(store.has(YES)).toBe(false);
+  });
+
+  it('of a local profile go into an account only with Start syncing (VpYYdP0k)', () => {
+    opened({ id: 'l' }).alwaysReports.current = true;
+    // Its data moves into the account signed in to next (move.ts).
+    store.set('ensydo:move', JSON.stringify({ me: { id: 'l' }, at: 1 }));
+    expect(opened({ id: 'a' }).alwaysReports.current).toBe(true);
+    // Somebody else's don't, whatever waits to move.
+    expect(opened({ id: 'b' }).alwaysReports.current).toBe(false);
+    // Logged out of, it keeps its data here: whoever signs in next is somebody else.
+    store.delete('ensydo:move');
+    opened({ id: 'l' }).alwaysReports.current = true;
+    expect(opened({ id: 'c' }).alwaysReports.current).toBe(false);
+    expect(store.has(YES)).toBe(false);
+  });
+
+  it('from before copies had an owner stay with the last one here (VpYYdP0k)', () => {
+    const before = (kept: Record<string, string>) => {
+      store.clear();
+      store.set(YES, 'true');
+      for (const [k, v] of Object.entries(kept)) store.set(k, v);
+      return opened({ id: 'a' }).alwaysReports.current;
+    };
+    const user = (id: string) => JSON.stringify({ id, local: true });
+    expect(before({ 'ensydo:me': user('a') })).toBe(true);
+    expect(before({ 'ensydo:me': user('b') })).toBe(false);
+    // Logged out: nobody knows whose they are.
+    expect(before({ 'ensydo:account': '1' })).toBe(false);
+    expect(before({ 'ensydo:local-left': user('b') })).toBe(false);
+    // Start syncing under way during the update; a device nobody was logged in on.
+    expect(before({ 'ensydo:move': JSON.stringify({ me: { id: 'b' }, at: 1 }) })).toBe(true);
+    expect(before({})).toBe(true);
+  });
+
+  it('of a change still being stored at a logout don’t come back (VpYYdP0k)', async () => {
+    const e = await engine();
+    const s = opened({ id: 'a' }, e);
+    const storing = s.update({ alwaysReports: true });
+    // A record meanwhile: what's stored is read once the change is.
+    s.load({ alwaysReports: false }, true);
+    s.forget();
+    await storing;
+    expect(s.alwaysReports.current).toBe(false);
+    expect(store.has(YES)).toBe(false);
+  });
+
+  it('keep to themselves in a tab still on the last account (VpYYdP0k)', async () => {
+    const e = await engine();
+    const old = opened({ id: 'a' }, e);
+    opened({ id: 'b' }).swipeLeft.current = 'none';
+    // The old tab's changes and records don't get into the next one's copies, nor theirs into it.
+    await old.update({ alwaysReports: true });
+    old.load({ alwaysReports: true, showCounts: false }, true);
+    expect(old.swipeLeft.current).toBe('select');
+    await allSaved();
+    expect(await settingsFields(e)).toEqual({ alwaysReports: true });
+    old.forget();
+    const next = opened({ id: 'b' });
+    expect(next.swipeLeft.current).toBe('none');
+    expect(next.alwaysReports.current).toBe(false);
+    expect(next.showCounts.current).toBe(true);
+  });
+
+  it('don’t stop the start when the storage is full (VpYYdP0k)', async () => {
+    const s = new SyncedSettings(
+      () => null,
+      () => {},
+    );
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    s.openedBy({ id: 'a' });
+    await s.update({ showCounts: false });
+    expect(s.showCounts.current).toBe(false);
+    s.forget();
+    expect(s.showCounts.current).toBe(true);
+  });
+
   it('remind at the time by default, but keep an explicit None (93x0Zqy4)', () => {
     const s = new SyncedSettings(
       () => null,
