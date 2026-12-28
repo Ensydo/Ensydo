@@ -33,12 +33,12 @@ function placeholders(text: string): string[] {
 test('every translation of the iOS app takes what its source takes', () => {
   type Texts = { stringUnit?: { value: string }; variations?: Record<string, Texts> };
   const wrong: string[] = [];
-  for (const name of ['Localizable', 'InfoPlist']) {
+  for (const name of ['Ensydo/Localizable', 'Ensydo/InfoPlist', 'EnsydoShare/Localizable']) {
     const { strings } = JSON.parse(
-      readFileSync(join(root, `apps/ios/Ensydo/${name}.xcstrings`), 'utf8'),
+      readFileSync(join(root, `apps/ios/${name}.xcstrings`), 'utf8'),
     ) as { strings: Record<string, { localizations?: Record<string, Texts> }> };
     for (const [key, { localizations }] of Object.entries(strings)) {
-      const source = placeholders(name === 'InfoPlist' ? '' : key);
+      const source = placeholders(name === 'Ensydo/InfoPlist' ? '' : key);
       const look = (at: unknown, varies: boolean): void => {
         if (typeof at !== 'object' || at === null) return;
         for (const [inside, one] of Object.entries(at)) {
