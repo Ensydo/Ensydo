@@ -47,6 +47,7 @@ import { dbName, deleteUserDbs, DexieStorage, EnsydoDb } from '../storage';
 import type { Account, Screen } from './account.svelte';
 import type { Boot } from './boot.svelte';
 import { keepLeftLocal, keepMe, leftLocal } from './records';
+import { startError } from './start-error';
 import { noServer, syncFetch } from './sync-loop.svelte';
 
 /** How long the next try waits after one that left some of Start syncing's files out (finishMove) */
@@ -118,7 +119,7 @@ export class LocalMode {
       if (left) return await this.continueLocal(left);
       await this.app.start(await this.newLocalProfile());
     } catch (err) {
-      this.app.message = err instanceof Error ? err.message : String(err);
+      this.app.message = startError(err);
       this.app.screen = 'error';
     }
   }

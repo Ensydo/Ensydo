@@ -418,9 +418,17 @@ export class TaskActions {
   get #update() {
     return this.#ws.data.updateItem;
   }
-  /** A task's stored fields (`view` can lag behind the last edit) */
+  /**
+   * A task's stored fields (`view` can lag behind the last edit), read before it's ticked: if that
+   * fails (a full disk closed the database), it isn't ticked, and says so.
+   */
   async #fields(id: string): Promise<ItemFields | null> {
-    const rec = await this.#engine().storage.get(id);
+    const rec = await this.#engine()
+      .storage.get(id)
+      .catch((err: unknown) => {
+        this.#ws.data.notSaved(err);
+        throw err;
+      });
     return rec?.payload?.type === 'item' ? rec.payload.fields : null;
   }
 

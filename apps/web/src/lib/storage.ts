@@ -18,6 +18,7 @@ import {
 import Dexie, { type EntityTable } from 'dexie';
 import { AT_REST, keyring, LATER_TAGGED, PLAIN_META, type Keyring, type Sealer } from './local-key';
 import { sealed as sealedStores } from './sealed-store';
+import { diskFull, endWhenClosed } from './storage-full';
 
 export interface CachedFile {
   id: string;
@@ -251,6 +252,9 @@ export function slowRead(read: HotRead, hidden: (since: number) => boolean): str
  */
 export const DB_VERSION = 13;
 
+/** How long a database that didn't open (a full disk) waits until it may be tried again */
+export const REOPEN_MS = 1000;
+
 export class EnsydoDb extends Dexie {
   records!: EntityTable<StoredRecord, 'id'>;
   meta!: EntityTable<Meta, 'key'>;
@@ -374,11 +378,43 @@ export class EnsydoDb extends Dexie {
       drafts: 'key',
       previews: 'id',
     });
+    // What runs when a full disk closes the database ends with it.
+    this.use({
+      stack: 'dbcore',
+      name: 'end-when-closed',
+      create: (down) => ({
+        ...down,
+        transaction(stores, mode, options) {
+          const tx = down.transaction(stores, mode, options);
+          endWhenClosed(tx as IDBTransaction);
+          return tx;
+        },
+      }),
+    });
     // When the start's database is open, its upgrades included: the "app start" span's `db`
     // (telemetry-start). Once a page load: the first database opened is the start's.
     this.on('ready', () => {
       if (!performance.getEntriesByName('ensydo:db', 'mark').length) performance.mark('ensydo:db');
     });
+  }
+
+  /**
+   * A full disk closes the database, and opening it again fails too. Dexie then refuses
+   * everything until the page loads again: after `REOPEN_MS` the next read or write may open it
+   * once more, so the app goes on by itself when there's room. (Not at once: Dexie's own retry
+   * would open it over and over.)
+   */
+  override open() {
+    const opened = super.open();
+    opened.then(
+      () => diskFull(false),
+      () =>
+        setTimeout(() => {
+          // Not one closed on purpose meanwhile (a logout, another tab's upgrade).
+          if (this.hasFailed() && !this.hasBeenClosed()) this.close({ disableAutoOpen: false });
+        }, REOPEN_MS),
+    );
+    return opened;
   }
 }
 
