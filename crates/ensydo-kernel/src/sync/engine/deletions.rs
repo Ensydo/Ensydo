@@ -551,7 +551,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let going: BTreeSet<String> = records.iter().map(|r| r.id.clone()).collect_set();
         self.remove_keeping(records, async |now: &[LocalRecord]| {
             if keep {
-                self.keep_changed(now, &going).await
+                self.keep_changed(now, &going, false).await
             } else {
                 Ok(())
             }
@@ -732,7 +732,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.store_moves_to_check().await?;
         let going: BTreeSet<String> = had.iter().map(|h| h.id.clone()).collect_set();
         self.remove_keeping(records, async |now: &[LocalRecord]| {
-            self.keep_changed(now, &going).await
+            self.keep_changed(now, &going, true).await
         })
         .await?;
         for list in keyless {
@@ -750,11 +750,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     /// `keepChanged`: keeps (Rescued) what was changed here in these records, about to be
     /// dropped, and the task of a kept comment if it goes too (`going`) and wasn't changed here:
-    /// what the comment was on.
+    /// what the comment was on. `deleted`: the server says they were deleted, so it had them,
+    /// and one whose first push got no answer has what that sent as its synced version.
     pub(crate) async fn keep_changed(
         &self,
         records: &[LocalRecord],
         going: &BTreeSet<String>,
+        deleted: bool,
     ) -> Result<()> {
         let mut kept: Vec<Rescued> = Vec::new();
         let at = ms(self.wall());
@@ -773,7 +775,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     space_id: cur.space_id.clone(),
                     key_id: cur.key_id.clone(),
                     payload: payload.clone(),
-                    synced: cur.synced.clone(),
+                    synced: (cur.synced.clone())
+                        .or_else(|| deleted.then(|| self.last_sent(&cur.id)).flatten()),
                     at,
                     context: None,
                     partial: None,
