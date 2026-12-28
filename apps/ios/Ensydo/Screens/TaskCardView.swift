@@ -74,7 +74,6 @@ struct TaskCardView: View {
 
   private enum Field: Hashable { case title, notes, newLine, subtask }
   /// The title or notes as they were when the typing in them began.
-  @State private var before = ""
 
   init(id: String, hub: ScreenHub) {
     self.id = id
@@ -158,7 +157,7 @@ struct TaskCardView: View {
     .onChange(of: focus) { was, now in
       save(was)
       link(was)
-      before = now == .title ? title.text : now == .notes ? notes.text : ""
+      if now == .title { title.enter() } else if now == .notes { notes.enter() }
       // A task keeps its title.
       if was == .title, title.text.allSatisfy(\.isWhitespace), let card = model.shown.model {
         title = Typed(card.row.title)
@@ -257,8 +256,8 @@ struct TaskCardView: View {
   private func link(_ field: Field?) {
     guard !gone, turning == nil else { return }
     switch field {
-    case .title: session.titleLinks(in: id, title.text, before: before)
-    case .notes: session.titleLinks(in: id, notes.text, before: before)
+    case .title: session.titleLinks(in: id, &title)
+    case .notes: session.titleLinks(in: id, &notes)
     case .newLine, .subtask, nil: break
     }
   }
