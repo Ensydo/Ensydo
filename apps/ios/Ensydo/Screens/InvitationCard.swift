@@ -42,24 +42,19 @@ struct InvitationCard: View {
       VStack(alignment: .leading, spacing: 24) { ForEach(invitations) { row($0) } }
         .padding(.horizontal, 20).padding(.vertical, 28)
         .fitted()
+        .modifier(asksName(when: true))
         .says()
         // The last one is answered.
         .onChange(of: invitations.isEmpty) { if invitations.isEmpty { all = false } }
     }
-    .alert("Your name", isPresented: .init(get: { naming != nil }, set: { if !$0 { naming = nil } }), presenting: naming) { one in
-      TextField("Your name", text: $name).textContentType(.name)
-      Button("Accept") { accept(one, name) }
-      Button("Cancel", role: .cancel) {}
-    } message: { one in
-      Text("Add your name so \(who(one)) knows it’s you")
-        + Text(verbatim: "\n")
-        + Text("End-to-end encrypted: only people you share lists with see it.")
-    }
+    .modifier(asksName(when: !all))
   }
 
-  private var raised: some View {
-    RoundedRectangle(cornerRadius: Corner.card, style: .continuous).fill(Tone.card)
-      .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+  /// Over the sheet with several, or over the page: whichever is in front.
+  private func asksName(when here: Bool) -> AsksName {
+    AsksName(
+      one: .init(get: { here ? naming : nil }, set: { if here { naming = $0 } }), name: $name, who: who,
+      accept: { accept($0, name) })
   }
 
   private func who(_ one: Invitations.Invitation) -> String {
@@ -127,6 +122,29 @@ struct InvitationCard: View {
       guard let at = await session.answering.accept(one, name: name) else { return }
       all = false
       joined(at)
+    }
+  }
+}
+
+/// Accepting asks for a name first when the profile has none to give.
+private struct AsksName: ViewModifier {
+  @Binding var one: Invitations.Invitation?
+  @Binding var name: String
+  let who: (Invitations.Invitation) -> String
+  let accept: (Invitations.Invitation) -> Void
+
+  func body(content: Content) -> some View {
+    content.alert(
+      "Your name", isPresented: .init(get: { one != nil }, set: { if !$0 { one = nil } }),
+      presenting: one
+    ) { one in
+      TextField("Your name", text: $name).textContentType(.name)
+      Button("Accept") { accept(one) }
+      Button("Cancel", role: .cancel) {}
+    } message: { one in
+      Text("Add your name so \(who(one)) knows it’s you")
+        + Text(verbatim: "\n")
+        + Text("End-to-end encrypted: only people you share lists with see it.")
     }
   }
 }
