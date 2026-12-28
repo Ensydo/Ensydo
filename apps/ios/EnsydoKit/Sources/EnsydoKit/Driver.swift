@@ -19,8 +19,8 @@ public enum Note: Sendable {
   case imported(Int, of: Int)
   /// An account call ended: its `outcome` and what came with it. Holds tokens: never logged.
   case account(call: String, result: JSON)
-  /// A call of `files`, `sharing` or `viewLinks` ended: its `outcome` and what came with it, which
-  /// may be a file's name or a link's address. Never logged.
+  /// A call of `files`, `sharing`, `groups`, `access` or `viewLinks` ended: its `outcome` and what
+  /// came with it, which may be a file's name, a link's address or a new key. Never logged.
   case ended(feature: String, call: JSON, result: JSON)
   /// When the next calendar by link is due (ms): the core wants a `tick` then. Nil: none is.
   case calendarDue(at: Int64?)
@@ -181,7 +181,8 @@ public final class Driver: @unchecked Sendable {
     case ("account", "done"):
       onNote(
         .account(call: op["call"]?["call"]?.string ?? "", result: op["result"] ?? .null))
-    case ("files", "done"), ("sharing", "done"), ("viewLinks", "done"), ("groups", "done"):
+    case ("files", "done"), ("sharing", "done"), ("viewLinks", "done"), ("groups", "done"),
+      ("access", "done"):
       onNote(.ended(feature: kind, call: op["call"] ?? .null, result: op["result"] ?? .null))
     case ("calendar", "wakeAt"): onNote(.calendarDue(at: op["at"]?.int))
     case (_, "warn"): onNote(.warning(op["message"]?.string ?? ""))
