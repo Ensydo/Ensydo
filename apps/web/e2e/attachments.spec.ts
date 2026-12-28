@@ -484,6 +484,42 @@ test("a comment's files still uploading while another task is opened leave that 
   await expect(input).toHaveText('Half a thought');
 });
 
+// @feature:comments.draft @feature:attachments.upload-progress
+test("what's added to a comment field while files sent from it upload stays (wfgdxuBA)", async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-comment-files-more-${Date.now()}`, (s) => s.tasks(s.inbox, ['Sent here']));
+  const detail = a.getByTestId('task-detail');
+  const input = detail.getByRole('textbox', { name: 'Add a comment' });
+  const pick = (name: string) =>
+    detail
+      .getByTestId('comment-attach-input')
+      .setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(name) });
+  // The upload held until let go.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await a.route('**/api/spaces/*/files/*', async (route) => {
+    if (route.request().method() === 'PUT') await held;
+    await route.fallback();
+  });
+
+  await tasks(a).getByTestId('task-title').click();
+  await fromMore(a, 'add-comment');
+  await pick('first.txt');
+  await input.fill('With a file');
+  await detail.getByRole('button', { name: 'Send comment' }).click();
+  await expect(detail.getByRole('progressbar', { name: 'Uploading files' })).toBeVisible();
+  await input.fill('And another thing');
+  await pick('second.txt');
+  await expect(detail.getByTestId('comment-file')).toHaveCount(2);
+  release();
+
+  await expect(detail.getByTestId('comment').getByTestId('attachment')).toHaveCount(1);
+  await expect(detail.getByTestId('comment-file')).toHaveCount(1);
+  await expect(detail.getByTestId('comment-file')).toContainText('second');
+  await expect(input).toHaveText('And another thing');
+});
+
 // hb4sVXgG: a picture showed only once it was up, and then downloaded back for its thumbnail
 // (seconds on a phone's network after a share): it shows from its own bytes at once, and stays.
 // @feature:attachments.upload-progress
