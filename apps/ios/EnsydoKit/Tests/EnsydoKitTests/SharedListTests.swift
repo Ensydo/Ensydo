@@ -39,6 +39,71 @@ struct SharedListTests {
     return try #require(model.shown.model)
   }
 
+  // @feature:history.drafts
+  // @feature:tasks.unsaved-drafts
+  // @feature:backup.restore
+  @Test func aChangeToATaskDeletedElsewhereIsKept() async throws {
+    let (one, email) = try await person("one")
+    let inbox = try #require(await screen(one, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    let titles = ["Call Ana", "Renew the passport"]
+    for title in titles { await one.add(title, from: .list(inbox.id)) }
+    let rows = try await screen(one, .list(inbox.id), as: ListScreen.self) {
+      $0.parts.flatMap(\.rows).count == 2
+    }.parts.flatMap(\.rows)
+    #expect(await one.sync())
+
+    let two = Session(
+      keys: MemoryKeys(),
+      folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    await two.start()
+    let at = try #require(server)
+    #expect(await two.signIn(server: at, email: email, password: "correct horse battery") == .signedIn)
+    _ = try await screen(two, .list(inbox.id), as: ListScreen.self) {
+      $0.parts.flatMap(\.rows).count == 2
+    }
+    #expect(try await screen(two, .drafts, as: Drafts.self) { _ in true }.drafts.isEmpty)
+
+    // Gone for good on one, changed on the other before it knows.
+    one.trash(rows.map(\.id))
+    _ = try await screen(one, .trash, as: Bin.self) { $0.tasks?.count == 2 }
+    for row in rows {
+      one.purge(task: row.id)
+      one.forget(try #require(one.undoable))
+    }
+    _ = try await screen(one, .trash, as: Bin.self) { $0.isEmpty }
+    #expect(await one.sync())
+    for row in rows.map(\.task) { two.retitle(row, row.title + " again") }
+
+    let kept = try await screen(two, .drafts, as: Drafts.self) { $0.drafts.count == 2 }
+    for row in kept.drafts {
+      #expect(titles.contains { row.title.hasPrefix($0) })
+      #expect(row.fate.moved != true && row.changes.map(\.what).contains("title"))
+      #expect(row.days == 0 && row.list?.inbox == true)
+    }
+    // Its note says so, with nothing to undo.
+    for _ in 0..<500 where two.undoable?.draft == nil { try await Task.sleep(for: .milliseconds(10)) }
+    let note = try #require(two.undoable)
+    #expect(note.kind == "draftDeleted" && !note.canUndo)
+    #expect(kept.drafts.contains { $0.id == note.draft && $0.title == note.name })
+
+    let back = kept.drafts[0]
+    two.restore(draft: back.id, inbox: try #require(kept.inbox))
+    let left = try await screen(two, .drafts, as: Drafts.self) { $0.drafts.count == 1 }
+    let there = try await screen(two, .list(inbox.id), as: ListScreen.self) {
+      $0.parts.flatMap(\.rows).count == 1
+    }
+    #expect(there.parts.flatMap(\.rows).first?.task.title == back.title)
+    two.letGo(draft: left.drafts[0].id)
+    #expect(try await screen(two, .drafts, as: Drafts.self) { $0.drafts.isEmpty }.drafts.isEmpty)
+    // The restored one is an ordinary task: the other phone has it too.
+    let again = try await screen(one, .list(inbox.id), as: ListScreen.self) {
+      $0.parts.flatMap(\.rows).count == 1
+    }
+    #expect(again.parts.flatMap(\.rows).first?.task.title == back.title)
+    two.close()
+    one.close()
+  }
+
   // @feature:share.invite
   // @feature:share.members
   // @feature:comments.add
