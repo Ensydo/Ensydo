@@ -229,7 +229,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     const notYet = ['desktop-mac'];
     expect(jobs).toEqual(expect.arrayContaining(notYet));
     // main's cache warm-up checks nothing (A0PReBJ8).
-    const warm = ['warm', 'warm-native', 'warm-pnpm', 'warm-pnpm-site'];
+    const warm = ['warm-missing', 'warm', 'warm-native', 'warm-pnpm', 'warm-pnpm-site'];
     expect(jobs).toEqual(expect.arrayContaining(warm));
     expect(needs.sort()).toEqual(
       jobs.filter((j) => j !== 'gate' && ![...nightly, ...notYet, ...warm].includes(j)).sort(),
@@ -490,7 +490,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
   it('main’s skipped push warms the caches pull requests read, under their keys', () => {
     const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
     const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
-    expect(job('warm')).toMatch(
+    expect(job('warm-missing')).toMatch(
       /^ {4}needs: reuse\n {4}if: github\.event_name == 'push' && needs\.reuse\.outputs\.pr_run != ''$/m,
     );
     for (const [warm, of] of [
@@ -503,13 +503,23 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       const container = (j: string) => /^ {6}image: (.*)$/m.exec(job(j))?.[1];
       expect(container(warm), warm).toBe(container(of));
       expect(job(warm)).toMatch(
-        /^ {4}needs: warm\n {4}if: needs\.warm\.outputs\.pnpm(?:_site)? == 'true'$/m,
+        /^ {4}needs: warm-missing\n {4}if: needs\.warm-missing\.outputs\.pnpm(?:_site)? == 'true'$/m,
       );
     }
-    // The keys `warm` looks up are those keys.
-    expect(job('warm')).toMatch(/echo "pnpm pnpm-\$LOCK"/);
-    expect(job('warm')).toMatch(/echo "pnpm_site pnpm-site-\$LOCK"/);
-    expect(job('warm')).toMatch(/LOCK: \$\{\{ hashFiles\('pnpm-lock\.yaml'\) \}\}/);
+    // None waits for `warm`'s 16 min of image builds: a release waits for the whole run (5Pc6Ajlu).
+    expect(job('warm-native')).toMatch(
+      /^ {4}needs: warm-missing\n {4}if: needs\.warm-missing\.outputs\.native == 'true'$/m,
+    );
+    expect(job('warm')).toMatch(/^ {4}needs: warm-missing$/m);
+    expect(code).not.toMatch(/needs: warm$|needs\.warm\./m);
+    // What the others read is an output of `warm-missing`.
+    const outputs = /^ {4}outputs:\n((?: {6}.*\n)+)/m.exec(job('warm-missing'))?.[1] ?? '';
+    for (const [, name] of code.matchAll(/needs\.warm-missing\.outputs\.(\w+)/g))
+      expect(outputs, name).toContain(`      ${name}: \${{ steps.`);
+    // The keys `warm-missing` looks up are those keys.
+    expect(job('warm-missing')).toMatch(/echo "pnpm pnpm-\$LOCK"/);
+    expect(job('warm-missing')).toMatch(/echo "pnpm_site pnpm-site-\$LOCK"/);
+    expect(job('warm-missing')).toMatch(/LOCK: \$\{\{ hashFiles\('pnpm-lock\.yaml'\) \}\}/);
     // The build caches it writes are those the image's jobs read.
     for (const [scope, of] of [
       ['app', 'image-web'],
@@ -531,7 +541,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     // The image's parts are put together as named contexts.
     expect(job('image-web')).toMatch(/^ {10}target: web-out$/m);
     expect(job('image')).toMatch(/server-out=.*\n.*web-out=/);
-    for (const name of ['warm', 'warm-pnpm', 'warm-pnpm-site'])
+    for (const name of ['warm-missing', 'warm', 'warm-pnpm', 'warm-pnpm-site'])
       expect(job(name), name).toMatch(/^ {4}continue-on-error: true$/m);
   });
 
