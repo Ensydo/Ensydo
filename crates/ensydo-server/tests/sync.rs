@@ -903,6 +903,31 @@ with_db!(
             assert_eq!(!full.is_empty(), stays, "{used} {records:?}");
         }
 
+        // What goes into several lists at once is counted together: the third doesn't fit.
+        w.reset().await;
+        let tent = |list: &str, len: usize| put(list, "tent", &"x".repeat(len), 0);
+        let quota = RecordQuota::new(PLENTY, used + 60, PLENTY);
+        let three = ["shop", "trip", "ann"].map(|l| tent(l, 25)).to_vec();
+        assert_eq!(
+            full(&mut w, "ann", three, &quota).await,
+            (vec!["trip".into()], 2)
+        );
+        // And push after push, also while there's plenty of room.
+        w.reset().await;
+        let quota = RecordQuota::new(PLENTY, used + 1000, PLENTY);
+        for (record, fits) in [("a", true), ("b", true), ("c", false)] {
+            let one = vec![put("trip", record, &"x".repeat(400), 0)];
+            let (full, _) = full(&mut w, "ann", one, &quota).await;
+            assert_eq!(full.is_empty(), fits, "{record}");
+        }
+        // Room made by deleting is there at once.
+        let both = vec![purge("trip", "a", None), purge("trip", "b", None)];
+        w.push_with("ann", a_push(vec![], both, &[]), &quota, LISTS)
+            .await
+            .unwrap();
+        let one = vec![put("trip", "c", &"x".repeat(400), 0)];
+        assert_eq!(full(&mut w, "ann", one, &quota).await, (nothing.clone(), 1));
+
         // Markers of what was deleted: past their number only new records wait.
         w.reset().await;
         let quota = RecordQuota::new(PLENTY, PLENTY, 1);
@@ -972,6 +997,8 @@ with_db!(a_pull_brings_one_s_own_lists, async |w: World| {
     let level = [("bob", 3), ("den", 2), ("shop", 3), ("trip", 4)];
     let res = w.pull("bob", &level, Some(&epoch)).await;
     assert!(res.restart.is_none() && res.records.is_empty() && res.purged.is_empty());
+    // (Else it would ask on and on.)
+    assert!(!res.more);
 
     // A list whose copy on the server went (its owner's plan ended): who knew it from before
     // starts over; who asks from the start gets what came since.
@@ -1234,6 +1261,10 @@ with_db!(
             (false, member(hers, eve)),
             (true, member(ours, ann)),
             (true, member(ours, vic)),
+            (
+                true,
+                format!("delete from group_invites where to_user = '{ann}'"),
+            ),
             (false, member(hers, vic)),
             (
                 true,
@@ -1404,6 +1435,33 @@ with_db!(
             tag = now;
         }
         assert_eq!(shares_tag(&**w.db, ann, true).await.unwrap(), "");
+
+        // Whom she invited to her group by email: that they can be sent it shows only once they
+        // said yes.
+        w.sql(&format!(
+            "update groups set owner_id = '{ann}' where id = '{ours}'; {}; {}; {};
+             insert into users (id, email_hmac, email_verified)
+               values ('{sue}', sha256('sue'), true), ('{tom}', sha256('tom'), true);
+             insert into user_keys (user_id, public_key)
+               values ('{sue}', 'key of sue'), ('{tom}', 'key of tom');
+             update pending_shares set accepted_by = '{sue}' where email_hmac = sha256('sue')",
+            member(ours, ann),
+            mail("ours", ann, "sue"),
+            mail("ours", ann, "tom"),
+            tom = id("tom"),
+        ))
+        .await;
+        let mut tag = shares_tag(&**w.db, ann, false).await.unwrap();
+        for (hears, user) in [(false, "tom"), (true, "sue")] {
+            w.sql(&format!(
+                "update user_keys set kem_public_key = 'kem' where user_id = '{}'",
+                id(user)
+            ))
+            .await;
+            let now = shares_tag(&**w.db, ann, false).await.unwrap();
+            assert_eq!(now != tag, hears, "{user}");
+            tag = now;
+        }
     }
 );
 
@@ -1483,6 +1541,30 @@ with_db!(
         let (res, changed) = w.forget("bob", &[("trip", "old:who", 5)], None).await;
         assert_eq!(forgotten(&res), ["trip old:who"]);
         assert_eq!(changed, NOTHING);
+
+        // Two at once: each marker is a change of its own, or a device could miss one.
+        w.sql(&format!(
+            "insert into records (space_id, id, key_id, seq, ciphertext) values
+               ('{0}', '{1}', 'k:1', 8, 'x'), ('{0}', '{2}', 'k:1', 9, 'y');
+             update spaces set seq = 9 where id = '{0}'",
+            id("trip"),
+            id("old:x"),
+            id("old:y"),
+        ))
+        .await;
+        let two = [("trip", "old:x", 8), ("trip", "old:y", 9)];
+        let (_, changed) = w.forget("bob", &two, None).await;
+        assert_eq!(
+            changed,
+            [
+                "- list: trip at 9",
+                "- trip old:x 8 x",
+                "- trip old:y 9 y",
+                "+ list: trip at 11",
+                "+ trip old:x 10 purged",
+                "+ trip old:y 11 purged",
+            ]
+        );
 
         // One's own markers under such IDs, up to where the device has read.
         let (_, changed) = w.forget("ann", &[], Some(7)).await;
