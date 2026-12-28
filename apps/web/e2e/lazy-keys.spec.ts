@@ -143,6 +143,8 @@ test('Settings whose part can’t load are called off: the URL follows the views
     serviceWorkers: 'block',
   });
   const a = await ctx.newPage();
+  // Reloaded for it a moment ago (at most once a minute, lib/update.ts): this time it stays.
+  await a.addInitScript(() => sessionStorage.setItem('ensydo:reloaded', String(Date.now())));
   await a.route('**/_app/immutable/chunks/*.js', async (route) => {
     const got = await fetched(route);
     if (!got) return;
@@ -246,5 +248,87 @@ test('? pressed while Completed loads comes once it’s there (xDzlhfj8)', async
   await expect(a.getByRole('dialog')).toHaveCount(0);
   completed.release();
   await expect(a.getByRole('dialog')).toBeVisible();
+  await ctx.close();
+});
+
+// @feature:keys.search-palette
+test('a part that fails to load ahead leaves the page alone; wanted, the page reloads for it (xDzlhfj8)', async ({
+  browser,
+}) => {
+  // One lost request of the idle prefetch reloaded the page under the user.
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  });
+  const a = await ctx.newPage();
+  let lost = 0;
+  let back = false;
+  await a.route('**/_app/immutable/chunks/*.js', async (route) => {
+    const got = await fetched(route);
+    if (!got) return;
+    const { response, body } = got;
+    if (!back && body.includes('search-dialog')) {
+      lost++;
+      return route.abort();
+    }
+    await route.fulfill({ response, body });
+  });
+  // Kept over a reload; one may come while the account is still being set up.
+  await a.addInitScript(() => {
+    const [nav] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+    if (nav?.type === 'reload') sessionStorage.setItem('e2e:reloads', '1');
+  });
+  const reloads = () => a.evaluate(() => sessionStorage.getItem('e2e:reloads'));
+  await setUp(a, `e2e-lazy-ahead-${Date.now()}`, (s) => s.tasks(s.inbox, ['Still here']));
+  await expect(tasks(a)).toHaveCount(1);
+  await expect.poll(() => lost).toBeGreaterThan(0);
+  // A reload would come within a moment (it asks the server first).
+  await a.waitForTimeout(1500);
+  expect(await reloads()).toBeNull();
+
+  // Wanted while its file still fails: now the page reloads for it.
+  await a.keyboard.press('Control+k');
+  // (The page may be going away as it's asked.)
+  await expect.poll(() => reloads().catch(() => null)).toBe('1');
+  back = true;
+  await expect(tasks(a)).toHaveCount(1);
+  await a.keyboard.press('Control+k');
+  await expect(a.getByTestId('search-dialog')).toBeVisible();
+  await ctx.close();
+});
+
+// @feature:settings.sections-nav
+test('a part whose stylesheet fails to load ahead still opens with its styles (xDzlhfj8)', async ({
+  browser,
+}) => {
+  // Vite takes a stylesheet that failed once for loaded: only a reload brings it.
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  });
+  const a = await ctx.newPage();
+  let lost = false;
+  await a.route('**/_app/immutable/assets/Settings.*.css', (route) => {
+    if (lost) return route.continue();
+    lost = true;
+    return route.abort();
+  });
+  await a.addInitScript(() => {
+    const [nav] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+    if (nav?.type === 'reload') sessionStorage.setItem('e2e:reloads', '1');
+  });
+  await setUp(a, `e2e-lazy-style-${Date.now()}`, (s) => s.tasks(s.inbox, ['Still here']));
+  await expect.poll(() => lost).toBe(true);
+  await expect
+    .poll(() => a.evaluate(() => sessionStorage.getItem('e2e:reloads')).catch(() => null))
+    .toBe('1');
+  await expect(tasks(a)).toHaveCount(1);
+  await openSettings(a);
+  await expect(a.getByRole('dialog')).toBeVisible();
+  expect(
+    await a.evaluate(() =>
+      [...document.styleSheets].some((s) => s.href?.includes('/assets/Settings.')),
+    ),
+  ).toBe(true);
   await ctx.close();
 });
