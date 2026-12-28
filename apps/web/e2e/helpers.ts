@@ -1087,7 +1087,13 @@ export function seenMidway(
  * other selected ones leave, gaps open): measured mid-slide, the pointer ended on the wrong half
  * of `onto` once the slide was over, and the drop landed on its other side (a3ZboNIW).
  */
-export async function aimDrag(page: Page, dragged: string, onto: string, below: boolean) {
+export async function aimDrag(
+  page: Page,
+  dragged: string,
+  onto: string,
+  below: boolean,
+  timeout?: number,
+) {
   const row = (title: string) => tasks(page).filter({ hasText: title });
   await expect(async () => {
     await settled(page);
@@ -1098,7 +1104,7 @@ export async function aimDrag(page: Page, dragged: string, onto: string, below: 
     await settled(page);
     const [d, o] = [(await row(dragged).boundingBox())!, (await row(onto).boundingBox())!];
     expect(below ? d.y > o.y : d.y < o.y).toBe(true);
-  }).toPass();
+  }).toPass({ timeout });
 }
 
 /**
