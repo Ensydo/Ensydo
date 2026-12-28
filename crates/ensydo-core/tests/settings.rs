@@ -297,3 +297,32 @@ fn a_detail_action_switched_on_or_off_keeps_the_others_in_the_rows_order() {
         json!(["priority", "checklist", "pin"])
     );
 }
+
+// @feature:onboarding.get-started
+#[test]
+fn steps_changed_right_after_each_other_all_stay() {
+    let mut w = World::new("u1", NOON);
+    // The store answers none before all are asked for, as with taps in a row.
+    w.event(Event::Settings(SettingsEvent::StartSkip {
+        now: NOON,
+        id: "showcase".into(),
+    }));
+    w.event(Event::Settings(SettingsEvent::StartDone {
+        now: NOON,
+        ids: vec!["task".into()],
+    }));
+    w.event(Event::Settings(SettingsEvent::StartDone {
+        now: NOON,
+        ids: vec!["import".into()],
+    }));
+    w.settle();
+    let started = w
+        .records
+        .values()
+        .filter_map(|r| r.payload.as_ref())
+        .find_map(|p| p["fields"].get("started"))
+        .unwrap();
+    assert!(started["skipped"].get("showcase").is_some(), "{started}");
+    assert!(started["done"].get("task").is_some(), "{started}");
+    assert!(started["done"].get("import").is_some(), "{started}");
+}
