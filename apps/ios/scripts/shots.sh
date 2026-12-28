@@ -133,6 +133,7 @@ areas testAreas
 reminders testRemindersPage
 length testLengthAndOwnReminder
 import testGoogleTakeout
+backup-folder testBackupFolderAndRestore
 appearance testAppearance
 feedback testFeedback
 licenses testLicenses
