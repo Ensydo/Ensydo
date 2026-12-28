@@ -197,6 +197,7 @@ fun EnsydoApp(vm: AppViewModel) {
             LocalCardKey provides vm.cardKey,
             LocalPageFocus provides rememberPageFocus(),
             LocalAddSubtask provides vm::addSubtask,
+            LocalKeepStep provides vm::keepStep,
             LocalCardLines provides vm.cardLines,
             LocalInvitations provides invitations,
             LocalUploads provides vm.files.uploads,

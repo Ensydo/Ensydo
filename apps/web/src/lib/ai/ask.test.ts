@@ -82,6 +82,7 @@ const input = (tasks: AskTask[], extra: Partial<Parameters<typeof askRequest>[0]
   lists: [
     { id: 'a', name: 'Home' },
     { id: 'b', name: 'Family', sharedWith: ['Ana'] },
+    { id: 'c', name: 'Club', sharedWith: [] },
   ],
   today: '2026-12-03',
   weekday: 'Thursday',
@@ -113,6 +114,7 @@ describe('Ask’s request (cNWkU9Bm)', () => {
     expect(request.system).toContain('checklist: two litres');
     expect(request.system).toContain('t2: Call Ana · list l2 · note · done 2026-12-01');
     expect(request.system).toContain('l2: Family (shared with Ana)');
+    expect(request.system).toContain('l3: Club (shared)');
     expect(request.system).toContain('Today is Thursday, 2026-12-03.');
     expect(request.messages).toEqual([{ role: 'user', content: 'What is due this week?' }]);
     expect(refs.tasks.get('t1')).toBe('X1');
@@ -257,8 +259,11 @@ describe('which tasks Ask sends', () => {
         ],
       ),
       list('b', 'Family'),
+      list('c', 'Club'),
     ];
-    const ctx = askContext(lists, ['found', 'missing'], today, (id) => (id === 'b' ? ['Ana'] : []));
+    const ctx = askContext(lists, ['found', 'missing'], today, (id) =>
+      id === 'b' ? ['Ana'] : id === 'c' ? [] : null,
+    );
     expect(ctx.tasks.map((t) => t.id)).toEqual([
       'found',
       'soon',
@@ -269,7 +274,11 @@ describe('which tasks Ask sends', () => {
     ]);
     expect(ctx.tasks.find((t) => t.id === 'soon')?.deadline).toBe('2026-12-05 10:00');
     expect(ctx.tasks.find((t) => t.id === 'done-recent')?.done).toBe('2026-12-01');
-    expect(sharedLists(ctx.lists)).toEqual([{ id: 'b', name: 'Family', sharedWith: ['Ana'] }]);
+    // (Club is shared, its people not known yet)
+    expect(sharedLists(ctx.lists)).toEqual([
+      { id: 'b', name: 'Family', sharedWith: ['Ana'] },
+      { id: 'c', name: 'Club', sharedWith: [] },
+    ]);
   });
 
   it('finds tasks by each word of a question, those with more of its words first', () => {

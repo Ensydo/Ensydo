@@ -30,7 +30,10 @@ test('ask about the tasks with your own model, make the task it suggests, see wh
     const answer = {
       answer: 'Your passport is due tomorrow.',
       tasks: [ref, 't999'],
-      make: [{ title: 'Book a photo booth', list: null, date: null, note: null }],
+      make: [
+        { title: 'Book a photo booth', list: null, date: null, note: 'Two photos,\n35 × 45 mm' },
+        { title: 'Buy a new wallet', list: null, date: null, note: null },
+      ],
     };
     return route.fulfill({
       headers: cors,
@@ -72,9 +75,17 @@ test('ask about the tasks with your own model, make the task it suggests, see wh
   // The task it's about (a ref it never got is dropped), and the one it suggests
   await expect(ask.getByTestId('ask-task')).toHaveCount(1);
   await expect(ask.getByTestId('ask-task')).toContainText('Renew passport');
-  await expect(ask.getByTestId('ask-make-title')).toHaveText('Book a photo booth');
+  await expect(ask.getByTestId('ask-make-title')).toHaveText([
+    'Book a photo booth',
+    'Buy a new wallet',
+  ]);
+  // None is ticked in advance, and the note that would go along is there to read
+  await expect(ask.getByTestId('ask-make').getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await expect(ask.getByTestId('ask-make-add')).toBeDisabled();
+  await expect(ask.getByTestId('ask-make-note')).toContainText('35 × 45 mm');
   expect(sent[0]!.auth).toBe('Bearer sk-test');
   expect(JSON.stringify(sent[0]!.body)).not.toContain('sk-test');
+  await ask.getByRole('checkbox', { name: 'Book a photo booth' }).click();
   await ask.getByTestId('ask-make-add').click();
   await expect(ask.getByTestId('ask-made')).toBeVisible();
 
@@ -88,6 +99,7 @@ test('ask about the tasks with your own model, make the task it suggests, see wh
 
   // The made task is in the Inbox
   await expect(page.getByRole('main').getByText('Book a photo booth')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Buy a new wallet')).toHaveCount(0);
 
   // Another question from search, the sheet already loaded: that question is asked
   await page.keyboard.press('ControlOrMeta+k');

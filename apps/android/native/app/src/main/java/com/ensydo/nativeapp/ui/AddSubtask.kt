@@ -79,6 +79,9 @@ class SubtaskAdd(val taskId: String, open: MutableState<Boolean> = mutableStateO
 /** Where a card's subtasks are sent (`AppViewModel.addSubtask`); none: no card offers adding one. */
 val LocalAddSubtask = staticCompositionLocalOf<((parent: String, text: String) -> Unit)?> { null }
 
+/** Where a suggested step that's kept is sent (`AppViewModel.keepStep`), as it was shown. */
+val LocalKeepStep = staticCompositionLocalOf<((parent: String, step: String) -> Unit)?> { null }
+
 /** The card's [SubtaskAdd] for [task], sending through [send]: none on a new task's card or a note's (the web's `!note`), so ⋯ offers no Subtask there. */
 @Composable
 fun rememberSubtaskAdd(task: TaskRow?, send: ((parent: String, text: String) -> Unit)?): SubtaskAdd? {
@@ -95,9 +98,13 @@ fun rememberSubtaskAdd(task: TaskRow?, send: ((parent: String, text: String) -> 
     return remember(id) { SubtaskAdd(id, open, send) }
 }
 
-/** The core's `add` `subtask` event for [text] typed under task [parent] at [now] (ms). */
-fun subtaskEvent(parent: String, text: String, now: Long): JSONObject =
+/**
+ * The core's `add` `subtask` event for [text] typed under task [parent] at [now] (ms); [asWritten]:
+ * it's the title word for word, nothing is read from it.
+ */
+fun subtaskEvent(parent: String, text: String, now: Long, asWritten: Boolean = false): JSONObject =
     JSONObject().put("feature", "add").put("event", "subtask").put("now", now).put("parent", parent).put("text", text)
+        .apply { if (asWritten) put("asWritten", true) }
 
 /** The ⋯ sheet's Subtask (the web's TaskMenuBody `menu-subtask` tile): the card stays open on the field. */
 @Composable

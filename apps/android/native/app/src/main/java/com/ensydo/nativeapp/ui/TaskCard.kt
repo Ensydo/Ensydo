@@ -1926,7 +1926,7 @@ private fun CardContent(
                         // Its subtasks, 16 under the notes (the web's mt-4).
                         CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp), asked.subtaskAdd)
                         // The steps a model suggests for it, drafts until they're kept.
-                        asked.subtaskAdd?.let { add -> StepDrafts(asked.taskId, Ask.drafts[asked.taskId], add::add, bodyAlpha.padding(top = 16.dp)) }
+                        if (asked.subtaskAdd != null) LocalKeepStep.current?.let { keep -> StepDrafts(asked.taskId, Ask.drafts[asked.taskId], { keep(asked.taskId, it) }, bodyAlpha.padding(top = 16.dp)) }
                         // Its files, 16 under the subtasks (the web's TaskAttachments after them).
                         attachments?.invoke(bodyAlpha.padding(top = 16.dp))
                         // Its comments, 24 under the rest (the web's mt-6).

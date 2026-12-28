@@ -4532,7 +4532,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     // @feature:onboarding.tips
                     // (A closed account's last word says nothing about the open one.)
                     is SyncNote.Ask -> if (note.from === driver) {
-                        if ((note.note as? AskNote.Ended)?.outcome is AskOutcome.Made) MeaningHub.changed()
+                        when ((note.note as? AskNote.Ended)?.outcome) {
+                            is AskOutcome.Made, is AskOutcome.Changed, is AskOutcome.Undone -> MeaningHub.changed()
+                            else -> Unit
+                        }
                         Ask.note(note.note)
                     }
 
@@ -6147,10 +6150,15 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * "Add a subtask" on task [parent]'s card: the core's `add` `subtask` event reads [text], puts
      * the new task after the open subtasks and writes it here (pushed with the next sync).
      */
-    fun addSubtask(parent: String, text: String) {
+    fun addSubtask(parent: String, text: String) = addSubtask(parent, text, asWritten = false)
+
+    /** A step Ask suggested for task [parent], kept as its subtask: [step] word for word, no date or tag read from it. */
+    fun keepStep(parent: String, step: String) = addSubtask(parent, step, asWritten = true)
+
+    private fun addSubtask(parent: String, text: String, asWritten: Boolean) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send { subtaskEvent(parent, text, at) }
+        driver?.send { subtaskEvent(parent, text, at, asWritten) }
         // Its subtasks unfold, so the new one shows (`actions.svelte.ts` `addSubtask`'s `unfold`).
         // @feature:tasks.subtask-fold
         viewModelScope.launch(Dispatchers.IO) { listStore.setSubtasksFolded(parent, false) }

@@ -357,6 +357,7 @@ impl Core {
                 &self.ask,
                 &self.screens,
                 &self.adds,
+                &self.sharing,
                 &mut self.sync,
                 e,
                 &mut fx,

@@ -79,8 +79,8 @@ export interface TaskChange {
   id: string;
   title: string;
   listId: string;
-  /** Its list's other people, when shared (they see the change) */
-  sharedWith: string[];
+  /** Its list's other people, when shared (they see the change); []: not known by name yet */
+  sharedWith: string[] | null;
   fields: FieldChange[];
   /** What the model asked that isn't offered, and why */
   left: { field: Field; why: Why }[];
@@ -99,8 +99,8 @@ export interface Context {
   descendants: (id: string) => Task[];
   /** Lists a task may go to */
   listIds: ReadonlySet<string>;
-  /** Other people of a list ([] when it's not shared) */
-  sharedWith: (listId: string) => string[];
+  /** Other people of a list (null when it's not shared, [] when they aren't known yet) */
+  sharedWith: (listId: string) => string[] | null;
 }
 
 const dueOf = (d: Due | null | undefined): Due | null =>
@@ -185,7 +185,7 @@ export function preview(proposed: Proposed[], cx: Context): Preview {
         const from = cx.sharedWith(t.listId);
         const to = cx.sharedWith(after as string);
         const n = cx.descendants(t.id).length;
-        if ((from.length || to.length) && !sameSet(from, to)) {
+        if ((from || to) && !(from?.length && to && sameSet(from, to))) {
           c.on = false;
           c.why = 'sharing';
         } else if (n) {
@@ -235,7 +235,12 @@ export interface AppliedTask {
   fields: { field: Field; before: Value; after: Value }[];
   /** Moved: where it was, to move it back (its parent and section, and its subtasks' sections by
    * their IDs now) */
-  moved?: { section: string | null; subs: [string, string | null][] };
+  moved?: {
+    section: string | null;
+    subs: [string, string | null][];
+    /** The list it was in was shared then */
+    shared?: boolean;
+  };
   /** A new start cleared these: put back with the start */
   day?: { someday: boolean; evening: boolean };
 }
@@ -246,7 +251,8 @@ export const undoable = (applied: Applied | null, now = Date.now()): applied is 
 
 /**
  * What undoing `applied` would do, as a preview (before = as it is now, after = as it was): a
- * field that changed since Ask changed it is unticked; a task that's gone isn't offered. A task
+ * field that changed since Ask changed it is unticked, as is a move back into a list that was
+ * shared since (its people would see the task); a task that's gone isn't offered. A task
  * moved since (another device: a new ID) is found by its former IDs.
  */
 export function undoPreview(applied: Applied, cx: Pick<Context, 'task' | 'sharedWith'>): Preview {
@@ -258,7 +264,7 @@ export function undoPreview(applied: Applied, cx: Pick<Context, 'task' | 'shared
         id: a.id,
         title: a.title,
         listId: '',
-        sharedWith: [],
+        sharedWith: null,
         fields: [],
         left: [{ field: a.fields[0]?.field ?? 'title', why: 'gone' }],
       });
@@ -268,14 +274,16 @@ export function undoPreview(applied: Applied, cx: Pick<Context, 'task' | 'shared
       const now = valueOf(t, f.field);
       // Already as it was: nothing to undo.
       if (same(now, f.before)) return [];
-      const changed = !same(now, f.after);
+      const sharing =
+        f.field === 'list' && !a.moved?.shared && cx.sharedWith(f.before as string) !== null;
+      const why = sharing ? 'sharing' : same(now, f.after) ? undefined : 'changed';
       return [
         {
           field: f.field,
           before: now,
           after: f.before,
-          on: !changed,
-          ...(changed ? { why: 'changed' as const } : {}),
+          on: !why,
+          ...(why ? { why } : {}),
         },
       ];
     });

@@ -52,7 +52,13 @@ class AskRealCoreTest {
                     val length = Regex("content-length: (\\d+)", RegexOption.IGNORE_CASE).find(head)?.groupValues?.get(1)?.toInt() ?: 0
                     val request = head.toString() + String(input.readNBytes(length))
                     asked += request
-                    val body = if (head.startsWith("GET")) """{"data":[{"id":"fake"}]}""" else answer(if (request.contains("Plan the trip")) PLAN else STEPS)
+                    val body = if (head.startsWith("GET")) """{"data":[{"id":"fake"}]}""" else answer(
+                        when {
+                            request.contains("Rename") -> CHANGE
+                            request.contains("Plan the trip") -> PLAN
+                            else -> STEPS
+                        },
+                    )
                     s.getOutputStream().write("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: ${body.toByteArray().size}\r\nconnection: close\r\n\r\n$body".toByteArray())
                 }
                 s.close()
@@ -126,6 +132,48 @@ class AskRealCoreTest {
         assertFalse(asked.last().contains("Buy tickets"))
     }
 
+    // @feature:ask.changes
+    @Test
+    fun tickedChangesAreWrittenAndUndone() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = AppViewModel(app).also { store.put("app", it) }
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("ready") { vm.states.value.phase == Phase.Ready && vm.states.value.browse?.inbox != null }
+        until("Ask's setup") { Ask.setup != null }
+        Ask.pick(AskProvider.Ollama)
+        Ask.address(base)
+        Ask.form.model = "fake"
+        Ask.save()
+        until("saved") { Ask.setup?.choice != null }
+        val before = vm.addEnds.newest
+        vm.addTask("Pack", inbox = true)
+        until("the task") { vm.addEnds.newest != before }
+
+        Ask.talk.draft = "Rename it and do it today"
+        Ask.talk.send()
+        val ex = Ask.talk.exchanges.single()
+        until("the question") { ex.reply is AskReply.Asks }
+        Ask.talk.agree(ex)
+        until("the changes") { ex.changes != null }
+        val changes = ex.changes!!
+        assertEquals(listOf("title", "start", "priority"), changes.tasks.single().fields.map { it.after.id })
+        changes.pick(0, 0)
+        fun today() = vm.states.value.browse!!.smart.any { it.today == 1 }
+        assertFalse(today())
+        Ask.talk.change(ex)
+        until("changed") { changes.written == 1 }
+        until("in Today") { today() }
+
+        until("it can be undone") { Ask.talk.last != null }
+        Ask.talk.startUndo()
+        until("what it would put back") { Ask.talk.last?.changes?.tasks?.single()?.fields?.size == 2 }
+        Ask.talk.undo()
+        until("undone") { Ask.talk.undone == 1 }
+        until("out of Today") { !today() }
+        until("nothing more to undo") { Ask.talk.last == null }
+    }
+
     // @feature:tasks.suggest-steps
     // @feature:ask.consent @feature:ask.sent-log
     @Test
@@ -162,7 +210,7 @@ class AskRealCoreTest {
         assertEquals("this", (Ask.drafts[task] as StepDraft.Asks).consent.home)
         Ask.agree(task)
         until("the steps") { Ask.drafts[task] is StepDraft.Steps }
-        assertEquals(listOf("Find the passport", "Book the train"), (Ask.drafts[task] as StepDraft.Steps).steps)
+        assertEquals(listOf("Find the passport", "Book the train today #trip"), (Ask.drafts[task] as StepDraft.Steps).steps)
         assertEquals(2, asked.size)
         assertTrue(asked[1].contains("Bearer fake-token"))
         assertTrue(asked[1].contains("Trip to Rome"))
@@ -174,10 +222,22 @@ class AskRealCoreTest {
         assertTrue(Ask.opened!!.second!!.contains("Trip to Rome"))
         assertFalse(Ask.opened!!.second!!.contains("fake-token"))
 
-        // The yes is kept: no question again. Removing the model takes it and the key along.
-        Ask.drop(task)
-        Ask.suggest(task)
-        until("steps again") { Ask.drafts[task] is StepDraft.Steps }
+        // A step kept is a subtask word for word, its "today" and "#trip" too: the next request
+        // names it so (the yes is kept: no question again).
+        Ask.keep(task, 1).forEach { vm.keepStep(task, it) }
+        until("the subtask") {
+            assertFalse("asked again", Ask.drafts[task] is StepDraft.Asks)
+            val answered = Ask.drafts[task] is StepDraft.Steps
+            val there = answered && asked.last().contains("Book the train today #trip")
+            if (answered && !there) {
+                Ask.drop(task)
+                Ask.suggest(task)
+            }
+            there
+        }
+        val requests = asked.size
+
+        // Removing the model takes the yes and the key along.
         Ask.remove()
         until("removed") { Ask.setup?.choice == null }
         Ask.pick(AskProvider.Ollama)
@@ -189,11 +249,12 @@ class AskRealCoreTest {
         Ask.drop(task)
         Ask.suggest(task)
         until("asked again") { Ask.drafts[task] is StepDraft.Asks }
-        assertEquals(3, asked.size)
+        assertEquals(requests, asked.size)
     }
 
     private companion object {
-        const val STEPS = """{"steps":["Find the passport","Book the train"]}"""
+        const val STEPS = """{"steps":["Find the passport","Book the train today #trip"]}"""
+        val CHANGE = """{"answer":"","tasks":[],"make":[],"change":[{"task":"t1","title":"Pack the bag","start":"${LocalDate.now()}","deadline":null,"priority":"high","addTags":[],"removeTags":[],"list":null,"done":null}]}"""
         val PLAN = """{"answer":"Two tasks.","tasks":[],"make":[{"title":"Buy tickets","list":null,"date":null,"note":null},{"title":"Pack","list":null,"date":"${LocalDate.now()}","note":"Warm things"}]}"""
     }
 }

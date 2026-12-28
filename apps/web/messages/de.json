@@ -4501,6 +4501,7 @@
       }
     }
   ],
+  "ask_now_shared": "Eine Liste wurde inzwischen geteilt. Noch wurde nichts hinzugefügt: Bitte prüf, was angehakt ist.",
   "ask_with": "Mit {name} · {model}",
   "ask_setup_title": "Wähle zuerst ein Modell",
   "ask_setup_text": "„Fragen“ antwortet mit einem Modell deiner Wahl: Ollama oder LM Studio auf deinem Computer oder eine Cloud-API mit deinem eigenen Schlüssel. Ensydo betreibt nie eins.",

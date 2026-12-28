@@ -38,7 +38,7 @@ export function askContext(
   /** The tasks the question finds, best first (search's words, then by meaning) */
   found: string[],
   today: string,
-  sharedWith: (listId: string) => string[],
+  sharedWith: (listId: string) => string[] | null,
 ): { tasks: AskTask[]; lists: AskList[] } {
   const open = lists.flatMap((l) => l.open);
   const since = new Date(`${today}T00:00:00Z`);
@@ -65,14 +65,13 @@ export function askContext(
     tasks: ordered.map(askTask),
     lists: lists.map((l) => {
       const others = sharedWith(l.id);
-      return { id: l.id, name: l.name, ...(others.length ? { sharedWith: others } : {}) };
+      return { id: l.id, name: l.name, ...(others ? { sharedWith: others } : {}) };
     }),
   };
 }
 
 /** The shared lists among those sent, with their people: the consent sheet names them */
-export const sharedLists = (lists: AskList[]): AskList[] =>
-  lists.filter((l) => l.sharedWith?.length);
+export const sharedLists = (lists: AskList[]): AskList[] => lists.filter((l) => l.sharedWith);
 
 /**
  * The tasks a question's words find, most words first: search needs every word, a question has

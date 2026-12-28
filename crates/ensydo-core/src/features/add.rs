@@ -158,6 +158,10 @@ pub enum Event {
         parent: String,
         /// What's typed.
         text: String,
+        /// `text` is the title word for word, nothing is read from it (a step Ask suggested, kept
+        /// as it was shown).
+        #[serde(default)]
+        as_written: bool,
     },
     /// The pages' titles of the links in new task `id`'s title and notes (`#titleLinks`,
     /// link-titles.ts, u16iJLeB): the shell read the pages the core named
@@ -1387,8 +1391,17 @@ pub fn update(
             };
             (input, planned, Some(draft), Some(id))
         }
-        Event::Subtask { now, parent, text } => {
-            return subtask(adds, screens, host, now, &parent, &text, fx);
+        Event::Subtask {
+            now,
+            parent,
+            text,
+            as_written,
+        } => {
+            let line = Line {
+                text: &text,
+                as_written,
+            };
+            return subtask(adds, screens, host, now, &parent, line, fx);
         }
         Event::LinkTitles { now, id, titles } => return link_titles(host, now, id, titles, fx),
     };
@@ -1453,6 +1466,13 @@ struct SubtaskPlan {
     values: Obj,
 }
 
+/// A new subtask's line: typed ([`Event::Subtask`]'s `text`), or its title word for word.
+#[derive(Clone, Copy)]
+struct Line<'a> {
+    text: &'a str,
+    as_written: bool,
+}
+
 /// `TaskActions.addSubtask` up to its `createItem`, from the screens' view (the web's): the
 /// parent as it is now (gone or a note: nothing), what's typed read silently in `cx`'s zone and
 /// language, and its open subtasks' last order. None when nothing is to be added.
@@ -1461,7 +1481,7 @@ fn plan_subtask(
     cx: &Cx,
     now: i64,
     parent: &str,
-    text: &str,
+    line: Line<'_>,
 ) -> Option<SubtaskPlan> {
     let task = view.tasks.get(parent).filter(|t| {
         !truthy(t.get("deletedAt")) && t.get("kind").and_then(Value::as_str) != Some("note")
@@ -1476,7 +1496,17 @@ fn plan_subtask(
         all_date: None,
     };
     #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
-    let q = parse_quick_add(text, now as f64, &zone, &reading, &[], &[]);
+    let mut q = parse_quick_add(
+        if line.as_written { "" } else { line.text },
+        now as f64,
+        &zone,
+        &reading,
+        &[],
+        &[],
+    );
+    if line.as_written {
+        line.text.trim().clone_into(&mut q.text);
+    }
     if q.text.is_empty() {
         return None;
     }
@@ -1560,7 +1590,7 @@ fn subtask(
     host: &mut sync::Host,
     now: i64,
     parent: &str,
-    text: &str,
+    line: Line<'_>,
     fx: &mut Effects<'_>,
 ) {
     let done = |ids: Vec<String>, error: Option<String>| {
@@ -1574,7 +1604,7 @@ fn subtask(
         })
     };
     let cx = screens.cx_at(now).into_owned();
-    let Some(plan) = plan_subtask(screens.view(), &cx, now, parent, text) else {
+    let Some(plan) = plan_subtask(screens.view(), &cx, now, parent, line) else {
         fx.tell(done(Vec::new(), None));
         return;
     };
