@@ -10,6 +10,7 @@
     "../extension/src",
     "vite.config.ts",
     "e2e",
+    "real-clients",
     "e2e-screenshots",
     "e2e-marketing",
     "e2e-perf",

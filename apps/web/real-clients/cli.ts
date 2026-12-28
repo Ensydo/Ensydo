@@ -16,7 +16,7 @@ import {
 import type { Line } from './proxy';
 
 const CLI = join(import.meta.dirname, '../../cli/dist/ensydo.mjs');
-const CLOCK = pathToFileURL(join(import.meta.dirname, 'clock.mjs')).href;
+const CLOCK = pathToFileURL(join(import.meta.dirname, 'clock.ts')).href;
 
 /** What the CLI says when what it was asked for isn't there (any more), or isn't allowed */
 const GONE =
@@ -124,13 +124,7 @@ export class Cli implements Device {
       case 'comment':
         return ['comment', a.item.id, a.body];
       case 'editComment':
-        return [
-          'comment',
-          String(field(a.comment, 'item')),
-          a.body,
-          '--edit',
-          a.comment.id,
-        ];
+        return ['comment', String(field(a.comment, 'item')), a.body, '--edit', a.comment.id];
       case 'attach': {
         const path = join(this.#files, a.name);
         writeFileSync(path, a.bytes);
@@ -176,8 +170,7 @@ export class Cli implements Device {
       const meta = (name: string) =>
         (
           db.prepare('select value from meta where key = ?').get(name) as
-            | { value: string }
-            | undefined
+            { value: string } | undefined
         )?.value;
       return {
         records: rows.map((r) => ({

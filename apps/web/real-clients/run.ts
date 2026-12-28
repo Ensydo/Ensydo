@@ -2,7 +2,18 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Browser } from '@playwright/test';
 import { Cli } from './cli';
-import { choose, Missed, PLAIN, told, type Act, type Device, type Person } from './device';
+import {
+  choose,
+  field,
+  isOf,
+  Missed,
+  PLAIN,
+  token,
+  told,
+  type Act,
+  type Device,
+  type Person,
+} from './device';
 import { canonical, Oracle } from './oracle';
 import { Phone } from './phone';
 import { Line } from './proxy';
@@ -18,7 +29,6 @@ export interface Options {
   browser?: Browser;
   /** Which devices each of the two has */
   has?: ('phone' | 'cli' | 'web')[];
-  quiet?: boolean;
 }
 
 const HOUR = 3_600_000;
@@ -31,7 +41,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
   const from = Date.now();
   const say = (what: string) => {
     log.push(`${((Date.now() - from) / 1000).toFixed(2).padStart(7)} ${what}`);
-    if (!o.quiet) console.log(log.at(-1));
+    if (process.env.LOUD) console.log(log.at(-1));
   };
   const server = await Server.start(o.dir, `ensydo_real_${process.pid}_${o.seed}`);
   const lines: Line[] = [];
@@ -87,6 +97,36 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
     );
     for (const d of devices) say(`${d.name}'s clock is off by ${Math.round(d.off / 1000)} s`);
     for (const d of devices) await look(d);
+
+    // Each shares a list with the other from the start, so they get in each other's way at once.
+    const [ann, bob] = people.map((p) => devices.find((d) => d.person === p)!) as [Device, Device];
+    for (const [from, to] of [
+      [ann, bob],
+      [bob, ann],
+    ] as const) {
+      await from.act({ do: 'list', name: `L${token()} #${token()} ${PLAIN}` });
+      const { records } = await look(from);
+      const list = records.find(
+        (r) => isOf('list')(r) && /^L\d+ #/.test(String(field(r, 'name'))),
+      )!.spaceId;
+      for (let i = 0; i < 3; i++)
+        await from.act({ do: 'add', list, title: `T${token()} #${token()} ${PLAIN}` });
+      await from.sync();
+      const share = { do: 'share', list, email: to.person.email, role: 'editor' } as const;
+      before(share, from, oracle);
+      await from.act(share);
+      for (let tries = 1; ; tries++)
+        try {
+          await to.act({ do: 'accept' });
+          break;
+        } catch (e) {
+          if (!(e instanceof Missed) || tries === 40) throw e;
+          await sleep(250);
+        }
+      await to.sync();
+      await look(to);
+    }
+    for (const d of devices) await d.sync();
 
     // --- everybody at once
     const end = Date.now() + o.work;

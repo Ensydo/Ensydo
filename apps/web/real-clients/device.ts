@@ -20,6 +20,7 @@ export interface Payload {
 }
 export interface Space {
   id: string;
+  kind?: string;
   role: 'owner' | 'editor' | 'viewer';
 }
 export interface View {
@@ -139,7 +140,9 @@ export function choose(d: Device, view: View, random: Random, people: Person[]):
         list,
         title: say(`${repeat ? 'R' : 'T'}${token()}`),
         repeat,
-        ...(!repeat && parent.length && random.chance(0.2) ? { parent: random.one(parent).id } : {}),
+        ...(!repeat && parent.length && random.chance(0.2)
+          ? { parent: random.one(parent).id }
+          : {}),
       };
     },
     title: () => item && { do: 'title', item, title: say(keyOf(item)!) },
@@ -220,9 +223,7 @@ export function choose(d: Device, view: View, random: Random, people: Person[]):
     }),
     checkin: () => {
       const r = random.oneOf(
-        view.records.filter(
-          (r) => isOf('habit')(r) && live(r) && role.get(r.spaceId) !== 'viewer',
-        ),
+        view.records.filter((r) => isOf('habit')(r) && live(r) && role.get(r.spaceId) !== 'viewer'),
       );
       const date = new Date(Date.now() - random.below(5) * 86_400_000).toISOString().slice(0, 10);
       return r && { do: 'checkin', routine: r, date };
