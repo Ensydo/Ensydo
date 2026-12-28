@@ -399,6 +399,8 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
   public let readUpTo: String?
   /// Oldest first.
   public let attachments: [Attachment]
+  /// Its list is shared with the user to look at only; nil: no.
+  public let viewOnly: Bool?
   /// Its section, and those its list has.
   public let section: Section?
   public let sections: [Section]
