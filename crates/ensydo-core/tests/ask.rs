@@ -1,0 +1,979 @@
+//! Ask's model (`features::ask`, bVpLkmST) on a core whose store and model server are a
+//! [`World`]: nothing goes out before a yes, again for a list newly shared, only to the place the
+//! key was typed for, only what's kept under "What was sent", and nothing after a log-out.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "a test: a panic fails it"
+)]
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ensydo_core::features::account::{Event as AccountEvent, Sensitive};
+use ensydo_core::features::ask::place::{Choice, Home, Provider};
+use ensydo_core::features::ask::request::{FailureKind, ModelOp};
+use ensydo_core::features::ask::{
+    CONSENT, Entry, Event as AskEvent, KEEP_MS, KEYS, KeyInput, LOG, MODEL, Outcome, Problem,
+    sent_key,
+};
+use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::screens::{Event as ScreensEvent, Language};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_kernel::sync::transport::Method;
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+const MASTER: [u8; 32] = [0x5c; 32];
+const SEED: [u8; 32] = [0xa5; 32];
+/// 2026-12-16 12:00 in Berlin.
+const NOON: i64 = 1_797_418_800_000;
+const HOME: &str = "http://10.0.0.5:11434/v1";
+/// No real key: the model server is this file.
+const KEY: &str = "test-key-1";
+
+/// A request the model server got.
+#[derive(Debug, Clone)]
+struct Got {
+    request: u64,
+    method: Method,
+    url: String,
+    headers: BTreeMap<String, String>,
+    body: Value,
+}
+
+/// The shell: a store answering every storage request at once, and the model server, which
+/// answers `reply` unless `held`.
+struct World {
+    core: Core,
+    records: BTreeMap<String, LocalRecord>,
+    meta: BTreeMap<String, String>,
+    open: Vec<Request>,
+    notes: Vec<SyncOp>,
+    now: i64,
+    /// The meta key that can't be written.
+    full: Option<String>,
+    got: Vec<Got>,
+    cancelled: Vec<u64>,
+    reply: Answer,
+    /// Requests to the model stay open, in `waiting`.
+    held: bool,
+    waiting: Vec<u32>,
+}
+
+fn record(id: &str, space: &str, kind: &str, fields: &Value) -> LocalRecord {
+    serde_json::from_value(json!({
+        "id": id, "spaceId": space, "keyId": "k1", "rev": 1, "seq": 1, "dirty": false,
+        "payload": {"type": kind, "schema": 4, "t": "00000000100aadev1", "fields": fields},
+    }))
+    .unwrap()
+}
+
+/// An answer of a server that speaks OpenAI's API.
+fn says(answer: &Value) -> Answer {
+    let body = json!({"choices": [{
+        "finish_reason": "stop", "message": {"content": answer.to_string()},
+    }]});
+    Answer::Response {
+        status: 200,
+        body: body.to_string().into_bytes(),
+    }
+}
+
+impl World {
+    /// The task `t` in list `l1` with a subtask, the task `u` in `l2` (its parent is in another
+    /// list, so it's no subtask), the engine open and the screens started.
+    fn new() -> Self {
+        let mut w = Self {
+            core: Core::with_secrets(Secrets {
+                seed: Zeroizing::new(SEED),
+                master_key: Some(Zeroizing::new(MASTER)),
+            }),
+            records: BTreeMap::new(),
+            meta: BTreeMap::from([
+                ("keyedIds".into(), "2".into()),
+                ("payloadSchema".into(), "4".into()),
+                ("localFormat".into(), "1".into()),
+            ]),
+            open: Vec::new(),
+            notes: Vec::new(),
+            now: NOON,
+            full: None,
+            got: Vec::new(),
+            cancelled: Vec::new(),
+            reply: says(&json!({"steps": ["Book the hall", "Buy tickets"]})),
+            held: false,
+            waiting: Vec::new(),
+        };
+        for r in [
+            record("l1", "l1", "list", &json!({"name": "Trip", "order": "a"})),
+            record("l2", "l2", "list", &json!({"name": "Family", "order": "b"})),
+            record(
+                "t",
+                "l1",
+                "item",
+                &json!({"title": "Plan the party", "order": "a", "body": "Forty\npeople",
+                    "checklist": {"c": {"t": "00000000100aadev1",
+                        "fields": {"text": "Pick a date", "order": "a", "done": false}}}}),
+            ),
+            record(
+                "s",
+                "l1",
+                "item",
+                &json!({"title": "Buy tickets", "order": "b", "parent": "t"}),
+            ),
+            record(
+                "u",
+                "l2",
+                "item",
+                &json!({"title": "Paint the shed", "order": "c", "parent": "t"}),
+            ),
+        ] {
+            w.records.insert(r.id.clone(), r);
+        }
+        w.event(Event::Sync(SyncEvent::Open {
+            now: NOON,
+            user_id: "u1".into(),
+            before_merge: false,
+        }));
+        assert!(
+            matches!(
+                w.notes.as_slice(),
+                [
+                    ..,
+                    SyncOp::Done {
+                        call: Call::Open,
+                        error: None
+                    }
+                ]
+            ),
+            "{:?}",
+            w.notes
+        );
+        w.event(Event::Screens(ScreensEvent::Start {
+            now: NOON,
+            zone: "Europe/Berlin".into(),
+            me: Some("u1".into()),
+            email: None,
+            inbox_name: "Inbox".into(),
+            language: Language {
+                language: "en".into(),
+                day_first: true,
+            },
+            week_starts_on: None,
+            server: None,
+        }));
+        w.notes.clear();
+        w
+    }
+
+    /// Ollama on another computer picked, without a key.
+    fn with_home() -> Self {
+        let mut w = Self::new();
+        assert_eq!(w.choose(Provider::Ollama, HOME, KeyInput::None), None);
+        w
+    }
+
+    fn take(&mut self, requests: Vec<Request>) {
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => self.open.push(r),
+                (None, Effect::Sync(op)) => self.notes.push(op.clone()),
+                (None, Effect::Model(ModelOp::Cancel { request })) => self.cancelled.push(*request),
+                (None, _) => {}
+            }
+        }
+    }
+
+    /// Sends `e` and answers what's asked, the first asked first.
+    fn event(&mut self, e: Event) {
+        let requests = self.core.update(e);
+        self.take(requests);
+        self.settle();
+    }
+
+    fn settle(&mut self) {
+        while !self.open.is_empty() {
+            let r = self.open.remove(0);
+            let id = r.id.unwrap();
+            let answer = match &r.effect {
+                Effect::Storage(op) => self.store(op),
+                Effect::Model(op) => {
+                    self.serve(op);
+                    if self.held {
+                        self.waiting.push(id);
+                        continue;
+                    }
+                    self.reply.clone()
+                }
+                _ => Answer::Failed {
+                    message: "offline".into(),
+                },
+            };
+            self.answer(id, answer);
+        }
+    }
+
+    fn answer(&mut self, id: u32, answer: Answer) {
+        let requests = self.core.resolve_at(id, self.now, answer).unwrap();
+        self.take(requests);
+    }
+
+    /// The model server takes a request.
+    fn serve(&mut self, op: &ModelOp) {
+        let ModelOp::Send {
+            request,
+            method,
+            url,
+            headers,
+            body,
+        } = op
+        else {
+            panic!("a cancel is never answered")
+        };
+        self.got.push(Got {
+            request: *request,
+            method: *method,
+            url: url.clone(),
+            headers: headers
+                .iter()
+                .map(|(k, v)| (k.clone(), v.expose().to_owned()))
+                .collect(),
+            body: serde_json::from_slice(&body.0).unwrap_or(Value::Null),
+        });
+    }
+
+    /// The store: each op in one transaction.
+    fn store(&mut self, op: &StorageOp) -> Answer {
+        let records = |f: &dyn Fn(&LocalRecord) -> bool| Answer::Records {
+            records: self.records.values().filter(|r| f(r)).cloned().collect(),
+        };
+        match op {
+            StorageOp::GetMany { ids } => Answer::Many {
+                records: ids.iter().map(|id| self.records.get(id).cloned()).collect(),
+            },
+            StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
+            StorageOp::All | StorageOp::Tagged { .. } | StorageOp::HabitLogs { .. } => {
+                records(&|_| true)
+            }
+            StorageOp::Versions => Answer::Versions {
+                versions: self
+                    .records
+                    .values()
+                    .map(|r| (r.id.clone(), r.rev, r.seq))
+                    .collect(),
+            },
+            StorageOp::ListRecords => {
+                records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
+            }
+            StorageOp::ChildrenOf { parents } => records(&|r| {
+                r.payload.as_ref().is_some_and(|p| {
+                    p.get("fields")
+                        .and_then(|f| f.get("parent"))
+                        .and_then(Value::as_str)
+                        .is_some_and(|parent| parents.iter().any(|x| x == parent))
+                })
+            }),
+            StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
+            StorageOp::Pending => records(&|r| r.pending.is_some()),
+            StorageOp::PutIfUnchanged { rows } => {
+                let conflicts: Vec<String> = rows
+                    .iter()
+                    .filter(|row| {
+                        self.records
+                            .get(&row.record.id)
+                            .map_or((0, 0), |s| (s.rev, s.seq))
+                            != (row.base_rev, row.base_seq)
+                    })
+                    .map(|row| row.record.id.clone())
+                    .collect();
+                if conflicts.is_empty() {
+                    for row in rows {
+                        self.records
+                            .insert(row.record.id.clone(), row.record.clone());
+                    }
+                }
+                Answer::Put { conflicts }
+            }
+            StorageOp::RemoveUnchanged { revs } => {
+                let mut ids = Vec::new();
+                for r in revs {
+                    match self.records.get(&r.id) {
+                        Some(s) if s.rev != r.rev => ids.push(r.id.clone()),
+                        _ => {
+                            self.records.remove(&r.id);
+                        }
+                    }
+                }
+                Answer::Ids { ids }
+            }
+            StorageOp::Remove { ids } => {
+                for id in ids {
+                    self.records.remove(id);
+                }
+                Answer::Done
+            }
+            StorageOp::GetMeta { key } => Answer::Meta {
+                value: self.meta.get(key).cloned(),
+            },
+            StorageOp::Clear => {
+                self.records.clear();
+                self.meta.clear();
+                Answer::Done
+            }
+            StorageOp::SetMeta { key, .. } if self.full.as_deref() == Some(key.as_str()) => {
+                Answer::Failed {
+                    message: "disk full".into(),
+                }
+            }
+            StorageOp::SetMeta { key, value } => {
+                self.meta.insert(key.clone(), value.clone());
+                Answer::Done
+            }
+            StorageOp::SetMetaIf {
+                key,
+                expected,
+                value,
+            } => {
+                if self.meta.get(key) == expected.as_ref() {
+                    self.meta.insert(key.clone(), value.clone());
+                    Answer::Put { conflicts: vec![] }
+                } else {
+                    Answer::Put {
+                        conflicts: vec![key.clone()],
+                    }
+                }
+            }
+            other => panic!("not asked here: {other:?}"),
+        }
+    }
+
+    /// Sends an Ask event; the calls that ended, with their errors.
+    fn ask(&mut self, e: AskEvent) -> Vec<(Call, Option<String>)> {
+        self.event(Event::Ask(e));
+        self.ended()
+    }
+
+    fn ended(&mut self) -> Vec<(Call, Option<String>)> {
+        std::mem::take(&mut self.notes)
+            .into_iter()
+            .filter_map(|n| match n {
+                SyncOp::Done { call, error } => Some((call, error)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn choose(&mut self, provider: Provider, base: &str, key: KeyInput) -> Option<Problem> {
+        let now = self.now;
+        let ended = self.ask(AskEvent::Choose {
+            now,
+            choice: Choice {
+                provider,
+                base: base.into(),
+                model: "m1".into(),
+            },
+            key,
+        });
+        match ended.as_slice() {
+            [(Call::AskSetup { problem, .. }, None)] => *problem,
+            other => panic!("no setup: {other:?}"),
+        }
+    }
+
+    fn agree(&mut self, provider: Provider, base: &str, shared: &[&str]) {
+        let now = self.now;
+        self.ask(AskEvent::Agree {
+            now,
+            provider,
+            base: base.into(),
+            shared: shared.iter().map(|s| (*s).to_owned()).collect(),
+        });
+    }
+
+    /// Suggests steps for `t`: how it ended.
+    fn steps(&mut self) -> Outcome {
+        self.steps_for("t")
+    }
+
+    fn steps_for(&mut self, task: &str) -> Outcome {
+        let now = self.now;
+        let ended = self.ask(AskEvent::Steps {
+            now,
+            call: 7,
+            task: task.into(),
+        });
+        one(ended)
+    }
+
+    fn sent(&mut self) -> Vec<Entry> {
+        let now = self.now;
+        match self.ask(AskEvent::Sent { now }).remove(0) {
+            (Call::AskSent { entries }, None) => entries,
+            other => panic!("no list: {other:?}"),
+        }
+    }
+
+    /// The person's lists: `shared` have two people in them.
+    fn share(&mut self, shared: &[&str]) {
+        let spaces: Vec<Value> = ["l1", "l2"]
+            .iter()
+            .map(|l| {
+                let members = if shared.contains(l) { 2 } else { 1 };
+                json!({"id": l, "kind": "list", "role": "owner", "members": members})
+            })
+            .collect();
+        self.meta
+            .insert("spaces".into(), Value::Array(spaces).to_string());
+    }
+
+    /// Everything the store holds, as one text.
+    fn stored(&self) -> String {
+        format!("{:?}", self.meta)
+    }
+}
+
+fn one(mut ended: Vec<(Call, Option<String>)>) -> Outcome {
+    assert_eq!(ended.len(), 1, "{ended:?}");
+    match ended.remove(0) {
+        (
+            Call::Ask {
+                outcome: Some(outcome),
+                ..
+            },
+            None,
+        ) => outcome,
+        other => panic!("no outcome: {other:?}"),
+    }
+}
+
+fn typed(key: &str) -> KeyInput {
+    KeyInput::Typed { value: key.into() }
+}
+
+fn shared_of(outcome: &Outcome) -> Vec<&str> {
+    match outcome {
+        Outcome::NeedsConsent { shared, .. } => shared.iter().map(|l| l.id.as_str()).collect(),
+        other => panic!("not asked: {other:?}"),
+    }
+}
+
+fn is_steps(outcome: &Outcome) -> bool {
+    matches!(outcome, Outcome::Steps { .. })
+}
+
+#[test]
+fn steps_come_from_the_model_picked_after_a_yes_and_are_new_ones() {
+    let mut w = World::new();
+    assert_eq!(w.steps(), Outcome::NoModel);
+    assert_eq!(w.choose(Provider::Ollama, HOME, KeyInput::None), None);
+
+    let asked = w.steps();
+    let Outcome::NeedsConsent { place, shared } = &asked else {
+        panic!("not asked: {asked:?}")
+    };
+    assert_eq!(
+        (place.host.as_str(), place.home),
+        ("10.0.0.5:11434", Some(Home::Network))
+    );
+    assert!(shared.is_empty());
+    assert!(w.got.is_empty(), "nothing goes out before the yes");
+    assert!(w.sent().is_empty());
+
+    w.agree(Provider::Ollama, HOME, &[]);
+    let Outcome::Steps { steps } = w.steps() else {
+        panic!("no steps")
+    };
+    // "Buy tickets" is a subtask already.
+    let steps: Vec<&str> = steps.iter().map(Sensitive::expose).collect();
+    assert_eq!(steps, ["Book the hall"]);
+
+    let [got] = w.got.as_slice() else {
+        panic!("one request: {:?}", w.got)
+    };
+    assert_eq!(got.method, Method::Post);
+    assert_eq!(got.url, format!("{HOME}/chat/completions"));
+    assert_eq!(
+        got.headers.keys().collect::<Vec<_>>(),
+        ["content-type"],
+        "no key, no session, nothing else"
+    );
+    assert_eq!(got.body["model"], "m1");
+    assert_eq!(
+        got.body["messages"][1]["content"],
+        "Task: Plan the party\nList: Trip\nDescription: Forty people\nChecklist: Pick a date\n\
+         Subtasks it has: Buy tickets"
+    );
+    let system = got.body["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains("(the app is in English)"), "{system}");
+    assert!(system.ends_with("Today is 2026-12-16."), "{system}");
+    let format = &got.body["response_format"]["json_schema"];
+    assert_eq!(format["strict"], true);
+    assert_eq!(format["schema"]["required"], json!(["steps"]));
+}
+
+#[test]
+fn anthropic_gets_its_own_request_with_the_key_in_its_own_header() {
+    let mut w = World::new();
+    let base = "https://api.anthropic.com";
+    assert_eq!(
+        w.choose(Provider::Anthropic, base, KeyInput::None),
+        Some(Problem::Key)
+    );
+    assert_eq!(w.choose(Provider::Anthropic, "", typed(KEY)), None);
+    w.agree(Provider::Anthropic, base, &[]);
+    w.reply = Answer::Response {
+        status: 200,
+        body: json!({"stop_reason": "end_turn",
+            "content": [{"type": "text", "text": "{\"steps\":[\"Call\"]}"}]})
+        .to_string()
+        .into_bytes(),
+    };
+    assert!(is_steps(&w.steps()));
+    let got = w.got.remove(0);
+    assert_eq!(got.url, "https://api.anthropic.com/v1/messages");
+    assert_eq!(got.headers["x-api-key"], KEY);
+    assert_eq!(got.headers["anthropic-version"], "2026-10-21");
+    assert!(!got.headers.contains_key("authorization"));
+    assert_eq!(got.body["output_config"]["format"]["type"], "json_schema");
+    assert_eq!(got.body["messages"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_shared_list_no_earlier_yes_named_asks_again() {
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    assert!(is_steps(&w.steps()));
+
+    // The task's list is shared now.
+    w.share(&["l1"]);
+    assert_eq!(shared_of(&w.steps()), ["l1"]);
+    w.agree(Provider::Ollama, HOME, &["l1"]);
+    assert!(is_steps(&w.steps()));
+
+    // So is another: asked for its own tasks only, and the earlier yes still counts.
+    w.share(&["l1", "l2"]);
+    assert!(is_steps(&w.steps()));
+    assert_eq!(shared_of(&w.steps_for("u")), ["l2"]);
+    assert_eq!(w.got.len(), 3, "only what was agreed to went out");
+    w.agree(Provider::Ollama, HOME, &["l2"]);
+    assert!(is_steps(&w.steps_for("u")));
+    assert!(is_steps(&w.steps()));
+}
+
+#[test]
+fn a_list_someone_else_owns_is_shared_whatever_the_count_says() {
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.meta.insert(
+        "spaces".into(),
+        json!([{"id": "l1", "kind": "list", "role": "editor", "members": 1}]).to_string(),
+    );
+    assert_eq!(shared_of(&w.steps()), ["l1"]);
+    assert!(w.got.is_empty());
+}
+
+#[test]
+fn a_yes_and_a_key_are_for_one_place_only() {
+    let mut w = World::new();
+    let other = "http://10.0.0.6:11434/v1";
+    assert_eq!(w.choose(Provider::Ollama, HOME, typed(KEY)), None);
+    w.agree(Provider::Ollama, HOME, &[]);
+    assert!(is_steps(&w.steps()));
+    assert_eq!(w.got[0].headers["authorization"], format!("Bearer {KEY}"));
+
+    // Another address: asked again, and the kept key stays behind.
+    assert_eq!(w.choose(Provider::Ollama, other, KeyInput::Kept), None);
+    assert_eq!(shared_of(&w.steps()), [""; 0]);
+    w.agree(Provider::Ollama, other, &[]);
+    assert!(is_steps(&w.steps()));
+    assert!(w.got[1].url.starts_with(other));
+    assert!(!w.got[1].headers.contains_key("authorization"));
+
+    // The settings' list of models is no way around it.
+    let models = |w: &mut World, base: &str| {
+        w.reply = Answer::Response {
+            status: 200,
+            body: br#"{"data":[{"id":"m1"},{"id":"m2"}]}"#.to_vec(),
+        };
+        one(w.ask(AskEvent::Models {
+            now: NOON,
+            call: 1,
+            provider: Provider::Ollama,
+            base: base.into(),
+            key: KeyInput::Kept,
+        }))
+    };
+    let both = Outcome::Models {
+        models: vec!["m1".into(), "m2".into()],
+    };
+    assert_eq!(models(&mut w, other), both);
+    assert!(!w.got[2].headers.contains_key("authorization"));
+    assert_eq!(models(&mut w, HOME), both);
+    assert_eq!(w.got[3].headers["authorization"], format!("Bearer {KEY}"));
+    assert_eq!(w.got[3].method, Method::Get);
+    assert_eq!(w.got[3].url, format!("{HOME}/models"));
+    assert_eq!(w.sent().len(), 2, "no task went with those");
+}
+
+#[test]
+fn a_setup_with_a_problem_saves_nothing() {
+    let mut w = World::with_home();
+    let before = w.meta.clone();
+    for (provider, base, key, problem) in [
+        (Provider::Other, "nowhere", KeyInput::None, Problem::Address),
+        (Provider::OpenAi, "", KeyInput::Kept, Problem::Key),
+        (Provider::OpenAi, "", typed("a\r\nx: 1"), Problem::Key),
+        // An empty field stands for the key kept, and there's none.
+        (Provider::OpenAi, "", typed("  "), Problem::Key),
+        // Plain http over the internet.
+        (
+            Provider::Other,
+            "http://93.184.216.34/v1",
+            typed(KEY),
+            Problem::Address,
+        ),
+    ] {
+        assert_eq!(w.choose(provider, base, key), Some(problem));
+    }
+    assert_eq!(w.meta, before);
+}
+
+#[test]
+fn a_key_field_left_empty_keeps_the_key() {
+    let mut w = World::new();
+    w.choose(Provider::Ollama, HOME, typed(KEY));
+    assert_eq!(w.choose(Provider::Ollama, HOME, typed("  ")), None);
+    w.agree(Provider::Ollama, HOME, &[]);
+    assert!(is_steps(&w.steps()));
+    let auth = &w.got[0].headers["authorization"];
+    assert_eq!(auth, &format!("Bearer {KEY}"));
+}
+
+/// A list that can't be read stops requests, not the settings, and clearing it leaves no text.
+#[test]
+fn clearing_a_list_that_cannot_be_read_empties_its_texts() {
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    for _ in 0..3 {
+        assert!(is_steps(&w.steps()));
+    }
+    // A slot whose text was never written, below others.
+    w.meta.remove(&sent_key(1));
+    w.meta.insert(LOG.into(), "{".into());
+    let ended = w.ask(AskEvent::Open { now: NOON });
+    assert!(
+        matches!(
+            ended.as_slice(),
+            [(
+                Call::AskSetup {
+                    choice: Some(_),
+                    ..
+                },
+                None
+            )]
+        ),
+        "{ended:?}"
+    );
+    assert!(w.stored().contains("Plan the party"));
+    w.ask(AskEvent::ClearSent { now: NOON });
+    assert!(!w.stored().contains("Plan the party"), "{}", w.stored());
+    assert!(w.sent().is_empty());
+    assert!(is_steps(&w.steps()), "and requests go again");
+}
+
+#[test]
+fn what_cannot_be_kept_is_not_sent() {
+    for row in [LOG.to_owned(), sent_key(0)] {
+        let mut w = World::with_home();
+        w.agree(Provider::Ollama, HOME, &[]);
+        w.full = Some(row);
+        let ended = w.ask(AskEvent::Steps {
+            now: NOON,
+            call: 7,
+            task: "t".into(),
+        });
+        assert!(
+            matches!(
+                ended.as_slice(),
+                [(Call::Ask { asked: 7, outcome: None }, Some(e))] if e.contains("disk full")
+            ),
+            "{ended:?}"
+        );
+        assert!(w.got.is_empty());
+        w.full = None;
+        assert!(
+            w.sent().is_empty(),
+            "nothing was sent, so nothing is listed"
+        );
+        assert!(is_steps(&w.steps()), "and the next one goes");
+        assert_eq!(w.sent().len(), 1);
+    }
+    // Nor with a list that can't be read: its texts would be lost sight of.
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.meta.insert(LOG.into(), "{".into());
+    let ended = w.ask(AskEvent::Steps {
+        now: NOON,
+        call: 7,
+        task: "t".into(),
+    });
+    assert!(matches!(ended.as_slice(), [(_, Some(_))]), "{ended:?}");
+    assert!(w.got.is_empty());
+}
+
+#[test]
+fn what_was_sent_is_listed_for_thirty_days_and_can_be_cleared() {
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.steps();
+    w.now += 1000;
+    w.steps();
+    let entries = w.sent();
+    let ats: Vec<i64> = entries.iter().map(|e| e.at).collect();
+    assert_eq!(ats, [NOON + 1000, NOON]);
+    assert_eq!(entries[0].base, HOME);
+
+    let text = |w: &mut World, slot, at| {
+        let now = w.now;
+        match w.ask(AskEvent::SentRequest { now, slot, at }).remove(0) {
+            (Call::AskRequest { prompt, .. }, None) => prompt.map(|p| p.user.expose().to_owned()),
+            other => panic!("no text: {other:?}"),
+        }
+    };
+    let first = entries[1].slot;
+    let sent = text(&mut w, first, NOON).unwrap();
+    assert_eq!(sent, w.got[0].body["messages"][1]["content"]);
+    assert_eq!(text(&mut w, first, NOON + 1), None, "another's time");
+
+    // The first is too old now: gone, and its text with it.
+    w.now = NOON + KEEP_MS;
+    assert_eq!(w.sent().len(), 1);
+    assert_eq!(w.meta[&sent_key(first)], "");
+    assert_eq!(text(&mut w, first, NOON), None);
+    // Its slot is taken again.
+    w.steps();
+    assert_eq!(w.sent()[0].slot, first);
+
+    let now = w.now;
+    w.ask(AskEvent::ClearSent { now });
+    assert!(w.sent().is_empty());
+    assert!(!w.stored().contains("Plan the party"), "{}", w.stored());
+}
+
+#[test]
+fn removing_the_model_forgets_every_key_and_yes() {
+    let mut w = World::new();
+    w.choose(Provider::OpenAi, "", typed("test-key-2"));
+    w.choose(Provider::Ollama, HOME, typed(KEY));
+    w.agree(Provider::Ollama, HOME, &[]);
+    assert!(w.stored().contains(KEY) && w.stored().contains("test-key-2"));
+    let ended = w.ask(AskEvent::Remove { now: NOON });
+    assert!(matches!(
+        ended.as_slice(),
+        [(
+            Call::AskSetup {
+                choice: None,
+                key: false,
+                problem: None
+            },
+            None
+        )]
+    ));
+    assert!(!w.stored().contains("test-key"), "{}", w.stored());
+    assert_eq!(w.steps(), Outcome::NoModel);
+    w.choose(Provider::Ollama, HOME, KeyInput::Kept);
+    assert_eq!(shared_of(&w.steps()), [""; 0], "asked again");
+}
+
+#[test]
+fn a_stopped_request_ends_at_once_and_its_late_answer_is_dropped() {
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.held = true;
+    let steps = AskEvent::Steps {
+        now: NOON,
+        call: 7,
+        task: "t".into(),
+    };
+    assert!(w.ask(steps.clone()).is_empty());
+    // The same number again while it runs is ignored.
+    assert!(w.ask(steps.clone()).is_empty());
+    assert_eq!(w.got.len(), 1);
+
+    let stop = AskEvent::Stop { now: NOON, call: 7 };
+    assert_eq!(one(w.ask(stop.clone())), Outcome::Stopped);
+    assert_eq!(w.cancelled, [w.got[0].request]);
+    assert!(w.ask(stop).is_empty(), "over already");
+
+    // The number is free again, and the first one's late answer isn't taken for the second's.
+    assert!(w.ask(steps).is_empty());
+    let (first, second) = (w.waiting[0], w.waiting[1]);
+    w.answer(first, w.reply.clone());
+    w.settle();
+    assert!(w.ended().is_empty());
+    w.answer(second, w.reply.clone());
+    w.settle();
+    assert!(is_steps(&one(w.ended())));
+    assert_ne!(w.got[0].request, w.got[1].request);
+}
+
+#[test]
+fn a_log_out_leaves_nothing_breaks_off_requests_and_drops_their_answers() {
+    let mut w = World::with_home();
+    w.choose(Provider::Ollama, HOME, typed(KEY));
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.held = true;
+    w.ask(AskEvent::Steps {
+        now: NOON,
+        call: 7,
+        task: "t".into(),
+    });
+    w.event(Event::Account(AccountEvent::SignOut {
+        now: NOON,
+        force: true,
+    }));
+    assert_eq!(w.cancelled, [w.got[0].request]);
+    for row in [MODEL, KEYS, CONSENT, LOG] {
+        assert!(!w.meta.contains_key(row), "{row}");
+    }
+    w.ended();
+    let late = w.waiting.remove(0);
+    w.answer(late, w.reply.clone());
+    w.settle();
+    assert!(w.ended().is_empty());
+    assert!(!w.stored().contains(KEY) && !w.stored().contains("party"));
+    // Nothing goes out any more, nor is anything kept.
+    w.ask(AskEvent::Steps {
+        now: NOON,
+        call: 8,
+        task: "t".into(),
+    });
+    assert_eq!(w.got.len(), 1);
+    assert!(!w.stored().contains("party"));
+}
+
+#[test]
+fn a_failure_says_which_and_a_task_that_is_gone_sends_nothing() {
+    let mut w = World::with_home();
+    w.agree(Provider::Ollama, HOME, &[]);
+    let kind = |w: &mut World, reply: Answer| {
+        w.reply = reply;
+        match w.steps() {
+            Outcome::Failed(f) => f.kind,
+            other => panic!("no failure: {other:?}"),
+        }
+    };
+    let offline = Answer::Failed {
+        message: "refused".into(),
+    };
+    assert_eq!(kind(&mut w, offline), FailureKind::Unreachable);
+    // The shell follows no redirect: one is the server's failure.
+    let moved = Answer::Response {
+        status: 302,
+        body: Vec::new(),
+    };
+    assert_eq!(kind(&mut w, moved), FailureKind::Server);
+    let known = says(&json!({"steps": ["buy tickets"]}));
+    assert_eq!(kind(&mut w, known), FailureKind::Answer);
+
+    let got = w.got.len();
+    let ended = w.ask(AskEvent::Steps {
+        now: NOON,
+        call: 7,
+        task: "nope".into(),
+    });
+    assert_eq!(one(ended), Outcome::Gone);
+    assert_eq!(w.got.len(), got);
+}
+
+#[test]
+fn debug_shows_neither_the_key_nor_what_is_sent_or_answered() {
+    let mut w = World::with_home();
+    let choose = AskEvent::Choose {
+        now: NOON,
+        choice: Choice {
+            provider: Provider::Ollama,
+            base: HOME.into(),
+            model: "m1".into(),
+        },
+        key: typed(KEY),
+    };
+    assert!(!format!("{choose:?}").contains(KEY));
+    w.ask(choose);
+    w.agree(Provider::Ollama, HOME, &[]);
+    w.share(&["l1"]);
+    let mut shown = format!("{:?}", w.steps());
+    w.agree(Provider::Ollama, HOME, &["l1"]);
+    w.held = true;
+    let requests = w.core.update(Event::Ask(AskEvent::Steps {
+        now: NOON,
+        call: 7,
+        task: "t".into(),
+    }));
+    w.take(requests);
+    while !w.open.is_empty() {
+        let r = w.open.remove(0);
+        if let Effect::Model(_) = r.effect {
+            shown += &format!("{r:?}");
+            // Written out, the shell gets both.
+            assert!(serde_json::to_string(&r).unwrap().contains(KEY));
+            let reply = w.reply.clone();
+            w.answer(r.id.unwrap(), reply);
+        } else {
+            w.open.insert(0, r);
+            let r = w.open.remove(0);
+            let Effect::Storage(op) = &r.effect else {
+                continue;
+            };
+            let answer = w.store(op);
+            w.answer(r.id.unwrap(), answer);
+        }
+    }
+    shown += &format!("{:?}", w.notes);
+    let asked = BTreeSet::from([KEY, "party", "Trip", "Book the hall"]);
+    for secret in asked {
+        assert!(!shown.contains(secret), "{secret}: {shown}");
+    }
+}
+
+#[test]
+fn events_and_requests_read_back_from_the_shells_json() {
+    let choose: AskEvent = serde_json::from_value(json!({
+        "event": "choose", "now": NOON, "key": {"kind": "typed", "value": KEY},
+        "choice": {"provider": "ollama", "base": HOME, "model": "m1"},
+    }))
+    .unwrap();
+    let steps = AskEvent::Steps {
+        now: NOON,
+        call: 7,
+        task: "t".into(),
+    };
+    for event in [choose, steps] {
+        let event = Event::Ask(event);
+        let text = serde_json::to_string(&event).unwrap();
+        assert_eq!(serde_json::from_str::<Event>(&text).unwrap(), event);
+    }
+
+    let mut w = World::with_home();
+    w.choose(Provider::Ollama, HOME, typed(KEY));
+    w.agree(Provider::Ollama, HOME, &[]);
+    let requests = w.core.update(Event::Ask(AskEvent::Steps {
+        now: NOON,
+        call: 7,
+        task: "t".into(),
+    }));
+    w.take(requests);
+    while !matches!(w.open[0].effect, Effect::Model(_)) {
+        let r = w.open.remove(0);
+        let Effect::Storage(op) = &r.effect else {
+            panic!("not a storage request: {r:?}")
+        };
+        let answer = w.store(op);
+        w.answer(r.id.unwrap(), answer);
+    }
+    let sent = &w.open[0].effect;
+    let json = serde_json::to_value(sent).unwrap();
+    assert_eq!(serde_json::from_value::<Effect>(json).unwrap(), *sent);
+}

@@ -301,6 +301,12 @@ impl HostStorage {
         self.closed.set(true);
     }
 
+    /// Whether [`Self::close`] was called: what a flow read before may not go out any more.
+    #[cfg(feature = "screens")]
+    pub(crate) fn is_closed(&self) -> bool {
+        self.closed.get()
+    }
+
     /// One request to the shell's store, unless this is closed.
     async fn ask(&self, op: StorageOp, expects: Expects) -> Answer {
         if self.closed.get() {

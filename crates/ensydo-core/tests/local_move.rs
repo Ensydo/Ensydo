@@ -15,6 +15,8 @@ use std::collections::BTreeMap;
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::account::local_move::LocalCounts;
 use ensydo_core::features::account::{AccountOp, Call as AccountCall, Outcome, Sensitive};
+use ensydo_core::features::ask::place::Provider;
+use ensydo_core::features::ask::{Event as AskEvent, KeyInput};
 use ensydo_core::features::sync::Event as SyncEvent;
 use ensydo_core::{
     Answer, Bytes, Core, Effect, Event, Input, Request, Secrets, ServerOp, StorageOp, TransferOp,
@@ -153,6 +155,11 @@ impl Device {
 
     fn run_open(&mut self) {
         while let Some(r) = (!self.open.is_empty()).then(|| self.open.remove(0)) {
+            // A model takes its time.
+            if matches!(r.effect, Effect::Model(_)) {
+                self.held.push(r);
+                continue;
+            }
             let answer = self.carry_out(&r.effect);
             let id = r.id.unwrap();
             let step = self.core.step(if self.untimed {
@@ -710,6 +717,26 @@ fn a_write_still_running_keeps_the_store() {
         Outcome::Failed(Failure::code("changed"))
     );
     assert_eq!(d.titles().len(), 2);
+}
+
+/// A model can take minutes to answer: what waits for it doesn't hold up the leave.
+// @feature:sync.start
+#[test]
+fn a_request_to_a_model_does_not_keep_the_store() {
+    let (mut d, bundle, _) = packed();
+    d.step(Event::Ask(AskEvent::Models {
+        now: T0,
+        call: 1,
+        provider: Provider::Ollama,
+        base: "http://10.0.0.5:11434/v1".into(),
+        key: KeyInput::None,
+    }));
+    assert_eq!(d.held.len(), 1, "asked, not answered");
+    assert_eq!(
+        d.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
+        Outcome::SignedOut
+    );
+    assert!(d.records.is_empty() && d.meta.is_empty());
 }
 
 /// The bundle can't carry attachments' files: a profile with any isn't packed (review item 9),
