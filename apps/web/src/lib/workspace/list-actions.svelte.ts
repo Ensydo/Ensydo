@@ -47,7 +47,7 @@ import * as api from '#lib/api.js';
 import { feedback } from '#lib/feedback.svelte.js';
 import { app } from '#lib/app.svelte.js';
 import { syncFlow } from '#lib/sync-flow.svelte.js';
-import { addShowcase, findShowcase, showcaseLists } from '#lib/showcase.js';
+import { findShowcase, showcaseLists } from '#lib/showcase.js';
 import { touchOnly } from '#lib/pointer.js';
 import { tips } from '#lib/tips.svelte.js';
 import { getLocale } from '#lib/i18n.js';
@@ -56,7 +56,11 @@ import { lookOf } from './list-looks.js';
 import { presetLook, presetOf } from './notebooks.js';
 import { tagKey, type List, type SavedFilter, type Section } from '#lib/tasks.js';
 import { deferred, undoable } from '#lib/undo.js';
+import { part } from '#lib/lazy.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
+
+/** The tour's few hundred texts and what makes it: most people add it once, if at all */
+const showcasePart = part(() => import('#lib/showcase-add.js'));
 
 /**
  * How a new list shows (1Gbh2nbZ; picked in the New list dialog since zmhqYSSn): a board's layout
@@ -522,6 +526,7 @@ export class ListActions {
    * the start tasks first), opens that list (no toast: the banner's "End the tour" removes it).
    */
   addShowcase = async () => {
+    const addShowcase = await showcasePart.load();
     const engine = this.#engine;
     const view = this.#view;
     const made = await this.#edit(async () => {

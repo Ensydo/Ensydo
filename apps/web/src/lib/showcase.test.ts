@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { generateKey, MemoryStorage, SyncEngine, createList, type Transport } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { addDays } from './dates';
-import { addShowcase, findShowcase, showcaseLists } from './showcase';
-import { legacyProjectBodies, showcaseContent, showcaseTouch } from './showcase-content';
+import { findShowcase, legacyProjectBodies, showcaseLists } from './showcase';
+import addShowcase from './showcase-add';
+import { showcaseContent, showcaseTouch } from './showcase-content';
 import { project, type Task } from './tasks';
 
 const userId = '00000000-0000-4000-8000-000000000001';
