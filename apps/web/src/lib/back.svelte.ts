@@ -282,17 +282,27 @@ export function screenEntry<K extends string>(
 /** What `closeLayers` closes: the sheets, dialogs and viewers open now, the newest last */
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
 const layers = new Set<() => void>();
+/** Those without a history entry that opened since the last navigation began (`navigationBegins`) */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
+const since = new Set<() => void>();
+
+/** A navigation begins: what's open now is from before it (`closeLayers`' `newer`). */
+export const navigationBegins = () => since.clear();
 
 /**
  * Closes every open sheet, dialog and viewer (`closeOnBack`, `backEntry`), for something opened
  * from outside them: a task's link, a notification. Their history entries are left in one go
  * (`back`), unless a navigation already took their place. Resolves once that has landed.
+ *
+ * `newer: false`: not what opened since the navigation began, for a Back, Forward or link that has
+ * landed only now: Search opened right after a Back closed again by itself (wfgdxuBA).
  */
-export function closeLayers(back = true): Promise<void> {
+export function closeLayers(back = true, newer = true): Promise<void> {
   const entries = () => page.state.layers?.length ?? 0;
   const count = entries();
-  for (const close of [...menus]) close();
-  for (const dismiss of [...layers].reverse()) dismiss();
+  const closes = (one: () => void) => newer || !since.has(one);
+  for (const close of [...menus].filter(closes)) close();
+  for (const dismiss of [...layers].reverse().filter(closes)) dismiss();
   const leave = (n: number) => (back && n ? goBack(true, n) : landed());
   // A Back on its way (a layer closed just before, leaving its entry: the drawer as a notification
   // comes in) may be leaving one of them: counted once it's landed (yraxUNMP).
@@ -303,11 +313,14 @@ export function closeLayers(back = true): Promise<void> {
 function without(close: () => void): () => void {
   const dismiss = () => {
     layers.delete(dismiss);
+    since.delete(dismiss);
     close();
   };
   layers.add(dismiss);
+  since.add(dismiss);
   return () => {
     layers.delete(dismiss);
+    since.delete(dismiss);
   };
 }
 
@@ -324,7 +337,11 @@ export function closeOnOutside(isOpen: () => boolean, close: () => void) {
     if (!isOpen()) return;
     const dismiss = () => untrack(close);
     menus.add(dismiss);
-    return () => void menus.delete(dismiss);
+    since.add(dismiss);
+    return () => {
+      menus.delete(dismiss);
+      since.delete(dismiss);
+    };
   });
 }
 
