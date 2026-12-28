@@ -304,6 +304,31 @@ enum Words {
       ?? AttributedString(text)
   }
 
+  /// A task's title by its words, with those that `spans` name marked (the places are the written
+  /// title's). `links`: its links open.
+  static func title(_ task: TaskRow, marking spans: [SearchResults.Span] = [], links: Bool = false)
+    -> AttributedString
+  {
+    var out = AttributedString()
+    for piece in task.titlePieces {
+      var part = AttributedString(piece.text)
+      if links { part.link = piece.url }
+      for span in spans {
+        guard let start = piece.start else { continue }
+        let length = piece.text.utf16.count
+        let from = max(span.start - start, 0)
+        let to = min(span.end - start, length)
+        guard from < to, let range = Range(NSRange(location: from, length: to - from), in: piece.text),
+          let there = Range(range, in: part)
+        else { continue }
+        part[there].backgroundColor = Tone.highlight
+        part[there].foregroundColor = Tone.foreground
+      }
+      out += part
+    }
+    return out
+  }
+
   static func undone(_ done: Undoable) -> String? {
     switch done.kind {
     case "archived" where done.routine != nil:

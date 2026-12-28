@@ -424,7 +424,14 @@ nonisolated final class TourTests: XCTestCase {
     // Its task's card opens.
     let title = app.field("title")
     see(title, "the task's card")
-    XCTAssert(title.stringValue?.contains("How to stop a dripping tap") == true, title.stringValue ?? "")
+    XCTAssertEqual(title.label, "How to stop a dripping tap", "the link's words, not its Markdown")
+    // Its title is all link: a tap asks what to do.
+    title.tap()
+    see(app.buttons["Open link"], "the link's menu")
+    look(1)
+    app.buttons["Edit title"].firstMatch.tap()
+    XCTAssert(
+      title.wait(for: \.isWritten, toEqual: true, timeout: 10), "it isn't edited as written: \(title.label)")
     look(1.5)
     app.buttons["close card"].tap()
     XCTAssert(title.waitForNonExistence(timeout: 10), "the card is still open")
