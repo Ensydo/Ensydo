@@ -14,7 +14,8 @@ vi.mock('#lib/haptics.js', () => ({ tick: () => {}, confirm: () => {} }));
 import { Selection } from './selection.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
 
-const task = (id: string, listId = 'l1', title = id) => ({ id, listId, title }) as Task;
+const task = (id: string, listId = 'l1', title = id) =>
+  ({ id, listId, title, formerIds: [] as string[] }) as Task;
 
 function setUp(phone = false) {
   const tasks = new Map(
@@ -89,6 +90,41 @@ describe('Selection', () => {
       false,
       true,
     ]);
+  });
+
+  it('stays on the open task while it moves to another list as a copy (xDzlhfj8)', async () => {
+    const { sel, ws } = setUp();
+    sel.open('a');
+    let done = (_: string | undefined) => {};
+    const move = () => new Promise<string | undefined>((resolve) => (done = resolve));
+    const moved = sel.alongMove('a', move);
+    expect(sel.selected?.id).toBe('a');
+    // The view has the copy in its place before the move is done
+    const copy = { ...task('a-copy', 'l2'), formerIds: ['a'] };
+    ws.data.view = { tasks: new Map([task('b', 'l2'), copy].map((t) => [t.id, t])) };
+    expect(sel.selected?.id).toBe('a-copy');
+    done('a-copy');
+    await moved;
+    expect(sel.selectedId).toBe('a-copy');
+    expect(sel.selected?.id).toBe('a-copy');
+    // Not moving: one that's gone is gone
+    sel.selectedId = 'a';
+    expect(sel.selected).toBeNull();
+  });
+
+  it('a task moved that isn’t the open one leaves that open, one opened meanwhile too', async () => {
+    const { sel } = setUp();
+    sel.open('b');
+    await sel.alongMove('a', async () => 'a-copy');
+    expect(sel.selected?.id).toBe('b');
+    await sel.alongMove('b', async () => {
+      sel.open('a');
+      return 'b-copy';
+    });
+    expect(sel.selected?.id).toBe('a');
+    // Not moved after all
+    await sel.alongMove('a', async () => undefined);
+    expect(sel.selected?.id).toBe('a');
   });
 
   it('shows no task open in the trash', () => {
