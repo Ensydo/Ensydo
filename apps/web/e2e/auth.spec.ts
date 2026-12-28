@@ -195,17 +195,26 @@ test('logging out right after unlocking a new device goes straight out: nothing 
   const ctxB = await browser.newContext();
   const b = await ctxB.newPage();
   // The first sync's housekeeping (afterSync) is slow, as under load: it was still going when
-  // the logout's own sync was over, and listed this device (a new record) after it.
-  await b.route('**/api/shares', async (route) => {
-    await new Promise((r) => setTimeout(r, 1500));
-    await route.continue();
-  });
+  // the logout's own sync was over, and listed this device (a new record) after it. (Once: a route
+  // left on turns the browser's cache off, and the reload after the logout fetched the whole app
+  // again, seconds under load; xDzlhfj8.)
+  let slowed = false;
+  await b.route(
+    '**/api/groups',
+    async (route) => {
+      slowed = true;
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await signedInOnly(b, user);
   await b.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await b.getByRole('button', { name: 'Unlock', exact: true }).click();
   await expect(b.getByTestId('list')).toHaveText([/Inbox/]);
   await account(b, 'Log out');
   await expect(loginScreen(b)).toBeVisible();
+  expect(slowed, 'the housekeeping still asks for /api/groups').toBe(true);
   await ctxA.close();
   await ctxB.close();
 });
