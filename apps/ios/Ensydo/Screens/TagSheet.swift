@@ -56,7 +56,7 @@ struct TagSheet: View {
         }
       }
     }
-    .task(id: Asked(typed: typed, first: finder.first, draft: draft)) {
+    .task(id: Asked(typed: typed, first: finder.first, draft: draft)) { [typed, draft] in
       await finder.run(typed, draft: draft)
     }
   }
