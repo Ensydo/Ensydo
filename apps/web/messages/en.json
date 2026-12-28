@@ -4520,6 +4520,7 @@
   "ai_consent_home_title": "Send your tasks to {name}?",
   "ai_consent_home_this": "Ask sends your question and your tasks to {name} on this computer. Nothing goes to Ensydo’s servers.",
   "ai_consent_home_network": "Ask sends your question and your tasks to {name} at {host}, a computer on your network. Nothing goes to Ensydo’s servers.",
+  "ai_consent_home_elsewhere": "Ask sends your question and your tasks to {name} at {host}. Nothing goes to Ensydo’s servers.",
   "ai_consent_log": "This device keeps each request for 30 days, in Settings › Assist › What was sent.",
   "ai_consent_send": "Send",
   "ai_consent_cancel": "Cancel",

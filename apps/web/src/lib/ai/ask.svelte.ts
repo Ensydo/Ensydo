@@ -25,7 +25,7 @@ import {
   type Preview,
   type TaskChange,
 } from './changes';
-import { hostOf, onThisComputer, provider, type Provider } from './providers';
+import { homePlace, hostOf, provider, type HomePlace, type Provider } from './providers';
 import { aiConsent, consentKey, modelChoice, needsConsent } from './setting';
 import { AiDb, AiStore } from './store';
 
@@ -80,8 +80,8 @@ export interface ConsentAsk {
   provider: Provider;
   /** Its host, as shown */
   host: string;
-  /** A home computer: the lighter sheet ("this computer" or "a computer on your network") */
-  home: 'this' | 'network' | null;
+  /** A home computer's server, and where (the lighter sheet); null: someone else's */
+  home: HomePlace | null;
   /** Shared lists whose tasks go too, with their people */
   shared: AskList[];
   answer: (ok: boolean) => void;
@@ -359,7 +359,7 @@ export async function agree(
     show({
       provider: setup.provider,
       host: hostOf(setup.base),
-      home: setup.provider.cloud ? null : onThisComputer(setup.base) ? 'this' : 'network',
+      home: setup.provider.cloud ? null : homePlace(setup.base),
       shared,
       answer: resolve,
     }),

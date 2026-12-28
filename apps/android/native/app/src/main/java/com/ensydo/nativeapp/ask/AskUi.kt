@@ -159,6 +159,7 @@ internal fun ConsentCard(consent: AskConsent, onSend: () -> Unit, onCancel: () -
             when (consent.home) {
                 "this" -> stringResource(R.string.ai_consent_home_this, name)
                 "network" -> stringResource(R.string.ai_consent_home_network, name, consent.host)
+                "elsewhere" -> stringResource(R.string.ai_consent_home_elsewhere, name, consent.host)
                 else -> stringResource(R.string.ai_consent_cloud, name, consent.host)
             },
             Type.body,
