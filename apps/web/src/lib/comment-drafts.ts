@@ -11,26 +11,50 @@ import type { EnsydoDb } from './storage';
  */
 const key = (taskId: string) => `comment:${taskId}`;
 
-/** The comment kept for a task, or '' */
-export async function commentDraft(db: EnsydoDb | null, taskId: string): Promise<string> {
-  const row = db
-    ? await sealed(db)
-        .drafts.get(key(taskId))
-        .catch(() => undefined)
-    : undefined;
-  return typeof row?.draft === 'string' ? row.draft : '';
+/**
+ * The comment kept for a task, or ''. `formerIds`: the IDs it had before (a move to another list
+ * gives it a new one); of what's kept under them all, the last written counts.
+ */
+export async function commentDraft(
+  db: EnsydoDb | null,
+  taskId: string,
+  formerIds: readonly string[] = [],
+): Promise<string> {
+  if (!db) return '';
+  const keys = [taskId, ...formerIds].map(key);
+  // (Not from before the last letters, whose write is on its way.)
+  await Promise.allSettled(keys.map((k) => writing.get(rowOf(db, k))));
+  const rows = await Promise.all(
+    keys.map((k) =>
+      sealed(db)
+        .drafts.get(k)
+        .catch(() => undefined),
+    ),
+  );
+  const newest = rows.reduce((a, b) => (b && (!a || b.at > a.at) ? b : a), undefined);
+  return typeof newest?.draft === 'string' ? newest.draft : '';
 }
 
 /**
- * Keeps what's written for a task; empty (sent, or all of it deleted), keeps nothing. Writes go
- * in the order they're made, so the last one stays.
+ * Keeps what's written for a task; empty (sent, or all of it deleted), keeps nothing, under the
+ * IDs it had before neither (else that came back). Writes go in the order they're made, so the
+ * last one stays.
  */
-export function keepCommentDraft(db: EnsydoDb | null, taskId: string, text: string): Promise<void> {
-  return store(db, key(taskId), text.trim() ? text : null);
+export async function keepCommentDraft(
+  db: EnsydoDb | null,
+  taskId: string,
+  text: string,
+  formerIds: readonly string[] = [],
+): Promise<void> {
+  if (text.trim()) return store(db, key(taskId), text);
+  await Promise.all([taskId, ...formerIds].map((id) => store(db, key(id), null)));
 }
 
 /** When each row was last written here (`dropSavedEdit`) */
 const written = new Map<string, number>();
+/** Each row's last write, until it's done: the next one waits for it */
+const writing = new Map<string, Promise<unknown>>();
+const rowOf = (db: EnsydoDb, k: string) => `${db.name} ${k}`;
 
 /** Writes go in the order they're made; null keeps nothing. */
 function store(db: EnsydoDb | null, k: string, draft: unknown): Promise<void> {
@@ -38,10 +62,18 @@ function store(db: EnsydoDb | null, k: string, draft: unknown): Promise<void> {
   if (!db || db.hasBeenClosed()) return Promise.resolve();
   const at = Date.now();
   written.set(k, at);
-  const write: Promise<unknown> =
+  // (A put seals first: a delete right behind it was done before it, and the row stayed.)
+  const row = rowOf(db, k);
+  const run = (): Promise<unknown> =>
     draft === null
       ? sealed(db).drafts.delete(k)
       : sealed(db).drafts.put({ key: k, draft, files: [], at });
+  const write = (writing.get(row) ?? Promise.resolve()).then(run, run);
+  writing.set(row, write);
+  const done = () => {
+    if (writing.get(row) === write) writing.delete(row);
+  };
+  write.then(done, done);
   // The last words typed right before the page goes (wfgdxuBA)
   keptEdits.noteDraft(db.name, { key: k, draft, at }, write);
   // A full disk or a private window: it's kept until the page goes.
