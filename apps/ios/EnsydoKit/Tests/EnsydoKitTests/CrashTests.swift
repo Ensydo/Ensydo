@@ -38,6 +38,17 @@ import Testing
     #expect(Crash(diagnostic: Data("no".utf8), at: at, version: "1") == nil)
   }
 
+  @Test func anEndlessRecursionIsToldWithoutItsStack() throws {
+    let deep = 2_000
+    let frame = #"{"binaryName":"Ensydo","subFrames":["#
+    let json =
+      #"{"callStackTree":{"callStacks":[{"callStackRootFrames":["#
+      + String(repeating: frame, count: deep) + String(repeating: "]}", count: deep)
+      + #"]}]},"diagnosticMetaData":{"signal":11}}"#
+    let crash = try #require(Crash(diagnostic: Data(json.utf8), at: at, version: "1"))
+    #expect(crash.name == "SIGSEGV")
+  }
+
   @Test func isToldOfForADay() {
     let crash = Crash(name: "x", frames: [], at: 1_800_000_000_000, version: "1")
     #expect(crash.fresh(at.addingTimeInterval(86_399)))
