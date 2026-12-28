@@ -14,10 +14,12 @@ struct CalendarView: View {
   @State private var holding = false
   /// Which way the page last turned: 1 on, -1 back.
   @State private var turn = 1
+  private let hub: ScreenHub
   /// Upcoming's switch between its views, when it's one of them.
   private let tabs: AnyView?
 
   init(hub: ScreenHub, tabs: AnyView? = nil) {
+    self.hub = hub
     self.tabs = tabs
     _page = State(initialValue: Turning(hub))
   }
@@ -187,6 +189,8 @@ struct MonthWeeks: View {
         }
       }
     }
+    // Another month came in the middle of a drag, as at midnight.
+    .onDisappear { if held != nil { holds(false) } }
   }
 
   private func lines(_ tall: CGFloat) -> Int { max(2, Int((tall - head - 2) / chip)) }
