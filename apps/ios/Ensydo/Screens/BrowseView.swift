@@ -205,7 +205,7 @@ struct BrowseView: View {
         account = .init(page: nil)
       } label: {
         HStack(spacing: 10) {
-          Face(avatar: browse.me, size: 28)
+          OwnFace(size: 28)
           Text(name)
             .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
           if session.syncTrouble {
