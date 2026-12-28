@@ -208,7 +208,6 @@ struct BackupPage: View {
             .disabled(backups.running)
         }
         SettingsAction("Stop backing up", id: "backup stop") { session.stopBackups() }
-          .disabled(backups.running)
       }
     }
   }
