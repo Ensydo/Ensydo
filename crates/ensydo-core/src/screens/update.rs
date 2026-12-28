@@ -60,6 +60,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.generation = s.generation.wrapping_add(1);
             s.loaded = false;
             s.spaces_read = false;
+            s.rescued_read = false;
             s.spaces_failed = false;
             // A new run: spaces that don't parse ask for a sync again (another user's, or the
             // same user's after a sign-in again).
@@ -532,6 +533,7 @@ pub fn resolve(
             if generation != s.generation {
                 return Ok(());
             }
+            let first = !std::mem::replace(&mut s.rescued_read, true);
             if let Answer::Meta { value } = answer {
                 let rescued: Vec<ensydo_kernel::sync::engine::Rescued> = value
                     .filter(|v| !v.is_empty())
@@ -555,7 +557,11 @@ pub fn resolve(
                 if rescued != s.rescued {
                     s.rescued = rescued;
                     s.refresh(fx);
+                    return Ok(());
                 }
+            }
+            if first {
+                s.refresh(fx);
             }
         }
         (Waiting::DraftLogs { generation, space }, Answer::Records { records }) => {
