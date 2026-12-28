@@ -92,9 +92,9 @@ struct FavouritesRow: View {
         }
       }
     }
-    .clipShape(.rect(cornerRadius: Corner.control, style: .continuous))
+    .clipShape(.rect(cornerRadius: 20, style: .continuous))
     .buttonStyle(.plain)
-    .padding(.horizontal, 10)
+    .padding(.horizontal, 16)
     .padding(.top, 8)
     .padding(.bottom, 10)
   }

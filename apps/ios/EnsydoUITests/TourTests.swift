@@ -152,6 +152,7 @@ nonisolated final class TourTests: XCTestCase {
     look(2)
     app.activate()
     XCTAssert(field.waitForNonExistence(timeout: 15), "quick add still open")
+    app.buttons["page menu"].tap()
     app.buttons["view options"].tap()
     see(app.buttons["view more"], "the view options")
     app.buttons["view more"].tap()
@@ -182,9 +183,9 @@ nonisolated final class TourTests: XCTestCase {
     let smoking = app.descendants(matching: .any)["open Smoking"].firstMatch
     see(smoking, "the Routines page")
     look(1.5)
-    for view in ["compact", "year", "month", "week"] {
-      app.buttons["routines \(view)"].tap()
-      XCTAssert(app.buttons["routines \(view)"].wait(for: \.isSelected, toEqual: true, timeout: 10), view)
+    for view in ["Compact", "Year", "Month", "Week"] {
+      app.segment(view).tap()
+      XCTAssert(app.segment(view).wait(for: \.isSelected, toEqual: true, timeout: 10), view)
       see(app.descendants(matching: .any)["open Stretch"].firstMatch, "the routines as \(view)")
       look(1)
     }
@@ -194,7 +195,7 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(ring.isSelected, "the check-in isn't on the page")
     ring.tap()
     XCTAssert(ring.wait(for: \.isSelected, toEqual: false, timeout: 10), "still checked off")
-    app.buttons["routines table"].tap()
+    app.segment("Table").tap()
     look(1)
     smoking.tap()
     see(app.descendants(matching: .any)["routine details"].firstMatch, "its details")
@@ -281,10 +282,10 @@ nonisolated final class TourTests: XCTestCase {
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
     XCTAssert(app.buttons["Next day"].waitForNonExistence(timeout: 10), "the day is still open")
 
-    app.navigationBars.buttons.firstMatch.tap()
+    app.goBack()
     see(app.buttons["updates"], "the bell")
     app.buttons["updates"].tap()
-    see(app.buttons["updates reminders"], "Updates")
+    see(app.segment("Reminders"), "Updates")
     look(1.5)
   }
 
@@ -293,8 +294,8 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:calendar.swipe-pages
   @MainActor func testUpcomingAsCalendar() {
     let app = launch("-demo", "YES", "-tab", "upcoming")
-    see(app.buttons["upcoming days"], "the views")
-    app.buttons["upcoming days"].tap()
+    see(app.segment("3 days"), "the views")
+    app.segment("3 days").tap()
     let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'all day '"))
     see(days.element(boundBy: 2), "three days")
     XCTAssertEqual(days.count, 3)
@@ -304,7 +305,7 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(back.wait(for: \.isEnabled, toEqual: true, timeout: 10), "the next days")
     back.tap()
     XCTAssert(back.wait(for: \.isEnabled, toEqual: false, timeout: 10), "not today")
-    app.buttons["upcoming week"].tap()
+    app.segment("Week").tap()
     see(days.element(boundBy: 6), "a week")
     look(1.5)
     days.element(boundBy: 1).tap()
@@ -313,21 +314,21 @@ nonisolated final class TourTests: XCTestCase {
     app.field("new task").typeText("\n")
     look(1.5)
     see(app.buttons["Buy flour"].firstMatch, "the task in the week")
-    app.buttons["upcoming month"].tap()
+    app.segment("Month").tap()
     see(
       app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'day '")).firstMatch,
       "the month")
     look(1.5)
     see(app.buttons["Add task"], "the month's plus")
-    app.buttons["upcoming list"].tap()
+    app.segment("List").tap()
     see(app.buttons["check Dentist"], "the list")
   }
 
   // @feature:calendar.drag-move
   @MainActor func testCalendarDragging() {
     let app = launch("-demo", "YES", "-tab", "upcoming")
-    see(app.buttons["upcoming days"], "the views")
-    app.buttons["upcoming days"].tap()
+    see(app.segment("3 days"), "the views")
+    app.segment("3 days").tap()
     let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'all day '"))
     see(days.element(boundBy: 2), "three days")
     let task = app.buttons["Update the client on the timeline"].firstMatch
@@ -372,10 +373,10 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertLessThan(task.frame.maxY, hours.frame.minY + 4, "it still has a time")
     // Held and let go where it is, it doesn't open.
     drag(0.5, by: 0, 0)
-    XCTAssert(app.buttons["upcoming month"].isHittable, "a hold opened it")
+    XCTAssert(app.segment("Month").isHittable, "a hold opened it")
 
     // In the month, today's first task to the day beside it.
-    app.buttons["upcoming month"].tap()
+    app.segment("Month").tap()
     let cells = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'day '"))
     let today = cells.matching(NSPredicate(format: "selected == YES")).firstMatch
     see(today, "the month")
@@ -391,7 +392,7 @@ nonisolated final class TourTests: XCTestCase {
       withVelocity: .slow, thenHoldForDuration: 0.5)
     look(2)
     XCTAssertNotEqual(today.value as? String, was, "it's still today")
-    see(app.buttons["upcoming month"], "the month still open")
+    see(app.segment("Month"), "the month still open")
   }
 
   // @feature:capture.share-target
@@ -553,10 +554,11 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:calendar.layers
   @MainActor func testCalendarLayers() {
     let app = launch("-demo", "YES", "-tab", "upcoming")
-    see(app.buttons["upcoming days"], "the views")
-    app.buttons["upcoming days"].tap()
+    see(app.segment("3 days"), "the views")
+    app.segment("3 days").tap()
     let task = app.buttons["Update the client on the timeline"].firstMatch
     see(task, "the task of Work")
+    app.buttons["page menu"].tap()
     app.buttons["calendar layers"].tap()
     let work = app.descendants(matching: .any).matching(
       NSPredicate(format: "identifier BEGINSWITH 'layer list:' AND label == 'Work'")).firstMatch
@@ -568,6 +570,7 @@ nonisolated final class TourTests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
         XCTAssert(app.buttons["Show all"].waitForNonExistence(timeout: 10), "the sheet is still open")
       } else {
+        app.buttons["page menu"].tap()
         app.buttons["calendar layers"].tap()
         see(work, "Work")
       }
@@ -643,7 +646,7 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:views.someday
   @MainActor func testFavourites() {
     let app = launch("-demo", "YES", "-tab", "lists")
-    func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    func back() { app.goBack() }
     see(app.buttons["favourites add"], "the way to the first one")
     app.buttons["favourites add"].tap()
     for name in ["Anytime", "Groceries"] {
@@ -717,6 +720,7 @@ nonisolated final class TourTests: XCTestCase {
     let app = launch("-demo", "YES", "-list", "Groceries")
     let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
     see(milk, "the list")
+    app.buttons["list menu"].tap()
     app.buttons["view options"].tap()
     let board = app.buttons["Board"].firstMatch
     see(board, "the layouts")
@@ -805,7 +809,7 @@ nonisolated final class TourTests: XCTestCase {
       for _ in 0..<6 where !row.isHittable { app.swipeUp() }
       row.tap()
     }
-    func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    func back() { app.goBack() }
 
     // One done, one deleted; later the list is put away.
     see(app.buttons["check Basil"], "the list")
@@ -912,7 +916,7 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:tags.view
   @MainActor func testAreas() {
     let app = launch("-demo", "YES", "-tab", "lists")
-    func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    func back() { app.goBack() }
     /// In Browse, at its top again after a page.
     func find(_ row: XCUIElement) {
       for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
@@ -1186,6 +1190,7 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(field.waitForNonExistence(timeout: 10), "the filter is still open")
 
     // By list it's longer than the screen.
+    app.buttons["page menu"].tap()
     app.buttons["view options"].tap()
     see(app.buttons["view group"], "the view options")
     app.buttons["view group"].tap()
@@ -1231,7 +1236,7 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["sprout"], "the icon searched for")
     app.buttons["sprout"].tap()
     look(0.8)
-    app.navigationBars.buttons.element(boundBy: 0).tap()
+    app.goBack()
     see(name, "the form again")
     app.buttons["save list"].tap()
 
@@ -1258,10 +1263,13 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["list menu"], "the list")
     app.buttons["list menu"].tap()
     app.buttons["Save as template"].tap()
-    see(app.staticTexts["Saved Groceries as a template"], "that it was saved")
-    app.navigationBars.buttons.element(boundBy: 0).tap()
+    let saved = app.staticTexts["Saved Groceries as a template"]
+    see(saved, "that it was saved")
+    app.goBack()
 
     see(app.buttons["new list"], "Browse")
+    // What it says lies over that button for a moment.
+    XCTAssertTrue(saved.waitForNonExistence(timeout: 20), "it goes on saying so")
     app.buttons["new list"].tap()
     see(app.buttons["list template"], "what it can be made from")
     XCTAssertFalse(app.buttons["save list"].isEnabled, "an empty list without a name")
@@ -1302,7 +1310,7 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["footprints"], "the icon searched for")
     app.buttons["footprints"].tap()
     look(0.8)
-    app.navigationBars.buttons.firstMatch.tap()
+    app.goBack()
 
     see(app.buttons["routine repeat"], "the rows")
     app.buttons["routine repeat"].tap()
@@ -1310,7 +1318,7 @@ nonisolated final class TourTests: XCTestCase {
     look(0.8)
     app.buttons["often week-3"].tap()
     look(0.8)
-    app.navigationBars.buttons.firstMatch.tap()
+    app.goBack()
     see(app.buttons["save routine"], "back in the form")
     look(0.8)
     app.buttons["save routine"].tap()

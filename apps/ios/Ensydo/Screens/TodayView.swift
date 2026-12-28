@@ -30,10 +30,9 @@ struct TodayView: View {
       },
       root: true,
       heading: !session.first.shows && model.shown.model.map(startsWithHeading) ?? false,
-      tools: HStack(spacing: 0) {
-        ViewButton(page: model, open: Launch.view && Launch.list == nil)
-        PageMenu(finding: $finding, selects: (model.shown.model?.open ?? 0) > 0)
-      },
+      tools: PageMenu(
+        page: model, finding: $finding, selects: (model.shown.model?.open ?? 0) > 0,
+        viewing: Launch.view && Launch.list == nil),
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { Glyph(.calendarCheck, 30).foregroundStyle(Tints.color("amber")) }

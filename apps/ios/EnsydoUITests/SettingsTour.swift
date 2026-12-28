@@ -15,7 +15,7 @@ nonisolated extension TourTests {
     app.buttons["settings general"].tap()
     XCTAssert(look.waitForNonExistence(timeout: 5), "Language & region doesn't open")
     XCTAssertFalse(done.exists, "two ways out")
-    app.navigationBars.buttons.firstMatch.tap()
+    app.goBack()
     XCTAssert(look.waitForExistence(timeout: 5), "the arrow doesn't go back")
     let field = app.textFields["settings search field"]
     XCTAssertFalse(field.exists, "the field is there before it's asked for")
