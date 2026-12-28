@@ -108,7 +108,8 @@ same key skips the tests, once main has their Gradle and pnpm caches.
 
 - `ci.yml`'s schedule runs everything on main's newest commit: the whole e2e suite, all of
   motion:check (the bug guards too), the screenshots with axe on every screen, the emulator, the
-  perf budgets, the e2e coverage map that pull requests select their specs with and the shard
+  perf budgets, the update from the last two releases
+  ([below](#updating-while-in-use)), the e2e coverage map that pull requests select their specs with and the shard
   timings. Pull requests take both from main's Actions cache, or else from the newest run on main
   that made them (a nightly started by hand counts too, `dev/ci-main-artifact.sh`).
 - GitHub's cron is best effort: after the repo went public (2026-12-11) `ci.yml`'s and
@@ -155,6 +156,22 @@ variable `RELEASE_SCHEDULE` is `on`) or by hand:
 
 What failed in a Playwright gate runs again alone; only what fails there too makes the gate red
 (the rest counts as flaky; `dev/gate.sh`).
+
+## Updating while in use
+
+Releases go out several times a day, under open tabs and installed apps. The nightly's `releases`
+job (`dev/releases-e2e.sh`, the specs in `apps/web/e2e-releases`) checks that with real releases:
+for each of the last two it takes the server and the web app out of the public image and swaps them
+with the commit's own at one address and one database. It covers typing, two devices, an upload, an
+install or a start that the release cuts in half, both versions answering for a moment, going back
+to the release before after this one wrote data, and the older web app on this commit's server
+(sign in, edit, sync, share, attach). What a page does about a new version of one build is in
+`e2e/update.spec.ts`, on every pull request that touches it.
+
+Locally: two directories with `ensydo-server` and `public` in them (as in the image) as
+`RELEASE_OLD` and `RELEASE_NEW`, an empty database as `E2E_DATABASE_URL`, a mailpit
+(`E2E_MAILPIT_URL`, `RELEASES_SMTP_PORT`), then
+`pnpm exec playwright test -c playwright.releases.config.ts --trace off` in `apps/web`.
 
 ## Accessibility
 

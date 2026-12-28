@@ -52,6 +52,8 @@ const E2E_SPECS = /^apps\/web\/e2e\/.*\.spec\.ts$/;
 const ANDROID_APP = /^apps\/android\//;
 const MOTION = /^apps\/web\/(e2e-motion\/|playwright\.motion\.config\.ts$)/;
 const SCREENSHOTS = /^apps\/web\/(e2e-screenshots\/|playwright\.screenshots\.config\.ts$)/;
+/** Updating from the last releases: the nightly's `releases` job alone. */
+const RELEASES = /^apps\/web\/(e2e-releases\/|playwright\.releases\.config\.ts$)/;
 const MARKETING = /^apps\/web\/(e2e-marketing\/|playwright\.marketing\.config\.ts$)/;
 /**
  * /dev labs (1ur0Fwd4): their routes and the lab list Settings › Developer links (lib/dev-labs.ts,
@@ -80,8 +82,8 @@ const LABS = [
  */
 export const UNSEEN: Record<string, RegExp[]> = {
   // (Not e2e-marketing: calendar-view.spec plays its demo data.)
-  e2e: [...UNSEEN_BY_ALL, ANDROID_APP, ...LABS, MOTION, SCREENSHOTS],
-  visual: [...UNSEEN_BY_ALL, ANDROID_APP, ...LABS, E2E_SPECS, MARKETING, /^apps\/cli\//],
+  e2e: [...UNSEEN_BY_ALL, ANDROID_APP, ...LABS, MOTION, SCREENSHOTS, RELEASES],
+  visual: [...UNSEEN_BY_ALL, ANDROID_APP, ...LABS, E2E_SPECS, MARKETING, RELEASES, /^apps\/cli\//],
   motion: [
     ...UNSEEN_BY_ALL,
     ANDROID_APP,
@@ -89,6 +91,7 @@ export const UNSEEN: Record<string, RegExp[]> = {
     E2E_SPECS,
     SCREENSHOTS,
     MARKETING,
+    RELEASES,
     /^apps\/cli\//,
     /^crates\/ensydo-server\//,
   ],

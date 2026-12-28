@@ -219,6 +219,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     // The nightly's own parts gate nothing (a red one is a task to file).
     const nightly = [
       'perf',
+      'releases',
       'server-cache',
       'coverage-image',
       'coverage',

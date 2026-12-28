@@ -210,6 +210,8 @@ describe('UNSEEN', () => {
     expect(sees('e2e', 'apps/web/e2e-motion/x.spec.ts')).toBe(false);
     // The accessibility check runs in the screenshots (BJoidY8h).
     expect(sees('visual', 'apps/web/e2e-screenshots/axe.ts')).toBe(true);
+    for (const check of ['e2e', 'visual', 'motion'])
+      expect(sees(check, 'apps/web/e2e-releases/server.ts')).toBe(false);
     for (const check of ['e2e', 'visual', 'motion']) {
       expect(sees(check, '.github/workflows/release.yml'), check).toBe(false);
       expect(sees(check, 'dev/pr'), check).toBe(false);
