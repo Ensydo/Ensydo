@@ -1,0 +1,104 @@
+import EnsydoKit
+import SwiftUI
+
+/// Before there's a profile: start on this device, or log in.
+// @feature:onboarding.start-choice
+struct StartView: View {
+  @Environment(Session.self) private var session
+  @State private var signingIn = Launch.signIn != nil
+  /// The server takes new accounts; not before it said so.
+  @State private var signUp = false
+
+  var body: some View {
+    VStack(spacing: 0) {
+      Spacer(minLength: 40)
+      Image("Mark").resizable().scaledToFit().frame(width: 84, height: 84)
+        .accessibilityHidden(true)
+      Text(verbatim: "Ensydo").type(Self.name).foregroundStyle(Tone.foreground)
+        .padding(.top, 14)
+        .accessibilityAddTraits(.isHeader)
+      Text("Clear your head.\nEnsydo keeps the list.").type(Self.line)
+        .foregroundStyle(Tone.foreground)
+        .multilineTextAlignment(.center)
+        .padding(.top, 10)
+      Spacer(minLength: 40)
+      if let left = session.left {
+        Group {
+          switch left {
+          case .loggedOut:
+            Text("You’re logged out. The copy of your data on this device was removed.")
+          case .deleted: Text("Your account was deleted.")
+          }
+        }
+        .type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+        .multilineTextAlignment(.center)
+        .padding(.bottom, 12)
+      }
+      WideButton("Get started") { Task { await session.startLocal() } }
+        .accessibilityIdentifier("get started")
+      HStack(spacing: 8) {
+        Glyph(.safe, 14)
+        Text("Free, all features, private to this device").type(Typography.xs)
+      }
+      .foregroundStyle(Tone.mutedForeground)
+      .padding(.top, 12)
+      .accessibilityElement(children: .combine)
+      Button { signingIn = true } label: {
+        Text(signUp ? "Log in or sign up" : "Log in").type(Typography.bodyMedium)
+          .foregroundStyle(Tone.foreground)
+          .frame(maxWidth: .infinity, minHeight: ControlSize.control)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .padding(.top, 16)
+      .accessibilityIdentifier("sign in")
+    }
+    .padding(.horizontal, 24)
+    .padding(.bottom, 20)
+    .frame(maxWidth: 464)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(alignment: .topTrailing) {
+      Engraving().frame(width: 240, height: 240).offset(x: 64, y: -40).ignoresSafeArea()
+    }
+    .background(Tone.background.ignoresSafeArea())
+    .sheet(isPresented: $signingIn) { SignInView() }
+    .task {
+      guard let url = SignInView.url(SignInView.firstServer) else { return }
+      signUp = await ServerOffer.ask(url)?.signUp ?? false
+    }
+  }
+
+  private static let name = TypeStyle(
+    size: 30, line: 33, weight: .semibold, tracking: -0.02, tabular: false)
+  private static let line = TypeStyle(
+    size: 18, line: 26, weight: .regular, tracking: -0.01, tabular: false)
+}
+
+/// The mark stamped into the page: a shade into it, a shadow on its upper edge and light on its
+/// lower one.
+private struct Engraving: View {
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    let dark = scheme == .dark
+    ZStack {
+      part(dark ? .white.opacity(0.07) : .white.opacity(0.9), 1.5)
+      part(.black.opacity(dark ? 0.35 : 0.11), -1)
+      part(Tone.background, 0)
+      part(.black.opacity(dark ? 0.1 : 0.04), 0)
+    }
+    .accessibilityHidden(true)
+    .allowsHitTesting(false)
+  }
+
+  private func part(_ color: Color, _ down: CGFloat) -> some View {
+    SVGShape(path: Self.mark).fill(color, style: FillStyle(eoFill: true)).offset(y: down)
+  }
+
+  /// The mark in one colour with its tick cut out (assets/, as the Android app's themed icon).
+  private static let mark = SVGPath.path([
+    "M13.693,6.242A3.245,3.245 0 0 1 17.807,6.242L28.589,15.071A3.245,3.245 0 0 1 29.777,17.583L29.777,21.917A3.245,3.245 0 0 1 28.589,24.429L17.807,33.258A3.245,3.245 0 0 1 13.693,33.258L2.911,24.429A3.245,3.245 0 0 1 1.723,21.917L1.723,17.583A3.245,3.245 0 0 1 2.911,15.071Z",
+    "M10.156,24.802A0.811,0.811 0 0 1 9.858,24.176L9.858,23.102A0.811,0.811 0 0 1 10.156,22.472L11.11,21.69A0.681,0.681 0 0 1 11.973,21.69L15.318,24.432A0.681,0.681 0 0 0 16.182,24.432L24.858,17.326A0.681,0.681 0 0 1 25.721,17.326L26.675,18.105A0.811,0.811 0 0 1 26.97,18.734L26.97,19.808A0.811,0.811 0 0 1 26.675,20.438L16.366,28.88A0.973,0.973 0 0 1 15.134,28.88Z",
+  ]).applying(
+    CGAffineTransform(scaleX: 24 / 29.048, y: 24 / 29.048).translatedBy(x: -1.226, y: -5.226))
+}

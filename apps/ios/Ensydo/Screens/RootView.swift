@@ -11,8 +11,14 @@ struct RootView: View {
       switch session.phase {
       // The page's colour, not a spinner: it takes a moment, not a wait.
       case .opening: Tone.background.ignoresSafeArea()
-      case .welcome: Welcome()
-      case .open: Tabs()
+      case .welcome: StartView()
+      case .open:
+        // Before anything else: it's shown this once.
+        if let key = session.newRecoveryKey ?? Launch.sampleKey {
+          NewRecoveryKeyPage(key: key)
+        } else {
+          Tabs()
+        }
       case .failed(let why):
         ContentUnavailableView {
           Label("Ensydo couldn’t open your tasks", systemImage: "lock.trianglebadge.exclamationmark")
@@ -357,42 +363,5 @@ private struct UndoToast: View {
       }
     }
     .animation(.snappy, value: session.undoable)
-  }
-}
-
-private struct Welcome: View {
-  @Environment(Session.self) private var session
-  @State private var signingIn = Launch.signIn
-
-  var body: some View {
-    VStack(spacing: 14) {
-      Spacer()
-      Image("Mark").resizable().scaledToFit().frame(width: 108, height: 108)
-        .accessibilityHidden(true)
-      Text("Ensydo").font(.largeTitle.bold())
-      Text("Your tasks, encrypted and yours.\nThey work without an account.")
-        .multilineTextAlignment(.center)
-        .foregroundStyle(Tone.mutedForeground)
-      Spacer()
-      Button {
-        Task { await session.startLocal() }
-      } label: {
-        Text("Get started").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8)
-      }
-      .buttonStyle(.borderedProminent)
-      .buttonBorderShape(.capsule)
-      .tint(Tone.primary)
-      .accessibilityIdentifier("get started")
-      Button("I have an account") { signingIn = true }
-        .font(.headline)
-        .padding(.vertical, 8)
-        .accessibilityIdentifier("sign in")
-    }
-    .padding(.horizontal, 28)
-    .padding(.bottom, 20)
-    .frame(maxWidth: 480)
-    .frame(maxWidth: .infinity)
-    .background(Tone.background.ignoresSafeArea())
-    .sheet(isPresented: $signingIn) { SignInView() }
   }
 }
