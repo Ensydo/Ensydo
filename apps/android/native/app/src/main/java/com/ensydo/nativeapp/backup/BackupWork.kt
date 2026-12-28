@@ -109,7 +109,7 @@ object BackupRun {
             val entries = files?.backupFiles.orEmpty().map { it to Transfers.copyOf(c, it.file) }
             // Under the gate: a stop (the app or a reminder's button waiting, WorkManager's) ends it,
             // and the unfinished file is deleted.
-            val zip = BackupFolder.write(c, s.userId, backupName(), written.skipped) {
+            val zip = BackupFolder.write(c, s.userId, backupName(), written.skipped, files?.missing) {
                 BackupZip.write(it, manifest, records, System.currentTimeMillis(), entries, stop)
             }
             if (zip != null) BackupNotice.notFailed(c)
