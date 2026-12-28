@@ -1,12 +1,18 @@
 # The iOS app (apps/ios: SwiftUI over the Rust core, through crates/ensydo-core-uniffi; K5EMCfye),
-# built and run in the simulator on a Mac: the loop it's developed with. Its artifact holds
+# built and run in the simulator on a Mac: the loop it's developed with. Its artifacts hold
 # screenshots in light and dark, videos of the UI tests and the logs. No signing, no Apple account,
 # no secrets: nothing here reaches a phone.
 #
 # Started by hand, or by a push that changes the app (or this file) on main, next or an iOS branch.
-# Not a gate: CI's `gate` doesn't wait for it. Three jobs, the pictures and each half of the UI
-# tests: all the tests in one took 45 minutes besides the build. No more than that, since each macOS
-# job costs a machine of the few there are: a newer push to the same branch stops the run before.
+# Not a gate: CI's `gate` doesn't wait for it.
+#
+# `build` builds the core and the app once; the other jobs run what it built, handed on as an
+# artifact of this run and checked against its checksum (apps/ios/scripts/products.sh), so there's
+# one build for all of them and none starts for an app that doesn't build. Then, side by side:
+# - the pictures and each half of the UI tests. No more than that, since each macOS job costs a
+#   machine of the few there are: a newer push to the same branch stops the run before.
+# - the inspection, when it's asked for (`what`): the app with an account (apps/ios/inspect), beside
+#   a server and the CLI as the account's other device. ios-inspect.yml is this one with only that.
 name: iOS app
 
 permissions:
@@ -14,23 +20,31 @@ permissions:
 
 on:
   workflow_dispatch:
+    inputs:
+      what:
+        description: The app's pictures and UI tests, the inspection with an account, or both on one build
+        type: choice
+        options: [app, both, inspection]
+        default: app
+  workflow_call:
+    inputs:
+      what:
+        type: string
+        required: true
   push:
     branches: [main, next, 'cloud/K5EMCfye-*']
     paths: ['apps/ios/**', '.github/workflows/ios.yml']
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ${{ inputs.what == 'inspection' && 'ios-inspect' || 'ios' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  simulator:
-    name: ${{ matrix.part }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [pictures, tests-1, tests-2]
+  build:
     runs-on: macos-26
-    timeout-minutes: 70
+    timeout-minutes: 60
+    outputs:
+      sum: ${{ steps.pack.outputs.sum }}
     defaults:
       run:
         shell: bash
@@ -83,8 +97,82 @@ jobs:
             apps/ios/EnsydoKit/Sources/EnsydoCore/ensydo_core_uniffi.swift
           key: ${{ steps.core.outputs.cache-primary-key }}
 
-      # Beside the app's build. Not earlier: for its first minutes the simulator takes the whole
-      # machine, and each step before took a minute more.
+      # No simulator runs here, so the build has the machine to itself.
+      - name: Build the app
+        timeout-minutes: 15
+        env:
+          ENSYDO_SIM_BOOT: 'no'
+        run: |
+          xcodebuild -version
+          apps/ios/scripts/build.sh
+
+      - name: Pack it
+        id: pack
+        timeout-minutes: 5
+        run: |
+          sum=$(apps/ios/scripts/products.sh pack "$RUNNER_TEMP/products.tgz")
+          ls -l "$RUNNER_TEMP/products.tgz"
+          echo "sum=$sum" >>"$GITHUB_OUTPUT"
+
+      # Three days, so that a failed job can be run again on it.
+      - name: Upload it
+        timeout-minutes: 10
+        uses: ./.github/actions/upload
+        with:
+          name: ios-products
+          path: ${{ runner.temp }}/products.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+      # The app itself, for a simulator elsewhere (one in the browser, too). Zipped here: the upload
+      # doesn't keep what may be run.
+      - name: Zip the app
+        timeout-minutes: 3
+        working-directory: apps/ios/build/dd/Build/Products/Debug-iphonesimulator
+        run: |
+          lipo -archs Ensydo.app/Ensydo
+          codesign --verify --deep Ensydo.app
+          mkdir -p "$RUNNER_TEMP/app"
+          ditto -c -k --keepParent Ensydo.app "$RUNNER_TEMP/app/Ensydo.app.zip"
+
+      - name: Upload the app
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-app
+          path: ${{ runner.temp }}/app/Ensydo.app.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload the build's log
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-build
+          path: apps/ios/build/build.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  simulator:
+    name: ${{ matrix.part }}
+    needs: build
+    if: inputs.what != 'inspection'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [pictures, tests-1, tests-2]
+    runs-on: macos-26
+    timeout-minutes: 65
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Boot the simulator
         timeout-minutes: 5
         run: |
@@ -92,9 +180,22 @@ jobs:
           . apps/ios/scripts/sim.sh
           echo "simulator $sim"
 
-      - name: Build the app
-        timeout-minutes: 15
-        run: apps/ios/scripts/build.sh
+      - name: Download the app
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-products
+          path: ${{ runner.temp }}/products
+
+      - name: Unpack it
+        timeout-minutes: 5
+        env:
+          SUM: ${{ needs.build.outputs.sum }}
+        run: apps/ios/scripts/products.sh unpack "$RUNNER_TEMP/products/products.tgz" "$SUM"
+
+      - name: Let the simulator settle
+        timeout-minutes: 10
+        run: apps/ios/scripts/settle.sh
 
       # Pictures take about 16 minutes, each half of the tests about 25.
       - name: Run it
@@ -112,6 +213,134 @@ jobs:
           path: |
             ${{ runner.temp }}/ios
             !${{ runner.temp }}/ios/*.xcresult
-            apps/ios/build/build.log
+            !${{ runner.temp }}/ios/*.sb-*
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # JavaScript and WASM: built here, runs on the Mac.
+  cli:
+    if: inputs.what == 'both' || inputs.what == 'inspection'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        timeout-minutes: 5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Build the CLI
+        timeout-minutes: 25
+        run: |
+          crates/dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
+          crates/ensydo-wasm/shim/build.sh --app
+          corepack enable
+          pnpm install --frozen-lockfile --filter '@ensydo/cli...'
+          pnpm --filter @ensydo/cli build
+
+      - name: Upload it
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-inspect-cli
+          path: apps/cli/dist
+          if-no-files-found: error
+          retention-days: 3
+
+  inspection:
+    needs: [build, cli]
+    # Skipped with `cli` when it isn't asked for.
+    runs-on: macos-26
+    timeout-minutes: 75
+    # One per branch, whether of a run with `both` or of one with only the inspection.
+    concurrency:
+      group: ios-inspection-mac-${{ github.ref }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Beside the server's build.
+      - name: Boot the simulator
+        timeout-minutes: 5
+        run: |
+          xcodebuild -version
+          . apps/ios/scripts/sim.sh
+          echo "simulator $sim"
+
+      - name: Cache Rust
+        timeout-minutes: 5
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: ios
+          save-if: false
+
+      - name: Build the server
+        timeout-minutes: 25
+        working-directory: crates
+        run: cargo build --locked -p ensydo-server
+
+      - name: Download the app
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-products
+          path: ${{ runner.temp }}/products
+
+      - name: Unpack it
+        timeout-minutes: 5
+        env:
+          SUM: ${{ needs.build.outputs.sum }}
+        run: apps/ios/scripts/products.sh unpack "$RUNNER_TEMP/products/products.tgz" "$SUM"
+
+      - name: Set up Node
+        timeout-minutes: 5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Download the CLI
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-inspect-cli
+          path: apps/cli/dist
+
+      - name: Start the server
+        timeout-minutes: 10
+        run: MAILS=1 apps/ios/inspect/server.sh "$RUNNER_TEMP/server"
+
+      - name: Let the simulator settle
+        timeout-minutes: 10
+        run: apps/ios/scripts/settle.sh
+
+      - name: Log in and look
+        timeout-minutes: 35
+        env:
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+        run: apps/ios/inspect/inspect.sh "$RUNNER_TEMP/inspect" "$RUNNER_TEMP/server"
+
+      - name: Upload what it saw
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-inspect
+          path: |
+            ${{ runner.temp }}/inspect
+            !${{ runner.temp }}/inspect/*.xcresult
+            ${{ runner.temp }}/server/*.log
           if-no-files-found: ignore
           retention-days: 14

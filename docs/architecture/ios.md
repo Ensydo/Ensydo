@@ -54,6 +54,6 @@ English in the code, German in `Localizable.xcstrings`; plurals are there for bo
 
 ## CI
 
-The workflow `ios.yml` builds the app on a macOS runner, takes screenshots in light and dark and records the UI tests (`EnsydoUITests`). It's not part of `gate`.
+The workflow `ios.yml` builds the app once on a macOS runner; further jobs run that build: they take screenshots in light and dark and record the UI tests (`EnsydoUITests`). It's not part of `gate`.
 
 `ios-inspect.yml` runs the app with an account (`apps/ios/inspect`): it starts a server and the CLI beside the simulator, logs in to the account the Android inspection seeds, checks that a change goes both ways, and takes the screens of `screens.txt`, the last with the server gone. Android's side is `apps/android/native/inspect/run --script pairs --theme light`; `node apps/ios/inspect/pairs.ts <android> <ios> light out.html` puts them side by side.
