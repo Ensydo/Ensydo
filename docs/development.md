@@ -164,6 +164,22 @@ Use the `pnpm` scripts, not `npx playwright test`.
 - Before adding one: would a user notice it break, can it break without anyone meaning to, and
   can't a unit test or a screenshot check it more cheaply?
 
+### A random user of the web app
+
+`apps/web/e2e/random-user.ts` (wfgdxuBA) uses the real app as a person does, on a computer and on a phone: lists, areas, sections, tasks and notes, adding, renaming, writing, ticking, undoing, dragging, moving, searching, the board and the calendar, Back and Forward, keys, reloads (some right after a change), no connection, and a second device of the account. It keeps its own account of all that (`held.ts`). After every step there must be no error, something on the screen and nothing stuck, and the app's core must hold exactly what was done; every few steps the second device must too.
+
+A pull request does the same 40 steps each time. Every night `nightly.yml`'s `web-user` does 25 minutes with a new seed. By hand:
+
+```sh
+RANDOM_SEED=4711 RANDOM_MINUTES=10 pnpm test:e2e random-user -g phone --retries=0
+```
+
+- **When it's red**, the error names the seed, the step and the last things done; `broken.png` beside the test's results shows the screen. The same seed makes the same choices while the screens are the same, but timing differs, so try it twice. Find the cause in the app and fix it with a test of its own that fails without the fix.
+- **`missed`** in its log is a step the screen had nothing for, not an error. Many of them (over a fifth) fail the run: then a button was renamed or moved and the test needs the change too.
+- A new thing people can do gets a step: a method, and its weight in `STEPS`. The step tells the model what must have changed (`#change`).
+
+`interrupted.spec.ts` is its strict half: the tab reloaded, closed or killed right after each kind of change, no connection, two tabs.
+
 ### Against the Docker image
 
 `docker compose -f dev/compose.e2e.yaml run --build e2e` builds the image (the Rust server, `Dockerfile`) from the checkout and
