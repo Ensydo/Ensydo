@@ -80,14 +80,22 @@ public struct CommentFiles: Hashable, Sendable {
   public private(set) var problems: [String: String] = [:]
 
   @ObservationIgnored private var waiting: [String: CheckedContinuation<JSON, Never>] = [:]
+  /// Told when the first upload begins and when the last one ended: the app asks iOS for time to
+  /// finish once it's left.
+  @ObservationIgnored var onBusy: (@MainActor (Bool) -> Void)?
+  @ObservationIgnored private var busy = false
   /// Sends a `files` event; false when no core takes it.
   @ObservationIgnored private let send: @MainActor ([String: JSON]) -> Bool
   @ObservationIgnored private let clock: () -> Date
   /// The temporaries: the picked copies, the core's, and those opened.
   nonisolated let folder: URL
+  /// The photos and scans made here, each with a note of what it's for (`Taken`): their only copy,
+  /// so they stay through a restart until they're attached or let go.
+  nonisolated let taken: URL
 
-  init(folder: URL, clock: @escaping () -> Date, send: @escaping @MainActor ([String: JSON]) -> Bool) {
+  init(folder: URL, taken: URL, clock: @escaping () -> Date, send: @escaping @MainActor ([String: JSON]) -> Bool) {
     self.folder = folder
+    self.taken = taken
     self.clock = clock
     self.send = send
   }
@@ -106,16 +114,94 @@ public struct CommentFiles: Hashable, Sendable {
     return keep(name ?? url.lastPathComponent, type) { try FileManager.default.copyItem(at: url, to: $0) }
   }
 
+  /// What a file taken here is for.
+  public struct Purpose: Hashable, Sendable, Codable {
+    public let task: String
+    /// Its next comment, not the task itself.
+    public let comment: Bool
+    public init(task: String, comment: Bool) { (self.task, self.comment) = (task, comment) }
+  }
+
+  /// Next to a file taken here.
+  private struct Taken: Codable {
+    let name: String
+    let type: String
+    let purpose: Purpose
+  }
+
+  /// Keeps a photo or scan made here, there until it's attached (`offerLeft`).
+  // @feature:attachments.camera-scan
+  nonisolated public func take(_ data: Data, name: String, type: String, for purpose: Purpose) async
+    -> Picked?
+  {
+    let id = UUID().uuidString + ".taken"
+    let note = note(id)
+    let made = keep(name, type, as: taken.appendingPathComponent(id)) { file in
+      // What it's for comes first: a photo never lies here without it.
+      try JSONEncoder().encode(Taken(name: name, type: type, purpose: purpose))
+        .write(to: note, options: [.atomic, Transfers.protection])
+      try data.write(to: file, options: [.atomic, Transfers.protection])
+    }
+    if made == nil { try? FileManager.default.removeItem(at: note) }
+    return made
+  }
+
+  nonisolated private func note(_ id: String) -> URL { taken.appendingPathComponent(id + ".json") }
+
+  /// Offers what an earlier run took and didn't get attached: on its task again, or with its next
+  /// comment. Before the app shows, so nothing is being taken meanwhile.
+  func offerLeft() async {
+    let taken = taken
+    let left: [(Picked, Purpose)] = await Task.detached {
+      let names = (try? FileManager.default.contentsOfDirectory(atPath: taken.path)) ?? []
+      return names.filter { $0.hasSuffix(".json") }.compactMap { name -> (Picked, Purpose, Date)? in
+        let note = taken.appendingPathComponent(name)
+        let id = String(name.dropLast(5))
+        let facts = try? FileManager.default.attributesOfItem(
+          atPath: taken.appendingPathComponent(id).path)
+        let size = (facts?[.size] as? NSNumber)?.int64Value ?? 0
+        // The app ended before there was anything in it.
+        guard size > 0 else {
+          try? FileManager.default.removeItem(at: note)
+          return nil
+        }
+        guard let data = try? Data(contentsOf: note),
+          let its = try? JSONDecoder().decode(Taken.self, from: data)
+        else { return nil }
+        return (
+          Picked(id: id, name: its.name, type: its.type, size: size), its.purpose,
+          facts?[.modificationDate] as? Date ?? .distantPast
+        )
+      }.sorted { $0.2 < $1.2 }.map { ($0.0, $0.1) }
+    }.value
+    for (file, purpose) in left {
+      if purpose.comment {
+        comments[purpose.task, default: CommentFiles()].files.append(file)
+      } else {
+        uploads.append(
+          Upload(id: UUID().uuidString, item: purpose.task, file: file, problem: "interrupted"))
+      }
+    }
+  }
+
   nonisolated public func take(_ data: Data, name: String, type: String) async -> Picked? {
     keep(name, type) { try data.write(to: $0, options: Transfers.protection) }
   }
 
-  nonisolated private func keep(_ name: String, _ type: String, _ write: (URL) throws -> Void) -> Picked? {
-    let id = UUID().uuidString + ".picked"
-    let to = folder.appendingPathComponent(id)
+  nonisolated private func keep(
+    _ name: String, _ type: String, as given: URL? = nil, _ write: (URL) throws -> Void
+  ) -> Picked? {
+    let to = given ?? folder.appendingPathComponent(UUID().uuidString + ".picked")
+    let id = to.lastPathComponent
     do {
-      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try FileManager.default.createDirectory(
+        at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
       try write(to)
+      #if os(iOS)
+        // A copy has its own protection, not the one the app writes with.
+        try FileManager.default.setAttributes(
+          [.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: to.path)
+      #endif
       let facts = try FileManager.default.attributesOfItem(atPath: to.path)
       // A folder (a package such as .pages) isn't one file.
       guard facts[.type] as? FileAttributeType == .typeRegular else { throw LocalFileError() }
@@ -131,7 +217,10 @@ public struct CommentFiles: Hashable, Sendable {
   public func forgetProblem(_ item: String) { problems[item] = nil }
 
   private func drop(_ files: [Picked]) {
-    let urls = files.map { folder.appendingPathComponent($0.id) }
+    let urls = files.flatMap {
+      $0.id.hasSuffix(".taken")
+        ? [taken.appendingPathComponent($0.id), note($0.id)] : [folder.appendingPathComponent($0.id)]
+    }
     Task.detached { for url in urls { try? FileManager.default.removeItem(at: url) } }
   }
 
@@ -153,6 +242,14 @@ public struct CommentFiles: Hashable, Sendable {
       ])
       if !taken { change(transfer) { $0.problem = "not_open" } }
     }
+    tellBusy()
+  }
+
+  private func tellBusy() {
+    let now = uploads.contains { $0.problem == nil } || comments.values.contains(where: \.sending)
+    guard now != busy else { return }
+    busy = now
+    onBusy?(now)
   }
 
   public func retry(_ upload: Upload) {
@@ -180,7 +277,7 @@ public struct CommentFiles: Hashable, Sendable {
   }
 
   /// Downloads and decrypts one; nil when that failed (`problems` says why). `quietly`: for its
-  /// preview, which nobody asked for.
+  /// preview, which nobody asked for. Cancelled, it's nil and leaves nothing behind.
   public func open(_ file: Attachment, of item: String, quietly: Bool = false) async -> OpenedFile? {
     if !quietly {
       guard opening.insert(file.id).inserted else { return nil }
@@ -210,7 +307,13 @@ public struct CommentFiles: Hashable, Sendable {
       try FileManager.default.createDirectory(
         at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
       try FileManager.default.moveItem(at: from, to: to)
-      return OpenedFile(id: transfer, url: to)
+      let opened = OpenedFile(id: transfer, url: to)
+      // Too late to be stopped, but nobody is there to close it.
+      if Task.isCancelled {
+        close(opened)
+        return nil
+      }
+      return opened
     } catch {
       try? FileManager.default.removeItem(at: from)
       if !quietly { problems[item] = "file_io" }
@@ -236,7 +339,7 @@ public struct CommentFiles: Hashable, Sendable {
   // MARK: A comment's files
 
   public func add(_ files: [Picked], toCommentOn task: String) {
-    guard comments[task]?.sending != true else { return drop(files) }
+    // While one is on its way they wait for the next.
     comments[task, default: CommentFiles()].files += files
     comments[task]?.problem = nil
   }
@@ -254,6 +357,8 @@ public struct CommentFiles: Hashable, Sendable {
     guard let held = comments[task], !held.files.isEmpty, !held.sending else { return false }
     let transfer = UUID().uuidString
     comments[task] = CommentFiles(files: held.files, transfer: transfer)
+    tellBusy()
+    defer { tellBusy() }
     let end: JSON = await withCheckedContinuation { waiter in
       waiting[transfer] = waiter
       let taken = send([
@@ -270,14 +375,16 @@ public struct CommentFiles: Hashable, Sendable {
       if !taken { settle(transfer, ["outcome": "failed", "code": "not_open"]) }
     }
     // Closed meanwhile: they went with the profile.
-    guard comments[task]?.transfer == transfer else { return false }
+    guard let now = comments[task], now.transfer == transfer else { return false }
     if end["outcome"] == "commented" {
-      comments[task] = nil
+      let sent = Set(held.files.map(\.id))
+      let later = now.files.filter { !sent.contains($0.id) }
+      comments[task] = later.isEmpty ? nil : CommentFiles(files: later)
       drop(held.files)
       return true
     }
     let code = end["code"]?.string ?? "failed"
-    comments[task] = CommentFiles(files: held.files, problem: code == "cancelled" ? nil : code)
+    comments[task] = CommentFiles(files: now.files, problem: code == "cancelled" ? nil : code)
     return false
   }
 
@@ -320,6 +427,7 @@ public struct CommentFiles: Hashable, Sendable {
     } else {
       change(transfer) { $0.problem = code ?? "failed" }
     }
+    tellBusy()
   }
 
   /// The core is gone (signed out): nothing under way will end.
@@ -329,6 +437,7 @@ public struct CommentFiles: Hashable, Sendable {
     uploads = []
     comments = [:]
     problems = [:]
+    tellBusy()
     for waiter in left.values { waiter.resume(returning: ["outcome": "failed", "code": "cancelled"]) }
   }
 

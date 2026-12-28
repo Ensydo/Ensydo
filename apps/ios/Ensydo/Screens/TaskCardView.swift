@@ -439,8 +439,14 @@ struct TaskCardView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(card.checklistMode ? "Back to notes" : "Make a checklist")
       }
-      AttachButton { session.files.attach($0, to: card.id) } label: { BandIcon(icon: .attachment) }
+      if card.viewOnly != true {
+        AttachButton(purpose: .init(task: card.id, comment: false)) {
+          session.files.attach($0, to: card.id)
+        } label: {
+          BandIcon(icon: .attachment)
+        }
         .accessibilityIdentifier("attach")
+      }
       Menu { more(card) } label: { BandIcon(icon: .more) }
         .accessibilityLabel("More")
         .accessibilityIdentifier("more")
