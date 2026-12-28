@@ -57,6 +57,7 @@ class CardLines(
 
     /** Saves [text] as what's typed at [key]; empty, there's nothing there any more. */
     fun save(key: String, text: String, account: Int = this.account) {
+        if (Planted.has("line")) return
         synchronized(this) {
             if (account != this.account || lines.value[key].orEmpty() == text && (key in since || text.isNotEmpty())) return
             since += key

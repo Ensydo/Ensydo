@@ -811,6 +811,7 @@ fun TaskCardOverlay(
 
     // An existing task keeps a changed title (an emptied one keeps its old).
     fun commitTitle() {
+        if (com.ensydo.nativeapp.Planted.has("title")) return
         val (now, was) = titles.flush() ?: return
         if (task != null) onRename(task.copy(title = was), now)
     }

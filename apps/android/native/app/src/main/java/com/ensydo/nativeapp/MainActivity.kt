@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         LegacyLanguage.turned()
+        if (Planted.has("crash") && newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) error("planted")
         super.onConfigurationChanged(newConfig)
     }
 

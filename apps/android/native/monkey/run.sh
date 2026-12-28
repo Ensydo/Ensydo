@@ -10,11 +10,11 @@ HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 APK=$1
 OUT=$2
 mkdir -p "$OUT"
-[[ ${MONKEY:-} =~ ^((killed)(\ [a-z_ -]+)?|user(\ [0-9]{1,10}(\ [0-9]{1,3})?)?)?$ ]] || { echo "not what it can do: $MONKEY" >&2; exit 2; }
+[[ ${MONKEY:-} =~ ^planted ]] || [[ ${MONKEY:-} =~ ^((killed)(\ [a-z_ -]+)?|user(\ [0-9]{1,10}(\ [0-9]{1,3})?)?)?$ ]] || { echo "not what it can do: $MONKEY" >&2; exit 2; }
 read -ra asked <<< "${MONKEY:-all}"
 part=${asked[0]}
 cases=() seed=$((RANDOM * 32768 + RANDOM)) minutes=20
-if [ "$part" = killed ]; then cases=("${asked[@]:1}"); else seed=${asked[1]:-$seed} minutes=${asked[2]:-$minutes}; fi
+if [ "$part" = planted ]; then :; elif [ "$part" = killed ]; then cases=("${asked[@]:1}"); else seed=${asked[1]:-$seed} minutes=${asked[2]:-$minutes}; fi
 # shellcheck source=../smoke/lib.sh
 . "$HERE/../smoke/lib.sh"
 
@@ -65,12 +65,31 @@ sign_in "" QusevenInboxx
 sleep 3
 
 export MONKEY_APP=$PKG MONKEY_OUT=$OUT MONKEY_APP_SERVER=$app_server MONKEY_HOST_SERVER=$host_server
-failed=0
-if [ "$part" != user ]; then
-  python3 -B "$HERE/killed.py" "${cases[@]}" 2>&1 | tee "$OUT/killed.log" || failed=1
-fi
-if [ "$part" != killed ]; then
-  # What the kills left in the account is the user's to start from.
-  python3 -B "$HERE/user.py" --seed "$seed" --minutes "$minutes" 2>&1 | tee "$OUT/user.log" || failed=1
-fi
-exit "$failed"
+# The bugs put in on purpose (Planted.kt): each must make its test fail, and none of them must not.
+missed=0
+planted() { # <bug> <words the failure says> <test ...>
+  local bug=$1 says=$2 code=0
+  shift 2
+  adb shell am force-stop "$PKG"
+  adb shell "setprop debug.ensydo.bug $bug"
+  mkdir -p "$OUT/$bug"
+  MONKEY_OUT="$OUT/$bug" timeout 600 python3 -B "$HERE/$1.py" "${@:2}" > "$OUT/$bug.log" 2>&1 || code=$?
+  if [ "$bug" = none ]; then [ "$code" = 0 ] || missed=1; elif [ "$code" = 0 ] || ! grep -qE "$says" "$OUT/$bug.log"; then missed=1; fi
+  echo "=== $bug: exit $code"
+  tail -25 "$OUT/$bug.log"
+}
+case "${asked[1]:-}" in
+  killed)
+    planted none "" killed title-ended list_page checklist_line unsent-ended
+    planted title "BROKEN  title-" killed title
+    planted card "BROKEN  checklist_line" killed checklist_line
+    planted line "BROKEN  checklist_line-died" killed checklist_line-died
+    planted page "BROKEN  list_page" killed list_page
+    planted tick "BROKEN  unsent" killed unsent-ended ;;
+  *)
+    planted crash "crashed or hung" user --seed 1 --minutes 7
+    planted hang "crashed or hung|never|empty" user --seed 2 --minutes 7
+    planted stuck "stuck|Back" user --seed 3 --minutes 7
+    planted undo "the core has something else|title" user --seed 4 --minutes 7 ;;
+esac
+exit "$missed"

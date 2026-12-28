@@ -586,6 +586,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The toast's Undo: the core puts back what the action did. */
     fun undo(t: UndoToast) {
+        if (Planted.has("undo")) return
         // @feature:attachments.edit-picture
         // An edit of a new task's card's picture: its original goes back.
         if (t.call == AttachActions.STAGED_EDIT) {
@@ -1048,7 +1049,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     init {
         // Asked for when the app goes to the background; back after Android ended the process.
-        saved.setSavedStateProvider(NAV) { Bundle().apply { putStringArrayList(NAV, ArrayList(nav.stack.value.map(RouteCode::of))) } }
+        saved.setSavedStateProvider(NAV) { Bundle().apply { if (!Planted.has("page")) putStringArrayList(NAV, ArrayList(nav.stack.value.map(RouteCode::of))) } }
     }
 
     /** Links to views and tasks: where one leads, and a list's or task's to share. */
@@ -6199,6 +6200,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:comments.add
     fun addComment(taskId: String, body: String) {
         if (unlockedAs == null) return
+        if (Planted.has("hang")) Thread.sleep(15_000)
         // With files: the core uploads them under the comment, then writes it; the text and the
         // files stay until it's written (a failed send keeps them and says why).
         if (commentFiles.has(taskId)) {
@@ -6332,6 +6334,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     fun setDone(id: String, done: Boolean) {
         if (unlockedAs == null) return
+        if (Planted.has("tick")) return
         val at = now()
         driver?.send { event("batch", if (done) "complete" else "reopen").put("now", at).put("ids", JSONArray().put(id)) }
         if (done) Guide.completed(id)

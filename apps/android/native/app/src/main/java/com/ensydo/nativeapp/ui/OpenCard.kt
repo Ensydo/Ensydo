@@ -33,7 +33,7 @@ class OpenCard(saved: SavedStateHandle = SavedStateHandle()) : ViewModel() {
 
     // (One on its way out isn't open any more: its closing stands still in the background.)
     init {
-        saved.setSavedStateProvider(OPEN) { open?.takeIf { !it.hand.leaving }?.let(::bundleOf) ?: Bundle() }
+        saved.setSavedStateProvider(OPEN) { open?.takeIf { !it.hand.leaving && !com.ensydo.nativeapp.Planted.has("card") }?.let(::bundleOf) ?: Bundle() }
     }
 
     /**
