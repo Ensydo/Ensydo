@@ -1525,6 +1525,11 @@ public final class Session {
     send("when", "edit", edit.fields.merging(["id": .string(id)]) { $1 })
   }
 
+  /// They start this many days from today, each keeping its time.
+  public func start(_ ids: [String], in days: Int) {
+    batch("date", ids, ["start": ["days": .int(Int64(days))]])
+  }
+
   /// The same tap for each of them.
   public func when(_ ids: [String], _ edit: WhenEdit) { batch("when", ids, edit.fields) }
 

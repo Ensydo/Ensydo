@@ -5803,6 +5803,16 @@
         }
       }
     },
+    "Gestures": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesten"
+          }
+        }
+      }
+    },
     "Get started": {
       "localizations": {
         "de": {
@@ -7245,6 +7255,16 @@
         }
       }
     },
+    "Mark as done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als erledigt markieren"
+          }
+        }
+      }
+    },
     "Mauve": {
       "localizations": {
         "de": {
@@ -8085,6 +8105,16 @@
         }
       }
     },
+    "Nothing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts"
+          }
+        }
+      }
+    },
     "Nothing assigned to you.": {
       "localizations": {
         "de": {
@@ -8921,6 +8951,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Datum wählen"
+          }
+        }
+      }
+    },
+    "Pick date…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum wählen…"
           }
         }
       }
@@ -10751,6 +10791,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wische eine Aufgabe nach links, tippe auf Auswählen und dann weitere an. Die Leiste unten ändert alle auf einmal."
+          }
+        }
+      }
+    },
+    "Swipe left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach links wischen"
+          }
+        }
+      }
+    },
+    "Swipe right": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach rechts wischen"
           }
         }
       }
@@ -12831,6 +12891,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Was passiert ist"
+          }
+        }
+      }
+    },
+    "What swiping a task all the way does.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was passiert, wenn du eine Aufgabe ganz zur Seite wischst."
           }
         }
       }
