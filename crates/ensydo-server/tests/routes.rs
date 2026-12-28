@@ -28,6 +28,9 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+#[path = "common/bystanders.rs"]
+mod bystanders;
+
 const DATA_KEY: &str = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
 const PASSWORD: &str = "correct horse battery";
 
@@ -157,10 +160,12 @@ impl World {
         let status = res.status();
         let headers = res.headers().clone();
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let body = String::from_utf8_lossy(&bytes).into_owned();
+        bystanders::stay_unseen(path, &body);
         Answer {
             status,
             headers,
-            body: String::from_utf8_lossy(&bytes).into_owned(),
+            body,
         }
     }
 
@@ -209,7 +214,9 @@ macro_rules! with_db {
             let (url, name) = fresh_db(&admin).await;
             let run: &dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>> =
                 &|url| Box::pin($body(url));
+            let others = bystanders::Bystanders::move_in(&url).await;
             run(url).await;
+            others.are_untouched().await;
             admin_exec(
                 &admin,
                 &format!("drop database if exists {name} with (force)"),
@@ -690,7 +697,8 @@ with_db!(a_reset_starts_over, async |url: String| {
     });
     let db = w.pool.get().await.unwrap();
     db.execute(
-        "insert into key_blobs (user_id, blob, rev) select id, $1::text::jsonb, 1 from users",
+        "insert into key_blobs (user_id, blob, rev) select id, $1::text::jsonb, 1 from users
+         where email_enc is not null",
         &[&blob.to_string()],
     )
     .await
@@ -720,7 +728,7 @@ with_db!(a_reset_starts_over, async |url: String| {
         StatusCode::UNAUTHORIZED
     );
     let blobs: i64 = db
-        .query_one("select count(*) from key_blobs", &[])
+        .query_one("select count(*) from key_blobs where user_id in (select id from users where email_enc is not null)", &[])
         .await
         .unwrap()
         .get(0);
@@ -813,7 +821,8 @@ with_db!(passwords_and_addresses, async |url: String| {
     let db = w.pool.get().await.unwrap();
     db.execute(
         "insert into key_blobs (user_id, blob, rev)
-         select id, $1::text::jsonb, 1 from users",
+         select id, $1::text::jsonb, 1 from users
+         where email_enc is not null",
         &[&blob.to_string()],
     )
     .await
@@ -847,7 +856,8 @@ with_db!(passwords_and_addresses, async |url: String| {
     db.batch_execute(
         "insert into passkeys (id, user_id, public_key, last_used_at)
          select p.id, u.id, '\\x01', p.used from users u, (values
-           ('pk-now', now()), ('pk-other', now()), ('pk-never', null)) p (id, used)",
+           ('pk-now', now()), ('pk-other', now()), ('pk-never', null)) p (id, used)
+         where u.email_enc is not null",
     )
     .await
     .unwrap();
@@ -880,7 +890,7 @@ with_db!(passwords_and_addresses, async |url: String| {
         "the answer says how many went"
     );
     let left: Vec<String> = db
-        .query("select id from passkeys", &[])
+        .query("select id from passkeys where user_id in (select id from users where email_enc is not null)", &[])
         .await
         .unwrap()
         .iter()
@@ -901,7 +911,7 @@ with_db!(passwords_and_addresses, async |url: String| {
         r#"{"error":"invalid_token"}"#
     );
     let rev: i32 = db
-        .query_one("select rev from key_blobs", &[])
+        .query_one("select rev from key_blobs where user_id in (select id from users where email_enc is not null)", &[])
         .await
         .unwrap()
         .get(0);
@@ -1018,7 +1028,10 @@ with_db!(passwords_and_addresses, async |url: String| {
     .unwrap();
     let late_auth = [("cookie", cookie_of(&a.headers))];
     let inviter: uuid::Uuid = db
-        .query_one("select id from users order by created_at limit 1", &[])
+        .query_one(
+            "select id from users where email_enc is not null order by created_at limit 1",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
@@ -1078,7 +1091,7 @@ with_db!(invitations_and_the_setup_link, async |url: String| {
     assert_eq!(a.status, StatusCode::OK, "{}", a.body);
     let db = w.pool.get().await.unwrap();
     let role: String = db
-        .query_one("select role from users", &[])
+        .query_one("select role from users where email_enc is not null", &[])
         .await
         .unwrap()
         .get(0);
@@ -1103,7 +1116,7 @@ with_db!(invitations_and_the_setup_link, async |url: String| {
     let key = &w.state.data_key;
     db.execute(
         "insert into invitations (token_hash, email_enc, email_hmac, invited_by, expires_at)
-         select $1, $2, $3, id, now() + interval '1 day' from users",
+         select $1, $2, $3, id, now() + interval '1 day' from users where email_enc is not null",
         &[
             &ensydo_server::auth::hash_token(&token),
             &key.seal_email(invited).unwrap(),
@@ -1177,7 +1190,7 @@ with_db!(
         assert_eq!(a.status, StatusCode::OK, "{}", a.body);
         let mut db = w.pool.get().await.unwrap();
         let user: uuid::Uuid = db
-            .query_one("select id from users", &[])
+            .query_one("select id from users where email_enc is not null", &[])
             .await
             .unwrap()
             .get(0);
@@ -1256,9 +1269,12 @@ with_db!(
         .await
         .unwrap()
         .unwrap();
-        db.execute("update users set password_labels = 1", &[])
-            .await
-            .unwrap();
+        db.execute(
+            "update users set password_labels = 1 where email_enc is not null",
+            &[],
+        )
+        .await
+        .unwrap();
         let login = || {
             w.post(
                 "/api/auth/password/login",
@@ -1309,6 +1325,7 @@ with_db!(
             let blob = json!({ "v": 2, "passphrase": passphrase, "recovery": recovery });
             db.execute(
                 "insert into key_blobs (user_id, blob, rev) select id, $1::text::jsonb, 1 from users
+                 where email_enc is not null
                  on conflict (user_id) do update set blob = excluded.blob",
                 &[&blob.to_string()],
             )
@@ -1581,7 +1598,7 @@ with_db!(
             .await
             .unwrap();
         let session: uuid::Uuid = db
-            .query_one("select id from sessions", &[])
+            .query_one("select id from sessions where user_id in (select id from users where email_enc is not null)", &[])
             .await
             .unwrap()
             .get(0);
@@ -1607,7 +1624,10 @@ with_db!(
             .unwrap();
         assert!(moved.is_err());
         let hash: String = db
-            .query_one("select password_hash from users", &[])
+            .query_one(
+                "select password_hash from users where email_enc is not null",
+                &[],
+            )
             .await
             .unwrap()
             .get(0);
@@ -1844,7 +1864,7 @@ with_db!(
         assert_eq!(change(7).await, Err(MoveRefused::KeysChanged));
         // The refused change left the code, and the tries so far.
         assert_eq!(check(&code).await, CodeCheck::Ok);
-        let tries = "select attempts from email_codes";
+        let tries = "select attempts from email_codes where code_hash <> sha256('code')";
         let tries: i32 = db.query_one(tries, &[]).await.unwrap().get(0);
         assert_eq!(tries, 1, "only the wrong one counts");
         // Twice at once, the second with the keys as the first leaves them: one of them moves it.
@@ -2050,9 +2070,13 @@ with_db!(
             .await
             .unwrap()
             .query_one(
-                "select (select count(*) from sessions) + (select count(*) from api_keys)
-                   + (select count(*) from key_blobs) + (select count(*) from handshakes)
-                   + (select count(*) from totp_factors where confirmed_at is not null)",
+                "select (select count(*) from sessions where user_id = u.id)
+                   + (select count(*) from api_keys where user_id = u.id)
+                   + (select count(*) from key_blobs where user_id = u.id)
+                   + (select count(*) from handshakes where user_id = u.id)
+                   + (select count(*) from totp_factors
+                      where user_id = u.id and confirmed_at is not null)
+                 from users u where email_enc is not null",
                 &[],
             )
             .await
@@ -2088,7 +2112,7 @@ with_db!(reset_codes_are_counted_on_their_own, async |url: String| {
         .get()
         .await
         .unwrap()
-        .query_one("select id from users", &[])
+        .query_one("select id from users where email_enc is not null", &[])
         .await
         .unwrap()
         .get(0);
