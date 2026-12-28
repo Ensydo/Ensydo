@@ -8,7 +8,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,8 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,13 +52,17 @@ import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.FieldGroup
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.largestLetters
-import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ShieldCheck
-import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.SheetText
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -154,16 +154,19 @@ fun TwoStepRow(state: TwoStepState, on: TwoStepActions) {
 
     val sheet = state.sheet
     // The secret and the codes are kept out of screenshots and the recents: only their own buttons close them.
-    val secret = sheet == TwoStepSheet.Setup || sheet == TwoStepSheet.Codes
+    // (Still so while it rides down with them.)
+    val secret = rememberHeld(sheet != null, sheet == TwoStepSheet.Setup || sheet == TwoStepSheet.Codes)
     // While a change is on the core the sheet stays: its end decides what shows next.
-    EnsydoSheet(visible = sheet != null, onDismiss = on.close, dismissible = !secret && !state.busy) {
-        SheetForm(step = sheet) {
-            when (sheet) {
-                TwoStepSheet.Reauth -> ReauthBody(state, on)
-                TwoStepSheet.Setup -> state.setup?.let { SetupBody(it, state, on) }
-                TwoStepSheet.Codes -> state.codes?.let { CodesBody(it, on.close) }
-                TwoStepSheet.Manage -> ManageBody(state, on)
-                TwoStepSheet.ConfirmOff -> ConfirmOffBody(state, on)
+    EnsydoSheet(visible = sheet != null, onDismiss = on.close, dismissible = !secret && !state.busy, look = SheetLook.Tiles) {
+        // (Held in the sheet, so the secret goes with it.)
+        val held = rememberHeld(sheet != null, state)
+        SheetForm(step = held.sheet) {
+            when (held.sheet) {
+                TwoStepSheet.Reauth -> ReauthBody(held, on)
+                TwoStepSheet.Setup -> held.setup?.let { SetupBody(it, held, on) }
+                TwoStepSheet.Codes -> held.codes?.let { CodesBody(it, on.close) }
+                TwoStepSheet.Manage -> ManageBody(held, on)
+                TwoStepSheet.ConfirmOff -> ConfirmOffBody(held, on)
                 null -> Unit
             }
         }
@@ -204,20 +207,23 @@ internal fun ColumnScope.ReauthBody(state: TwoStepState, on: TwoStepActions) {
     // In memory only: never in the saved state a rotation or process death writes.
     var password by remember { mutableStateOf("") }
     val busy = state.busy
-    SheetTitle(stringResource(R.string.reauth_title))
-    Txt(stringResource(R.string.reauth_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
-    SheetField(
-        stringResource(R.string.login_password),
-        password,
-        { password = it },
-        "reauth-password",
-        ContentType.Password,
-        KeyboardType.Password,
-        ImeAction.Done,
-        secret = true,
-        onDone = { on.reauth(password) },
-    )
-    state.error?.let { FormError(twoStepMessage(it), "reauth-error") }
+    SheetHead(stringResource(R.string.reauth_title), lines = 3)
+    SheetText(stringResource(R.string.reauth_desc))
+    FieldGroup {
+        SheetField(
+            stringResource(R.string.login_password),
+            password,
+            { password = it },
+            "reauth-password",
+            ContentType.Password,
+            KeyboardType.Password,
+            ImeAction.Done,
+            secret = true,
+            onDone = { on.reauth(password) },
+            inset = 0.dp,
+        )
+        state.error?.let { FormError(twoStepMessage(it), "reauth-error") }
+    }
     PrimaryButton(stringResource(R.string.reauth_confirm), "reauth-confirm", enabled = !busy && password.isNotEmpty()) { on.reauth(password) }
     on.passkey?.invoke(this, busy)
     Cancel(busy, "reauth-cancel", on.close)
@@ -230,19 +236,9 @@ internal fun ColumnScope.ReauthBody(state: TwoStepState, on: TwoStepActions) {
 @Composable
 private fun KeyBox(text: String, tag: String) {
     val c = LocalColors.current
-    Txt(
-        text,
-        Type.input.copy(fontFamily = FontFamily.Monospace),
-        c.foreground,
-        Modifier
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .fillMaxWidth()
-            .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
-            .padding(horizontal = 12.dp, vertical = 12.dp)
-            .testTag(tag),
-        align = TextAlign.Center,
-        maxLines = Int.MAX_VALUE,
-    )
+    FieldGroup {
+        Txt(text, Type.input.copy(fontFamily = FontFamily.Monospace), c.foreground, Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag(tag), align = TextAlign.Center, maxLines = Int.MAX_VALUE)
+    }
 }
 
 /** Copies [text] marked sensitive, so the keyboard's clipboard and the system's preview hide it. */
@@ -281,9 +277,9 @@ internal fun ColumnScope.SetupBody(setup: TwoStepEnd.Setup, state: TwoStepState,
     // A wrong code is typed again.
     LaunchedEffect(state.error) { if (state.error != null) code = "" }
     val busy = state.busy
-    SheetTitle(stringResource(R.string.two_step))
+    SheetHead(stringResource(R.string.two_step), lines = 3)
     PrimaryButton(stringResource(R.string.two_step_open_app), "two-step-open-app") { openAuthenticator(context, setup.uri) }
-    Txt(stringResource(R.string.two_step_or_type), Type.meta, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = atLarge())
+    SheetText(stringResource(R.string.two_step_or_type))
     KeyBox(setup.grouped, "two-step-key")
     TextAction(
         stringResource(if (copied) R.string.two_step_copied else R.string.two_step_copy),
@@ -296,17 +292,20 @@ internal fun ColumnScope.SetupBody(setup: TwoStepEnd.Setup, state: TwoStepState,
             copied = true
         }
     }
-    SheetField(
-        stringResource(R.string.two_step_first_code),
-        code,
-        { v -> code = v.filter(Char::isDigit).take(6) },
-        "two-step-code",
-        ContentType.SmsOtpCode,
-        KeyboardType.NumberPassword,
-        ImeAction.Done,
-        onDone = { if (code.length == 6) on.confirm(code) },
-    )
-    state.error?.let { FormError(twoStepMessage(it), "two-step-setup-error") }
+    FieldGroup {
+        SheetField(
+            stringResource(R.string.two_step_first_code),
+            code,
+            { v -> code = v.filter(Char::isDigit).take(6) },
+            "two-step-code",
+            ContentType.SmsOtpCode,
+            KeyboardType.NumberPassword,
+            ImeAction.Done,
+            onDone = { if (code.length == 6) on.confirm(code) },
+            inset = 0.dp,
+        )
+        state.error?.let { FormError(twoStepMessage(it), "two-step-setup-error") }
+    }
     PrimaryButton(stringResource(R.string.two_step_turn_on), "two-step-turn-on", enabled = !busy && code.length == 6) { on.confirm(code) }
     Cancel(busy, "two-step-setup-cancel", on.close)
 }
@@ -322,24 +321,19 @@ internal fun ColumnScope.CodesBody(codes: TwoStepEnd.Codes, onDone: () -> Unit) 
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
-    Row(
-        Modifier.align(Alignment.CenterHorizontally).padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Ico(LucidePaths.ShieldCheck, c.success, 18.dp)
-        Txt(stringResource(R.string.two_step_codes_title), Type.sheetTitle, c.foreground, Modifier.semantics { heading() }, maxLines = Int.MAX_VALUE)
-    }
-    Txt(stringResource(R.string.two_step_codes_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 6)
+    SheetHead(stringResource(R.string.two_step_codes_title), icon = { Ico(LucidePaths.ShieldCheck, c.success, 18.dp) }, lines = Int.MAX_VALUE)
+    SheetText(stringResource(R.string.two_step_codes_desc))
     // Two to a line, as the web's grid; one with the largest letters, else a code is cut.
     val across = if (largestLetters()) 1 else 2
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("two-step-codes")) {
-        codes.codes.chunked(across).forEach { pair ->
-            Row(Modifier.fillMaxWidth()) {
-                pair.forEach { code ->
-                    Txt(code, Type.input.copy(fontFamily = FontFamily.Monospace), c.foreground, Modifier.weight(1f).padding(vertical = 2.dp), align = TextAlign.Center)
+    FieldGroup {
+        Column(Modifier.testTag("two-step-codes")) {
+            codes.codes.chunked(across).forEach { pair ->
+                Row(Modifier.fillMaxWidth()) {
+                    pair.forEach { code ->
+                        Txt(code, Type.input.copy(fontFamily = FontFamily.Monospace), c.foreground, Modifier.weight(1f).padding(vertical = 2.dp), align = TextAlign.Center)
+                    }
+                    if (pair.size < across) Txt("", Type.input, c.foreground, Modifier.weight(1f))
                 }
-                if (pair.size < across) Txt("", Type.input, c.foreground, Modifier.weight(1f))
             }
         }
     }
@@ -358,10 +352,10 @@ internal fun ColumnScope.CodesBody(codes: TwoStepEnd.Codes, onDone: () -> Unit) 
 @Composable
 internal fun ColumnScope.ManageBody(state: TwoStepState, on: TwoStepActions) {
     val busy = state.busy
-    SheetTitle(stringResource(R.string.two_step))
+    SheetHead(stringResource(R.string.two_step), lines = 3)
     PrimaryButton(stringResource(R.string.two_step_new_codes), "two-step-new-codes", enabled = !busy, onClick = on.newCodes)
     SecondaryButton(stringResource(R.string.two_step_turn_off), "two-step-turn-off", enabled = !busy, destructive = true, lines = 2, onClick = on.askTurnOff)
-    state.error?.let { FormError(twoStepMessage(it), "two-step-manage-error") }
+    state.error?.let { FormError(twoStepMessage(it), "two-step-manage-error", inset = 20.dp) }
     Cancel(busy, "two-step-manage-cancel", on.close)
 }
 
@@ -371,9 +365,9 @@ internal fun ColumnScope.ManageBody(state: TwoStepState, on: TwoStepActions) {
 internal fun ColumnScope.ConfirmOffBody(state: TwoStepState, on: TwoStepActions) {
     val c = LocalColors.current
     val busy = state.busy
-    SheetTitle(stringResource(R.string.two_step))
-    Txt(stringResource(R.string.two_step_off_confirm), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
-    state.error?.let { FormError(twoStepMessage(it), "two-step-off-error") }
+    SheetHead(stringResource(R.string.two_step), lines = 3)
+    SheetText(stringResource(R.string.two_step_off_confirm))
+    state.error?.let { FormError(twoStepMessage(it), "two-step-off-error", inset = 20.dp) }
     PrimaryButton(stringResource(R.string.two_step_turn_off), "two-step-off-confirm", enabled = !busy, destructive = true, onClick = on.turnOff)
     Cancel(busy, "two-step-off-cancel", on.close)
 }

@@ -1,7 +1,7 @@
 package com.ensydo.nativeapp.ui.account
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -18,14 +17,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.EmailKind
+import com.ensydo.nativeapp.ui.FieldGroup
+import com.ensydo.nativeapp.ui.FieldHint
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
-import com.ensydo.nativeapp.ui.SheetTitle
-import com.ensydo.nativeapp.ui.TextAction
-import com.ensydo.nativeapp.ui.Txt
-import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.tokens.FontWeights
+import com.ensydo.nativeapp.ui.SheetHead
 
 /** Moving the account to another address, as the core answered it. */
 @Immutable
@@ -73,45 +71,51 @@ internal fun ColumnScope.ChangeEmailBody(
         if (state.error != null) code = ""
     }
     val sentTo = state.sentTo
-    SheetTitle(stringResource(R.string.email_change))
-    if (sentTo == null) {
-        SheetField(stringResource(R.string.email_change_new), to, { to = it }, "email-change-new", EmailKind, KeyboardType.Email)
-    }
-    if (ask) {
-        SheetField(
-            stringResource(R.string.login_password),
-            password,
-            { password = it },
-            "email-change-password",
-            ContentType.Password,
-            KeyboardType.Password,
-            if (sentTo == null) ImeAction.Done else ImeAction.Next,
-            secret = true,
-        )
-    }
-    if (sentTo == null) {
-        Txt(stringResource(R.string.email_change_hint_code), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 2.dp), maxLines = 4)
-    } else {
-        SheetField(
-            stringResource(R.string.email_code_label),
-            code,
-            { v -> code = v.filter(Char::isDigit).take(6) },
-            "email-change-code",
-            ContentType.SmsOtpCode,
-            KeyboardType.NumberPassword,
-            ImeAction.Done,
-        )
-        Txt(stringResource(R.string.email_code_sent, sentTo), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 2.dp), maxLines = 4)
-        Quiet(stringResource(R.string.email_code_again), "email-change-again", enabled = !state.busy && password.isNotEmpty()) {
-            code = ""
-            onSubmit(sentTo, password, null)
+    SheetHead(stringResource(R.string.email_change), lines = 3)
+    FieldGroup {
+        if (sentTo == null) {
+            SheetField(stringResource(R.string.email_change_new), to, { to = it }, "email-change-new", EmailKind, KeyboardType.Email, inset = 0.dp)
         }
-        Quiet(stringResource(R.string.signup_other_email), "email-change-other", enabled = !state.busy) {
-            code = ""
-            onOther()
+        if (ask) {
+            SheetField(
+                stringResource(R.string.login_password),
+                password,
+                { password = it },
+                "email-change-password",
+                ContentType.Password,
+                KeyboardType.Password,
+                if (sentTo == null) ImeAction.Done else ImeAction.Next,
+                secret = true,
+                inset = 0.dp,
+            )
         }
+        if (sentTo == null) {
+            FieldHint(stringResource(R.string.email_change_hint_code))
+        } else {
+            SheetField(
+                stringResource(R.string.email_code_label),
+                code,
+                { v -> code = v.filter(Char::isDigit).take(6) },
+                "email-change-code",
+                ContentType.SmsOtpCode,
+                KeyboardType.NumberPassword,
+                ImeAction.Done,
+                inset = 0.dp,
+            )
+            FieldHint(stringResource(R.string.email_code_sent, sentTo))
+            Column {
+                SmallAction(stringResource(R.string.email_code_again), "email-change-again", enabled = !state.busy && password.isNotEmpty()) {
+                    code = ""
+                    onSubmit(sentTo, password, null)
+                }
+                SmallAction(stringResource(R.string.signup_other_email), "email-change-other", enabled = !state.busy) {
+                    code = ""
+                    onOther()
+                }
+            }
+        }
+        state.error?.let { FormError(accountMessage(it, password = true), "email-change-error") }
     }
-    state.error?.let { FormError(accountMessage(it, password = true), "email-change-error") }
     PrimaryButton(
         stringResource(if (sentTo == null) R.string.email_code_send else R.string.email_change),
         "email-change-submit",
@@ -119,14 +123,3 @@ internal fun ColumnScope.ChangeEmailBody(
     ) { onSubmit(sentTo ?: to, password, code.takeIf { sentTo != null }) }
     Cancel(state.busy, "email-change-cancel", onCancel)
 }
-
-@Composable
-private fun Quiet(text: String, tag: String, enabled: Boolean, onClick: () -> Unit) = TextAction(
-    text,
-    tag,
-    Modifier.padding(horizontal = 8.dp),
-    enabled = enabled,
-    style = Type.xs.copy(fontWeight = FontWeights.fontMedium),
-    color = LocalColors.current.primaryText,
-    onClick = onClick,
-)

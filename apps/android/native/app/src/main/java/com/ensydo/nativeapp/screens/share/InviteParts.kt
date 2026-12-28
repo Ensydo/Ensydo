@@ -2,10 +2,14 @@ package com.ensydo.nativeapp.screens.share
 
 import com.ensydo.nativeapp.ui.FieldAndButton
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LocalContentColor
@@ -21,13 +25,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.ConfirmSheet
+import com.ensydo.nativeapp.ui.FieldHint
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.lucide.TriangleAlert
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
@@ -179,5 +188,37 @@ fun InviteAskDialog(
             none?.mode == InviteMode.NoMail -> SheetGroup(group, inside = inside) { NoMail(LocalServerAddress.current, tag) }
             sends && none?.discovery == true -> Txt(stringResource(if (none.mode == InviteMode.Admin) adminDesc else newDesc), Type.xs, c.mutedForeground, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp), maxLines = Int.MAX_VALUE)
         }
+    }
+}
+
+/**
+ * Someone's security code, to compare with the one on their phone: 8 groups of 4 in two rows, as
+ * the web's, whole at any text size; [hint]: how to compare it. [tag] is on the code.
+ */
+// @feature:share.security-code
+@Composable
+internal fun SecurityCode(fingerprint: String, tag: String, hint: Boolean = true) = SheetGroup {
+    val c = LocalColors.current
+    Txt(stringResource(R.string.share_security_code), Type.meta, c.mutedForeground)
+    Column(
+        Modifier.fillMaxWidth().testTag(tag).clearAndSetSemantics { contentDescription = fingerprint },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for (line in fingerprint.split(' ').chunked(4)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                for (g in line) Txt(g, Type.body.copy(fontFamily = FontFamily.Monospace), c.foreground)
+            }
+        }
+    }
+    if (hint) FieldHint(stringResource(R.string.share_security_hint))
+}
+
+/** A changed key's warning ([text]) in a sheet: its own group. */
+@Composable
+internal fun KeyChangedNote(text: String, tag: String) = SheetGroup(Modifier.testTag(tag)) {
+    val c = LocalColors.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Ico(LucidePaths.TriangleAlert, c.destructive, 16.dp, modifier = Modifier.padding(top = 2.dp))
+        Txt(text, Type.body, c.destructive, maxLines = Int.MAX_VALUE)
     }
 }

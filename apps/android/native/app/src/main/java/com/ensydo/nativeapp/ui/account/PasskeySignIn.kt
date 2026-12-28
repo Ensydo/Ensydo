@@ -1,14 +1,9 @@
 package com.ensydo.nativeapp.ui.account
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.QuietAction
+import com.ensydo.nativeapp.ui.SecondaryButton
 
 /**
  * The sign-in sheet's "Log in with a passkey" (the web's LoginScreen): no address needed, the
@@ -19,14 +14,7 @@ import com.ensydo.nativeapp.ui.QuietAction
 // @feature:account.unlock-passkey
 @Composable
 internal fun PasskeySignInButton(enabled: Boolean, onClick: () -> Unit) {
-    QuietAction(
-        stringResource(R.string.login_passkey),
-        "signin-passkey",
-        enabled = enabled,
-        // As tall as Log in above it (the web's AuthButton).
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().heightIn(min = 48.dp),
-        onClick = onClick,
-    )
+    SecondaryButton(stringResource(R.string.login_passkey), "signin-passkey", enabled = enabled, lines = 2, onClick = onClick)
 }
 
 /** A passkey's failure on signing in or in a reset, in the web's words; null for the other codes. */

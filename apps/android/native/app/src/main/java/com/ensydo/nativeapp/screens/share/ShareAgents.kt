@@ -1,12 +1,9 @@
 package com.ensydo.nativeapp.screens.share
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,8 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
@@ -31,14 +26,13 @@ import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.settings.AccessDone
 import com.ensydo.nativeapp.screens.settings.AccessOutcome
 import com.ensydo.nativeapp.screens.settings.AgentRow
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.OutlinedButton
-import com.ensydo.nativeapp.ui.Txt
-import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.lucide.Plus
+import com.ensydo.nativeapp.ui.SheetGroup
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -120,9 +114,9 @@ fun ShareAgents(screens: ScreenSource, listId: String, invite: ListInviteViewMod
 fun ShareAgentsContent(agents: List<AgentRow>, busy: Boolean, failed: Boolean, onAdd: (String) -> Unit, modifier: Modifier = Modifier) {
     if (agents.isEmpty() && !failed) return
     val c = LocalColors.current
-    Column(modifier.fillMaxWidth().testTag("share-agents"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    SheetGroup(modifier.testTag("share-agents")) {
         if (agents.isNotEmpty()) {
-            Txt(stringResource(R.string.share_your_agents), Type.label, c.mutedForeground, Modifier.padding(start = 4.dp).semantics { heading() })
+            SectionLabel(stringResource(R.string.share_your_agents))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (a in agents) {
                     val name = a.name.ifEmpty { stringResource(R.string.agents_unnamed) }
@@ -134,6 +128,6 @@ fun ShareAgentsContent(agents: List<AgentRow>, busy: Boolean, failed: Boolean, o
                 }
             }
         }
-        if (failed) Txt(stringResource(R.string.settings_offline), Type.body, c.destructive, Modifier.announced().testTag("share-agents-error"), maxLines = 3)
+        if (failed) FormError(stringResource(R.string.settings_offline), "share-agents-error")
     }
 }

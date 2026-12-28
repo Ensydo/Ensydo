@@ -6,7 +6,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -21,18 +20,14 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -194,17 +189,6 @@ internal fun linesAt(maxLines: Int, fontScale: Float): Int =
  * comes, without being on it.
  */
 internal fun Modifier.announced() = semantics { liveRegion = LiveRegionMode.Polite }
-
-/**
- * A dialog's text: where large letters make it taller than the dialog, it scrolls (the dialog would
- * cut it off). A keyboard's Tab stops at it only then, for Page Down.
- */
-@Composable
-internal fun DialogText(text: String) {
-    val scroll = rememberScrollState()
-    val scrolls by remember { derivedStateOf { scroll.maxValue in 1..<Int.MAX_VALUE } }
-    Text(text, Modifier.verticalScroll(scroll).focusable(enabled = scrolls))
-}
 
 /** [Txt]'s limit for a name or title of one line ([usual]): [lines] with larger letters, which would lose more of it. */
 @Composable

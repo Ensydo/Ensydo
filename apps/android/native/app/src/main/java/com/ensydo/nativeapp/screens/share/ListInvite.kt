@@ -9,13 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,7 +34,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
@@ -54,16 +50,22 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.MenuRow
 import com.ensydo.nativeapp.ui.SheetForm
-import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.WordsAndEnd
 import com.ensydo.nativeapp.ui.account.ConfirmEmailBody
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.lucide.UserPlus
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.SheetText
 import com.ensydo.nativeapp.ui.tap
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -238,21 +240,24 @@ fun ListInviteContent(
     onConfirm: () -> Unit = {},
 ) {
     val c = LocalColors.current
-    Column(modifier.fillMaxWidth().testTag("list-invite"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // The ask is a sheet of its own; with nothing else to show (who only watches) there's no empty group.
+    val error = state.error?.takeUnless { confirmFirst && it == InviteError.Unconfirmed }
+    val any = state.people.canInvite || error != null || state.suggestions.isNotEmpty() || state.noMail != null || (showSent && state.sent.isNotEmpty())
+    if (any) SheetGroup(modifier.testTag("list-invite")) {
         // Only an owner or an editor invites (ShareDialog.svelte `canInvite`).
         if (state.people.canInvite && confirmFirst) {
             ConfirmFirst(onConfirm)
         } else if (state.people.canInvite) {
             SomeoneNew(onAdd, tag = "list-invite", open = true, enabled = !state.busy, onType = onType)
         }
-        state.error?.takeUnless { confirmFirst && it == InviteError.Unconfirmed }?.let { e ->
+        error?.let { e ->
             val words = when (e) {
                 InviteError.AlreadyMember -> if (area) R.string.share_area_already_member else R.string.share_already_member
                 InviteError.TooMany -> R.string.share_too_many
                 InviteError.Unconfirmed -> R.string.share_confirm_email_first
                 InviteError.Offline -> R.string.settings_offline
             }
-            Txt(stringResource(words), Type.body, c.destructive, Modifier.announced().testTag("list-invite-error"), maxLines = 3)
+            FormError(stringResource(words), "list-invite-error")
         }
         if (state.suggestions.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().testTag("list-invite-suggestions")) {
@@ -291,10 +296,10 @@ fun ListInviteContent(
     state.ask?.let { a -> InviteAskDialog(a, onYes = { onAnswer(true) }, onNo = { onAnswer(false) }, tag = "list-invite") }
 }
 
-/** A section's header in the sheet: small, semibold, muted (as the sheets' field labels). */
+/** What a group of the sheet holds, over it: small and grey (as the sheets' field labels). */
 @Composable
-private fun SectionLabel(text: String) {
-    Txt(text, Type.label, LocalColors.current.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp).semantics { heading() })
+internal fun SectionLabel(text: String) {
+    Txt(text, Type.meta, LocalColors.current.mutedForeground, Modifier.padding(bottom = 2.dp).semantics { heading() })
 }
 
 /** A person: a circle with [icon], their [email] (or name) with [under] it, and [trailing] words on the right. */
@@ -365,13 +370,9 @@ internal fun NoMail(server: String?, tag: String = "list-invite") {
 /** The top of a list's (or an [area]'s) Share sheet: "Share “{name}”" and what sharing does (the web's dialog title and description). */
 @Composable
 fun ListShareHead(name: String, area: Boolean = false) {
-    val c = LocalColors.current
-    SheetTitle(stringResource(R.string.share_title, name.ifEmpty { stringResource(R.string.untitled) }))
-    Txt(stringResource(if (area) R.string.share_area_desc else R.string.share_desc), Type.body, c.mutedForeground, Modifier.fillMaxWidth().padding(horizontal = 20.dp), maxLines = 3, align = TextAlign.Center)
+    SheetHead(stringResource(R.string.share_title, name.ifEmpty { stringResource(R.string.untitled) }), lines = 3)
+    SheetText(stringResource(if (area) R.string.share_area_desc else R.string.share_desc), modifier = Modifier.padding(bottom = 6.dp))
 }
-
-/** The padding of the invite part under [ListShareHead], in a sheet. */
-internal val ListInvitePadding = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
 
 /**
  * A list's (or an [area]'s: sharing it shares its lists) Share sheet: [ListInvite] under
@@ -398,7 +399,6 @@ fun ColumnScope.ListShareSheet(
     val inviting by invite.state.collectAsState()
     val told by rememberUpdatedState(onPeople)
     LaunchedEffect(people) { people.done.collect { told(it) } }
-    val scroll = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().then(ListInvitePadding)
     val saved = rememberSaveableStateHolder()
     val shown = state.shown
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -432,10 +432,10 @@ fun ColumnScope.ListShareSheet(
         SheetForm { ConfirmEmailBody(confirm.account, confirm.email, confirm.onSend, confirm.onConfirm, onCancel = { confirming = false }) }
     } else if (shown != null) {
         BackHandler { people.details(null) }
-        PersonDetails(shown, onBack = { people.details(null) }, modifier = scroll)
+        PersonDetails(shown, onBack = { people.details(null) })
     } else {
         ListShareHead(name, area)
-        Column(scroll, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SheetGroups {
             // What's typed stays while a person's details show.
             saved.SaveableStateProvider("invite") {
                 ListInvite(invite, server, onDone, area = area, showSent = false, confirmFirst = confirmFirst, onConfirm = { confirming = true })
@@ -480,9 +480,10 @@ fun ListShareHost(
     onPeople: (PeopleDone) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
-    EnsydoSheet(visible = listId != null, onDismiss = onDismiss) {
-        if (listId != null) {
-            ListShareSheet(name, screens, listId, server, area, confirm, onPeople = {
+    EnsydoSheet(visible = listId != null, onDismiss = onDismiss, look = SheetLook.Tiles) {
+        val (id, title) = rememberHeld(listId != null, listId to name)
+        if (id != null) {
+            ListShareSheet(title, screens, id, server, area, confirm, onPeople = {
                 if (it == PeopleDone.Left) onDismiss()
                 onPeople(it)
             }) {}

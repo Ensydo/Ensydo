@@ -54,17 +54,20 @@ import com.ensydo.nativeapp.ui.OutlinedButton
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
+import com.ensydo.nativeapp.ui.FieldHint
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Eye
 import com.ensydo.nativeapp.ui.lucide.Link2
+import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SheetGroup
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -130,7 +133,7 @@ fun ShareLink(screens: ScreenSource, listId: String, name: String, people: Share
             copied = false
         }
     }
-    Column(Modifier.fillMaxWidth().testTag("share-link"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SheetGroup(Modifier.testTag("share-link")) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(36.dp).background(if (model.on) c.selection else c.fillQuiet, CircleShape), contentAlignment = Alignment.Center) {
                 Ico(LucidePaths.Link2, if (model.on) c.foreground else c.mutedForeground, 16.dp)
@@ -165,15 +168,11 @@ fun ShareLink(screens: ScreenSource, listId: String, name: String, people: Share
                 Setting(stringResource(R.string.sharelink_shows_as)) {
                     Pick("share-link-layout", stringResource(R.string.sharelink_shows_as), LAYOUTS, layout, words = { layoutWords(it) }, enabled = !busy) { picked = it }
                 }
-                Button(
-                    onClick = {
-                        copyNew = true
-                        vm.create(days, layout)
-                    },
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().testTag("share-link-create"),
-                ) { Text(stringResource(R.string.sharelink_create)) }
-                Txt(stringResource(R.string.sharelink_needs_connection), Type.xs, c.mutedForeground, maxLines = 3)
+                PrimaryButton(stringResource(R.string.sharelink_create), "share-link-create", enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    copyNew = true
+                    vm.create(days, layout)
+                }
+                FieldHint(stringResource(R.string.sharelink_needs_connection))
             }
         }
 
@@ -200,7 +199,7 @@ fun ShareLink(screens: ScreenSource, listId: String, name: String, people: Share
                     if (it != model.layout) vm.setLayout(it)
                 }
             }
-            Txt(opensWords(model), Type.xs, c.mutedForeground, Modifier.testTag("share-link-opens"), maxLines = 3)
+            FieldHint(opensWords(model), "share-link-opens")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 var menu by remember { mutableStateOf(false) }
                 Box {
@@ -215,10 +214,10 @@ fun ShareLink(screens: ScreenSource, listId: String, name: String, people: Share
                 }
             }
         } else if (model.on && !model.owner) {
-            Txt(stringResource(R.string.sharelink_owner_only), Type.xs, c.mutedForeground, maxLines = 3)
+            FieldHint(stringResource(R.string.sharelink_owner_only))
         }
         if (change.failed || (model.offline && model.owner)) {
-            Txt(stringResource(R.string.settings_offline), Type.body, c.destructive, Modifier.announced().testTag("share-link-error"), maxLines = 3)
+            FormError(stringResource(R.string.settings_offline), "share-link-error")
         }
     }
 

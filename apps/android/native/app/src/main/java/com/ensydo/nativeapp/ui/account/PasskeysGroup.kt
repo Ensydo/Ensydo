@@ -27,6 +27,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.timeAgo
 
 /** What the group's taps do ([PasskeyFlows]' calls). */
@@ -113,7 +114,7 @@ fun PasskeysGroup(state: PasskeysState, on: PasskeysActions, modifier: Modifier 
         }
     }
     state.removing?.let { RemoveSheet(it, on) }
-    EnsydoSheet(visible = state.reauth, onDismiss = on.closeReauth) {
+    EnsydoSheet(visible = state.reauth, onDismiss = on.closeReauth, look = SheetLook.Tiles) {
         SheetForm {
             ReauthBody(
                 TwoStepState(busy = busy, error = state.error),
