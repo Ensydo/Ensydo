@@ -340,6 +340,16 @@ mod tests {
             now(canonical_id(&ctx(Some("e2")), personal, &old, &seen)).unwrap(),
             CanonicalId::Drop
         );
+        let looked = obj(json!({"type": "looked", "fields": {"space": space}}));
+        let old = old_keyed_record_ids::looked(&old_id_key, space, Some("e1")).unwrap();
+        assert_eq!(
+            now(canonical_id(&ctx(Some("e1")), personal, &old, &looked)).unwrap(),
+            CanonicalId::To(record_ids::looked(&id_key, space, Some("e1")).unwrap())
+        );
+        assert_eq!(
+            now(canonical_id(&ctx(Some("e2")), personal, &old, &looked)).unwrap(),
+            CanonicalId::Drop
+        );
         let legacy = legacy_record_ids::seen(personal, space, None).unwrap();
         assert_eq!(
             now(canonical_id(&ctx(None), personal, &legacy, &seen)).unwrap(),
@@ -351,5 +361,110 @@ mod tests {
             now(canonical_id(&ctx(None), space, &legacy, &member)).unwrap(),
             CanonicalId::NotRekeyed
         );
+    }
+
+    /// Records of an account from before today's IDs (`seen` and `looked`: above): each kind is found again under today's ID.
+    /// One left behind is a setting, a contact or a habit's days gone from every screen.
+    #[test]
+    fn every_personal_record_of_before_moves_to_the_id_it_is_looked_up_by() {
+        let k: &[u8] = &[1u8; 32];
+        let personal = "11111111-1111-4111-8111-111111111111";
+        let keys = ListKeyMap::default();
+        let ctx = RekeyContext {
+            personal_space: personal,
+            id_key: k,
+            old_id_key: &[2u8; 32],
+            epoch: None,
+            list_keys: &keys,
+        };
+        let f = |fields: Value| json!({"fields": fields});
+        let moved = [
+            (
+                "key",
+                json!({"spaceId": "l", "version": 3}),
+                record_ids::key(k, "l", 3),
+            ),
+            ("settings", f(json!({})), record_ids::settings(k)),
+            (
+                "contact",
+                f(json!({"userId": "u"})),
+                record_ids::contact(k, "u"),
+            ),
+            (
+                "agent",
+                f(json!({"agentId": "a"})),
+                record_ids::agent(k, "a"),
+            ),
+            (
+                "placement",
+                f(json!({"list": "l"})),
+                record_ids::placement(k, "l"),
+            ),
+            ("owner", f(json!({"list": "l"})), record_ids::owner(k, "l")),
+            (
+                "notify",
+                f(json!({"list": "l"})),
+                record_ids::notify(k, "l"),
+            ),
+            (
+                "listLayout",
+                f(json!({"list": "l"})),
+                record_ids::list_layout(k, "l"),
+            ),
+            ("read", f(json!({"item": "i"})), record_ids::read(k, "i")),
+            (
+                "follow",
+                f(json!({"item": "i"})),
+                record_ids::follow(k, "i"),
+            ),
+            (
+                "reminderSeen",
+                f(json!({"item": "i"})),
+                record_ids::reminder_seen(k, "i"),
+            ),
+            (
+                "device",
+                f(json!({"device": "d"})),
+                record_ids::device(k, "d"),
+            ),
+            (
+                "habitPrefs",
+                f(json!({"habit": "h"})),
+                record_ids::habit_prefs(k, "h"),
+            ),
+            (
+                "habitLog",
+                f(json!({"habit": "h", "user": "u", "year": 2026})),
+                record_ids::habit_log(k, "h", "u", 2026),
+            ),
+            (
+                "invited",
+                f(json!({"list": "l", "email": "e@example.org"})),
+                record_ids::invited(k, "l", "e@example.org"),
+            ),
+            (
+                "expected",
+                f(json!({"list": "l", "from": "u"})),
+                record_ids::expected(k, "l", "u"),
+            ),
+            (
+                "viewLink",
+                f(json!({"list": "l"})),
+                record_ids::view_link(k, "l"),
+            ),
+        ];
+        for (kind, mut payload, to) in moved {
+            payload["type"] = json!(kind);
+            for old in [
+                "00000000-0000-8000-8000-000000000000",
+                "00000000-0000-8000-e000-000000000000",
+            ] {
+                assert_eq!(
+                    now(canonical_id(&ctx, personal, old, &obj(payload.clone()))).unwrap(),
+                    CanonicalId::To(to.clone().unwrap()),
+                    "{kind}"
+                );
+            }
+        }
     }
 }
