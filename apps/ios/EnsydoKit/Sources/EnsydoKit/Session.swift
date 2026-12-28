@@ -1802,8 +1802,17 @@ public final class Session {
     if !clean.isEmpty, clean != task.title { write(task, ["title": .string(clean)]) }
   }
 
-  /// The notes, as Markdown.
-  public func note(_ task: TaskRow, _ body: String) { write(task, ["body": .string(body)]) }
+  /// The notes, as Markdown. `over`: the notes they were typed over, so that what another device
+  /// wrote since stays, merged line by line in the core.
+  public func note(_ task: TaskRow, _ body: String, over: String? = nil) {
+    guard let over else { return write(task, ["body": .string(body)]) }
+    send(
+      "sync", "writeText",
+      [
+        "record": ["spaceId": .string(task.listId), "id": .string(task.id)], "field": "body",
+        "text": .string(body), "was": .string(over),
+      ])
+  }
 
   private func write(_ task: TaskRow, _ fields: JSON) {
     send(

@@ -6129,11 +6129,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /**
      * Writes a task's notes (its card's editor; Markdown, as the web's editor stores them);
      * [listId] is its list's, else the open list's. The card reads them back from the core's task
-     * screen, so there is no copy to update here.
+     * screen, so there is no copy to update here. [was]: the notes as they were shown when this was
+     * typed: what another device wrote since stays, merged line by line in the core.
      */
     fun setBody(id: String, body: String, listId: String? = null, was: String? = null) {
         val space = listId ?: state.spaceId ?: return
-        write(space, id) { JSONObject().put("body", body) }
+        writeText(space, id, "body", body, was)
         editedLinks.edited(id, "body", body, was)
     }
 
@@ -6775,6 +6776,17 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
+    /** A description, typed over [was] (null when not known: it replaces what's stored). */
+    private fun writeText(space: String, id: String, field: String, text: String, was: String?) {
+        if (was == null) return write(space, id) { JSONObject().put(field, text) }
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send {
+            val record = JSONObject().put("spaceId", space).put("id", id)
+            event("sync", "writeText").put("now", at).put("record", record).put("field", field).put("text", text).put("was", was)
+        }
+    }
+
     override fun onCleared() {
         runCatching { connectivity?.unregisterNetworkCallback(network) }
         cleared = true
@@ -7104,7 +7116,7 @@ internal fun writesWhileMoving(event: JSONObject): Boolean {
         // Only the move's own steps, and a backup written (it reads): no sign-out, no other key
         // (openBackup binds one), nothing restored into the store.
         "account" -> name !in MOVE_ACCOUNT
-        "sync" -> name == "write"
+        "sync" -> name == "write" || name == "writeText"
         // (A request under way can still be stopped.)
         "ask" -> name != "stop"
         "screens" -> name in SCREEN_WRITES

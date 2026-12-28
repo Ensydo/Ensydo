@@ -1,7 +1,7 @@
 // xPVCgqqw: a task ticked (or changed) just as another device's move of it to another list came:
 // the edit named the record the move had taken away, failed with "No item …" and was lost. It goes
 // to the task where it is now.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   addAttachment,
   attachmentRefs,
@@ -256,5 +256,180 @@ describe("whose task it is, when a list's task claims to have been this one", ()
       attachments: Record<string, { fields: { key: string } }>;
     };
     expect(await readAttachment(a, to, id, attachments[id]!.fields.key)).toEqual(data);
+  });
+});
+
+describe('a description typed over an older one', () => {
+  /** A task `was` on both; b's text is stored on a, whose screen still shows `was` */
+  async function changedElsewhere(was: string, theirs: string) {
+    const { a, b } = await two(new FakeServer());
+    const list = await createList(a, { name: 'Shared', order: 'a0' });
+    const id = await createItem(a, list, { title: 'x', order: 'a0', body: was });
+    await a.sync();
+    await b.sync();
+    await updateItem(b, id, { body: theirs });
+    await b.sync();
+    await a.sync();
+    const body = async (e: SyncEngine) => {
+      const p = (await e.storage.get(id))?.payload;
+      return p?.type === 'item' ? p.fields.body : undefined;
+    };
+    return { a, b, id, body };
+  }
+
+  it('keeps the lines another device wrote meanwhile, on every device', async () => {
+    const { a, b, id, body } = await changedElsewhere('milk', 'milk\n\neggs');
+    await updateItem(a, id, { body: 'bread\n\nmilk', title: 'y' }, 'milk');
+    await a.sync();
+    await b.sync();
+    expect([await body(a), await body(b)]).toEqual(Array(2).fill('bread\n\nmilk\n\neggs'));
+    expect((await b.storage.get(id))?.payload).toMatchObject({ fields: { title: 'y' } });
+  });
+
+  it('takes out what was deleted here, and only that', async () => {
+    const { a, id, body } = await changedElsewhere(
+      'milk\n\neggs\n\ntea',
+      'milk\n\neggs\n\ntea\n\nham',
+    );
+    await updateItem(a, id, { body: 'eggs\n\ntea' }, 'milk\n\neggs\n\ntea');
+    expect(await body(a)).toBe('eggs\n\ntea\n\nham');
+  });
+
+  it('is as typed over what is stored, and without saying what it was typed over', async () => {
+    const { a, id, body } = await changedElsewhere('milk', 'tea');
+    await updateItem(a, id, { body: 'tea\n\nham' }, 'tea');
+    expect(await body(a)).toBe('tea\n\nham');
+    await updateItem(a, id, { body: 'nothing' });
+    expect(await body(a)).toBe('nothing');
+  });
+
+  it('has a line both sides changed once, however long the typing goes on', async () => {
+    const { a, b, id, body } = await changedElsewhere('milk', 'oat milk\n\neggs');
+    let was = 'milk';
+    for (const text of ['milk 2', 'milk 2 l', 'milk 2 li', 'milk 2 litres']) {
+      await updateItem(a, id, { body: text }, was);
+      // (The same save once more: its answer was lost.)
+      await updateItem(a, id, { body: text }, was);
+      expect(await body(a)).toBe(`oat milk\n\neggs\n${text}`);
+      was = text;
+      await a.sync();
+    }
+    await b.sync();
+    expect(await body(b)).toBe('oat milk\n\neggs\nmilk 2 litres');
+    // The screen shows it all now, and typing goes on from there.
+    await updateItem(
+      a,
+      id,
+      { body: 'oat milk\n\neggs\nmilk 2 litres!' },
+      'oat milk\n\neggs\nmilk 2 litres',
+    );
+    expect(await body(a)).toBe('oat milk\n\neggs\nmilk 2 litres!');
+  });
+
+  it('has every line once when both write on, below each other or in one place', async () => {
+    for (const [was, sep] of [
+      ['milk', '\n\n'],
+      ['- milk', '\n- '],
+    ] as const) {
+      const { a, b, id, body } = await changedElsewhere(was, was);
+      // Neither screen shows what the other wrote, while they type.
+      let [shownA, shownB] = [was, was];
+      const words = ['b', 'br', 'bread', 'bread r', 'bread rolls'];
+      for (const word of words) {
+        const [nextA, nextB] = [`${was}${sep}${word}`, `${was}${sep}my ${word}`];
+        await updateItem(a, id, { body: nextA }, shownA);
+        await a.sync();
+        await b.sync();
+        await updateItem(b, id, { body: nextB }, shownB);
+        await b.sync();
+        await a.sync();
+        [shownA, shownB] = [nextA, nextB];
+      }
+      const lines = (await body(a))!.split(sep).sort();
+      expect(lines).toEqual([was, 'bread rolls', 'my bread rolls'].sort());
+      expect(await body(b)).toBe(await body(a));
+    }
+  });
+
+  it('leaves what somebody else put back or took out while it is typed', async () => {
+    const { a, b, id, body } = await changedElsewhere('milk', 'milk\n\neggs');
+    await updateItem(a, id, { body: 'milk\n\ntea' }, 'milk');
+    await a.sync();
+    await b.sync();
+    // The text from before the tea.
+    await updateItem(b, id, { body: 'milk\n\neggs' });
+    await b.sync();
+    await a.sync();
+    await updateItem(a, id, { body: 'oat milk\n\ntea' }, 'milk\n\ntea');
+    expect(await body(a)).toBe('oat milk\n\neggs');
+  });
+
+  it('does not bring back a line deleted elsewhere after it was typed', async () => {
+    const { a, b, id, body } = await changedElsewhere('milk', 'milk');
+    await updateItem(a, id, { body: 'milk\n\neggs' }, 'milk');
+    await updateItem(a, id, { body: 'milk\n\neggs\n\ntea' }, 'milk\n\neggs');
+    await a.sync();
+    await b.sync();
+    await updateItem(b, id, { body: 'eggs\n\ntea' });
+    await b.sync();
+    await a.sync();
+    await updateItem(a, id, { body: 'milk\n\neggs\n\ntea\n\nham' }, 'milk\n\neggs\n\ntea');
+    expect(await body(a)).toBe('eggs\n\ntea\n\nham');
+  });
+
+  it('keeps what came in when a save fails and a shorter text follows', async () => {
+    const { a, id, body } = await changedElsewhere('milk', 'milk\n\neggs');
+    const long = 'bread '.repeat(400_000);
+    await expect(updateItem(a, id, { body: `${long}\n\nmilk` }, 'milk')).rejects.toThrow();
+    await updateItem(a, id, { body: 'bread\n\nmilk' }, `${long}\n\nmilk`);
+    expect(await body(a)).toBe('bread\n\nmilk\n\neggs');
+  });
+
+  it('keeps what a failed save had when something came in after it', async () => {
+    const { a, b, id, body } = await changedElsewhere('milk', 'milk');
+    const write = vi.spyOn(a.storage, 'modify').mockRejectedValue(new Error('disk'));
+    await expect(updateItem(a, id, { body: 'milk\n\ntea' }, 'milk')).rejects.toThrow();
+    write.mockRestore();
+    // Another task is typed in meanwhile.
+    const list = (await a.storage.get(id))!.spaceId;
+    const other = await createItem(a, list, { title: 'z', order: 'a1' });
+    await updateItem(a, other, { body: 'z' }, '');
+    await updateItem(b, id, { body: 'eggs\n\nmilk' });
+    await b.sync();
+    await a.sync();
+    await updateItem(a, id, { body: 'milk\n\ntea\n\njam' }, 'milk\n\ntea');
+    expect(await body(a)).toBe('eggs\n\nmilk\n\ntea\n\njam');
+  });
+
+  it('does not bring back what was deleted when a change spans several lines', async () => {
+    for (const [came, was, text, now] of [
+      ['a', 'a\nb\nc', 'a\nb\nc2', 'a\nc2'],
+      ['a\nB\nC', 'a\nb\nc', 'a\nb\nc2', 'a\nB\nC\nc2'],
+      ['a\n\nT\n\nm', 'a\n\nm', 'a', 'a\n\nT'],
+      ['a\n\nT\n\nm', 'a\n\nm', 'am', 'am\n\nT'],
+      ['', 'milk', 'milk 2', 'milk 2'],
+      ['oat milk', 'milk', '', 'oat milk'],
+    ] as const) {
+      const { a, id, body } = await changedElsewhere(was, came);
+      await updateItem(a, id, { body: text }, was);
+      expect(await body(a)).toBe(now);
+    }
+  });
+
+  it('goes to the task another device has moved meanwhile, with what it wrote there', async () => {
+    const { a, b } = await two(new FakeServer());
+    const from = await createList(a, { name: 'From', order: 'a0' });
+    const to = await createList(a, { name: 'To', order: 'a1' });
+    const x = await createItem(a, from, { title: 'x', order: 'a0', body: 'milk' });
+    await a.sync();
+    await b.sync();
+    const there = await moveTree(b, x, to);
+    await updateItem(b, there, { body: 'milk\n\neggs' });
+    await b.sync();
+    await a.sync();
+    await updateItem(a, x, { body: 'bread\n\nmilk' }, 'milk');
+    expect((await a.storage.get(there))?.payload).toMatchObject({
+      fields: { body: 'bread\n\nmilk\n\neggs' },
+    });
   });
 });

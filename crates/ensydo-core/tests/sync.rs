@@ -11,6 +11,8 @@
 
 use std::collections::BTreeMap;
 
+#[cfg(feature = "screens")]
+use ensydo_core::features::add::Event as AddEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent, Waiting as SyncWaiting};
 use ensydo_core::{
     Answer, Core, Effect, Event, Input, Request, RequestId, Secrets, ServerOp, Step, StorageOp,
@@ -1590,4 +1592,220 @@ fn changes_the_server_refuses_are_told_after_the_sync() {
     w.settle();
     assert_eq!(left_out(&w.notes), Vec::<&str>::new());
     assert!(w.server.contains_key("b"));
+}
+
+/// Typing on in a description that this device put a link's title into: the line is there once,
+/// as typed (xPVCgqqw).
+#[cfg(feature = "screens")]
+#[test]
+fn typing_on_after_a_link_got_its_title_keeps_one_line() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    let typed = |w: &mut World, was: &str, text: &str| {
+        w.event(SyncEvent::WriteText {
+            now: T0,
+            record: at("a"),
+            field: "body".into(),
+            text: text.into(),
+            was: was.into(),
+        });
+        w.settle();
+        w.records["a"].payload.as_ref().unwrap()["fields"]["body"].clone()
+    };
+    let link = "https://example.com/on";
+    assert_eq!(typed(&mut w, "", link), link);
+    w.step(Input::Event(Event::Add(AddEvent::LinkTitles {
+        now: T0,
+        id: "a".into(),
+        titles: BTreeMap::from([(link.to_owned(), "Page".to_owned())]),
+    })));
+    w.settle();
+    let body = w.records["a"].payload.as_ref().unwrap()["fields"]["body"].clone();
+    assert_eq!(body, "[Page](https://example.com/on)");
+    let more = format!("{link} for Anna");
+    assert_eq!(typed(&mut w, link, &more), more.as_str());
+}
+
+/// A link's title stays while another line is changed on both sides, whether the screen shows the
+/// title already or not (xPVCgqqw).
+#[cfg(feature = "screens")]
+#[test]
+fn a_links_title_stays_when_both_change_another_line() {
+    for (sep, shown) in [("\n", true), ("\n\n", true), ("\n", false), ("\n\n", false)] {
+        let mut w = World::new(SEED);
+        w.write("a", "A");
+        w.settle();
+        let typed = |w: &mut World, was: &str, text: &str| {
+            w.event(SyncEvent::WriteText {
+                now: T0,
+                record: at("a"),
+                field: "body".into(),
+                text: text.into(),
+                was: was.into(),
+            });
+            w.settle();
+            w.records["a"].payload.as_ref().unwrap()["fields"]["body"].clone()
+        };
+        let link = "https://example.com/on";
+        let page = "[Page](https://example.com/on)";
+        let raw = format!("{link}{sep}milk");
+        typed(&mut w, "", &raw);
+        w.step(Input::Event(Event::Add(AddEvent::LinkTitles {
+            now: T0,
+            id: "a".into(),
+            titles: BTreeMap::from([(link.to_owned(), "Page".to_owned())]),
+        })));
+        w.settle();
+        let titled = format!("{page}{sep}milk");
+        // Another device's change of the last line, which the screen here doesn't show.
+        typed(&mut w, &titled, &format!("{page}{sep}oat milk"));
+        let first = if shown { page } else { link };
+        assert_eq!(
+            typed(
+                &mut w,
+                &format!("{first}{sep}milk"),
+                &format!("{first}{sep}milk 2")
+            ),
+            format!("{page}{sep}oat milk\nmilk 2"),
+            "{sep:?}, shown: {shown}"
+        );
+    }
+}
+
+/// Saves of a description that overlap, answered in whatever order: a write made again because the
+/// other was stored first still leaves what was typed once, and the line that came in since
+/// (xPVCgqqw).
+#[test]
+fn overlapping_saves_of_a_description_are_there_once() {
+    // What's stored, what another device makes of it, the saves over the first, and the end.
+    let cases = [
+        (
+            "milk\neggs",
+            "oat milk\neggs",
+            &["milk 2\neggs", "milk 2 l\neggs", "milk 2 li\neggs"][..],
+            "oat milk\nmilk 2 li\neggs",
+        ),
+        // A line changed and then deleted
+        (
+            "milk\neggs",
+            "milk\neggs\ntea",
+            &["milk 1\neggs", "milk 2\neggs", "eggs"],
+            "eggs\ntea",
+        ),
+        // Typed, and back as it was
+        (
+            "a\nb\nmilk\nz",
+            "a\nb\nmilk\nz",
+            &["a\nb\nm1\nz", "a\nm1\nz", "a\nb\nmilk\nz"],
+            "a\nb\nmilk\nz",
+        ),
+        // Beside a line the other deleted
+        (
+            "a\nb\nmilk\nz",
+            "T\na\nb\nmilk",
+            &["a\nb\nmilk\nn1\nz", "a\nb\nn1\nz"],
+            "T\na\nb\nn1",
+        ),
+        // Put back what the save before it took out, and the other way round, a line above meanwhile
+        (
+            "a\nb\nmilk\nz",
+            "T\na\nb\nmilk\nz",
+            &["a\nb\nz", "a\nb\nmilk\nz"],
+            "T\na\nb\nmilk\nz",
+        ),
+        (
+            "a\nb\nmilk\nz",
+            "T\na\nb\nmilk\nz",
+            &["a\nb\nm1\nz", "a\nb\nz"],
+            "T\na\nb\nz",
+        ),
+    ];
+    for (order, (first, theirs, saves, end)) in
+        (0..256_usize).flat_map(|order| cases.iter().map(move |c| (order, c)))
+    {
+        let mut w = World::new(SEED);
+        w.write("a", "A");
+        w.settle();
+        let typed = |w: &mut World, was: &str, text: &str| {
+            w.event(SyncEvent::WriteText {
+                now: T0,
+                record: at("a"),
+                field: "body".into(),
+                text: text.into(),
+                was: was.into(),
+            });
+        };
+        typed(&mut w, "", first);
+        w.settle();
+        typed(&mut w, first, theirs);
+        w.settle();
+        // The screen still shows the first text.
+        let mut was = first;
+        for text in *saves {
+            typed(&mut w, was, text);
+            was = text;
+        }
+        for bit in 0.. {
+            let ids: Vec<_> = w.open.iter().filter_map(|r| r.id).collect();
+            let Some(&id) = ids.get((order >> (bit % 8) & 1).min(ids.len().saturating_sub(1)))
+            else {
+                break;
+            };
+            w.answer(id);
+        }
+        assert_eq!(
+            w.records["a"].payload.as_ref().unwrap()["fields"]["body"],
+            *end,
+            "{saves:?}, order {order:08b}"
+        );
+    }
+}
+
+/// A description typed over a text that changed since (another device's lines, stored and not on
+/// the screen yet) keeps those lines; one that's stored already, or a text nobody else changed,
+/// is as typed (xPVCgqqw).
+#[test]
+fn a_description_typed_over_an_older_one_keeps_what_came_in_since() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    let typed = |w: &mut World, was: &str, text: &str| {
+        w.event(SyncEvent::WriteText {
+            now: T0,
+            record: at("a"),
+            field: "body".into(),
+            text: text.into(),
+            was: was.into(),
+        });
+        w.settle();
+        assert_eq!(w.done().last(), Some(&write_ok("a")));
+        w.records["a"].payload.as_ref().unwrap()["fields"]["body"].clone()
+    };
+    assert_eq!(typed(&mut w, "", "milk\n\neggs"), "milk\n\neggs");
+    assert_eq!(
+        typed(&mut w, "milk\n\neggs", "milk\n\neggs\n\ntea"),
+        "milk\n\neggs\n\ntea"
+    );
+    // The other's screen still had the first text: bread goes on top there.
+    assert_eq!(
+        typed(&mut w, "milk\n\neggs", "bread\n\nmilk\n\neggs"),
+        "bread\n\nmilk\n\neggs\n\ntea"
+    );
+    // Typing goes on over what was just saved, the tea not shown yet.
+    assert_eq!(
+        typed(&mut w, "bread\n\nmilk\n\neggs", "rye bread\n\nmilk\n\neggs"),
+        "rye bread\n\nmilk\n\neggs\n\ntea"
+    );
+    // A line taken out here is gone, also when the other side wrote elsewhere in the text.
+    assert_eq!(
+        typed(&mut w, "rye bread\n\nmilk\n\neggs", "rye bread\n\neggs"),
+        "rye bread\n\neggs\n\ntea"
+    );
+    // What's stored already stays as it is.
+    assert_eq!(
+        typed(&mut w, "bread\n\nmilk\n\neggs", "rye bread\n\neggs\n\ntea"),
+        "rye bread\n\neggs\n\ntea"
+    );
+    assert_eq!(w.title("a"), Some("A"));
 }

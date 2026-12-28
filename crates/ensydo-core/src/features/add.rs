@@ -1662,15 +1662,22 @@ fn link_titles(
                     }
                     // Made again from the text as the write finds it: what was typed since stays.
                     let mut changed = false;
+                    let mut body = None;
                     update_fields_with(engine.as_ref(), "item", &id, |fields| {
                         let changes = titled(fields);
                         changed = !changes.is_empty();
+                        let text =
+                            |f: &Obj| f.get("body").and_then(Value::as_str).map(str::to_owned);
+                        body = text(fields).zip(text(&changes));
                         changes
                     })
                     .await
                     .map_err(|e| e.to_string())?;
                     if !changed {
                         return Ok(Vec::new());
+                    }
+                    if let Some((old, new)) = body {
+                        engine.rewrote(&id, "body", old, new);
                     }
                     Ok::<_, String>(vec![id.clone()])
                 }

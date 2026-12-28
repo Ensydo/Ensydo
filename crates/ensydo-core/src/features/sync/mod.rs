@@ -82,6 +82,20 @@ pub enum Event {
         /// The fields to set.
         fields: Obj,
     },
+    /// `write` of a description, typed over the text `was`: what came into it since stays
+    /// ([`SyncEngine::typed_over`]). It ends as a [`Call::Write`].
+    WriteText {
+        /// The time.
+        now: i64,
+        /// The record.
+        record: RecordRef,
+        /// The field it's in.
+        field: String,
+        /// The whole text as typed.
+        text: String,
+        /// The whole text it was typed over, as the screen had it.
+        was: String,
+    },
 }
 
 /// Which call a [`SyncOp::Done`] is for.
@@ -847,41 +861,76 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
             now,
             record,
             fields,
+        } => write(host, now, record, fields, None),
+        Event::WriteText {
+            now,
+            record,
+            field,
+            text,
+            was,
         } => {
-            host.set_now(now);
-            let call = Call::Write {
-                id: record.id.clone(),
-            };
-            // `null` is a value (TS's `completedAt: null`), never a removal: a removed field
-            // keeps no time, so an older edit made elsewhere would win over it (merge.ts
-            // `setFields`).
-            host.spawn_as(call, move |e| async move {
-                let (record, fields) = match here(&e, record, fields).await {
-                    Ok(here) => here,
-                    Err(err) => return (None, Err(err)),
-                };
-                // Where it went is what the screens read again.
-                let wrote = Call::Write {
-                    id: record.id.clone(),
-                };
-                let done = async {
-                    let changes: Vec<(String, Option<Value>)> =
-                        fields.into_iter().map(|(k, v)| (k, Some(v))).collect();
-                    let record = with_key(&e, record).await?;
-                    e.write(&record, |cur| {
-                        let clock = e.edit_clock();
-                        let base = cur.cloned().unwrap_or_else(new_task);
-                        let next = set_fields(&base, &changes, &mut |previous| clock(previous))?;
-                        readable(&next, now)?;
-                        Ok(next)
-                    })
-                    .await
-                };
-                (Some(wrote), done.await)
-            });
+            write(
+                host,
+                now,
+                record,
+                Obj::new(),
+                Some(Over { field, text, was }),
+            );
         }
     }
     host.run(fx);
+}
+
+/// A text typed over another ([`Event::WriteText`]).
+struct Over {
+    field: String,
+    text: String,
+    was: String,
+}
+
+/// [`Event::Write`] with `fields`, or [`Event::WriteText`] with `over`.
+fn write(host: &mut Host, now: i64, record: RecordRef, fields: Obj, over: Option<Over>) {
+    host.set_now(now);
+    let call = Call::Write {
+        id: record.id.clone(),
+    };
+    // `null` is a value (TS's `completedAt: null`), never a removal: a removed field
+    // keeps no time, so an older edit made elsewhere would win over it (merge.ts
+    // `setFields`).
+    host.spawn_as(call, move |e| async move {
+        let save = over.map(|o| (e.typing(&record.id, &o.field, &o.was, &o.text), o.field));
+        let (record, fields) = match here(&e, record, fields).await {
+            Ok(here) => here,
+            Err(err) => return (None, Err(err)),
+        };
+        // Where it went is what the screens read again.
+        let wrote = Call::Write {
+            id: record.id.clone(),
+        };
+        let done = async {
+            let mut changes: Vec<(String, Option<Value>)> =
+                fields.into_iter().map(|(k, v)| (k, Some(v))).collect();
+            let record = with_key(&e, record).await?;
+            e.write(&record, |cur| {
+                let clock = e.edit_clock();
+                let base = cur.cloned().unwrap_or_else(new_task);
+                if let Some((save, field)) = &save {
+                    let stored = base.get("fields").and_then(|f| f.get(field));
+                    let text = e.typed_over(save, &record.id, stored);
+                    changes = vec![(field.clone(), Some(Value::String(text)))];
+                }
+                let next = set_fields(&base, &changes, &mut |previous| clock(previous))?;
+                readable(&next, now)?;
+                Ok(next)
+            })
+            .await?;
+            if let Some((save, _)) = &save {
+                e.typed_stored(save);
+            }
+            Ok(())
+        };
+        (Some(wrote), done.await)
+    });
 }
 
 /// Which limit left `full` out (the web's `storageFullNotice`): the user's own account when one
