@@ -354,6 +354,31 @@ describe('a routine moved while another device checked in', () => {
     expect(first.size).toBe(2);
   });
 
+  it('moved to a list here, and to one and back to Only me there: a late check-in stays in Only me', async () => {
+    // As above: until each copy had the smaller ID once.
+    const first = new Set<boolean>();
+    for (let i = 0; first.size < 2 && i < 40; i++) {
+      const w = await world();
+      const { a, b, home, flat } = w;
+      const c = await w.device();
+      const id = await routine(a, null);
+      await setCheckin(a, id, '2026-12-01', { count: 1 });
+      for (const d of [a, b, c]) await d.sync();
+      const listed = await moveHabit(a, id, home);
+      const own = await moveHabit(b, await moveHabit(b, id, flat), null);
+      first.add(own < listed);
+      // One in the year the moves knew, one in a year they didn't.
+      await setCheckin(c, id, '2026-12-02', { count: 1 });
+      await setCheckin(c, id, '2025-12-02', { count: 1 });
+      await settled([a, b, c], w.device);
+      expect(await counts(a, own)).toEqual({
+        [FAKE_USER_ID]: { '2025-12-02': 1, '2026-12-01': 1, '2026-12-02': 1 },
+      });
+      expect(await counts(a, listed)).toEqual({ [FAKE_USER_ID]: { '2026-12-01': 1 } });
+    }
+    expect(first.size).toBe(2);
+  });
+
   it('check-ins wait while the list it went to can only be viewed', async () => {
     const w = await world();
     const { server, a, b, home } = w;
