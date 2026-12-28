@@ -94,6 +94,11 @@ fn world(url: &str) -> World {
 
 /// The server on `pool`: more than one connection, for requests that wait for each other.
 fn world_on(url: &str, pool_of_server: Pool) -> World {
+    world_with(url, pool_of_server, "on")
+}
+
+/// The server with user discovery `on` or `off`.
+fn world_with(url: &str, pool_of_server: Pool, discovery: &str) -> World {
     let files = std::env::temp_dir().join(format!("ensydo-sharing-{}", new_id().simple()));
     let files = files.to_str().unwrap().to_owned();
     let env: Env = [
@@ -105,7 +110,7 @@ fn world_on(url: &str, pool_of_server: Pool) -> World {
         ("ENSYDO_SMTP_SECURITY", "off"),
         ("ENSYDO_SMTP_FROM", "ensydo@app.test"),
         ("ENSYDO_EMAILS_VERIFIED", "false"),
-        ("ENSYDO_USER_DISCOVERY", "on"),
+        ("ENSYDO_USER_DISCOVERY", discovery),
     ]
     .iter()
     .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -2247,6 +2252,11 @@ with_db!(
         w.invite_to_group(ann, t.home, &eve, &[t.trip, t.shop])
             .await;
         w.invite(ann, t.trip, &fay, None).await;
+        // Bob invited Gus to that list, and is himself invited to another one.
+        let gus = w.user("gus").await;
+        w.invite(bob, t.trip, &gus, None).await;
+        let solo = w.list(ann).await;
+        w.invite(ann, solo, bob, None).await;
 
         let path = format!("/api/spaces/{}/groups/{}", t.trip, t.home);
         w.ok(ann, "DELETE", &path, None).await;
@@ -2260,8 +2270,23 @@ with_db!(
         assert_eq!(lists.len(), 1, "{eves}");
         assert_eq!(lists[0]["spaceId"], json!(t.shop.to_string()));
         assert_eq!(w.shares(&fay).await.len(), 1);
+        // Who is out invites nobody any more, but what he was sent himself stays.
+        let invited = w.members(ann, t.trip).await["invited"].clone();
+        let invited: Vec<_> = invited
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| &i["id"])
+            .collect();
+        assert_eq!(invited, [&json!(fay.sid)]);
+        assert_eq!(w.shares(bob).await.len(), 1);
         // The other group still has it.
         assert!(w.missing(ann, t.work, t.trip).await.is_empty());
+
+        // Bob is in the other list for the group alone, still: with the group he loses it.
+        let out = format!("/api/groups/{}/members/{}", t.home, bob.id);
+        w.ok(ann, "DELETE", &out, None).await;
+        assert_eq!(w.who(t.shop, ann, &all).await, ["ann", "cy", "dan"]);
     }
 );
 
@@ -2338,17 +2363,6 @@ with_db!(
         assert_eq!(w.missing(&ann, home, shop).await, ids(&[&bob, &cy, &dan]));
         assert_eq!(w.missing(&ann, work, shop).await, ids(&[&cy, &dan]));
 
-        // A deleted list is gone from the group for everyone.
-        let db = w.pool.get().await.unwrap();
-        db.execute(
-            "update spaces set deleted_at = now() where id = $1",
-            &[&trip],
-        )
-        .await
-        .unwrap();
-        let anns = w.groups(&ann).await["groups"][0]["spaces"].clone();
-        assert_eq!(anns.as_array().unwrap().len(), 1, "{anns}");
-
         // Asked again once the list is unshared from the group and shared with it anew.
         let link = format!("/api/spaces/{shop}/groups/{home}");
         w.invite(&ann, shop, &cy, Some(home)).await;
@@ -2360,6 +2374,18 @@ with_db!(
         w.share_with_group(&ann, shop, home, &[]).await;
         assert_eq!(w.missing(&ann, home, shop).await, ids(&[&bob, &cy, &dan]));
         assert_eq!(w.missing(&ann, work, shop).await, ids(&[&dan]));
+        assert_eq!(w.missing(&ann, home, trip).await, ids(&[&dan]));
+
+        // A deleted list is gone from the group for everyone.
+        let db = w.pool.get().await.unwrap();
+        db.execute(
+            "update spaces set deleted_at = now() where id = $1",
+            &[&trip],
+        )
+        .await
+        .unwrap();
+        let anns = w.groups(&ann).await["groups"][0]["spaces"].clone();
+        assert_eq!(anns.as_array().unwrap().len(), 1, "{anns}");
     }
 );
 
@@ -2424,5 +2450,479 @@ with_db!(
             .await;
         assert_eq!(w.groups(&bob).await["groups"][0]["sealed"], "AmI=");
         assert_eq!(w.groups(&dan).await["groups"][0]["sealed"], SEALED);
+    }
+);
+
+/// Three people's lists, everyone in most of them, with invitations, keys and agents: what a
+/// change to one list or person must leave alone.
+struct Street {
+    trip: Uuid,
+    shop: Uuid,
+    den: Uuid,
+    bot: Uuid,
+    names: Vec<(Uuid, String)>,
+}
+
+impl Street {
+    /// Ann owns `trip` and `shop`, Bob owns `den`; the two and Cy are in all three, Bob's and
+    /// Cy's agents too. Eve and Fay are invited everywhere, Gus only to `shop`.
+    async fn new(w: &World, people: [&User; 6]) -> Street {
+        let [ann, bob, cy, eve, fay, gus] = people.map(|u| u.id);
+        let db = w.pool.get().await.unwrap();
+        let [trip, shop, den, bot, cybot] = std::array::from_fn(|_| new_id());
+        let mut names: Vec<_> = people
+            .iter()
+            .map(|u| (u.id, u.email.split('-').next().unwrap().to_owned()))
+            .collect();
+        for (id, name) in [
+            (trip, "trip"),
+            (shop, "shop"),
+            (den, "den"),
+            (bot, "bot"),
+            (cybot, "cybot"),
+        ] {
+            names.push((id, name.to_owned()));
+        }
+        // (Who has had their keys for long enough to be sent the ones from yesterday.)
+        let mut sql = format!(
+            "insert into users (id, owner_id) values ('{bot}', '{bob}'), ('{cybot}', '{cy}');
+             update user_keys set kem_at = now() - interval '2 days'
+               where user_id in ('{ann}', '{bob}', '{cy}');"
+        );
+        for (list, owner) in [(trip, ann), (shop, ann), (den, bob)] {
+            sql += &format!(
+                "insert into spaces (id, kind, key_version) values ('{list}', 'list', 3);"
+            );
+            for user in [ann, bob, cy, bot, cybot] {
+                let role = if user == owner { "owner" } else { "editor" };
+                sql += &format!(
+                    "insert into space_members (space_id, user_id, role)
+                       values ('{list}', '{user}', '{role}');"
+                );
+            }
+            // Fay's invitation to `trip` is Cy's.
+            let of_fay = if list == trip { cy } else { bob };
+            for (from, to) in [(bob, eve), (of_fay, fay)] {
+                sql += &format!(
+                    "insert into space_shares (space_id, from_user, to_user, kind, sealed)
+                       values ('{list}', '{from}', '{to}', 'invite', '{SEALED}');"
+                );
+            }
+            // As many keys on their way as are kept.
+            for to in [ann, bob, cy].into_iter().filter(|to| *to != owner) {
+                sql += &format!(
+                    "insert into space_shares (space_id, from_user, to_user, kind, sealed, created_at)
+                       select '{list}', '{owner}', '{to}', 'key', 'key ' || n,
+                         now() - interval '1 day' + n * interval '1 minute'
+                       from generate_series(0, 9) n;"
+                );
+            }
+            for from in [ann, bob, cy] {
+                sql += &format!(
+                    "insert into pending_shares (space_id, from_user, email_hmac, via, expires_at)
+                       values ('{list}', '{from}', sha256('{from}'), 'admin', now() + interval '1 day');"
+                );
+            }
+        }
+        sql += &format!(
+            "insert into space_shares (space_id, from_user, to_user, kind, sealed)
+               values ('{shop}', '{bob}', '{gus}', 'invite', '{SEALED}');"
+        );
+        db.batch_execute(&sql).await.unwrap();
+        Street {
+            trip,
+            shop,
+            den,
+            bot,
+            names,
+        }
+    }
+
+    /// All the server has on lists and their people, a line each.
+    async fn lines(&self, w: &World) -> Vec<String> {
+        let db = w.pool.get().await.unwrap();
+        let rows = db
+            .query(
+                "select concat_ws(' ', space_id, 'has', user_id, role) from space_members
+                 union all select concat_ws(' ', space_id, kind, from_user, 'to', to_user, role,
+                   case when kind = 'key' then sealed end) from space_shares
+                 union all select concat_ws(' ', space_id, 'mail from', from_user)
+                   from pending_shares
+                 union all select concat_ws(' ', space_id, 'was left by', user_id)
+                   from deleted_members
+                 union all select concat_ws(' ', id, 'needs a new key') from spaces
+                   where rekey_at is not null
+                 union all select concat_ws(' ', id, 'has key', key_version) from spaces
+                   where key_version is not null",
+                &[],
+            )
+            .await
+            .unwrap();
+        let named = |mut line: String| {
+            for (id, name) in &self.names {
+                line = line.replace(&id.to_string(), name);
+            }
+            line
+        };
+        let mut lines: Vec<_> = rows.iter().map(|r| named(r.get(0))).collect();
+        lines.sort();
+        lines
+    }
+
+    /// Does a request and says what it changed: lines gone (`-`) and new ones (`+`).
+    async fn changes(
+        &self,
+        w: &World,
+        user: &User,
+        (method, path, body): (&str, String, Option<Value>),
+        status: StatusCode,
+    ) -> Vec<String> {
+        let before = self.lines(w).await;
+        let a = w.call(user, method, &path, body).await;
+        assert_eq!(a.status, status, "{method} {path}: {}", a.body);
+        let mut new = self.lines(w).await;
+        let mut changes = Vec::new();
+        for line in before {
+            match new.iter().position(|l| *l == line) {
+                Some(at) => drop(new.remove(at)),
+                None => changes.push(format!("- {line}")),
+            }
+        }
+        changes.extend(new.into_iter().map(|l| format!("+ {l}")));
+        changes
+    }
+}
+
+/// The path of someone in a list.
+fn member_path(list: Uuid, user: Uuid) -> String {
+    format!("/api/spaces/{list}/members/{user}")
+}
+
+with_db!(
+    a_change_to_one_person_in_one_list_changes_nothing_else,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let (eve, fay, gus) = (
+            w.user("eve").await,
+            w.user("fay").await,
+            w.user("gus").await,
+        );
+        let people = [&ann, &bob, &cy, &eve, &fay, &gus];
+        let (done, no) = (StatusCode::NO_CONTENT, StatusCode::FORBIDDEN);
+        let role = |role: &str| Some(json!({ "role": role }));
+
+        // Made a viewer: their agent too, and who they invited isn't invited any more.
+        let s = Street::new(&w, people).await;
+        let bobs = member_path(s.trip, bob.id);
+        assert_eq!(
+            s.changes(&w, &ann, ("PUT", bobs.clone(), role("viewer")), done)
+                .await,
+            [
+                "- trip has bob editor",
+                "- trip has bot editor",
+                "- trip invite bob to eve",
+                "- trip mail from bob",
+                "+ trip has bob viewer",
+                "+ trip has bot viewer",
+                "+ trip needs a new key",
+            ]
+        );
+        // An editor made an editor again keeps the invitations they sent.
+        let cys = member_path(s.trip, cy.id);
+        let same = s
+            .changes(&w, &ann, ("PUT", cys, role("editor")), done)
+            .await;
+        assert!(same.is_empty(), "{same:?}");
+        // The owner can't be made less by it.
+        let anns = member_path(s.trip, ann.id);
+        let own = ("PUT", anns, role("viewer"));
+        let none = s.changes(&w, &ann, own, StatusCode::BAD_REQUEST).await;
+        assert!(none.is_empty(), "{none:?}");
+        // Someone invited joins as a viewer then.
+        let eves = member_path(s.shop, eve.id);
+        assert_eq!(
+            s.changes(&w, &ann, ("PUT", eves, role("viewer")), done)
+                .await,
+            [
+                "- shop invite bob to eve",
+                "+ shop invite bob to eve viewer"
+            ]
+        );
+
+        // Taken out, or left on their own: the same.
+        for by in [&ann, &bob] {
+            let s = Street::new(&w, people).await;
+            let out = ("DELETE", member_path(s.trip, bob.id), None);
+            let mut gone: Vec<_> = (0..10)
+                .map(|n| format!("- trip key ann to bob key {n}"))
+                .collect();
+            gone.insert(0, "- trip invite bob to eve".into());
+            gone.insert(0, "- trip has bot editor".into());
+            gone.insert(0, "- trip has bob editor".into());
+            gone.push("- trip mail from bob".into());
+            gone.push("+ trip needs a new key".into());
+            assert_eq!(s.changes(&w, by, out, done).await, gone);
+        }
+
+        // An editor withdraws the invitations they sent to this list, and takes out their agent;
+        // nobody else.
+        let s = Street::new(&w, people).await;
+        for (by, user) in [(&bob, fay.id), (&cy, eve.id), (&bob, cy.id), (&cy, s.bot)] {
+            let out = ("DELETE", member_path(s.trip, user), None);
+            let none = s.changes(&w, by, out, no).await;
+            assert!(none.is_empty(), "{none:?}");
+        }
+        let out = ("DELETE", member_path(s.trip, eve.id), None);
+        assert_eq!(
+            s.changes(&w, &bob, out, done).await,
+            ["- trip invite bob to eve", "+ trip needs a new key"]
+        );
+        let out = ("DELETE", member_path(s.shop, s.bot), None);
+        assert_eq!(
+            s.changes(&w, &bob, out, done).await,
+            ["- shop has bot editor", "+ shop needs a new key"]
+        );
+
+        // Handed over: the two swap, in this list only.
+        let s = Street::new(&w, people).await;
+        let hand = format!("/api/spaces/{}/owner", s.trip);
+        let to = Some(json!({ "to": bob.sid }));
+        assert_eq!(
+            s.changes(&w, &ann, ("POST", hand, to), done).await,
+            [
+                "- trip has ann owner",
+                "- trip has bob editor",
+                "- trip has key 3",
+                "+ trip has ann editor",
+                "+ trip has bob owner",
+            ]
+        );
+    }
+);
+
+with_db!(
+    an_invitation_or_a_key_changes_nothing_else,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let (eve, fay, gus) = (
+            w.user("eve").await,
+            w.user("fay").await,
+            w.user("gus").await,
+        );
+        let s = Street::new(&w, [&ann, &bob, &cy, &eve, &fay, &gus]).await;
+        let (done, not_found) = (StatusCode::NO_CONTENT, StatusCode::NOT_FOUND);
+        let share = |list: Uuid, to: &User, more: Value| {
+            let mut body = json!({ "to": to.sid, "kind": "invite", "sealed": SEALED });
+            for (k, v) in more.as_object().unwrap() {
+                body[k] = v.clone();
+            }
+            ("POST", format!("/api/spaces/{list}/shares"), Some(body))
+        };
+
+        // An editor's invitation doesn't replace someone else's to the same list; the owner's does.
+        let same = s
+            .changes(&w, &cy, share(s.trip, &eve, json!({})), done)
+            .await;
+        assert!(same.is_empty(), "{same:?}");
+        assert_eq!(
+            s.changes(&w, &cy, share(s.trip, &gus, json!({})), done)
+                .await,
+            ["+ trip invite cy to gus"]
+        );
+        assert_eq!(
+            s.changes(&w, &ann, share(s.trip, &eve, json!({})), done)
+                .await,
+            ["- trip invite bob to eve", "+ trip invite ann to eve"]
+        );
+        // A new key pushes out the oldest one of the same member and list.
+        let key = share(s.trip, &bob, json!({ "kind": "key", "version": 4 }));
+        assert_eq!(
+            s.changes(&w, &ann, key, done).await,
+            [
+                "- trip has key 3",
+                "- trip key ann to bob key 0",
+                "+ trip has key 4",
+                &format!("+ trip key ann to bob {SEALED}"),
+            ]
+        );
+
+        // Only who it was sent to takes an invitation, and only that one.
+        let id = async |user: &User, list: Uuid, kind: &str| {
+            let shares = w.shares(user).await;
+            let of = |s: &&Value| s["spaceId"] == json!(list.to_string()) && s["kind"] == kind;
+            let share = shares.iter().find(of).unwrap();
+            format!("/api/shares/{}", share["id"].as_str().unwrap())
+        };
+        let trip = id(&eve, s.trip, "invite").await;
+        let shop = id(&eve, s.shop, "invite").await;
+        for (method, path) in [("POST", format!("{trip}/accept")), ("DELETE", trip.clone())] {
+            let none = s.changes(&w, &fay, (method, path, None), not_found).await;
+            assert!(none.is_empty(), "{none:?}");
+        }
+        assert_eq!(
+            s.changes(&w, &eve, ("POST", format!("{trip}/accept"), None), done)
+                .await,
+            ["- trip invite ann to eve", "+ trip has eve editor"]
+        );
+        assert_eq!(
+            s.changes(&w, &eve, ("DELETE", shop, None), done).await,
+            ["- shop invite bob to eve", "+ shop needs a new key"]
+        );
+        // A key taken is just gone.
+        let key = id(&cy, s.trip, "key").await;
+        assert_eq!(
+            s.changes(&w, &cy, ("DELETE", key, None), done).await,
+            ["- trip key ann to cy key 0"]
+        );
+
+        // The mark for a new key goes when the list's owner made one, not somebody else's.
+        let db = w.pool.get().await.unwrap();
+        db.batch_execute(
+            "update spaces set rekey_at = now() where kind = 'list' and id::text not like 'b0b0b0b0%';
+             insert into deleted_members (space_id, user_id)
+               select space_id, user_id from space_members
+               where role = 'owner' and space_id::text not like 'b0b0b0b0%'",
+        )
+        .await
+        .unwrap();
+        let made = |list: Uuid| {
+            let path = format!("/api/spaces/{list}/rekey?seen=2100-01-01T00:00:00.000Z");
+            ("DELETE", path, None)
+        };
+        for (by, list) in [(&bob, s.trip), (&ann, s.den)] {
+            let none = s.changes(&w, by, made(list), not_found).await;
+            assert!(none.is_empty(), "{none:?}");
+        }
+        assert_eq!(
+            s.changes(&w, &ann, made(s.trip), done).await,
+            ["- trip needs a new key", "- trip was left by ann"]
+        );
+    }
+);
+
+with_db!(
+    without_user_discovery_only_people_one_shares_a_list_with_are_found,
+    async |url: String| {
+        let w = world_with(&url, one_connection(&url), "off");
+        let ann = w.user("ann").await;
+        let (bob, cy, dan) = (w.user("bob").await, w.user("cy").await, w.user("dan").await);
+        let (eve, fay) = (w.user("eve").await, w.user("fay").await);
+        let db = w.pool.get().await.unwrap();
+        // Ann shares a list with Bob and with Fay, one now deleted with Cy, and her profile with
+        // Dan; Eve is only in one of Bob's.
+        let lists = [&ann, &ann, &ann, &bob];
+        let mut ids = Vec::new();
+        for (owner, others) in
+            lists
+                .iter()
+                .zip([vec![&bob, &fay], vec![&cy], vec![&dan], vec![&eve]])
+        {
+            let id = w.list(owner).await;
+            for o in others {
+                db.execute(
+                    "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+                    &[&id, &o.id],
+                )
+                .await
+                .unwrap();
+            }
+            ids.push(id);
+        }
+        db.batch_execute(&format!(
+            "update spaces set deleted_at = now() where id = '{}';
+             update spaces set kind = 'profile' where id = '{}';
+             update users set email_verified = false where id = '{}';",
+            ids[1], ids[2], fay.id
+        ))
+        .await
+        .unwrap();
+
+        let find = async |u: &User| w.get(&ann, &format!("/api/users?email={}", u.email)).await;
+        let a = find(&bob).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        assert_eq!(a.json()["id"], json!(bob.sid));
+        assert_eq!(a.json()["publicKey"], json!(bob.public_key));
+        let nobody = w.get(&ann, "/api/users?email=nobody@example.com").await;
+        for (u, why) in [
+            (&cy, "a deleted list"),
+            (&dan, "a profile"),
+            (&eve, "someone else's list"),
+            (&fay, "an address not confirmed"),
+        ] {
+            let a = find(u).await;
+            // As if there were no such account.
+            assert_eq!((a.status, &a.body), (nobody.status, &nobody.body), "{why}");
+        }
+    }
+);
+
+with_db!(
+    only_ones_own_groups_and_people_count_for_the_limits,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let db = w.pool.get().await.unwrap();
+        // Bob has all the groups one may have, Ann one less.
+        db.batch_execute(&format!(
+            "insert into groups (owner_id)
+               select case when n <= 20 then '{}' else '{}' end::uuid from generate_series(1, 39) n;",
+            bob.id, ann.id
+        ))
+        .await
+        .unwrap();
+        let make = async |user: &User, id: Uuid| {
+            let new = json!({ "id": id.to_string(), "sealed": NAME });
+            w.call(user, "POST", "/api/groups", Some(new)).await
+        };
+        let group = new_id();
+        let a = make(&ann, group).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        for user in [&ann, &bob] {
+            let a = make(user, new_id()).await;
+            assert_eq!(a.body, r#"{"error":"too_many_groups"}"#);
+        }
+
+        // 49 people in the group and invited, and as many in another one.
+        let other: Uuid = db
+            .query_one(
+                "select id from groups where owner_id = $1 limit 1",
+                &[&bob.id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        for g in [group, other] {
+            db.batch_execute(&format!(
+                "with people as (insert into users (owner_id)
+                   select null from generate_series(1, 48) returning id),
+                 n as (select id, row_number() over () as n from people),
+                 a as (insert into group_members (group_id, user_id, sealed, sealed_by)
+                   select '{g}', id, '{NAME}', id from n where n <= 40),
+                 b as (insert into group_invites (group_id, from_user, to_user, sealed)
+                   select '{g}', '{}', id, '{SEALED}' from n where n between 41 and 46)
+                 insert into pending_shares (group_id, from_user, email_hmac, via, expires_at)
+                   select '{g}', '{}', sha256(id::text::bytea), 'admin',
+                     now() + case when n = 48 then interval '-1 day' else interval '1 day' end
+                   from n where n > 46;",
+                ann.id, ann.id
+            ))
+            .await
+            .unwrap();
+        }
+        let invite = async |to: &User| {
+            let invite = json!({ "to": to.sid, "sealed": SEALED, "shares": [] });
+            let path = format!("/api/groups/{group}/invites");
+            w.call(&ann, "POST", &path, Some(invite)).await
+        };
+        // Ann, 40 members, 6 invited, one by email (another one's time is over): two more fit.
+        // The second one is asked twice: it still counts once.
+        let dan = w.user("dan").await;
+        for to in [&bob, &cy, &cy] {
+            let a = invite(to).await;
+            assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        }
+        assert_eq!(invite(&dan).await.body, r#"{"error":"group_full"}"#);
     }
 );
