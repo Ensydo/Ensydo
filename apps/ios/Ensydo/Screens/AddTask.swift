@@ -66,6 +66,7 @@ private struct AddButton: ViewModifier {
     if picking?.on != true {
       PlusButton("Add task") { adding = true } menu: { kinds }
         .accessibilityIdentifier("add")
+        .guideMark(.plus, beside: .init(top: 0, leading: 0, bottom: 12, trailing: 20))
     }
   }
 
@@ -199,6 +200,7 @@ struct AddSheet: View {
     .scrollBounceBehavior(.basedOnSize)
     .safeAreaInset(edge: .bottom, spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
+        if session.guide.beat == .add { GuideTyping(text: $text, when: new.card?.when.chip) }
         facts
         band
       }
@@ -211,6 +213,7 @@ struct AddSheet: View {
     .presentationBackground(Tone.card)
     .sensoryFeedback(.success, trigger: added)
     .onAppear {
+      session.guide.typing()
       if blank, let kept = session.takeUnadded() {
         text = kept.title
         draft = kept.rest

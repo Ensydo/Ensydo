@@ -232,6 +232,15 @@ private struct Tabs: View {
     }
     // The bar alone: what's on the pages keeps the app's tint.
     .tint(Tone.foreground)
+    .overlay {
+      GuideHost(
+        covered: covered, browsing: ways.tab == .browse, page: ways.pages[ways.tab]?.count ?? 0,
+        show: showGuided)
+    }
+    .onChange(of: ways.tab) { if ways.tab == .routines { session.guide.went() } }
+    .onChange(of: ways.pages[ways.tab]?.last) { _, place in
+      if place == .calendar { session.guide.went() }
+    }
     .environment(ways)
     .environment(card)
     .environment(routine)
@@ -280,6 +289,28 @@ private struct Tabs: View {
       else { return }
       ways.tab = .browse
       ways.pages[.browse] = [place]
+    }
+  }
+
+  private var covered: Bool {
+    card.task != nil || card.held != nil || card.day != nil || routine.routine != nil
+      || ways.start != nil
+  }
+
+  /// To the guide's task: its list, or its card where that list shows already.
+  private func showGuided() {
+    guard let task = session.guide.task else { return }
+    let inbox = task.listName == nil
+    let browse = session.browse.shown.model
+    let lists = (browse?.areas.flatMap(\.lists) ?? []) + (browse?.areas.compactMap(\.place) ?? [])
+    let list = inbox ? nil : lists.first { $0.id == task.listId }
+    let tab = inbox ? MainTab.inbox : .browse
+    let pages = list.map { [Place.list($0)] } ?? []
+    if ways.tab == tab, ways.pages[tab] ?? [] == pages {
+      card.task = .init(id: task.id)
+    } else {
+      ways.pages[tab] = pages
+      ways.tab = tab
     }
   }
 
@@ -411,6 +442,7 @@ extension Tone {
 /// What was just done, with its Undo, for a few seconds.
 private struct UndoToast: View {
   @Environment(Session.self) private var session
+  @Environment(Ways.self) private var ways: Ways?
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
   var body: some View {
@@ -425,6 +457,15 @@ private struct UndoToast: View {
             }
             .fontWeight(.semibold)
             .foregroundStyle(Tone.stateForeground)
+          }
+          if done.kind == "guideDoneAway", let ways {
+            Button("Open") {
+              session.forget(done)
+              ways.pages[.inbox] = []
+              ways.tab = .inbox
+            }
+            .fontWeight(.semibold)
+            .foregroundStyle(Tone.stateLink)
           }
           if done.canUndo {
             Button("Undo") { session.undo(done) }
