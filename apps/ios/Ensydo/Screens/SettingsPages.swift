@@ -382,7 +382,7 @@ struct HelpPage: View {
         }
       } label: {
         HStack(spacing: 12) {
-          Glyph(.forYou, 18).foregroundStyle(Tone.foreground).frame(width: 22)
+          Glyph(.forYou, 18).foregroundStyle(Tone.foreground).frame(minWidth: 22)
           SettingsWithHint(
             "Take the tour", "Sample lists to try every feature on. End the tour with one tap.")
         }
@@ -397,7 +397,7 @@ struct HelpPage: View {
         leave()
       } label: {
         HStack(spacing: 12) {
-          Glyph(.compass, 18).foregroundStyle(Tone.foreground).frame(width: 22)
+          Glyph(.compass, 18).foregroundStyle(Tone.foreground).frame(minWidth: 22)
           SettingsWithHint("First steps", "See them again, on a task of your own")
         }
       }
@@ -474,7 +474,7 @@ struct AboutPage: View {
         to: "https://ensydo.com/download/")
       NavigationLink(value: SettingsPage.licenses) {
         HStack(spacing: 12) {
-          Glyph(.licenses, 18).foregroundStyle(Tone.foreground).frame(width: 22)
+          Glyph(.licenses, 18).foregroundStyle(Tone.foreground).frame(minWidth: 22)
           SettingsWithHint(
             "Open-source licenses", "Every open-source package in Ensydo, with its license.")
         }
@@ -502,7 +502,7 @@ private struct SettingsLink: View {
     if let page {
       Link(destination: page) {
         HStack(spacing: 12) {
-          Glyph(icon, 18).foregroundStyle(Tone.foreground).frame(width: 22)
+          Glyph(icon, 18).foregroundStyle(Tone.foreground).frame(minWidth: 22)
           SettingsWithHint(name, hint)
         }
       }

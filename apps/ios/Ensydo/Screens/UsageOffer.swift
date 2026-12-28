@@ -19,6 +19,7 @@ struct NoticeCard: View {
         Text(verbatim: name).type(Typography.rowMedium).foregroundStyle(Tone.foreground)
         if !words.isEmpty {
           Text(verbatim: words).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+            .fixedSize(horizontal: false, vertical: true)
         }
         if let action {
           Button(action: go) {
