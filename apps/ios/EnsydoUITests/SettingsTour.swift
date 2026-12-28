@@ -35,4 +35,16 @@ nonisolated extension TourTests {
     done.tap()
     XCTAssert(done.waitForNonExistence(timeout: 5), "Settings stays open")
   }
+
+  /// Open before the settings are there, it finds them once they are.
+  // @feature:settings.sections-nav
+  @MainActor func testSettingsSearchFromTheStart() {
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-demo", "YES", "-tab", "lists", "-settings", "all", "-settingssearch", "time",
+    ]
+    app.launch()
+    let found = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Time format'"))
+    XCTAssert(found.firstMatch.waitForExistence(timeout: 30), "Time format isn't found")
+  }
 }
