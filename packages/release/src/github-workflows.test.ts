@@ -195,12 +195,13 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       expect(problems(read(f), f)).toEqual([]);
     });
 
-  it('CI builds the macOS app and runs the e2e specs in the shards its plan picked', () => {
+  it('CI builds the macOS app and runs the e2e specs and motion:check in the shards its plan picked', () => {
     const ci = read('ci.yml');
     expect(ci).toMatch(/^ {2}desktop-mac:\n(?: {4}.*\n|\n)*? {4}runs-on: macos-latest$/m);
     expect(ci).toMatch(/pnpm --filter @ensydo\/desktop mac /);
     expect(ci).toMatch(/shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.e2e_shards\) \}\}/);
-    expect(ci).toMatch(/--shard="\$SHARD\/\$SHARDS"/);
+    expect(ci).toMatch(/shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.motion_shards\) \}\}/);
+    expect(ci.match(/--shard="\$SHARD\/\$SHARDS"/g)).toHaveLength(2);
     expect(ci).toMatch(/node packages\/release\/src\/cli\.ts pr-gates /);
   });
 
