@@ -784,8 +784,10 @@ jobs:
         run: node packages/release/src/cli.ts native-sees --check
 
   # Every crate's tests but the server's, which `test-rust-server` runs on every run.
-  # In two jobs, half the time each (16 to 18 minutes in one): `core`, every crate but the server
-  # (test-rust-server's) and the sync e2e, and `sync`, the sync e2e and the core as the web builds it.
+  # In three jobs of about the same time (16 to 18 minutes in one): `core`, every crate but the
+  # server (test-rust-server's) and the sync e2e; `accounts`, the sync e2e's files named in
+  # ACCOUNTS; and `sync`, the core as the web builds it and the sync e2e's other files, so a new
+  # one runs there without being named.
   rust-test:
     needs: plan
     if: needs.plan.outputs.rust == 'true' && inputs.only != 'android'
@@ -794,7 +796,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [core, sync]
+        part: [core, sync, accounts]
     # The sync e2e (ensydo-sync-e2e) starts the server against a database of its own.
     services:
       postgres:
@@ -815,16 +817,18 @@ jobs:
       CARGO_TERM_COLOR: always
       RUSTFLAGS: -D warnings
       TEST_DATABASE_URL: postgres://ensydo:test@localhost:5432/ensydo
+      ACCOUNTS: account email_change sharing sharing_core
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # `accounts` builds a part of what `sync` does, so it reads that one's cache.
       - name: Cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates
-          shared-key: test-${{ matrix.part }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: test-${{ matrix.part == 'core' && 'core' || 'sync' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part != 'accounts' }}
 
       - name: Tests
         if: matrix.part == 'core'
@@ -836,9 +840,24 @@ jobs:
         if: matrix.part == 'sync'
         run: cargo test --locked -p ensydo-core -p ensydo-core-wasm
 
+      # cargo fails on a name in ACCOUNTS that has no file.
       - name: The sync e2e
-        if: matrix.part == 'sync'
-        run: cargo test --locked -p ensydo-sync-e2e
+        if: matrix.part != 'core'
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          tests=()
+          for file in ensydo-sync-e2e/tests/*.rs; do
+            name=$(basename "$file" .rs)
+            [[ " $ACCOUNTS " == *" $name "* ]] || tests+=(--test "$name")
+          done
+          if [[ $PART == accounts ]]; then
+            tests=()
+            for name in $ACCOUNTS; do tests+=(--test "$name"); done
+          else
+            tests+=(--lib)
+          fi
+          cargo test --locked -p ensydo-sync-e2e "${tests[@]}"
 
   # The web app's unit tests, in 2 shards (3 minutes in one job).
   test-web:
