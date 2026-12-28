@@ -120,7 +120,7 @@ export const offered = (app: boolean): Provider[] =>
 
 /**
  * Whether a home computer's address is this computer: the lighter consent sheet says "this
- * computer", else "a computer on your network" (still the person's own: no cloud sheet).
+ * computer", else what `homePlace` says (still the person's own: no cloud sheet).
  */
 export function onThisComputer(base: string): boolean {
   try {
@@ -128,6 +128,38 @@ export function onThisComputer(base: string): boolean {
     return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
   } catch {
     return false;
+  }
+}
+
+/** Where a home computer's model is, as far as its address tells: the consent says no more */
+export type HomePlace = 'this' | 'network' | 'elsewhere';
+
+/** An IP address of a private network: the private ranges, link-local, CGNAT (Tailscale), ULA */
+function privateAddress(host: string): boolean {
+  if (host.startsWith('[')) return /^\[(f[cd]|fe[89ab])/.test(host);
+  const v4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host);
+  if (!v4) return false;
+  const [a, b] = [Number(v4[1]), Number(v4[2])];
+  return (
+    a === 10 ||
+    a === 127 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 169 && b === 254) ||
+    (a === 100 && b >= 64 && b <= 127)
+  );
+}
+
+/**
+ * 'network' only for a private IP address: nobody here looks a name up, so a name and every
+ * public address is 'elsewhere', which the consent names without calling it one's own
+ */
+export function homePlace(base: string): HomePlace {
+  if (onThisComputer(base)) return 'this';
+  try {
+    return privateAddress(new URL(base).hostname) ? 'network' : 'elsewhere';
+  } catch {
+    return 'elsewhere';
   }
 }
 

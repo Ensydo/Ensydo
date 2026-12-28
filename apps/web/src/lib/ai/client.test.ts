@@ -1,7 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { AiError, chat, findLocal, listModels, parseAnswer, type ModelSetup } from './client';
-import { PROVIDERS, WEB_ORIGINS, offered, onThisComputer, provider, reachable } from './providers';
+import {
+  PROVIDERS,
+  WEB_ORIGINS,
+  homePlace,
+  offered,
+  onThisComputer,
+  provider,
+  reachable,
+} from './providers';
 
 const req = {
   system: 'sys',
@@ -171,4 +179,19 @@ describe('where Ask may send', () => {
     expect(onThisComputer('http://desk.home.arpa:11434/v1')).toBe(false);
     expect(onThisComputer('nope')).toBe(false);
   });
+
+  it.each([
+    ['http://localhost:11434/v1', 'this'],
+    ['https://[::1]/v1', 'this'],
+    ['http://10.1.2.20:11434/v1', 'network'],
+    ['https://172.16.0.9/v1', 'network'],
+    ['https://[fd00::5]/v1', 'network'],
+    // Not the person's network, or a name nobody looked up (bVpLkmST)
+    ['https://172.32.0.9/v1', 'elsewhere'],
+    ['https://93.184.216.34/v1', 'elsewhere'],
+    ['https://[2606:2800:220:1::1]/v1', 'elsewhere'],
+    ['https://models.example.com/v1', 'elsewhere'],
+    ['http://desk.home.arpa:11434/v1', 'elsewhere'],
+    ['nope', 'elsewhere'],
+  ])('the consent says where %s is: %s', (base, place) => expect(homePlace(base)).toBe(place));
 });
