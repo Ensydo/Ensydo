@@ -165,7 +165,9 @@ pub async fn update_item_typed<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
         changes
     })
-    .await
+    .await?;
+    engine.typed_stored();
+    Ok(())
 }
 
 /// `updateItems`: changes several items in one write: all of them land, or none (with

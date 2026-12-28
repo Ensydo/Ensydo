@@ -394,6 +394,44 @@ describe('a description typed over an older one', () => {
     expect(await body(a)).toBe('oat milk\n\neggs\nmilk 2 litres!');
   });
 
+  it('has every line once when both write on, below each other or in one place', async () => {
+    for (const [was, sep] of [
+      ['milk', '\n\n'],
+      ['- milk', '\n- '],
+    ] as const) {
+      const { a, b, id, body } = await changedElsewhere(was, was);
+      // Neither screen shows what the other wrote, while they type.
+      let [shownA, shownB] = [was, was];
+      const words = ['b', 'br', 'bread', 'bread r', 'bread rolls'];
+      for (const word of words) {
+        const [nextA, nextB] = [`${was}${sep}${word}`, `${was}${sep}my ${word}`];
+        await updateItem(a, id, { body: nextA }, shownA);
+        await a.sync();
+        await b.sync();
+        await updateItem(b, id, { body: nextB }, shownB);
+        await b.sync();
+        await a.sync();
+        [shownA, shownB] = [nextA, nextB];
+      }
+      const lines = (await body(a))!.split(sep).sort();
+      expect(lines).toEqual([was, 'bread rolls', 'my bread rolls'].sort());
+      expect(await body(b)).toBe(await body(a));
+    }
+  });
+
+  it('leaves what somebody else put back or took out while it is typed', async () => {
+    const { a, b, id, body } = await changedElsewhere('milk', 'milk\n\neggs');
+    await updateItem(a, id, { body: 'milk\n\ntea' }, 'milk');
+    await a.sync();
+    await b.sync();
+    // The text from before the tea.
+    await updateItem(b, id, { body: 'milk\n\neggs' });
+    await b.sync();
+    await a.sync();
+    await updateItem(a, id, { body: 'oat milk\n\ntea' }, 'milk\n\ntea');
+    expect(await body(a)).toBe('oat milk\n\neggs');
+  });
+
   it('does not bring back a line deleted elsewhere after it was typed', async () => {
     const { a, b, id, body } = await changedElsewhere('milk', 'milk');
     await updateItem(a, id, { body: 'milk\n\neggs' }, 'milk');

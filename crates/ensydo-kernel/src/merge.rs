@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
-use crate::diff3::{Block, common_lines, diff3_merge};
+use crate::diff3::{Block, apply_change, common_lines, diff3_merge};
 use crate::js::{ByValue, canonical_ge, canonical_json, cmp_utf16, distinct, js_order, truthy};
 
 /// JSON object.
@@ -781,6 +781,21 @@ pub fn merge_text(older: &str, base: &str, newer: &str) -> String {
         }
     }
     lines.join("\n")
+}
+
+/// What typing `text` over `was` makes of `stored`, which has what was typed before and may have
+/// more (another device's lines, not shown where it's typed); and whether both changed the same
+/// lines. Only for text that's being typed: versions of a record merge with [`merge_text`].
+#[must_use]
+pub fn merge_typed(stored: &str, was: &str, text: &str) -> (String, bool) {
+    if stored == was || stored == text {
+        return (text.to_owned(), false);
+    }
+    let a: Vec<&str> = stored.split('\n').collect();
+    let o: Vec<&str> = was.split('\n').collect();
+    let b: Vec<&str> = text.split('\n').collect();
+    let (out, both) = apply_change(&a, &o, &b);
+    (out.join("\n"), both)
 }
 
 /// `mergeStamped`: two versions of a record or entry, value by value.

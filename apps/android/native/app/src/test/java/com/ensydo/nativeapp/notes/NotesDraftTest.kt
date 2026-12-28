@@ -58,6 +58,28 @@ class NotesDraftTest {
         assertEquals(1, draft.revision)
     }
 
+    // Typed and taken back: nothing is saved, and the change that waited comes after all.
+    // @feature:tasks.description
+    @Test
+    fun aChangeThatWaitedIsShownWhenWhatWasTypedIsTakenBack() {
+        draft.writing = true
+        draft.typed("one!")
+        draft.take("one\n\ntwo")
+        draft.typed("one")
+        assertEquals(null, draft.flush())
+        draft.writing = false
+        draft.take("one\n\ntwo")
+        assertEquals("one\n\ntwo", draft.shown)
+        // But not the text from before a save that hasn't come back yet.
+        draft.typed("mine")
+        assertEquals("mine", draft.flush())
+        draft.typed("mine!")
+        draft.typed("mine")
+        assertEquals(null, draft.flush())
+        draft.take("one\n\ntwo")
+        assertEquals("mine", draft.latest)
+    }
+
     // The other device puts back the text from before what was written here.
     // @feature:tasks.description
     @Test

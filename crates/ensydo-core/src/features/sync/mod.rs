@@ -922,7 +922,11 @@ fn write(host: &mut Host, now: i64, record: RecordRef, fields: Obj, over: Option
                 readable(&next, now)?;
                 Ok(next)
             })
-            .await
+            .await?;
+            if over.is_some() {
+                e.typed_stored();
+            }
+            Ok(())
         };
         (Some(wrote), done.await)
     });

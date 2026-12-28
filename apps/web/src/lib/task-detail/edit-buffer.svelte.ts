@@ -1,6 +1,6 @@
 import { oneLine } from '#lib/one-line.js';
 import { holdUnsaved } from '#lib/unsaved.js';
-import { mergeText } from '@ensydo/kernel';
+import { mergeTyped } from '@ensydo/kernel';
 import { untrack } from 'svelte';
 import type { DetailProps } from './props.js';
 
@@ -48,12 +48,6 @@ export function createEditBuffer(
    * merged with what came in meanwhile (knownBody) when it's saved.
    */
   let baseBody = seenBody;
-  /**
-   * The last save: what was typed, what it became, and the texts it was merged from. While the
-   * field still has what was typed and nothing came in, the next save is merged from the same
-   * texts: from the save before, a line both sides changed would be there once more every time.
-   */
-  let last = { typed: seenBody, saved: seenBody, from: seenBody, theirs: seenBody };
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   $effect(() => {
@@ -90,20 +84,14 @@ export function createEditBuffer(
     if (changes.title !== undefined) knownTitle = changes.title;
     let was: string | undefined;
     if (changes.body !== undefined) {
-      // With what came in since the field's text was written from (another device's lines). What
-      // is stored and not shown here yet, the write merges (`was`).
+      // What came in since the field's text was written from (another device's lines) stays: the
+      // write merges the two (`was`), with what's stored by then, shown here already or not.
       const typed = changes.body;
-      was = knownBody;
-      const { from, theirs } =
-        last.typed === baseBody && last.saved === was ? last : { from: baseBody, theirs: was };
-      const saved = mergeText(theirs, from, typed);
-      // (Nothing here that isn't in the field: from now on it's as typed.)
-      last =
-        saved === typed
-          ? { typed, saved, from: typed, theirs: typed }
-          : { typed, saved, from, theirs };
-      changes.body = knownBody = saved;
+      was = baseBody;
+      knownBody = mergeTyped(knownBody, was, typed);
       baseBody = typed;
+      // (A new task isn't stored: it's the draft that gets this.)
+      if (p.draft) changes.body = knownBody;
     }
     return p.onchange(pendingId, changes, was);
   }

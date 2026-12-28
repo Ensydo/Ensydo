@@ -8,8 +8,8 @@
   (`new:files`), written only when they change, not with every word.
 - **A description that changed elsewhere while it's typed in here is merged, not written over**
   (`task-detail/edit-buffer.svelte.ts`). The details keep the text the field was written from and
-  the newest the task has; a save is core's line merge of the two with what's typed (`mergeText`,
-  the same as sync's), and leaving the field shows the merged text. A title is last-write-wins:
+  the newest the task has; a save is core's line merge of the two with what's typed
+  (`mergeTyped`), and leaving the field shows the merged text. A title is last-write-wins:
   one that came in while it was typed in shows once the field is left. **Why:** if the field kept
   its text after the change came in, the next keystroke would save the old text and delete the
   other side's lines everywhere, before sync's three-way merge ever saw them.
@@ -18,10 +18,12 @@
   `writeText`), and the kernel merges it with what's stored at that moment, in the write's own
   transaction. **Why:** a change can be stored and not shown yet (for a moment on the web; for as
   long as somebody types on the phones), and a write over it would delete its lines on every device:
-  it's based on them, so sync has nothing left to merge. **While the typing goes on, every save is
-  merged from the texts the first one was** (the engine keeps them, for the description typed last,
-  in memory only): the screen doesn't show what was merged in, and merged from the save before, a
-  line both sides changed would be there once more with every save. A description typed over one
+  it's based on them, so sync has nothing left to merge. **Each save is what
+  changed since the one before it, applied to what's stored** (`mergeTyped`), which has that one in
+  it: the engine needs no memory of the typing, and what others put in, take out or put back in the
+  meantime holds. A line written right below or above the one being typed is a change of its own
+  there, not a conflict as in sync's merge: else each save would leave a line half typed. Only a
+  line both sides changed is there twice, once in each version. A description typed over one
   that's kept over a restart is merged by the start itself and written without `was`. If the app is
   closed right after a save that was merged, the start can have such a line twice: rather that than
   a line less. Turning a description into a checklist and back, and list descriptions, still replace

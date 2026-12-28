@@ -1647,7 +1647,7 @@ fn link_titles(
                         return Ok(Vec::new());
                     }
                     if let Some((old, new)) = body {
-                        engine.rewrote(&id, "body", &old, &new);
+                        engine.rewrote(&id, "body", old, new);
                     }
                     Ok::<_, String>(vec![id.clone()])
                 }

@@ -350,7 +350,7 @@ pub(crate) struct State {
     pub crowded_out: BTreeSet<CrowdedOut>,
     pub pulled: PullStats,
     /// The description being typed ([`SyncEngine::typed_over`]).
-    pub typing: Option<typing::Typing>,
+    pub typing: typing::Typing,
     pub held_ms: f64,
     pub saved_clock: Option<String>,
     pub rekey_candidates: IndexSet<String>,

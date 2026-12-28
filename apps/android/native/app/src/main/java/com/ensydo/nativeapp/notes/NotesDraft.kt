@@ -51,6 +51,9 @@ internal class NotesDraft {
     private var echo = false
     private var replaced: String? = null
 
+    // [replaced] as it was before what's typed now: that again if it comes to nothing ([flush]).
+    private var replacedBefore: String? = null
+
     // Handed over ([handOver]) in this mode: the note is the core's again once the mode changes.
     private var mode: Any? = null
     private var handed = false
@@ -114,6 +117,7 @@ internal class NotesDraft {
      */
     fun typed(markdown: String) {
         latest = markdown
+        if (pending == null) replacedBefore = replaced
         replaced = stored
         wrote = true
         val save = gone
@@ -129,14 +133,21 @@ internal class NotesDraft {
     /**
      * What's typed and not saved yet, now to be saved, typed over [from]: with that a task's notes
      * keep the lines of a change that waits (the core merges the two), a list's are replaced.
-     * Nothing while the note is handed over: the answer comes first ([typed]).
+     * Nothing while the note is handed over: the answer comes first ([typed]). Nor when it's what
+     * was there before (typed and taken back): a change that waited is then shown.
      */
-    fun flush(): String? = pending?.takeUnless { handed }?.also {
+    fun flush(): String? {
+        val typed = pending?.takeUnless { handed } ?: return null
         pending = null
-        saved.addLast(it)
+        if (typed == base) {
+            replaced = replacedBefore
+            return null
+        }
+        saved.addLast(typed)
         replaced = stored
         from = base
-        base = it
+        base = typed
+        return typed
     }
 
     /** The note was handed over and typing has paused since, but nothing came back (a refused change): what's typed counts again. */

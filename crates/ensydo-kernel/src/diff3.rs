@@ -536,7 +536,7 @@ fn diff_indices(buffer1: &[&str], buffer2: &[&str]) -> Vec<DiffHunk> {
 }
 
 /// Which side a hunk of `diff3MergeRegions` comes from (`ab`).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Side {
     A,
     B,
@@ -706,6 +706,80 @@ pub fn diff3_merge<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> Vec<Block
     results
 }
 
+/// What the change from `o` to `b` makes of `a`, itself made from `o` with `b`'s earlier changes in
+/// it; and whether both changed the same lines. Unlike in [`diff3_merge`], changes that only touch
+/// (a line written below the one the other side is changing) are two changes, not one of both
+/// sides. Where both changed the same lines, one side is enough when it has all of the other's;
+/// else both are there, `a`'s first.
+#[must_use]
+pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s str>, bool) {
+    let mut hunks: Vec<(Side, DiffHunk)> = Vec::new();
+    for (side, buffer) in [(Side::A, a), (Side::B, b)] {
+        hunks.extend(diff_indices(o, buffer).into_iter().map(|h| (side, h)));
+    }
+    // (Of two at one place, a line put in before it goes first.)
+    crate::sorted::sort_shared(&mut hunks, |(_, x), (_, y)| {
+        (x.b1_start, x.b1_len > 0).cmp(&(y.b1_start, y.b1_len > 0))
+    });
+    let mut out: Vec<&'s str> = Vec::new();
+    let (mut at, mut both) = (0usize, false);
+    let mut hunks = hunks.into_iter().peekable();
+    while let Some((side, hunk)) = hunks.next() {
+        let start = hunk.b1_start;
+        let mut end = start + hunk.b1_len;
+        let mut region = vec![(side, hunk)];
+        while let Some(next) = hunks.next_if(|(_, h)| {
+            h.b1_start < end || (h.b1_start == end && start == end && h.b1_len == 0)
+        }) {
+            end = end.max(next.1.b1_start + next.1.b1_len);
+            region.push(next);
+        }
+        out.extend(o.get(at..start).unwrap_or_default());
+        at = end;
+        // The region as each side has it.
+        let of = |side: Side, buffer: &[&'s str]| {
+            let (mut lines, mut from, mut changed) = (Vec::new(), start, false);
+            for (_, h) in region.iter().filter(|(s, _)| *s == side) {
+                changed = true;
+                lines.extend(o.get(from..h.b1_start).unwrap_or_default());
+                lines.extend(
+                    buffer
+                        .get(h.b2_start..h.b2_start + h.b2_len)
+                        .unwrap_or_default(),
+                );
+                from = h.b1_start + h.b1_len;
+            }
+            lines.extend(o.get(from..end).unwrap_or_default());
+            changed.then_some(lines)
+        };
+        match (of(Side::A, a), of(Side::B, b)) {
+            (Some(theirs), Some(mine)) => {
+                if has_all(&theirs, &mine) {
+                    out.extend(theirs);
+                } else if has_all(&mine, &theirs) {
+                    out.extend(mine);
+                } else {
+                    both = true;
+                    out.extend(theirs);
+                    out.extend(mine);
+                }
+            }
+            (Some(lines), None) | (None, Some(lines)) => out.extend(lines),
+            (None, None) => {}
+        }
+    }
+    out.extend(o.get(at..).unwrap_or_default());
+    (out, both)
+}
+
+/// Whether `lines` has all of `part`, in its order, and `part` has more than empty lines (nothing
+/// at all is part of anything).
+fn has_all(lines: &[&str], part: &[&str]) -> bool {
+    let mut left = lines.iter();
+    (part.is_empty() || part.iter().any(|l| !l.trim().is_empty()))
+        && part.iter().all(|p| left.any(|l| l == p))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -737,6 +811,33 @@ mod tests {
         assert_eq!(both("abc", "abc"), "abc");
         assert_eq!(both("ab", "xy"), "");
         assert_eq!(both("", "ab"), "");
+    }
+
+    #[test]
+    fn a_change_applied_to_a_text_that_changed_too() {
+        let apply = |a: &str, o: &str, b: &str| {
+            let (lines, both) = apply_change(&chars(a), &chars(o), &chars(b));
+            (lines.concat(), both)
+        };
+        let one = |s: &str| (s.to_owned(), false);
+        // Nothing changed on one side.
+        assert_eq!(apply("abc", "abc", "aXc"), one("aXc"));
+        assert_eq!(apply("aXc", "abc", "abc"), one("aXc"));
+        // A line written right above or below the one being changed.
+        assert_eq!(apply("aYb", "ab", "aX"), one("aYX"));
+        assert_eq!(apply("abY", "ab", "aX"), one("aXY"));
+        assert_eq!(apply("Xb", "ab", "aY"), one("XY"));
+        // The same change twice.
+        assert_eq!(apply("aYX", "ab", "aX"), one("aYX"));
+        assert_eq!(apply("abX", "ab", "abX"), one("abX"));
+        assert_eq!(apply("abXY", "ab", "abX"), one("abXY"));
+        // The same line, or two lines at the same place.
+        assert_eq!(apply("aY", "ab", "aX"), ("aYX".to_owned(), true));
+        assert_eq!(apply("abY", "ab", "abX"), ("abYX".to_owned(), true));
+        // Changed there, deleted here, and the other way round.
+        assert_eq!(apply("aYc", "abc", "ac"), one("aYc"));
+        assert_eq!(apply("ac", "abc", "aYc"), one("aYc"));
+        assert_eq!(apply("", "ab", ""), one(""));
     }
 
     #[test]
