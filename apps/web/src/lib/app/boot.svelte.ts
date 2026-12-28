@@ -25,6 +25,7 @@ import type { Launch } from './launch.svelte';
 import { routeLaunch } from './launch-route';
 import { LOCAL_FILES } from './local-mode.svelte';
 import { ACCOUNT_KEY, keepMe, knownMe } from './records';
+import { startError } from './start-error';
 import type { SyncedSettings } from './synced-settings.svelte';
 
 /** Why the page started over (App.restart), for the login screen after it: this tab only */
@@ -263,7 +264,7 @@ export class Boot {
       await this.account.loadKeys(offline);
       await this.account.bootUnlock();
     } catch (err) {
-      this.app.message = err instanceof Error ? err.message : String(err);
+      this.app.message = startError(err);
       this.app.screen = 'error';
     }
   }

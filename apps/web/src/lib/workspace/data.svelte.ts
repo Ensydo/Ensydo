@@ -1114,6 +1114,14 @@ export class LocalData {
    */
   reader = (): SyncEngine | null => app.engine;
 
+  /** Says that a change wasn't stored, and what to do: free up space, else reload. */
+  notSaved = (err: unknown) =>
+    feedback.warn({
+      key: 'save',
+      message: m.change_not_saved(),
+      detail: storageFull(err) ? m.change_not_saved_full() : m.change_not_saved_retry(),
+    });
+
   /**
    * Every write of a screen or dialog goes through here (a lint rule keeps components off
    * `app.engine`). It runs after the edits asked for before it (a move must see a title edit
@@ -1181,12 +1189,7 @@ export class LocalData {
         // Anything else that kept it from being stored (a full disk, the database closed under
         // it, no engine after a 401) says so too: the typed text is gone once the field is left.
         // With what to do: free up space, else reload (a closed database, no engine).
-        if (phase === 'writing')
-          feedback.warn({
-            key: 'save',
-            message: m.change_not_saved(),
-            detail: storageFull(err) ? m.change_not_saved_full() : m.change_not_saved_retry(),
-          });
+        if (phase === 'writing') this.notSaved(err);
         throw err;
       } finally {
         ended();

@@ -27,6 +27,7 @@ import {
   keysOf,
   EnsydoDb,
   onHotRead,
+  REOPEN_MS,
   slowRead,
   spacesIn,
   type HotRead,
@@ -1518,6 +1519,36 @@ describe('older tasks read in steps (the Agents board, 21k records in one frame)
       expect(ids(await storage.all(pause))).toEqual(atOnce.all);
       expect(pauses).toBeGreaterThan(before);
     } finally {
+      vi.restoreAllMocks();
+      db.close();
+    }
+  });
+});
+
+describe('a database a full disk closed (zrVb0iBW)', () => {
+  it('opens again by itself once there is room', async () => {
+    const db = new EnsydoDb(`ensydo-full-${crypto.randomUUID()}`);
+    await db.meta.put({ key: 'a', value: 'x' });
+    db.close({ disableAutoOpen: false });
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const open = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      const req = {
+        error: new DOMException('Internal error opening backing store', 'UnknownError'),
+      } as IDBOpenDBRequest;
+      queueMicrotask(() =>
+        req.onerror?.({ target: req, preventDefault() {}, stopPropagation() {} } as never),
+      );
+      return req;
+    });
+    try {
+      await expect(db.meta.get('a')).rejects.toThrow();
+      open.mockRestore();
+      // Not over and over: only after a while.
+      await expect(db.meta.get('a')).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(REOPEN_MS);
+      expect((await db.meta.get('a'))?.value).toBe('x');
+    } finally {
+      vi.useRealTimers();
       vi.restoreAllMocks();
       db.close();
     }

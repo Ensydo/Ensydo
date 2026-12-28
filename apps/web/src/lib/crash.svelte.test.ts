@@ -89,5 +89,7 @@ describe('unexpected', () => {
       unexpected(new Error('ResizeObserver loop completed with undelivered notifications')),
     ).toBe(false);
     expect(unexpected(null)).toBe(false);
+    // A full device: the edit says so itself (zrVb0iBW).
+    expect(unexpected(new DOMException('full', 'QuotaExceededError'))).toBe(false);
   });
 });
