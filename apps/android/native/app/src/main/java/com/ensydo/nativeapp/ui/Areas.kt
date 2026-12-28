@@ -1,9 +1,6 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,9 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -21,16 +16,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.screens.list.MoveTarget
@@ -174,46 +166,25 @@ fun ColumnScope.AreaMenu(area: BrowseArea, canShare: Boolean = false, onPick: (A
 
 /**
  * An area's Archive or Delete with lists inside (the web's AreaArchiveDialog and TrashListDialog):
- * the lists named, then Cancel, Keep them (they leave the area first) and Archive or Delete them
- * too. [onAnswer] gets whether they go along.
+ * the lists named, then Archive or Delete them too, Keep them (they leave the area first) and Cancel.
+ * [onAnswer] gets whether they go along.
  */
 // @feature:areas.archive-delete
-@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun AreaListsDialog(ask: AreaAsk, onAnswer: (withLists: Boolean) -> Unit, onCancel: () -> Unit) {
-    val c = LocalColors.current
     val untitled = stringResource(R.string.untitled)
     val name = ask.name.ifEmpty { untitled }
     val names = ask.inside.joinToString(", ") { it.ifEmpty { untitled } }
-    AlertDialog(
-        onDismissRequest = onCancel,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it. Its long text
-        // would take the whole width: M3's 24 dp margin from the screen's edges instead.
-        modifier = Modifier.padding(horizontal = 24.dp).semantics { testTagsAsResourceId = true }.testTag("area-lists-dialog"),
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(if (ask.trash) R.string.trash_inside_title else R.string.area_archive_title, name)) },
-        text = { Text(stringResource(if (ask.trash) R.string.area_trash_desc else R.string.area_archive_desc, names)) },
-        // The three in a row that wraps (the German words are long), Cancel first, as the web's.
-        confirmButton = {
-            FlowRow(horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onCancel, modifier = Modifier.testTag("area-lists-cancel")) {
-                    Text(stringResource(R.string.action_cancel), color = c.foreground)
-                }
-                TextButton(onClick = { onAnswer(false) }, modifier = Modifier.testTag("area-lists-keep")) {
-                    Text(stringResource(R.string.trash_inside_keep), color = c.foreground)
-                }
-                TextButton(onClick = { onAnswer(true) }, modifier = Modifier.testTag("area-lists-all")) {
-                    Text(
-                        stringResource(if (ask.trash) R.string.trash_inside_all else R.string.area_archive_all),
-                        color = if (ask.trash) c.destructive else c.primaryText,
-                    )
-                }
-            }
-        },
+    ConfirmSheet(
+        "area-lists",
+        stringResource(if (ask.trash) R.string.trash_inside_title else R.string.area_archive_title, name),
+        stringResource(if (ask.trash) R.string.area_trash_desc else R.string.area_archive_desc, names),
+        stringResource(if (ask.trash) R.string.trash_inside_all else R.string.area_archive_all),
+        onConfirm = { onAnswer(true) },
+        onCancel = onCancel,
+        yes = "area-lists-all",
+        destructive = ask.trash,
+        other = OtherAnswer(stringResource(R.string.trash_inside_keep), "area-lists-keep") { onAnswer(false) },
     )
 }
 

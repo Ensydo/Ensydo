@@ -22,10 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -57,14 +54,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.EnsydoMaterial
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
-import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Crop
@@ -341,19 +337,8 @@ private fun TabButton(icon: List<String>, label: String, on: Boolean, tag: Strin
 /** "Discard your edits?" */
 @Composable
 private fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
-    val c = LocalColors.current
-    AlertDialog(
-        onDismissRequest = onKeep,
-        modifier = Modifier.testTag("picture-discard-dialog"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        title = { Text(stringResource(R.string.editor_discard_title)) },
-        dismissButton = {
-            TextButton(onClick = onKeep, modifier = Modifier.testTag("picture-keep")) { Text(stringResource(R.string.editor_keep), color = c.foreground) }
-        },
-        confirmButton = {
-            TextButton(onClick = onDiscard, modifier = Modifier.testTag("picture-discard")) { Text(stringResource(R.string.editor_discard), color = c.destructive) }
-        },
+    ConfirmSheet(
+        "picture-discard", stringResource(R.string.editor_discard_title), null, stringResource(R.string.editor_discard),
+        onConfirm = onDiscard, onCancel = onKeep, yes = "picture-discard", cancel = stringResource(R.string.editor_keep), no = "picture-keep",
     )
 }

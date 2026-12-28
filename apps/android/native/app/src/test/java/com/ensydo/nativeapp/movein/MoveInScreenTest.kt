@@ -168,6 +168,7 @@ class MoveInScreenTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { StuckAlert({ said += "again" }) { said += "leave" } } }
         rule.onNodeWithTag("move-in-stuck-again").performClick()
         rule.onNodeWithTag("move-in-stuck-leave").performClick()
+        rule.waitForIdle() // The sheet has ridden down.
         assertEquals(listOf("again", "leave"), said)
     }
 

@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,9 +50,7 @@ import com.ensydo.nativeapp.core.rust
 import com.ensydo.nativeapp.feedback.ReportAsk
 import com.ensydo.nativeapp.feedback.ReportState
 import com.ensydo.nativeapp.ui.DEFAULT_SERVER
-import com.ensydo.nativeapp.ui.DialogText
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.OutlinedButton
 import com.ensydo.nativeapp.ui.SheetField
@@ -63,6 +59,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
 import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import java.io.IOException
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
@@ -542,31 +539,12 @@ private fun Without(rest: Moved.Rest, on: MoveInActions) {
 /** Asked once more, with what it means: nothing brings back what no server has. */
 @Composable
 private fun WithoutAlert(rest: Moved.Rest, onWithout: () -> Unit, onCancel: () -> Unit) {
-    val c = LocalColors.current
-    AlertDialog(
-        onDismissRequest = onCancel,
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("move-in-without-dialog"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(R.string.move_in_without_title)) },
-        text = {
-            DialogText(
-                if (rest.entries == 0L) {
-                    stringResource(if (rest.local) R.string.move_in_without_all_local else R.string.move_in_without_all_account)
-                } else {
-                    counted(if (rest.local) R.plurals.move_in_without_local else R.plurals.move_in_without_account, rest.entries)
-                },
-            )
-        },
-        dismissButton = {
-            TextButton(onCancel, Modifier.testTag("move-in-without-cancel")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
-        },
-        confirmButton = {
-            TextButton(onWithout, Modifier.testTag("move-in-without-confirm")) { Text(stringResource(R.string.action_continue), color = c.destructive) }
-        },
-    )
+    val text = if (rest.entries == 0L) {
+        stringResource(if (rest.local) R.string.move_in_without_all_local else R.string.move_in_without_all_account)
+    } else {
+        counted(if (rest.local) R.plurals.move_in_without_local else R.plurals.move_in_without_account, rest.entries)
+    }
+    ConfirmSheet("move-in-without", stringResource(R.string.move_in_without_title), text, stringResource(R.string.action_continue), onWithout, onCancel)
 }
 
 @Composable

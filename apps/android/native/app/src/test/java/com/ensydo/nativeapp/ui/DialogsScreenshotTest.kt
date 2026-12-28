@@ -39,6 +39,13 @@ class DialogsScreenshotTest {
         compose.onNode(isDialog()).captureRoboImage("screenshots/dialog-$name.png")
     }
 
+    /** The questions that are sheets: the whole screen, once they're up. */
+    private fun sheet(name: String, content: @Composable () -> Unit) {
+        compose.setContent { EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { content() } } }
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/dialog-$name.png")
+    }
+
     private val changed = InviteAsk.KeyChanged("mara@example.com", "1f3a 90bc 77de 4c21 08aa 5be9 d1f0 6c34")
 
     @Test
@@ -55,13 +62,17 @@ class DialogsScreenshotTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun logOutOthers() {
-        compose.setContent { EnsydoTheme { SettingsFrame { LogOutOthersSheet(3, {}, {}) } } }
-        compose.waitForIdle()
-        captureScreenRoboImage("screenshots/dialog-log-out-others-dark.png")
-    }
+    fun logOutOthers() = sheet("log-out-others-dark") { SettingsFrame { LogOutOthersSheet(3, {}, {}) } }
 
     @Test
     @Config(qualifiers = "de-w412dp-h915dp-xxhdpi")
-    fun reminders() = dialog("reminders-de-light") { NotifyExplainDialog({}, {}) }
+    fun reminders() = sheet("reminders-de-light") { NotifyExplainDialog({}, {}) }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun localTasksDelete() = sheet("local-tasks-delete-light") { LocalTasksDeleteDialog({}, {}) }
+
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi", fontScale = 1.5f)
+    fun unsentCommentsLargeGerman() = sheet("unsent-comments-de-large-dark") { UnsentCommentsDialog(2, {}, {}) }
 }
