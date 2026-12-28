@@ -84,6 +84,42 @@ struct SessionTests {
     #expect(list.parts.flatMap(\.rows).map(\.task.title) == ["Look into a standing desk"])
   }
 
+  // @feature:tasks.title
+  @Test func aLinkInATitleIsReadByItsWords() async throws {
+    let s = try await started()
+    let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    await s.add("Read [the 🚰 guide](https://example.org/tap) or www.example.org now", from: .other)
+    let list = try await screen(s, .list(inbox.id), as: ListScreen.self) { !$0.parts.isEmpty }
+    let task = try #require(list.parts.flatMap(\.rows).first).task
+    #expect(task.name == "Read the 🚰 guide or www.example.org now")
+    #expect(task.titlePieces.map(\.start) == [0, 6, 44, 48, 63])
+    #expect(task.titlePieces.compactMap(\.url?.host) == ["example.org", "www.example.org"])
+
+    await s.add("Plain, with [no link](", from: .other)
+    let both = try await screen(s, .list(inbox.id), as: ListScreen.self) { $0.parts.flatMap(\.rows).count == 2 }
+    let plain = try #require(both.parts.flatMap(\.rows).map(\.task).first { $0.id != task.id })
+    #expect(!plain.hasTitleLinks)
+    #expect(plain.name == plain.title)
+  }
+
+  @Test func aBareLinkToATaskIsReadByThatTasksTitle() throws {
+    let text = #"""
+      [{"id":"a","listId":"l","listName":"","kind":"task","title":"See https://x.org/t/abc","done":false,
+      "cancelled":false,"hasNotes":false,"priority":0,"pinned":false,"overdue":false,"evening":false,"tags":[],
+      "comments":0,"unread":0,"attachments":0,"titleLinks":[{"from":4,"to":23,"text":"https://x.org/t/abc",
+      "url":"https://x.org/t/abc","bare":true,"task":"abc"}]}]
+      """#
+    let screen = #"{"rows":\#(text),"linkedTasks":[{"code":"abc","id":"b","title":"Buy milk","done":false}]}"#
+    struct Rows: Decodable { let rows: [TaskRow] }
+    let decoder = JSONDecoder()
+    let linked = try #require(try TitleLink.Tasks(screen, Data(screen.utf8)))
+    decoder.userInfo[TitleLink.Tasks.key] = linked
+    #expect(try decoder.decode(Rows.self, from: Data(screen.utf8)).rows.first?.name == "See Buy milk")
+    // One that's gone: its address.
+    #expect(try JSONDecoder().decode(Rows.self, from: Data(screen.utf8)).rows.first?.name == "See https://x.org/t/abc")
+    #expect(try TitleLink.Tasks(text, Data(text.utf8)) == nil)
+  }
+
   @Test func aTaskIsTaggedSkippedAndGivenUp() async throws {
     let s = try await started()
     let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
