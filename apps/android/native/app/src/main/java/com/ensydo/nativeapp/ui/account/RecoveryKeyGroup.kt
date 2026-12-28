@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.ui.account
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -40,13 +38,17 @@ import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.FieldGroup
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.largestLetters
-import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
-import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.SheetText
 
 /**
  * Settings' new recovery key (KeySettings.svelte), as the core answered: asking for the password,
@@ -116,10 +118,12 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
             }
         }
     }
-    // While the key shows, only its own buttons close it, and the window stays out of screenshots.
+    // While the key shows, only its own buttons close it, and the window stays out of screenshots, until it has ridden down.
+    val secret = rememberHeld(open, state.key != null)
     EnsydoSheet(
         visible = open,
-        dismissible = state.key == null,
+        look = SheetLook.Tiles,
+        dismissible = !secret,
         onDismiss = {
             if (!state.busy) {
                 open = false
@@ -127,7 +131,8 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
             }
         },
     ) {
-        NewRecoveryKeyBody(state, email, actions, unsaved = unsaved) {
+        // (Held in the sheet, so the key goes with it.)
+        NewRecoveryKeyBody(rememberHeld(open && !state.saved, state), email, actions, unsaved = unsaved) {
             open = false
             actions.onClose()
         }
@@ -166,20 +171,23 @@ internal fun ColumnScope.NewRecoveryKeyBody(
     SheetForm(step, title) {
         when {
             key == null -> {
-                SheetTitle(title)
-                Txt(stringResource(if (unsaved) R.string.reauth_title else R.string.keys_recovery_intro), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
-                SheetField(
-                    stringResource(R.string.settings_password_current),
-                    current,
-                    { current = it },
-                    "key-current",
-                    ContentType.Password,
-                    KeyboardType.Password,
-                    ImeAction.Done,
-                    secret = true,
-                    error = wrong,
-                )
-                wrong?.let { FormLine(it, "key-error") }
+                SheetHead(title, lines = 3)
+                SheetText(stringResource(if (unsaved) R.string.reauth_title else R.string.keys_recovery_intro))
+                FieldGroup {
+                    SheetField(
+                        stringResource(R.string.settings_password_current),
+                        current,
+                        { current = it },
+                        "key-current",
+                        ContentType.Password,
+                        KeyboardType.Password,
+                        ImeAction.Done,
+                        secret = true,
+                        error = wrong,
+                        inset = 0.dp,
+                    )
+                    wrong?.let { FormError(it, "key-error") }
+                }
                 PrimaryButton(
                     stringResource(if (state.busy) R.string.status_saving else R.string.action_continue),
                     "key-continue",
@@ -187,31 +195,34 @@ internal fun ColumnScope.NewRecoveryKeyBody(
                 ) { actions.onNew(current) }
             }
             !confirming -> {
-                SheetTitle(title)
-                Txt(desc ?: stringResource(R.string.keys_recovery_new_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 6)
+                SheetHead(title, lines = 3)
+                SheetText(desc ?: stringResource(R.string.keys_recovery_new_desc))
                 KeyBox(key)
                 RecoveryKeyActions(key, email, onError = { fileError = it })
-                fileError?.let { FormLine(it, "rk-file-error") }
+                fileError?.let { FormError(it, "rk-file-error", inset = 20.dp) }
                 PrimaryButton(stringResource(R.string.rk_saved_next), "rk-next") {
                     typed = ""
                     confirming = true
                 }
             }
             else -> {
-                SheetTitle(title)
-                Txt(stringResource(R.string.rk_confirm_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
-                SheetField(
-                    stringResource(R.string.rk_confirm),
-                    typed,
-                    { typed = it },
-                    "rk-confirm",
-                    ContentType.Password,
-                    KeyboardType.Password,
-                    ImeAction.Done,
-                    capitals = KeyboardCapitalization.Characters,
-                    error = wrong,
-                )
-                wrong?.let { FormLine(it, "rk-confirm-error") }
+                SheetHead(title, lines = 3)
+                SheetText(stringResource(R.string.rk_confirm_desc))
+                FieldGroup {
+                    SheetField(
+                        stringResource(R.string.rk_confirm),
+                        typed,
+                        { typed = it },
+                        "rk-confirm",
+                        ContentType.Password,
+                        KeyboardType.Password,
+                        ImeAction.Done,
+                        capitals = KeyboardCapitalization.Characters,
+                        error = wrong,
+                        inset = 0.dp,
+                    )
+                    wrong?.let { FormError(it, "rk-confirm-error") }
+                }
                 PrimaryButton(
                     if (state.busy) stringResource(R.string.status_saving) else save ?: stringResource(R.string.keys_recovery_save),
                     "rk-save",
@@ -243,23 +254,9 @@ internal fun KeyBox(key: RecoveryKey) {
     val c = LocalColors.current
     // (Two groups to a line with the largest letters.)
     val lines = key.value.split('-').chunked(if (largestLetters()) 2 else 4).joinToString("\n") { it.joinToString("-") }
-    SelectionContainer(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Txt(
-            lines,
-            Type.input,
-            c.foreground,
-            Modifier
-                .fillMaxWidth()
-                .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.surface))
-                .padding(horizontal = 12.dp, vertical = 14.dp)
-                .testTag("rk-key"),
-            align = TextAlign.Center,
-            maxLines = Int.MAX_VALUE,
-        )
+    FieldGroup {
+        SelectionContainer {
+            Txt(lines, Type.input, c.foreground, Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("rk-key"), align = TextAlign.Center, maxLines = Int.MAX_VALUE)
+        }
     }
-}
-
-@Composable
-internal fun FormLine(text: String, tag: String) {
-    Txt(text, Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag(tag), maxLines = 4)
 }

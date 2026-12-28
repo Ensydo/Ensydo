@@ -138,7 +138,7 @@ fun RecoveryKeyActions(key: RecoveryKey, account: String, onError: (String?) -> 
         uri ?: return@rememberLauncherForActivityResult
         scope.launch { onError(if (writeTo(context, uri) { writeRecoveryPdf(text, it) }) null else pdfFailed) }
     }
-    ButtonRow(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    ButtonRow(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         KeyAction(stringResource(if (copied) R.string.action_copied else R.string.action_copy), "rk-copy") {
             val clip = ClipData.newPlainText("", key.value).apply {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

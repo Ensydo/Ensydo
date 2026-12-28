@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -15,10 +14,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
@@ -45,15 +44,9 @@ internal fun signInMessage(code: String, backup: Boolean = false): String = when
 }
 
 @Composable
-internal fun SignInError(code: String?, signUp: Boolean = false, backup: Boolean = false) {
+internal fun SignInError(code: String?, signUp: Boolean = false, backup: Boolean = false, inset: Dp = 0.dp) {
     code ?: return
-    Txt(
-        passkeySignInMessage(code) ?: browserSignInMessage(code) ?: signUpMessage(code, signUp) ?: signInMessage(code, backup),
-        Type.xs,
-        LocalColors.current.destructive,
-        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("signin-error"),
-        maxLines = 4,
-    )
+    FormError(passkeySignInMessage(code) ?: browserSignInMessage(code) ?: signUpMessage(code, signUp) ?: signInMessage(code, backup), "signin-error", inset)
 }
 
 /** Why "Create account" went back to signing in: the server takes no new accounts, or only with an invitation. */
@@ -61,13 +54,7 @@ private val NO_SIGN_UP = setOf("invite_only", "signup_disabled")
 
 /** [NO_SIGN_UP] in words: how this server is, not something done wrong, so quiet as on the web. */
 @Composable
-private fun NoSignUp(code: String) = Txt(
-    signUpMessage(code).orEmpty(),
-    Type.xs,
-    LocalColors.current.mutedForeground,
-    Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("signin-no-signup"),
-    maxLines = 4,
-)
+private fun NoSignUp(code: String) = FieldHint(signUpMessage(code).orEmpty(), "signin-no-signup", Modifier.announced())
 
 /** The second step: the code from the authenticator app, or a backup code. */
 @Composable
@@ -77,25 +64,21 @@ internal fun ColumnScope.TwoStepBody(state: UiState, onSubmit: (String) -> Unit,
     var backup by rememberSaveable { mutableStateOf(false) }
     // The last code's error is about that code: gone once the other kind is asked for.
     var switched by remember(state.signInError) { mutableStateOf(false) }
-    val muted = LocalColors.current.mutedForeground
-    SheetTitle(stringResource(R.string.two_step_login_title))
-    Txt(
-        stringResource(if (backup) R.string.two_step_login_backup_sub else R.string.two_step_login_sub),
-        Type.body,
-        muted,
-        Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-        maxLines = 3,
-    )
-    // Not autofilled: the authenticator's code, not an SMS one (the web's autocomplete="off").
-    SheetField(
-        stringResource(if (backup) R.string.two_step_login_backup_label else R.string.two_step_login_label),
-        code,
-        { code = it.trim() },
-        "signin-code",
-        keyboard = KeyboardType.Ascii,
-        ime = ImeAction.Done,
-    )
-    if (!switched) SignInError(state.signInError, backup = backup)
+    SheetHead(stringResource(R.string.two_step_login_title), lines = 3)
+    SheetText(stringResource(if (backup) R.string.two_step_login_backup_sub else R.string.two_step_login_sub))
+    FieldGroup {
+        // Not autofilled: the authenticator's code, not an SMS one (the web's autocomplete="off").
+        SheetField(
+            stringResource(if (backup) R.string.two_step_login_backup_label else R.string.two_step_login_label),
+            code,
+            { code = it.trim() },
+            "signin-code",
+            keyboard = KeyboardType.Ascii,
+            ime = ImeAction.Done,
+            inset = 0.dp,
+        )
+        if (!switched) SignInError(state.signInError, backup = backup)
+    }
     PrimaryButton(stringResource(R.string.action_login), "signin-code-submit", enabled = !state.signingIn && code.isNotBlank()) { onSubmit(code) }
     TextAction(
         stringResource(if (backup) R.string.two_step_login_use_app else R.string.two_step_login_use_backup),
@@ -151,50 +134,41 @@ internal fun ColumnScope.SignInBody(
     if (up && join != null) {
         JoinHeader(join)
     } else {
-        SheetTitle(if (up) stringResource(R.string.login_title_signup) else stringResource(R.string.login_title))
-        SheetField(stringResource(R.string.login_server), server, { server = it.trim() }, "signin-server", keyboard = KeyboardType.Uri)
+        SheetHead(if (up) stringResource(R.string.login_title_signup) else stringResource(R.string.login_title), lines = 3)
+        FieldGroup { SheetField(stringResource(R.string.login_server), server, { server = it.trim() }, "signin-server", keyboard = KeyboardType.Uri, inset = 0.dp) }
     }
     // @feature:account.app-handoff
     // Installed from a signed-in browser's link: its way comes first, the others stay below (as on the web).
     val browserFirst = state.fromBrowser != null && !up && onBrowser != null
     if (browserFirst) BrowserSignInButton(enabled = !state.signingIn && server.isNotBlank()) { onBrowser(server) }
-    SheetField(stringResource(R.string.login_email), email, { email = it.trim() }, "signin-email", EmailKind, KeyboardType.Email)
-    SheetField(
-        stringResource(R.string.login_password),
-        password,
-        { password = it },
-        "signin-password",
-        if (up) ContentType.NewPassword else ContentType.Password,
-        KeyboardType.Password,
-        ImeAction.Done,
-        secret = true,
-    )
-    if (!up) {
-        // @feature:account.forgot-password
-        // Always there: with mail the reset link, without it who can reset it (the web's LoginScreen).
-        if (state.forgotAdmin) {
-            Txt(
-                stringResource(R.string.login_forgot_admin),
-                Type.xs,
-                LocalColors.current.mutedForeground,
-                Modifier.padding(horizontal = 20.dp, vertical = 2.dp).announced().testTag("forgot-admin"),
-                maxLines = 3,
-            )
-        }
-        TextAction(stringResource(R.string.login_forgot), "login-forgot", Modifier.align(Alignment.End).padding(horizontal = 8.dp), enabled = !state.signingIn) {
-            onForgot(server, email)
-        }
-    }
-    if (up) {
-        Txt(
-            stringResource(R.string.login_password_hint),
-            Type.xs,
-            LocalColors.current.mutedForeground,
-            Modifier.padding(horizontal = 20.dp, vertical = 2.dp).testTag("signup-password-hint"),
-            maxLines = 3,
+    FieldGroup {
+        SheetField(stringResource(R.string.login_email), email, { email = it.trim() }, "signin-email", EmailKind, KeyboardType.Email, inset = 0.dp)
+        SheetField(
+            stringResource(R.string.login_password),
+            password,
+            { password = it },
+            "signin-password",
+            if (up) ContentType.NewPassword else ContentType.Password,
+            KeyboardType.Password,
+            ImeAction.Done,
+            secret = true,
+            inset = 0.dp,
         )
+        if (!up) {
+            // @feature:account.forgot-password
+            // Always there: with mail the reset link, without it who can reset it (the web's LoginScreen).
+            if (state.forgotAdmin) {
+                FieldHint(stringResource(R.string.login_forgot_admin), "forgot-admin", Modifier.announced())
+            }
+            TextAction(stringResource(R.string.login_forgot), "login-forgot", Modifier.align(Alignment.End), enabled = !state.signingIn, inset = 0.dp) {
+                onForgot(server, email)
+            }
+        }
+        if (up) {
+            FieldHint(stringResource(R.string.login_password_hint), "signup-password-hint")
+        }
+        if (!up && state.signInError in NO_SIGN_UP) NoSignUp(state.signInError!!) else SignInError(state.signInError, signUp = up)
     }
-    if (!up && state.signInError in NO_SIGN_UP) NoSignUp(state.signInError!!) else SignInError(state.signInError, signUp = up)
     val ready = !state.signingIn && server.isNotBlank() && email.isNotBlank() && password.isNotEmpty()
     // @feature:account.privacy-note
     // The privacy note, from under Create account or the sign-in's Privacy link.

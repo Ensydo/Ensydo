@@ -57,18 +57,25 @@ import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
-import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.account.deviceLabel
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.FieldGroup
+import com.ensydo.nativeapp.ui.FieldHint
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.lucide.Bot
 import com.ensydo.nativeapp.ui.lucide.KeyRound
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.SheetText
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.timeAgo
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** What Settings › API keys & agents does ([AccessViewModel]); its own for tests and screenshots. */
@@ -169,18 +176,14 @@ fun AccessSettingsSection(state: AccessState, actions: AccessActions, modifier: 
         }, onCancel = { confirm = null })
     }
     val shown = state.shown
-    EnsydoSheet(visible = shown != null, onDismiss = actions::hideKey, dismissible = false) {
-        SheetForm {
-            if (shown != null) {
-                val agentName = state.keysFor?.let { id -> agents?.find { it.id == id }?.name }?.ifEmpty { null } ?: stringResource(R.string.agents_unnamed)
-                ShownKeyBody(shown.first, shown.second, agentName, actions::hideKey)
-            }
-        }
+    EnsydoSheet(visible = shown != null, onDismiss = actions::hideKey, dismissible = false, look = SheetLook.Tiles) {
+        // Held in the sheet itself: the key goes away with it.
+        val agentName = state.keysFor?.let { id -> agents?.find { it.id == id }?.name }?.ifEmpty { null } ?: stringResource(R.string.agents_unnamed)
+        val (key, whose) = rememberHeld(shown != null, shown to agentName)
+        SheetForm { if (key != null) ShownKeyBody(key.first, key.second, whose, actions::hideKey) }
     }
-    EnsydoSheet(visible = state.reauth, onDismiss = actions::cancelReauth) {
-        SheetForm {
-            ReauthBody(state, actions)
-        }
+    EnsydoSheet(visible = state.reauth, onDismiss = actions::cancelReauth, look = SheetLook.Tiles) {
+        SheetForm { ReauthBody(rememberHeld(state.reauth, state), actions) }
     }
 }
 
@@ -319,16 +322,15 @@ internal fun KeysGroup(part: AccessPart, state: AccessState, agentName: String?,
 @Composable
 internal fun ShownKeyBody(part: AccessPart, key: ShownKey, agentName: String, onDone: () -> Unit) {
     val c = LocalColors.current
-    SheetTitle(stringResource(if (part == AccessPart.Keys) R.string.api_keys_title else R.string.agent_keys_title, agentName))
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("api-key-shown"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Txt(stringResource(if (key.login == null) R.string.api_keys_shown_once else R.string.agent_keys_shown_once), Type.body, c.mutedForeground, maxLines = 5)
+    SheetHead(stringResource(if (part == AccessPart.Keys) R.string.api_keys_title else R.string.agent_keys_title, agentName), lines = 3)
+    SheetText(stringResource(if (key.login == null) R.string.api_keys_shown_once else R.string.agent_keys_shown_once))
+    FieldGroup(Modifier.testTag("api-key-shown")) {
         Secret(key.text, "api-key-secret")
         if (key.login != null) {
             Txt(stringResource(R.string.agent_keys_login), Type.body, c.mutedForeground, maxLines = Int.MAX_VALUE)
             Secret(key.login, "api-key-login", sensitive = false)
         }
-        val secret = if (key.login == null) stringResource(R.string.api_keys_secret) else stringResource(R.string.agent_keys_secret, agentName)
-        Txt(secret, Type.xs, c.mutedForeground, maxLines = 3)
+        FieldHint(if (key.login == null) stringResource(R.string.api_keys_secret) else stringResource(R.string.agent_keys_secret, agentName))
     }
     PrimaryButton(stringResource(R.string.api_keys_done), "api-key-done", onClick = onDone)
     Spacer(Modifier.height(8.dp))
@@ -337,30 +339,32 @@ internal fun ShownKeyBody(part: AccessPart, key: ShownKey, agentName: String, on
 /** "Confirm it's you": the password, for the change that waits on a fresh sign-in. */
 @Composable
 internal fun ReauthBody(state: AccessState, actions: AccessActions) {
-    val c = LocalColors.current
     // Not saved: a password mustn't land in the activity's saved state on disk.
     var password by remember { mutableStateOf("") }
-    SheetTitle(stringResource(R.string.reauth_title))
-    Txt(stringResource(R.string.reauth_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
+    SheetHead(stringResource(R.string.reauth_title), lines = 3)
+    SheetText(stringResource(R.string.reauth_desc))
     val submit = { if (password.isNotEmpty() && !state.reauthBusy) actions.reauth(password) }
-    SheetField(
-        stringResource(R.string.settings_password_current),
-        password,
-        { password = it },
-        "reauth-password",
-        kind = ContentType.Password,
-        keyboard = KeyboardType.Password,
-        ime = ImeAction.Done,
-        secret = true,
-        onDone = submit,
-    )
-    state.reauthError?.let { code ->
-        val text = when (code) {
-            "invalid_credentials" -> stringResource(R.string.reauth_wrong_password)
-            "too_many_attempts" -> stringResource(R.string.login_too_many)
-            else -> stringResource(R.string.settings_offline)
+    FieldGroup {
+        SheetField(
+            stringResource(R.string.settings_password_current),
+            password,
+            { password = it },
+            "reauth-password",
+            kind = ContentType.Password,
+            keyboard = KeyboardType.Password,
+            ime = ImeAction.Done,
+            secret = true,
+            onDone = submit,
+            inset = 0.dp,
+        )
+        state.reauthError?.let { code ->
+            val text = when (code) {
+                "invalid_credentials" -> stringResource(R.string.reauth_wrong_password)
+                "too_many_attempts" -> stringResource(R.string.login_too_many)
+                else -> stringResource(R.string.settings_offline)
+            }
+            FormError(text, "reauth-error")
         }
-        ErrorLine(text, "reauth-error")
     }
     PrimaryButton(stringResource(R.string.reauth_confirm), "reauth-confirm", enabled = password.isNotEmpty() && !state.reauthBusy, onClick = submit)
     Spacer(Modifier.height(8.dp))
@@ -369,10 +373,10 @@ internal fun ReauthBody(state: AccessState, actions: AccessActions) {
 /** The name sheet: a new agent's or key's name, or an agent's new one. */
 @Composable
 private fun NameSheet(ask: NameAsk?, busy: Boolean, onDone: (NameAsk, String) -> Unit, onCancel: () -> Unit) {
-    EnsydoSheet(visible = ask != null, onDismiss = onCancel) {
+    EnsydoSheet(visible = ask != null, onDismiss = onCancel, look = SheetLook.Tiles) {
+        val shown = rememberHeld(ask != null, ask)
         SheetForm {
-            if (ask == null) return@SheetForm
-            val c = LocalColors.current
+            val ask = shown ?: return@SheetForm
             var name by rememberSaveable(ask) { mutableStateOf((ask as? NameAsk.Rename)?.name.orEmpty()) }
             val (title, label, placeholder, action) = when (ask) {
                 NameAsk.Agent -> listOf(R.string.agents_add, R.string.agents_name, R.string.agents_name_placeholder, R.string.agents_add_short)
@@ -382,18 +386,19 @@ private fun NameSheet(ask: NameAsk?, busy: Boolean, onDone: (NameAsk, String) ->
             }
             val ok = name.isNotBlank() && !busy
             val submit = { if (ok) onDone(ask, name.take(100)) }
-            SheetTitle(stringResource(title))
-            SheetField(
-                stringResource(label),
-                name,
-                { name = it.take(100) },
-                "access-name",
-                ime = ImeAction.Done,
-                onDone = submit,
-                placeholder = stringResource(placeholder),
-            )
-            if (ask is NameAsk.Rename) {
-                Txt(stringResource(R.string.agents_rename_hint), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 3)
+            SheetHead(stringResource(title), lines = 3)
+            FieldGroup {
+                SheetField(
+                    stringResource(label),
+                    name,
+                    { name = it.take(100) },
+                    "access-name",
+                    ime = ImeAction.Done,
+                    onDone = submit,
+                    placeholder = stringResource(placeholder),
+                    inset = 0.dp,
+                )
+                if (ask is NameAsk.Rename) FieldHint(stringResource(R.string.agents_rename_hint))
             }
             PrimaryButton(stringResource(action), "access-name-submit", enabled = ok, onClick = submit)
             Spacer(Modifier.height(8.dp))

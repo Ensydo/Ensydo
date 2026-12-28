@@ -36,14 +36,16 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.ConfirmSheet
-import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.FieldGroup
+import com.ensydo.nativeapp.ui.SheetText
+import com.ensydo.nativeapp.ui.TextAction
 import kotlinx.coroutines.launch
 import uniffi.ensydo_core_uniffi.DeviceLink
 import uniffi.ensydo_core_uniffi.ScannedLink
@@ -155,42 +157,41 @@ internal fun ColumnScope.DeviceLinkBody(shown: LinkShown, actions: DeviceLinkAct
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var copied by remember(shown.url) { mutableStateOf(false) }
-    SheetTitle(stringResource(R.string.link_title))
-    Txt(stringResource(R.string.link_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 5)
+    SheetHead(stringResource(R.string.link_title), lines = 3)
+    SheetText(stringResource(R.string.link_desc))
     when (shown.phase) {
         LinkPhase.Asking, LinkPhase.Waiting -> {
-            QrBox(shown.qr, Modifier.align(Alignment.CenterHorizontally))
-            Txt(
-                stringResource(R.string.link_waiting),
-                Type.xs,
-                c.mutedForeground,
-                Modifier.align(Alignment.CenterHorizontally).padding(4.dp).testTag("device-link-waiting"),
-                maxLines = atLarge(),
-                align = TextAlign.Center,
-            )
             val url = shown.url
-            Txt(
-                stringResource(if (copied) R.string.link_copied else R.string.link_copy),
-                Type.row,
-                // Neutral: colour is kept for what means something (an error).
-                if (url != null) c.foreground else c.mutedForeground,
-                Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(8.dp)
-                    .tap(enabled = url != null) {
-                        url ?: return@tap
-                        val clip = ClipData.newPlainText("", url).apply {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
-                            }
-                        }
-                        scope.launch {
-                            clipboard.setClipEntry(ClipEntry(clip))
-                            copied = true
+            FieldGroup {
+                QrBox(shown.qr, Modifier.align(Alignment.CenterHorizontally))
+                Txt(
+                    stringResource(R.string.link_waiting),
+                    Type.meta,
+                    c.mutedForeground,
+                    Modifier.align(Alignment.CenterHorizontally).testTag("device-link-waiting"),
+                    maxLines = atLarge(),
+                    align = TextAlign.Center,
+                )
+                TextAction(
+                    stringResource(if (copied) R.string.link_copied else R.string.link_copy),
+                    "device-link-copy",
+                    Modifier.align(Alignment.CenterHorizontally),
+                    enabled = url != null,
+                    // Neutral: colour is kept for what means something (an error).
+                    color = if (url != null) c.foreground else c.mutedForeground,
+                ) {
+                    url ?: return@TextAction
+                    val clip = ClipData.newPlainText("", url).apply {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
                         }
                     }
-                    .testTag("device-link-copy"),
-            )
+                    scope.launch {
+                        clipboard.setClipEntry(ClipEntry(clip))
+                        copied = true
+                    }
+                }
+            }
         }
         LinkPhase.Expired, LinkPhase.Wrong, LinkPhase.Failed -> {
             Txt(
@@ -210,12 +211,7 @@ internal fun ColumnScope.DeviceLinkBody(shown: LinkShown, actions: DeviceLinkAct
             PrimaryButton(stringResource(R.string.link_new), "device-link-new", onClick = actions.onNew)
         }
     }
-    Txt(
-        stringResource(R.string.action_back),
-        Type.row,
-        c.mutedForeground,
-        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = actions.onBack).testTag("device-link-back"),
-    )
+    TextAction(stringResource(R.string.action_back), "device-link-back", Modifier.align(Alignment.CenterHorizontally), onClick = actions.onBack)
     Spacer(Modifier.height(8.dp))
 }
 

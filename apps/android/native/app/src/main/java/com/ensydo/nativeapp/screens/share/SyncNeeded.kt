@@ -16,19 +16,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.EnsydoSheet
+import com.ensydo.nativeapp.ui.FieldGroup
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SITE
 import com.ensydo.nativeapp.ui.SheetForm
-import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.SheetText
 import java.util.Locale
 
 /**
@@ -41,7 +44,7 @@ import java.util.Locale
 fun SyncNeededHost(name: String?, canStart: Boolean, onStart: () -> Unit, onDismiss: () -> Unit) {
     // Kept while the sheet goes down, so its title doesn't vanish mid-slide.
     val shown = rememberHeld(name != null, name)
-    EnsydoSheet(visible = name != null, onDismiss = onDismiss) {
+    EnsydoSheet(visible = name != null, onDismiss = onDismiss, look = SheetLook.Tiles) {
         SheetForm {
             if (shown != null) {
                 SyncNeededBody(shown, canStart, onStart = {
@@ -58,9 +61,9 @@ fun SyncNeededHost(name: String?, canStart: Boolean, onStart: () -> Unit, onDism
 internal fun ColumnScope.SyncNeededBody(name: String, canStart: Boolean, onStart: () -> Unit, onNotNow: () -> Unit) {
     val c = LocalColors.current
     val context = LocalContext.current
-    SheetTitle(stringResource(R.string.share_title, name))
-    Column(Modifier.padding(horizontal = 20.dp).testTag("sync-needed"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Txt(stringResource(R.string.sync_needed_share_desc), Type.body, c.mutedForeground, maxLines = 6)
+    SheetHead(stringResource(R.string.share_title, name), lines = 3)
+    SheetText(stringResource(R.string.sync_needed_share_desc))
+    FieldGroup(Modifier.testTag("sync-needed")) {
         Perk(stringResource(R.string.sync_needed_share_free))
         Perk(stringResource(R.string.sync_needed_share_together))
         Perk(stringResource(R.string.sync_needed_share_e2e)) {

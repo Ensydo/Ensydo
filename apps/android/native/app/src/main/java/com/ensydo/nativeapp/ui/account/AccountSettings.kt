@@ -43,12 +43,18 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
-import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.FieldGroup
+import com.ensydo.nativeapp.ui.FieldHint
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.SheetLook
+import com.ensydo.nativeapp.ui.SheetText
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 
 /**
@@ -252,17 +258,18 @@ fun AccountSettingsSection(
         }
     }
 
-    EnsydoSheet(visible = confirming, onDismiss = { confirming = false }) {
-        SheetForm { ConfirmEmailBody(state, email, onSendCode, onConfirmEmail, onCancel = { confirming = false }) }
+    EnsydoSheet(visible = confirming, onDismiss = { confirming = false }, look = SheetLook.Tiles) {
+        // (Once it's done the form stays as it was while the sheet rides down.)
+        SheetForm { ConfirmEmailBody(rememberHeld(confirming && !state.emailConfirmed, state), email, onSendCode, onConfirmEmail, onCancel = { confirming = false }) }
     }
-    EnsydoSheet(visible = moving, onDismiss = { moving = false }) {
-        SheetForm { ChangeEmailBody(state.emailChange, onChangeEmail, onOtherEmail, onCancel = { moving = false }) }
+    EnsydoSheet(visible = moving, onDismiss = { moving = false }, look = SheetLook.Tiles) {
+        SheetForm { ChangeEmailBody(rememberHeld(moving && state.emailChange.done == null, state.emailChange), onChangeEmail, onOtherEmail, onCancel = { moving = false }) }
     }
-    EnsydoSheet(visible = changing, onDismiss = { changing = false }) {
+    EnsydoSheet(visible = changing, onDismiss = { changing = false }, look = SheetLook.Tiles) {
         SheetForm { ChangePasswordBody(state, onChangePassword, onCancel = { changing = false }) }
     }
     if (deleteSheet != null) {
-        EnsydoSheet(visible = deleting, onDismiss = { if (!state.deleteBusy) deleting = false }) {
+        EnsydoSheet(visible = deleting, onDismiss = { if (!state.deleteBusy) deleting = false }, look = SheetLook.Tiles) {
             deleteSheet { deleting = false }
         }
     }
@@ -298,38 +305,43 @@ internal fun ColumnScope.ChangePasswordBody(state: AccountSettingsState, onSubmi
     var repeat by remember { mutableStateOf("") }
     var mismatch by rememberSaveable { mutableStateOf(false) }
     val busy = state.passwordBusy
-    SheetTitle(stringResource(R.string.settings_change_password))
-    SheetField(
-        stringResource(R.string.settings_password_current),
-        current,
-        { current = it },
-        "password-current",
-        ContentType.Password,
-        KeyboardType.Password,
-        secret = true,
-    )
-    SheetField(
-        stringResource(R.string.settings_password_new),
-        next,
-        { next = it },
-        "password-new",
-        ContentType.NewPassword,
-        KeyboardType.Password,
-        secret = true,
-    )
-    Txt(stringResource(R.string.login_password_hint), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 2.dp), maxLines = 3)
-    SheetField(
-        stringResource(R.string.login_password_repeat),
-        repeat,
-        { repeat = it },
-        "password-repeat",
-        ContentType.NewPassword,
-        KeyboardType.Password,
-        ImeAction.Done,
-        secret = true,
-    )
+    SheetHead(stringResource(R.string.settings_change_password), lines = 3)
     val error = if (mismatch) stringResource(R.string.login_password_mismatch) else state.passwordError?.let { accountMessage(it, password = true) }
-    if (error != null) FormError(error, "password-error")
+    FieldGroup {
+        SheetField(
+            stringResource(R.string.settings_password_current),
+            current,
+            { current = it },
+            "password-current",
+            ContentType.Password,
+            KeyboardType.Password,
+            secret = true,
+            inset = 0.dp,
+        )
+        SheetField(
+            stringResource(R.string.settings_password_new),
+            next,
+            { next = it },
+            "password-new",
+            ContentType.NewPassword,
+            KeyboardType.Password,
+            secret = true,
+            inset = 0.dp,
+        )
+        FieldHint(stringResource(R.string.login_password_hint))
+        SheetField(
+            stringResource(R.string.login_password_repeat),
+            repeat,
+            { repeat = it },
+            "password-repeat",
+            ContentType.NewPassword,
+            KeyboardType.Password,
+            ImeAction.Done,
+            secret = true,
+            inset = 0.dp,
+        )
+        if (error != null) FormError(error, "password-error")
+    }
     PrimaryButton(
         stringResource(R.string.settings_change_password),
         "password-submit",
@@ -361,31 +373,28 @@ internal fun ColumnScope.ConfirmEmailBody(
     // A wrong or expired code is typed again.
     LaunchedEffect(state.emailError) { if (state.emailError != null) code = "" }
     val busy = state.emailBusy
-    SheetTitle(stringResource(R.string.email_status))
+    SheetHead(stringResource(R.string.email_status), lines = 3)
+    val error = state.emailError?.let { accountMessage(it, password = false) }
     if (state.codeSent) {
-        SheetField(
-            stringResource(R.string.email_code_label),
-            code,
-            { v -> code = v.filter(Char::isDigit).take(6) },
-            "email-confirm-code",
-            ContentType.SmsOtpCode,
-            KeyboardType.NumberPassword,
-            ImeAction.Done,
-        )
-        Txt(stringResource(R.string.email_code_sent, email), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 2.dp), maxLines = 3)
-        TextAction(
-            stringResource(R.string.email_code_again),
-            "email-confirm-again",
-            Modifier.padding(horizontal = 8.dp),
-            enabled = !busy,
-            style = Type.xs.copy(fontWeight = FontWeights.fontMedium),
-            color = c.primaryText,
-            onClick = onSendCode,
-        )
+        FieldGroup {
+            SheetField(
+                stringResource(R.string.email_code_label),
+                code,
+                { v -> code = v.filter(Char::isDigit).take(6) },
+                "email-confirm-code",
+                ContentType.SmsOtpCode,
+                KeyboardType.NumberPassword,
+                ImeAction.Done,
+                inset = 0.dp,
+            )
+            FieldHint(stringResource(R.string.email_code_sent, email))
+            SmallAction(stringResource(R.string.email_code_again), "email-confirm-again", enabled = !busy, onClick = onSendCode)
+            if (error != null) FormError(error, "email-confirm-error")
+        }
     } else {
-        Txt(stringResource(R.string.email_confirm_hint, email), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 3)
+        SheetText(stringResource(R.string.email_confirm_hint, email))
+        if (error != null) FormError(error, "email-confirm-error", inset = 20.dp)
     }
-    state.emailError?.let { FormError(accountMessage(it, password = false), "email-confirm-error") }
     PrimaryButton(
         stringResource(if (state.codeSent) R.string.email_confirm_action else R.string.email_code_send),
         "email-confirm-submit",
@@ -396,10 +405,10 @@ internal fun ColumnScope.ConfirmEmailBody(
     Cancel(busy, "email-confirm-cancel", onCancel)
 }
 
+/** A form's small link under its field (another code, another address). */
 @Composable
-internal fun FormError(text: String, tag: String) {
-    Txt(text, Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag(tag), maxLines = 3)
-}
+internal fun SmallAction(text: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) =
+    TextAction(text, tag, enabled = enabled, style = Type.meta.copy(fontWeight = FontWeights.fontMedium), color = LocalColors.current.primaryText, inset = 0.dp, onClick = onClick)
 
 @Composable
 internal fun ColumnScope.Cancel(busy: Boolean, tag: String, onCancel: () -> Unit) {
