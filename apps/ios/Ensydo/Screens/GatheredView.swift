@@ -2,7 +2,7 @@ import EnsydoKit
 import SwiftUI
 
 /// Tasks from every list that have something in common: assigned to the user, with a tag, a saved
-/// filter's, for anytime or put off.
+/// filter's, for anytime or put off. Or every note.
 struct GatheredView: View {
   private let what: Gathering
   /// The filter as Browse has it, until its page is there.
@@ -10,6 +10,8 @@ struct GatheredView: View {
   @State private var model: Listing<Gathered>
   @State private var picking = Picking()
   @State private var filtering = false
+  @Environment(Session.self) private var session
+  @Environment(OpenCard.self) private var card
 
   init(_ what: Gathering, filter: Browse.Filter? = nil, hub: ScreenHub) {
     self.what = what
@@ -22,6 +24,7 @@ struct GatheredView: View {
     case .assigned: return String(localized: "Assigned to me")
     case .anytime: return String(localized: "Anytime")
     case .someday: return String(localized: "Someday")
+    case .notes: return String(localized: "Notes")
     case .tag(let tag): return tag
     case .filter:
       let name = model.shown.model?.name ?? filter?.name ?? ""
@@ -34,6 +37,7 @@ struct GatheredView: View {
     case .assigned: String(localized: "Everything assigned to you, from all your lists")
     case .anytime: String(localized: "Everything you can do whenever it suits you")
     case .someday: String(localized: "Ideas and plans for later")
+    case .notes: String(localized: "All your notes in one place")
     case .tag: nil
     case .filter: model.shown.model?.description
     }
@@ -42,6 +46,7 @@ struct GatheredView: View {
   private var nothing: LocalizedStringResource {
     switch what {
     case _ where model.shown.model?.filters.chosen != nil: "No tasks match this filter."
+    case .notes: "Notes from all your lists show here."
     case .assigned: "Nothing assigned to you."
     case .anytime, .someday: "No open tasks."
     case .tag: "No open tasks with this tag."
@@ -54,6 +59,7 @@ struct GatheredView: View {
     case .tag(let tag): .tag(tag)
     case .anytime: .anytime
     case .someday: .someday
+    case .notes: .notes
     case .assigned, .filter: .other
     }
   }
@@ -83,7 +89,7 @@ struct GatheredView: View {
       tools: model.shown.model.map { _ in ViewButton(page: model) },
       below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
     ) { mark }
-    .addButton(from: from) { model.filter.keep($0) }
+    .modifier(Plus(from: from, note: what == .notes ? addNote : nil) { model.filter.keep($0) })
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
@@ -91,6 +97,43 @@ struct GatheredView: View {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }
     .task(id: model.look) { await model.run() }
+    .task(id: model.shown.model?.nextChangeAt) {
+      // A note turns a week old while the page is open.
+      guard let at = model.shown.model?.nextChangeAt else { return }
+      try? await Task.sleep(for: .seconds(max(1, Double(at) / 1000 - Date.now.timeIntervalSince1970)))
+      if !Task.isCancelled { session.tick() }
+    }
+  }
+
+  /// Made at once and opened: a note is written in its card.
+  private func addNote() {
+    let day = Date.now.formatted(date: .numeric, time: .omitted)
+    Task {
+      let title = String(localized: "New note \(day)")
+      guard let id = await session.add(title, from: .notes, note: true) else { return }
+      model.filter.keep(id)
+      card.open(note: id)
+    }
+  }
+
+  private struct Plus: ViewModifier {
+    let from: AddedFrom
+    /// Instead of asking for a task.
+    let note: (() -> Void)?
+    let added: (String) -> Void
+    @Environment(Picking.self) private var picking: Picking?
+
+    func body(content: Content) -> some View {
+      if let note {
+        content.safeAreaInset(edge: .bottom, alignment: .trailing) {
+          if picking?.on != true {
+            PlusButton("New note", action: note).accessibilityIdentifier("add note")
+          }
+        }
+      } else {
+        content.addButton(from: from, added: added)
+      }
+    }
   }
 
   @ViewBuilder private var mark: some View {
@@ -98,6 +141,7 @@ struct GatheredView: View {
     case .assigned: Glyph(.assigned, 30).foregroundStyle(Tone.pin)
     case .anytime: Glyph(.area, 30).foregroundStyle(Tone.anytime)
     case .someday: Glyph(.someday, 30).foregroundStyle(Tone.someday)
+    case .notes: Glyph(.notebook, 30).foregroundStyle(Tone.notes)
     case .tag:
       Glyph(.tag, 30).foregroundStyle(
         model.shown.model?.tagColor.map { Tints.color($0.color) } ?? Tone.mutedForeground)
@@ -113,7 +157,8 @@ struct GatheredView: View {
   private func rows(_ tasks: [TaskRow], _ page: Gathered, showList: Bool = false) -> some View {
     ForEach(tasks) {
       TaskRowView(
-        task: $0, showList: showList || page.options.group != "list", lines: page.options.lines)
+        task: $0, showList: showList || page.options.group != "list",
+        description: $0.preview?.joined(separator: "\n"), lines: page.options.lines)
     }
   }
 }

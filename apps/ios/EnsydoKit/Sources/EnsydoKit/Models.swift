@@ -163,6 +163,8 @@ public struct TaskRow: Hashable, Sendable, Decodable, Identifiable {
   public let sectionName: String?
   /// Whom it's assigned to: an id, which the screen's `rowPeople` says who it is.
   let assignee: RowPerson?
+  /// A note's first lines, on the page of all notes.
+  public let preview: [String]?
 
   /// Who it's assigned to, to show; nil also for someone no longer in its list.
   public var who: Assignee? { assignee.flatMap { $0.left.contains(listId) ? nil : $0.person } }
@@ -234,7 +236,8 @@ public struct Upcoming: Hashable, Sendable, Decodable, Viewed {
   public let filters: ListFilters
 }
 
-/// Tasks from every list that have something in common (the core's `ViewScreen`).
+/// Tasks from every list that have something in common (the core's `ViewScreen`), or every note
+/// (its `NotesScreen`).
 public struct Gathered: Hashable, Sendable, Decodable, Viewed {
   public struct Color: Hashable, Sendable, Decodable {
     public let color: String
@@ -246,12 +249,23 @@ public struct Gathered: Hashable, Sendable, Decodable, Viewed {
   public let description: String?
   public let options: ListOptions
   public let groups: [Upcoming.Part]
-  public let done: [TaskRow]
+  private let finished: [TaskRow]?
   /// Whether finished tasks can be shown: a filter can choose them itself.
-  public let offersDone: Bool
+  private let canShowDone: Bool?
   /// A tag's.
   public let tagColor: Color?
   public let filters: ListFilters
+  /// When a note moves from This week to Earlier.
+  public let nextChangeAt: Int64?
+
+  private enum CodingKeys: String, CodingKey {
+    case name, description, options, groups, tagColor, filters, nextChangeAt
+    case finished = "done"
+    case canShowDone = "offersDone"
+  }
+  public var done: [TaskRow] { finished ?? [] }
+  /// Notes are never finished.
+  public var offersDone: Bool { canShowDone ?? false }
 }
 
 /// A task's card.
