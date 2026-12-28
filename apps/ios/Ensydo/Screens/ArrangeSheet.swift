@@ -1,6 +1,17 @@
 import EnsydoKit
 import SwiftUI
 
+nonisolated func arr(_ what: String) {
+  let line = "ARR \(String(format: "%.3f", Date().timeIntervalSince1970)) \(what)\n"
+  let to = "/tmp/ensydo-arr.log"
+  if !FileManager.default.fileExists(atPath: to) { FileManager.default.createFile(atPath: to, contents: nil) }
+  guard let file = FileHandle(forWritingAtPath: to) else { return }
+  _ = try? file.seekToEnd()
+  try? file.write(contentsOf: Data(line.utf8))
+  try? file.close()
+}
+let probe = UserDefaults.standard.integer(forKey: "probe")
+
 /// The areas with their lists, each dragged by its grip: a list among its area's or into another
 /// area, an area among the user's own (Android's ArrangeSheet).
 // @feature:lists.reorder @feature:views.phone-arrange
@@ -13,6 +24,7 @@ struct ArrangeSheet: View {
   @State private var writing = 0
   @State private var asked: Asked?
   @State private var asking = false
+  @State private var odd = false
 
   /// A drop that changes who sees the list.
   private struct Asked {
@@ -26,13 +38,19 @@ struct ArrangeSheet: View {
 
   private var areas: [Browse.Area] { session.browse.shown.model?.areas ?? [] }
 
+  private func say(_ what: String) {
+    arr(what + " " + arrange.lines.map(\.id.suffix(3)).joined(separator: ","))
+  }
+
   var body: some View {
+    let _ = arr("body")
     NavigationStack {
       List {
         ForEach(arrange.lines) { line in
           row(line).moveDisabled(!line.movable).pageRow()
         }
         .onMove { from, to in
+          say("onMove \(Array(from)) \(to)")
           if let from = from.first { drop(from: from, to: to) }
         }
       }
@@ -46,7 +64,18 @@ struct ArrangeSheet: View {
     }
     .presentationDetents([.large])
     .presentationDragIndicator(.visible)
-    .onChange(of: areas, initial: true) { if writing == 0 { arrange = Arrange(areas) } }
+    .onChange(of: areas, initial: true) {
+      say("areas writing \(writing)")
+      if writing == 0 { arrange = Arrange(areas) }
+    }
+    .task {
+      while probe > 0, !Task.isCancelled {
+        try? await Task.sleep(for: .milliseconds(300))
+        if probe == 1 { session.browse.nudge() }
+        if probe == 2 { arrange = Arrange(areas) }
+        if probe == 3 { odd.toggle() }
+      }
+    }
     .alert(
       asked?.ask.kind == "unshare"
         ? "Stop sharing “\(asked?.name ?? "")”?" : "Share “\(asked?.name ?? "")”?",
@@ -101,6 +130,7 @@ struct ArrangeSheet: View {
     writing += 1
     Task {
       await session.browse.written()
+      say("written \(Arrange(areas).lines.map(\.id.suffix(3)).joined(separator: ","))")
       writing -= 1
       if writing == 0, !asking { arrange = Arrange(areas) }
     }
@@ -128,7 +158,7 @@ struct ArrangeSheet: View {
       .accessibilityAddTraits(.isHeader)
     case .list(let list):
       HStack(spacing: 12) {
-        ListIconView(icon: list.icon, color: Tone.list(list.color), size: 20)
+        ListIconView(icon: list.icon, color: Tone.list(list.color), size: 20).opacity(odd ? 1 : 0.99)
         Text(Words.name(list.name)).type(Typography.row).foregroundStyle(Tone.foreground)
           .lineLimit(1)
         Spacer(minLength: 0)

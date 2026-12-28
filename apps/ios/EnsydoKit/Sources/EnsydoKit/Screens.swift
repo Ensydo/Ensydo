@@ -316,6 +316,8 @@ public final class ScreenModel<Model: Decodable & Sendable> {
     }
   }
 
+  public func nudge() { again?() }
+
   private func tell(_ told: [CheckedContinuation<Void, Never>]) { for one in told { one.resume() } }
 
   /// Returns once `shown` has what was sent to the core before, or shows that it changed nothing:

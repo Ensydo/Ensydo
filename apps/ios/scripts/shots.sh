@@ -137,52 +137,7 @@ if [ "$part" != tests ]; then
 fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`.
-tests="tour testTour
-restart testLocalProfileSurvivesARestart
-reminder testReminder
-routines testRoutines
-routine-new testNewRoutine
-list-new testNewList
-dragging testDragging
-selecting testSelecting
-finding testFindingAndJumping
-history testHistory
-settings-search testSettingsSearch
-settings-search-early testSettingsSearchFromTheStart
-areas testAreas
-reminders testRemindersPage
-length testLengthAndOwnReminder
-import testGoogleTakeout
-backup-folder testBackupFolderAndRestore
-appearance testAppearance
-access testAccessibleSettings
-feedback testFeedback
-licenses testLicenses
-notification testSettingsNotification
-help testTourFromHelp
-guide testGuide
-arranging testArrangingLists
-board testBoard
-calendars testCalendarAndUpdates
-calendar-dragging testCalendarDragging
-calendar-layers testCalendarLayers
-comments testComments
-sharing-to-it testSharingToIt
-tile testTileByTheApp
-favourites testFavourites
-holding testHoldingATask
-holding-add testHoldingAdd
-template testListFromATemplate
-notes testNotes
-upcoming-calendar testUpcomingAsCalendar
-tip testTipFromHelp
-crash testCrashReport"
-# Every other line, so a new test joins a half by itself.
-case $part in
-tests-1) tests=$(awk 'NR % 2 == 1' <<<"$tests") ;;
-tests-2) tests=$(awk 'NR % 2 == 0' <<<"$tests") ;;
-esac
-
+tests="trial testTrial"
 recorder=
 stop_recording() {
   [ -n "$recorder" ] || return 0

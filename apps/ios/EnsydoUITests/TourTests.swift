@@ -866,6 +866,41 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  @MainActor func testTrial() {
+    let log = "/tmp/ensydo-arr.log"
+    for (probe, times) in [(0, 25), (1, 6), (2, 6), (3, 6)] {
+      for n in 1...times {
+        try? FileManager.default.removeItem(atPath: log)
+        let app = launch("-demo", "YES", "-tab", "lists", "-probe", "\(probe)")
+        see(app.buttons["list Groceries"], "the demo's lists")
+        let arrange = app.buttons["arrange"]
+        for _ in 0..<6 where !(arrange.exists && arrange.isHittable) { app.swipeUp() }
+        arrange.tap()
+        see(app.navigationBars["Arrange lists"], "the areas and their lists")
+        look(1)
+        let grips = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+        see(grips.element(boundBy: 1), "the grips")
+        let names = (0..<grips.count).map { grips.element(boundBy: $0).label }
+        func middle(_ at: Int) -> XCUICoordinate {
+          let frame = grips.element(boundBy: at).frame
+          return app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+        }
+        middle(names.count - 1).press(
+          forDuration: 1, thenDragTo: middle(names.count - 2), withVelocity: .slow,
+          thenHoldForDuration: 1.5)
+        let let_go = Date().timeIntervalSince1970
+        look(1)
+        let now = (0..<grips.count).map { grips.element(boundBy: $0).label }
+        let moved = now != names
+        print("TRIAL probe \(probe) \(n): moved \(moved), press returned \(let_go)")
+        if !moved || n == 1 {
+          print((try? String(contentsOfFile: log, encoding: .utf8)) ?? "no log")
+        }
+      }
+    }
+  }
+
   // @feature:lists.reorder
   // @feature:views.phone-arrange
   @MainActor func testArrangingLists() {
