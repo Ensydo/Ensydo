@@ -7,22 +7,31 @@ import Foundation
 /// keep.
 ///
 /// Every name is a bare one: `<transfer>.sealed` and `<transfer>.plain` are the core's
-/// temporaries, `<name>.picked` a copy of what the user picked, all in `temporary`; `<id>.kept`
-/// the sealed copies in `kept`, a cache; `<id>.local` a local profile's sealed attachments in
+/// temporaries, `<name>.picked` a copy of what the user picked, all in `temporary`; `<name>.taken`
+/// a photo or scan made here, in `taken`, its only copy until it's attached; `<id>.kept` the sealed
+/// copies in `kept`, a cache; `<id>.local` a local profile's sealed attachments in
 /// `local`, their only copy.
 final class Transfers: @unchecked Sendable {
   private let temporary: URL
+  private let taken: URL
   private let kept: URL
   private let local: URL
   private let net: any FileNet
   /// How much of a transfer's sealed file went to the server.
   private let sent: @Sendable (_ transfer: String, _ share: Double) -> Void
 
+  /// The plaintext files being read or written, held open from piece to piece: once the phone is
+  /// locked they can't be opened, only gone on with (`protection`).
+  private let lock = NSLock()
+  private var reading: [(file: URL, handle: FileHandle)] = []
+  private var writing: [(file: URL, handle: FileHandle)] = []
+
   init(
-    temporary: URL, kept: URL, local: URL, net: any FileNet,
+    temporary: URL, taken: URL, kept: URL, local: URL, net: any FileNet,
     sent: @escaping @Sendable (String, Double) -> Void
   ) {
     self.temporary = temporary
+    self.taken = taken
     self.kept = kept
     self.local = local
     self.net = net
@@ -39,7 +48,7 @@ final class Transfers: @unchecked Sendable {
       return read(file, from: op["offset"]?.int ?? 0, count: op["len"]?.int ?? 0)
     case "append":
       guard let part = op["bytes"]?.bytes(in: bytes) else { return Self.answer("failed", "append") }
-      return Self.done("append") { try Self.append(part, to: file) }
+      return Self.done("append") { try append(part, to: file) }
     case "upload":
       guard FileManager.default.isReadableFile(atPath: file.path) else {
         return Self.answer("fileFailed", "upload: no file")
@@ -52,6 +61,7 @@ final class Transfers: @unchecked Sendable {
       do { try Self.folder(of: file) } catch { return Self.answer("fileFailed", "download") }
       return await response { try await net.download(Self.request(op), to: file) }
     case "discard":
+      letGo(file)
       try? FileManager.default.removeItem(at: file)
       return Self.answer("done")
     case "keep":
@@ -86,36 +96,84 @@ final class Transfers: @unchecked Sendable {
   func url(_ name: String) -> URL? {
     guard !name.isEmpty, name != ".", name != "..", !name.contains(where: { "/\\\0".contains($0) })
     else { return nil }
-    let folder = name.hasSuffix(".kept") ? kept : name.hasSuffix(".local") ? local : temporary
+    let folder =
+      switch (name as NSString).pathExtension {
+      case "kept": kept
+      case "local": local
+      case "taken": taken
+      default: temporary
+      }
     return folder.appendingPathComponent(name)
   }
 
   private func read(_ file: URL, from offset: Int64, count: Int64) -> Message {
     do {
-      let handle = try FileHandle(forReadingFrom: file)
-      defer { try? handle.close() }
+      let handle = try held(file, \.reading) { try FileHandle(forReadingFrom: file) }
       try handle.seek(toOffset: UInt64(max(0, offset)))
       let part = try handle.read(upToCount: Int(max(0, count))) ?? Data()
+      if part.count < count { letGo(file) }
       return Message(
         json: #"{"answer":"chunk","bytes":{"$bytes":[0,\#(part.count)]}}"#, bytes: part)
-    } catch { return Self.answer("failed", "read") }
+    } catch {
+      letGo(file)
+      return Self.answer("failed", "read")
+    }
   }
 
-  private static func append(_ part: Data, to file: URL) throws {
-    if !FileManager.default.fileExists(atPath: file.path) {
-      try folder(of: file)
-      return try part.write(to: file, options: protection)
+  private func append(_ part: Data, to file: URL) throws {
+    let handle = try held(file, \.writing) {
+      if !FileManager.default.fileExists(atPath: file.path) {
+        try Self.folder(of: file)
+        try Data().write(to: file, options: Self.isPlain(file) ? Self.protection : Self.sealedProtection)
+      }
+      return try FileHandle(forWritingTo: file)
     }
-    let handle = try FileHandle(forWritingTo: file)
-    defer { try? handle.close() }
     try handle.seekToEnd()
     try handle.write(contentsOf: part)
   }
 
-  /// Plaintext may pass through: unreadable while the phone is locked, but one being written goes on.
+  /// A plaintext file's handle, kept for its next piece; a sealed one's is opened anew each time.
+  /// A transfer goes piece by piece, so no two use a handle at once.
+  private func held(
+    _ file: URL, _ all: ReferenceWritableKeyPath<Transfers, [(file: URL, handle: FileHandle)]>,
+    _ open: () throws -> FileHandle
+  ) throws -> FileHandle {
+    guard Self.isPlain(file) else { return try open() }
+    if let known = lock.withLock({ self[keyPath: all].first { $0.file == file }?.handle }) { return known }
+    let handle = try open()
+    lock.withLock {
+      self[keyPath: all].append((file, handle))
+      // Those of transfers that ended halfway don't add up: they're only opened again.
+      if self[keyPath: all].count > 16 { self[keyPath: all].removeFirst() }
+    }
+    return handle
+  }
+
+  /// Closed with their last use.
+  private func letGo(_ file: URL) {
+    lock.withLock {
+      reading.removeAll { $0.file == file }
+      writing.removeAll { $0.file == file }
+    }
+  }
+
+  private static func isPlain(_ file: URL) -> Bool {
+    ["plain", "picked", "taken"].contains(file.pathExtension)
+  }
+
+  /// For plaintext: unreadable while the phone is locked, but one that's open goes on.
   static var protection: Data.WritingOptions {
     #if os(iOS)
       .completeFileProtectionUnlessOpen
+    #else
+      []
+    #endif
+  }
+
+  /// For what's encrypted already: a transfer goes on behind the lock.
+  private static var sealedProtection: Data.WritingOptions {
+    #if os(iOS)
+      .completeFileProtectionUntilFirstUserAuthentication
     #else
       []
     #endif

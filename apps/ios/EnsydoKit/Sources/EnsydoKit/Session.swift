@@ -352,9 +352,14 @@ public final class Session {
 
   @ObservationIgnored public let hub: ScreenHub
   /// The files on their way and the ones opened, of the profile that's open.
-  public private(set) var files: Files
+  public private(set) var files: Files { didSet { files.onBusy = onTransfers } }
   /// Where the core's names for them lead; nil before a profile opens.
   @ObservationIgnored private(set) var transfers: Transfers?
+  /// Told when files start being sent and when none is any more: iOS gives an app that's left a
+  /// little time when it's asked for.
+  @ObservationIgnored public var onTransfers: (@MainActor (Bool) -> Void)? {
+    didSet { files.onBusy = onTransfers }
+  }
   @ObservationIgnored public private(set) lazy var sharing = Sharing { [weak self] in
     self?.sent($0, $1) ?? false
   }
@@ -467,7 +472,8 @@ public final class Session {
     self.clock = clock
     hub = ScreenHub()
     // Until a profile opens and brings its own.
-    files = Files(folder: folder.appendingPathComponent("none"), clock: clock) { _ in false }
+    let none = folder.appendingPathComponent("none")
+    files = Files(folder: none, taken: none, clock: clock) { _ in false }
     browse = ScreenModel(.browse, hub)
     settings = ScreenModel(.settings, hub)
     invitations = ScreenModel(.page(.invitations), hub)
@@ -1027,12 +1033,13 @@ public final class Session {
 
   private func makeTransfers(_ profile: Profile, _ transport: any Transport) -> Transfers {
     let all = files(of: profile)
-    let files = Files(folder: all.appendingPathComponent("open"), clock: clock) { [weak self] in
-      self?.sent("files", $0) ?? false
-    }
+    let files = Files(
+      folder: all.appendingPathComponent("open"), taken: all.appendingPathComponent("taken"),
+      clock: clock
+    ) { [weak self] in self?.sent("files", $0) ?? false }
     self.files = files
     let transfers = Transfers(
-      temporary: files.folder, kept: all.appendingPathComponent("kept"),
+      temporary: files.folder, taken: files.taken, kept: all.appendingPathComponent("kept"),
       local: all.appendingPathComponent("local"),
       net: transport as? any FileNet ?? NoServer(),
       sent: { transfer, share in Task { @MainActor in files.sent(transfer, share) } })
@@ -1069,11 +1076,15 @@ public final class Session {
     driver = try await makeDriver(
       profile, profile.server.map { Http(server: $0, token: profile.token) } ?? NoServer())
     show(profile)
-    let event = profile.begun ? "unlock" : "startLocal"
-    let end = await run(
-      [
-        "feature": "account", "event": .string(event), "now": now, "userId": .string(profile.userId),
-      ], call: event)
+    // Without an account every start says so: the core keeps its files on this device then. Once
+    // begun, only with the key it has, never a new one.
+    let local = profile.server == nil
+    let event = local ? "startLocal" : "unlock"
+    var start: [String: JSON] = [
+      "feature": "account", "event": .string(event), "now": now, "userId": .string(profile.userId),
+    ]
+    if local, profile.begun { start["kept"] = true }
+    let end = await run(.object(start), call: event)
     guard case .account(_, let result) = end, result["unlocked"]?.bool == true else {
       throw Failure.locked
     }
@@ -1138,6 +1149,7 @@ public final class Session {
       begun.begun = true
       try keep(begun)
     }
+    await files.offerLeft()
     if profile.server != nil { await askLocalTasks() }
     phase = .open
   }
@@ -1309,6 +1321,14 @@ public final class Session {
 
   public func comment(on task: String, _ body: String) {
     send("comments", "add", ["taskId": .string(task), "body": .string(body)])
+  }
+
+  /// With the files picked for it; true once it's written, and its draft is gone.
+  public func commentWithFiles(on task: String, _ body: String) async -> Bool {
+    let files = files
+    guard await files.comment(on: task, body) else { return false }
+    if files === self.files { draft("", on: task) }
+    return true
   }
 
   private func batch(_ event: String, _ ids: [String], _ more: [String: JSON] = [:]) {

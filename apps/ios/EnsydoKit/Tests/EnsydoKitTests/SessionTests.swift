@@ -48,6 +48,27 @@ struct SessionTests {
     for _ in 0..<500 where !what() { try? await Task.sleep(for: .milliseconds(10)) }
   }
 
+  // @feature:attachments.add
+  // @feature:onboarding.local-mode
+  @Test func withoutAnAccountFilesStayOnTheDeviceAfterARestartToo() async throws {
+    let first = try await started()
+    let inbox = try #require(try await screen(first, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    await first.add("Look into a standing desk", from: .other)
+    let s = session()
+    await s.start()
+    let list = try await screen(s, .list(inbox.id), as: ListScreen.self) { !$0.parts.isEmpty }
+    let task = try #require(list.parts.flatMap(\.rows).first?.task.id)
+    let words = Data("120 x 80".utf8)
+    let file = try #require(await s.files.take(words, name: "size.txt", type: "text/plain"))
+    s.files.attach([file], to: task)
+    let card = try await screen(s, .task(task), as: TaskCard.self) { !$0.attachments.isEmpty }
+    #expect(s.files.uploads.isEmpty)
+    let kept = try #require(card.attachments.first)
+    let opened = try #require(await s.files.open(kept, of: task))
+    #expect(try Data(contentsOf: opened.url) == words)
+    s.files.close(opened)
+  }
+
   @Test func localModeStartsWithAnInboxAndOpensAgain() async throws {
     let s = try await started()
     let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
