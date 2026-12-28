@@ -37,6 +37,7 @@ import type { Task } from '#lib/tasks.js';
 import { revealTask, rowToMiddle } from './actions.svelte.js';
 import { parseSettingsSection } from '#lib/components/app/settings/section-ids.js';
 import { CONFIGURABLE, SPECIAL, VIEW_KEY, isTagView } from './views.js';
+import { ViewTypePicks } from './view-type-picks.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
 
 function readView(): string {
@@ -92,11 +93,15 @@ export class Navigation {
    * on a list doesn't turn the desktop's board into one, nor one member's choice another's.
    */
   readonly looks = new PersistedState<ListLooks>('ensydo:list-looks', {});
+  /** View types picked here and still being saved */
+  readonly #picks = new ViewTypePicks();
   /**
    * The looks as shown: a list's view type (list, board or notebook) is the user's, the same on
    * all their devices once picked (6zRmgfRH, `view.listLayouts`); the rest stays this device's.
    */
-  readonly shownLooks = $derived(syncedLooks(this.looks.current, this.#view.listLayouts));
+  readonly shownLooks = $derived(
+    syncedLooks(this.looks.current, this.#picks.over(this.#view.listLayouts)),
+  );
 
   /** The tag shown, for a "tag:<name>" view; it stays while it has no tasks left. */
   readonly tag = $derived(this.chosen.startsWith('tag:') ? this.chosen.slice(4) : null);
@@ -162,11 +167,15 @@ export class Navigation {
   };
   /**
    * Keeps the view type picked for the list `id` in the user's own records, so their other devices
-   * show it too (6zRmgfRH): only when a person picks, after the tap's first frame.
+   * show it too (6zRmgfRH): only when a person picks, after the tap's first frame. Shown at once,
+   * and until it's saved over what is (`ViewTypePicks`).
    */
   pickViewType = (id: string, type: Preset) => {
     const data = this.#ws.data;
-    afterFirstFrame(() => void data.edit(() => setListLayout(data.engine(), id, type)));
+    void this.#picks.pick(id, type, async () => {
+      await afterFirstFrame();
+      await data.edit(() => setListLayout(data.engine(), id, type));
+    });
   };
   /** A board has no details pane: a card opens its details in a small card next to it. */
   readonly board = $derived(
