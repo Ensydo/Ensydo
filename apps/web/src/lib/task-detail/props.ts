@@ -40,6 +40,8 @@ export type TaskDetailProps = {
   onchecklistchange?: (id: string, change: ChecklistChange) => void;
   ontoggle: (done: boolean) => void;
   ondelete: () => void;
+  /** Out of the trash again, as the Trash's Restore */
+  onrestore?: () => void;
   /** To another list or another section of its own, into a section (null: none) when picked from a menu */
   onmove: (listId: string, section?: string | null) => void;
   /** Marks the phone's sheets (the task sheet, the new-task sheet); Enter in a new task's title calls it. */
