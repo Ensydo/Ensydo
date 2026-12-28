@@ -16,6 +16,22 @@
           }
         }
       }
+    },
+    "NSLocalNetworkUsageDescription": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um mit deinem eigenen Server in diesem Netzwerk zu synchronisieren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To sync with a server of your own in this network."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

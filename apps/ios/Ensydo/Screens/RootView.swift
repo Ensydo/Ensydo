@@ -294,8 +294,6 @@ private struct Says: ViewModifier {
   @State private var id = UUID()
   /// What a tap on a routine asks, while its sheet is open: that sheet is then the one in front.
   @State private var asked: RoutineAsk?
-  @State private var ended = false
-  @State private var askKey = false
   @State private var keySheet: KeySheet?
 
   private enum KeySheet: String, Identifiable {
@@ -337,8 +335,12 @@ private struct Says: ViewModifier {
     } message: {
       Text(Words.problem(session.problem ?? ""))
     }
-    .onChange(of: session.sessionEnded, initial: true) { _, over in ended = over && here }
-    .alert("You were logged out", isPresented: $ended) {
+    .alert(
+      "You were logged out",
+      isPresented: .init(
+        get: { here && session.sessionEnded && !session.endedSaid },
+        set: { if !$0, here { session.endedSaid = true } })
+    ) {
       Button("Log in again") {
         Task {
           if await !session.logInAgain() {
@@ -350,9 +352,13 @@ private struct Says: ViewModifier {
     } message: {
       Text("Log in again to go on syncing. Everything you changed is still on this phone.")
     }
-    .onChange(of: session.recoveryCheckDue, initial: true) { _, due in askKey = due && here }
     // @feature:backup.recovery-key-check
-    .alert("Still have your recovery key?", isPresented: $askKey) {
+    .alert(
+      "Still have your recovery key?",
+      isPresented: .init(
+        get: { here && session.recoveryCheckDue },
+        set: { if !$0, here { session.recoveryCheckOpened() } })
+    ) {
       Button("Check it") {
         session.recoveryCheckOpened()
         keySheet = .check
