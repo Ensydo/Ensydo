@@ -28,6 +28,12 @@ use crate::features::sync::{self, Call};
 const MAX_MESSAGE: usize = 300;
 const MAX_FRAMES: usize = 30;
 const MAX_FRAME: usize = 200;
+/// The platform a crash's report names.
+const PLATFORM: &str = if cfg!(target_os = "ios") {
+    "ios"
+} else {
+    "android"
+};
 
 /// What the shell asks of this feature.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,7 +63,7 @@ pub enum Event {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Crash {
-    /// Where: `app` (an uncaught exception), `native`, `anr`.
+    /// Where: `app` (an uncaught exception; on iOS any crash), `native`, `anr`.
     pub place: String,
     /// The error's name (its class), none when unknown.
     #[serde(default)]
@@ -390,7 +396,7 @@ pub fn build(crash: &Crash, version: &str) -> Value {
         "message": clean_message(&named),
         "stack": stack,
         "version": our_name(version, 40),
-        "platform": "android",
+        "platform": PLATFORM,
         // The screen it showed isn't known after a crash.
         "screen": "/other",
         "at": crash.at,
