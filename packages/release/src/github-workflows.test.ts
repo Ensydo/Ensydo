@@ -550,13 +550,11 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     const gradle = (j: string) => /^ {10}files=\$\(find .*$/m.exec(job(j))?.[0];
     expect(gradle('reuse')).toBeTruthy();
     expect(gradle('reuse')).toBe(gradle('test'));
-    expect(job('test')).toMatch(/key: pnpm-android-\$\{\{ hashFiles\('pnpm-lock\.yaml'\) \}\}$/m);
-    expect(job('reuse')).toMatch(/echo "pnpm pnpm-android-\$LOCK"/);
     const sdk = /^ {10}key: (android-sdk-\S+)$/m.exec(job('test'))?.[1];
     expect(sdk).toBeTruthy();
     expect(job('reuse')).toContain(`echo "sdk ${sdk}"`);
     expect(job('reuse')).toMatch(
-      /if: github\.event_name == 'push' && steps\.missing\.outputs\.gradle == 'false' && steps\.missing\.outputs\.pnpm == 'false' && steps\.missing\.outputs\.sdk == 'false'$/m,
+      /if: github\.event_name == 'push' && steps\.missing\.outputs\.gradle == 'false' && steps\.missing\.outputs\.sdk == 'false'$/m,
     );
     expect(job('test').indexOf('unit-tests.sh')).toBeLessThan(
       job('test').indexOf('android-unit-pass-'),
@@ -749,9 +747,12 @@ describe('the release workflow (P0eiKjae)', () => {
     expect(job('android-sign')).toContain(
       `APK_CERT_SHA256: ${cert?.replaceAll(':', '').toLowerCase()}\n`,
     );
-    // The Capacitor app is built for no release.
-    expect(code).not.toMatch(/:app:assemblePlayRelease(?! :app:bundlePlayRelease)/);
+    // `android` builds the watch app alone, and needs nothing of the web app or pnpm for it.
+    expect(job('android')).toMatch(/:wear:assembleRelease\)\n/);
+    expect(job('android')).toMatch(/:wear:bundleRelease\)\n/);
     expect(job('android')).not.toMatch(/(?<!:wear:)(?:assemble|bundle)\w*Release/);
+    expect(needs('android')).toEqual(['version']);
+    expect(job('android')).not.toMatch(/pnpm|corepack/);
     // The bundle's features are checked before anything can reach Play (JbH78Bzq).
     expect(job('android-native')).toMatch(/check-features\.ts native-files\/\*-play\.aab/);
     // So are Firebase's values, in both files: without them no change wakes the app (YubVtrVn).

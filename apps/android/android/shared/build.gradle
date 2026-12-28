@@ -1,8 +1,8 @@
 apply plugin: 'com.android.library'
 apply plugin: 'org.jetbrains.kotlin.android'
 
-// Platform Kotlin the Capacitor app (:app) and the native app share (apps/android/README.md,
-// "Shared Kotlin"). No Capacitor, no flavors: code here must not know which app it runs in.
+// Platform Kotlin of the native app (apps/android/README.md, "Shared Kotlin"), a library of its own:
+// no flavors, no Compose.
 android {
     namespace = "com.ensydo.shared"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -29,7 +29,7 @@ kotlin {
 
 dependencies {
     implementation "androidx.core:core-ktx:$androidxCoreVersion"
-    // Passkeys (Passkeys.kt): Credential Manager. Each app adds the provider it ships
+    // Passkeys (Passkeys.kt): Credential Manager. The app adds the provider
     // (credentials-play-services-auth) itself.
     implementation "androidx.credentials:credentials:$credentialsVersion"
     testImplementation "junit:junit:$junitVersion"
