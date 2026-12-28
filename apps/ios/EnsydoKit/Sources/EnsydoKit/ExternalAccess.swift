@@ -111,7 +111,8 @@ public struct AgentPairing: Hashable, Sendable, CustomStringConvertible, CustomR
       agent == nil ? "addApiKey" : "addAgentKey", agent,
       agent == nil ? ["name": .string(name)] : ["name": .string(name), "email": JSON(email)])
     guard end["outcome"] == "keyAdded", let key = end["key"]?.string else { return .failure(why(end)) }
-    await loadKeys(of: agent)
+    // Shown at once: it's nowhere else, and the rows can wait.
+    Task { await loadKeys(of: agent) }
     return .success(
       agent == nil
         ? AccessSecret(text: "ensydo login \(server) --key \(key)", login: nil)
@@ -129,14 +130,14 @@ public struct AgentPairing: Hashable, Sendable, CustomStringConvertible, CustomR
 
   /// Its id: it's connected next.
   public func addAgent(_ name: String) async -> Result<String, AccountError> {
-    let end = await ask("addAgent", nil, ["name": .string(name)])
+    let end = await ask("addAgent", nil, ["name": .string(Self.trimmed(name))])
     guard end["outcome"] == "agentAdded", let id = end["id"]?.string else { return .failure(why(end)) }
     await loadAgents()
     return .success(id)
   }
 
   public func renameAgent(_ id: String, _ name: String) async -> String? {
-    await change("renameAgent", id, ["name": .string(name)])
+    await change("renameAgent", id, ["name": .string(Self.trimmed(name))])
   }
 
   /// From one machine, or from all of them.
@@ -193,6 +194,11 @@ public struct AgentPairing: Hashable, Sendable, CustomStringConvertible, CustomR
     -> JSON
   {
     await sharing.ask(event, agent.map { ["agent": .string($0)] } ?? [:], rest, of: "access")
+  }
+
+  /// The keyboard's suggestions leave a space behind them.
+  private static func trimmed(_ name: String) -> String {
+    name.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   private func why(_ end: JSON) -> AccountError { AccountError(end["code"]?.string ?? "failed") }
