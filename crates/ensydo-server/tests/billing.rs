@@ -524,6 +524,30 @@ with_db!(the_trial_starts_once_per_person, async |url: String| {
     assert_eq!(w.mails_to("dee.dee+one@gmail.com", 2).await.len(), 2);
 });
 
+with_db!(the_trial_shows_its_own_storage, async |url: String| {
+    let w = ready(
+        &url,
+        &[("ENSYDO_QUOTA_MB", "9"), ("ENSYDO_TRIAL_FILES_MB", "2")],
+    )
+    .await;
+    let quota = async |cookie: &str| w.me(cookie).await["files"]["quotaBytes"].clone();
+    let (dee, _) = w.sign_up("dee@example.com").await;
+    w.post("/api/billing/trial", json!({}), &dee).await;
+    assert_eq!(quota(&dee).await, 2 << 20);
+    let (eve, eve_id) = w.sign_up("eve@example.com").await;
+    w.post("/api/billing/trial", json!({}), &eve).await;
+    // Free for good while the trial runs: all of it.
+    let db = w.pool.get().await.unwrap();
+    db.execute(
+        "insert into grants (account_id, kind)
+         select id, 'free' from billing_accounts where person_id = $1",
+        &[&eve_id],
+    )
+    .await
+    .unwrap();
+    assert_eq!(quota(&eve).await, 9 << 20);
+});
+
 with_db!(a_lapsed_trial_loses_its_server_copy, async |url: String| {
     let w = ready(&url, &[("ENSYDO_FILES", "off")]).await;
     let (eve, eve_id) = w.sign_up("eve@example.com").await;
