@@ -169,11 +169,8 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(stretch.wait(for: \.isSelected, toEqual: true, timeout: 10), "not checked off")
     look(1)
 
-    // The page, and one's details. What's avoided isn't on Today; a slip is asked about first.
-    app.tabBars.buttons["Browse"].tap()
-    see(app.buttons["routines"], "Routines in Browse")
-    look(0.8)
-    app.buttons["routines"].tap()
+    // Their page, and one's details. What's avoided isn't on Today; a slip is asked about first.
+    app.buttons["routines-all"].tap()
     let smoking = app.descendants(matching: .any)["open Smoking"].firstMatch
     see(smoking, "the Routines page")
     look(1.5)
@@ -359,10 +356,11 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
 
     // A tag's page, from Search.
-    app.tabBars.buttons["Search"].tap()
+    app.swipeDown(velocity: .fast)
+    app.swipeDown(velocity: .fast)
+    app.buttons["search"].firstMatch.tap()
     let field = app.searchFields.firstMatch
     see(field, "the search field")
-    field.tap()
     field.enter("family")
     let tag = app.buttons["tag family"]
     see(tag, "the tag found")
