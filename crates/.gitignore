@@ -1,2 +1,4 @@
 perf-measured.jsonl
 perf-baseline.proposed.json
+perf-reference.jsonl
+perf-tests*/
