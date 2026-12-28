@@ -373,7 +373,7 @@ private struct SettingsPageView: View {
       EmptyView()
     case .importing: ImportPage()
     case .appearance: AppearancePage()
-    case .help: HelpPage()
+    case .help: HelpPage(leave: leave)
     case .about: AboutPage()
     case .profile, .notifications, .general, .calendars, .tags:
       if let settings = session.settings.shown.model {
