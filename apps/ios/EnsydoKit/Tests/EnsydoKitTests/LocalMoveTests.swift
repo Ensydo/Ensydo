@@ -9,7 +9,7 @@ private let server = ProcessInfo.processInfo.environment["ENSYDO_TEST_SERVER"].f
 
 /// Tasks made without an account go into one, against a real server (as `AccountTests`).
 @MainActor
-@Suite(.enabled(if: server != nil))
+@Suite(.enabled(if: server != nil), .aFew)
 struct LocalMoveTests {
   @MainActor struct Device {
     let keys = MemoryKeys()

@@ -157,7 +157,7 @@ struct BackupTests {
   }
 
   // @feature:backup.restore
-  @Test(.enabled(if: server != nil)) func anAccountsBackupComesBackWithoutItsServer() async throws {
+  @Test(.enabled(if: server != nil), .aFew) func anAccountsBackupComesBackWithoutItsServer() async throws {
     let server = try #require(server)
     let s = await Device().session()
     let email = "\(UUID().uuidString.lowercased())@example.com"
