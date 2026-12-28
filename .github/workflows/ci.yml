@@ -431,6 +431,8 @@ jobs:
       motion_scope: ${{ steps.p.outputs.motion_scope }}
       motion_surfaces: ${{ steps.p.outputs.motion_surfaces }}
       motion_specs: ${{ steps.p.outputs.motion_specs }}
+      motion_shards: ${{ steps.p.outputs.motion_shards }}
+      motion_shard_count: ${{ steps.p.outputs.motion_shard_count }}
       android: ${{ steps.p.outputs.android }}
       native: ${{ steps.p.outputs.native }}
       kernel_tests: ${{ steps.p.outputs.kernel_tests }}
@@ -1582,8 +1584,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # motion:check on the image in 2 shards: the push set the plan picked, or
-  # all of it (bug guards too) in a full run.
+  # motion:check on the image, in the plan's shards: the push set the plan picked (2), or
+  # all of it (bug guards too) in a full run (4).
   motion:
     needs: [plan, image, test-image]
     if: needs.plan.outputs.motion == 'true' && inputs.only != 'android'
@@ -1592,7 +1594,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON(needs.plan.outputs.motion_shards) }}
     env:
       ENSYDO_IMAGE: ensydo:ci
       COMPOSE: docker compose -p ensydo-motion -f dev/compose.e2e.yaml
@@ -1615,6 +1617,7 @@ jobs:
           LIMIT: 35
           SHARD_TIMINGS: e2e-timings.json
           SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ needs.plan.outputs.motion_shard_count }}
           SCOPE: ${{ needs.plan.outputs.motion_scope }}
           SURFACES: ${{ needs.plan.outputs.motion_surfaces }}
           SPECS: ${{ needs.plan.outputs.motion_specs }}
@@ -1627,7 +1630,7 @@ jobs:
             echo "only what the change can reach: the ${SURFACES:-smoke} scenarios, $SPECS"
           fi
           dev/gate.sh e2e motion -e MOTION_BASE_URL=http://localhost:8080 -e MOTION_WORKERS="$E2E_WORKERS" "${envs[@]}" -- \
-            -c playwright.motion.config.ts "${files[@]}" --shard="$SHARD/2"
+            -c playwright.motion.config.ts "${files[@]}" --shard="$SHARD/$SHARDS"
 
       - name: Upload the log for the timings
         if: ${{ !cancelled() && needs.plan.outputs.full == 'true' }}
