@@ -242,9 +242,24 @@ struct MovedAway {
     tasks: IndexSet<String>,
     /// Those with a copy here: a habit has one, and its logs go with it.
     others: IndexSet<String>,
+    /// The lists that tasks here are in, by the IDs they had before a move, whether its purge went
+    /// out or not (only lists the user may write in)
+    went_to: IndexMap<String, IndexSet<String>>,
 }
 
 impl MovedAway {
+    /// Whether the record `id` of a list that comes back as the new list `copy` went on in another one.
+    /// (In a list that keeps its ID, the server says so when the record is pushed again.)
+    fn left(&self, id: &str, p: &Obj, copy: &str) -> bool {
+        let task = match type_of(p) {
+            "item" => Some(id),
+            "comment" => field_str(p, "item"),
+            _ => None,
+        };
+        task.and_then(|t| self.went_to.get(t))
+            .is_some_and(|to| to.iter().any(|s| s != copy))
+    }
+
     /// Whether the record `id` of a backup is here, in another list. (A comment goes with its task.)
     fn has(&self, id: &str, p: &Obj) -> bool {
         self.moves.contains(id)
@@ -391,6 +406,60 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(list.is_some_and(|r| r.space_id == space_id))
     }
 
+    /// The lists that are this user's alone: nobody else is in them, and they have no link. Only
+    /// into such a one does a restore put what it didn't put there on this device before.
+    async fn mine_alone(&self) -> Result<IndexSet<String>> {
+        Ok(self
+            .spaces()
+            .await?
+            .into_iter()
+            .filter(|s| {
+                s.kind == SpaceKind::List
+                    && s.role == SpaceRole::Owner
+                    && s.members <= 1
+                    && s.link.is_none()
+            })
+            .map(|s| s.id)
+            .collect())
+    }
+
+    /// The copy of the backup's list `space_id` that another of the user's devices restored and
+    /// this one has by now: a list with that list's records (they keep their IDs in a copy) that
+    /// wasn't there beside it in the backup. A second one would stay empty, as the IDs are taken.
+    /// Only one that's the user's alone: whoever else is in a list could have put them there.
+    /// One in the trash counts, as when this device restores again: its tasks are there with it.
+    async fn copied_elsewhere(
+        &self,
+        records: &[BackupRecord],
+        space_id: &str,
+        deleted: &IndexSet<String>,
+    ) -> Result<Option<String>> {
+        let ids: Vec<String> = records
+            .iter()
+            .filter(|r| r.space_id == space_id && r.id != space_id)
+            .map(|r| r.id.clone())
+            .collect();
+        let mut found: IndexMap<String, usize> = IndexMap::new();
+        for r in self.storage.get_many(&ids).await?.into_iter().flatten() {
+            if r.space_id != space_id {
+                *found.entry(r.space_id).or_default() += 1;
+            }
+        }
+        let mine = self.mine_alone().await?;
+        let mut best: Option<(String, usize)> = None;
+        for (id, n) in found {
+            if mine.contains(&id)
+                && !records.iter().any(|r| r.space_id == id)
+                && !deleted.contains(&id)
+                && best.as_ref().is_none_or(|(_, most)| n > *most)
+                && self.is_here(&id).await?
+            {
+                best = Some((id, n));
+            }
+        }
+        Ok(best.map(|(id, _)| id))
+    }
+
     /// The lists deleted for good on this device: the deletion waits to go out (without a server
     /// for good), or went out (the last pull may still list them). Not one that's here: handed
     /// over and left, it was logged as deleted, and the user is in it again; or it's their
@@ -416,10 +485,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     /// Which of the records that moves here copied and purged (`moves`: each with the copies made
     /// of it) went on under another ID that's still here.
-    async fn moved_away(&self, moves: IndexMap<String, Vec<String>>) -> Result<MovedAway> {
-        if moves.is_empty() {
+    /// With `copying` (a list comes back as a new one), also where moved tasks are now.
+    async fn moved_away(
+        &self,
+        moves: IndexMap<String, Vec<String>>,
+        copying: bool,
+    ) -> Result<MovedAway> {
+        if moves.is_empty() && !copying {
             return Ok(MovedAway::default());
         }
+        let may_write = self.may_write().await?;
         let all = self.storage.all().await?;
         let here: IndexSet<&str> = all.iter().map(|r| r.id.as_str()).collect();
         // Moved more than once: the last copy counts.
@@ -435,7 +510,20 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             false
         };
+        let mut went_to: IndexMap<String, IndexSet<String>> = IndexMap::new();
+        for r in all.iter().filter(|r| may_write.can(&r.space_id)) {
+            let Some(p) = r.payload.as_ref().filter(|p| type_of(p) == "item") else {
+                continue;
+            };
+            for id in former_ids(p) {
+                went_to
+                    .entry(id.to_owned())
+                    .or_default()
+                    .insert(r.space_id.clone());
+            }
+        }
         Ok(MovedAway {
+            went_to,
             tasks: all
                 .iter()
                 .filter_map(|r| r.payload.as_ref())
@@ -598,8 +686,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     },
                     None => None,
                 };
+                let before = match before {
+                    None if !moving => {
+                        self.copied_elsewhere(records, &r.space_id, &deleted)
+                            .await?
+                    }
+                    before => before,
+                };
                 match before {
-                    Some(id) => id,
+                    Some(id) => {
+                        moved.insert(r.space_id.clone(), id.clone());
+                        id
+                    }
                     None => {
                         let id = crate::ids::new_id(&mut ShellRandom(&self.shell));
                         moved.insert(r.space_id.clone(), id.clone());
@@ -681,7 +779,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             purging.insert(p.purge.id);
         }
-        let moved_away = self.moved_away(moves_out).await?;
+        let moved_away = self.moved_away(moves_out, !copies.is_empty()).await?;
         // The backup's list keys, from its key records: what its other records are opened with.
         let mut keys: IndexMap<String, Zeroizing<Vec<u8>>> = IndexMap::new();
         let mut restored = 0usize;
@@ -783,8 +881,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 } else {
                     Some((r.id.clone(), payload))
                 };
+                let copy = spaces
+                    .get(&r.space_id)
+                    .filter(|_| copies.contains(&r.space_id));
                 let Some((next_id, mut next_payload)) = next.filter(|(id, p)| {
-                    !purging.contains(id) || may_revive(p) && !moved_away.has(id, p)
+                    (!purging.contains(id) || may_revive(p) && !moved_away.has(id, p))
+                        && !copy.is_some_and(|to| moved_away.left(id, p, to))
                 }) else {
                     skipped += 1;
                     continue;
@@ -959,18 +1061,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if moves.contains_key(from) {
             return Ok(());
         }
-        let mine: IndexSet<String> = self
-            .spaces()
-            .await?
-            .into_iter()
-            .filter(|s| {
-                s.kind == SpaceKind::List
-                    && s.role == SpaceRole::Owner
-                    && s.members <= 1
-                    && s.link.is_none()
-            })
-            .map(|s| s.id)
-            .collect();
+        let mine = self.mine_alone().await?;
         let to: Vec<String> = moved.values().cloned().collect();
         let found: Vec<LocalRecord> = self
             .storage
