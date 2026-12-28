@@ -32,3 +32,12 @@ it('the WASM stage copies the crates the WASM is built from, and no others', () 
   // Nothing that takes all of crates/, which would build it again for a change to any crate.
   expect(stage).not.toMatch(/^COPY .*\bcrates crates/m);
 });
+
+it("the image's Rust stages, the server's and the WASM's, have rust-toolchain.toml's compiler", () => {
+  const version = /^channel = "([\d.]+)"$/m.exec(read('crates/rust-toolchain.toml'))?.[1];
+  const dockerfile = read('Dockerfile');
+  const images = [...dockerfile.matchAll(/^FROM \S+\/rust:([\d.]+)-/gm)].map(([, v]) => v);
+  const used = [...dockerfile.matchAll(/^ENV RUSTUP_TOOLCHAIN=(\S+)$/gm)].map(([, v]) => v);
+  expect(images).toEqual([version, version]);
+  expect(used).toEqual([version, version]);
+});
