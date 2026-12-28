@@ -41,10 +41,13 @@ struct EnsydoApp: App {
 @MainActor private final class Finishing {
   private var task = UIBackgroundTaskIdentifier.invalid
 
-  func transfers(_ busy: Bool) {
+  func transfers(_ busy: Bool) { hold(busy, "files") }
+  func calendar(_ busy: Bool) { hold(busy, "calendar") }
+
+  private func hold(_ busy: Bool, _ name: String) {
     end()
     guard busy else { return }
-    task = UIApplication.shared.beginBackgroundTask(withName: "files") { [weak self] in
+    task = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
       MainActor.assumeIsolated { self?.end() }
     }
   }
@@ -53,6 +56,23 @@ struct EnsydoApp: App {
     guard task != .invalid else { return }
     UIApplication.shared.endBackgroundTask(task)
     task = .invalid
+  }
+}
+
+/// A calendar being fetched is finished after the app is left too: cut off by iOS, it would look
+/// like its host's fault. A fetch ends itself within 20 seconds.
+private struct FinishedCalendars: CalendarNet {
+  func get(_ request: CalendarFetch.Request, within time: Double) async throws -> CalendarFetch.Hop {
+    let finishing = await Finishing()
+    await finishing.calendar(true)
+    do {
+      let hop = try await CalendarHttp().get(request, within: time)
+      await finishing.calendar(false)
+      return hop
+    } catch {
+      await finishing.calendar(false)
+      throw error
+    }
   }
 }
 
@@ -165,13 +185,14 @@ enum Launch {
         Session(
           keys: MemoryKeys(),
           folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString),
-          notices: reminders ? notices : nil)
+          notices: reminders ? notices : nil, calendars: FinishedCalendars())
       }
     }
     return told { notices in
       Session(
         keys: Keychain(service: "com.ensydo.ios"),
-        folder: URL.applicationSupportDirectory.appendingPathComponent("ensydo"), notices: notices)
+        folder: URL.applicationSupportDirectory.appendingPathComponent("ensydo"), notices: notices,
+        calendars: FinishedCalendars())
     }
   }
 
