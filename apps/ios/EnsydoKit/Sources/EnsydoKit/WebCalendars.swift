@@ -51,39 +51,6 @@ public struct WebCalendars: Hashable, Sendable, Decodable {
 
 /// An event of a calendar by link (screens/calendar_event.rs).
 public struct CalendarEvent: Hashable, Sendable, Decodable {
-  public enum Time: Hashable, Sendable, Decodable {
-    case allDay
-    /// All day, up to a later one.
-    case until(day: String, days: Int, thisYear: Bool)
-    /// Minutes from midnight.
-    case between(Int, Int)
-    case at(Int)
-    /// It ends on a later day.
-    case from(Int)
-    /// It began on an earlier one.
-    case untilTime(Int)
-
-    private enum Key: String, CodingKey { case kind, day, days, thisYear, start, end }
-
-    public init(from decoder: any Decoder) throws {
-      let c = try decoder.container(keyedBy: Key.self)
-      func minutes(_ key: Key) throws -> Int { try c.decode(Int.self, forKey: key) }
-      switch try c.decode(String.self, forKey: .kind) {
-      case "allDay": self = .allDay
-      case "until":
-        self = .until(
-          day: try c.decode(String.self, forKey: .day), days: try c.decode(Int.self, forKey: .days),
-          thisYear: try c.decode(Bool.self, forKey: .thisYear))
-      case "between": self = .between(try minutes(.start), try minutes(.end))
-      case "at": self = .at(try minutes(.start))
-      case "from": self = .from(try minutes(.start))
-      case "untilTime": self = .untilTime(try minutes(.end))
-      case let kind:
-        throw DecodingError.dataCorruptedError(
-          forKey: .kind, in: c, debugDescription: "no such time: \(kind)")
-      }
-    }
-  }
   public struct Guest: Hashable, Sendable, Decodable {
     public let name: String
     /// `mailto:…`
@@ -114,7 +81,7 @@ public struct CalendarEvent: Hashable, Sendable, Decodable {
   /// From today.
   public let days: Int
   public let thisYear: Bool
-  public let time: Time
+  public let time: EventRow.Time
   public let tentative: Bool
   /// The user's own.
   public let answer: String?

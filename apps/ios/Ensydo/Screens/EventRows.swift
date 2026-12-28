@@ -4,18 +4,16 @@ import SwiftUI
 /// A day's events among the tasks: those over all of it, then the rest by their start, with a
 /// line where the time is now, on today.
 struct EventRows: View {
-  /// `YYYY-MM-DD`.
-  let date: String
   let chips: [EventRow]
   let rows: [EventRow]
   let today: Bool
 
   var body: some View {
-    ForEach(chips) { EventRowView(event: $0, date: date) }
+    ForEach(chips) { EventRowView(event: $0) }
     ForEach(rows) { event in
       VStack(spacing: 0) {
         if today { NowAbove(event: event, rows: rows) }
-        EventRowView(event: event, date: date)
+        EventRowView(event: event)
       }
       .pageRow()
     }
@@ -39,14 +37,13 @@ private struct NowAbove: View {
 }
 
 /// An event's row, like a task's: its calendar's dot in the checkbox's place (hollow when it
-/// leaves the time free), a camera for a call, its time at the end. A tap opens its day.
+/// leaves the time free), a camera for a call, its time at the end. A tap opens its sheet.
 private struct EventRowView: View {
   let event: EventRow
-  let date: String
   @Environment(OpenCard.self) private var card
 
   var body: some View {
-    Button { card.day = .init(id: date) } label: {
+    Button { card.event = .init(id: event.key) } label: {
       HStack(spacing: 0) {
         dot.frame(width: 8, height: 8).padding(.leading, 4).frame(width: 30, alignment: .leading)
         Text(event.title.isEmpty ? String(localized: "Untitled") : event.title)
