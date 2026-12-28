@@ -111,8 +111,20 @@ xcrun simctl ui "$sim" content_size large
 
 xcrun simctl terminate "$sim" com.ensydo.ios || true
 
+xcrun simctl ui "$sim" content_size accessibility-extra-large
+for page in all account profile appearance notifications general calendars data privacy plan yourfeedback; do
+  shot "large-$page" -demo YES -plan trial -tab lists -settings "$page"
+done
+for page in YES signup mailed code forgot unlock invitation; do shot "large-signin-$page" -fresh YES -signin "$page"; done
+shot large-welcome -fresh YES
+shot large-key -demo YES -recoverykey YES
+shot large-usage -demo YES -usageoffer YES -tab inbox
+shot large-crash -demo YES -crash YES -tab inbox
+shot large-steps -demo YES -steps YES -tab inbox
+xcrun simctl ui "$sim" content_size large
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`.
-tests="backup-folder testBackupFolderAndRestore"
+tests="backup-folder testBackupFolderAndRestore
+access testAccessibleSettings"
 
 recorder=
 stop_recording() {
