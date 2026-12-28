@@ -94,8 +94,8 @@ enum Launch {
   }
   /// The start screen was left once: it's a plain one when it comes back (the account deleted).
   static var started = false
-  /// `-typedpassword YES`: iOS doesn't offer a password of its own, whose sheet lies over the field
-  /// a UI test types into.
+  /// `-typedpassword YES`: iOS neither offers a password of its own nor asks to save one, whose sheets
+  /// lie over what a UI test types into or taps.
   static let typedPassword = UserDefaults.standard.bool(forKey: "typedpassword")
   /// `-recoverykey YES`: the page a new account's recovery key is shown on, with a made-up one.
   static let sampleKey =
