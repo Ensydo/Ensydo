@@ -107,7 +107,7 @@ internal fun DrawScope.shiftShade(v: Float) {
     val wide = 28.dp.toPx()
     // (Drawn on the previous page, which is itself aside; each is on whole pixels, as [posed] has them.)
     val edge = round(top.x * size.width) - round(BackShift.under(v).x * size.width)
-    drawRect(Brush.horizontalGradient(BackShift.SHADOW.map { Color.Black.copy(alpha = it) }, edge, edge - wide), Offset(edge - wide, 0f), Size(wide, size.height), alpha = top.alpha)
+    drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), edge - wide, edge), Offset(edge - wide, 0f), Size(wide, size.height), alpha = top.alpha * 0.11f)
 }
 
 internal val BackStyle.shifts: Boolean get() = pick == BackShift.PICK
