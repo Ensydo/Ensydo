@@ -40,6 +40,9 @@ shot list-empty
 app stop
 app start
 wait 6000
+# (It opens on the page it was left on.)
+tap nav-slot-0
+wait 1000
 shot inbox
 # The open task's When sheet and its pages, and its tags.
 tap "~Call the dentist"
@@ -68,6 +71,8 @@ shot when-time
 app stop
 app start
 wait 6000
+tap nav-slot-0
+wait 1000
 tap "row:Call the dentist"
 wait 1200
 tap detail-more
@@ -200,6 +205,11 @@ wait 700
 tap routine-editor-save
 wait 1200
 shot routines
+tap habits-view-week
+wait 1000
+shot routines-week
+tap habits-view-table
+wait 1000
 tap routine-name
 wait 1200
 shot routine-details
