@@ -7,6 +7,7 @@ EnsydoKit/.build/
 build/
 # Written by scripts/build.sh
 Ensydo/glyphs.json
+Ensydo/licenses.json
 Ensydo/lucide.json
 xcuserdata/
 *.xcuserstate
