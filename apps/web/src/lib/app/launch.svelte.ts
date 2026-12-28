@@ -120,7 +120,7 @@ export class Launch {
     await this.saveSharedText();
   }
 
-  private async newInboxTask(engine: SyncEngine, values: { title: string; body: string }) {
+  async newInboxTask(engine: SyncEngine, values: { title: string; body: string }) {
     const listId = await this.inboxId();
     const inList = await hotListFromStorage(engine.storage, listId);
     const taskId = await createItem(engine, listId, {
