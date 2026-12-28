@@ -5,15 +5,16 @@
 # Env: SMOKE_CLI (the CLI's command, e.g. "node apps/cli/dist/ensydo.mjs"), SMOKE_HOST_SERVER (the
 # server as this machine reaches it), SMOKE_APP_SERVER (as the emulator does: http://10.0.2.2:<port>),
 # SMOKE_RUNS (cold starts to time, default 5), SMOKE_PART (what to run after signing in: `core`, the
-# steps below but 5b; `attachments`, only 5b; `all`, the default: both in one run. CI runs the two
-# parts on emulators of their own, side by side). Writes screenshots, logcat and cold-start.txt to
+# steps below but 5b; `attachments` and `words`, 5b's two halves; `all`, the default: all of it in one
+# run. CI runs the three parts on emulators of their own, side by side). Writes screenshots, logcat and cold-start.txt to
 # <out>, and the cold-start lines to $GITHUB_STEP_SUMMARY when it's set.
 #
 # Steps: the CLI signs up and adds a task; the app signs in (its keys come from the account's key
 # blob, then live in the Keystore) and shows that task; the app adds one and ticks the CLI's, and the
 # CLI sees both; the CLI adds another, and the app's next cold start, timed to the list painted,
 # shows it; a reminder fires with the app's process gone, and its Done reaches the CLI; files on a
-# card (attachments.sh: recordings played, pictures pasted, 30 photos scrolled and measured); the
+# card (attachments.sh: recordings played, pictures pasted, 30 photos scrolled and measured; the
+# words in pictures found, also after a picture that breaks its reader); the
 # background sync's job brings the CLI's change and its reminder with the app closed, and leaves the
 # sync to the app's core while it's open; the app logs out from the account sheet (the job goes).
 set -euo pipefail
@@ -23,19 +24,19 @@ mkdir -p "$OUT"
 runs=${SMOKE_RUNS:-5}
 part=${SMOKE_PART:-all}
 case $part in
-  core | attachments | all) ;;
-  *) echo "SMOKE_PART: core, attachments or all, not $part" >&2; exit 2 ;;
+  core | attachments | words | all) ;;
+  *) echo "SMOKE_PART: core, attachments, words or all, not $part" >&2; exit 2 ;;
 esac
 # shellcheck source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 new_account
 "${cli[@]}" add "Task from the CLI"
-# The test files for step 5b, made while the emulator boots.
 if [ "$part" != core ]; then
   # shellcheck source=attachments.sh
   . "$SMOKE/attachments.sh"
-  media_start
+  # The test files for step 5b, made while the emulator boots (the words' are in words/).
+  [ "$part" = words ] || media_start
 fi
 
 boot_emulator
@@ -87,10 +88,10 @@ adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 sign_in 01-sign-in "Task from the CLI"
 shot 02-list-synced
 
-# The attachments' part alone: step 5b on the signed-in app, and done.
-if [ "$part" = attachments ]; then
-  attachments
-  echo "smoke (attachments): passed"
+# A half of step 5b alone, on the signed-in app, and done.
+if [ "$part" = attachments ] || [ "$part" = words ]; then
+  attachments "$part"
+  echo "smoke ($part): passed"
   exit 0
 fi
 
@@ -107,6 +108,18 @@ tap "check-$id"
 shot 03-added-and-ticked
 cli_sees "Task from the phone"
 cli_sees "Task from the CLI" --done
+
+# Step 5's reminder, set here so that its time comes nearer while steps 2 to 4 run: a task due in
+# three minutes by the phone's clock and zone, reminded then.
+remind_soon() {
+  local now
+  now=$(adb shell date +%s | tr -d '\r')
+  due_s=$(((now + 180) / 60 * 60))
+  TZ=${zone:-UTC} "${cli[@]}" add "$1" --start "$(TZ=${zone:-UTC} date -d "@$due_s" '+%Y-%m-%d %H:%M')" --remind 0
+}
+zone=$(adb shell getprop persist.sys.timezone | tr -d '\r')
+reminder="Reminder from the CLI"
+remind_soon "$reminder"
 
 # Rename the phone's task on its card; the CLI sees the new title.
 id=$(task_id "Task from the phone") || true
@@ -171,20 +184,22 @@ see "Third from the CLI" 150
 shot 05-polled
 
 # 5. A reminder fires with the app's process gone, and its Done writes without opening the app
-# (9XB7nBy1). The CLI adds a task due in three minutes by the phone's clock and zone, reminded
-# then; once the app has it, the app goes to the background and its process is killed (not
-# force-stopped, which would cancel its alarms, as no user does).
-zone=$(adb shell getprop persist.sys.timezone | tr -d '\r')
-phone_now=$(adb shell date +%s | tr -d '\r')
-due=$(TZ=${zone:-UTC} date -d "@$((phone_now + 180))" '+%Y-%m-%d %H:%M')
-TZ=${zone:-UTC} "${cli[@]}" add "Reminder from the CLI" --start "$due" --remind 0
-see "Reminder from the CLI" 150
+# (9XB7nBy1). The CLI added its task in step 2; now that the app has it, the app goes to the
+# background and its process is killed (not force-stopped, which would cancel its alarms, as no
+# user does). When the steps before took so long that its time is near or past, it would fire with
+# the app still open: then a new one, waited for in full.
+if [ "$(adb shell date +%s | tr -d '\r')" -gt $((due_s - 30)) ]; then
+  echo "the reminder's time came before its step: another one"
+  reminder="Another reminder from the CLI"
+  remind_soon "$reminder"
+fi
+see "$reminder" 150
 adb shell input keyevent KEYCODE_HOME
 sleep 2
 adb shell am kill "$PKG"
 fired=
 for _ in $(seq 1 120); do
-  adb shell dumpsys notification --noredact | grep -qF "android.title=String (Reminder from the CLI)" &&
+  adb shell dumpsys notification --noredact | grep -qF "android.title=String ($reminder)" &&
     fired=1 && break
   sleep 3
 done
@@ -195,7 +210,7 @@ shot 06-reminder
 done_at=
 for _ in $(seq 1 10); do
   dump > "$OUT/ui.xml"
-  done_at=$(python3 "$SMOKE/uibelow.py" "$OUT/ui.xml" "Reminder from the CLI" Done)
+  done_at=$(python3 "$SMOKE/uibelow.py" "$OUT/ui.xml" "$reminder" Done)
   [ -n "$done_at" ] && break
   sleep 1
 done
@@ -203,16 +218,16 @@ done
 # shellcheck disable=SC2086 # "x y"
 adb shell input tap $done_at
 adb shell cmd statusbar collapse
-cli_sees "Reminder from the CLI" --done
-if adb shell dumpsys notification --noredact | grep -qF "android.title=String (Reminder from the CLI)"; then
+cli_sees "$reminder" --done
+if adb shell dumpsys notification --noredact | grep -qF "android.title=String ($reminder)"; then
   echo "the reminder's notification stayed after Done" >&2
   exit 1
 fi
 
 # 5b. Files on a card (attachments.sh): a voice memo and an .mp3 play with their waveforms, a picture
 # another app copied pastes into the card and a comment, and a card of 30 photos scrolls, measured.
-# (SMOKE_PART=core leaves it to a run of its own.)
-if [ "$part" != core ]; then attachments; fi
+# (SMOKE_PART=core leaves it to runs of its own.)
+if [ "$part" != core ]; then attachments all; fi
 
 # 5c. The background sync, on for everyone (sN06fpU9): with the app's process gone, its job syncs
 # another device's change into the store and sets the reminder that came with it; with the app

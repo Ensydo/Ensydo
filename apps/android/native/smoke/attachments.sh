@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # cli, SDK, PKG, SMOKE, OUT, APK: smoke.sh's and lib.sh's
 # Files on a task's card, on the emulator (F5Jo95EE), sourced by smoke.sh once the app is signed in
-# and the CLI is its second device: `attachments` runs it all.
+# and the CLI is its second device: `attachments` runs it all, or one half (`attachments`: the
+# recordings, the paste and the photos; `words`: the two in between, about the words in pictures).
 #  - A voice memo (.m4a, AAC) and an .mp3 the CLI attached: their waveforms show bars of different
 #    heights (read off the screen), Play plays and the time moves on, a tap on the waveform seeks.
 #  - A picture another app copied (clip/, built here) pasted with Ctrl+V into the card's title and
@@ -413,38 +414,31 @@ attach_photos() {
   close_card
 }
 
+# $1: `attachments` or `words`, a half on an emulator of its own, or `all`.
 attachments() {
+  local part=$1 step code steps=() failed=()
+  [ "$part" = words ] || steps+=(attach_audio attach_paste)
+  [ "$part" = attachments ] || steps+=(attach_words attach_breaks)
+  [ "$part" = words ] || steps+=(attach_photos)
   : > "$OUT/attachments.txt"
-  wait "$media_job" || { echo "the test files couldn't be made:" >&2; tail -20 "$OUT/media.log" >&2; return 1; }
-  attach_report "media: $(find "$media" -type f -printf '%s\n' | awk '{ s += $1 } END { print NR " files, " int(s / 1048576) " MB" }')"
-  cli_task_with "Voice memos" "$media/voice-memo.m4a" "$media/song.mp3" > /dev/null
-  cli_task_with "Thirty photos" "$media"/photo-*.jpg > /dev/null
-  cli_task_with "Papers" "$SMOKE/words/receipt.png" "$SMOKE/words/scan.pdf" > /dev/null
-  local pair
-  for pair in "Read first:first" "Crashes the reader:crash" "Read next:next" "Hangs the reader:hang" "Read last:last"; do
-    cp "$SMOKE/words/receipt.png" "$media/${pair#*:}.png"
-    cli_task_with "${pair%%:*}" "$media/${pair#*:}.png" > /dev/null
-  done
-  pasted=$(cli_task_with "Pasted pictures")
-  rm -r "$media"
-  clip_app
+  [ "$part" = words ] || attachments_files
+  [ "$part" = attachments ] || words_files
 
   # Compiled as after a night on a phone (the frames measured below), then opened cold: it syncs.
   compile > /dev/null
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 
-  # Each part on its own (a subshell, where `set -e` holds), so one that fails leaves the others
+  # Each step on its own (a subshell, where `set -e` holds), so one that fails leaves the others
   # their say; after one fails the app starts afresh.
-  local part code failed=()
-  for part in attach_audio attach_paste attach_words attach_breaks attach_photos; do
+  for step in "${steps[@]}"; do
     set +e
-    (set -e; "$part")
+    (set -e; "$step")
     code=$?
     set -e
     if [ "$code" != 0 ]; then
-      failed+=("$part")
-      shot "zz-$part-failed"
-      dump > "$OUT/ui-$part-failed.xml"
+      failed+=("$step")
+      shot "zz-$step-failed"
+      dump > "$OUT/ui-$step-failed.xml"
       adb shell am force-stop "$PKG"
       adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
     fi
@@ -460,4 +454,26 @@ attachments() {
     } >> "$GITHUB_STEP_SUMMARY"
   fi
   [ "${#failed[@]}" = 0 ] || { echo "files on a card: ${failed[*]} failed" >&2; return 1; }
+}
+
+# The CLI's tasks for the recordings, the paste and the photos, and the app that copies pictures.
+attachments_files() {
+  wait "$media_job" || { echo "the test files couldn't be made:" >&2; tail -20 "$OUT/media.log" >&2; return 1; }
+  attach_report "media: $(find "$media" -type f -printf '%s\n' | awk '{ s += $1 } END { print NR " files, " int(s / 1048576) " MB" }')"
+  cli_task_with "Voice memos" "$media/voice-memo.m4a" "$media/song.mp3" > /dev/null
+  cli_task_with "Thirty photos" "$media"/photo-*.jpg > /dev/null
+  pasted=$(cli_task_with "Pasted pictures")
+  rm -r "$media"
+  clip_app
+}
+# The CLI's tasks for the words: the papers, and a picture each for what breaks the reader.
+words_files() {
+  local pair dir
+  dir=$(mktemp -d)
+  cli_task_with "Papers" "$SMOKE/words/receipt.png" "$SMOKE/words/scan.pdf" > /dev/null
+  for pair in "Read first:first" "Crashes the reader:crash" "Read next:next" "Hangs the reader:hang" "Read last:last"; do
+    cp "$SMOKE/words/receipt.png" "$dir/${pair#*:}.png"
+    cli_task_with "${pair%%:*}" "$dir/${pair#*:}.png" > /dev/null
+  done
+  rm -r "$dir"
 }

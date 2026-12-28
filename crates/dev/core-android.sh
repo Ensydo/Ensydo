@@ -9,6 +9,11 @@
 #
 #   crates/dev/core-android.sh <out> [abi ...]     (default: arm64-v8a armeabi-v7a x86_64)
 #
+#   crates/dev/core-android.sh --bindings <out>    only the Kotlin bindings, without the NDK
+#
+# CORE_BINDINGS=<dir> takes the bindings from an earlier output's <dir>/kotlin instead of building the
+# core for this machine too (CI's job for the APK: another job made them from the same commit).
+#
 # Needs cargo-ndk, the NDK (ANDROID_NDK_HOME, or the newest under $ANDROID_HOME/ndk; with ORT_LIBS
 # the one dev/onnxruntime/versions.env names), the Rust targets of those ABIs (rustup target add
 # aarch64-linux-android armv7-linux-androideabi x86_64-linux-android) and uniffi-bindgen at the
@@ -21,14 +26,19 @@
 # core is built without the runtime and search by meaning says it's unavailable. Nothing is ever
 # downloaded for it, and a library that would load ONNX Runtime at run time is refused below.
 set -euo pipefail
-out=$(realpath -m "${1:?usage: core-android.sh <out> [abi ...]}")
+only_bindings=
+if [ "${1:-}" = --bindings ]; then
+  only_bindings=1
+  shift
+fi
+out=$(realpath -m "${1:?usage: core-android.sh [--bindings] <out> [abi ...]}")
 shift
 # The licenses page lists the crates of the release's ABIs: change them there too
 # (apps/android/native/tokens/licenses.ts `TARGETS`, crates/ensydo-core-uniffi/tests/licenses.rs).
 abis=("$@")
 [ ${#abis[@]} -gt 0 ] || abis=(arm64-v8a armeabi-v7a x86_64)
 cd "$(dirname "$0")/.."
-if [ -z "${ANDROID_NDK_HOME:-}" ]; then
+if [ -z "${ANDROID_NDK_HOME:-}" ] && [ -z "$only_bindings" ]; then
   ndk=$(find "${ANDROID_HOME:?set ANDROID_HOME or ANDROID_NDK_HOME}/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
   export ANDROID_NDK_HOME=${ndk:?no NDK under $ANDROID_HOME/ndk}
 fi
@@ -56,10 +66,31 @@ unset ORT_LIB_LOCATION ORT_LIB_PATH
 
 # The host's debug build, for the bindings (below), beside the release build: they use separate
 # build folders, and the release build is mostly one long step on one CPU.
+host=
 host_log=$(mktemp)
-cargo build --locked -p ensydo-core-uniffi > "$host_log" 2>&1 &
-host=$!
-trap 'kill "$host" 2>/dev/null || true; rm -f "$host_log"' EXIT
+if [ -n "${CORE_BINDINGS:-}" ]; then
+  [ -d "$CORE_BINDINGS/kotlin" ] || { echo "no bindings in $CORE_BINDINGS/kotlin" >&2; exit 1; }
+  cp -R "$CORE_BINDINGS/kotlin" "$out/kotlin"
+else
+  cargo build --locked -p ensydo-core-uniffi > "$host_log" 2>&1 &
+  host=$!
+fi
+trap '[ -z "$host" ] || kill "$host" 2>/dev/null || true; rm -f "$host_log"' EXIT
+# The bindings come from the host's debug build: the release libraries needn't keep the
+# metadata uniffi-bindgen reads. They're the same Kotlin for every target.
+bindings() {
+  local dir
+  dir=$(cargo metadata --format-version 1 --no-deps | sed -E 's/.*"target_directory":"([^"]*)".*/\1/')
+  wait "$host" || { cat "$host_log" >&2; echo "the host's build failed" >&2; exit 1; }
+  cat "$host_log"
+  uniffi-bindgen generate --no-format --library "$dir/debug/libensydo_core_uniffi.so" --language kotlin \
+    --out-dir "$out/kotlin"
+}
+if [ -n "$only_bindings" ]; then
+  bindings
+  find "$out" -type f | sort
+  exit 0
+fi
 rust_target() {
   case "$1" in
     arm64-v8a) echo aarch64-linux-android ;;
@@ -115,11 +146,5 @@ if [ -n "${ORT_LIBS:-}" ]; then
   ../dev/onnxruntime/check-no-telemetry.sh --app "$out"/jniLibs/*/libensydo_core_uniffi.so
 fi
 
-# The bindings come from the host's debug build: the release libraries needn't keep the
-# metadata uniffi-bindgen reads. They're the same Kotlin for every target.
-dir=$(cargo metadata --format-version 1 --no-deps | sed -E 's/.*"target_directory":"([^"]*)".*/\1/')
-wait "$host" || { cat "$host_log" >&2; echo "the host's build failed" >&2; exit 1; }
-cat "$host_log"
-uniffi-bindgen generate --no-format --library "$dir/debug/libensydo_core_uniffi.so" --language kotlin \
-  --out-dir "$out/kotlin"
+[ -z "$host" ] || bindings
 find "$out" -type f | sort
