@@ -3470,6 +3470,8 @@
   "privacy_short": "Auf deinen Geräten verschlüsselt: Dieser Server kann deine Aufgaben nicht lesen.",
   "privacy_to_app": "Zur App",
   "privacy_desc": "Was die App sendet und wie deine Daten geschützt sind.",
+  "task_in_trash": "Diese Aufgabe ist im Papierkorb",
+  "note_in_trash": "Diese Notiz ist im Papierkorb",
   "wontdo_name": "Nicht gemacht",
   "wontdo_action": "Nicht machen",
   "wontdo_reopen": "Wieder öffnen",

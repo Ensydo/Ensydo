@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ticked } from '#lib/motion.svelte.js';
+  import { isLeaving, ticked } from '#lib/motion.svelte.js';
   import { tick, untrack } from 'svelte';
   import ProgressRing from './ProgressRing.svelte';
   import { scrollFade } from '#lib/scroll-fade.js';
@@ -25,7 +25,9 @@
   import { cn } from '#lib/utils.js';
   import { formatDateTime } from '#lib/format.svelte.js';
   import CircleSlash from '@lucide/svelte/icons/circle-slash';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+  import Undo2 from '@lucide/svelte/icons/undo-2';
   import TaskCheckbox from './TaskCheckbox.svelte';
   import TaskDetailContent from './TaskDetailContent.svelte';
   import TaskDetailFooter from './TaskDetailFooter.svelte';
@@ -63,6 +65,17 @@
       );
     return shown('quick-tags') ?? shown('detail-more') ?? d.root ?? null;
   };
+  /** The task last seen here out of the trash */
+  let seen = '';
+  /**
+   * It's in the trash (its link, or Forward, opened it again), and says so (wfgdxuBA). Not while
+   * its details close as it's deleted here.
+   */
+  const inTrash = $derived.by(() => {
+    const { id, deletedAt } = p.task;
+    if (!deletedAt) seen = id;
+    return !!deletedAt && !(seen === id && isLeaving(id));
+  });
   /**
    * The title sticks at the top of what scrolls once it's scrolled (a card in place, phones and
    * desktop, the side panel, the phone's sheet), cut to its first line, the rest going under what
@@ -281,6 +294,27 @@
 </script>
 
 <!-- The title; with links in it, edited as it's shown (a link stays its text, changed in its menu). -->
+{#snippet banner(
+  testid: string,
+  Icon: typeof Trash2,
+  text: string,
+  action: { icon: typeof Trash2; label: string; do?: () => void },
+)}
+  <div
+    class="bg-fill-quiet text-muted-foreground flex items-center gap-2 rounded-control ps-3 pe-1 text-sm"
+    data-testid={testid}
+  >
+    <Icon class="size-4 shrink-0" />
+    <span class="min-w-0 flex-1 py-1.5">{text}</span>
+    {#if !p.readonly && action.do}
+      <Button variant="ghost" size="sm" ink onclick={action.do}>
+        <action.icon />
+        {action.label}
+      </Button>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet titleField(size: string)}
   {#if p.readonly}
     <!-- Only to read (a read-only link): the title as text, as it's shown elsewhere. -->
@@ -531,22 +565,20 @@
       <span class="truncate">{p.parentTask.title || m.untitled()}</span>
     </button>
   {/if}
+  {#if inTrash}
+    {@render banner('trash-banner', Trash2, d.note ? m.note_in_trash() : m.task_in_trash(), {
+      icon: Undo2,
+      label: m.restore(),
+      do: p.onrestore,
+    })}
+  {/if}
   {#if p.task.cancelled && p.task.completedAt && !p.draft}
-    <div
-      class="bg-fill-quiet text-muted-foreground flex items-center gap-2 rounded-control ps-3 pe-1 text-sm"
-      data-testid="wontdo-banner"
-    >
-      <CircleSlash class="size-4 shrink-0" />
-      <span class="min-w-0 flex-1 py-1.5">
-        {m.wontdo_at({ when: formatDateTime(new Date(p.task.completedAt)) })}
-      </span>
-      {#if !p.readonly}
-        <Button variant="ghost" size="sm" ink onclick={() => p.ontoggle(false)}>
-          <RotateCcw />
-          {m.wontdo_reopen()}
-        </Button>
-      {/if}
-    </div>
+    {@render banner(
+      'wontdo-banner',
+      CircleSlash,
+      m.wontdo_at({ when: formatDateTime(new Date(p.task.completedAt)) }),
+      { icon: RotateCcw, label: m.wontdo_reopen(), do: () => p.ontoggle(false) },
+    )}
   {/if}
   <!-- Box to title as in a row (TaskRow's gap-2.5), so the title opens and closes in place. -->
   <div class="flex items-start gap-2.5">
