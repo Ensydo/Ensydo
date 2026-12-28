@@ -32,6 +32,10 @@ struct PickRow: View {
   var value: String?
   /// The one chosen, or on.
   var checked = false
+  /// Left out: struck through.
+  var out = false
+  /// How many tasks have it.
+  var count: Int?
   /// How many of those selected have it, where not all do.
   var some: String?
   /// It opens a page.
@@ -57,7 +61,8 @@ struct PickRow: View {
 
   init(
     verbatim name: String, _ icon: Icon? = nil, dot: Color? = nil, note: String? = nil,
-    value: String? = nil, checked: Bool = false, some: String? = nil, id: String,
+    value: String? = nil, checked: Bool = false, out: Bool = false, count: Int? = nil,
+    some: String? = nil, id: String,
     tap: @escaping () -> Void
   ) {
     self.name = Text(verbatim: name)
@@ -66,6 +71,8 @@ struct PickRow: View {
     self.note = note
     self.value = value
     self.checked = checked
+    self.out = out
+    self.count = count
     self.some = some
     self.id = id
     self.tap = tap
@@ -82,7 +89,8 @@ struct PickRow: View {
           Circle().fill(dot).frame(width: 10, height: 10).frame(width: 22)
         }
         VStack(alignment: .leading, spacing: 0) {
-          name.type(Typography.rowTitle).foregroundStyle(Tone.foreground)
+          name.strikethrough(out).type(Typography.rowTitle)
+            .foregroundStyle(out ? Tone.mutedForeground : Tone.foreground)
           if narrow, let value { quiet(value, Typography.body) }
           if let note { quiet(note, Typography.rowMeta) }
         }
@@ -92,7 +100,11 @@ struct PickRow: View {
           quiet(value, Typography.body).lineLimit(2).multilineTextAlignment(.trailing)
         }
         if let some { quiet(some, Typography.rowMeta).monospacedDigit() }
+        if let count { quiet("\(count)", Typography.body).monospacedDigit() }
         if checked { Glyph(.check, 20).foregroundStyle(Tone.primaryText) }
+        if out { Glyph(.none, 20).foregroundStyle(Tone.mutedForeground) }
+        // The counts stay in line, ticked or not.
+        if count != nil, !checked, !out { Color.clear.frame(width: 20, height: 1) }
         if opens { Glyph(.chevronRight, 18).foregroundStyle(Tone.mutedForeground) }
       }
       .padding(.horizontal, 16)
@@ -103,8 +115,8 @@ struct PickRow: View {
     }
     .buttonStyle(PickPress())
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(name)
-    .accessibilityValue([value, note, some].compactMap { $0 }.joined(separator: ", "))
+    .accessibilityLabel(out ? Text("Not \(name)") : name)
+    .accessibilityValue([value, note, count.map { "\($0)" }, some].compactMap { $0 }.joined(separator: ", "))
     .accessibilityAddTraits(checked ? [.isButton, .isSelected] : .isButton)
     .accessibilityIdentifier(id)
   }

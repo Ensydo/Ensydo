@@ -236,10 +236,13 @@ private struct ViewCard<Model: Viewed>: View {
           }
         }
       }
-      // A saved filter can choose finished tasks itself.
-      if (page.shown.model as? Gathered)?.offersDone != false {
-        Toggle("Show completed", isOn: Bindable(page).showsDone).type(Typography.row)
-          .padding(.horizontal, 2)
+      if Model.self == Today.self {
+        field("Overdue") {
+          choice(
+            "Overdue", OverduePlace.allCases.map(\.rawValue), o.overdue.rawValue, Self.overdue,
+            id: "overdue"
+          ) { page.choose("overdue", $0 == OverduePlace.default.rawValue ? nil : .string($0)) }
+        }
       }
       Button {
         withAnimation(.snappy) { more.toggle() }
@@ -273,18 +276,11 @@ private struct ViewCard<Model: Viewed>: View {
           )
           .type(Typography.row)
           .padding(.horizontal, 2)
-        } else if Model.self == Today.self {
-          field("Overdue") {
-            Picker(
-              "Overdue",
-              selection: .init(
-                get: { o.overdueLast }, set: { page.choose("overdue", $0 ? "bottom" : nil) })
-            ) {
-              Text("Top").tag(false)
-              Text("Bottom").tag(true)
-            }
-            .pickerStyle(.segmented)
-          }
+        }
+        // A saved filter can choose finished tasks itself.
+        if (page.shown.model as? Gathered)?.offersDone != false {
+          Toggle("Show completed", isOn: Bindable(page).showsDone).type(Typography.row)
+            .padding(.horizontal, 2)
         }
       }
       if page.isList {
@@ -399,6 +395,14 @@ private struct ViewCard<Model: Viewed>: View {
     case "list": (String(localized: "List"), .list)
     case "changed": (String(localized: "Last changed"), .history)
     default: (String(localized: "None"), .none)
+    }
+  }
+
+  private static func overdue(_ place: String) -> (String, Icon) {
+    switch OverduePlace(rawValue: place) {
+    case .top: (String(localized: "Top, above routines"), .ascending)
+    case .bottom: (String(localized: "Bottom"), .descending)
+    default: (String(localized: "After routines"), .rows)
     }
   }
 

@@ -29,7 +29,7 @@ struct TodayView: View {
       heading: !session.first.shows && model.shown.model.map(startsWithHeading) ?? false,
       tools: ViewButton(page: model, open: Launch.view && Launch.list == nil),
       below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
-    ) { Glyph(.calendarCheck, 30).foregroundStyle(Tone.orange) }
+    ) { Glyph(.calendarCheck, 30).foregroundStyle(Tints.color("amber")) }
     .addButton(from: .today) { model.filter.keep($0) }
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
@@ -64,9 +64,16 @@ struct TodayView: View {
 
   /// The circles' too, but not the one that says there are none: it may stay away.
   private func startsWithHeading(_ today: Today) -> Bool {
-    !today.events.isEmpty || !today.pinned.isEmpty || (!today.options.overdueLast && !today.overdue.isEmpty)
+    startsAbove(today)
       || today.filters.chosen == nil && !today.routines.isEmpty
+      || (today.options.overdue == .default && !today.overdue.isEmpty)
       || today.groups.first.map { $0.list != nil || GroupHeading.shows($0.key) } ?? false
+  }
+
+  /// Something comes above the routines.
+  private func startsAbove(_ today: Today) -> Bool {
+    !today.events.isEmpty || !today.pinned.isEmpty
+      || (today.options.overdue == .top && !today.overdue.isEmpty)
   }
 
   @ViewBuilder private func content(_ today: Today) -> some View {
@@ -83,12 +90,13 @@ struct TodayView: View {
       PinnedHeading()
       rows(today.pinned, today)
     }
-    if !today.options.overdueLast { overdue(today) }
+    if today.options.overdue == .top { overdue(today) }
     if !routines.isEmpty {
       RoutineCircles(routines: routines, today: today.today)
     } else if today.filters.chosen == nil {
-      NoneDue(hub: session.hub, first: !startsWithHeading(today))
+      NoneDue(hub: session.hub, first: !startsAbove(today))
     }
+    if today.options.overdue == .default { overdue(today) }
     if today.open == 0, today.filters.chosen == nil {
       EmptyPage(
         title: today.done.isEmpty ? "Nothing planned for today." : "All done for today.",
@@ -108,7 +116,7 @@ struct TodayView: View {
         color: Tone.foreground)
       rows(today.evening, today)
     }
-    if today.options.overdueLast { overdue(today) }
+    if today.options.overdue == .bottom { overdue(today) }
     if today.options.doneMode == "section", !today.done.isEmpty {
       Heading(String(localized: "Completed"))
       rows(today.done, today, showList: true)
