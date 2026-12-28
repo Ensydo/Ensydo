@@ -4284,3 +4284,113 @@ with_db!(
         }
     }
 );
+
+with_db!(
+    an_editor_takes_back_only_an_invitation_that_is_still_open,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let dan = w.user("dan").await;
+        let list = w.list(&ann).await;
+        for user in [&bob, &dan] {
+            w.invite(&ann, list, user, None).await;
+            w.join(user, list).await;
+        }
+
+        // Bob invites Cy again (the list has a new key since): Cy sees one invitation, the newest.
+        w.invite(&bob, list, &cy, None).await;
+        let newer = "AmEgbmV3ZXIga2V5";
+        let share = json!({ "to": cy.sid, "kind": "invite", "sealed": newer });
+        let path = format!("/api/spaces/{list}/shares");
+        w.ok(&bob, "POST", &path, Some(share)).await;
+        let shown = w.shares(&cy).await;
+        assert_eq!(shown.len(), 1, "{shown:?}");
+        assert_eq!(shown[0]["sealed"], newer);
+        // Everyone in the list sees what Cy will be.
+        let role = json!({ "role": "viewer" });
+        w.ok(&ann, "PUT", &member_path(list, cy.id), Some(role))
+            .await;
+        assert_eq!(w.members(&dan, list).await["invited"][0]["role"], "viewer");
+        w.ok(&bob, "DELETE", &member_path(list, cy.id), None).await;
+        assert!(w.shares(&cy).await.is_empty());
+
+        // An invitation left over from before Dan joined, and a key Bob sent when he owned the
+        // list: neither lets him throw anyone out.
+        for (to, kind) in [(&dan, "invite"), (&cy, "key")] {
+            w.sql(&format!(
+                "insert into space_shares (space_id, from_user, to_user, kind, sealed)
+                   values ('{list}', '{}', '{}', '{kind}', '{SEALED}')",
+                bob.id, to.id
+            ))
+            .await;
+            let path = member_path(list, to.id);
+            let a = w.call(&bob, "DELETE", &path, None).await;
+            assert_eq!(a.status, StatusCode::FORBIDDEN, "{kind}: {}", a.body);
+            assert_eq!(a.json()["error"], "not_owner");
+        }
+        assert_eq!(
+            w.who(list, &ann, &[&ann, &bob, &cy, &dan]).await,
+            ["ann", "bob", "dan"]
+        );
+
+        // As a viewer Bob's invitations are gone, but not the key: nobody else could send it.
+        let role = json!({ "role": "viewer" });
+        w.ok(&ann, "PUT", &member_path(list, bob.id), Some(role))
+            .await;
+        assert!(w.shares(&dan).await.is_empty());
+        let left = w.shares(&cy).await;
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(left[0]["kind"], "key");
+
+        // A deleted list tells nobody who was in it.
+        w.sql(&format!(
+            "update spaces set deleted_at = now() where id = '{list}'"
+        ))
+        .await;
+        for user in [&ann, &dan] {
+            let a = w.get(user, &format!("/api/spaces/{list}/members")).await;
+            assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+        }
+    }
+);
+
+with_db!(an_agent_invites_nobody_to_a_list, async |url: String| {
+    let w = world(&url);
+    let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+    let list = w.list(&ann).await;
+    w.invite(&ann, list, &bob, None).await;
+    w.join(&bob, list).await;
+    let invite = json!({ "to": cy.sid, "kind": "invite", "sealed": SEALED });
+    let path = format!("/api/spaces/{list}/shares");
+    // The same editor, now someone's agent.
+    w.sql(&format!(
+        "update users set owner_id = '{}' where id = '{}'",
+        ann.id, bob.id
+    ))
+    .await;
+    let a = w.call(&bob, "POST", &path, Some(invite)).await;
+    assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+    assert_eq!(a.json()["error"], "agent_cannot_invite");
+    assert!(w.shares(&cy).await.is_empty());
+});
+
+with_db!(
+    coming_back_to_one_list_undoes_no_other_leaving,
+    async |url: String| {
+        let w = world(&url);
+        let t = two_groups(&w).await;
+        let [ann, bob, cy, _] = &t.people;
+        for (user, list) in [(bob, t.trip), (bob, t.shop), (cy, t.trip)] {
+            w.ok(user, "DELETE", &member_path(list, user.id), None)
+                .await;
+        }
+        assert!(w.missing(ann, t.home, t.trip).await.is_empty());
+
+        // Bob comes back to the trip: he isn't asked for the shop again, nor Cy for the trip.
+        w.invite(ann, t.trip, bob, None).await;
+        w.join(bob, t.trip).await;
+        assert!(w.missing(ann, t.home, t.shop).await.is_empty());
+        assert!(w.missing(ann, t.home, t.trip).await.is_empty());
+        assert!(w.missing(ann, t.work, t.trip).await.is_empty());
+    }
+);
