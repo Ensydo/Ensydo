@@ -23,11 +23,16 @@
    *  still fading out after it closed (data-state closed): a key pressed just after closing it (T
    *  after a new list's dialog) is a shortcut. Nor focus inside any modal, whatever its role: a
    *  letter there never acts on the task behind it. A closing one keeps the focus on its button
-   *  while it fades out: that doesn't count either (/ right after Create habit, cTEScFnI). */
+   *  while it fades out: that doesn't count either (/ right after Create habit, cTEScFnI). Nor
+   *  focus inside an open popover (the view options): it holds on to it, so a new task's card
+   *  opened behind it got none of the keys typed into it (wfgdxuBA). */
   const overlayOpen = () =>
     !!document.querySelector(
       '[role=dialog]:not([data-state=closed]),[role=alertdialog]:not([data-state=closed]),[role=menu]:not([data-state=closed])',
-    ) || !!document.activeElement?.closest('[aria-modal=true]:not([data-state=closed])');
+    ) ||
+    !!document.activeElement?.closest(
+      '[aria-modal=true]:not([data-state=closed]),[data-bits-floating-content-wrapper]:not(:has(> [data-state=closed]))',
+    );
 
   /** Drops the click that ends this press (only that one: the next press lets go of it). */
   function swallowClick() {
