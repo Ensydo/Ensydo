@@ -3,7 +3,7 @@
  * endpoints the release uses, with GitHub's quirks (422 for a ref or an asset name that exists,
  * uploads on their own host). `calls` records every request, `fail` makes the next ones fail.
  */
-import type { GhAsset, GhRelease, GhRun } from './github.ts';
+import type { GhAsset, GhJob, GhRelease, GhRun } from './github.ts';
 
 export interface FakeRepo {
   /** `make_latest` as the last write set it (GitHub keeps it, its API shows it only as the `latest` release) */
@@ -11,6 +11,8 @@ export interface FakeRepo {
   /** refs/tags/x, refs/heads/y → sha */
   refs: Record<string, string>;
   runs: GhRun[];
+  /** Run ID → its jobs */
+  jobs: Record<number, GhJob[]>;
   /** Workflow files the repo has (`nightly.yml`) */
   workflows: string[];
 }
@@ -34,6 +36,7 @@ export function fakeGitHub(repo = 'o/r') {
     releases: [],
     refs: {},
     runs: [],
+    jobs: {},
     workflows: ['ci.yml', 'nightly.yml'],
   };
   const calls: string[] = [];
@@ -158,6 +161,10 @@ export function fakeGitHub(repo = 'o/r') {
       return json(200, {
         workflow_runs: state.runs.filter((r) => r.head_sha === h && (!ev || r.event === ev)),
       });
+    }
+    if ((m = /^\/actions\/runs\/(\d+)\/jobs$/.exec(p))) {
+      const jobs = state.jobs[Number(m[1])] ?? [];
+      return json(200, { total_count: jobs.length, jobs: jobs.slice(0, 100) });
     }
     if ((m = /^\/actions\/workflows\/([^/]+)\/runs$/.exec(p))) {
       const file = decodeURIComponent(m[1]!);

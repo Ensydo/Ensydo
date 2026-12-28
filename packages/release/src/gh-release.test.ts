@@ -157,6 +157,34 @@ describe('notPassed', () => {
   });
 });
 
+/** A run's job: finished with `conclusion`, or still running (null). */
+const job = (name: string, conclusion: string | null = 'success') => ({
+  name,
+  status: conclusion ? 'completed' : 'in_progress',
+  conclusion,
+});
+
+describe('onlyWarming', () => {
+  const warming = [job('warm', null), job('warm-pnpm', null), job('warm-native / core', null)];
+  it('a green gate with only warm jobs left has passed', () => {
+    expect(r.onlyWarming([job('reuse'), job('e2e', 'skipped'), job('gate'), ...warming])).toBe(
+      true,
+    );
+  });
+  it('no gate yet, a red or a skipped one: not passed', () => {
+    expect(r.onlyWarming(warming)).toBe(false);
+    for (const c of [null, 'failure', 'cancelled', 'skipped'])
+      expect(r.onlyWarming([job('gate', c), ...warming]), String(c)).toBe(false);
+  });
+  it('any other job unfinished or red: not passed', () => {
+    for (const c of [null, 'failure'])
+      expect(r.onlyWarming([job('gate'), job('native / unit', c), ...warming])).toBe(false);
+    expect(r.onlyWarming([job('gate'), job('warmth', null)])).toBe(false);
+    // A red warm job: the run's own end decides.
+    expect(r.onlyWarming([job('gate'), job('warm-native / core', 'failure')])).toBe(false);
+  });
+});
+
 describe('heldBy', () => {
   const night = (sha: string, conclusion: string, at: string) =>
     run({
@@ -334,7 +362,45 @@ describe('version', () => {
     expect(polls).toBe(2);
   });
 
-  // 5Pc6Ajlu: a trial release gave up after 30 min on a main whose cache warm-up took longer.
+  // 5Pc6Ajlu: a trial release gave up after 30 min although the gate had been green all along; only
+  // main's cache warm-up was still running (run 52253083003).
+  it("doesn't wait for main's cache warm-up once the gate is green", async () => {
+    const { f, rp, ctx, released } = setup();
+    rp.commit('feat: one');
+    released('v0.1.0');
+    const b = rp.commit('fix: two');
+    f.state.runs.push(run({ id: 7, head_sha: b, status: 'in_progress', conclusion: null }));
+    f.state.jobs[7] = [
+      job('reuse'),
+      job('check', 'skipped'),
+      job('gate'),
+      job('warm'),
+      job('warm-native / unit', null),
+    ];
+    // More jobs than a page shows: it can't tell, so it waits for the run's end.
+    const jobs = f.state.jobs[7];
+    f.state.jobs[7] = [...jobs, ...Array.from({ length: 100 }, () => job('e2e'))];
+    await expect(r.version(ctx, b)).rejects.toThrow(/CI still running/);
+    f.state.jobs[7] = jobs;
+    let polls = 0;
+    ctx.sleep = async () => void polls++;
+    expect(await r.version(ctx, b)).toBe('0.1.1');
+    expect(polls).toBe(0);
+    // The scheduled release picks it as well.
+    expect(await r.version(ctx)).toBe('0.1.1');
+    // Another workflow of the commit still counts.
+    f.state.runs.push(
+      run({
+        id: 8,
+        head_sha: b,
+        name: 'API',
+        path: '.github/workflows/api.yml',
+        conclusion: 'failure',
+      }),
+    );
+    await expect(r.version(ctx, b)).rejects.toThrow(/API failure/);
+  });
+
   it('waits 90 min for a slow CI, then refuses; its job allows that', async () => {
     const { f, rp, ctx, released } = setup();
     rp.commit('feat: one');

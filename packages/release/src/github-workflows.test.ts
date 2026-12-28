@@ -514,6 +514,17 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     expect(code).not.toMatch(/needs: warm$|needs\.warm\./m);
     // What the others read is an output of `warm-missing`.
     const outputs = /^ {4}outputs:\n((?: {6}.*\n)+)/m.exec(job('warm-missing'))?.[1] ?? '';
+    for (const line of [
+      'sources: ${{ steps.keys.outputs.sources }}',
+      'app_key: ${{ steps.keys.outputs.app }}',
+      'site_key: ${{ steps.keys.outputs.site }}',
+      'app: ${{ steps.missing.outputs.app }}',
+      'site: ${{ steps.missing.outputs.site }}',
+    ])
+      expect(outputs).toContain(`      ${line}\n`);
+    expect(job('warm')).toMatch(
+      /^ {4}if: needs\.warm-missing\.outputs\.app == 'true' \|\| needs\.warm-missing\.outputs\.site == 'true'$/m,
+    );
     for (const [, name] of code.matchAll(/needs\.warm-missing\.outputs\.(\w+)/g))
       expect(outputs, name).toContain(`      ${name}: \${{ steps.`);
     // The keys `warm-missing` looks up are those keys.

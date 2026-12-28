@@ -51,7 +51,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { bump } from './conventional.ts';
 import { NATIVE_ID_FILE, nativeApart, releaseNotes } from './release-notes.ts';
 import { Git } from './git.ts';
-import { GitHub, type GhRun } from './github.ts';
+import { GitHub, type GhJob, type GhRun } from './github.ts';
 import * as play from './play.ts';
 import { newer, Refused } from './common.ts';
 import * as wear from './wear.ts';
@@ -93,6 +93,34 @@ export function notPassed(runs: GhRun[]): string | null {
   const bad = own.filter((r) => !PASSED.has(r.conclusion ?? ''));
   if (bad.length) return bad.map((r) => `${r.name} ${r.conclusion} (${r.html_url})`).join(', ');
   return null;
+}
+
+/** main's cache warm-up in ci.yml: `warm`, `warm-…`, and the jobs of the workflow `warm-native` calls. */
+const isWarm = (job: GhJob) => /^warm(?:-[\w-]+)?(?: \/ .+)?$/.test(job.name);
+
+/**
+ * Whether a CI run that isn't finished has already passed: its `gate`, which waits for every check
+ * (github-workflows.test.ts holds its `needs` to that), is green, and all that's left is main's
+ * cache warm-up, which checks nothing. Any other job unfinished or red: no.
+ */
+export function onlyWarming(jobs: GhJob[]): boolean {
+  const done = (j: GhJob) => j.status === 'completed' && PASSED.has(j.conclusion ?? '');
+  return (
+    jobs.some((j) => j.name === 'gate' && j.status === 'completed' && j.conclusion === 'success') &&
+    jobs.every((j) => done(j) || (isWarm(j) && j.status !== 'completed'))
+  );
+}
+
+/** The commit's runs, main's CI run counted as passed once only its cache warm-up is left. */
+async function ownRuns(gh: GitHub, sha: string): Promise<GhRun[]> {
+  return Promise.all(
+    (await gh.runs(sha)).map(async (r) => {
+      if (r.path !== CI_WORKFLOW || r.event !== 'push' || r.status === 'completed' || !isOwn(r))
+        return r;
+      const jobs = await gh.jobs(r.id);
+      return jobs && onlyWarming(jobs) ? { ...r, status: 'completed', conclusion: 'success' } : r;
+    }),
+  );
 }
 
 /**
@@ -187,7 +215,7 @@ export async function pick(
       (differs.length
         ? `its release tool isn't this workflow's (${tool.slice(0, 7)}): ${differs.slice(0, 3).join(', ')}`
         : null) ??
-      notPassed(await gh.runs(sha)) ??
+      notPassed(await ownRuns(gh, sha)) ??
       heldBy(sha, nights, (a, b) => git.isAncestor(a, b));
     if (!why) {
       log(`${sha.slice(0, 7)} passed everything it ran: releasing it`);
@@ -216,8 +244,8 @@ function released(git: Git, latest: string, main: string): string {
 }
 
 /**
- * How long a release waits for its commit's CI. main's run warms caches after its gate, and took over
- * 30 min when the images and the native app's caches were all missing (5Pc6Ajlu, run 52253083003).
+ * How long a release waits for its commit's checks (not for the cache warm-up, `onlyWarming`). A
+ * push past the merge queue runs the always-on part, and other runs may be queued before it.
  * release.yml's `version` job may take longer than this.
  */
 export const CI_WAIT_MIN = 90;
@@ -226,7 +254,7 @@ export const CI_WAIT_MIN = 90;
 async function waitForCi(ctx: GhCtx, sha: string) {
   const short = sha.slice(0, 7);
   for (let i = 1; ; i++) {
-    const why = notPassed(await ctx.gh.runs(sha));
+    const why = notPassed(await ownRuns(ctx.gh, sha));
     if (!why) return ctx.log(`CI on ${short} is green`);
     const waiting = /still running$/.test(why) || (why === 'no CI run of its own' && i < 4);
     if (!waiting) throw new Refused(`not releasing ${short}: ${why}`);
