@@ -251,17 +251,23 @@ impl Device {
     /// Runs until the test closes stdin. What it's told comes in between two of the core's
     /// requests, as taps do on a phone.
     fn run(&mut self, told: &Receiver<Frame>) -> Res<()> {
+        // How many it was told: an "idle" on its way while the test tells more isn't for that.
+        let mut heard = 0u64;
         loop {
             while let Ok(frame) = told.try_recv() {
+                heard += 1;
                 self.told(frame)?;
             }
             if let Some(r) = self.open.pop_front() {
                 self.work(&r)?;
                 continue;
             }
-            send(json!({"out": "idle"}), &[])?;
+            send(json!({"out": "idle", "heard": heard}), &[])?;
             match told.recv() {
-                Ok(frame) => self.told(frame)?,
+                Ok(frame) => {
+                    heard += 1;
+                    self.told(frame)?;
+                }
                 Err(_) => return Ok(()),
             }
         }

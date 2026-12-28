@@ -74,6 +74,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
     const n = lines.length + 1;
     const tell = (what: string) => say(`${name}: ${what}`);
     const line = await Line.open(name, server.url, `10.1.0.${n}`, random.fork(), tell);
+    line.onCopy = (copy) => oracle.copied(person, copy);
     lines.push(line);
     const args = [name, person, line, off, o.dir, tell] as const;
     if (kind === 'phone') return new Phone(...args);
@@ -223,7 +224,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
     say(`checking with ${fresh.length} new sign-ins`);
     devices.forEach(hear);
     oracle.check(all);
-    await Promise.all(fresh.map((d) => filesOpen(d, attached, problems, count)));
+    await Promise.all(fresh.map((d) => filesOpen(d, attached, oracle, problems, count)));
 
     // --- the server never saw what they wrote
     if (server.crashed) problems.push(`the server ended by itself:\n${server.log().slice(-3000)}`);
@@ -255,6 +256,7 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
 async function filesOpen(
   d: Device,
   attached: Map<string, Buffer>,
+  oracle: Oracle,
   problems: string[],
   count: (what: string) => void,
 ) {
@@ -263,7 +265,8 @@ async function filesOpen(
       if (a.fields.deletedAt) continue;
       const got = await d.file!(r.id, id, a.fields.name);
       count('files opened');
-      if (!got) problems.push(`${d.name} can't open ${a.fields.name} of ${describe(r)}`);
+      if (!got && oracle.leftBehind(r.spaceId, id)) count('files left behind');
+      else if (!got) problems.push(`${d.name} can't open ${a.fields.name} of ${describe(r)}`);
       else if (!got.equals(attached.get(a.fields.name)!))
         problems.push(`${a.fields.name} of ${describe(r)} isn't what was attached`);
     }

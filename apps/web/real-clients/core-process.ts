@@ -21,6 +21,7 @@ interface Out extends Json {
   id?: number;
   effect?: Effect;
   ask?: number;
+  heard?: number;
   value?: unknown;
 }
 
@@ -36,6 +37,7 @@ export class CoreProcess {
   readonly #requests = new Set<AbortController>();
   #network = 0;
   #busy = false;
+  #told = 0;
   #errors = '';
   token: string | undefined;
   /** What the core said (notifications), the newest last */
@@ -61,6 +63,7 @@ export class CoreProcess {
     this.#child = child;
     this.#read = Buffer.alloc(0);
     this.#busy = true;
+    this.#told = 0;
     this.#errors = '';
     child.stdin.on('error', () => {});
     child.stderr.on('data', (d: Buffer) => (this.#errors += d.toString()));
@@ -90,6 +93,7 @@ export class CoreProcess {
     const child = this.#child;
     if (!child) return;
     this.#busy = true;
+    this.#told++;
     child.stdin!.write(
       Buffer.concat([Buffer.from(`${JSON.stringify({ ...message, len: bytes.length })}\n`), bytes]),
     );
@@ -108,7 +112,7 @@ export class CoreProcess {
       else if (m.out === 'note') {
         this.notes.push(m.effect!);
         this.onNote(m.effect!);
-      } else if (m.out === 'idle') this.#busy = false;
+      } else if (m.out === 'idle') this.#busy = m.heard !== this.#told;
       else {
         this.#replies.get(m.ask!)?.({ value: m.value, bytes });
         this.#replies.delete(m.ask!);
@@ -161,7 +165,12 @@ export class CoreProcess {
     const ask = ++this.#ask;
     return new Promise<{ value: unknown; bytes: Buffer }>((done, failed) => {
       const late = setTimeout(
-        () => failed(new Error(`the core didn't answer ${JSON.stringify(message)}`)),
+        () =>
+          failed(
+            new Error(
+              `the core didn't answer ${JSON.stringify(message)}: ${this.crashed ?? 'it runs'}`,
+            ),
+          ),
         60_000,
       );
       this.#replies.set(ask, (r) => (clearTimeout(late), done(r)));

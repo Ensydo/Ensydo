@@ -73,6 +73,8 @@ export class Oracle {
   readonly #out = new Set<string>();
   /** `user list`: the newest stamp of whether they're out */
   readonly #noted = new Map<string, string>();
+  /** `list file`: files that stayed behind when their task was moved ({@link copied}) */
+  readonly #unreachable = new Set<string>();
   readonly problems: string[] = [];
   seen = 0;
 
@@ -91,6 +93,18 @@ export class Oracle {
   accepts(p: Person) {
     for (const at of this.#removed.keys())
       if (at.startsWith(`${p.user} `) && this.#invites.get(at)! > 1) this.#back(at);
+  }
+  /**
+   * A file's copy for a task that was moved. Refused to somebody just taken out of the list it was
+   * in, their moved task goes on without it (and says so); so does any copy made of that one.
+   */
+  copied(p: Person, { from, to, status }: { from: string; to: string; status: number }) {
+    const out = this.#shutOut.has(`${p.user} ${from.split(' ')[0]}`);
+    if (status < 300) this.#unreachable.delete(to);
+    else if (status === 404 && (out || this.#unreachable.has(from))) this.#unreachable.add(to);
+  }
+  leftBehind(space: string, file: string) {
+    return this.#unreachable.has(`${space} ${file}`);
   }
   #back(at: string) {
     this.#removed.delete(at);
