@@ -22,6 +22,15 @@ final class OpenCard {
     let does: Does
   }
   var held: Held?
+  /// The day whose sheet is open, `YYYY-MM-DD`.
+  var day: ID?
+  /// The task tapped in the day's sheet: its card opens once that's gone, as only one can be there.
+  @ObservationIgnored var chosen: String?
+  func dayClosed() {
+    guard let id = chosen else { return }
+    chosen = nil
+    task = ID(id: id)
+  }
   func open(_ task: TaskRow) { self.task = ID(id: task.id) }
   func open(note id: String) { task = ID(id: id) }
 }

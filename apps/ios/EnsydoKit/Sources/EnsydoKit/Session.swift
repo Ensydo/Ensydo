@@ -1751,6 +1751,14 @@ public final class Session {
     }
   }
 
+  /// Tells dates anew at `at` (ms), when a screen says that something changes then.
+  public func tick(at: Int64?) async {
+    guard let at else { return }
+    let wait = Double(at) / 1000 - Date.now.timeIntervalSince1970
+    if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+    if !Task.isCancelled { tick() }
+  }
+
   // MARK: The core's answers
 
   func run(_ event: JSON, call: String, fits: @escaping (JSON) -> Bool = { _ in true })
