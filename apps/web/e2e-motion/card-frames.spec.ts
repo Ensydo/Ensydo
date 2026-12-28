@@ -10,7 +10,8 @@
  *
  * - **frames:** every frame the compositor sends (CDP screencast) of the card's box; fails when
  *   one frame dips or peaks against the two around it (seen: the card's area
- *   218 → 165 → 217, one frame).
+ *   218 → 165 → 217, one frame). Not one that's a step of a motion under way: there the pictures
+ *   around it differ as much as they do from it (`underWay`).
  * - **layers:** no compositor layer inside the card goes while it stays open. When the parts that
  *   moved fold back into the card's layer, the phone draws the whole card again, and showed that
  *   frame before it was drawn (docs/motion.md, "Layers that end with the motion…"). Desktop
@@ -48,7 +49,7 @@ import {
 } from './fixtures';
 import { ALL_SCENARIOS, VIEWPORTS, type MotionAction } from '../src/lib/motion-lab/scenarios';
 import type { Gesture } from '../src/lib/motion-lab/stage';
-import { spikes } from '../src/lib/motion-lab/frame-spikes';
+import { spikes, underWay } from '../src/lib/motion-lab/frame-spikes';
 import { layersGone } from './card-layers';
 import { perform, touchOnlyPhone } from './perform';
 import { closePhone, launchPhone, within } from './phone-browser';
@@ -181,6 +182,13 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
         writeFileSync(join(dir, `${name}.json`), JSON.stringify({ box, lumas }));
         const sorted = rec.frames.toSorted((a, b) => a.t - b.t);
         for (const s of spikes(lumas)) {
+          // As bright on both sides isn't the same picture: a motion under way is no flash.
+          const [a, b, c] = [sorted[s.i - 1]!, sorted[s.i]!, sorted[s.i + 1]!];
+          const aside: [number, number] = [
+            await apart(decoder, a, b, box),
+            await apart(decoder, b, c, box),
+          ];
+          if (underWay(aside, await apart(decoder, a, c, box))) continue;
           found.push(
             `${name}: frame ${s.i} of ${lumas.length} (${s.t} ms) ${s.from} → ${s.at} → ${s.to} (ms:brightness ${s.around})`,
           );
@@ -398,6 +406,36 @@ async function brightness(decoder: Page, frames: Frame[], box: Box) {
     out.push({ t: Math.round(f.t - t0), l: Math.round(l * 10) / 10 });
   }
   return out;
+}
+
+/** How far two frames' pictures are apart inside the box: the mean difference per pixel (0–255) */
+async function apart(decoder: Page, one: Frame, other: Frame, box: Box) {
+  return decoder.evaluate(
+    async ([one, other, b]) => {
+      const read = async (data: string) => {
+        const img = await createImageBitmap(
+          await (await fetch(`data:image/png;base64,${data}`)).blob(),
+        );
+        const canvas = new OffscreenCanvas(img.width, img.height);
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(img, 0, 0);
+        const s = img.width / innerWidth;
+        const w = Math.max(1, Math.round(b.w * s));
+        const h = Math.max(1, Math.round(Math.min(b.h, img.height / s - b.y) * s));
+        return ctx.getImageData(Math.round(b.x * s), Math.round(b.y * s), w, h).data;
+      };
+      const [p, q] = [await read(one), await read(other)];
+      const n = Math.min(p.length, q.length);
+      let sum = 0;
+      for (let k = 0; k < n; k += 4)
+        sum +=
+          Math.abs(p[k]! - q[k]!) * 0.299 +
+          Math.abs(p[k + 1]! - q[k + 1]!) * 0.587 +
+          Math.abs(p[k + 2]! - q[k + 2]!) * 0.114;
+      return sum / (n / 4);
+    },
+    [one.data, other.data, box] as const,
+  );
 }
 
 /** Waits until what the action started is over, as motion.spec.ts's next action would */
