@@ -56,12 +56,12 @@ struct SearchView: View {
     }
     if !found.picking {
       if found.recent {
-        tasks(found, "Recent tasks")
+        tasks(found)
         tags(found)
       } else {
         tags(found)
         lists(found)
-        tasks(found, "Tasks")
+        tasks(found)
       }
       if !found.recent, found.tasks.isEmpty, found.lists.isEmpty, found.tags.isEmpty,
         found.options.isEmpty
@@ -78,9 +78,8 @@ struct SearchView: View {
       .frame(maxWidth: .infinity).padding(.vertical, 28).pageRow()
   }
 
-  @ViewBuilder private func tasks(_ found: SearchResults, _ title: LocalizedStringKey) -> some View {
+  @ViewBuilder private func tasks(_ found: SearchResults) -> some View {
     if !found.tasks.isEmpty {
-      heading(title)
       ForEach(found.tasks) { hit in
         row {
           if hit.row.isNote {
@@ -114,7 +113,6 @@ struct SearchView: View {
 
   @ViewBuilder private func lists(_ found: SearchResults) -> some View {
     if !found.lists.isEmpty {
-      heading("Lists")
       ForEach(found.lists) { list in
         row {
           ListIconView(icon: list.icon, color: Tone.list(list.color, inbox: list.inbox), size: 18)
@@ -137,17 +135,16 @@ struct SearchView: View {
   /// Tags, each to its page.
   @ViewBuilder private func tags(_ found: SearchResults) -> some View {
     if !found.tags.isEmpty {
-      heading("Tags")
-      Flow(spacing: 8) {
+      Flow(spacing: 6) {
         ForEach(found.tags, id: \.self) { tag in
           chip { ways.open(.tag(tag)) } label: {
-            Text(tag).foregroundStyle(Tone.foreground)
+            TagLabel(tag: tag, color: found.tagColors?[tag])
           }
           .accessibilityIdentifier("tag \(tag)")
         }
       }
       .padding(.horizontal, 22)
-      .padding(.vertical, 6)
+      .padding(.vertical, 10)
       .pageRow()
     }
   }
@@ -179,14 +176,6 @@ struct SearchView: View {
     words = SearchResults.withoutTyped(words)
   }
 
-  private func heading(_ title: LocalizedStringKey) -> some View {
-    Text(title).type(Typography.label).foregroundStyle(Tone.mutedForeground)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, 22).padding(.top, 14).padding(.bottom, 4)
-      .accessibilityAddTraits(.isHeader)
-      .pageRow()
-  }
-
   private func row(
     @ViewBuilder mark: () -> some View, @ViewBuilder text: () -> some View,
     action: @escaping () -> Void
@@ -200,7 +189,7 @@ struct SearchView: View {
         Spacer(minLength: 0)
       }
       .padding(.vertical, 6)
-      .frame(minHeight: 44)
+      .frame(minHeight: 48)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
@@ -228,6 +217,8 @@ struct SearchView: View {
   @ViewBuilder private func mark(_ option: SearchResults.Filter) -> some View {
     if let mark = option.mark {
       ListIconView(icon: mark.icon, color: Tone.list(mark.color, inbox: mark.inbox), size: 18)
+    } else if option.kind == .tag {
+      Circle().fill(Tints.color(finder.found?.tagColors?[option.name])).frame(width: 10, height: 10)
     } else {
       Glyph(Self.icon(option.kind), 18).foregroundStyle(Tone.mutedForeground)
     }
