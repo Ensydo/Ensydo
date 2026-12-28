@@ -3929,3 +3929,57 @@ with_db!(
         assert!(w.members(&ann, own).await.get("groups").is_none());
     }
 );
+
+with_db!(
+    who_has_not_confirmed_the_address_invites_nobody_but_their_own_agent,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let list = w.list(&ann).await;
+        let group = w.group(&ann, &[]).await;
+        let (mine, theirs) = (new_id(), new_id());
+        w.sql(&format!(
+            "insert into users (id, owner_id) values ('{mine}', '{}'), ('{theirs}', '{}');
+             insert into user_keys (user_id, public_key, kem_public_key)
+               values ('{mine}', 'mine', 'mine'), ('{theirs}', 'theirs', 'theirs');
+             update users set email_verified = false where id = '{}';",
+            ann.id, bob.id, ann.id
+        ))
+        .await;
+        let invite = async |to: Uuid| {
+            let share = json!({ "to": to.to_string(), "kind": "invite", "sealed": SEALED });
+            let path = format!("/api/spaces/{list}/shares");
+            w.call(&ann, "POST", &path, Some(share)).await
+        };
+        // Whoever signs up with someone else's address could write to people in that name.
+        for to in [bob.id, theirs] {
+            let a = invite(to).await;
+            assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+            assert_eq!(a.json()["error"], "email_unconfirmed");
+        }
+        for target in [format!("spaces/{list}"), format!("groups/{group}")] {
+            let path = format!("/api/{target}/pending");
+            let to = json!({ "email": "dan@example.com" });
+            let a = w.call(&ann, "POST", &path, Some(to)).await;
+            assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+            assert_eq!(a.json()["error"], "email_unconfirmed");
+        }
+        assert!(w.shares(&bob).await.is_empty());
+        // The own agent is no stranger, and gets no mail.
+        let a = invite(mine).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        // (Mails go out after the answer.)
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(w.outbox.sent().is_empty());
+
+        // An account without an address has none to confirm.
+        w.sql(&format!(
+            "update users set email_enc = null, email_hmac = null where id = '{}'",
+            ann.id
+        ))
+        .await;
+        let a = invite(bob.id).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        assert_eq!(w.shares(&bob).await.len(), 1);
+    }
+);
