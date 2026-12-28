@@ -4,7 +4,8 @@ always hold (README.md here). run.sh starts it.
     user.py --seed <n> --minutes <n> [--steps <n>]
 
 It keeps what it did in a model (each task's title, tick, notes, comments, checklist and parent) and compares that
-with the account's other device, the CLI: what the app's core holds, once synced."""
+with the account's other device, the CLI: what the app's core holds, once synced. That device changes the same tasks
+meanwhile, also while the user types."""
 
 import argparse
 import copy
@@ -12,10 +13,11 @@ import json
 import random
 import re
 import sys
+import threading
 import time
 import traceback
 
-from phone import BACK, ENTER, MOVE_END, OUT, PKG, Broken, Missed, Phone, shell, tasks_there
+from phone import BACK, ENTER, MOVE_END, OUT, PKG, Broken, Missed, Phone, cli, shell, tasks_there
 
 # What a person taps only to leave the test: signing out, deleting everything, other apps, locks. And what makes
 # tasks by itself (start-go and settings-add-showcase: the tour's example list).
@@ -66,6 +68,7 @@ class User:
         self.drafts = set()  # texts left behind on a card that wasn't added
         self.draft = ""  # the one the next new task's card has
         self.unchecked = 0
+        self.theirs = set()  # words the other device wrote in notes
         self.pluses = 0  # taps of +: after the third, it shows once that it can be dragged
 
     # --- words
@@ -238,7 +241,7 @@ class User:
                 raise Missed("a task in the Inbox")
             self.open_task()
         self.opened()
-        for name in self.random.sample(["rename", "write_notes", "comment", "comment", "subtask", "checklist", "tick_line"], self.random.choice([2, 3, 4])):
+        for name in self.random.sample(["rename", "write_notes", "write_together", "comment", "comment", "subtask", "checklist", "tick_line"], self.random.choice([2, 3, 4])):
             told = len(self.did)
             try:
                 getattr(self, name)()
@@ -296,11 +299,7 @@ class User:
         if had != task.title:
             raise Broken(f"the open card's title is {had!r}, not {task.title!r}")
         self.told("rename", had, "to", now)
-        self.tasks[now] = self.tasks.pop(had)
-        for other in self.tasks.values():
-            if other.parent == had:
-                other.parent = now
-        task.title = now
+        self.renamed(had, now)
         self.before = None
 
     def write_notes(self):
@@ -313,17 +312,132 @@ class User:
         # (The space: long notes wrap between words, so a word typed at a line's end never splits another.)
         had, now = self.into(field, f" {word}" if task.notes else word)
         self.told("write in the notes of", task.title, word)
+        self.corrected(task, had, now, word)
+        task.notes.append(word)
+        self.before = None
+
+    def corrected(self, task, had, now, word):
+        """Notes the keyboard's own change to a word, when [word] was typed into notes that said [had] and say [now]."""
         # The space after a word that was there lets the keyboard correct that word, as a person gets it too: into one it
         # has seen here before (never the one just typed), and only that one.
-        old, new = re.findall(r"Qu\w+x", had), re.findall(r"Qu\w+x", now)
+        # (What the other device wrote may come in between: it isn't the keyboard's.)
+        old, new = ([w for w in re.findall(r"Qu\w+x", text) if w not in self.theirs] for text in (had, now))
         at = new.index(word) - 1 if new.count(word) == 1 else -1
         if at >= 0 and len(new) == len(old) + 1 and new[:at] == old[:at] and new[at + 2:] == old[at + 1:]:
             was, made = old[at], new[at]
             if made != was and was in task.notes and made in " ".join(self.did):
                 self.told("(the keyboard made", was, "into", made + ")")
                 task.notes[task.notes.index(was)] = made
-        task.notes.append(word)
+
+    # --- what the account's other device does meanwhile
+
+    def write_together(self):
+        """Lines typed into the open task's notes while the other device adds one to the same notes: all of them stay."""
+        task = self.opened()
+        if self.phone.offline:
+            raise Missed("the network")
+        self.compare()
+        there = self.id_of(task)
+        self.write_notes()
+        p, theirs, failed = self.phone, self.word(), []
+        self.theirs.add(theirs)
+
+        def other():
+            try:
+                cli("edit", there, "--append", theirs)
+            except Exception as e:
+                failed.append(e)
+        writing = threading.Thread(target=other)
+        writing.start()
+        self.told("the other device writes in the notes of", task.title, theirs)
+        task.notes.append(theirs)
+        # On until a few seconds after it's sent: it arrives between two of the user's keys.
+        after = 0
+        for _ in range(12):
+            if after >= 3:
+                break
+            after += not writing.is_alive()
+            word = self.word()
+            had = self.written()
+            if not p.wait(lambda s: typing_into(s.focused, "notes-row-0"), 3):
+                self.told("(the notes lost the focus)")
+                break
+            if self.random.random() < 0.6:
+                p.key(ENTER)
+                p.type(word)
+            else:
+                p.type(" " + word)
+            self.told("meanwhile write", word)
+            p.wait(lambda s: word in self.written(s), 3)
+            self.corrected(task, had, self.written(), word)
+            task.notes.append(word)
+        writing.join()
+        if failed:
+            raise failed[0]
         self.before = None
+        self.compare()
+
+    def written(self, s=None):
+        """What the open card's notes say, as far as they show."""
+        return "\n".join(n.text for n in (s or self.phone.last).every("notes-row-") if n.text)
+
+    def id_of(self, task):
+        found = next((t["id"] for t in tasks_there() if t["title"] == task.title), None)
+        if found is None:
+            raise Missed("that task on the other device")
+        return found
+
+    def other_device(self):
+        """The other device changes a task: any while the phone shows a list, the open one's notes, comments or subtasks."""
+        p = self.phone
+        card = self.card(p.last)
+        if p.last.has("card-surface") and card not in self.tasks:
+            raise Missed("a task the other device may change")
+        # What the newer change wins (a title, a tick) only when both have the same: else the clocks would decide.
+        what = self.random.choice(["comment", "notes", "subtask"] if card or p.offline else ["comment", "notes", "subtask", "rename", "rename", "tick", "delete"])
+        if not p.offline:
+            self.compare()
+        parents = {t.parent for t in self.tasks.values()}
+        there = {t["title"]: t["id"] for t in tasks_there()}
+        free = [card] if card else sorted(self.tasks)
+        free = [t for t in free if t in there and (what not in ("tick", "delete") or t not in parents)]
+        # (Mostly one that shows.)
+        shown = [t for t in free if t in self.rows()]
+        if not free:
+            raise Missed("a task on the other device")
+        title = self.random.choice(shown or free)
+        task, number, word = self.tasks[title], there[title], self.word()
+        self.told("the other device:", what, title, word if what in ("comment", "notes", "subtask", "rename") else "")
+        self.before = None
+        if what == "comment":
+            cli("comment", number, word)
+            task.comments.append(word)
+        elif what == "notes":
+            self.theirs.add(word)
+            cli("edit", number, "--append", word)
+            task.notes.append(word)
+        elif what == "subtask":
+            cli("add", word, "--parent", number)
+            self.tasks[word] = Task(word, title)
+        elif what == "tick":
+            cli("reopen" if task.done else "done", number)
+            task.done = not task.done
+        elif what == "delete":
+            cli("rm", number)
+            del self.tasks[title]
+        else:
+            now = f"{title} {word}"
+            cli("edit", number, "--title", now)
+            self.renamed(title, now)
+        if what in ("rename", "delete") and not p.wait(lambda s: not any(title in row.words() for row in s.every("task-")), 30):
+            raise Broken(f"the other device's change ({what} {title!r}) never came: its row is still there after 30 s")
+
+    def renamed(self, had, now):
+        self.tasks[now] = task = self.tasks.pop(had)
+        for other in self.tasks.values():
+            if other.parent == had:
+                other.parent = now
+        task.title = now
 
     def comment(self):
         task = self.opened()
@@ -710,7 +824,7 @@ class User:
     ACTIONS = [
         ("add", 10), ("open_task", 12), ("work", 10), ("rename", 6), ("write_notes", 6), ("comment", 5), ("subtask", 4), ("checklist", 5), ("tick_line", 4),
         ("tick", 9), ("delete", 2), ("drag", 5), ("search", 3), ("go", 12), ("scroll", 6), ("back", 9), ("anything", 9), ("abandon", 1),
-        ("turn", 2), ("theme", 1), ("font", 1), ("network", 2), ("away", 3), ("killed", 3),
+        ("turn", 2), ("theme", 1), ("font", 1), ("network", 2), ("away", 3), ("killed", 3), ("other_device", 7), ("write_together", 4),
     ]
 
     def step(self):
