@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { TASK_CHECKBOX } from '#lib/checkbox.js';
   import { isApart } from '@ensydo/kernel';
   import { m } from '#lib/i18n.js';
@@ -275,7 +276,9 @@
                 // Left by a press (a click on another row): added once the press is over, so the
                 // new subtask's row doesn't push the rows down under the pointer mid-click. (Gone
                 // meanwhile, by a switch or a close: it was added for its task then.)
-                if (!pressing) return keep();
+                // Untracked: the browser also says so in the middle of an update that takes the
+                // field off the page, where Svelte refuses a change of state otherwise.
+                if (!pressing) return untrack(keep);
                 const done = new AbortController();
                 const after = () => {
                   done.abort();
