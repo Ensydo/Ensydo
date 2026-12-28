@@ -1658,6 +1658,17 @@ impl SyncEngineJs {
         })
     }
 
+    /// `restoredAs(id, spaceId)`: the ID a backup's record has here, `null` without one.
+    #[wasm_bindgen(js_name = "restoredAs")]
+    pub fn restored_as(&self, id: String, space_id: String) -> js_sys::Promise {
+        run(&self.inner, |e| async move {
+            let to = e.restored_as(&id, &space_id).await;
+            Ok(to
+                .map_err(|x| fail(&e, x))?
+                .map_or(JsValue::NULL, JsValue::from))
+        })
+    }
+
     /// `restoreBackup(records, backup, opts?)`: `{ restored, unchanged, skipped, spaces, items }`.
     #[wasm_bindgen(js_name = "restoreBackup")]
     pub fn restore_backup(

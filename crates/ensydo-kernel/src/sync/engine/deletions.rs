@@ -106,6 +106,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     ) -> Result<()> {
         // A move's history looks up the record it was moved from.
         self.history_written().await?;
+        // Deleted by the user now: not to come back.
+        self.unmark_reviving(&ids.iter().cloned().collect_set())
+            .await?;
         let records: Vec<LocalRecord> = self
             .storage
             .get_many(ids)
@@ -642,11 +645,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .filter(|q| q.copies.is_some() && purged.iter().any(|p| p.id == q.purge.id))
                 .map(|q| q.purge.id),
         );
+        let reviving = self.reviving().await?;
+        let may_write = self.may_write().await?;
         for p in purged {
             let Some(cur) = self.storage.get(&p.id).await? else {
                 continue;
             };
             if cur.space_id != p.space_id {
+                continue;
+            }
+            // Brought by a restore: it comes back under a new ID (`revive`), and stays till then.
+            if !reviving.is_empty() && Self::revives(&cur, &reviving, &may_write) {
+                self.st().to_revive.insert(p.id.clone(), p.clone());
                 continue;
             }
             had.push(Purge {

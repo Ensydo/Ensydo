@@ -262,6 +262,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 if self.st().refused.contains_key(&local.id) {
                     continue;
                 }
+                // Deleted for good there, and about to come back under a new ID (`revive`).
+                if self.st().to_revive.contains_key(&local.id) {
+                    continue;
+                }
                 // One rekeyDirty couldn't move: the server would refuse the whole push for it.
                 if local.space_id == self.personal_space() && is_old_derived_id(&local.id) {
                     continue;

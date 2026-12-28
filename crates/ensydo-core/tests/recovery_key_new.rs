@@ -873,11 +873,11 @@ fn a_backup_of_other_keys_is_not_restored_into_this_profile() {
     );
 }
 
-/// fYlVvK8D: a task deleted for good (here and on the server) and then restored from a backup
-/// made before: the server answers `purged` for it and the engine keeps it in Drafts, so it's
-/// counted there, not as restored. Restoring again says the same.
+/// A task deleted for good (here and on the server) and then restored from a backup made before:
+/// the server answers `purged` for it, and it comes back under a new ID (zrVb0iBW), counted as
+/// restored. Restoring again makes no second one.
 #[test]
-fn a_restored_task_the_server_deleted_for_good_is_counted_in_drafts() {
+fn a_restored_task_the_server_deleted_for_good_comes_back() {
     let mut w = local_world();
     w.event(Event::Lists(
         ensydo_core::features::lists::Event::EnsureInbox { now: NOW },
@@ -930,13 +930,16 @@ fn a_restored_task_the_server_deleted_for_good_is_counted_in_drafts() {
         else {
             panic!("not restored")
         };
-        assert_eq!((restored, in_drafts), (0, 1));
-        assert!(!w.records.contains_key(task), "not in its list");
-        let kept: Value = serde_json::from_str(&w.meta["rescued"]).unwrap();
-        assert!(
-            kept.as_array().unwrap().iter().any(|k| k["id"] == task),
-            "{kept}"
-        );
-        assert!(w.server.paths.iter().any(|p| p == "/sync/push"));
+        assert_eq!((restored, in_drafts), (1, 0));
+        assert!(!w.records.contains_key(task), "not under its old ID");
+        let back: Vec<_> = w
+            .records
+            .values()
+            .filter_map(|r| r.payload.as_ref()?.get("fields"))
+            .filter(|f| f["title"] == "Plan the party")
+            .collect();
+        assert_eq!(back.len(), 1);
+        assert_eq!(back[0]["formerIds"], json!([task]));
+        assert!(!w.meta.contains_key("rescued"), "none in Drafts");
     }
 }

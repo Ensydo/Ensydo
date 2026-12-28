@@ -30,6 +30,10 @@ struct IdOnly {
 /// How often one sync starts over for a new sync epoch: a server restored once needs one.
 const MAX_RESTARTS: u32 = 3;
 
+/// How often one sync looks again for what a restore brought back and the server deleted for
+/// good (`SyncEngine::revive`): once for most, more where it was brought back before.
+const MAX_REVIVAL_ROUNDS: u32 = 8;
+
 /// Milliseconds as the `number` TS keeps them.
 #[expect(
     clippy::cast_precision_loss,
@@ -182,8 +186,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         self.personal_rekeyed().await?;
         let mut restarts = 0;
+        let mut revivals = 0;
         loop {
             self.st().again = false;
+            self.settle_reviving().await?;
             self.pull(&mut restarts).await?;
             // Key records moved to their keyed IDs: once more, so what waited for them is read
             // (a first pull stores them under the old IDs, where keyFor doesn't look).
@@ -191,6 +197,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if self.rekey_received().await? || lists_moved {
                 self.st().again = true;
             }
+            self.revive().await?;
+            let waiting = self.st().to_revive.len();
             let cut = std::mem::take(&mut self.st().cut_moves);
             if !cut.is_empty() {
                 self.finish_cut_moves(Some(&cut)).await;
@@ -205,6 +213,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             // Written here while its record was brought over, or found purged by the push: once
             // more, so those changes go where it went.
             if self.st().moves_to_check.len() > failed {
+                self.st().again = true;
+            }
+            // What the push found deleted for good and a restore brought goes out under its new
+            // ID; what's left after that many rounds, or only waits for a habit that didn't get
+            // there, with the next sync.
+            if self.st().to_revive.len() > waiting && revivals < MAX_REVIVAL_ROUNDS {
+                revivals += 1;
                 self.st().again = true;
             }
             if !self.st().again {
@@ -661,10 +676,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// # Errors
     /// When storage fails.
     pub async fn files_to_check(&self) -> Result<Vec<FileCheck>> {
-        self.queue(meta::FILES_TO_CHECK).await
+        let mut files = self.queue::<FileCheck>(meta::FILES_TO_CHECK).await?;
+        files.retain(|f| !f.give);
+        Ok(files)
     }
 
-    /// `filesChecked`: these files were looked for (`restoreFiles`): off the list.
+    /// `filesChecked`: these files were looked for (`restoreFiles`): off the list, but for one
+    /// that is to be given to its record since.
     ///
     /// # Errors
     /// When storage fails.
@@ -672,7 +690,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.update_queue::<FileCheck>(meta::FILES_TO_CHECK, |queue| {
             queue
                 .into_iter()
-                .filter(|f| !files.contains(&f.file))
+                .filter(|f| f.give || !files.contains(&f.file))
                 .collect()
         })
         .await
@@ -715,6 +733,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         },
                         item: r.id.clone(),
                         since: None,
+                        give: false,
                     });
                 }
             }
@@ -728,11 +747,22 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             return Ok(());
         }
         self.update_queue::<FileCheck>(meta::FILES_TO_CHECK, |queue| {
-            let mut next: Vec<FileCheck> = queue
+            // (One still to be given to this record: looked for once it was.)
+            let (giving, rest): (Vec<FileCheck>, Vec<FileCheck>) = queue
                 .into_iter()
-                .filter(|f| !checks.iter().any(|c| c.file == f.file))
-                .collect();
-            next.extend(checks.iter().cloned());
+                .filter(|f| {
+                    !checks
+                        .iter()
+                        .any(|c| c.file == f.file && !(f.give && f.item == c.item))
+                })
+                .partition(|f| f.give);
+            let new = checks
+                .iter()
+                .filter(|c| !giving.iter().any(|f| f.file == c.file))
+                .cloned();
+            let mut next = rest;
+            next.extend(new);
+            next.extend(giving.iter().cloned());
             next
         })
         .await

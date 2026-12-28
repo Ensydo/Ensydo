@@ -621,10 +621,22 @@ pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), A
         // The cleanup may have deleted the file and not got to its row (a stop, a lost answer):
         // copied again, the row never points at a file that isn't there. A source that's gone
         // leaves the one here as it is.
-        files
+        let there = files
             .store
             .copy((req.from, req.source), (req.space, req.id))
             .await?;
+        // Of a record that goes on under another ID in its list (a restored one) the file itself
+        // stays where it is. If it's gone, so is its row, and the app uploads it again.
+        if !there && (req.from, req.source) == (req.space, req.id) {
+            pool.get()
+                .await?
+                .execute(
+                    "delete from files where space_id = $1 and id = $2 and item_id = $3",
+                    &[&req.space, &req.id, &req.item],
+                )
+                .await?;
+            return Err(not_found());
+        }
         // Deleted while it was copied: the copy goes too.
         let there = exists(&**pool.get().await?, req.space, req.id).await?;
         if !there {
