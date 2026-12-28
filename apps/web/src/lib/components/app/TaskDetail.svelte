@@ -541,7 +541,7 @@
         {m.wontdo_at({ when: formatDateTime(new Date(p.task.completedAt)) })}
       </span>
       {#if !p.readonly}
-        <Button variant="ghost" size="sm" class="text-foreground" onclick={() => p.ontoggle(false)}>
+        <Button variant="ghost" size="sm" ink onclick={() => p.ontoggle(false)}>
           <RotateCcw />
           {m.wontdo_reopen()}
         </Button>

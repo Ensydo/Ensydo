@@ -2,6 +2,7 @@
   import { lineMotion } from '#lib/motion.svelte.js';
   import { TASK_CHECKBOX } from '#lib/checkbox.js';
   import { m } from '#lib/i18n.js';
+  import { ChecklistButton, ChecklistField } from '#lib/components/ui/checklist/index.js';
   import { Checkbox } from '#lib/components/ui/checkbox/index.js';
   import { cn } from '#lib/utils.js';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
@@ -146,7 +147,7 @@
       // phones, the box a row's square (16 px; 19 on phones; /dev/type-tune),
       // the text 15 px on both, as the description and comments (/dev/list-look).
       // A long line wraps (all of it shows): the box and buttons stay by its first line.
-      'relative flex min-h-[2.25rem] items-start gap-[0.625rem] rounded-control ps-1.5 pe-2.5 md:min-h-8',
+      'relative flex min-h-check-line items-start gap-[0.625rem] rounded-control ps-1.5 pe-2.5 md:min-h-8',
       swipe.dx ? 'bg-background' : 'hover:bg-accent/50',
       // Snapping back is a move.
       !swipe.active && 'transition-transform duration-(--motion-move) ease-(--ease-out)',
@@ -155,20 +156,19 @@
   >
     <!-- As a task row's box: its size and its square (was round and smaller). -->
     <Checkbox
+      size="line"
       checked={!!item.done}
       onCheckedChange={(v) => {
         flush();
         ontoggle(v === true);
       }}
       aria-label={item.done ? m.mark_not_done() : m.mark_done()}
-      class={cn(TASK_CHECKBOX, 'mt-[0.53125rem] size-tick md:mt-[0.5rem] md:size-4')}
+      class={cn(TASK_CHECKBOX, 'mt-[0.53125rem] md:mt-[0.5rem]')}
     />
-    <!-- (Its text centred in a one-line row: (row − 1.2 lines) / 2 above and below.) -->
-    <textarea
-      bind:this={field}
-      rows="1"
+    <ChecklistField
+      line
+      bind:ref={field}
       class={cn(
-        'peer/field placeholder:text-muted-foreground field-sizing-content min-w-0 flex-1 resize-none bg-transparent py-[0.5625rem] text-row leading-[1.2] font-normal wrap-anywhere outline-none md:py-2 md:text-check',
         !editing && 'pointer-coarse:pointer-events-none',
         // Done reads muted, like a finished task or subtask (one convention, D3Z5jj6w).
         // Open ones at 82 % ink: a step quieter than the title.
@@ -207,11 +207,11 @@
           gone = true;
           onbackspace();
         }
-      }}></textarea>
+      }}
+    />
     <!-- While typing in it (and on hover with a mouse): the x deletes it, with Undo. -->
-    <button
-      type="button"
-      class="focus-ring text-destructive hover:bg-destructive-soft hidden size-control-sm shrink-0 place-items-center rounded-md group-focus-within/check:grid group-hover/check:grid"
+    <ChecklistButton
+      look="remove"
       aria-label={m.checklist_delete()}
       data-testid="checklist-delete"
       onclick={() => {
@@ -222,17 +222,12 @@
       }}
     >
       <X class="size-control-icon" />
-    </button>
+    </ChecklistButton>
     {#if !item.done}
       <!-- Mouse: the grip at the right, on hover (touch screens hold the line instead). -->
-      <button
-        type="button"
-        class="focus-ring text-muted-foreground hover:text-foreground grid size-7 shrink-0 cursor-grab touch-none place-items-center rounded-md opacity-0 peer-focus/field:hidden group-hover/check:opacity-100 focus-visible:opacity-100 active:cursor-grabbing pointer-coarse:hidden"
-        aria-label={m.drag_reorder()}
-        data-grip
-      >
+      <ChecklistButton look="grip" aria-label={m.drag_reorder()} data-grip>
         <GripVertical class="size-4" />
-      </button>
+      </ChecklistButton>
     {/if}
   </div>
 </li>
