@@ -19,6 +19,12 @@
 
 /** Pauses between polls while the stream is down, and between retries after a failed sync */
 export const BACKOFF_MS = [30_000, 60_000, 120_000] as const;
+/**
+ * Right after coming back online the first requests often still fail (the browser says so before
+ * the network carries anything): those syncs are tried again after this, for ONLINE_MS.
+ */
+export const ONLINE_RETRY_MS = 3_000;
+export const ONLINE_MS = 30_000;
 /** The server pings every 25 s: nothing heard for this long means the stream died silently. */
 export const STALE_MS = 60_000;
 /** Heard from up to this long before a reconnect: a short cut, whose catch-up is spread out */
@@ -37,6 +43,10 @@ export class SyncPoll {
   #visible = true;
   /** Failed syncs in a row */
   #failures = 0;
+  /** When the sync after a failed one runs; set once, so the stream's pings don't put it off */
+  #retryAt = 0;
+  /** When the device was last back online */
+  #onlineAt = -Infinity;
   /** Polls in a row while the stream was down */
   #polls = 0;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -110,6 +120,7 @@ export class SyncPoll {
   /** Back online: the stream may have died with the old network. */
   online() {
     if (this.#live && this.now() - this.#lastHeard >= STALE_MS) this.#stale();
+    this.#onlineAt = this.now();
     this.#backOnline = !!this.#running;
     this.run();
   }
@@ -140,6 +151,7 @@ export class SyncPoll {
           ok = false;
         }
         this.#failures = ok ? 0 : this.#failures + 1;
+        if (!ok) this.#retryAt = this.now() + this.#retryIn();
       } while (this.#again && !this.#stopped && (this.#failures === 0 || this.#backOnline));
     })();
     this.#running = run;
@@ -162,6 +174,15 @@ export class SyncPoll {
     this.reconnect();
   }
 
+  /** Spread ±50 %: apps cut by the same restart don't poll in the same second either. */
+  #spread = (ms: number) => Math.round(ms * (0.5 + this.random()));
+  #step = (n: number) => this.#spread(BACKOFF_MS[n] ?? BACKOFF_MS[2]);
+
+  #retryIn() {
+    if (this.now() - this.#onlineAt < ONLINE_MS) return this.#spread(ONLINE_RETRY_MS);
+    return this.#step(this.#failures - 1);
+  }
+
   /**
    * The one timer: the catch-up after a short cut, a retry, a poll while the stream is down, or
    * the watch on a live stream. Hidden: no polls and no watch, only the catch-up, retries and the
@@ -172,15 +193,12 @@ export class SyncPoll {
     this.#timer = undefined;
     this.delay = null;
     if (this.#stopped || this.#running) return;
-    // Spread ±50 %: apps cut by the same restart don't poll in the same second either.
-    const step = (n: number): number =>
-      Math.round((BACKOFF_MS[n] ?? BACKOFF_MS[2]) * (0.5 + this.random()));
     let delay: number;
     let poll: boolean;
     if (this.#catchUpAt !== null) [delay, poll] = [Math.max(0, this.#catchUpAt - this.now()), true];
-    else if (this.#failures) [delay, poll] = [step(this.#failures - 1), true];
+    else if (this.#failures) [delay, poll] = [Math.max(0, this.#retryAt - this.now()), true];
     else if (!this.#visible) [delay, poll] = [Infinity, true];
-    else if (!this.#live) [delay, poll] = [step(this.#polls), true];
+    else if (!this.#live) [delay, poll] = [this.#step(this.#polls), true];
     else [delay, poll] = [Math.max(0, this.#lastHeard + STALE_MS - this.now()), false];
     if (!this.#visible && this.#heldAt !== null) {
       const held = Math.max(0, this.#heldAt - this.now());
