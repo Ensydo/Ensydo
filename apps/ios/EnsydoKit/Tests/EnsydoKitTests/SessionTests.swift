@@ -859,6 +859,8 @@ struct SessionTests {
   @Test func aSubtaskBecomesATaskOfItsOwn() async throws {
     let s = try await started()
     let id = try #require(await s.add("Fix the bike", from: .today))
+    // As the user: under a task that's shown.
+    _ = try await screen(s, .task(id), as: TaskCard.self)
     s.addSubtask(of: id, "Buy a tube")
     let whole = try await screen(s, .task(id), as: TaskCard.self) { !$0.subtasks.isEmpty }
     let tube = try #require(whole.subtasks.first?.id)
@@ -1398,6 +1400,7 @@ struct SessionTests {
     let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
     let home = try #require(await s.createList("Home"))
     let trip = try #require(await s.add("Trip", from: .list(home)))
+    _ = try await screen(s, .task(trip), as: TaskCard.self)
     s.addSubtask(of: trip, "Tickets")
     let page = Listing(home, s.hub, kept: kept)
     var rows: [ListScreen.Row] { page.shown.model?.parts.flatMap(\.rows) ?? [] }
