@@ -79,7 +79,7 @@ struct ListPage: View {
       let list = model.shown.model
       ListIconView(
         icon: list?.icon ?? place.icon,
-        color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? root), size: 24)
+        color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? root), size: 30)
     }
     .addButton(from: model.shown.model?.area == true ? .area : .list(place.id)) { model.filter.keep($0) }
     .sheet(isPresented: $filtering) {

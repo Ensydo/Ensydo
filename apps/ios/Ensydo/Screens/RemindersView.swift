@@ -34,7 +34,7 @@ struct RemindersView: View {
       below: list.shown.flatMap {
         $0.kinds.isEmpty ? nil : AnyView(KindFilter(kinds: $0.kinds, toggle: list.toggle))
       }
-    ) { Glyph(.bell, 24).foregroundStyle(Tone.mutedForeground) }
+    ) { Glyph(.bell, 30).foregroundStyle(Tone.mutedForeground) }
     .sensoryFeedback(.success, trigger: dealt)
     .sensoryFeedback(.selection, trigger: list.kinds)
     .task(id: list.kinds) { await list.run() }
