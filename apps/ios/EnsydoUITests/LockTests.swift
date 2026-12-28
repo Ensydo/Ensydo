@@ -101,7 +101,7 @@ nonisolated final class LockTests: XCTestCase {
     // A calendar's link is nowhere else until it's added: the lock waits.
     see(app.tabBars.buttons["Browse"], "the tabs")
     app.tabBars.buttons["Browse"].tap()
-    for way in ["open settings", "settings", "settings calendars", "add calendar"] {
+    for way in ["open settings", "settings calendars", "add calendar"] {
       let row = app.any(way)
       _ = row.waitForExistence(timeout: 15)
       for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
