@@ -17,7 +17,7 @@ class NotesDraftTest {
 
     // @feature:tasks.description
     @Test
-    fun itWaitsForWhatIsTypedToBeSavedAndIsThenReplacedByIt() {
+    fun itWaitsForWhatIsTypedToBeSaved() {
         draft.typed("one!")
         draft.take("two")
         assertEquals("one", draft.shown)
@@ -46,7 +46,7 @@ class NotesDraftTest {
         assertEquals("mine", draft.shown)
     }
 
-    // Its own save goes over a change that waited, which must not show up in between.
+    // Its own save is merged with a change that waited, which must not show up by itself in between.
     // @feature:tasks.description
     @Test
     fun aChangeThatWaitedForASaveIsNotShownAfterIt() {
@@ -56,6 +56,28 @@ class NotesDraftTest {
         draft.take("two")
         assertEquals("one!", draft.latest)
         assertEquals(1, draft.revision)
+    }
+
+    // Typed and taken back: nothing is saved, and the change that waited comes after all.
+    // @feature:tasks.description
+    @Test
+    fun aChangeThatWaitedIsShownWhenWhatWasTypedIsTakenBack() {
+        draft.writing = true
+        draft.typed("one!")
+        draft.take("one\n\ntwo")
+        draft.typed("one")
+        assertEquals(null, draft.flush())
+        draft.writing = false
+        draft.take("one\n\ntwo")
+        assertEquals("one\n\ntwo", draft.shown)
+        // But not the text from before a save that hasn't come back yet.
+        draft.typed("mine")
+        assertEquals("mine", draft.flush())
+        draft.typed("mine!")
+        draft.typed("mine")
+        assertEquals(null, draft.flush())
+        draft.take("one\n\ntwo")
+        assertEquals("mine", draft.latest)
     }
 
     // The other device puts back the text from before what was written here.
@@ -133,6 +155,19 @@ class NotesDraftTest {
         draft.typed("one!")
         draft.unanswered()
         assertEquals("one!", draft.flush())
+    }
+
+    // Saved after an action took the note over: typed over what that got, a change that waited included.
+    // @feature:tasks.checklist-mode
+    @Test
+    fun whatIsTypedAfterTheHandOverIsOverWhatWasHandedOver() {
+        draft.writing = true
+        draft.take("two")
+        draft.handOver()
+        draft.typed("two!")
+        draft.unanswered()
+        assertEquals("two!", draft.flush())
+        assertEquals("two", draft.from)
     }
 
     // @feature:tasks.checklist-mode

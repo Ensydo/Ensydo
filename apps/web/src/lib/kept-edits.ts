@@ -28,9 +28,11 @@ type TextField = 'title' | 'body';
 export interface TextEdit {
   id: string;
   field: TextField;
-  /** What the task had when this was typed */
+  /** What this was typed over */
   from: string;
   to: string;
+  /** What the task then had, when that's not `to`: a description merged with what came in */
+  made?: string;
 }
 
 /** A change that isn't text: done again at the next start unless the task shows it's done */
@@ -324,17 +326,23 @@ export class KeptEdits {
 
   /**
    * Notes a task's title or description being stored in `db` until `write` is done. One that
-   * fails stays noted: a page going away can make it fail. Returns as `noteAct`.
+   * fails stays noted: a page going away can make it fail. `typed`: the description it was typed
+   * over, and what the task shows with it, when it has had another since. Returns as `noteAct`.
    */
   note(
     db: string,
     task: { id: string; title: string; body: string },
     changes: Partial<ItemValues>,
     write: Promise<unknown>,
+    typed?: { was: string; made: string },
   ): () => boolean {
+    const had = { title: task.title, body: typed?.was ?? task.body };
+    const made = { title: undefined, body: typed?.made };
     const edits = (['title', 'body'] as const).flatMap((field): TextEdit[] => {
       const to = changes[field];
-      return to === undefined ? [] : [{ id: task.id, field, from: task[field], to }];
+      return to === undefined
+        ? []
+        : [{ id: task.id, field, from: had[field], to, made: made[field] }];
     });
     if (!edits.length) return () => false;
     const all = this.#writing.get(db) ?? new Set();

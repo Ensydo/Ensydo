@@ -7,6 +7,7 @@ import { m } from '#lib/i18n.js';
 import {
   changeChecklist,
   isCold,
+  mergeTyped,
   parentOf,
   pauseForPage,
   readHot,
@@ -1184,10 +1185,16 @@ export class LocalData {
 
   // The usual field changes through `edit`, shown at once (its `shows`).
 
-  /** A task's fields (core's updateItem) */
-  updateItem = (id: string, changes: Partial<ItemValues>) => {
+  /** A task's fields (core's updateItem; `was`: the description its `body` was typed over) */
+  updateItem = (id: string, changes: Partial<ItemValues>, was?: string) => {
     // (As it was before this change shows.)
     const task = this.view.tasks.get(id);
+    // (Typed over an older description, it shows as the write merges it.)
+    const over =
+      task && was !== undefined && changes.body !== undefined
+        ? { was, made: mergeTyped(task.body, was, changes.body) }
+        : undefined;
+    const shown = over ? { ...changes, body: over.made } : changes;
     // (Another page did it since, `KeptEdits.noteAct`: what's there now stays.)
     let typed = () => false;
     let set = () => false;
@@ -1202,11 +1209,11 @@ export class LocalData {
     const write = this.edit(
       async () => {
         const now = left();
-        if (Object.keys(now).length) await updateItem(this.engine(), id, now);
+        if (Object.keys(now).length) await updateItem(this.engine(), id, now, was);
       },
-      { shows: this.shownAlong([{ id, changes }]) },
+      { shows: this.shownAlong([{ id, changes: shown }]) },
     );
-    if (task && app.db) typed = keptEdits.note(app.db.name, task, changes, write);
+    if (task && app.db) typed = keptEdits.note(app.db.name, task, changes, write, over);
     set = this.#keepFields([{ id, changes }], write);
     return write;
   };

@@ -1,6 +1,6 @@
 import { oneLine } from '#lib/one-line.js';
 import { holdUnsaved } from '#lib/unsaved.js';
-import { mergeText } from '@ensydo/kernel';
+import { mergeTyped } from '@ensydo/kernel';
 import { untrack } from 'svelte';
 import type { DetailProps } from './props.js';
 
@@ -82,13 +82,18 @@ export function createEditBuffer(
     const changes = pending;
     pending = {};
     if (changes.title !== undefined) knownTitle = changes.title;
+    let was: string | undefined;
     if (changes.body !== undefined) {
-      // With what came in since the field's text was written from (another device's lines).
+      // What came in since the field's text was written from (another device's lines) stays: the
+      // write merges the two (`was`), with what's stored by then, shown here already or not.
       const typed = changes.body;
-      changes.body = knownBody = mergeText(knownBody, baseBody, typed);
+      was = baseBody;
+      knownBody = mergeTyped(knownBody, was, typed);
       baseBody = typed;
+      // (A new task isn't stored: it's the draft that gets this.)
+      if (p.draft) changes.body = knownBody;
     }
-    return p.onchange(pendingId, changes);
+    return p.onchange(pendingId, changes, was);
   }
   /**
    * A field left: saved, and it shows what the task has now, what came in while it was typed in

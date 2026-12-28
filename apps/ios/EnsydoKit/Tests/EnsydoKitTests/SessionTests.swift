@@ -1966,6 +1966,20 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  @Test func notesTypedOverOlderOnesKeepWhatCameInSince() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Shopping", from: .today))
+    let task = try await screen(s, .task(id), as: TaskCard.self).row
+    s.note(task, "milk")
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.body == "milk" }
+    s.note(task, "milk\n\neggs")
+    // Typed while the card still showed only the milk.
+    s.note(task, "bread\n\nmilk", over: "milk")
+    let card = try await screen(s, .task(id), as: TaskCard.self) { $0.body.contains("bread") }
+    #expect(card.body == "bread\n\nmilk\n\neggs")
+    #expect(s.problem == nil)
+  }
+
   // @feature:tasks.templates
   @Test func aListIsMadeFromATemplate() async throws {
     let s = try await started()

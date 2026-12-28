@@ -784,6 +784,7 @@ export const mergePayloads: typeof types.mergePayloads = /* @__PURE__ */ port(
   'mergePayloads',
 );
 export const mergeText: typeof types.mergeText = /* @__PURE__ */ port('merge.ts', 'mergeText');
+export const mergeTyped: typeof types.mergeTyped = /* @__PURE__ */ port('merge.ts', 'mergeTyped');
 export const missedDeadline: typeof types.missedDeadline = /* @__PURE__ */ port(
   'tasks.ts',
   'missedDeadline',

@@ -471,16 +471,21 @@ pub fn item_payload(me: &str, values: &JsValue, t: &str) -> Result<JsValue, JsVa
     obj_out(items::item_payload(me, &obj_in(values)?, t))
 }
 
-/// `updateItem(engine, id, changes)`
+/// `updateItem(engine, id, changes, was?)`
 #[wasm_bindgen(js_name = "repo_items__updateItem")]
 pub fn update_item(
     engine: &SyncEngineJs,
     id: String,
     changes: &JsValue,
+    was: Option<String>,
 ) -> Result<js_sys::Promise, JsValue> {
     let changes = changes_in(changes)?;
     Ok(run(engine, |e| async move {
-        items::update_item(&e, &id, changes).await.map_err(on(&e))?;
+        match was {
+            Some(was) => items::update_item_typed(&e, &id, changes, &was).await,
+            None => items::update_item(&e, &id, changes).await,
+        }
+        .map_err(on(&e))?;
         Ok(JsValue::UNDEFINED)
     }))
 }
