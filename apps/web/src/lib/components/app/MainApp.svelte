@@ -417,7 +417,7 @@
 <!-- Layout: the sidebar (its head has the tools), then the list with its task open in place (D)
      or in the side panel. -->
 <SidebarUI.Provider
-  class="md:bg-sidebar h-dvh overflow-hidden pt-safe-top pr-safe-right pl-safe-left"
+  class="overflow-hidden pt-safe-top pr-safe-right pl-safe-left"
   style="--sidebar-width: {sidebarW}px;"
   bind:open={() => sidebarPref.current, (v) => (sidebarPref.current = v)}
 >
@@ -464,7 +464,7 @@
       const width = shell.detailWidth;
       if (!sidebarDragging || shell.cardShown) el.style.setProperty('--detail-w', `${width}px`);
     }}
-    class="min-h-0 min-w-0 overflow-hidden md:rounded-s-surface md:shadow-sm dark:md:ring-1 dark:md:ring-outline"
+    class="min-h-0 min-w-0 overflow-hidden"
     data-side-panel={shell.cardShown || undefined}
     data-board-panel={boardPanel || undefined}
     data-calendar-panel={shell.calendarPanel || undefined}
@@ -474,16 +474,16 @@
       <!-- The sidebar folded away: the way back, a round island at the window's bottom-left,
            where the sidebar's own fold button is (FEwNMsBC), so the page
            keeps no room for it at the top. Under the sidebar peeking out (z 30), whose New is there -->
-      <button
-        type="button"
-        class="bg-popover text-muted-foreground hover:text-foreground ring-outline focus-ring fixed bottom-[calc(var(--island-inset,0px)+0.75rem)] left-[calc(var(--island-inset,0px)+0.75rem)] z-20 flex size-10 items-center justify-center rounded-full shadow-md ring-1"
+      <SidebarUI.IconButton
+        size="island"
+        class="fixed bottom-[calc(var(--island-inset,0px)+0.75rem)] left-[calc(var(--island-inset,0px)+0.75rem)] z-20"
         aria-label={m.sidebar_show()}
         {...tip(m.sidebar_show(), [mod, '\\'], 'right')}
         data-testid="sidebar-open"
         onclick={() => (sidebarPref.current = true)}
       >
         <PanelLeftOpen class="size-4" />
-      </button>
+      </SidebarUI.IconButton>
     {/if}
     {#if shell.cardShown}<Guard where="card"><DetailCard /></Guard>{/if}
   </SidebarUI.Inset>

@@ -25,7 +25,7 @@
   import { tick, untrack, type Component } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { monthEnd, reminderAt, type Due, type RepeatRule } from '@ensydo/kernel';
-  import { Button } from '#lib/components/ui/button/index.js';
+  import { Button, type ButtonSize } from '#lib/components/ui/button/index.js';
   import { WhenButton, WhenField } from '#lib/components/ui/when/index.js';
   import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import BottomSheet from './BottomSheet.svelte';
@@ -88,6 +88,7 @@
     onchange: emit,
     onclear,
     many = false,
+    triggerSize,
     triggerClass,
     iconOnly = false,
     text,
@@ -114,6 +115,8 @@
      * opens, and Clear is always there (GpdwexsS)
      */
     many?: boolean;
+    /** The button's size (else by what it shows) */
+    triggerSize?: ButtonSize;
     /** Replaces the button's look, e.g. a chip in the quick-add sheet */
     triggerClass?: string;
     /** Only an icon (the details' footer, while no date is set) */
@@ -691,7 +694,7 @@
   <Button
     {...props}
     variant="ghost"
-    size={iconOnly && !text ? 'icon-sm' : 'sm'}
+    size={triggerSize ?? (iconOnly && !text ? 'icon-sm' : 'sm')}
     aria-label={label}
     {...tip(iconOnly ? label : undefined)}
     data-kind={iconOnly ? focus : 'start'}
