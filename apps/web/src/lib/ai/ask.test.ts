@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { List, Task } from '../tasks';
 import { askContext, byWords, sharedLists } from './ask-context';
-import { MAX_TASKS, askRequest, readAnswer, type AskTask } from './ask';
+import { ANSWER_SCHEMA, MAX_TASKS, askRequest, readAnswer, type AskTask } from './ask';
 import { readsLikeQuestion } from './question';
 import { needsConsent } from './setting';
+import { stepsRequest } from './steps';
+
+const NO_STEPS = {
+  title: '',
+  body: '',
+  checklist: [],
+  subtasks: [],
+  list: '',
+  today: '2026-12-03',
+  language: 'English',
+};
 
 const task = (id: string, values: Partial<Task> = {}): Task => ({
   id,
@@ -281,5 +292,26 @@ describe('when Ask asks before sending', () => {
     expect(needsConsent(given, ['b', 'c'])).toBe(true);
     // An entry from before the shared lists were kept
     expect(needsConsent('2026-12-01' as never, [])).toBe(true);
+  });
+});
+
+describe('the answers’ schemas', () => {
+  /** Strict mode (OpenAI’s refuses the request otherwise): every property required, no others */
+  const loose = (schema: unknown, path = '$'): string[] => {
+    if (!schema || typeof schema !== 'object') return [];
+    const s = schema as Record<string, unknown>;
+    const props = s.type === 'object' ? Object.keys((s.properties ?? {}) as object) : null;
+    const here =
+      props &&
+      (s.additionalProperties !== false ||
+        JSON.stringify([...props].sort()) !== JSON.stringify([...(s.required as string[])].sort()))
+        ? [path]
+        : [];
+    return [...here, ...Object.entries(s).flatMap(([k, v]) => loose(v, `${path}.${k}`))];
+  };
+
+  it('are strict all the way down (bVpLkmST)', () => {
+    expect(loose(ANSWER_SCHEMA)).toEqual([]);
+    expect(loose(stepsRequest(NO_STEPS).schema)).toEqual([]);
   });
 });
