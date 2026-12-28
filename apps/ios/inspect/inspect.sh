@@ -33,6 +33,9 @@ echo "seeded after $SECONDS s"
 # Another account, whose login the server ends in the middle (LockTests).
 ended="ended-$email"
 ENSYDO_PASSWORD=$password XDG_CONFIG_HOME=$server/cli-ended "${cli[@]}" signup "$url" "$ended" </dev/null
+# And one of whose tasks one is deleted for good on another device, unseen by the phone (DraftsTests).
+drafts="drafts-$email"
+ENSYDO_PASSWORD=$password XDG_CONFIG_HOME=$server/cli-drafts "${cli[@]}" signup "$url" "$drafts" </dev/null
 
 cd apps/ios
 . scripts/sim.sh
@@ -53,12 +56,40 @@ other() {
 }
 other >"$out/other.log" 2>&1 &
 other=$!
+sql() {
+  "$(brew --prefix postgresql@17)/bin/psql" "postgres://ensydo@127.0.0.1:5433/ensydo" -v ON_ERROR_STOP=1 -c "$1"
+}
+# The server stands still while the phone changes the task, and goes on once it's deleted: as the
+# server itself stores that (its sync.rs, a purge).
+signals=$server/signals
+mkdir -p "$signals"
+delete_unseen() {
+  local id=
+  for _ in $(seq 1 600); do
+    id=$(cd "$root" && XDG_CONFIG_HOME=$server/cli-drafts "${cli[@]}" ls --json 2>/dev/null |
+      python3 "$INSPECT/task-id.py" "$1" 2>/dev/null) && break
+    sleep 2
+  done
+  [ -n "$id" ] || { echo "the task to delete never came: $1"; return; }
+  kill -STOP "$(cat "$server/server.pid")"
+  touch "$signals/away"
+  for _ in $(seq 1 120); do
+    [ ! -e "$signals/changed" ] || break
+    sleep 1
+  done
+  sql "with s as (update spaces set seq = seq + 1
+         where id = (select space_id from records where id = '$id') returning id, seq)
+       update records r set key_id = null, ciphertext = null, trashed_at = null, seq = s.seq
+       from s where r.space_id = s.id and r.id = '$id'" || true
+  kill -CONT "$(cat "$server/server.pid")"
+}
+delete_unseen "Gone elsewhere" >"$out/deleted.log" 2>&1 &
+deleting=$!
 # As another device of the account logs this one out: the newest login, which is the phone's, is gone.
 end_login() {
   for _ in $(seq 1 600); do
     if (cd "$root" && XDG_CONFIG_HOME=$server/cli-ended "${cli[@]}" ls 2>/dev/null) | grep -qF "$1"; then
-      "$(brew --prefix postgresql@17)/bin/psql" "postgres://ensydo@127.0.0.1:5433/ensydo" -v ON_ERROR_STOP=1 \
-        -c "delete from sessions where id = (select id from sessions order by created_at desc limit 1)"
+      sql "delete from sessions where id = (select id from sessions order by created_at desc limit 1)"
       return
     fi
     sleep 2
@@ -73,11 +104,13 @@ status=0
 # xcodebuild hands TEST_RUNNER_X to the tests as X.
 TEST_RUNNER_ENSYDO_SERVER=$url TEST_RUNNER_ENSYDO_EMAIL=$email TEST_RUNNER_ENSYDO_PASSWORD=$password \
   TEST_RUNNER_ENSYDO_ENDED_EMAIL=$ended \
+  TEST_RUNNER_ENSYDO_DRAFTS_EMAIL=$drafts TEST_RUNNER_ENSYDO_SIGNALS=$signals \
   TEST_RUNNER_ENSYDO_MAIL_SERVER=http://127.0.0.1:8082 TEST_RUNNER_ENSYDO_MAILS=$server/mails \
   xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
   -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO \
   -collect-test-diagnostics never -only-testing:EnsydoUITests/AccountTests \
-  -only-testing:EnsydoUITests/LockTests -only-testing:EnsydoUITests/MailedCodeTests \
+  -only-testing:EnsydoUITests/DraftsTests -only-testing:EnsydoUITests/LockTests \
+  -only-testing:EnsydoUITests/MailedCodeTests \
   -resultBundlePath "$out/login.xcresult" >"$out/login.log" 2>&1 || {
   status=1
   grep -E "error:|failed" "$out/login.log" | sort -u | head -20 || true
@@ -96,8 +129,9 @@ if [ "$status" != 0 ]; then
 fi
 kill -INT "$recorder" || true
 wait "$recorder" || true
-kill "$other" "$ending" 2>/dev/null || true
-cat "$out/other.log" "$out/ended.log"
+kill "$other" "$ending" "$deleting" 2>/dev/null || true
+kill -CONT "$(cat "$server/server.pid")" || true
+cat "$out/other.log" "$out/ended.log" "$out/deleted.log"
 if [ "$status" != 0 ]; then
   # The screens are still taken, as far as it got; it fails at the end.
   xcrun simctl io "$sim" screenshot "$out/failed.png" 2>/dev/null || true
