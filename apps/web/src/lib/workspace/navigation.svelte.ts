@@ -249,8 +249,16 @@ export class Navigation {
   #refused = '';
   /** A closed task's entry (`from`) being left by a Back of ours, until it lands; `to` its view */
   #leavingSheet = $state.raw<{ from: string; to: string } | null>(null);
-  /** A Back or Forward followed in its popstate, until the URL leaves the entry it was on (`from`) */
-  #landing: { from: string } | null = null;
+  /**
+   * Such a Back no longer waited for, as a task was opened since: once it lands it's still ours,
+   * not the user closing that task (5Pc6Ajlu).
+   */
+  #lateBack: { from: string; to: string } | null = null;
+  /**
+   * A Back or Forward followed in its popstate, until the URL leaves the entry it was on (`from`).
+   * `late`: it was `#lateBack`, landing there: the URL there is no link.
+   */
+  #landing: { from: string; late: string | null } | null = null;
   /** A new view waited for the sheets and dialogs closing with it to leave their entries */
   #layersLeft = $state(0);
   #waitedFor = -1;
@@ -348,28 +356,28 @@ export class Navigation {
     $effect(() => {
       const popped = () => {
         const path = location.pathname;
+        // Our own Back from a closed task, over a second late on a busy phone: read as the user's,
+        // it closed the task opened since. The effect below takes it (5Pc6Ajlu). Only where it
+        // goes, and only once: the next one, or one that lands elsewhere, is the user's.
+        const late = this.#lateBack;
+        this.#lateBack = null;
+        if (this.#landing) this.#landing.late = null;
+        if (late && this.#samePlace(path, late.to)) {
+          if (page.url.pathname !== path) this.#land(path);
+          return;
+        }
         const open = ws.sel.selectedId;
         if (!ws.shell.phone || !ws.shell.floatCard || ui.settings) return;
         if (page.state.expanded || ws.shell.expandedId) return;
         if (this.#linking || this.#fromLink !== null || !this.#wroteUrl || this.#pending) return;
         if (this.#start !== null) return;
         if (leavingEntry() || backPending() || this.#writing !== null || this.#landing) return;
+        if (this.#leavingSheet) return;
         if (path === this.#shown || path === this.#superseded || path === this.#here()) return;
         const { view, task, unknown, settings } = parsePath(path, this.#links);
         if (unknown || settings !== undefined || view === null || (!task && !open)) return;
         if ((view === '' ? (this.#view.inbox?.id ?? '') : view) !== this.chosen) return;
-        const landing = (this.#landing = { from: page.url.pathname });
-        // (A traversal that never lands, cancelled or to the same path, doesn't hold the writer.
-        // One still on its way does, however long it takes: let go after a fixed 1.5 s, the writer
-        // still saw the closed task's entry on a busy phone and went Back once more, out of the
-        // app.)
-        const letGo = () => {
-          if (this.#landing !== landing) return;
-          if (navigating.to) return void setTimeout(letGo, 250);
-          this.#landing = null;
-          this.#behind++;
-        };
-        setTimeout(letGo, 1500);
+        this.#land();
         void closeLayers(false);
         if (task) {
           this.unfoldFor(task);
@@ -460,6 +468,7 @@ export class Navigation {
           return;
         }
         const next = v === '' ? (this.#view.inbox?.id ?? '') : v;
+        const late = path === this.#landing?.late;
         if (this.#here() === path) {
           this.#shown = path;
           return;
@@ -471,9 +480,11 @@ export class Navigation {
         if (path === this.#shown) return;
         // Our Back from a closed task landing, after another was opened or a view chosen: not the
         // user's Back (read as one, it closed that task again, K81hM8VB). The URL follows below.
+        // (Or one given up on, that landed after all: the writer looks again, for the task's entry.)
         const leaving = this.#leavingSheet;
-        if (leaving && path !== leaving.from && this.#here() !== leaving.to) {
+        if (late || (leaving && path !== leaving.from && this.#here() !== leaving.to)) {
           this.#shown = path;
+          if (late) this.#behind++;
           return;
         }
         // Somewhere new by a link: what was open over the view (Settings, a sheet) closes.
@@ -555,11 +566,11 @@ export class Navigation {
       void this.#behind;
       // Back or Forward followed in its popstate (above): until the URL has left the entry, it
       // still says what was open there.
+      const { selectedId } = ws.sel;
       if (this.#landing) {
-        if (page.url.pathname === this.#landing.from) return;
+        if (page.url.pathname === this.#landing.from) return this.#owe(selectedId);
         this.#landing = null;
       }
-      const { selectedId } = ws.sel;
       // Back first: a goto before it lands would put SvelteKit's history out of step.
       if (backPending()) return this.#owe(selectedId);
       // Settings open but not there yet (their part still loading, `settingsAt`): the URL
@@ -656,9 +667,16 @@ export class Navigation {
             if (this.#leavingSheet !== leaving) return;
             if (navigating.to || this.#here() === leaving.to) return void setTimeout(letGo, 500);
             this.#leavingSheet = null;
+            this.#lateBack = leaving;
+            // (One that never lands: the user's next Back is theirs again.)
+            setTimeout(() => {
+              if (this.#lateBack === leaving) this.#lateBack = null;
+            }, 10_000);
           };
           setTimeout(letGo, 1500);
-          void goBack();
+          // (The last closed task's Back still on its way leaves this one's entry, which took that
+          // one's place: a second Back went on past the list.)
+          if (this.#lateBack?.to !== target) void goBack();
           return;
         }
         const opening = phone && sameView && !!selectedId && (sheetEntry || !from.task);
@@ -775,6 +793,31 @@ export class Navigation {
 
   get #links() {
     return this.#ws.data.view.links;
+  }
+
+  /**
+   * The page has gone Back or Forward, its URL hasn't followed yet: the writer waits for it.
+   * (A traversal that never lands, cancelled or to the same path, doesn't hold the writer.
+   * One still on its way does, however long it takes: let go after a fixed 1.5 s, the writer
+   * still saw the closed task's entry on a busy phone and went Back once more, out of the app.)
+   */
+  #land(late: string | null = null) {
+    const landing = (this.#landing = { from: page.url.pathname, late });
+    const letGo = () => {
+      if (this.#landing !== landing) return;
+      if (navigating.to) return void setTimeout(letGo, 250);
+      this.#landing = null;
+      this.#behind++;
+    };
+    setTimeout(letGo, 1500);
+  }
+
+  /** Whether both paths are the same view with nothing open (the Inbox is `/` too) */
+  #samePlace(a: string, b: string) {
+    if (a === b) return true;
+    const [x, y] = [a, b].map((path) => parsePath(path, this.#links));
+    const view = (v: string | null) => (v === '' ? this.#view.inbox?.id : v);
+    return !x!.task && !y!.task && x!.view !== null && view(x!.view) === view(y!.view);
   }
 
   /** The path of what's shown now */
