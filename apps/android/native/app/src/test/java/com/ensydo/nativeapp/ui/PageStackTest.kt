@@ -468,14 +468,14 @@ class PageStackTest : NotesComposeTest() {
         assertEquals(1, opened.size)
     }
 
-    // 7TLYPFDU: as Signal has it, from either edge.
+    // 7L1Metih: the usual one, from either edge.
     // @feature:views.phone-bar
     @Test
-    fun signalStopsAfter48Dp() {
-        twoPages(dev = trying(BackShift.PICK))
+    fun signalStopsAfter12Percent() {
+        twoPages(dev = DevState())
         for (edge in listOf(BackEventCompat.EDGE_LEFT, BackEventCompat.EDGE_RIGHT)) {
             gesture(1f, edge)
-            assertEquals(48f, left(garden), 0.5f)
+            assertEquals(0.12f * 412f, left(garden), 0.5f)
             // (The page below says nothing to a screen reader.)
             assertEquals(0f, rule.onNodeWithTag("page-${Route.Today.tag}", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x, 0.5f)
             cancel()
@@ -487,10 +487,28 @@ class PageStackTest : NotesComposeTest() {
         val held = left(garden)
         back()
         step(48)
-        assertTrue("on from $held: ${left(garden)}", left(garden) in held..48f)
+        assertTrue("on from $held: ${left(garden)}", left(garden) in held..50f)
         repeat(3) { step(200) }
         assertEquals(listOf<Route>(Route.Today), nav.stack.value)
         assertEquals(0f, left(Route.Today), 0.01f)
+    }
+
+    /** Taken back it's fast at first (at an even pace it would still be past the middle here); let go, only what's left of the way is played. */
+    // @feature:views.phone-bar
+    @Test
+    fun signalIsBackSoonAndLetGoPlaysOnlyTheRest() {
+        twoPages(dev = DevState())
+        gesture(1f)
+        cancel()
+        step(80)
+        assertTrue("nearly back: ${left(garden)}", left(garden) in 0.5f..24f)
+        repeat(3) { step(200) }
+        assertEquals(0f, left(garden), 0.01f)
+        gesture(0.6f)
+        back()
+        step(100)
+        step()
+        assertEquals("gone in what was left of the 200 ms", listOf<Route>(Route.Today), nav.stack.value)
     }
 
     @Test
@@ -500,7 +518,7 @@ class PageStackTest : NotesComposeTest() {
         repeat(3) { step() }
         step(80)
         assertEquals("still leaving", listOf(Route.Today, garden), nav.stack.value)
-        assertTrue("on its way: ${left(garden)}", left(garden) in 5f..48f)
+        assertTrue("on its way: ${left(garden)}", left(garden) in 5f..50f)
         // (It takes no taps meanwhile.)
         rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(60f, 400f)) }
         step(150)
@@ -553,9 +571,9 @@ class PageStackTest : NotesComposeTest() {
         cancel()
         step(48)
         val caught = left(garden)
-        assertTrue("on its way back: $caught", caught in 1f..47f)
+        assertTrue("on its way back: $caught", caught in 1f..49f)
         gesture(0.2f)
-        assertTrue("on from there: ${left(garden)} from $caught", left(garden) in 1f..48f)
+        assertTrue("on from there: ${left(garden)} from $caught", left(garden) in 1f..50f)
         cancel()
         repeat(4) { step(200) }
         assertEquals(0f, left(garden), 0.01f)

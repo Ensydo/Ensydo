@@ -350,7 +350,7 @@ class SettingsDeveloperTest : NotesComposeTest() {
             }
         }
         rule.onNodeWithTag("dev-group-back-gesture").assertExists()
-        // (Slide is the usual one, with sliders of its own.)
+        // (Signal is the usual one, without sliders.)
         rule.onNodeWithTag("dev-back-pages-far").assertDoesNotExist()
         rule.onNodeWithTag("dev-back-pages-A").performClick()
         rule.onNodeWithTag("dev-back-pages-far-value").assertTextEquals("50 % (usual)")
@@ -379,5 +379,34 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(listOf(100, 30, 0, 100, 0), SlideTuning.Pages.now(store.state.value!!))
         rule.onNodeWithTag("dev-back-pages-slide-far-value").assertTextEquals("100 %")
+    }
+
+    /** Signal is the usual one now (7L1Metih): what someone had picked stays, Slide with their own numbers too. */
+    // @feature:views.phone-bar
+    @Test
+    fun whoHadPickedABackGestureKeepsIt() {
+        fun read(vararg on: String): DevState {
+            prefs.edit().clear().putStringSet(DevStore.ON, on.toSet()).commit()
+            return again()
+        }
+        assertEquals("Signal", read().pick(DevSwitches.BackPages))
+        assertEquals("A", read("back-pages=A", "back-pages-slide-far=30").pick(DevSwitches.BackPages))
+        assertNull(read("back-pages=off", "back-pages-slide-far=30").pick(DevSwitches.BackPages))
+        val slide = read("back-pages-slide-far=30")
+        assertEquals("Slide", slide.pick(DevSwitches.BackPages))
+        assertEquals(30, SlideTuning.Pages.now(slide).first())
+        // Signal picked after that: Slide doesn't come back with the next start.
+        assertEquals("Slide", again().pick(DevSwitches.BackPages))
+        prefs.edit().putStringSet(DevStore.ON, slide.with(DevSwitches.BackPages, "Signal").on).commit()
+        assertEquals("Signal", again().pick(DevSwitches.BackPages))
+    }
+
+    /** What the next start reads. */
+    private fun again(): DevState {
+        val store = DevStore { prefs }
+        store.load()
+        val end = System.nanoTime() + 5_000_000_000
+        while (store.state.value == null && System.nanoTime() < end) Thread.sleep(5)
+        return store.state.value!!
     }
 }

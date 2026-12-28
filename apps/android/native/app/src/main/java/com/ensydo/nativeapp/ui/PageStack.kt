@@ -52,8 +52,9 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, onLeaving: () 
             // On its way out it takes no more taps.
             if (top && leaving) NoTaps()
             if (!top) {
-                val slide = peek.style?.takeIf { it.slides }
-                if (slide != null) Box(Modifier.fillMaxSize().drawBehind { slideShade(slide, peek.value, peek.gone, peek.fading) })
+                val style = peek.style
+                if (style?.slides == true) Box(Modifier.fillMaxSize().drawBehind { slideShade(style, peek.value, peek.gone, peek.fading) })
+                else if (style?.shifts == true) Box(Modifier.fillMaxSize().drawBehind { shiftShade(peek.value) })
                 else Box(Modifier.fillMaxSize().graphicsLayer { alpha = peek.style?.let { BackPages.dim(it, peek.value, peek.gone) } ?: (peek.value * (1f - peek.gone)) }.background(c.sheetScrim))
             }
         }
@@ -86,9 +87,10 @@ private fun Modifier.underPage(peek: BackPeek, fill: Color): Modifier =
 private fun Modifier.wider(peek: BackPeek, grounds: PageGrounds, fill: Color, top: Boolean): Modifier {
     val s = peek.style?.takeIf { peek.out } ?: return this
     return when {
-        s.shifts -> edgeOn(grounds, fill, left = top, bare = { if (top) 0f else 1f - BackShift.under(peek.value).alpha }) { BackShift.WAY.toPx() }
-        // (On its left the previous page shows.)
-        s.slides && !top && s.under > 0f -> edgeOn(grounds, fill, left = false) { it * s.under }
+        // (On the left of the one on top the previous page shows.)
+        top -> this
+        s.shifts -> edgeOn(grounds, fill, bare = { 1f - BackShift.under(peek.value).alpha }) { it * s.under }
+        s.slides && s.under > 0f -> edgeOn(grounds, fill) { it * s.under }
         else -> this
     }
 }

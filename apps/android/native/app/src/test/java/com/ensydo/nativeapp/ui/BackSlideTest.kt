@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,17 +101,17 @@ class BackSlideTest {
         assertEquals(listOf(1f, 0.25f, 0f, 0.6f, 0f), listOf(sheet.far, sheet.under, sheet.fade, sheet.reach, sheet.dark))
     }
 
-    /** Signal's: both the same 48 dp to the right, one fading out as the other fades in, and there it stops. */
+    /** Signal's: both the same 12 % to the right, one fading out as the other fades in, and there it stops. */
     @Test
     fun signalMovesBothTheSameWayAndStops() {
         val s = DevState().with(DevSwitches.BackPages, BackShift.PICK).backPages()!!
         assertEquals(BackPose.Rest, BackPages.top(s, 0f, 0f))
-        assertEquals(BackPose(shift = 48.dp, alpha = 0f), BackPages.top(s, 1f, 0f))
-        assertEquals(BackPose(shift = (-48).dp, alpha = 0f), BackPages.under(s, 0f, 0f))
+        assertEquals(BackPose(x = 0.12f, alpha = 0f), BackPages.top(s, 1f, 0f))
+        assertEquals(BackPose(x = -0.12f, alpha = 0f), BackPages.under(s, 0f, 0f))
         assertEquals(1f, BackPages.under(s, 1f, 0f).alpha, 0f)
         for (i in 0..100) {
             val (top, under) = BackPages.top(s, i / 100f, 0f) to BackPages.under(s, i / 100f, 0f)
-            assertEquals("side by side", 48f, (top.shift - under.shift).value, 0.001f)
+            assertEquals("side by side", 0.12f, top.x - under.x, 0.0001f)
             assertEquals("one for the other", 1f, top.alpha + under.alpha, 0.001f)
         }
         assertEquals("its curve", 0.78f, BackPages.under(s, 0.5f, 0f).alpha, 0.01f)
