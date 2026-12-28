@@ -6,7 +6,7 @@ const page = new EventTarget();
 vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
 const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
 vi.stubGlobal('document', document);
-const { holdUnsaved, onGoing, saveUnsaved, storePending } = await import('./unsaved');
+const { holdUnsaved, onGoing, onShown, saveUnsaved, storePending } = await import('./unsaved');
 
 describe('unsaved', () => {
   it('as the page goes away: typed text first, then what keeps it, in the same turn (en3EsuCf)', () => {
@@ -20,6 +20,29 @@ describe('unsaved', () => {
     document.visibilityState = 'hidden';
     document.dispatchEvent(new Event('visibilitychange'));
     expect(order).toEqual(['typed', 'kept', 'typed', 'kept']);
+    typed();
+  });
+
+  it('looked at again, it tells those that ask', () => {
+    const shown = vi.fn();
+    onShown(shown);
+    document.visibilityState = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(shown).not.toHaveBeenCalled();
+    document.visibilityState = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(shown).toHaveBeenCalledOnce();
+  });
+
+  it('keeps again what was handed on a moment later, as a new task does (wfgdxuBA)', async () => {
+    let text = '';
+    const kept: string[] = [];
+    const typed = holdUnsaved(() => Promise.resolve().then(() => (text = 'Call Anna')));
+    onGoing(() => kept.push(text));
+    page.dispatchEvent(new Event('pagehide'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(kept).toEqual(['', 'Call Anna']);
     typed();
   });
 

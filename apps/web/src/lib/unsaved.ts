@@ -47,9 +47,19 @@ export function onGoing(fn: () => void) {
   going.add(fn);
 }
 
+const shown = new Set<() => void>();
+
+/** `fn` runs when the page, hidden before, is looked at again: it didn't go away after all. */
+export function onShown(fn: () => void) {
+  shown.add(fn);
+}
+
 function goingAway() {
+  const keep = () => going.forEach((fn) => fn());
   void saveUnsaved();
-  for (const fn of going) fn();
+  keep();
+  // A new task being written hands on its text a moment after its title's field (NewTaskDraft).
+  queueMicrotask(keep);
 }
 
 // (Without the DOM's types: the service worker's check sees this file through native/platform.ts.)
@@ -61,6 +71,7 @@ const doc = page.document;
 if (typeof doc?.addEventListener === 'function')
   doc.addEventListener('visibilitychange', () => {
     if (doc.visibilityState === 'hidden') goingAway();
+    else shown.forEach((fn) => fn());
   });
 if (doc && typeof page.addEventListener === 'function')
   page.addEventListener('pagehide', goingAway);
