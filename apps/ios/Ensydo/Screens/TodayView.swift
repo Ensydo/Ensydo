@@ -54,16 +54,17 @@ struct TodayView: View {
     .task(id: model.look) { await model.run() }
     .task(id: model.shown.model?.nextDayAt) {
       // The day turns while the app is open.
-      guard let at = model.shown.model?.nextDayAt else { return }
-      let wait = Double(at) / 1000 - Date.now.timeIntervalSince1970
-      if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-      if !Task.isCancelled { session.tick() }
+      await session.tick(at: model.shown.model?.nextDayAt)
+    }
+    // An event ends.
+    .task(id: model.shown.model?.events.nextChangeAt) {
+      await session.tick(at: model.shown.model?.events.nextChangeAt)
     }
   }
 
   /// The circles' too, but not the one that says there are none: it may stay away.
   private func startsWithHeading(_ today: Today) -> Bool {
-    !today.pinned.isEmpty || (!today.options.overdueLast && !today.overdue.isEmpty)
+    !today.events.isEmpty || !today.pinned.isEmpty || (!today.options.overdueLast && !today.overdue.isEmpty)
       || today.filters.chosen == nil && !today.routines.isEmpty
       || today.groups.first.map { $0.list != nil || GroupHeading.shows($0.key) } ?? false
   }
@@ -72,6 +73,11 @@ struct TodayView: View {
     let routines = today.filters.chosen == nil ? today.routines : []
     if today.open == 0, today.filters.chosen != nil {
       EmptyPage(title: "No tasks match this filter.")
+    }
+    if !today.events.isEmpty {
+      ScheduleHeading()
+      EventRows(
+        date: today.today, chips: today.events.chips, rows: today.events.rows, today: true)
     }
     if !today.pinned.isEmpty {
       PinnedHeading()
