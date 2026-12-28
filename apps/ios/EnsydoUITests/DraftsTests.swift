@@ -51,9 +51,12 @@ nonisolated final class DraftsTests: XCTestCase {
     XCTAssert(FileManager.default.fileExists(atPath: away), "the server never went away")
 
     title.tap()
-    title.typeText(" again")
+    title.typeText(" again ")
     // It's written a second after the last key.
     Thread.sleep(forTimeInterval: 3)
+    // Where in the title the tap put the cursor isn't what's looked at here.
+    let name = (title.stringValue ?? "").trimmingCharacters(in: .whitespaces)
+    XCTAssert(name.contains("Gone elsewhere") && name.contains("again"), "its title is: \(name)")
     try Data().write(to: folder.appending(path: "changed"))
 
     // The card of a task that's gone goes by itself, and a note says what was kept.
@@ -61,7 +64,7 @@ nonisolated final class DraftsTests: XCTestCase {
     see(show, "the note of what was kept")
     XCTAssertFalse(title.exists, "the card of a deleted task is still open")
     show.tap()
-    let draft = app.any("draft Gone elsewhere again")
+    let draft = app.any("draft \(name)")
     see(draft, "the draft")
     XCTAssert(draft.label.contains("Renamed"), "it doesn't say what was changed: \(draft.label)")
     let picture = XCTAttachment(screenshot: app.screenshot())
@@ -72,8 +75,8 @@ nonisolated final class DraftsTests: XCTestCase {
     app.buttons["restore draft"].tap()
     see(app.staticTexts["No drafts."], "that none is left")
     app.tabBars.buttons["Inbox"].tap()
-    see(app.any("open Gone elsewhere again"), "the task, back in its list")
+    see(app.any("open \(name)"), "the task, back in its list")
     XCTAssertEqual(
-      app.descendants(matching: .any).matching(identifier: "open Gone elsewhere again").count, 1)
+      app.descendants(matching: .any).matching(identifier: "open \(name)").count, 1)
   }
 }
