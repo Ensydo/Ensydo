@@ -24,7 +24,8 @@ use ensydo_server::config::FilesConfig;
 use ensydo_server::data_key::DataKey;
 use ensydo_server::db;
 use ensydo_server::files::{
-    Copy, Files, Upload, clean_up_files, copy_file_to, delete_file, put_file,
+    Copy, Files, Upload, clean_up_files, copy_file_to, delete_file, get_file, missing_files,
+    put_file,
 };
 use uuid::Uuid;
 
@@ -101,6 +102,16 @@ impl Db {
         .await
         .unwrap();
         id
+    }
+
+    async fn member(&self, space: Uuid, user: Uuid, role: &str) {
+        let db = self.pool.get().await.unwrap();
+        db.execute(
+            "insert into space_members (space_id, user_id, role) values ($1, $2, $3)",
+            &[&space, &user, &role],
+        )
+        .await
+        .unwrap();
     }
 
     /// The rows of the list's files.
@@ -440,6 +451,255 @@ async fn a_file_goes_on_with_its_items_new_id_in_the_same_list() {
     std::fs::remove_file(&at).unwrap();
     assert!(copy_file_to(&db.pool, &files, to_item()).await.is_err());
     assert!(db.rows(list).await.is_empty());
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// The hourly cleanup may only take files nobody has any more: the attachment of a task that's
+/// still there stays, however old it is.
+#[tokio::test]
+async fn the_cleanup_keeps_the_files_of_items_that_are_still_there() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let (list, other) = (db.list(ann).await, db.list(ann).await);
+    let (files, dir) = files();
+    let (kept, purged, elsewhere) = (new_id(), new_id(), new_id());
+    let mut items = Vec::new();
+    for id in [kept, purged, elsewhere] {
+        let up = upload(list, id, ann);
+        items.push(up.item);
+        put_file(&db.pool, &files, up, Body::from("sealed"))
+            .await
+            .unwrap();
+    }
+    let mut conn = db.pool.get().await.unwrap();
+    let sealed: Option<&[u8]> = Some(b"sealed");
+    // One item is there, one was deleted for good, one moved to the other list.
+    for (seq, (space, item, content)) in [
+        (list, items[0], sealed),
+        (list, items[1], None),
+        (other, items[2], sealed),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        conn.execute(
+            "insert into records (space_id, id, key_id, seq, ciphertext)
+             values ($1, $2, case when $4::bytea is null then null else 'k' end, $3, $4)",
+            &[&space, &item, &i64::try_from(seq).unwrap(), &content],
+        )
+        .await
+        .unwrap();
+    }
+    conn.execute(
+        "update files set created_at = now() - interval '1 year'",
+        &[],
+    )
+    .await
+    .unwrap();
+    assert_eq!(clean_up_files(&mut conn, &files, 24).await.unwrap(), 2);
+    assert_eq!(db.rows(list).await, [kept]);
+    let folder = dir.join(list.to_string());
+    assert_eq!(
+        std::fs::read(folder.join(kept.to_string())).unwrap(),
+        b"sealed"
+    );
+    assert!(!folder.join(purged.to_string()).exists());
+    assert!(!folder.join(elsewhere.to_string()).exists());
+    drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// A task keeps its files' IDs when it moves, so two lists can hold the same one: deleting it in
+/// one leaves the other list's alone, and the list's other files.
+#[tokio::test]
+async fn deleting_a_file_leaves_every_other_file() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let (list, other) = (db.list(ann).await, db.list(ann).await);
+    let (files, dir) = files();
+    let id = new_id();
+    for space in [list, other] {
+        let up = upload(space, id, ann);
+        put_file(&db.pool, &files, up, Body::from("sealed"))
+            .await
+            .unwrap();
+    }
+    let next = upload(list, new_id(), ann);
+    put_file(&db.pool, &files, next, Body::from("sealed"))
+        .await
+        .unwrap();
+    delete_file(&db.pool, &files, list, id, ann).await.unwrap();
+    assert_eq!(db.rows(list).await, [next.id]);
+    assert_eq!(db.rows(other).await, [id]);
+    assert!(dir.join(other.to_string()).join(id.to_string()).exists());
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// Whoever may only look at a list changes none of its files, and nobody reaches the files of a
+/// list they aren't in, or of one that was deleted.
+#[tokio::test]
+async fn only_who_may_write_a_list_changes_its_files() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let viewer = db.user("viewer@example.com").await;
+    let stranger = db.user("stranger@example.com").await;
+    let list = db.list(ann).await;
+    db.member(list, viewer, "viewer").await;
+    let (files, dir) = files();
+    let id = new_id();
+    let up = upload(list, id, ann);
+    put_file(&db.pool, &files, up, Body::from("sealed"))
+        .await
+        .unwrap();
+    let missing = async |user: Uuid| {
+        let conn = db.pool.get().await.unwrap();
+        missing_files(&**conn, user, &[(list, new_id())])
+            .await
+            .unwrap()
+            .len()
+    };
+    let copy = |from: Uuid, space: Uuid, user: Uuid| Copy {
+        from,
+        source: id,
+        space,
+        id: new_id(),
+        item: new_id(),
+        user,
+    };
+    for user in [viewer, stranger] {
+        let own = db.list(user).await;
+        let up = upload(own, id, user);
+        put_file(&db.pool, &files, up, Body::from("mine"))
+            .await
+            .unwrap();
+        // Neither a new one nor over the one that's there.
+        for file in [new_id(), id] {
+            let up = upload(list, file, user);
+            assert!(
+                put_file(&db.pool, &files, up, Body::from("x"))
+                    .await
+                    .is_err()
+            );
+        }
+        assert!(delete_file(&db.pool, &files, list, id, user).await.is_err());
+        assert!(
+            copy_file_to(&db.pool, &files, copy(own, list, user))
+                .await
+                .is_err()
+        );
+        assert_eq!(missing(user).await, 0);
+        // Reading is what sets the two apart.
+        let reads = user == viewer;
+        let read = get_file(&db.pool, &files, list, id, user).await;
+        assert_eq!(read.is_ok(), reads);
+        let taken = copy_file_to(&db.pool, &files, copy(list, own, user)).await;
+        assert_eq!(taken.is_ok(), reads);
+    }
+    assert_eq!(db.rows(list).await, [id]);
+    let at = dir.join(list.to_string()).join(id.to_string());
+    assert_eq!(std::fs::read(&at).unwrap(), b"sealed");
+    assert_eq!(missing(ann).await, 1);
+
+    let mut conn = db.pool.get().await.unwrap();
+    let tx = conn.transaction().await.unwrap();
+    ensydo_server::sync::delete_list_space(&*tx, list)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    drop(conn);
+    // Even with a membership left over.
+    let left = db.pool.get().await.unwrap();
+    left.execute(
+        "insert into space_members (space_id, user_id, role) values ($1, $2, 'owner')
+         on conflict do nothing",
+        &[&list, &ann],
+    )
+    .await
+    .unwrap();
+    drop(left);
+    assert!(get_file(&db.pool, &files, list, id, ann).await.is_err());
+    let up = upload(list, new_id(), ann);
+    assert!(
+        put_file(&db.pool, &files, up, Body::from("x"))
+            .await
+            .is_err()
+    );
+    assert_eq!(missing(ann).await, 0);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// What others store doesn't use up my space: neither their own lists' files nor those in a list
+/// they share with me.
+#[tokio::test]
+async fn only_the_files_of_my_own_lists_count_for_me() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let bob = db.user("bob@example.com").await;
+    let (theirs, mine) = (db.list(ann).await, db.list(bob).await);
+    db.member(theirs, bob, "editor").await;
+    let (mut files, dir) = files();
+    files.cfg.quota_bytes = 1500;
+    files.cfg.max_files = Some(2);
+    let put = async |space: Uuid, user: Uuid, size: usize| {
+        let up = upload(space, new_id(), user);
+        put_file(&db.pool, &files, up, Body::from(vec![3; size])).await
+    };
+    // Bob's upload into Ann's list counts for her too.
+    put(theirs, ann, 700).await.unwrap();
+    put(theirs, bob, 700).await.unwrap();
+    assert!(put(theirs, bob, 1).await.is_err());
+    // His own two still fit, by number and by size; the third is one too many.
+    put(mine, bob, 700).await.unwrap();
+    put(mine, bob, 700).await.unwrap();
+    assert!(put(mine, bob, 1).await.is_err());
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
+
+/// A list made offline can get its file before its first record: the upload makes the list, for
+/// whoever sent it. An agent makes no lists, this way neither.
+#[tokio::test]
+async fn a_file_may_come_before_its_new_list_but_not_from_an_agent() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let agent = db.user("agent@example.com").await;
+    let conn = db.pool.get().await.unwrap();
+    conn.execute(
+        "update users set owner_id = $1 where id = $2",
+        &[&ann, &agent],
+    )
+    .await
+    .unwrap();
+    // Someone else's list, so the server does know some.
+    db.list(db.user("bob@example.com").await).await;
+    let (files, dir) = files();
+    let (list, id) = (new_id(), new_id());
+    let up = upload(list, id, agent);
+    assert!(
+        put_file(&db.pool, &files, up, Body::from("sealed"))
+            .await
+            .is_err()
+    );
+    assert!(!dir.join(list.to_string()).join(id.to_string()).exists());
+    let up = upload(list, id, ann);
+    put_file(&db.pool, &files, up, Body::from("sealed"))
+        .await
+        .unwrap();
+    assert_eq!(db.rows(list).await, [id]);
+    let owner: Uuid = conn
+        .query_one(
+            "select user_id from space_members where space_id = $1 and role = 'owner'",
+            &[&list],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(owner, ann);
+    drop(conn);
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
