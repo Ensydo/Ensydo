@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Segment } from '#lib/components/ui/segment/index.js';
   import { segmentGlide } from '#lib/segment-glide.js';
   import { getStarted } from '#lib/get-started.svelte.js';
   import { m } from '#lib/i18n.js';
@@ -149,15 +150,13 @@
             <span class="min-w-0 truncate font-medium">{c.name}</span>
             <div class="segmented" role="radiogroup" {@attach segmentGlide} aria-label={c.name}>
               {#each [false, true] as merge (merge)}
-                <button
-                  type="button"
+                <Segment
                   role="radio"
                   aria-checked={mergeChoice[c.key] === merge}
-                  class="segment"
                   onclick={() => (mergeChoice[c.key] = merge)}
                 >
                   {merge ? m.import_merge() : m.import_keep_both()}
-                </button>
+                </Segment>
               {/each}
             </div>
           </li>

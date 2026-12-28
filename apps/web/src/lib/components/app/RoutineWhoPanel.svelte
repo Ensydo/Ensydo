@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MenuRow } from '#lib/components/ui/menu-row/index.js';
   import type { HabitWho } from '@ensydo/kernel';
   import Check from '@lucide/svelte/icons/check';
   import { Switch } from '#lib/components/ui/switch/index.js';
@@ -59,17 +60,17 @@
 
 <div class="flex flex-col" role="radiogroup" aria-label={m.routine_who()} data-testid="routine-who">
   {#each MODES as o (o.id)}
-    <button
-      type="button"
+    <MenuRow
       role="radio"
       aria-checked={mode === o.id}
-      class={cn(menuRow(large), mode === o.id && 'font-medium')}
+      {large}
+      chosen={mode === o.id}
       data-testid="who-{o.id}"
       onclick={() => pick(o.id)}
     >
       <span class="min-w-0 flex-1 truncate">{o.label}</span>
       {#if mode === o.id}<Check class="text-primary-text ms-auto" />{/if}
-    </button>
+    </MenuRow>
   {/each}
 </div>
 
@@ -99,16 +100,16 @@
     data-testid="who-one-person"
   >
     {#each people as p (p.id)}
-      <button
-        type="button"
+      <MenuRow
         role="radio"
         aria-checked={person === p.id}
-        class={cn(menuRow(large), person === p.id && 'font-medium')}
+        {large}
+        chosen={person === p.id}
         onclick={() => onchange({ mode: 'one', person: p.id })}
       >
         {@render face(p)}
         {#if person === p.id}<Check class="text-primary-text ms-auto" />{/if}
-      </button>
+      </MenuRow>
     {/each}
   </div>
 {/if}
