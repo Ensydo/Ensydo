@@ -13,6 +13,7 @@ import {
   headerAdd,
   inNewList,
   layers,
+  localDay,
   phoneTool,
   phoneView,
   settled,
@@ -48,11 +49,13 @@ function seeded(seed: number) {
   };
 }
 
-type Known = Omit<HeldTask, 'notes' | 'comments' | 'section'> & {
+type Known = Omit<HeldTask, 'notes' | 'section'> & {
   /** undefined: wherever the app put it (then read from the core) */
   section: string | null | undefined;
   /** The words written into its description */
   notes: string[];
+  /** A comment begun and not sent, on this device */
+  draft: string;
 };
 
 /** How long a press may wait for its button */
@@ -98,6 +101,8 @@ export class RandomUser {
   #offline = false;
   /** The page shown, as gone to; null: somewhere else (Back, a search) */
   #at: string | null = null;
+  /** The new task typed and left: the next new task's card brings it back */
+  #draft: string | null = null;
   /** The page is new since the last look: the start, or a reload it did itself */
   #loaded = true;
   readonly did: string[] = [];
@@ -166,8 +171,11 @@ export class RandomUser {
       note: false,
       done: false,
       priority: 0,
+      day: null,
       checklist: [],
       notes: [],
+      comments: [],
+      draft: '',
       ...of,
     });
   }
@@ -183,6 +191,11 @@ export class RandomUser {
   #row = (title: string) => tasks(this.page).filter({ hasText: title }).first();
   #press = (el: Locator) =>
     this.#phone ? el.tap({ timeout: PRESS }) : el.click({ timeout: PRESS });
+  /**
+   * In the sidebar, on its icon: with a board scrolled sideways only the icons stay out, and the
+   * rest of the button is under the board.
+   */
+  #pressIcon = (el: Locator) => el.first().click({ timeout: PRESS, position: { x: 14, y: 14 } });
 
   /** The titles of the rows shown */
   #shown = () =>
@@ -222,7 +235,9 @@ export class RandomUser {
         await this.#sees(`the deleted ${title}'s details close`, () =>
           expect(this.#detail).toHaveCount(0, { timeout: SHOWS }),
         );
-      else if (title) throw new Broken(`the open task's title is ${JSON.stringify(title)}`);
+      // (`i` opens a new task's card, with the one left last time.)
+      else if (title && title !== this.#draft)
+        throw new Broken(`the open task's title is ${JSON.stringify(title)}`);
     }
     return this.#open(can);
   }
@@ -282,12 +297,12 @@ export class RandomUser {
     if (this.#phone) await phoneView(this.page, place);
     else {
       // (The calendar and the routines have a sidebar of their own.)
-      if (this.#at === null) await this.#press(this.page.getByTestId('tool-tasks').first());
-      await this.page
-        .locator('[data-sidebar=sidebar]')
-        .getByRole('link', { name: new RegExp(`^${place}`) })
-        .first()
-        .click({ timeout: PRESS });
+      if (this.#at === null) await this.#pressIcon(this.page.getByTestId('tool-tasks'));
+      await this.#pressIcon(
+        this.page
+          .locator('[data-sidebar=sidebar]')
+          .getByRole('link', { name: new RegExp(`^${place}`) }),
+      );
     }
     await this.#sees(`the page ${place}`, () =>
       expect(this.page.getByRole('heading', { level: 1 }).first()).toHaveText(place, {
@@ -314,11 +329,14 @@ export class RandomUser {
     await this.#sees("the new task's card", () => expect(card).toBeVisible({ timeout: SHOWS }));
     const field = card.getByLabel('Title');
     await field.fill(title, { timeout: PRESS });
+    this.#draft = abandoned ? title : null;
     if (abandoned) return this.home();
     await field.press('Enter');
     const list = this.#lists.includes(this.#at!) ? this.#at! : 'Inbox';
     // (A phone's + adds to the section in sight, `t` to the one worked in last.)
-    this.#change(() => this.#new(title, { list, section: undefined }));
+    // (Added in one of these it's for a day.)
+    const day = { Today: localDay(0), Upcoming: localDay(1) }[this.#at!] ?? null;
+    this.#change(() => this.#new(title, { list, section: undefined, day }));
   };
 
   open = async () => void (await this.#open());
@@ -349,6 +367,144 @@ export class RandomUser {
     await this.page.keyboard.press('Control+End');
     await this.page.keyboard.type(` ${word}`);
     this.#change(() => task.notes.push(word));
+  };
+
+  /** Scrolled to the middle first: at the edge the band below a phone's details is over it */
+  async #pressInside(el: Locator) {
+    await el.evaluate((e) => e.scrollIntoView({ block: 'center' }), undefined, { timeout: PRESS });
+    await settled(this.page);
+    await this.#press(el);
+  }
+
+  /** The field for a comment on `task`, the cursor at its end: what was begun before is in it */
+  async #commentField(task: Known) {
+    const bar = this.#detail.getByTestId('comment-bar');
+    const field = bar.getByRole('textbox', { name: 'Add a comment' });
+    if (!(await field.count())) {
+      const small = bar.getByTestId('comment-open');
+      if (await small.count()) await this.#pressInside(small);
+      else {
+        await this.#press(this.#detail.getByTestId('detail-more'));
+        await this.#press(this.page.getByTestId('add-comment'));
+      }
+    }
+    await this.#sees(`the comment begun on ${task.title}: ${JSON.stringify(task.draft)}`, () =>
+      expect(field).toHaveText(task.draft, { timeout: SHOWS }),
+    );
+    await this.#pressInside(field);
+    await this.page.keyboard.press('Control+End');
+    return { bar, field };
+  }
+
+  comment = async () => {
+    const task = await this.#opened();
+    const { bar, field } = await this.#commentField(task);
+    const word = this.#word();
+    const text = task.draft ? `${task.draft} ${word}` : word;
+    const typed = task.draft ? ` ${word}` : word;
+    if (this.#chance(0.35)) {
+      this.#told('begin a comment on', task.title, text);
+      await this.page.keyboard.type(typed);
+      this.#change(() => (task.draft = text));
+      return;
+    }
+    const file = !this.#offline && this.#chance(0.25);
+    this.#told(file ? 'comment with a file on' : 'comment on', task.title, text);
+    await this.page.keyboard.type(typed);
+    if (file) {
+      await bar.getByTestId('comment-attach-input').setInputFiles({
+        name: `${word}.txt`,
+        mimeType: 'text/plain',
+        buffer: Buffer.from(word),
+      });
+      await expect(bar.getByTestId('comment-file')).toHaveCount(1, { timeout: PRESS });
+    }
+    if (!this.#phone && this.#chance(0.5)) await field.press('Enter', { timeout: PRESS });
+    else await this.#press(bar.getByRole('button', { name: 'Send comment' }));
+    // (Files picked aren't kept as a page goes away, only what's typed.)
+    this.#change(() => ((task.draft = ''), task.comments.push(text)), { kept: !file });
+    if (!file) return;
+    // Typed while it's still on its way: it's the next comment's.
+    const next = this.#word();
+    this.#told('type on while it uploads', next);
+    await this.#pressInside(field);
+    await this.page.keyboard.press('Control+End');
+    await this.page.keyboard.type(next);
+    await this.#sees(`the comment with ${word}.txt sent, ${next} still in the field`, async () => {
+      await expect(this.#comment(text)).toHaveCount(1, { timeout: SHOWS });
+      await expect(bar.getByTestId('comment-file')).toHaveCount(0, { timeout: SHOWS });
+      await expect(field).toContainText(next, { timeout: SHOWS });
+    });
+    task.draft = (await field.innerText()).trim();
+  };
+
+  #comment = (text: string) =>
+    this.#detail
+      .getByTestId('comment')
+      .filter({ has: this.page.getByTestId('comment-body').getByText(text, { exact: true }) });
+
+  /** An own comment's menu */
+  async #commentMenu(item: string) {
+    const task = await this.#opened((t) => t.comments.length > 0);
+    const text = this.#one(task.comments, 'a comment');
+    const comment = this.#comment(text);
+    await this.#sees(`the comment ${text} on ${task.title}`, () =>
+      expect(comment).toHaveCount(1, { timeout: SHOWS }),
+    );
+    await this.#pressInside(comment.getByRole('button', { name: 'Comment menu' }));
+    return {
+      task,
+      text,
+      press: () => this.#press(this.page.getByRole('menuitem', { name: item })),
+    };
+  }
+
+  editComment = async () => {
+    const { task, text, press } = await this.#commentMenu('Edit comment');
+    await press();
+    const word = this.#word();
+    this.#told('edit the comment', text, 'on', task.title, 'adding', word);
+    const edit = this.#detail.getByTestId('comment-edit');
+    await this.#sees(`the comment ${text} to edit`, () =>
+      expect(edit.getByRole('textbox')).toHaveText(text, { timeout: SHOWS }),
+    );
+    await this.#pressInside(edit.getByRole('textbox'));
+    await this.page.keyboard.press('Control+End');
+    await this.page.keyboard.type(` ${word}`);
+    await this.#pressInside(
+      this.#detail.getByTestId('comment').getByRole('button', { name: 'Save', exact: true }),
+    );
+    this.#change(
+      () => (task.comments = task.comments.map((c) => (c === text ? `${text} ${word}` : c))),
+    );
+  };
+
+  removeComment = async () => {
+    const { task, text, press } = await this.#commentMenu('Delete comment');
+    this.#told('delete the comment', text, 'on', task.title);
+    await this.#offersUndo();
+    await press();
+    this.#change(() => (task.comments = task.comments.filter((c) => c !== text)), {
+      undo: true,
+      kept: false,
+    });
+    if (this.#chance(0.5)) await this.undo();
+  };
+
+  day = async () => {
+    const task = await this.#task();
+    const [words, days] = this.#one([
+      ['today', 0],
+      ['tomorrow', 1],
+      ['in 3 days', 3],
+    ] as const);
+    this.#told('for', words, task.title);
+    await this.#press(this.#detail.getByRole('button', { name: 'When', exact: true }));
+    const type = this.page.getByTestId('due-editor').getByTestId('when-type');
+    await type.fill(words, { timeout: PRESS });
+    await expect(this.page.getByTestId('when-typed')).toBeVisible({ timeout: PRESS });
+    await type.press('Enter');
+    this.#change(() => (task.day = localDay(days)), { kept: false });
   };
 
   checklist = async () => {
@@ -652,9 +808,21 @@ export class RandomUser {
     await this.#closed();
     const name = this.#word();
     this.#told('make the list', name);
-    if (!this.#phone && this.#at === null)
-      await this.#press(this.page.getByTestId('tool-tasks').first());
-    await inNewList(this.page, name);
+    if (this.#phone) await inNewList(this.page, name);
+    else {
+      const { page } = this;
+      if (this.#at === null) await this.#pressIcon(page.getByTestId('tool-tasks'));
+      await this.#pressIcon(page.getByTestId('sidebar-new'));
+      await this.#press(page.getByRole('menuitem', { name: /^(New list|List)$/ }));
+      const field = page.getByTestId('list-editor').getByLabel('Name', { exact: true });
+      await field.fill(name, { timeout: PRESS });
+      await field.press('Enter');
+      await this.#sees(`the new list ${name}`, () =>
+        expect(page.getByRole('heading', { level: 1 }).first()).toHaveText(name, {
+          timeout: SHOWS,
+        }),
+      );
+    }
     this.#at = name;
     this.#change(() => this.#lists.push(name), { kept: false });
   };
@@ -685,8 +853,8 @@ export class RandomUser {
       await this.#press((await allLists(page)).getByTestId('sidebar-new'));
       await this.#press(page.getByTestId('new-sheet').getByTestId('new-area'));
     } else {
-      if (this.#at === null) await this.#press(page.getByTestId('tool-tasks').first());
-      await this.#press(page.getByTestId('sidebar-new').first());
+      if (this.#at === null) await this.#pressIcon(page.getByTestId('tool-tasks'));
+      await this.#pressIcon(page.getByTestId('sidebar-new'));
       await this.#press(page.getByTestId('new-area'));
     }
     const dialog = page.getByRole('dialog').filter({ visible: true });
@@ -827,6 +995,10 @@ export class RandomUser {
     ['open', 6],
     ['rename', 7],
     ['notes', 7],
+    ['comment', 7],
+    ['editComment', 3],
+    ['removeComment', 2],
+    ['day', 4],
     ['checklist', 6],
     ['tickLine', 4],
     ['subtask', 4],
@@ -933,7 +1105,7 @@ export class RandomUser {
         wrong.push(`${title} isn't there`);
         continue;
       }
-      const same = (what: 'done' | 'priority' | 'list' | 'section' | 'parent') => {
+      const same = (what: 'done' | 'priority' | 'list' | 'section' | 'parent' | 'day') => {
         if (task[what] !== undefined && t[what] !== task[what])
           wrong.push(`${title}: ${what} is ${t[what]}, not ${task[what]}`);
       };
@@ -941,8 +1113,12 @@ export class RandomUser {
       same('done');
       if (this.#takes?.title !== title || !this.#takes.priorities.includes(t.priority))
         same('priority');
+      // (Dropped on another day in a view, it's for that day.)
       if (!this.#moved.includes(title))
-        for (const what of ['list', 'section', 'parent'] as const) same(what);
+        for (const what of ['list', 'section', 'parent', 'day'] as const) same(what);
+      const said = [...task.comments].sort().join();
+      if (t.comments.join() !== said)
+        wrong.push(`${title}: its comments are ${t.comments.join()}, not ${said}`);
       for (const w of task.notes)
         if (t.notes.split(w).length !== 2)
           wrong.push(`${title}: ${w} is ${t.notes.split(w).length - 1} times in its description`);
@@ -973,10 +1149,10 @@ export class RandomUser {
       const there = await read();
       const wrong = this.#differs(there);
       if (!wrong.length) {
-        for (const { title, list, section, parent, priority } of there.tasks) {
+        for (const { title, list, section, parent, priority, day } of there.tasks) {
           const task = this.#tasks.get(title)!;
           task.priority = priority;
-          if (this.#moved.includes(title)) Object.assign(task, { list, section, parent });
+          if (this.#moved.includes(title)) Object.assign(task, { list, section, parent, day });
           else if (task.section === undefined) task.section = section;
         }
         this.#moved = [];
@@ -1040,7 +1216,7 @@ export class RandomUser {
     this.#lists = [...start.lists];
     this.#sections = [...start.sections];
     this.#areas = [...start.areas];
-    for (const { notes: _, comments: __, ...t } of start.tasks) this.#new(t.title, t);
+    for (const { notes: _, ...t } of start.tasks) this.#new(t.title, t);
     await this.#goTo('Inbox');
     let unsynced = 0;
     let offline = 0;
