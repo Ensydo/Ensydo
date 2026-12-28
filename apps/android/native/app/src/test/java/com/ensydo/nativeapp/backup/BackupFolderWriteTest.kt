@@ -153,6 +153,24 @@ class BackupFolderWriteTest {
         assertLeft(14, 15)
     }
 
+    // zrVb0iBW: the version before noted one whose attachments it couldn't fetch as complete too.
+    @Test
+    fun whatAnOlderVersionCalledCompleteStaysUntilOneSurelyIs() {
+        BackupFolder.chosen(c, tree, "ada")
+        backup(10)
+        backup(11)
+        // As that version wrote them.
+        val prefs = c.getSharedPreferences(BackupFolder.prefsName(c.packageName), 0)
+        val (key, noted) = prefs.all.entries.single { it.key.startsWith("made:") }.toPair()
+        prefs.edit().putString(key, noted.toString().replace(",\"files\":true", "")).commit()
+        assertEquals(listOf(false, false), BackupFolder.made(c, "ada").map { it.sure })
+        backup(12, unfetched = 2)
+        backup(13, unfetched = 2)
+        assertLeft(10, 11, 12, 13)
+        backup(14)
+        assertLeft(13, 14)
+    }
+
     @Test
     fun aFailedWriteLeavesNoFileAndDeletesNothing() {
         BackupFolder.chosen(c, tree, "ada")
