@@ -575,6 +575,17 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       expect(job(name), name).toMatch(/^ {4}continue-on-error: true$/m);
   });
 
+  // Every image and the native smoke runs need it: a stalled mirror would hold them all up (5Pc6Ajlu).
+  it("the server's build installs nothing from apt", () => {
+    const action = readFileSync(new URL('../actions/server/action.yml', dir), 'utf8');
+    const code = action.replace(/^\s*#.*$/gm, '');
+    expect(code).not.toMatch(/\bapt(?:-get)?\b/);
+    // Named before the cache, whose key it's part of; without it cargo looks for musl-gcc.
+    expect(code).toMatch(
+      /echo CC_x86_64_unknown_linux_musl=gcc\n[\s\S]*uses: Swatinem\/rust-cache@/,
+    );
+  });
+
   // A0PReBJ8: Android unit's push skips the tests a pull request's run passed on the same files.
   it('Android unit’s push skips when a pull request passed the same Android files', () => {
     const code = read('android-unit.yml').replace(/^\s*#.*$/gm, '');
