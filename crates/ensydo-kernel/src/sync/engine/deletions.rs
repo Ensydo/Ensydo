@@ -64,6 +64,12 @@ fn rescued_type(payload: &crate::merge::Obj) -> bool {
         .is_some_and(|t| RESCUED_TYPES.contains(&t))
 }
 
+/// The base for a purge of a version that isn't the server's, `seq`, but an older one: the server
+/// leaves the record and hands its version back.
+pub(super) fn older_than(seq: u64) -> u64 {
+    seq.saturating_sub(1).max(1)
+}
+
 /// Whether a kept record holds changes made here: no partial, no comment's unchanged task.
 fn changed_here(k: &Rescued) -> bool {
     k.partial != Some(true)
@@ -128,8 +134,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let seq = if r.seq != 0 {
                 r.seq
             } else {
-                now.filter(|n| n.space_id == r.space_id)
-                    .map_or(0, |n| n.seq)
+                now.filter(|n| n.space_id == r.space_id).map_or(0, |n| {
+                    // A version there that can't be read here yet (the answer to the push was
+                    // lost, and others wrote under a newer key): of an older one than that, so
+                    // that it comes back to the copy (AfgZ1ESQ).
+                    let unread = n.pending.as_ref().map_or(0, |p| older_than(p.seq));
+                    if n.seq != 0 { n.seq } else { unread }
+                })
             };
             base_seq.insert(r.id.clone(), seq);
         }
