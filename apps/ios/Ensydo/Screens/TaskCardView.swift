@@ -15,6 +15,13 @@ final class OpenCard {
   private(set) var opened: [String] = []
   /// A new task written and not added.
   @ObservationIgnored var unadded: [(title: String, rest: NewTask.Draft)] = []
+  /// A task held in a list, whose dates or tags are changed without its card.
+  struct Held: Identifiable, Hashable {
+    enum Does: Hashable { case when, tags }
+    let id: String
+    let does: Does
+  }
+  var held: Held?
   func open(_ task: TaskRow) { self.task = ID(id: task.id) }
   func open(note id: String) { task = ID(id: id) }
 }
