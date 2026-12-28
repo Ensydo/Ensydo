@@ -391,6 +391,10 @@ public final class Session {
   @ObservationIgnored public var onTransfers: (@MainActor (Bool) -> Void)? {
     didSet { files.onBusy = onTransfers }
   }
+  /// The folder the daily backups go to (`BackupFolder.swift`).
+  @ObservationIgnored public let backups = BackupFolder()
+  /// Told as `onTransfers`, when a backup into the folder begins and ends.
+  @ObservationIgnored public var onBackup: (@MainActor (Bool) -> Void)?
   @ObservationIgnored public private(set) lazy var sharing = Sharing { [weak self] in
     self?.sent($0, $1) ?? false
   }
@@ -1181,6 +1185,7 @@ public final class Session {
     if case .done(_, nil) = await run(["feature": "sync", "event": "sync", "now": now], call: "sync") {
       first.synced()
       guide.synced()
+      backUpIfDue()
       return true
     }
     return false
@@ -1194,7 +1199,10 @@ public final class Session {
       first.check()
     }
     onScreen = shown
-    if shown { lockSoon() }
+    if shown {
+      lockSoon()
+      backUpIfDue()
+    }
     wakeForCalendars()
     // Off screen the stream closes: no radio kept awake for a screen nobody sees.
     if !shown {
@@ -1228,6 +1236,7 @@ public final class Session {
     unsent[profile.store] = nil
     try? FileManager.default.removeItem(at: files(of: profile))
     try? FileManager.default.removeItem(at: steps(of: profile))
+    try? FileManager.default.removeItem(at: backups(of: profile))
     // SQLite's own files beside it too.
     for end in ["", "-wal", "-shm", "-journal"] {
       try? FileManager.default.removeItem(atPath: store(profile).path + end)
@@ -1242,6 +1251,11 @@ public final class Session {
   /// What Get started keeps for a profile.
   private func steps(of profile: Profile) -> URL {
     folder.appendingPathComponent("\(profile.store).steps")
+  }
+
+  /// What's known of its backup folder.
+  private func backups(of profile: Profile) -> URL {
+    folder.appendingPathComponent("\(profile.store).backups")
   }
 
   private func makeTransfers(_ profile: Profile, _ transport: any Transport) -> Transfers {
@@ -1364,6 +1378,7 @@ public final class Session {
       steps(of: profile), local: profile.server == nil,
       began: profile.server == nil && !profile.begun ? now.int : nil)
     guide.begin(ready: first.ready)
+    backups.begin(backups(of: profile), owner: profile.userId)
     if profile.server != nil {
       // The account's Inbox comes with a sync; made only once one went through, so there aren't two.
       if firstSync, await sync() { await ensureInbox() }
@@ -1382,6 +1397,7 @@ public final class Session {
     if profile.server != nil { await askLocalTasks() }
     phase = .open
     tellFeedback("start")
+    backUpIfDue()
   }
 
   /// The app syncs by itself from here on.
@@ -1479,6 +1495,7 @@ public final class Session {
     wakeForCalendars()
     first.end()
     guide.end()
+    backups.end()
     http = nil
     browsing?.cancel()
     setting?.cancel()

@@ -44,6 +44,7 @@ struct EnsydoApp: App {
 
   func transfers(_ busy: Bool) { hold(busy, "files") }
   func calendar(_ busy: Bool) { hold(busy, "calendar") }
+  func backup(_ busy: Bool) { hold(busy, "backup") }
 
   private func hold(_ busy: Bool, _ name: String) {
     end()
@@ -239,6 +240,7 @@ enum Launch {
     session.feedbackServer = SignInView.firstServer
     notices.session = session
     session.onTransfers = Finishing().transfers
+    session.onBackup = Finishing().backup
     session.guide.begins = guide
     // iOS holds its delegate weakly.
     kept = notices
