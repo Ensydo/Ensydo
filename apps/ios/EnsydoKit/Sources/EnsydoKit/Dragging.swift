@@ -38,6 +38,9 @@ extension ListScreen {
       row.map { "\(part)/\($0.id)" } ?? (head == nil ? "gap:\(part)" : "head:\(part)")
     }
 
+    /// Room under the last row, so a task can be let go below it. Not one of `lines`.
+    public static let end = Line(part: "end", head: nil, row: nil, count: 0)
+
     func moved(to part: String) -> Line { Line(part: part, head: nil, row: row, count: count) }
   }
 
