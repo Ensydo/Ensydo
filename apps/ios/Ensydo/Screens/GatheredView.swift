@@ -50,14 +50,9 @@ struct GatheredView: View {
 
   var body: some View {
     List {
-      PageTitle(
-        title: name, about: about, top: 0,
-        tools: model.shown.model.map { _ in AnyView(ViewButton(page: model).pageTools()) }
-      ) { mark }
       if case .missing = model.shown {
         EmptyPage(title: "This filter is gone", text: "It was deleted, here or on another device.")
       } else if let page = model.shown.model {
-        TagFilter(offers: page.filters, filter: $model.filter, open: $filtering)
         let done = page.options.doneMode == "section" ? page.done : []
         if page.groups.allSatisfy(\.rows.isEmpty), done.isEmpty { EmptyPage(title: nothing) }
         ForEach(page.groups) { part in
@@ -72,7 +67,12 @@ struct GatheredView: View {
     }
     .page()
     .animation(.snappy, value: model.shown.model)
-    .titled(name)
+    .header(
+      name, about: about,
+      heading: model.shown.model?.groups.first.map { GroupHeading.shows($0.key) } ?? false,
+      tools: model.shown.model.map { _ in ViewButton(page: model) },
+      below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
+    ) { mark }
     .addButton(from: from) { model.filter.keep($0) }
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.

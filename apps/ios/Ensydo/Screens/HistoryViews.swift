@@ -14,7 +14,6 @@ struct CompletedView: View {
 
   var body: some View {
     List {
-      PastTitle(name: name, icon: .completed)
       if let page = list.shown {
         if page.hasWontdo == true || wontdo {
           Picker("Shows", selection: .init(get: { wontdo }, set: { list.show(wontdo: $0) })) {
@@ -42,7 +41,9 @@ struct CompletedView: View {
     }
     .page()
     .animation(.snappy, value: list.shown)
-    .titled(name)
+    .past(
+      name, .completed,
+      heading: list.shown.map { $0.hasWontdo != true && !wontdo && !$0.days.isEmpty } ?? false)
     .task(id: list.look) { await list.run() }
   }
 
@@ -86,7 +87,6 @@ struct BinView: View {
 
   var body: some View {
     List {
-      PastTitle(name: name, icon: which == .trash ? .trash : .archive)
       if let bin = model.shown.model {
         let lists = bin.lists.filter { !session.purging.contains($0.id) }
         let tasks = (bin.tasks ?? []).filter { !session.purging.contains($0.id) }
@@ -111,7 +111,7 @@ struct BinView: View {
     .page()
     .animation(.snappy, value: model.shown.model)
     .animation(.snappy, value: session.purging)
-    .titled(name)
+    .past(name, which == .trash ? .trash : .archive)
     .task { await model.run() }
   }
 
@@ -216,13 +216,10 @@ struct BinView: View {
   }
 }
 
-private struct PastTitle: View {
-  let name: String
-  let icon: Icon
-
-  var body: some View {
-    PageTitle(
-      title: name, about: String(localized: "What you’ve done, set aside or deleted"), top: 0
-    ) { Glyph(icon, 24).foregroundStyle(Tone.mutedForeground) }
+extension View {
+  fileprivate func past(_ name: String, _ icon: Icon, heading: Bool = false) -> some View {
+    header(name, about: String(localized: "What you’ve done, set aside or deleted"), heading: heading) {
+      Glyph(icon, 24).foregroundStyle(Tone.mutedForeground)
+    }
   }
 }
