@@ -35,6 +35,9 @@ struct TaskCardView: View {
   @State private var splitting = false
   @State private var dating: WhenPage?
   @State private var tagging = false
+  @State private var assigning = false
+  /// Whom it can be given to.
+  @State private var others: Assignees
   /// Won't do was picked for one that repeats: just this one or all?
   @State private var giving = false
   /// The heights of what it says and of its band: the sheet opens as tall as both.
@@ -52,6 +55,7 @@ struct TaskCardView: View {
   init(id: String, hub: ScreenHub) {
     self.id = id
     _model = State(initialValue: ScreenModel(.task(id), hub))
+    _others = State(initialValue: Assignees(hub))
   }
 
   /// A long task starts at two thirds of the screen or so, with the page still seen behind it.
@@ -91,6 +95,7 @@ struct TaskCardView: View {
     .presentationDragIndicator(.visible)
     .presentationBackground(Tone.card)
     .task { await model.run() }
+    .task(id: model.shown.model?.row.listId) { await others.run(model.shown.model?.row.listId) }
     .onChange(of: model.shown.model, initial: true) { old, new in
       guard let new else { return }
       if turning == new.checklistMode {
@@ -103,6 +108,7 @@ struct TaskCardView: View {
       if old == nil, let page = Launch.when.flatMap(WhenPage.init) { dating = page }
       if old == nil, Launch.tags { tagging = true }
     }
+    .onChange(of: others.people.isEmpty) { if Launch.assign, !others.people.isEmpty { assigning = true } }
     // Deleted, here or on another device.
     .onChange(of: gone, initial: true) { if gone { dismiss() } }
     .onChange(of: focus) { was, _ in
@@ -127,6 +133,11 @@ struct TaskCardView: View {
       if let card = model.shown.model { WhenSheet(Dates(card), first: which) { session.when(id, $0) }.says() }
     }
     .sheet(isPresented: $tagging) { TagSheet(tasks: [id], hub: session.hub).says() }
+    .sheet(isPresented: $assigning) {
+      AssignSheet(people: others.people, current: model.shown.model?.assignee?.id) {
+        session.assign([id], to: $0)
+      }
+    }
     .confirmationDialog(
       "Won’t do “\(model.shown.model?.row.title ?? "")”?", isPresented: $giving,
       titleVisibility: .visible
@@ -235,7 +246,7 @@ struct TaskCardView: View {
     Flow(spacing: 6) {
       FactChips(
         card: card, plan: plan, prioritise: { session.prioritise([card.id], $0) },
-        unpin: { session.pin([card.id]) }, tag: tag)
+        unpin: { session.pin([card.id]) }, assign: others.people.isEmpty ? nil : assign, tag: tag)
       if !card.comments.isEmpty {
         let unread = card.comments.contains(where: \.unread)
         Button(action: toComments) {
@@ -255,6 +266,12 @@ struct TaskCardView: View {
     save(focus)
     focus = nil
     tagging = true
+  }
+
+  private func assign() {
+    save(focus)
+    focus = nil
+    assigning = true
   }
 
   /// What's typed is kept, then this, and the card closes.
@@ -470,6 +487,9 @@ struct TaskCardView: View {
     Menu("Move", systemImage: "folder") { places(card) }
     Button("Tags", systemImage: "tag") { tag() }
     if !card.row.isNote {
+      if !others.people.isEmpty {
+        Button("Assign", systemImage: "person") { assign() }
+      }
       Menu("Priority", systemImage: "flag") {
         Priorities(on: card.row.priority) { session.prioritise([card.id], $0) }
       }

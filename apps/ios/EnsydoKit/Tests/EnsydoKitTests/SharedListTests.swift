@@ -43,6 +43,8 @@ struct SharedListTests {
   // @feature:share.members
   // @feature:comments.add
   // @feature:attachments.add
+  // @feature:share.assign
+  // @feature:tasks.assign
   @Test func aListIsSharedAndWorkedOnTogether() async throws {
     let (ann, annsEmail) = try await person("ann")
     let (ben, bensEmail) = try await person("ben")
@@ -78,6 +80,22 @@ struct SharedListTests {
       !$0.parts.flatMap(\.rows).isEmpty
     }
     #expect(shared.parts.flatMap(\.rows).map(\.task.title) == ["Book the cabin"])
+
+    // Ann gives Ben the task: his card says so and his row shows him; then nobody has it.
+    let people = Assignees(ann.hub)
+    let looking = Task { await people.run(list) }
+    defer { looking.cancel() }
+    for _ in 0..<250 where people.people.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+    let him = try #require(people.people.first { !$0.me })
+    ann.assign([task], to: him.id)
+    let his = try await screen(ben, .task(task), as: TaskCard.self) { $0.assignee != nil }
+    #expect(his.assignee?.you == true)
+    let named = try await screen(ann, .list(list), as: ListScreen.self) {
+      $0.parts.flatMap(\.rows).first?.task.who?.name == "Ben"
+    }
+    #expect(named.parts.flatMap(\.rows).first?.task.who?.id == him.id)
+    ann.assign([task], to: nil)
+    _ = try await screen(ben, .task(task), as: TaskCard.self) { $0.assignee == nil }
 
     // A comment that comes with its file, which the other can read.
     let words = Data("Two nights, with a boat.".utf8)
