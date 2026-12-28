@@ -79,7 +79,8 @@ describe('android-smoke.sh verdict', () => {
  * launcher is stopped, and what's up when the snapshot is saved is in every boot from it (Et2q7WQj).
  */
 describe('android-smoke.sh boot', () => {
-  function boot(dialog: string) {
+  /** `busy`: for how many 5 s the phone is still at work after the install */
+  function boot(dialog: string, busy = 0) {
     const dir = mkdtempSync(join(tmpdir(), 'android-smoke-'));
     writeFileSync(join(dir, 'dialog'), dialog);
     // A phone that writes down what it's asked; `am force-stop` closes the app's dialog.
@@ -90,12 +91,19 @@ describe('android-smoke.sh boot', () => {
         case "$*" in
           'shell dumpsys window windows') cat dialog ;;
           'shell am force-stop '*) grep -q ": $4}" dialog && : > dialog ;;
+          'shell cat /proc/stat') echo "cpu  $((100 + WORK)) 0 0 $((100 + REST)) 0 0 0 0 0 0" ;;
           'emu avd snapshot save ready') cp dialog saved; echo OK ;;
         esac
         return 0
       }
       boot_once() { LOADED=; }
-      sleep() { :; }`;
+      # 5 s on four cores, all at work or one.
+      sleep() {
+        [ "$1" = 5 ] || return 0
+        echo >> slept
+        if [ "$(wc -l < slept)" -le ${busy} ]; then WORK=$((WORK + 2000)); else WORK=$((WORK + 500)) REST=$((REST + 1500)); fi
+      }
+      WORK=0 REST=0`;
     const r = spawnSync(
       'bash',
       [
@@ -111,7 +119,12 @@ BROWSER=com.brave.browser APK=x.apk; boot`,
     expect(r.stderr).toBe('');
     expect(r.status).toBe(0);
     const read = (f: string) => readFileSync(join(dir, f), 'utf8');
-    return { out: r.stdout, saved: read('saved'), calls: read('calls').trim().split('\n') };
+    return {
+      out: r.stdout,
+      saved: read('saved'),
+      calls: read('calls').trim().split('\n'),
+      slept: read('slept').length,
+    };
   }
   const anr =
     '  Window #3 Window{5e5022c u0 Application Not Responding: com.google.android.apps.nexuslauncher}:\n';
@@ -128,5 +141,22 @@ BROWSER=com.brave.browser APK=x.apk; boot`,
     expect(at('shell settings put global hide_error_dialogs 1')).toBeGreaterThanOrEqual(0);
     expect(at('shell settings put global hide_error_dialogs 1')).toBeLessThan(at('install'));
     expect(at('shell am force-stop')).toBe(-1);
+  });
+
+  // Booted, but still starting up for 25-45 s more: the first page load ran into its time limit.
+  it('saves the snapshot only once the phone has come to rest', () => {
+    const { out, calls, slept } = boot('', 7);
+    expect(out).toMatch(/the phone came to rest in \d+ s \(idle %:( 0){7} 75 75\)/);
+    expect(slept).toBe(9);
+    expect(calls.lastIndexOf('shell cat /proc/stat')).toBeLessThan(
+      calls.indexOf('emu avd snapshot save ready'),
+    );
+  });
+
+  it('goes on with a phone that never comes to rest, and says so', () => {
+    const { out, slept } = boot('', 1000);
+    expect(out).toContain("the phone didn't come to rest");
+    expect(out).toContain('saved the snapshot ready');
+    expect(slept).toBe(36);
   });
 });
