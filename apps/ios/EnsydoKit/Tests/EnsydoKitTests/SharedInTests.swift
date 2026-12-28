@@ -80,6 +80,10 @@ struct SharedInTests {
     #expect(titles.contains { $0.contains("How to prune roses") }, "\(titles)")
     let card = try await screen(s, .task(photo), as: TaskCard.self) { !$0.attachments.isEmpty }
     #expect(card.attachments.map(\.name) == ["Leak.png"])
+    // It opens at once, as its tile does it.
+    let opened = try #require(await s.files.open(card.attachments[0], of: photo, quietly: true))
+    #expect(try Data(contentsOf: opened.url) == Self.png)
+    s.files.close(opened)
     // The last one's card opens, and nothing waits any more.
     #expect(s.sharedIn == photo)
     #expect(s.problem == nil)
