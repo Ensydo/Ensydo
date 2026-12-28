@@ -19,9 +19,6 @@ async function holdPull(page: Page) {
 
 const startSync = async (page: Page) => {
   await settled(page);
-  await page.evaluate(
-    () => ((window as unknown as { __click: number }).__click = performance.now()),
-  );
   await page.getByRole('button', { name: 'Account' }).first().click();
   await page.getByTestId('sync-now').click();
   await page.keyboard.press('Escape');
@@ -40,20 +37,29 @@ test(
     await expect(syncStatus(a)).toHaveAttribute('data-state', 'synced');
     await expect(badge(a)).toHaveCount(0);
 
-    // Short sync: the badge never shows (watched in the page, not sampled).
+    // How long a sync had been running each time the badge came (watched in the page, not
+    // sampled; a busy machine's sync can take a second by itself, and then it may show).
     await a.evaluate(() => {
-      const w = window as unknown as { __badge?: boolean; __seen?: number };
-      w.__badge = false;
+      const w = window as unknown as { __badges: number[] };
+      w.__badges = [];
+      let since = 0;
+      let [syncing, shows] = [false, false];
       new MutationObserver(() => {
-        if (!document.querySelector('[data-testid=sync-badge]')) return;
-        w.__badge = true;
-        w.__seen ??= performance.now();
-      }).observe(document.body, { childList: true, subtree: true });
+        const account = document.querySelector('[data-testid=sidebar-account]')!;
+        const now = !!account.querySelector('[data-testid=sync-status][data-state=syncing]');
+        if (now && !syncing) since = performance.now();
+        syncing = now;
+        const badge = !!account.querySelector('[data-testid=sync-badge]');
+        if (badge && !shows) w.__badges.push(syncing ? performance.now() - since : 0);
+        shows = badge;
+      }).observe(document.body, { childList: true, subtree: true, attributes: true });
     });
+    const badges = () => a.evaluate(() => (window as unknown as { __badges: number[] }).__badges);
+    // Short syncs: it never comes before the sync has run a second.
     await startSync(a);
     await expect(syncStatus(a)).toHaveAttribute('data-state', 'synced');
-    expect(await a.evaluate(() => (window as unknown as { __badge: boolean }).__badge)).toBe(false);
-    await a.evaluate(() => ((window as unknown as { __seen?: number }).__seen = undefined));
+    for (const ran of await badges()) expect(ran).toBeGreaterThanOrEqual(950);
+    await expect(badge(a)).toHaveCount(0);
 
     // Held sync: no badge at first, then the spinner once it's been going for over a second.
     const release = await holdPull(a);
@@ -61,12 +67,9 @@ test(
     await expect(syncStatus(a)).toHaveAttribute('data-state', 'syncing');
     await expect(badge(a)).toHaveAttribute('data-state', 'syncing', { timeout: 5000 });
     await expect(badge(a).locator('svg.animate-spin')).toBeVisible();
-    // It came after the sync had run a second (measured in the page, from the click).
-    const gap = await a.evaluate(() => {
-      const w = window as unknown as { __seen: number; __click: number };
-      return w.__seen - w.__click;
-    });
-    expect(gap).toBeGreaterThanOrEqual(950);
+    const all = await badges();
+    expect(all.length).toBeGreaterThan(0);
+    for (const ran of all) expect(ran).toBeGreaterThanOrEqual(950);
     release();
     await expect(badge(a)).toHaveCount(0);
     await expect(syncStatus(a)).toHaveAttribute('data-state', 'synced');
