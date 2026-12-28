@@ -2247,6 +2247,16 @@
         }
       }
     },
+    "A checklist is for quick ticks. A step that needs its own date, reminder or person is better as a subtask.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Checkliste ist für schnelle Haken. Braucht ein Schritt ein eigenes Datum, eine Erinnerung oder eine Person, nimm eine Unteraufgabe."
+          }
+        }
+      }
+    },
     "A deleted list": {
       "localizations": {
         "de": {
@@ -2373,6 +2383,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine geteilte Liste wird nicht synchronisiert: Das Konto ihres Besitzers hat das Speicherlimit dieses Servers erreicht. Deine Änderungen bleiben auf diesem Gerät, bis dort wieder Platz ist."
+          }
+        }
+      }
+    },
+    "A subtask can have its own date, reminder and person. For quick ticks, use the checklist.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Unteraufgabe kann ein eigenes Datum, eine Erinnerung und eine Person haben. Für schnelle Haken nimm die Checkliste."
           }
         }
       }
@@ -10301,6 +10321,16 @@
         }
       }
     },
+    "Now and then a tip on a faster way to do what you just did": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ab und zu ein Tipp, wie das, was du gerade getan hast, schneller geht"
+          }
+        }
+      }
+    },
     "Now · %@": {
       "localizations": {
         "de": {
@@ -12661,6 +12691,16 @@
         }
       }
     },
+    "Show all tips again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Tipps wieder zeigen"
+          }
+        }
+      }
+    },
     "Show completed": {
       "localizations": {
         "de": {
@@ -15007,6 +15047,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tipps"
+          }
+        }
+      }
+    },
+    "Tips while you work": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipps beim Arbeiten"
+          }
+        }
+      }
+    },
+    "Tips will show again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipps kommen wieder"
           }
         }
       }
