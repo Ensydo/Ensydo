@@ -16,7 +16,7 @@ struct EnsydoApp: App {
           if Launch.demo, session.phase == .welcome {
             await session.startLocal()
             if !Launch.steps { session.first.hide(quietly: true) }
-            await session.fillDemo()
+            await session.fillDemo(long: UserDefaults.standard.bool(forKey: "long"))
             if Launch.routines { await session.fillDemoRoutines() }
             Launch.filled = true
             if Launch.startSync { _ = await session.startSyncing() }

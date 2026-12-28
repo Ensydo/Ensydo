@@ -12,6 +12,7 @@ struct ListTools: View {
   let show: (Browse.Place) -> Void
   @Environment(Session.self) private var session
   @Environment(Picking.self) private var picking: Picking?
+  @State private var viewing = Launch.view
   @State private var editing = Launch.edit
   @State private var sharing = Launch.share
   @State private var asking: MoveTarget?
@@ -23,15 +24,15 @@ struct ListTools: View {
   private var name: String { list.name.isEmpty ? String(localized: "Untitled") : list.name }
 
   var body: some View {
-    HStack(spacing: 0) {
-      ViewButton(page: page, open: Launch.view)
+    Group {
       if list.area != true {
         Menu { items } label: { Tool(.more) }
           .buttonStyle(.plain)
           .accessibilityLabel("More")
           .accessibilityIdentifier("list menu")
+          .viewCard(of: page, open: $viewing)
       } else {
-        PageMenu(finding: $finding, selects: false)
+        PageMenu(page: page, finding: $finding, selects: false, viewing: Launch.view)
       }
     }
     .sheet(isPresented: $editing) { ListForm(list).says() }
@@ -81,6 +82,11 @@ struct ListTools: View {
   }
 
   @ViewBuilder private var items: some View {
+    ViewItem(open: $viewing)
+    FindButton(finding: $finding)
+    if let picking, list.parts.contains(where: { !$0.rows.isEmpty }) {
+      SelectButton(picking: picking)
+    }
     if !list.inbox {
       Button { editing = true } label: { label("Edit list", .edit) }
       // Without an account there's nobody to share it with.
@@ -97,10 +103,6 @@ struct ListTools: View {
         label("Add section", .section)
       }
       Button { routine = true } label: { label("New routine", .routines) }
-    }
-    FindButton(finding: $finding)
-    if let picking, list.parts.contains(where: { !$0.rows.isEmpty }) {
-      SelectButton(picking: picking)
     }
     if let areas = list.moveTargets, !areas.isEmpty {
       Menu {
@@ -171,19 +173,24 @@ struct Tool: View {
   }
 }
 
-/// Opens how a page is shown.
-struct ViewButton<Model: Viewed>: View {
-  let page: Listing<Model>
-  @State var open = false
+/// In a page's menu: opens how it's shown.
+struct ViewItem: View {
+  @Binding var open: Bool
 
   var body: some View {
-    Button { open = true } label: { Tool(.view) }
-      .buttonStyle(.plain)
-      .accessibilityLabel("View")
-      .accessibilityIdentifier("view options")
-      .popover(isPresented: $open, arrowEdge: .top) {
-        ViewCard(page: page).presentationCompactAdaptation(.popover)
-      }
+    Button { open = true } label: {
+      Label { Text("View options") } icon: { Icon.view.image() }
+    }
+    .accessibilityIdentifier("view options")
+  }
+}
+
+extension View {
+  /// How the page is shown, over the button of its menu.
+  func viewCard(of page: Listing<some Viewed>, open: Binding<Bool>) -> some View {
+    popover(isPresented: open, arrowEdge: .top) {
+      ViewCard(page: page).presentationCompactAdaptation(.popover)
+    }
   }
 }
 

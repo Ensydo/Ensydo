@@ -165,7 +165,7 @@ struct AccountView: View {
             SettingsPageView(page: first, first: true) { dismiss() }
           } else {
             SettingsPageView(page: first) { dismiss() }
-              .toolbar { Button("Done") { dismiss() } }
+              .environment(\.leaves, { dismiss() })
           }
         } else {
           account
@@ -175,6 +175,7 @@ struct AccountView: View {
         SettingsPageView(page: page) { dismiss() }
       }
     }
+    .environment(\.grounded, true)
     .presentationDetents([Self.half, .large], selection: $detent)
     // Behind the bars too, which let it through.
     .presentationBackground(Tone.ground)

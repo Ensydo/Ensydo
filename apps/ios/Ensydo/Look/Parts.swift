@@ -20,34 +20,6 @@ extension Tone {
   }
 }
 
-extension View {
-  /// A tab's page with a head of its own among its rows: its name comes at the top once that has
-  /// scrolled away.
-  func titled(_ title: String) -> some View { modifier(Titled(title: title)) }
-}
-
-private struct Titled: ViewModifier {
-  let title: String
-  @State private var under = false
-
-  func body(content: Content) -> some View {
-    content
-      .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 44 } action: {
-        under = $1
-      }
-      .navigationTitle(title)
-      .toolbarVisibility(.hidden, for: .navigationBar)
-      .overlay(alignment: .top) {
-        Text(title).font(.headline).lineLimit(1).frame(maxWidth: .infinity).padding(.vertical, 10)
-          .background(.bar, ignoresSafeAreaEdges: .top)
-          .opacity(under ? 1 : 0)
-          .allowsHitTesting(false)
-          .accessibilityHidden(true)
-      }
-      .animation(.easeOut(duration: Seconds.fade), value: under)
-  }
-}
-
 /// A heading between rows. It scrolls along, no sticky bar and no line under it.
 extension EnvironmentValues {
   /// What VoiceOver says of a heading besides its name: whether its part is folded.
