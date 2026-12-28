@@ -71,6 +71,17 @@ export function syncedLooks(looks: ListLooks, synced: ReadonlyMap<string, Preset
   return out;
 }
 
+/** The saved view types with those just picked here, still being saved, over them (ViewTypePicks) */
+export function withPicks(
+  saved: ReadonlyMap<string, Preset>,
+  picks: ReadonlyMap<string, { type: Preset }>,
+): ReadonlyMap<string, Preset> {
+  if (!picks.size) return saved;
+  const out = new Map(saved);
+  for (const [id, { type }] of picks) out.set(id, type);
+  return out;
+}
+
 /**
  * The view types this device chose before they synced (`ensydo:list-looks`), to carry over once
  * (moveListLayouts): a notebook, else a layout chosen here. Smart views' looks (`view:…`) aren't
