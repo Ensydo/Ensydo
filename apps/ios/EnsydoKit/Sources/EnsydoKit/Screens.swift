@@ -90,6 +90,8 @@ public enum ScreenKey: Hashable, Sendable {
   case deleteAccount([DeleteAccount.Handover])
   /// Get started, for what this phone is and has.
   case start([String: JSON])
+  /// The guide for someone new, for where it stands here.
+  case guide(JSON?, ready: Bool)
 
   public static let today = Self.view("today", .init())
   public static let upcoming = Self.view("upcoming", .init())
@@ -132,6 +134,8 @@ public enum ScreenKey: Hashable, Sendable {
         ]
     case .settings: ["screen": "settings"]
     case .start(let device): .object(device.merging(["screen": "start"]) { $1 })
+    case .guide(let state, let ready):
+      .object(["screen": "guide", "ready": .bool(ready)].merging(state.map { ["state": $0] } ?? [:]) { $1 })
     case .task(let id): ["screen": "task", "id": .string(id)]
     case .list(let id, let look):
       Self.list("list", id, look)

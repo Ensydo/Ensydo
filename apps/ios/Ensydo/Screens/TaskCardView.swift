@@ -107,6 +107,10 @@ struct TaskCardView: View {
         }
       }
     }
+    .overlay { GuideHost(card: id, covered: dating != nil) }
+    .onAppear { session.guide.opened(id) }
+    // What it opens is the lesson.
+    .onChange(of: dating) { if dating != nil { session.guide.ok(.when) } }
     .background(Tone.card)
     .presentationDetents(
       [.height(fit), .large],
@@ -137,6 +141,7 @@ struct TaskCardView: View {
       }
     }
     .onDisappear {
+      session.guide.closed(id)
       save(focus)
       addLine()
       addSubtask()
@@ -455,6 +460,7 @@ struct TaskCardView: View {
       if !card.row.isNote, card.when.chip == nil {
         Button { plan(.main) } label: { BandIcon(icon: .calendar) }
           .buttonStyle(.plain)
+          .guideMark(.when, task: card.id)
           .accessibilityLabel("When")
           .accessibilityIdentifier("when")
       }
@@ -476,6 +482,7 @@ struct TaskCardView: View {
         .accessibilityIdentifier("attach")
       }
       Menu { more(card) } label: { BandIcon(icon: .more) }
+        .guideMark(.more, task: card.id)
         .accessibilityLabel("More")
         .accessibilityIdentifier("more")
     }
