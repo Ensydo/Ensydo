@@ -6,6 +6,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import { withLast, type RepeatRule } from '@ensydo/kernel';
   import { Switch } from '#lib/components/ui/switch/index.js';
+  import { WhenButton } from '#lib/components/ui/when/index.js';
   import { Input } from '#lib/components/ui/input/index.js';
   import { addDays, localDate } from '#lib/dates.js';
   import {
@@ -43,6 +44,7 @@
     onchange: (repeat: RepeatRule | null) => void;
     large?: boolean;
   } = $props();
+  const size = $derived(large ? 'touch' : 'mouse');
 
   /**
    * The rule as last changed here, until the stored one is that rule: each change builds on it,
@@ -145,13 +147,6 @@
     onchange(next);
   }
 
-  const seg = $derived(
-    cn(
-      'focus-ring flex min-w-0 flex-1 items-center justify-center rounded-[calc(var(--radius-control)-2px)] px-1 font-medium whitespace-nowrap transition-colors',
-      'aria-checked:bg-state aria-checked:text-state-foreground hover:not-aria-checked:bg-accent',
-      large ? 'h-9 text-sm' : 'h-7 text-meta',
-    ),
-  );
   const track = 'bg-fill-quiet flex gap-0.5 rounded-control p-0.5';
   const row = $derived(
     cn('flex min-h-11 items-center gap-3 px-3 py-1.5 text-meta', large && 'min-h-12 text-row'),
@@ -167,15 +162,15 @@
 )}
   <div class={track} role="radiogroup" aria-label={label} data-testid={testid}>
     {#each options as o (o.value)}
-      <button
-        type="button"
+      <WhenButton
         role="radio"
         aria-checked={current === o.value}
-        class={seg}
+        look="segment"
+        {size}
         onclick={() => o.value !== current && pick(o.value)}
       >
         {o.label}
-      </button>
+      </WhenButton>
     {/each}
   </div>
 {/snippet}
@@ -221,13 +216,10 @@
       <div class="grid grid-cols-7 gap-1" role="group" aria-label={m.repeat_on_these_days()}>
         {#each WEEK as d (d.day)}
           {@const on = days.includes(d.day)}
-          <button
-            type="button"
-            class={cn(
-              'focus-ring bg-fill-quiet aspect-square w-full max-w-10 justify-self-center rounded-full font-medium transition-colors',
-              large ? 'text-sm' : 'max-w-8 text-meta',
-              on ? 'bg-state text-state-foreground' : 'hover:bg-accent',
-            )}
+          <WhenButton
+            look="weekday"
+            {size}
+            {on}
             aria-label={d.name}
             aria-pressed={on}
             onclick={() => {
@@ -237,7 +229,7 @@
             }}
           >
             {d.label}
-          </button>
+          </WhenButton>
         {/each}
       </div>
     {:else if unit === 'month'}
@@ -261,36 +253,30 @@
       >
         <span>{m.repeat_every()}</span>
         <span class="bg-fill-quiet flex items-center rounded-control">
-          <button
-            type="button"
-            class={cn(
-              'focus-ring grid place-items-center rounded-control disabled:opacity-40 [&_svg]:size-4',
-              large ? 'size-10' : 'size-8',
-            )}
+          <WhenButton
+            look="step"
+            {size}
             aria-label={m.repeat_step_less()}
             disabled={value.interval <= 1}
             onclick={() => step(-1)}
           >
             <Minus />
-          </button>
+          </WhenButton>
           <span
             class="min-w-6 text-center font-semibold tabular-nums"
             data-testid="repeat-interval"
           >
             {value.interval}
           </span>
-          <button
-            type="button"
-            class={cn(
-              'focus-ring grid place-items-center rounded-control disabled:opacity-40 [&_svg]:size-4',
-              large ? 'size-10' : 'size-8',
-            )}
+          <WhenButton
+            look="step"
+            {size}
             aria-label={m.repeat_step_more()}
             disabled={value.interval >= 999}
             onclick={() => step(1)}
           >
             <Plus />
-          </button>
+          </WhenButton>
         </span>
         <span>{STEP[value.freq]({ count: value.interval })}</span>
       </div>
@@ -313,9 +299,9 @@
         />
       </label>
       <div class="bg-fill-quiet flex flex-col">
-        <button
-          type="button"
-          class={cn(row, 'focus-ring rounded-control text-start')}
+        <WhenButton
+          look="line"
+          {size}
           aria-expanded={endOpen}
           data-testid="repeat-ends"
           onclick={() => (endOpen = !endOpen)}
@@ -325,7 +311,7 @@
             {endLabel(value)}
             <ChevronRight class={cn('size-4 transition-transform', endOpen && 'rotate-90')} />
           </span>
-        </button>
+        </WhenButton>
         {#if endOpen}
           <div class="flex flex-col gap-2 px-3 pb-2" data-testid="repeat-end">
             {@render segments(
