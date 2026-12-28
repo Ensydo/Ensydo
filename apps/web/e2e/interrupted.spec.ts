@@ -356,43 +356,40 @@ for (const half of halves)
       await half.shows(page, 'Half a line');
     });
 
-test.describe(() => {
+// @feature:offline.use @feature:offline.queue
+test('everything done without a connection survives a reload and a killed tab, and reaches the server once', async ({
+  browser,
+  baseURL,
+}) => {
   // It reloads without a connection, which only the service worker answers.
-  test.use(withServiceWorker);
-
-  // @feature:offline.use @feature:offline.queue
-  test('everything done without a connection survives a reload and a killed tab, and reaches the server once', async ({
-    page: first,
-    baseURL,
-  }) => {
-    let page = first;
-    await setUp(page, name('off'), HOME);
-    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-    await page.context().setOffline(true);
-    await addTask(page, 'Without a net');
-    await acts.find((a) => a.name === 'a priority')!.before!(page);
-    await acts.find((a) => a.name === 'a priority')!.last(page);
-    await saved(page);
-    await page.reload();
-    await started(page);
-    await addTask(page, 'After a reload');
-    await row(page, 'Laundry').getByRole('checkbox').click();
-    await expect(row(page, 'Laundry')).toHaveCount(0);
-    await saved(page);
-    const before = await held(page);
-    page = await cut.crash(page);
-    await started(page);
-    expect(await held(page)).toEqual(before);
-    expect(before.tasks.map((t) => [t.title, t.done, t.priority])).toEqual([
-      ['After a reload', false, 0],
-      ['Groceries', false, 3],
-      ['Laundry', true, 0],
-      ['Without a net', false, 0],
-    ]);
-    await page.context().setOffline(false);
-    await expect.poll(() => onServer(page, baseURL!), { timeout: 20_000 }).toEqual(before);
-    expect(await held(page)).toEqual(before);
-  });
+  const ctx = await browser.newContext({ ...withServiceWorker, ...withMotion });
+  let page = await ctx.newPage();
+  await setUp(page, name('off'), HOME);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.context().setOffline(true);
+  await addTask(page, 'Without a net');
+  await acts.find((a) => a.name === 'a priority')!.before!(page);
+  await acts.find((a) => a.name === 'a priority')!.last(page);
+  await saved(page);
+  await page.reload();
+  await started(page);
+  await addTask(page, 'After a reload');
+  await row(page, 'Laundry').getByRole('checkbox').click();
+  await expect(row(page, 'Laundry')).toHaveCount(0);
+  await saved(page);
+  const before = await held(page);
+  page = await cut.crash(page);
+  await started(page);
+  expect(await held(page)).toEqual(before);
+  expect(before.tasks.map((t) => [t.title, t.done, t.priority])).toEqual([
+    ['After a reload', false, 0],
+    ['Groceries', false, 3],
+    ['Laundry', true, 0],
+    ['Without a net', false, 0],
+  ]);
+  await page.context().setOffline(false);
+  await expect.poll(() => onServer(page, baseURL!), { timeout: 20_000 }).toEqual(before);
+  expect(await held(page)).toEqual(before);
 });
 
 // @feature:offline.queue @feature:sync.live

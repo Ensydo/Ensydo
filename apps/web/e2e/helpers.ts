@@ -402,8 +402,8 @@ export const test = base.extend<{ closeContexts: void }, { browser: Browser }>({
 export const SERVICE_WORKERS: 'allow' | 'block' =
   process.env.E2E_SERVICE_WORKERS === 'block' ? 'block' : 'allow';
 
-/** For a context of a test that needs the service worker: `browser.newContext(withServiceWorker)`,
- * or `test.use(withServiceWorker)` for `page` */
+/** For a test that needs the service worker: `browser.newContext(withServiceWorker)` (`test.use`
+ * doesn't reach it, nor `page`) */
 export const withServiceWorker = { serviceWorkers: 'allow' } as const;
 
 /**
