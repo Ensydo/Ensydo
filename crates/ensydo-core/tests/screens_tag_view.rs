@@ -158,6 +158,7 @@ fn a_tags_view_has_its_colour_and_follows_a_pick() {
     let auto = TagColor {
         color: auto_tag_color("work").into(),
         picked: false,
+        auto: auto_tag_color("work").into(),
     };
     assert_eq!(colour_of(&core, &tag_view()), Some(auto.clone()));
     assert_eq!(colour_of(&core, &tag_board()), Some(auto));
@@ -182,6 +183,7 @@ fn a_tags_view_has_its_colour_and_follows_a_pick() {
     let pink = TagColor {
         color: "pink".into(),
         picked: true,
+        auto: auto_tag_color("work").into(),
     };
     assert_eq!(colour_of(&core, &tag_view()), Some(pink.clone()));
     assert_eq!(colour_of(&core, &tag_board()), Some(pink));

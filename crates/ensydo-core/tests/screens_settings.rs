@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use ensydo_core::screens::members::auto_tag_color;
 use ensydo_core::screens::settings::{
     DETAIL_ACTIONS, SectionWords, build, detail_shown, search, toggle_detail_action,
 };
@@ -67,6 +68,15 @@ fn the_settings_screen_is_the_webs() {
         // The profile's kept picture and colours: profile.rs.
         got.as_object_mut().unwrap().remove("ownAvatar");
         got.as_object_mut().unwrap().remove("profileColors");
+        // The native apps' picker shows a tag's automatic colour, which the web works out itself.
+        for tag in got["tags"].as_array_mut().unwrap() {
+            let tag = tag.as_object_mut().unwrap();
+            let auto = tag.remove("auto").unwrap();
+            assert_eq!(
+                auto,
+                json!(auto_tag_color(&tag["tag"].as_str().unwrap().to_lowercase()))
+            );
+        }
         let want = case.as_object().unwrap();
         got.as_object_mut()
             .unwrap()

@@ -102,6 +102,8 @@ pub struct TagRow {
     pub color: String,
     /// The colour was picked.
     pub picked: bool,
+    /// Its automatic colour, the picker's first swatch.
+    pub auto: String,
 }
 
 /// `lib/swipe.ts` `SWIPE_ACTIONS`: what a swipe can be set to, in Settings' order, and whether it
@@ -670,6 +672,8 @@ pub struct TagColor {
     pub color: String,
     /// The colour was picked (else it's the automatic one).
     pub picked: bool,
+    /// Its automatic colour, the picker's first swatch.
+    pub auto: String,
 }
 
 /// [`TagColor`] of `tag`, in any spelling, from the settings record's `fields`.
@@ -681,9 +685,11 @@ pub fn tag_color(fields: Option<&Obj>, tag: &str) -> TagColor {
         .and_then(Value::as_object)
         .and_then(|p| p.get(&key))
         .and_then(Value::as_str);
+    let auto = auto_tag_color(&key);
     TagColor {
-        color: chosen.map_or_else(|| auto_tag_color(&key).to_owned(), str::to_owned),
+        color: chosen.unwrap_or(auto).to_owned(),
         picked: chosen.is_some(),
+        auto: auto.to_owned(),
     }
 }
 
@@ -714,10 +720,15 @@ pub fn tag_rows(view: &ViewData, fields: Option<&Obj>) -> Vec<TagRow> {
     all_tags(&slices, &by_name)
         .into_iter()
         .map(|(tag, open)| {
-            let TagColor { color, picked } = tag_color(fields, &tag);
+            let TagColor {
+                color,
+                picked,
+                auto,
+            } = tag_color(fields, &tag);
             TagRow {
                 color,
                 picked,
+                auto,
                 tag,
                 open,
             }

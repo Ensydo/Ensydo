@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import com.ensydo.nativeapp.testing.composeRule
@@ -56,9 +57,9 @@ class TagSettingsTest {
 
     private val json = org.json.JSONObject(
         """{"screen":"settings","tags":[
-             {"tag":"home","open":3.0,"color":"green","picked":true},
-             {"tag":"work","open":1.0,"color":"blue","picked":false},
-             {"tag":"work/meetings","open":0.0,"color":"violet","picked":false}]}""",
+             {"tag":"home","open":3.0,"color":"green","picked":true,"auto":"red"},
+             {"tag":"work","open":1.0,"color":"blue","picked":false,"auto":"blue"},
+             {"tag":"work/meetings","open":0.0,"color":"violet","picked":false,"auto":"violet"}]}""",
     )
 
     /** Three of the palette, the one stored on; a pick stores what it names. */
@@ -85,7 +86,7 @@ class TagSettingsTest {
     fun theCoresSettingsGiveEveryTag() {
         val m = parseTagSettings(json)
         assertEquals(
-            listOf(TagSetting("home", 3, "green", true), TagSetting("work", 1, "blue", false), TagSetting("work/meetings", 0, "violet", false)),
+            listOf(TagSetting("home", 3, "green", true, "red"), TagSetting("work", 1, "blue", false), TagSetting("work/meetings", 0, "violet", false)),
             m,
         )
     }
@@ -141,6 +142,19 @@ class TagSettingsTest {
         compose.onNodeWithTag("color-red").performClick()
         compose.waitForIdle()
         assertEquals(listOf("color:home:red"), heard)
+    }
+
+    /** The first swatch is the tag's automatic colour: it takes the picked one away (HSqwpl8L). */
+    // @feature:tags.settings
+    @Test
+    fun automaticTakesThePickedColourAway() {
+        show()
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("settings-tag-row")[0].performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("color-none").assertContentDescriptionEquals("Automatic").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("color:home:null"), heard)
     }
 
     // @feature:tags.settings

@@ -8,7 +8,7 @@
     <string name="profile_picture_change">Change picture</string>
     <string name="profile_picture_error">That picture couldn\'t be used. Try a JPEG or PNG.</string>
     <string name="profile_letters">Letters</string>
-    <string name="profile_letters_desc">Empty: from your name.</string>
+    <string name="profile_letters_desc">Leave it empty to use your initials.</string>
     <string name="profile_color">Colour</string>
     <string name="profile_color_default">Default</string>
 </resources>

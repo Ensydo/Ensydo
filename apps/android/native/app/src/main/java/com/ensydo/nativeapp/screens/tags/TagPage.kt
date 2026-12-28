@@ -36,6 +36,7 @@ import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.automaticSwatch
 import com.ensydo.nativeapp.ui.HeldSheet
 import com.ensydo.nativeapp.ui.lucide.Palette
 import com.ensydo.nativeapp.ui.lucide.Pencil
@@ -165,7 +166,7 @@ internal fun ColumnScope.TagColourBody(tag: String, colour: TagColour?, colors: 
     SheetGroups(Modifier.testTag("tag-colour-sheet")) {
         choice?.panel?.let { panel ->
             SheetGroup {
-                ColorSwatches(panel, label = false) { pick ->
+                ColorSwatches(panel, label = false, none = colour?.let { automaticSwatch(it.auto) }) { pick ->
                     pending++
                     scope.launch {
                         try {

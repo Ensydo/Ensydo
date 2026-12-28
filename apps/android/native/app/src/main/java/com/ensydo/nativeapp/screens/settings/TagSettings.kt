@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,12 +21,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Dot
@@ -43,7 +39,6 @@ import com.ensydo.nativeapp.ui.ColorChoice
 import com.ensydo.nativeapp.ui.ColorPicker
 import com.ensydo.nativeapp.ui.ColorSwatches
 import com.ensydo.nativeapp.ui.CoreColorPicker
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -51,7 +46,9 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.automaticSwatch
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.tap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -159,31 +156,11 @@ private fun TagEditor(t: TagSetting, onClose: () -> Unit, actions: TagSettingsAc
         if (pending == 0) choice = next
     }
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        BasicTextField(
-            value = name,
-            // The web's maxlength.
-            onValueChange = { name = it.take(64) },
-            singleLine = true,
-            textStyle = Type.input.copy(color = c.foreground),
-            cursorBrush = SolidColor(c.primary),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth().testTag("settings-tag-name"),
-            decorationBox = { field ->
-                // (The label is part of the field: TalkBack says it with the name.)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Txt(stringResource(R.string.tag_name), Type.row, c.foreground)
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                    ) { field() }
-                }
-            },
-        )
+        // The web's maxlength.
+        SheetField(stringResource(R.string.tag_name), name, { name = it.take(64) }, "settings-tag-name", ime = ImeAction.Done, inset = 0.dp, autoCorrect = false)
         val panel = choice?.panel
         if (panel != null) {
-            ColorSwatches(panel) { pick ->
+            ColorSwatches(panel, none = automaticSwatch(t.auto)) { pick ->
                 pending++
                 scope.launch {
                     try {

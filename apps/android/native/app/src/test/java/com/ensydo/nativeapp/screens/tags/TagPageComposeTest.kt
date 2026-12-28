@@ -122,10 +122,10 @@ class TagPageComposeTest : NotesComposeTest() {
     @Test
     fun theViewModelCarriesTheTagsColour() {
         val json = JSONObject(
-            """{"view":{"kind":"tag","tag":"work"},"options":{"view":{"group":"none","sort":"due","dir":"asc"},"group":"none","sort":"due","dir":"asc","groupings":[],"sortings":[],"doneMode":"off"},"groups":[],"done":[],"offersDone":true,"tagColor":{"color":"pink","picked":true}}""",
+            """{"view":{"kind":"tag","tag":"work"},"options":{"view":{"group":"none","sort":"due","dir":"asc"},"group":"none","sort":"due","dir":"asc","groupings":[],"sortings":[],"doneMode":"off"},"groups":[],"done":[],"offersDone":true,"tagColor":{"color":"pink","picked":true,"auto":"red"}}""",
         )
         val m = ViewPageModel.parse(json)
-        assertEquals(TagColour("pink", true), m.tagColor)
+        assertEquals(TagColour("pink", true, "red"), m.tagColor)
         assertEquals("pink", m.tagColor?.stored)
         assertNull(TagColour("red", false).stored)
         json.remove("tagColor")
