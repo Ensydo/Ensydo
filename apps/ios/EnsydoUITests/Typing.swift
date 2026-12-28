@@ -20,6 +20,15 @@ extension XCUIApplication {
   @MainActor func field(_ id: String) -> XCUIElement {
     descendants(matching: .any).matching(identifier: id).firstMatch
   }
+  /// Waits for a row, scrolling down for it: a list doesn't have the ones below the screen.
+  @MainActor func scrolls(to row: XCUIElement, within seconds: TimeInterval) -> Bool {
+    let end = Date.now.addingTimeInterval(seconds)
+    while !row.waitForExistence(timeout: 3) {
+      if Date.now > end { return false }
+      swipeUp()
+    }
+    return true
+  }
   /// Whatever kind iOS gives it.
   @MainActor func any(_ id: String) -> XCUIElement {
     descendants(matching: .any).matching(identifier: id).firstMatch

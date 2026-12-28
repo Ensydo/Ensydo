@@ -64,7 +64,7 @@ nonisolated final class AccountTests: XCTestCase {
     app.field("new task").typeText("\n")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
     XCTAssert(
-      app.buttons["check Added on the other device"].waitForExistence(timeout: 120),
+      app.scrolls(to: app.buttons["check Added on the other device"], within: 120),
       "nothing came from the other device")
 
     // Still logged in after a restart.
@@ -72,7 +72,7 @@ nonisolated final class AccountTests: XCTestCase {
     app = XCUIApplication()
     app.launch()
     XCTAssert(
-      app.buttons["check Added on the other device"].waitForExistence(timeout: 30),
+      app.scrolls(to: app.buttons["check Added on the other device"], within: 30),
       "logged out by a restart")
   }
 
