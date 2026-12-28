@@ -136,7 +136,8 @@ private struct PlusPress: ButtonStyle {
   }
 }
 
-/// A new task: type it, dates and tags in it are read as you go. Stays open for the next one.
+/// A new task: type it, dates and tags in it are read as you go. ✓ and Return add it and close,
+/// + stays for the next one.
 /// Shaped like the card the task gets, with the same tools.
 struct AddSheet: View {
   let from: AddedFrom
@@ -150,6 +151,8 @@ struct AddSheet: View {
   @State private var newLine = ""
   @State private var added = 0
   @State private var failed = false
+  /// On its way, and the sheet closes with it.
+  @State private var closing = false
   /// Closed: what comes back is kept for the next time.
   @State private var gone = false
   @State private var dating: WhenPage?
@@ -327,7 +330,7 @@ struct AddSheet: View {
   }
 
   private var band: some View {
-    CardBand(ready: ready, label: "Add", id: "add it", done: add) {
+    CardBand(ready: ready, label: "Add", id: "add it", again: { add(again: true) }, done: { add() }) {
       if let place { PlaceLabel(name: place.name, icon: place.icon) }
     } tools: {
       if let card = new.card {
@@ -407,26 +410,34 @@ struct AddSheet: View {
       .allowsHitTesting(false)
   }
 
-  private func add() {
+  // @feature:tasks.add-again
+  private func add(again: Bool = false) {
+    guard !closing else { return }
     guard ready else { return dismiss() }
     let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
     var rest = written
     rest.unnamed = String(localized: "Unnamed task")
-    text = ""
-    draft = .init()
-    newLine = ""
-    focus = .title
+    // What closes keeps its text until it's gone.
+    if again { empty() } else { closing = true }
     Task {
       rest.picks = await new.take()
       if let id = await session.add(title, from: from, draft: rest) {
         onAdd(id)
         added += 1
+        if !again { dismiss() }
         return
       }
       // The page says it then; it's there when a new task is begun again.
       if gone { return open.unadded.append((title, rest)) }
       // Said here, over the page; what was written comes back, in front of anything new.
       session.problem = nil
+      if closing {
+        // It's all still there but for the picks.
+        closing = false
+        new.restore(rest.picks)
+        failed = true
+        return
+      }
       text = blank ? title : "\(title) \(text)"
       draft.notes = [rest.notes, draft.notes].filter { !$0.isEmpty }.joined(separator: "\n")
       draft.lines = rest.lines + draft.lines
@@ -437,10 +448,17 @@ struct AddSheet: View {
     }
   }
 
+  private func empty() {
+    text = ""
+    draft = .init()
+    newLine = ""
+    focus = .title
+  }
+
   /// Closed with something written: it's there the next time.
   private func keep() {
     gone = true
-    guard ready else { return }
+    guard ready, !closing else { return }
     let title = text
     var rest = written
     Task {
