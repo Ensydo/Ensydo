@@ -7224,6 +7224,8 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     await updateItem(b, y2, { parent: x });
     // In the trash, so a move of x doesn't take it along.
     await trashTree(b, y2);
+    // One it adds to x hangs on the loop without being part of it.
+    await createItem(b, from, { title: 'z', order: 'a0', parent: x });
     let settled = false;
     for (let round = 0; round < 6 && !settled; round++) {
       const seq = server.seq;
@@ -7233,12 +7235,81 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     expect(settled).toBe(true);
     const there = await contents(a);
     for (const e of [b, c]) expect(await contents(e)).toEqual(there);
-    // Both in one list, one of them under the other: the loop is cut where it would move them.
+    // All in one list, one of the two under the other: the loop is cut where it would move them.
     const items = there.filter((r) => r[0] === 'item');
-    expect(items.map((r) => r[2]).sort()).toEqual(['x', 'y']);
+    expect(items.map((r) => r[2]).sort()).toEqual(['x', 'y', 'z']);
     expect(new Set(items.map((r) => r[1])).size).toBe(1);
     expect(items.filter((r) => r[3] === null)).toHaveLength(1);
     for (const e of engines) expect(await e.rescued()).toEqual([]);
+  });
+
+  it('a subtask added to a task that moved to a list one may only view waits for someone who may write there', async () => {
+    const { server, engines, from, to } = await devices(2);
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    for (const e of engines) await e.sync();
+    const copy = await moveTree(a, x, to);
+    await a.sync();
+    const sub = await createItem(b, from, { title: 'added', order: 'a0', parent: x });
+    server.roles.set(to, 'viewer');
+    for (let i = 0; i < 2; i++) await b.sync();
+    // Moved there from here, it would never get to the server.
+    expect((await b.storage.get(sub))?.spaceId).toBe(from);
+    expect(server.records.get(`${from}/${sub}`)?.ciphertext).toBeTruthy();
+    server.roles.delete(to);
+    for (let i = 0; i < 2; i++) for (const e of [a, b]) await e.sync();
+    for (const e of engines) {
+      const items = (await contents(e)).filter((r) => r[0] === 'item');
+      expect(items.map((r) => r.slice(1, 4)).sort()).toEqual([
+        [to, 'added', copy],
+        [to, 'x', null],
+      ]);
+    }
+  });
+
+  it('a comment two devices bring to where its task was moved keeps the edit made there since', async () => {
+    const { server, engines, from, to } = await devices(3);
+    const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+    const setNet = (e: SyncEngine, t: Transport) => {
+      (e as unknown as { transport: Transport }).transport = t;
+    };
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    for (const e of engines) await e.sync();
+    // B's comment goes out just after A moved the task: it's left where the task was.
+    await createComment(b, x, { body: 'Bread', author: userId });
+    const copy = await moveTree(a, x, to);
+    let first = true;
+    setNet(
+      b,
+      server.transport({
+        beforePush: async () => {
+          if (first) await a.sync();
+          first = false;
+        },
+      }),
+    );
+    await b.sync();
+    // A brings it to the task and edits it there; its connection breaks before the old one goes.
+    const net = server.transport();
+    let online = false;
+    setNet(a, {
+      ...net,
+      push: (req) =>
+        online && !req.purges?.length ? net.push(req) : Promise.reject(new Error('offline')),
+    });
+    await expect(a.sync()).rejects.toThrow('offline');
+    const brought = (await a.storage.bySpace(to)).filter((r) => r.payload?.type === 'comment');
+    expect(brought).toHaveLength(1);
+    await editComment(a, brought[0]!.id, 'Bread and milk');
+    online = true;
+    await expect(a.sync()).rejects.toThrow('offline');
+    // C finds both. What it makes of them is all others see until A is back, if it ever is.
+    for (const e of [c, b]) {
+      await e.sync();
+      expect((await contents(e)).filter((r) => r[0] === 'comment')).toEqual([
+        ['comment', to, 'Bread and milk', copy],
+      ]);
+    }
   });
 
   it('brings a file added before a pull along to where the task was moved', async () => {
