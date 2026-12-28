@@ -48,6 +48,20 @@ const open = async (page: Page, title: string) => {
   await expect(detail(page).getByLabel('Title', { exact: true })).toHaveValue(title);
 };
 
+/** Up to the cursor in the comment field of Groceries */
+const writeComment = async (page: Page) => {
+  await open(page, 'Groceries');
+  await detail(page).getByRole('button', { name: 'More' }).click();
+  await page.getByTestId('add-comment').click();
+  await expect(commentField(page)).toBeFocused();
+};
+const commentField = (page: Page) => detail(page).getByRole('textbox', { name: 'Add a comment' });
+const newTask = async (page: Page) => {
+  await page.mouse.move(1, 1);
+  await page.keyboard.press('t');
+};
+const newTitle = (page: Page) => page.getByTestId('new-task-card').getByLabel('Title');
+
 interface Act {
   name: string;
   /** Up to the last key or press, which `last` is: nothing of it is waited for */
@@ -170,6 +184,23 @@ const acts: Act[] = [
     want: ['Groceries'],
   },
   {
+    name: 'a comment sent',
+    before: async (p) => {
+      await writeComment(p);
+      await p.keyboard.type('Oat milk');
+    },
+    last: (p) => p.keyboard.press('Enter'),
+    shows: (h) => one(h).map((t) => t.comments),
+    want: [['Oat milk']],
+    // Sent, so the field doesn't hold it any more.
+    then: async (p) => {
+      // (A closed tab's next one begins without the task open.)
+      if (!new URL(p.url()).pathname.startsWith('/t/')) await open(p, 'Groceries');
+      await expect(detail(p).getByTestId('comment')).toHaveCount(1);
+      await expect(detail(p).getByTestId('comment-open')).toBeVisible();
+    },
+  },
+  {
     name: 'a priority',
     before: (p) => row(p, 'Groceries').click({ button: 'right' }),
     last: (p) => p.getByRole('menuitemradio', { name: 'High' }).click(),
@@ -220,6 +251,58 @@ for (const act of acts)
         expect(now).toEqual(act.want);
         await act.then?.(page);
       }
+    });
+
+/** Written, but not added or sent yet: only this device has it, not the core */
+const halves = [
+  {
+    name: 'a new task being written',
+    begin: async (page: Page) => {
+      await newTask(page);
+      await newTitle(page).click();
+    },
+    shows: async (page: Page, text: string) => {
+      await newTask(page);
+      await expect(newTitle(page)).toHaveValue(text);
+    },
+  },
+  {
+    name: 'a comment being written',
+    begin: writeComment,
+    // (The task opens again with the page.)
+    shows: (page: Page, text: string) => expect(commentField(page)).toHaveText(text),
+  },
+];
+/** The app's own reload: a file of its version is gone (lib/update.ts) */
+const own = async (page: Page) => {
+  const loaded = page.waitForEvent('load');
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event('vite:preloadError', { cancelable: true })),
+  );
+  await loaded;
+  return page;
+};
+
+for (const half of halves)
+  for (const [how, take] of Object.entries({
+    reload: cut.reload,
+    close: cut.close,
+    'reloaded by the app': own,
+  }))
+    // @feature:tasks.draft-kept @feature:comments.draft
+    test(`${half.name}, then at once: ${how}`, async ({ page: first }) => {
+      let page = first;
+      await setUp(page, name('half'), HOME);
+      await expect(row(page, 'Groceries')).toBeVisible();
+      const url = async () => new URL(page.url()).pathname;
+      await half.begin(page);
+      await page.keyboard.type('Half a line');
+      const at = await url();
+      page = await take(page);
+      // (A closed tab's next one begins at the start page.)
+      if (at.startsWith('/t/') && (await url()) !== at) await page.goto(at);
+      await started(page);
+      await half.shows(page, 'Half a line');
     });
 
 // @feature:offline.use @feature:offline.queue
