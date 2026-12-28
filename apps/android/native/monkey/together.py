@@ -144,6 +144,25 @@ class Together(Cases):
         self.in_row("milk 2 litres cold")
         self.ends_as("oat milk", "milk 2 litres cold", "flour", order=False)
 
+    def both_at_the_end(self):
+        """Both type on at the end of the same notes, each save meeting the other's: two lines, each there once."""
+        self.begin("milk")
+        self.focus("milk")
+        self.phone.key(ENTER)
+        self.type("mine")
+        mine, theirs = "mine", "theirs"
+        self.edit(f"{self.body()}\n\n{theirs}")
+        for n in ("one", "two", "three", "four"):
+            self.type(f" {n}")
+            mine += f" {n}"
+            body = self.body()
+            if body.count(theirs) != 1:
+                raise Broken(f"after the phone typed {mine!r} the other device has {body!r}, with its own line {theirs!r} not once")
+            self.edit(body.replace(theirs, f"{theirs} {n}"))
+            theirs += f" {n}"
+        self.in_row(mine)
+        self.ends_as("milk", mine, theirs, order=False)
+
     def line_deleted(self):
         self.begin("milk\n\nflour\n\neggs")
         self.focus("flour")
@@ -236,7 +255,7 @@ class Together(Cases):
         self.ends_as(*theirs)
 
 
-CASES = ("another_line", "new_line_above", "same_line", "line_deleted", "undo_after", "typed_and_taken_back", "checkboxes", "checklist_on", "long_text")
+CASES = ("another_line", "new_line_above", "same_line", "both_at_the_end", "line_deleted", "undo_after", "typed_and_taken_back", "checkboxes", "checklist_on", "long_text")
 
 
 def main():
