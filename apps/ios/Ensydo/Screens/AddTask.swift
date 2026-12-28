@@ -6,9 +6,10 @@ extension View {
   /// asks what to add. `section` is the list on screen, where that can get one.
   /// `added` hears of each, by its id.
   func addButton(
-    from: AddedFrom, section list: String? = nil, added: @escaping (String) -> Void
+    from: AddedFrom, section list: String? = nil, over: Bool = false,
+    added: @escaping (String) -> Void
   ) -> some View {
-    modifier(AddButton(from: from, list: list, added: added))
+    modifier(AddButton(from: from, list: list, over: over, added: added))
   }
 }
 
@@ -23,6 +24,8 @@ extension Session {
 private struct AddButton: ViewModifier {
   let from: AddedFrom
   let list: String?
+  /// Over a page that doesn't scroll, which keeps its height.
+  let over: Bool
   let added: (String) -> Void
   @State private var adding = false
   @State private var routine = false
@@ -34,12 +37,10 @@ private struct AddButton: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .safeAreaInset(edge: .bottom, alignment: .trailing) {
-        if picking?.on != true {
-          PlusButton("Add task") { adding = true } menu: { kinds }
-            .accessibilityIdentifier("add")
-        }
+      .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: over ? 0 : nil) {
+        if !over { plus }
       }
+      .overlay(alignment: .bottomTrailing) { if over { plus } }
       .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }
       .sheet(isPresented: $adding) { AddSheet(from: from, session: session, onAdd: added) }
       .background {
@@ -59,6 +60,13 @@ private struct AddButton: ViewModifier {
           }
       }
       .onAppear { if Launch.add != nil, from == .today { adding = true } }
+  }
+
+  @ViewBuilder private var plus: some View {
+    if picking?.on != true {
+      PlusButton("Add task") { adding = true } menu: { kinds }
+        .accessibilityIdentifier("add")
+    }
   }
 
   // @feature:tasks.add-hold-menu
