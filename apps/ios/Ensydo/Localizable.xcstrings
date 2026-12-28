@@ -11461,6 +11461,16 @@
         }
       }
     },
+    "Send test notification": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test-Benachrichtigung senden"
+          }
+        }
+      }
+    },
     "Sent": {
       "localizations": {
         "de": {
@@ -12681,6 +12691,16 @@
         }
       }
     },
+    "Test reminder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test-Erinnerung"
+          }
+        }
+      }
+    },
     "Text or Markdown": {
       "localizations": {
         "de": {
@@ -13431,6 +13451,16 @@
         }
       }
     },
+    "This device couldn’t show a notification.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Gerät konnte keine Benachrichtigung zeigen."
+          }
+        }
+      }
+    },
     "This file couldn’t be loaded.": {
       "localizations": {
         "de": {
@@ -13457,6 +13487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Einladung lässt sich nicht öffnen (mit einem anderen Schlüssel gesendet)."
+          }
+        }
+      }
+    },
+    "This is how a reminder looks on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So sieht eine Erinnerung auf diesem Gerät aus."
           }
         }
       }
