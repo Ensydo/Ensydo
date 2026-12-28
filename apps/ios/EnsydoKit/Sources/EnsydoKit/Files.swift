@@ -163,6 +163,36 @@ public struct CommentFiles: Hashable, Sendable {
     return made
   }
 
+  /// Takes over a file that lies elsewhere in the app's reach, moved and not copied: it's either
+  /// there or here, and stays there if anything fails. Kept as a photo taken here is, until it's
+  /// attached.
+  nonisolated func take(over file: URL, as name: String, name shown: String, type: String, for purpose: Purpose)
+    -> Picked?
+  {
+    let id = name + ".taken"
+    let (to, note) = (takenPlace(name), note(id))
+    do {
+      try Self.plain(taken)
+      let facts = try FileManager.default.attributesOfItem(atPath: file.path)
+      guard facts[.type] as? FileAttributeType == .typeRegular else { throw LocalFileError() }
+      #if os(iOS)
+        // Here an upload may go on while the phone is locked.
+        try FileManager.default.setAttributes(
+          [.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: file.path)
+      #endif
+      try JSONEncoder().encode(Taken(name: shown, type: type, purpose: purpose))
+        .write(to: note, options: [.atomic, Transfers.protection])
+      // Last: it's the only one there is, so nothing may fail after it.
+      try FileManager.default.moveItem(at: file, to: to)
+      return Picked(id: id, name: shown, type: type, size: (facts[.size] as? NSNumber)?.int64Value ?? 0)
+    } catch {
+      // Unless it lies here already, which its note goes with.
+      if !FileManager.default.fileExists(atPath: to.path) { try? FileManager.default.removeItem(at: note) }
+      return nil
+    }
+  }
+
+  nonisolated func takenPlace(_ name: String) -> URL { taken.appendingPathComponent(name + ".taken") }
   nonisolated private func note(_ id: String) -> URL { taken.appendingPathComponent(id + ".json") }
 
   /// Offers what an earlier run took and didn't get attached: on its task again, or with its next
