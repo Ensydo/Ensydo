@@ -259,8 +259,9 @@ it happened in**, in e2e (`test` from `e2e/helpers.ts`) and e2e-motion (`test` f
 
 **The scale budget** watches rule 2 by time: `first-frame.spec`'s `SCALE` interactions are measured
 on an account of 300 and of 20,000 tasks in one test, alternating, three rounds each, at 4× CPU. On
-the fastest rounds, the 20,000 side's script may be at most 1.5× the 300 side's + 30 ms, and no
-function (with what it called) may take more than 1.5× its time at 300 + 5 ms in every round: a
+the fastest rounds, the 20,000 side's script (what the page's thread worked, V8's collections
+included, `lib/motion-lab/script-time.ts`) may be at most 1.5× the 300 side's + 30 ms, and no
+function (by the clock, with what it called) may take more than 1.5× its time at 300 + 5 ms in every round: a
 walk over every task shows there long before it moves the whole tap. The browser runs without V8's
 inlining there (a function inlined into its caller vanished from the profile in some rounds only),
 and V8's JS↔WASM wrappers count as one function (their names change with how hot a call is,

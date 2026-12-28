@@ -196,8 +196,9 @@ const BUDGETS: Budget[] = [
  * on an account of SMALL and of BIG tasks in the same test, alternating, ROUNDS times each (twice
  * as many when that's over budget), at 4× CPU: a ratio within one run, so a slow or busy runner
  * slows both sides. Two checks on the fastest rounds (a busy box only adds time):
- * - our whole script before the first frame: BIG's at most SCALE_FACTOR × SMALL's + SCALE_SLACK;
- * - each function's time (with what it called): BIG's in every round at most FN_FACTOR × its most
+ * - our whole script before the first frame with V8's collections in it, as the page's thread
+ *   worked it: BIG's at most SCALE_FACTOR × SMALL's + SCALE_SLACK;
+ * - each function's time by the clock (with what it called): BIG's in every round at most FN_FACTOR × its most
  *   at SMALL + FN_SLACK ms. A walk over every task shows here long before it moves the whole tap
  *   (C1's `dueNow` took 9 ms of a 120 ms check-off at 20,000 tasks, hcelZL42).
  * (Both sizes have the same 40 more lists, lib/motion-lab/bulk.ts: what grows with the lists, a
@@ -381,7 +382,8 @@ if (TAP_SURVEY) {
             }
             const r = await firstFrame(stage, c.action, { profile: true });
             console.log(firstFrameLine(`${c.scenario} ${c.action} @${size} #${round + 1}`, r));
-            runs[size].push(r);
+            // (What a tap throws away shows in the collections only.)
+            runs[size].push({ ...r, script: r.script + r.gc });
             await context.close();
           }
         }
