@@ -46,6 +46,9 @@ struct TaskRowView: View {
   var description: String?
   /// Its title's most lines, 0 for all.
   var lines = 2
+  /// Its subtasks are folded; nil: nothing to fold.
+  var fold: Bool?
+  var onFold: () -> Void = {}
   /// Ticked here, until the core's screen says so.
   @State private var ticked = false
   /// The box's place: as high as the title's first line with the air around it.
@@ -57,7 +60,10 @@ struct TaskRowView: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 0) {
-      if task.isNote {
+      if selecting {
+        SelectionMark(on: selected).frame(width: place, height: place, alignment: .leading)
+          .transition(.opacity)
+      } else if task.isNote {
         // A note has nothing to tick.
         Glyph(.notes, 18).foregroundStyle(Tone.mutedForeground)
           .frame(width: place, height: place, alignment: .leading)
@@ -75,7 +81,6 @@ struct TaskRowView: View {
         .accessibilityLabel(done ? "Reopen \(task.title)" : "Complete \(task.title)")
         .accessibilityValue(task.priority > 0 ? "\(Words.priority(task.priority)) priority" : "")
         .accessibilityIdentifier("check \(task.title)")
-        .accessibilityHidden(selecting)
       }
 
       VStack(alignment: .leading, spacing: 0) {
@@ -86,7 +91,8 @@ struct TaskRowView: View {
             .foregroundStyle(done || task.title.isEmpty ? Tone.mutedForeground : Tone.foreground)
             .strikethrough(task.cancelled)
             .lineLimit(lines == 0 ? nil : lines)
-          TaskDetails(task: task, showList: showList, described: description != nil)
+          TaskDetails(task: task, showList: showList, described: description != nil,
+            onFold: fold == nil ? nil : onFold)
         }
         if let description, !description.isEmpty {
           Text(description).type(Typography.meta).foregroundStyle(Tone.mutedForeground).lineLimit(2)
@@ -101,8 +107,11 @@ struct TaskRowView: View {
       .accessibilityAction { if selecting { picking?.toggle(task.id) } else { card.open(task) } }
       .accessibilityIdentifier("open \(task.title)")
 
-      if selecting {
-        SelectionMark(on: selected).frame(height: place).transition(.opacity)
+      if let fold {
+        FoldArrow(title: task.title, progress: task.progress, folded: fold, action: onFold)
+          .frame(width: place, height: place)
+          .padding(.trailing, -8)
+          .accessibilityHidden(selecting)
       }
     }
     .padding(.leading, 16 + CGFloat(depth) * 24)
@@ -153,10 +162,39 @@ struct TaskRowView: View {
   }
 }
 
-/// Whether a row is selected, at its end while tasks are being selected.
+/// Shows a task's subtasks or puts them away: at the end of its row, pointing down while they show.
+private struct FoldArrow: View {
+  let title: String
+  let progress: TaskRow.Progress?
+  let folded: Bool
+  let action: () -> Void
+  @Environment(\.accessibilityReduceMotion) private var still
+
+  var body: some View {
+    Button(action: action) {
+      Glyph(.chevronRight, 16).foregroundStyle(Tone.rowDetails)
+        .rotationEffect(.degrees(folded ? 0 : 90))
+        .animation(still ? nil : .easeOut(duration: 0.18), value: folded)
+        .frame(width: 44, height: 44)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Subtasks of \(title)")
+    .accessibilityValue(state)
+    .accessibilityIdentifier("fold \(title)")
+  }
+
+  private var state: String {
+    let shown = folded ? String(localized: "Collapsed") : String(localized: "Expanded")
+    guard let progress, progress.total > 0 else { return shown }
+    return String(localized: "\(progress.done) of \(progress.total) done") + ", " + shown
+  }
+}
+
+/// Whether a row is selected, in its box's place while tasks are being selected.
 private struct SelectionMark: View {
   let on: Bool
-  @ScaledMetric(relativeTo: .body) private var side = 20.0
+  @ScaledMetric(relativeTo: .body) private var side = 22.0
 
   var body: some View {
     ZStack {
@@ -222,6 +260,8 @@ struct TaskDetails: View {
   let showList: Bool
   /// Its notes are shown, so no icon says that there are some.
   var described = false
+  /// A tap on the count shows or folds the subtasks, as the arrow at the row's end does.
+  var onFold: (() -> Void)?
   @ScaledMetric(relativeTo: .footnote) private var line = 22.0
 
   private var tone: Color {
@@ -270,6 +310,8 @@ struct TaskDetails: View {
           ProgressRing(progress: p)
           Text(verbatim: "\(p.done)/\(p.total)")
         }
+        .contentShape(.rect.inset(by: -8))
+        .gesture(TapGesture().onEnded { onFold?() }, isEnabled: onFold != nil)
       }
       if let place {
         AtMost(width: 128) {

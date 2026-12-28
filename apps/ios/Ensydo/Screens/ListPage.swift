@@ -118,7 +118,12 @@ struct ListPage: View {
 
   @ViewBuilder private func line(_ one: ListScreen.Line, most lines: Int) -> some View {
     if let row = one.row {
-      TaskRowView(task: row.task, depth: row.depth, description: row.description, lines: lines)
+      TaskRowView(
+        task: row.task, depth: row.depth, description: row.description, lines: lines, fold: row.fold
+      ) {
+        dropped = nil
+        model.foldSubtasks(row.task.id)
+      }
     } else if let head = one.head, let list = inside(head) {
       Button { next = list } label: {
         GroupHeading(head).overlay(alignment: .bottomTrailing) {

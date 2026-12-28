@@ -914,6 +914,43 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:tasks.subtask-fold
+  @Test func subtasksAreFoldedOnThisDeviceInEveryList() async throws {
+    let s = try await started()
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let home = try #require(await s.createList("Home"))
+    let trip = try #require(await s.add("Trip", from: .list(home)))
+    s.addSubtask(of: trip, "Tickets")
+    let page = Listing(home, s.hub, kept: kept)
+    var rows: [ListScreen.Row] { page.shown.model?.parts.flatMap(\.rows) ?? [] }
+    var run = Task { await page.run() }
+    await until { rows.count == 2 }
+    #expect(rows.map(\.task.title) == ["Trip", "Tickets"])
+    #expect(rows.map(\.fold) == [false, nil])
+
+    // As the page does: another look is another run.
+    run.cancel()
+    page.foldSubtasks(trip)
+    #expect(page.look.listed["foldedSubtasks"] == [.string(trip)])
+    run = Task { await page.run() }
+    await until { rows.count == 1 }
+    #expect(rows.map(\.fold) == [true])
+    run.cancel()
+
+    // On this device, not in the list's own look; another list's page has it too.
+    let other = Listing("other", s.hub, kept: kept)
+    #expect(other.look.foldedSubtasks == [trip])
+    other.foldSubtasks(trip)
+    #expect(Listing(home, s.hub, kept: kept).look.foldedSubtasks.isEmpty)
+    run = Task { await page.run() }
+    await until { page.look.foldedSubtasks.isEmpty }
+    run.cancel()
+    run = Task { await page.run() }
+    await until { rows.count == 2 }
+    #expect(rows.map(\.fold) == [false, nil])
+    run.cancel()
+  }
+
   /// An area can be laid out as a board elsewhere, and the core then leaves its lists out.
   @Test func aListIsAskedForAsRows() {
     #expect(ScreenKey.list("a").json["look"]?["layout"] == "list")
