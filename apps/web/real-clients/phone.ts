@@ -174,11 +174,17 @@ export class Phone implements Device {
         write(a.item, { title: a.title });
         break;
       case 'line': {
-        // (Its body may have changed since: what the field shows now)
-        const now = (await this.view()).records.find((r) => r.id === a.item.id);
-        if (!now) throw new Missed('the task');
-        const body = String(field(now, 'body') ?? '');
-        write(now, { body: body ? `${body}\n\n${a.line}` : a.line });
+        // Typed for a moment, over the text the card had when it was opened.
+        const was = String(field(a.item, 'body') ?? '');
+        await sleep(a.line.length * 10);
+        if (!(await this.view()).records.some((r) => r.id === a.item.id))
+          throw new Missed('the task');
+        c.event('sync', 'writeText', {
+          record: { spaceId: a.item.spaceId, id: a.item.id, keyId: '' },
+          field: 'body',
+          text: was ? `${was}\n\n${a.line}` : a.line,
+          was,
+        });
         break;
       }
       case 'check':

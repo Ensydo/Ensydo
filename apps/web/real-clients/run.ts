@@ -141,7 +141,8 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
     for (const l of lines) l.faults = 0.08;
     const works = async (d: Device, random: Random) => {
       while (Date.now() < end) {
-        await sleep(random.below(d.name.includes('phone') ? 900 : 300));
+        // (Now and then at once: a change made while the one before is still on its way.)
+        if (!random.chance(0.25)) await sleep(random.below(d.name.includes('phone') ? 900 : 300));
         if (random.chance(0.04)) {
           d.line.offline = !d.line.offline;
           if (d.line.offline) d.line.drop();
