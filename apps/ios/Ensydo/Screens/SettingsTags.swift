@@ -14,7 +14,7 @@ struct TagsPage: View {
       ForEach(tags) { tag in
         Button { editing = tag } label: {
           HStack(spacing: 12) {
-            Circle().fill(Tints.color(tag.color)).frame(width: 10, height: 10).frame(width: 22)
+            Circle().fill(Tints.color(tag.color)).frame(width: 10, height: 10).frame(minWidth: 22)
             Text(tag.tag).foregroundStyle(Tone.foreground).lineLimit(1)
             Spacer(minLength: 0)
             Text("\(Int(tag.open))").foregroundStyle(Tone.mutedForeground)
