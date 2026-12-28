@@ -351,6 +351,25 @@ fn the_plan_is_asked_again_when_its_ten_minutes_old() {
     assert_eq!(w.asked("/instance"), 1);
 }
 
+// zrVb0iBW: the native app never heard when, and left the files there.
+// @feature:billing.trial
+#[test]
+fn an_ended_trial_says_when_its_server_copy_goes_until_it_has() {
+    let ended = |deletes: Value| {
+        json!({"id": "u1", "plan": {"plan": "free", "status": "paused", "until": "2026-12-10T11:00:00Z",
+            "syncs": false, "given": true, "trial": true, "deletes": deletes}})
+    };
+    let mut w = World::new(on_trial("2026-12-30T11:00:00Z"), billing());
+    assert_eq!(w.synced(NOON).deletes, None);
+    w.me = ended(json!("2026-12-17T11:00:00.000Z"));
+    let day = "2026-12-17T11:00:00.000Z";
+    assert_eq!(w.synced(NOON + 11 * MINUTE).deletes.as_deref(), Some(day));
+    // Past it there's nothing left to fetch.
+    assert_eq!(w.synced(NOON + 2 * DAY).deletes, None);
+    w.me = ended(Value::Null);
+    assert_eq!(w.synced(NOON + 3 * DAY).deletes, None);
+}
+
 // @feature:billing.plan-notices
 #[test]
 fn offline_keeps_what_was_known() {

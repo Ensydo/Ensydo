@@ -688,6 +688,40 @@ class AccountInboxTest {
         assertEquals(sent, server.files.entries.single().let { it.key to it.value.toList() })
     }
 
+    // @feature:billing.trial
+    /**
+     * A trial ended without a plan: before the server copy goes, this phone fetches the files it never opened and
+     * holds them where Android doesn't clear them (zrVb0iBW); a log-out takes them.
+     */
+    @Test
+    fun theFilesAreHeldHereBeforeTheServerCopyGoes() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("the Inbox open") { vm.states.value.browse?.inbox?.id?.let { it == vm.states.value.spaceId } == true }
+        val task = added(vm, "Passport")
+        val (here, cleared) = listOf("here.txt", "cleared.txt").map { attached(vm, task, it) }
+        synced(vm)
+        // One of them Android cleared from the cache since.
+        assertTrue(File(Transfers.keptOf(app), "$cleared.kept").delete())
+        fun held() = Transfers.heldOf(app).list().orEmpty().toSet()
+        assertEquals(emptySet<String>(), held())
+
+        server.plan = """{"plan":"free","status":"paused","until":"2026-12-10T11:00:00Z","syncs":false,"given":true,"trial":true,"deletes":"2099-01-01T00:00:00.000Z"}"""
+        vm.planRead()
+        until("both held") { held() == setOf("$here.kept", "$cleared.kept") }
+        val sent = server.files.entries.associate { it.key.substringAfterLast('/') + ".kept" to it.value.toList() }
+        assertEquals(sent, held().associateWith { File(Transfers.heldOf(app), it).readBytes().toList() })
+
+        // The server copy went, and a plan came: they go up again from here.
+        server.files.clear()
+        server.epoch = "emptied"
+        vm.sync()
+        until("the files there again") { filesThere() == setOf(here, cleared) }
+
+        vm.forgetHere(gone = OldCopy.What.Data)
+        until("none held after a log-out") { held().isEmpty() }
+    }
+
     // @feature:attachments.remove
     /** Nothing on a phone deleted a removed file: it stayed on the server for good (ZF7eDKR5). */
     @Test
@@ -902,6 +936,10 @@ private class NewAccountServer : AutoCloseable {
     @Volatile
     var email = "a@example.org"
 
+    /** The account's plan, as `/me` says it. */
+    @Volatile
+    var plan = "null"
+
     /** The connection breaks once an email change went through, before its answer. */
     @Volatile
     var cut = false
@@ -982,7 +1020,8 @@ private class NewAccountServer : AutoCloseable {
         "POST /auth/invitation" -> json("""{"from":"Ann","email":"a@example.org"}""")
         "POST /auth/password/login" -> json(if (codesLeft == null) """{"token":"tok2"}""" else """{"twoStep":"c1"}""")
         "POST /auth/two-step" -> json("""{"token":"tok2","backupLeft":$codesLeft}""")
-        "GET /me" -> json("""{"id":"$user","email":"$email","emailVerified":true}""")
+        "GET /me" -> json("""{"id":"$user","email":"$email","emailVerified":true,"plan":$plan}""")
+        "GET /instance" -> json("""{"billing":{"prices":[],"sandbox":false,"trialDays":14,"trialKeepDays":30}}""")
         "POST /auth/email/change" -> json("{}").also { email = org.json.JSONObject(String(body, Charsets.UTF_8)).getString("email") }
         "PUT /keys" -> json("""{"rev":1}""").also { blobs[user] = org.json.JSONObject(String(body, Charsets.UTF_8)).getJSONObject("blob").toString() }
         "GET /keys" -> blobs[user]?.let { json("""{"blob":$it,"rev":1}""") } ?: (404 to """{"error":"not_found"}""".toByteArray())
@@ -995,6 +1034,8 @@ private class NewAccountServer : AutoCloseable {
         else -> if (ask.startsWith("PUT /spaces/") && "/files/" in ask) {
             files[ask.removePrefix("PUT ").substringBefore('?')] = body
             json("{}")
+        } else if (ask.startsWith("GET /spaces/") && "/files/" in ask) {
+            files[ask.removePrefix("GET ")]?.let { 200 to it } ?: (404 to """{"error":"not_found"}""".toByteArray())
         } else if (ask.startsWith("DELETE /spaces/") && "/files/" in ask) {
             files.remove(ask.removePrefix("DELETE "))
             json("{}")

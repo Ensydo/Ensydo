@@ -3864,6 +3864,39 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private var filesAgainRuns = false
 
     /**
+     * A trial ended without a plan, and the server copy of the account's own lists goes on
+     * [deletes]: until then the files this device lacks are fetched, and all of them held
+     * ([Transfers.hold]), so a plan later brings them back from here ([filesAgain]). As on the web,
+     * once a start and date; while some couldn't be had (offline, refused), again after an hour.
+     */
+    // @feature:billing.trial
+    private fun holdFiles(deletes: String?) {
+        val owner = state.session?.takeIf { !it.local }?.userId ?: return
+        if (deletes == null || heldFor == owner to deletes || holdingFiles || now() < holdAgainAt) return
+        holdingFiles = true
+        viewModelScope.launch {
+            try {
+                val transfer = files.transferName()
+                val end = filesFlow(transfer) { event("files", "backupFiles").put("now", now()).put("transfer", transfer).put("fetch", true).put("own", true) }
+                // Logged out meanwhile: nothing of theirs is held here any more.
+                if (end?.outcome != "backupFiles" || state.session?.userId != owner) return@launch
+                val app = getApplication<Application>()
+                val lacking = end.missing + withContext(Dispatchers.IO) { Transfers.hold(Transfers.keptOf(app), Transfers.heldOf(app), end.backupFiles.map { it.file }) }
+                if (lacking == 0) heldFor = owner to deletes else Log.w(TAG, "$lacking files aren't held before the server copy goes")
+            } finally {
+                holdingFiles = false
+                holdAgainAt = now() + 60 * 60_000L
+            }
+        }
+    }
+
+    private var holdingFiles = false
+    private var holdAgainAt = 0L
+
+    /** Whose files are all held, and for which date ([holdFiles]). */
+    private var heldFor: Pair<String, String>? = null
+
+    /**
      * The daily clean-up, as the web's (the core's `cleanUp`, which runs once a day at most): what
      * was in the trash for 30 days, and removed attachments' files on the server. An account's
      * only after a sync that got through, so what other devices did is here; a local profile's
@@ -4468,6 +4501,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         // @feature:billing.trial
                         // A trial just started: the lists sync now.
                         if (trial == TrialStart.Started) sync()
+                        holdFiles(note.view.deletes)
                     }
                     // @feature:onboarding.tips
                     is SyncNote.Tips -> Tips.answer(note.due, note.allowed, note.explain)
