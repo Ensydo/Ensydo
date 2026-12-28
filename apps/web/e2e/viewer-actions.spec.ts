@@ -28,10 +28,10 @@ async function phone(browser: import('@playwright/test').Browser, name: string) 
   await a.setViewportSize({ width: 390, height: 800 });
   await expect(tasks(a).filter({ hasText: 'Files' })).toBeVisible();
   const cdp = await ctx.newCDPSession(a);
-  // (The finger's own time, `ms` a move: as fast on a busy machine as on an idle one.)
+  // (The finger's own time, `ms` a move, whatever the page takes for one.)
   let at = 0;
   const touch = (type: string, points: { x: number; y: number }[] = [], ms = 16) => {
-    at = type === 'touchStart' ? Date.now() / 1000 : at + ms / 1000;
+    at = type === 'touchStart' ? Math.max(at, Date.now() / 1000) : at + ms / 1000;
     return cdp.send('Input.dispatchTouchEvent', {
       type: type as 'touchStart',
       touchPoints: points,

@@ -74,10 +74,13 @@ test('phone: Back closes search, the jump menu, the held + menu and a question, 
 
   await test.step('search pulled down from the list', async () => {
     const cdp = await ctx.newCDPSession(a);
+    // (The finger's own time: on a page that's busy it would be a hold, not a pull; 0eO9TSnX)
+    let at = Date.now() / 1000;
     const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
       cdp.send('Input.dispatchTouchEvent', {
         type,
         touchPoints: y === undefined ? [] : [{ x: 195, y }],
+        timestamp: (at += 0.016),
       });
     await send('touchStart', 300);
     for (let i = 1; i <= 15; i++) await send('touchMove', 300 + i * 16);
