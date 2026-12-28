@@ -42,11 +42,9 @@ The core works out what there is to tell and when, 35 days ahead (`screens/alarm
 - Done, Snooze and swiping it away (`Session.act`) are the core's `reminder` events. They work without opening the app: iOS starts it in the background, and it says it's finished only when the change is written, the next reminder is with iOS and the sync is through (15 s at most).
 - iOS is asked for the permission when the first reminder is set, not at the start. Hidden previews on the lock screen show "Reminder" and no title.
 
-## What a phone still needs
+## What's still missing
 
-- An Apple developer account, a bundle id and signing; the core for `aarch64-apple-ios` (`scripts/core.sh` builds the simulator's only).
-- An app icon without transparency for the App Store, a privacy manifest.
-- Making an account, attachments, comments, sharing, widgets.
+The order, and what only an Apple account makes possible: [the roadmap](../ios-roadmap.md).
 
 ## Texts
 
