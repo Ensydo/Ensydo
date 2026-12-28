@@ -223,7 +223,10 @@ describe('shared habits', () => {
         startDate: '2026-01-01',
         reminders: ['07:00'],
         archivedAt: null,
-        checkins: { '2026-10-20': { t, fields: { count: 1 } } },
+        checkins: {
+          '2026-10-19': { t, fields: { count: 1 } },
+          '2026-10-20': { t, fields: { count: 1 } },
+        },
       },
     }));
     // A newer client changed these already (after `t`).
@@ -233,7 +236,11 @@ describe('shared habits', () => {
     const [h] = (await view(engine)).filter((x) => x.id === id);
     expect(h?.reminders).toEqual(['08:00']);
     expect(h?.archivedAt).toBeNull();
-    expect(h?.data.checkins).toEqual({ '2026-10-20': { count: 0, skipped: true } });
+    // The old day only the habit had joins them.
+    expect(h?.data.checkins).toEqual({
+      '2026-10-19': { count: 1, skipped: false },
+      '2026-10-20': { count: 0, skipped: true },
+    });
     expect(await foldOldHabits(engine)).toBe(false);
   });
 
