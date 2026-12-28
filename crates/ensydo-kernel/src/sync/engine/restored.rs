@@ -179,16 +179,25 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .iter()
             .filter(|id| !spaces.iter().any(|s| s.id == **id))
         {
-            if self
+            let restored = self
                 .storage
                 .get(id)
                 .await?
-                .is_some_and(|r| restored_here(&r))
-            {
+                .is_some_and(|r| restored_here(&r));
+            if restored || self.copy_begun(id).await? {
                 waiting.extend(self.spaces().await?.into_iter().filter(|s| s.id == *id));
             }
         }
         Ok(waiting)
+    }
+
+    /// Whether the list was copied to a new one here ([`Self::bring_back_restored`]) that the
+    /// server never had: the app may have ended before the copy had its key, without which
+    /// nothing in it is ever pushed.
+    async fn copy_begun(&self, id: &str) -> Result<bool> {
+        let new = record_ids::restored_list(self.id_key().await?.as_slice(), id)?;
+        let copy = self.storage.get(&new).await?;
+        Ok(copy.is_some_and(|r| r.seq == 0))
     }
 
     /// Before a list the server deleted is dropped here (`gone`): one of the user's own that
@@ -208,9 +217,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         purged: &[PurgedRecord],
     ) -> Result<()> {
         for id in gone {
-            let Some(list) = self.storage.get(id).await?.filter(restored_here) else {
+            // Copied already, and broken off after that: it goes on here, also when the old list
+            // was put back in the trash meanwhile. The copy is a list of its own by then.
+            let begun = self.copy_begun(id).await?;
+            let list = self.storage.get(id).await?.filter(restored_here);
+            if list.is_none() && !begun {
                 continue;
-            };
+            }
             let id_key = self.id_key().await?;
             let new = record_ids::restored_list(id_key.as_slice(), id)?;
             let key = record_ids::key(id_key.as_slice(), &new, 1)?;
@@ -237,10 +250,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             {
                 continue;
             }
-            // Copied already, and broken off after that: it goes on here, as the old list is
-            // still as it was.
-            let begun = self.storage.get(&new).await?.is_some_and(|r| r.seq == 0);
-            if !begun {
+            if let Some(list) = list.filter(|_| !begun) {
                 self.copy_to_new_list(&list, &new).await?;
             }
             self.own_copy(&new).await?;

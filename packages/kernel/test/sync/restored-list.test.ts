@@ -541,6 +541,37 @@ describe('a list restored offline that the server deleted meanwhile', () => {
       expect(await a.rescued(), `write ${nth}`).toEqual([]);
     }
   });
+
+  it('goes on after a crash at any write, with the old list put in the trash before the next sync (AfgZ1ESQ)', async () => {
+    let copied = 0;
+    for (let nth = 1, died = true; died; nth++) {
+      const { server, devices, list } = await setup(2);
+      const [a, b] = devices as [SyncEngine, SyncEngine];
+      await updateList(a, list, { deletedAt: null });
+      serverPurges(server, list);
+      const { storage } = a;
+      const modify = storage.modify.bind(storage);
+      let calls = 0;
+      died = false;
+      storage.modify = (...args: Parameters<typeof modify>) => {
+        died ||= ++calls === nth;
+        if (died) throw new Error('killed');
+        return modify(...args);
+      };
+      await a.sync().catch(() => undefined);
+      storage.modify = modify;
+      const both = (await trips(a)).length === 2;
+      if (await a.storage.get(list)) await updateList(a, list, { deletedAt: TRASHED });
+      await settle(server, [a, b]);
+      // Once the copy is there it's a list of its own, whatever becomes of the old one.
+      if (both) {
+        copied++;
+        expect(await trips(a), `write ${nth}`).toMatchObject([WHOLE]);
+      }
+      expect(await trips(b), `write ${nth}`).toEqual(await trips(a));
+    }
+    expect(copied).toBeGreaterThan(0);
+  });
 });
 
 describe('a deleted list that nobody restored here stays gone', () => {
