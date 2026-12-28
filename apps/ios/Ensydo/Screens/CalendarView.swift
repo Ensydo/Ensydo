@@ -9,20 +9,13 @@ struct CalendarView: View {
   @State private var page: Turning<CalendarMonth>
   /// `2026-12`; nil: this one, also after midnight on the last.
   @State private var month: String?
-  @State private var day: DayID?
-  /// The task tapped in the day's sheet: its card opens once that's gone, as only one sheet can be.
-  @State private var chosen: String?
   @Environment(OpenCard.self) private var card
   /// Which way the page last turned: 1 on, -1 back.
   @State private var turn = 1
-  private let hub: ScreenHub
   /// Upcoming's switch between its views, when it's one of them.
   private let tabs: AnyView?
 
-  struct DayID: Identifiable, Hashable { let id: String }
-
   init(hub: ScreenHub, tabs: AnyView? = nil) {
-    self.hub = hub
     self.tabs = tabs
     _page = State(initialValue: Turning(hub))
   }
@@ -40,7 +33,7 @@ struct CalendarView: View {
   var body: some View {
     VStack(spacing: 0) {
       if let shown = page.shown {
-        MonthWeeks(month: shown) { day = DayID(id: $0) }
+        MonthWeeks(month: shown) { card.day = .init(id: $0) }
           .id(shown.month)
           .transition(still ? .opacity : .push(from: turn > 0 ? .trailing : .leading))
           .contentShape(.rect)
@@ -64,15 +57,6 @@ struct CalendarView: View {
       try? await Task.sleep(for: .seconds(max(left, 1)))
       if !Task.isCancelled { session.tick() }
     }
-    .sheet(item: $day, onDismiss: openChosen) {
-      DaySheet(day: $0.id, hub: hub) { chosen = $0 }.says().tint(Tone.primaryText)
-    }
-  }
-
-  private func openChosen() {
-    guard let id = chosen else { return }
-    chosen = nil
-    card.task = .init(id: id)
   }
 
   @ViewBuilder private var tools: some View {
