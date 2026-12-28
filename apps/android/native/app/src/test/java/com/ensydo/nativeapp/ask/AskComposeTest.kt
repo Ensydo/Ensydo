@@ -3,7 +3,10 @@ package com.ensydo.nativeapp.ask
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
@@ -231,6 +234,28 @@ class AskComposeTest : NotesComposeTest() {
     private fun ask(question: String) {
         rule.onNodeWithTag("ask-input").performTextInput(question)
         tap("ask-send")
+    }
+
+    // Left open it covered the suggested tasks and their button.
+    // @feature:ask.ask
+    @Test
+    fun theKeyboardGoesOnceTheQuestionIsSent() {
+        var hidden = 0
+        val keyboard = object : SoftwareKeyboardController {
+            override fun show() = Unit
+            override fun hide() { hidden++ }
+        }
+        rule.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                EnsydoTheme { Column { AskBody(onSetup = {}, onOpen = {}) } }
+            }
+        }
+        picked()
+        rule.onNodeWithTag("ask-input").performTextInput("What's due?")
+        rule.waitForIdle()
+        assertEquals(0, hidden)
+        tap("ask-send")
+        assertEquals(1, hidden)
     }
 
     // @feature:ask.ask
