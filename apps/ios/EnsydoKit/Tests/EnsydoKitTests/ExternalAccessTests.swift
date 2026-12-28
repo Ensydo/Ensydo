@@ -14,7 +14,9 @@ struct ExternalAccessTests {
     var access: ExternalAccess!
 
     init() {
-      sharing = Sharing { [unowned self] feature, fields in
+      sharing = Sharing { [weak self] feature, fields in
+        // Rows still being read as the test ends.
+        guard let self else { return false }
         sent.append(.object(fields))
         let event = fields["event"]?.string ?? ""
         let end = ends[event]?.first ?? ["outcome": "failed", "code": "unreachable"]
@@ -100,5 +102,24 @@ struct ExternalAccessTests {
     #expect(await s.access.removeAgent("a1") == "unreachable")
     #expect(s.access.agentsFailed)
     #expect(s.access.agents?.count == 1)
+  }
+
+  // @feature:settings.agents
+  @Test func aNameGoesWithoutTheKeyboardsSpaces() async {
+    let s = Stand()
+    s.ends["addAgent"] = [["outcome": "agentAdded", "id": "a1"]]
+    s.ends["renameAgent"] = [["outcome": "done"]]
+    _ = await s.access.addAgent("Claude ")
+    _ = await s.access.renameAgent("a1", " Claudia ")
+    #expect(s.sent.compactMap { $0["name"]?.string } == ["Claude", "Claudia"])
+  }
+
+  // @feature:settings.api-keys
+  @Test(.timeLimit(.minutes(1))) func aKeyIsShownBeforeTheRowsAreHere() async throws {
+    let s = Stand()
+    s.ends["addApiKey"] = [["outcome": "keyAdded", "id": "k", "key": "secret-1"]]
+    let sent = s.sent.count
+    _ = try await s.access.makeKey("Backup").get()
+    #expect(s.sent.dropFirst(sent).compactMap { $0["event"]?.string } == ["addApiKey"])
   }
 }
