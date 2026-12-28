@@ -375,13 +375,15 @@
     {/if}
   </div>
 </div>
-<!-- The bars over the page rise in and drop away (as the desktop's batch bar does). -->
+<!-- The bars over the page rise in and drop away (as the desktop's batch bar does). Above the round
+     + (MobileNav: the pill 22 px up and 66 tall, + 13 over it and 60 tall; 8 between): lower, + lay
+     over their last button, and Cancel opened a new task. -->
 {#if place.placing}
   <div
     in:motionIn={barIn()}
     out:motionOut={barOut()}
     data-probe="calendar-placing"
-    class="bg-state text-state-foreground fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.75rem)] z-(--z-dock) flex items-center gap-3 rounded-sheet px-4 py-3 text-sm shadow-lg"
+    class="bg-state text-state-foreground fixed inset-x-3 bottom-[calc(max(22px,env(safe-area-inset-bottom)+0.75rem)+147px)] z-(--z-dock) flex items-center gap-3 rounded-sheet px-4 py-3 text-sm shadow-lg"
     data-testid="calendar-placing"
   >
     <CalendarClock class="size-4 shrink-0" />
@@ -400,7 +402,7 @@
     in:motionIn={barIn()}
     out:motionOut={barOut()}
     data-probe="calendar-planbar"
-    class="bg-state text-state-foreground fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+5.75rem)] z-(--z-dock) flex items-center gap-3 rounded-sheet px-4 py-3 text-sm shadow-lg"
+    class="bg-state text-state-foreground fixed inset-x-3 bottom-[calc(max(22px,env(safe-area-inset-bottom)+0.75rem)+147px)] z-(--z-dock) flex items-center gap-3 rounded-sheet px-4 py-3 text-sm shadow-lg"
     data-testid="calendar-planbar"
   >
     <ListTodo class="size-4 shrink-0" />
