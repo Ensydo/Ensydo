@@ -548,7 +548,8 @@
   let sentShown = $state(0);
 
   async function glideToSent(before: number, from: HTMLElement | null | undefined, top: number) {
-    for (let i = 0; i < 30 && task.comments.length <= before; i++)
+    // (Till the details are closed: there's no task then.)
+    for (let i = 0; i < 30 && section && task.comments.length <= before; i++)
       await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
     // Scrolled to where the field sits below the comments. (Not by `stuck`: where what scrolls
