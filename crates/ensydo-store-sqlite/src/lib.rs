@@ -39,7 +39,7 @@ use ensydo_kernel::sync::storage::{
 };
 use ensydo_kernel::tags::tag_key;
 use rusqlite::{
-    Connection, OptionalExtension, Params, Row, Transaction, TransactionBehavior, params,
+    Connection, ErrorCode, OptionalExtension, Params, Row, Transaction, TransactionBehavior, params,
 };
 use serde_json::Value;
 use zeroize::Zeroizing;
@@ -264,6 +264,34 @@ fn journal_mode(db: &Connection) -> Result<String> {
     db.pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
         .map(|mode| mode.to_lowercase())
         .map_err(failed)
+}
+
+/// Opens the file at `path`, and whether it's for this connection alone.
+///
+/// The first connection to a WAL file makes the `-shm` file beside it (32 KB), which a device
+/// that is full has no room for: everything stored is there, but not even a read gets to it.
+/// Holding the file alone, `SQLite` keeps that index in memory instead and needs no such file,
+/// so the tasks still open; writes fail until there's room, and work again then.
+fn connect(path: &str) -> Result<(Connection, bool)> {
+    let db = Connection::open(path).map_err(failed)?;
+    let Err(e) = db.query_row("pragma user_version", [], |_| Ok(())) else {
+        return Ok((db, false));
+    };
+    if !matches!(
+        e.sqlite_error_code(),
+        Some(ErrorCode::SystemIoFailure | ErrorCode::DiskFull | ErrorCode::CannotOpen)
+    ) {
+        return Err(failed(e));
+    }
+    drop(db);
+    let db = Connection::open(path).map_err(failed)?;
+    // (Before the file's first read: WAL takes it up only then.)
+    db.pragma_update(None, "locking_mode", "exclusive")
+        .map_err(failed)?;
+    // What the first try said, if this one can't read it either.
+    db.query_row("pragma user_version", [], |_| Ok(()))
+        .map_err(|_| failed(e))?;
+    Ok((db, true))
 }
 
 /// The schema's version of the file `db` has open (`pragma user_version`).
@@ -690,8 +718,9 @@ impl SqliteStore {
     /// # Errors
     /// SQLite can't open or set up the file.
     pub fn open(path: &str, key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
-        let mut store = Self::init(Connection::open(path).map_err(failed)?, key, seed)?;
-        store.path = Some(path.to_owned());
+        let (db, alone) = connect(path)?;
+        let mut store = Self::init(db, key, seed)?;
+        store.path = (!alone).then(|| path.to_owned());
         Ok(store)
     }
 
@@ -734,13 +763,12 @@ impl SqliteStore {
     /// which sets the file up (WAL, the schema).
     ///
     /// # Errors
-    /// The store is in memory (no file to share), or SQLite can't open the file, or the file
+    /// The store is in memory or alone with its file (none to share), or SQLite can't open the file, or the file
     /// isn't of this schema's version.
     pub fn reader(&self) -> Result<SqliteReader> {
-        let path = self
-            .path
-            .as_deref()
-            .ok_or_else(|| failed("A store in memory has no second connection"))?;
+        let path = self.path.as_deref().ok_or_else(|| {
+            failed("A store in memory, or alone with its file, has no second one")
+        })?;
         let db = Connection::open(path).map_err(failed)?;
         db.pragma_update(None, "query_only", true).map_err(failed)?;
         let found = version(&db)?;
@@ -771,10 +799,9 @@ impl SqliteStore {
     /// The store is in memory, or SQLite can't open the file or begin the transaction.
     #[doc(hidden)]
     pub fn open_snapshot(&self) -> Result<ReadSnapshot> {
-        let path = self
-            .path
-            .as_deref()
-            .ok_or_else(|| failed("A store in memory has no second connection"))?;
+        let path = self.path.as_deref().ok_or_else(|| {
+            failed("A store in memory, or alone with its file, has no second one")
+        })?;
         let db = Connection::open(path).map_err(failed)?;
         db.execute_batch("begin; select count(*) from records;")
             .map_err(failed)?;
