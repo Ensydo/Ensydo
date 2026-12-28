@@ -1840,7 +1840,8 @@ export async function swipeCard(page: Page, card: Locator) {
  */
 export async function touchAgain(page: Page) {
   await reload(page);
-  await expect(appShown(page)).toBeVisible();
+  // (A whole start, as long as setUp gives it: 2 to 7 s with the CPU busy.)
+  await expect(appShown(page)).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('html')).toHaveAttribute('data-pointer', 'touch');
 }
 
