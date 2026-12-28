@@ -38,7 +38,8 @@ use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::filters::create_filter;
 use ensydo_kernel::repo::lists::{
-    create_list, create_section, delete_list, delete_section, update_list, update_section,
+    create_list, create_section, delete_list, delete_section, update_list, update_list_typed,
+    update_section,
 };
 use ensydo_kernel::repo::marks::{move_list_layouts, set_list_layout, set_notify_level};
 use ensydo_kernel::repo::templates::{create_list_from, duplicate_list, update_template};
@@ -140,6 +141,10 @@ pub enum Event {
             skip_serializing_if = "Option::is_none"
         )]
         description: Option<Option<String>>,
+        /// The description it was typed over, as the screen had it: what came into it since stays
+        /// ([`update_list_typed`]). Missing, the new one replaces what's stored.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<String>,
         /// Edit list's "Show the list colour on its tasks in Today and other mixed views" (the
         /// web's ListEditor `marked`, YAFjltcK): on, the list's `tint` is its colour (the new one
         /// when it changes; one of its own an older list has is kept while its colour doesn't
@@ -1064,6 +1069,7 @@ async fn run(
             icon,
             color,
             description,
+            was,
             marked,
             ..
         } => {
@@ -1099,7 +1105,11 @@ async fn run(
             if let Some(description) = description {
                 changes.insert("description".into(), or_null(description));
             }
-            update_list(engine, &id, changes).await.map_err(err)?;
+            match was {
+                Some(was) => update_list_typed(engine, &id, changes, &was).await,
+                None => update_list(engine, &id, changes).await,
+            }
+            .map_err(err)?;
             wrote.push(id);
         }
         Event::DescribeFilter {

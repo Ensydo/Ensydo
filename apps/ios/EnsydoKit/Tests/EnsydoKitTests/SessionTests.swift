@@ -1914,6 +1914,10 @@ struct SessionTests {
     #expect(drawn.description == "Keys at **number 4**")
     #expect(drawn.name == "Flat")
     #expect(drawn.color == "red")
+    // Typed while the form still had the text from before that one: both are there.
+    s.editList(home, [.description("Bins on Monday", over: "")])
+    let both = try await screen(s, .list(home), as: ListScreen.self) { $0.description != drawn.description }
+    #expect(both.description == "Keys at **number 4**\nBins on Monday")
     // Back to the usual icon, and no description.
     s.editList(home, [.icon(nil), .description("")])
     let plain = try await screen(s, .list(home), as: ListScreen.self) { $0.description == nil }

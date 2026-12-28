@@ -1355,9 +1355,17 @@ export class LocalData {
     this.edit(() => updateSection(this.engine(), id, changes), {
       shows: [{ id, fields: changes }],
     });
-  /** A list's fields (core's updateList) */
-  updateList = (id: string, changes: Partial<Omit<ListValues, 'inbox'>>) =>
-    this.edit(() => updateList(this.engine(), id, changes), { shows: [{ id, fields: changes }] });
+  /** A list's fields (core's updateList; `was`: the text its `description` was typed over) */
+  updateList = (id: string, changes: Partial<Omit<ListValues, 'inbox'>>, was?: string) => {
+    const now = this.view.lists.find((l) => l.id === id)?.description ?? '';
+    const fields =
+      was !== undefined && changes.description
+        ? { ...changes, description: mergeTyped(now, was, changes.description) }
+        : changes;
+    return this.edit(() => updateList(this.engine(), id, changes, was), {
+      shows: [{ id, fields }],
+    });
+  };
   /** Resolves once every edit asked for so far has landed (and was read back) or failed */
   landed = (): Promise<unknown> => this.#queue;
 }

@@ -572,6 +572,7 @@ fn edit_sets_the_name_icon_and_colour_and_the_screen_shows_them() {
         icon: Some(Some("emoji:🏡".into())),
         color: Some(None),
         description: None,
+        was: None,
         marked: None,
     }));
     assert_eq!((ids, error), (vec!["l1".to_owned()], None));
@@ -598,6 +599,7 @@ fn edit_keeps_what_it_isnt_given() {
         icon: None,
         color: Some(Some("blue".into())),
         description: None,
+        was: None,
         marked: None,
     });
     assert_eq!(w.fields("l1")["name"], "l1");
@@ -625,6 +627,7 @@ fn edit_marked(w: &mut World, color: Option<Option<String>>, marked: Option<bool
         icon: None,
         color,
         description: None,
+        was: None,
         marked,
     }));
     assert_eq!(error, None);
@@ -680,6 +683,7 @@ fn an_edit_reads_marked_and_leaves_it_out_when_not_given() {
         icon: None,
         color: None,
         description: None,
+        was: None,
         marked: None,
     };
     assert!(
@@ -736,6 +740,7 @@ fn edit_sets_the_description_and_the_screen_shows_it() {
         icon: None,
         color: None,
         description: Some(Some("**Weekly** chores".into())),
+        was: None,
         marked: None,
     }));
     assert_eq!((ids, error), (vec!["l1".to_owned()], None));
@@ -754,6 +759,7 @@ fn edit_sets_the_description_and_the_screen_shows_it() {
         icon: None,
         color: None,
         description: Some(Some(String::new())),
+        was: None,
         marked: None,
     });
     assert_eq!(w.fields("l1")["description"], "");
@@ -767,10 +773,38 @@ fn edit_sets_the_description_and_the_screen_shows_it() {
         icon: None,
         color: None,
         description: Some(None),
+        was: None,
         marked: None,
     });
     assert!(w.fields("l1")["description"].is_null());
     assert!(w.screen(&key).get("description").is_none());
+}
+
+/// A description typed over a text that changed since (another device's line, not on the screen
+/// yet) keeps that line (xPVCgqqw).
+// @feature:notes.list-description
+#[test]
+fn a_description_typed_over_an_older_one_keeps_what_came_in_since() {
+    let mut w = world(&[list("l1", &json!({ "description": "Milk\nEggs" }))]);
+    for (was, text, is) in [
+        ("Milk", "Oat milk", "Oat milk\nEggs"),
+        ("Oat milk", "Oat milk\nTea", "Oat milk\nEggs\nTea"),
+        // Its last line taken out here, the other's stays.
+        ("Oat milk\nTea", "Oat milk", "Oat milk\nEggs"),
+    ] {
+        let (_, _, error) = done(&w.lists(ListsEvent::Edit {
+            now: NOON,
+            id: "l1".into(),
+            name: None,
+            icon: None,
+            color: None,
+            description: Some(Some(text.into())),
+            was: Some(was.into()),
+            marked: None,
+        }));
+        assert_eq!(error, None);
+        assert_eq!(w.fields("l1")["description"], is, "{was:?} -> {text:?}");
+    }
 }
 
 /// A saved filter of `u1`'s, in the personal space under the master key.
@@ -1489,6 +1523,7 @@ fn a_create_or_an_edit_offers_no_undo_and_the_toast_reads_as_json() {
         icon: None,
         color: None,
         description: None,
+        was: None,
         marked: None,
     });
     assert_eq!(undoable(&notes), None);
@@ -1961,6 +1996,7 @@ fn an_area_is_renamed_and_recoloured_like_a_list() {
         icon: Some(Some("emoji:🌱".into())),
         color: Some(None),
         description: None,
+        was: None,
         marked: None,
     }));
     assert_eq!((ids, error), (vec!["a1".to_owned()], None));
