@@ -6252,7 +6252,7 @@ export type AppType = HonoBase<
             | {
                 input: {
                   json: {
-                    platform?: 'web' | 'android' | 'desktop' | 'extension' | undefined;
+                    platform?: 'web' | 'android' | 'ios' | 'desktop' | 'extension' | undefined;
                     entry?:
                       | 'menu'
                       | 'settings'
@@ -6280,7 +6280,7 @@ export type AppType = HonoBase<
             | {
                 input: {
                   json: {
-                    platform?: 'web' | 'android' | 'desktop' | 'extension' | undefined;
+                    platform?: 'web' | 'android' | 'ios' | 'desktop' | 'extension' | undefined;
                     entry?:
                       | 'menu'
                       | 'settings'
