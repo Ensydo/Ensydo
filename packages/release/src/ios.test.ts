@@ -105,8 +105,11 @@ test('every UI test of the iOS tour is one its workflow runs', () => {
   expect(runs.map((m) => m[1]).sort()).toEqual(written.sort());
 });
 
-test('the iOS privacy manifest says it once each, with a purpose, and no tracking', () => {
-  const manifest = readFileSync(join(root, 'apps/ios/Ensydo/PrivacyInfo.xcprivacy'), 'utf8');
+test.each([
+  ['Ensydo', 10],
+  ['EnsydoShare', 1],
+])('the iOS privacy manifest of %s says it once each, with a purpose, and no tracking', (of, n) => {
+  const manifest = readFileSync(join(root, `apps/ios/${of}/PrivacyInfo.xcprivacy`), 'utf8');
   expect(manifest).toMatch(/<key>NSPrivacyTracking<\/key>\s*<false\/>/);
   expect(manifest).not.toMatch(/Tracking<\/key>\s*<true\/>/);
   const types = [
@@ -114,16 +117,18 @@ test('the iOS privacy manifest says it once each, with a purpose, and no trackin
       /<string>(NSPrivacy(?:CollectedDataType(?!Purpose)|AccessedAPICategory)\w+)</g,
     ),
   ].map(([, type]) => type);
-  expect(types.length).toBeGreaterThan(5);
+  expect(types.length).toBe(n);
   expect(new Set(types).size).toBe(types.length);
   // Each with one of its own reasons: what's collected, and Apple's codes for its APIs.
   const entries = [...manifest.matchAll(/\t\t<dict>\n([\s\S]*?)\n\t\t<\/dict>/g)].map(
     ([, entry]) => entry,
   );
   expect(entries.length).toBe(types.length);
+  // Only the app reads files the person picked.
+  expect(manifest.includes('3B52.1')).toBe(of === 'Ensydo');
   for (const entry of entries) {
     expect(entry).toMatch(
-      /<key>NSPrivacyCollectedDataTypePurposes<\/key>\s*<array>\s*(<string>NSPrivacyCollectedDataTypePurpose\w+<\/string>\s*)+<\/array>|UserDefaults[\s\S]*<string>CA92\.1<|FileTimestamp[\s\S]*<string>C617\.1<[\s\S]*<string>3B52\.1<|DiskSpace[\s\S]*<string>E174\.1</,
+      /<key>NSPrivacyCollectedDataTypePurposes<\/key>\s*<array>\s*(<string>NSPrivacyCollectedDataTypePurpose\w+<\/string>\s*)+<\/array>|UserDefaults[\s\S]*<string>CA92\.1<|FileTimestamp[\s\S]*<string>C617\.1<|DiskSpace[\s\S]*<string>E174\.1</,
     );
   }
 });
