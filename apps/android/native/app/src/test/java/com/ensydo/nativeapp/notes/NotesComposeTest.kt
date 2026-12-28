@@ -13,6 +13,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.core.Aside
+import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.testing.composeRule
 import org.junit.Rule
 import org.junit.rules.ExternalResource
@@ -37,8 +39,18 @@ abstract class NotesComposeTest {
         }
     }
 
+    // No old app was here and no store is set aside, whatever ran before in this process: a test that is about
+    // those says so itself. Tests of the released app run as the old app's update, so a question that deletes an
+    // account first read the disk, and its button came on in time or not (bVpLkmST).
+    private val nothingFromBefore = object : ExternalResource() {
+        override fun before() {
+            MoveGate.successor = { false }
+            Aside::class.java.getDeclaredField("any").apply { isAccessible = true }.setBoolean(Aside, false)
+        }
+    }
+
     @get:Rule
-    val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
+    val chain: RuleChain = RuleChain.outerRule(nothingFromBefore).around(activity).around(compose)
 
     protected val rule: ComposeContentTestRule get() = compose
 
