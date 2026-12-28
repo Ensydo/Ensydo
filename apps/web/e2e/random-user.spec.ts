@@ -1,5 +1,5 @@
 import { expect, request } from '@playwright/test';
-import { apiAccount, setUp, test, workerMasterKey } from './helpers';
+import { apiAccount, setUp, test, withServiceWorker, workerMasterKey } from './helpers';
 import { nodeDevice } from './seed';
 import { RandomUser } from './random-user';
 
@@ -23,6 +23,8 @@ for (const phone of [false, true]) {
     console.log(`the random user's seed: ${SEED}`);
     const ctx = await browser.newContext({
       baseURL,
+      // Reloads without a connection come from its copy of the app.
+      ...withServiceWorker,
       ...(phone
         ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
         : { viewport: { width: 1280, height: 800 } }),
