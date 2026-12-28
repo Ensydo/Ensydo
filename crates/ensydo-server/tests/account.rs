@@ -195,10 +195,12 @@ impl World {
             .get("cache-control")
             .map(|v| v.to_str().unwrap().to_owned());
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let body = String::from_utf8_lossy(&bytes).into_owned();
+        bystanders::stay_unseen(path, &body);
         Answer {
             status,
             cache,
-            body: String::from_utf8_lossy(&bytes).into_owned(),
+            body,
         }
     }
 }
