@@ -360,15 +360,135 @@ class AskTest {
         assertTrue(sent.last().getJSONArray("tasks").getJSONObject(0).getJSONObject("list").getBoolean("shared"))
     }
 
+    private fun field(before: String, after: String, on: Boolean = true, why: String? = null) =
+        """{"before":$before,"after":$after,"on":$on,"why":${why?.let { "\"$it\"" }},"along":0}"""
+    private val renamed = field("""{"field":"title","value":"Van"}""", """{"field":"title","value":"Book the van"}""")
+    private val moved = field("""{"field":"start","value":null}""", """{"field":"start","value":{"date":"2027-01-04","time":null}}""", why = "series")
+    private val shared = field(
+        """{"field":"list","value":{"id":"l0","name":"Inbox","shared":false}}""",
+        """{"field":"list","value":{"id":"l1","name":"Trip","shared":true}}""",
+        on = false, why = "sharing",
+    )
+    private fun task(id: String, vararg fields: String, list: String = """{"id":"l0","name":"Inbox","shared":false}""") =
+        """{"id":"$id","title":"$id","list":$list,"people":[],"fields":[${fields.joinToString(",")}],"left":[]}"""
+    private fun proposes(vararg tasks: String) = """{"outcome":"answer","text":"","tasks":[],"make":[],"change":[${tasks.joinToString(",")}],"more":0}"""
+    private fun last(at: Long, vararg tasks: String) = """{"outcome":"last","at":$at,"tasks":[${tasks.joinToString(",")}]}"""
+
+    // @feature:ask.changes
+    @Test
+    fun onlyTickedFieldsAreChangedExactlyAsShown() {
+        val ex = ask("Sort out the move")
+        ended(proposes(task("t1", renamed, shared), task("t2", moved), task("t3", shared)))
+        val changes = ex.changes!!
+        assertEquals("a move into another circle isn't ticked", 2, changes.ticked)
+        changes.pick(0, 0)
+        changes.pick(0, 1)
+        Ask.talk.change(ex)
+        Ask.talk.change(ex)
+        assertEquals("once at a time", 1, names().count { it == "change" })
+        val tasks = sent.last().getJSONArray("tasks")
+        assertEquals(listOf("t1", "t2"), List(tasks.length()) { tasks.getJSONObject(it).getString("id") })
+        assertEquals("as the core said it", JSONObject(shared).put("on", true).toString(), tasks.getJSONObject(0).getJSONArray("fields").getJSONObject(0).toString())
+        assertEquals(1, tasks.getJSONObject(0).getJSONArray("fields").length())
+        assertEquals(JSONObject(moved).toString(), tasks.getJSONObject(1).getJSONArray("fields").getJSONObject(0).toString())
+        changes.pick(1, 0)
+        assertEquals("nothing's picked while it's written", 2, changes.ticked)
+        ended("""{"outcome":"changed","ids":["t1","t2"],"left":0}""")
+        assertEquals(2, changes.written)
+        assertFalse(changes.failed || changes.open)
+        assertEquals("then whether it can be undone", "lastChange", names().last())
+    }
+
+    // @feature:ask.changes
+    @Test
+    fun whatChangedSinceIsShownAsItIsNowUntickedAndNothingIsWritten() {
+        val ex = ask("Sort out the move")
+        ended(proposes(task("t1", renamed), task("t2", moved, shared), task("t3", moved)))
+        val changes = ex.changes!!
+        changes.pick(0, 0)
+        Ask.talk.change(ex)
+        val now = field("""{"field":"start","value":{"date":"2027-01-02","time":"09:00"}}""", """{"field":"start","value":{"date":"2027-01-04","time":null}}""", on = false, why = "changed")
+        ended("""{"outcome":"stale","tasks":[${task("t2", now)},${task("t3", list = "null")}]}""")
+        assertTrue(changes.stale && changes.open)
+        assertNull(changes.written)
+        assertEquals(0, changes.ticked)
+        assertEquals("the one that wasn't sent stays", listOf(1, 2, 0), changes.tasks.map { it.fields.size })
+        assertEquals(AskHeld.Start(AskDue("2027-01-02", "09:00")), changes.tasks[1].fields[0].before)
+        // Ticked again, it's written over.
+        changes.pick(1, 0)
+        Ask.talk.change(ex)
+        assertFalse(changes.stale)
+        assertEquals(1, sent.last().getJSONArray("tasks").length())
+    }
+
+    // @feature:ask.changes
+    @Test
+    fun theLastChangeIsUndoneOnlyOnceConfirmed() {
+        Ask.talk.loadLast()
+        ended(last(5, task("t1", renamed)))
+        val at = names().size
+        Ask.talk.undo()
+        assertEquals("not before it's shown", at, names().size)
+        Ask.talk.startUndo()
+        assertEquals("read again first", "lastChange", names().last())
+        ended(last(5, task("t1", renamed), task("t2", moved)))
+        Ask.talk.last!!.changes.pick(1, 0)
+        Ask.talk.undo()
+        assertEquals("undoChange", names().last())
+        assertEquals(5, sent.last().getLong("at"))
+        assertEquals(1, sent.last().getJSONArray("tasks").length())
+        ended("""{"outcome":"undone","ids":["t1"],"left":0}""")
+        assertEquals(1, Ask.talk.undone)
+        assertFalse(Ask.talk.undoing)
+        ended(last(0))
+        assertNull(Ask.talk.last)
+        assertEquals("still said", 1, Ask.talk.undone)
+    }
+
+    // @feature:ask.changes
+    @Test
+    fun whatCouldNotBeUndoneIsShownAgainAndCancelLeavesItAll() {
+        Ask.talk.loadLast()
+        ended(last(5, task("t1", shared)))
+        Ask.talk.startUndo()
+        ended(last(5, task("t1", shared)))
+        Ask.talk.last!!.changes.pick(0, 0)
+        Ask.talk.undo()
+        ended("""{"outcome":"undone","ids":[],"left":1}""")
+        ended(last(5, task("t1", shared)))
+        assertTrue(Ask.talk.undoing && Ask.talk.last!!.changes.failed && Ask.talk.last!!.changes.open)
+        Ask.talk.cancelUndo()
+        assertFalse(Ask.talk.undoing)
+        assertEquals(1, names().count { it == "undoChange" })
+    }
+
+    // @feature:ask.changes
+    @Test
+    fun aChangeTheCoreIsntGivenOrThatFailsCanBeTriedAgain() {
+        val ex = ask("Sort out the move")
+        ended(proposes(task("t1", renamed)))
+        Ask.talk.change(ex)
+        Ask.note(AskNote.refused(sent.last())!!)
+        assertTrue(ex.changes!!.failed && ex.changes!!.open)
+        Ask.talk.change(ex)
+        assertEquals("change", names().last { it != "lastChange" })
+        assertFalse(ex.changes!!.failed)
+    }
+
     // @feature:ask.ask
     @Test
     fun theConversationGoesWithTheAccount() {
+        Ask.talk.loadLast()
+        ended(last(5, task("t1", renamed)))
+        Ask.talk.startUndo()
         ask("What's due?")
         ended(plan)
         Ask.talk.draft = "typed"
         Ask.detach()
         assertEquals(emptyList<AskExchange>(), Ask.talk.exchanges)
         assertEquals("", Ask.talk.draft)
+        assertNull(Ask.talk.last)
+        assertFalse(Ask.talk.undoing)
     }
 
     // @feature:ask.ask
