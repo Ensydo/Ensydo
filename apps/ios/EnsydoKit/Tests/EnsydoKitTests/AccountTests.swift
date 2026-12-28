@@ -1,3 +1,4 @@
+import EnsydoCore
 import Foundation
 #if canImport(FoundationNetworking)
   import FoundationNetworking
@@ -14,7 +15,7 @@ private let server = ProcessInfo.processInfo.environment["ENSYDO_TEST_SERVER"].f
 /// Sign-in and sync against a real server, two devices of one account. Runs when
 /// ENSYDO_TEST_SERVER names one that takes sign-ups (apps/ios/README.md).
 @MainActor
-@Suite(.enabled(if: server != nil))
+@Suite(.enabled(if: server != nil), .aFew)
 struct AccountTests {
   struct Device {
     let keys = MemoryKeys()
@@ -666,6 +667,51 @@ struct AccountTests {
     #expect(await next.signOut() == .signedOut)
     #expect(phone.files.isEmpty)
     other.close()
+  }
+
+  /// Tapped twice, the second one must not take the store's only key with it.
+  @Test func loggingInAgainTwiceKeepsTheKey() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let (s, list) = try await ended(phone, server)
+    async let first = s.logInAgain()
+    async let second = s.logInAgain()
+    #expect(await [first, second].filter { $0 }.count == 1)
+    #expect(s.loginEnded?.email == email)
+    #expect(try phone.keys.read("ended") != nil)
+    #expect(await s.signIn(server: server, email: email, password: password) == .signedIn)
+    try await wait("the list") { lists(s) == [list] }
+    s.close()
+  }
+
+  /// One that can't be opened stays where it is, and no log-in fails for it.
+  @Test func aWaitingStoreThatDoesNotOpenStopsNobody() async throws {
+    let server = try #require(server)
+    let elsewhere = await Device().session()
+    #expect(await elsewhere.signUp(server: server, email: email, password: password) == .signedIn)
+    elsewhere.close()
+    let phone = Device()
+    var waiting = Session.Profile(server: server, storageKey: try newStorageKey(seed: Session.random32()))
+    waiting.email = email
+    try FileManager.default.createDirectory(at: phone.folder, withIntermediateDirectories: true)
+    let file = phone.folder.appendingPathComponent("\(waiting.store).db")
+    let broken = Data(repeating: 7, count: 8192)
+    try broken.write(to: file)
+    try phone.keys.write("ended", JSONEncoder().encode([waiting]))
+    let s = await phone.session()
+    #expect(s.loginEnded?.email == email)
+    #expect(await s.signIn(server: server, email: email, password: password) == .signedIn)
+    #expect(await s.sync())
+    #expect(try Data(contentsOf: file) == broken)
+    #expect(s.loginEnded?.email == email)
+    s.close()
+  }
+
+  @Test func aServerIsTheSameWithItsUsualPort() throws {
+    func name(_ url: String) throws -> String { Session.name(of: try #require(URL(string: url))) }
+    #expect(try name("https://example.com:443/") == name("HTTPS://Example.com"))
+    #expect(try name("http://nas:80") == name("http://nas"))
+    #expect(try name("https://example.com:80") != name("https://example.com"))
   }
 
   @Test func anotherAccountLeavesAnEndedLoginsDataAlone() async throws {
