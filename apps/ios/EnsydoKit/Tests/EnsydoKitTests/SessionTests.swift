@@ -881,6 +881,42 @@ struct SessionTests {
   }
 
   // @feature:lists.reorder @feature:views.phone-arrange
+  @Test func aDropStaysUntilASlowStoreHasIt() async throws {
+    let s = try await started()
+    let mail = try #require(await s.createList("Mail"))
+    let site = try #require(await s.createList("Site"))
+    let watching = Task { await s.browse.run() }
+    defer { watching.cancel() }
+    var lists: [String] {
+      (s.browse.shown.model?.areas.flatMap(\.lists).map(\.id) ?? []).filter { [mail, site].contains($0) }
+    }
+    await until { lists == [mail, site] }
+    let area = try #require(s.browse.shown.model?.areas.first { $0.lists.contains { $0.id == site } })
+    let to = try #require(area.lists.firstIndex { $0.id == mail })
+
+    let driver = try #require(s.driver)
+    driver.storing.suspend()
+    s.moveList(site, into: area.id, at: to)
+    var written = false
+    let waiting = Task {
+      await s.browse.written()
+      written = true
+    }
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(!written)
+    #expect(lists == [mail, site])
+    driver.storing.resume()
+    await waiting.value
+    // Shown by then, not some time after.
+    #expect(lists == [site, mail])
+
+    // Where nothing changes it ends too.
+    s.moveList(site, into: area.id, at: to)
+    await s.browse.written()
+    #expect(lists == [site, mail])
+  }
+
+  // @feature:lists.reorder @feature:views.phone-arrange
   @Test func listsAndAreasAreDraggedIntoPlace() async throws {
     let s = try await started()
     let work = try #require(await s.createArea("Work", personal: "Personal"))

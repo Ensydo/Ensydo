@@ -113,7 +113,7 @@ struct ListPage: View {
     // One the core left as it was, or couldn't write.
     .task(id: dropped) {
       guard dropped != nil else { return }
-      try? await Task.sleep(for: .seconds(2))
+      await model.written()
       if !Task.isCancelled { withAnimation(.snappy) { dropped = nil } }
     }
   }
