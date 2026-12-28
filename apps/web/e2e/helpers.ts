@@ -2374,3 +2374,25 @@ export async function downloadText(page: Page, scope: Locator, name: string) {
   await expect(viewer).toHaveCount(0);
   return file;
 }
+
+/** The rows of comments begun, by key (`comment:<task ID>`) */
+export const keptComments = (page: Page) =>
+  page.evaluate(async () => {
+    const done = <T>(r: IDBRequest<T>) =>
+      new Promise<T>((ok, no) => {
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => no(r.error ?? new Error('not read'));
+      });
+    const keys: string[] = [];
+    for (const { name } of await indexedDB.databases()) {
+      const db = await done(indexedDB.open(name!));
+      if (db.objectStoreNames.contains('drafts'))
+        keys.push(
+          ...((await done(
+            db.transaction('drafts').objectStore('drafts').getAllKeys(),
+          )) as string[]),
+        );
+      db.close();
+    }
+    return keys.filter((k) => k.startsWith('comment:'));
+  });
