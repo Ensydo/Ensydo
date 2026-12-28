@@ -61,6 +61,9 @@ every screen is a core screen (`ScreenKey`: Today, List, Task, Search, …), sho
   the app's screens: `watch(key)` shows a screen while it's watched, the core's `changed`
   reaches the watchers of that key, `read(key)` gets the published model. A test or preview
   passes a fake `ScreenSource`.
+  What waits for a change it sent (a drop that stays where it was let go, a just-made list's page)
+  waits for the store's answer, `LocalWritten` (`ui/Written.kt`), never a fixed time alone: a store
+  can be slow, and the item would jump back though the change arrives.
 - `nav/`: `Route` is every screen (its `coreKey` is the core's screen key), `Nav` the back stack
   (in `AppViewModel`, so a rotation keeps it; `RouteCode` keeps it in the saved state over the end
   of the process: a new route needs its word there). Back returns to the view before, as on the web:
