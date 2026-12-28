@@ -3,6 +3,7 @@ import SwiftUI
 /// The app's own icons, by Lucide's names. scripts/glyphs.ts copies their shapes out of
 /// lucide.json into glyphs.json, which is small enough to read before the first frame.
 enum Icon: String, CaseIterable {
+  case activity = "activity"
   case add = "plus"
   case alert = "triangle-alert"
   case allSeen = "check-check"
