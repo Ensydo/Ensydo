@@ -141,6 +141,16 @@
         }
       }
     },
+    "%@ invited you": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat dich eingeladen"
+          }
+        }
+      }
+    },
     "%@ invites you to watch “%@”": {
       "localizations": {
         "de": {
@@ -7449,6 +7459,16 @@
         }
       }
     },
+    "I already have an account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe schon ein Konto"
+          }
+        }
+      }
+    },
     "I can’t find it": {
       "localizations": {
         "de": {
@@ -7725,6 +7745,16 @@
         }
       }
     },
+    "Invitation link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einladungslink"
+          }
+        }
+      }
+    },
     "Invite %@": {
       "localizations": {
         "de": {
@@ -7981,6 +8011,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Videoanruf beitreten"
+          }
+        }
+      }
+    },
+    "Join with an invitation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit einer Einladung beitreten"
           }
         }
       }
@@ -9427,6 +9467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Konten brauchen eine Einladung"
+          }
+        }
+      }
+    },
+    "New accounts need an invitation here. Copy the link from the invitation you got, and paste it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Konten brauchen hier eine Einladung. Kopiere den Link aus der Einladung, die du bekommen hast, und füge ihn ein."
           }
         }
       }
@@ -14041,6 +14091,16 @@
         }
       }
     },
+    "That isn’t an invitation’s link. Copy the whole link and paste it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist kein Einladungslink. Kopiere den ganzen Link und füge ihn noch einmal ein."
+          }
+        }
+      }
+    },
     "That isn’t this account’s recovery key.": {
       "localizations": {
         "de": {
@@ -14807,6 +14867,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Einladung lässt sich nicht öffnen (mit einem anderen Schlüssel gesendet)."
+          }
+        }
+      }
+    },
+    "This invitation is for another server than %@. Your account and tasks would be kept on %@. Continue only if you expected this.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Einladung ist für einen anderen Server als %@. Dein Konto und deine Aufgaben würden auf %@ liegen. Mach nur weiter, wenn du damit gerechnet hast."
+          }
+        }
+      }
+    },
+    "This invitation was used, has expired or was withdrawn. Ask for a new one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Einladung wurde benutzt, ist abgelaufen oder wurde zurückgezogen. Bitte um eine neue."
           }
         }
       }
@@ -16823,6 +16903,16 @@
         }
       }
     },
+    "You’re invited": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du bist eingeladen"
+          }
+        }
+      }
+    },
     "You’re logged out. The copy of your data on this device was removed.": {
       "localizations": {
         "de": {
@@ -17529,6 +17619,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mal in Folge"
+          }
+        }
+      }
+    },
+    "to Ensydo on %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zu Ensydo auf %@."
           }
         }
       }
