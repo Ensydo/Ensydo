@@ -4,6 +4,7 @@
   import { confirmEmail, requestEmailCode } from '#lib/api.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { Label } from '#lib/components/ui/label/index.js';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
   import { showEmailConfirm } from '#lib/email-confirm.js';
   import { feedback } from '#lib/feedback.svelte.js';
   import { m } from '#lib/i18n.js';
@@ -112,11 +113,8 @@
       />
       <p class="text-muted-foreground text-xs">
         {m.email_code_sent({ email })}
-        <button
-          type="button"
-          class="text-foreground underline underline-offset-2"
-          disabled={busy}
-          onclick={() => void send()}>{m.email_code_again()}</button
+        <TextButton variant="link" disabled={busy} onclick={() => void send()}
+          >{m.email_code_again()}</TextButton
         >
       </p>
     </div>

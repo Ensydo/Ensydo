@@ -27,6 +27,7 @@
   import Settings2 from '@lucide/svelte/icons/settings-2';
   import { viewSheet } from '#lib/mobile-nav/menu.svelte.js';
   import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+  import { InlineField } from '#lib/components/ui/inline-field/index.js';
   import * as Popover from '#lib/components/ui/popover/index.js';
   import { intlLocale, m } from '#lib/i18n.js';
   import { tips } from '#lib/tips.svelte.js';
@@ -898,8 +899,7 @@
       class="border-input focus-within:ring-ring/50 ms-1 flex h-8 w-52 items-center gap-1.5 rounded-md border ps-2 focus-within:ring-2 max-sm:order-last max-sm:mt-1 max-sm:w-full"
     >
       <ListFilter class="text-muted-foreground size-4 shrink-0" />
-      <input
-        class="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none"
+      <InlineField
         placeholder={m.filter_tasks()}
         aria-label={m.filter_tasks()}
         data-testid="filter-input"
