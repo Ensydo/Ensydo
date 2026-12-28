@@ -392,7 +392,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// The lists deleted for good on this device: the deletion waits to go out (without a server
-    /// for good), or went out (the last pull may still list them).
+    /// for good), or went out (the last pull may still list them). Not one that's here: handed
+    /// over and left, it was logged as deleted, and the user is in it again; or it's their
+    /// Personal area, made again.
     async fn deleted_here(&self) -> Result<IndexSet<String>> {
         let mut ids: IndexSet<String> = self
             .queue::<String>(meta::SPACE_DELETES)
@@ -403,7 +405,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .deletion_log::<super::pull::IdOnly>(meta::SPACE_DELETE_LOG)
             .await?;
         ids.extend(sent.into_iter().map(|d| d.id));
-        Ok(ids)
+        let mut gone = IndexSet::new();
+        for id in ids {
+            if !self.is_here(&id).await? {
+                gone.insert(id);
+            }
+        }
+        Ok(gone)
     }
 
     /// Which of the records that moves here copied and purged (`moves`: each with the copies made
@@ -582,14 +590,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 // Not into one that's gone by now: nothing comes back in it, or it never syncs.
                 let before = match moved.get(&r.space_id) {
                     Some(id) if deleted.contains(id) => None,
-                    Some(id)
-                        if pulled
-                            && !listed.iter().any(|s| &s.id == id)
-                            && !self.is_here(id).await? =>
-                    {
-                        None
-                    }
-                    before => before.cloned(),
+                    // (Nor one given away since that they may only view: it takes nothing.)
+                    Some(id) => match listed.iter().find(|s| &s.id == id) {
+                        Some(now) => (now.role != SpaceRole::Viewer).then(|| id.clone()),
+                        None if pulled && !self.is_here(id).await? => None,
+                        None => Some(id.clone()),
+                    },
+                    None => None,
                 };
                 match before {
                     Some(id) => id,

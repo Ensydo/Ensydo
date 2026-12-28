@@ -17,8 +17,8 @@ use super::ahead::Ahead;
 use super::deletions::older_than;
 use super::keyring::MayWrite;
 use super::{
-    EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, RESCUED_TYPES, RecordRef,
-    Rescued, Result, SyncEngine, meta, parse_key_id, space_key_id,
+    CrowdedOut, EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, RESCUED_TYPES,
+    RecordRef, Rescued, Result, SyncEngine, meta, parse_key_id, space_key_id,
 };
 use crate::js::stringify_fields;
 use crate::merge::{
@@ -254,6 +254,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             ids = displaced.keys().cloned().collect();
             kept.extend(std::mem::take(&mut displaced));
         }
+        self.note_crowded_out().await?;
         if !self.st().unanswered.is_empty() {
             let mut st = self.st();
             for id in ready.keys() {
@@ -324,6 +325,44 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             self.shell.on_received(&received);
         }
         Ok(purged)
+    }
+
+    /// Stores what the merge left out for its ID, for when that is free ([`Self::let_in`]).
+    async fn note_crowded_out(&self) -> Result<()> {
+        let new = std::mem::take(&mut self.st().crowded_out);
+        if new.is_empty() {
+            return Ok(());
+        }
+        self.update_queue::<CrowdedOut>(meta::CROWDED_OUT, |mut all| {
+            let more: Vec<_> = new.iter().filter(|c| !all.contains(c)).cloned().collect();
+            all.extend(more);
+            all
+        })
+        .await
+    }
+
+    /// The space `gone` isn't here any more: those whose records had to give way to its own are
+    /// pulled again from the start, within this sync. Once for each space that goes, so nobody
+    /// who takes others' IDs keeps a device pulling.
+    pub(super) async fn let_in(&self, gone: &str) -> Result<()> {
+        let all = self.queue::<CrowdedOut>(meta::CROWDED_OUT).await?;
+        if !all.iter().any(|c| c.held == gone || c.space == gone) {
+            return Ok(());
+        }
+        let again: Vec<String> = all
+            .into_iter()
+            .filter(|c| c.held == gone && c.space != gone)
+            .map(|c| c.space)
+            .collect();
+        if !again.is_empty() {
+            self.st().start_over.extend(again.iter().cloned());
+            self.refetch(&again).await?;
+        }
+        self.update_queue::<CrowdedOut>(meta::CROWDED_OUT, |mut all| {
+            all.retain(|c| c.held != gone && c.space != gone);
+            all
+        })
+        .await
     }
 
     /// Notes `lost` on a task again: the IDs of copies joined into it (`moved/join.rs`) that a merge
@@ -947,6 +986,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     "record {} exists in two spaces, ignoring the copy in {}",
                     r.id, r.space_id
                 ));
+                self.st().crowded_out.insert(CrowdedOut {
+                    held: c.space_id.clone(),
+                    space: r.space_id.clone(),
+                });
                 return Ok(None);
             }
         }

@@ -11,6 +11,7 @@ import {
   createItem,
   createList,
   createSection,
+  drafts,
   generateKey,
   habitPrefsRecordId,
   HttpError,
@@ -732,5 +733,140 @@ describe('a backup restored after a list was deleted for good', () => {
       if (online) await settle(server, [b]);
       expect(await lists(b)).toEqual([]);
     }
+  });
+
+  // Its tasks keep their IDs in the list's new copy, which another device hears of while the old
+  // list is still there: with the same pull, or before (nothing but the copy is on the server
+  // yet). One without a list of tasks to show for it would look as if they were lost.
+  it.each([0, 1, 2])(
+    'brings its tasks back on a device that had the old list too (%i syncs in between)',
+    async (syncs) => {
+      const { server, devices, list, newDevice } = await setup(2);
+      const [a, b] = devices as [SyncEngine, SyncEngine];
+      for (const title of ['one', 'two']) await createItem(a, list, { title, order: 'a0' });
+      await settle(server, devices);
+      const backup = await backupOf(a);
+      await purgeList(a, list);
+      for (let n = 0; n < syncs; n++) await a.sync();
+      await a.restoreBackup(backup, manifest);
+      await settle(server, devices);
+      const [now] = await lists(a);
+      for (const d of [a, b, await newDevice()]) {
+        await d.sync();
+        expect((await lists(d)).map((l) => l.id)).toEqual([now!.id]);
+        for (const title of ['one', 'two'])
+          expect(await titled(d, title)).toMatchObject([{ spaceId: now!.id }]);
+      }
+      // It stays so, and nothing is pulled again and again for it.
+      const { seq } = server;
+      await b.sync();
+      expect(server.seq).toBe(seq);
+      expect(await b.storage.getMeta('crowdedOut')).toBe('[]');
+    },
+  );
+
+  it("brings them back on a device whose app was closed before the old list went, and keeps what wasn't sent there", async () => {
+    const { server, devices, list, masterKey } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    const storage = new MemoryStorage();
+    const open = () =>
+      SyncEngine.create({
+        storage,
+        transport: server.transport(),
+        userId,
+        masterKey,
+        historyHoldMs: 0,
+      });
+    let b = await open();
+    const one = await createItem(a, list, { title: 'one', order: 'a0' });
+    await createItem(a, list, { title: 'two', order: 'a1' });
+    await settle(server, [a, b]);
+    const backup = await backupOf(a);
+    // The other device hears of the copy while the server still has the old list: its deletion
+    // is held up.
+    const online = server.transport();
+    setTransport(a, {
+      ...online,
+      push: async (req) => online.push({ ...req, delete_spaces: [] }),
+    });
+    await purgeList(a, list);
+    await a.restoreBackup(backup, manifest);
+    await a.sync();
+    await updateItem(b, one, { body: 'written offline' });
+    setTransport(b, {
+      ...online,
+      push: async () => {
+        throw new HttpError(503);
+      },
+    });
+    await b.sync().catch(() => {});
+    expect(await b.storage.getMeta('crowdedOut')).toContain(list);
+    b = await open();
+    setTransport(a, online);
+    // (Another change, so there is a push the deletion goes with.)
+    await a.deleteSpace(list);
+    await a.sync();
+    await settle(server, [b, a]);
+    const now = (await lists(a)).find((l) => l.id !== list);
+    expect((await lists(b)).map((l) => l.id)).toEqual([now!.id]);
+    expect(await titled(b, 'one')).toMatchObject([{ spaceId: now!.id }]);
+    expect(await titled(b, 'two')).toMatchObject([{ spaceId: now!.id }]);
+    expect(drafts(await b.rescued(), await b.storage.all())).toMatchObject([
+      { id: one, changes: [{ what: 'body', added: ['written offline'] }] },
+    ]);
+  });
+
+  it.each([0, 1, 2])('keeps what was changed offline in the old list (%i syncs)', async (syncs) => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    const one = await createItem(a, list, { title: 'one', order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await updateItem(b, one, { body: 'written offline' });
+    await purgeList(a, list);
+    for (let n = 0; n < syncs; n++) await a.sync();
+    await a.restoreBackup(backup, manifest);
+    await a.sync();
+    await a.sync();
+    await settle(server, [b, a]);
+    expect(await titled(b, 'one')).toMatchObject([{ spaceId: (await lists(a))[0]!.id }]);
+    const [draft, ...more] = drafts(await b.rescued(), await b.storage.all());
+    expect(more).toEqual([]);
+    expect(draft).toMatchObject({ id: one, title: 'one' });
+    expect(draft!.changes).toMatchObject([{ what: 'body', added: ['written offline'] }]);
+  });
+
+  it('goes into the list itself when the user is in it again', async () => {
+    const { server, devices, list } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    const one = await createItem(a, list, { title: 'one', order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    // Handed over, then deleted here: the server only takes them out of it, which the log of
+    // deletions doesn't tell from a deletion. Then invited again.
+    await a.storage.setMeta('spaceDeleteLog', JSON.stringify([{ id: list, at: Date.now() }]));
+    server.roles.set(list, 'editor');
+    await a.sync();
+    expect(await a.restoreBackup(backup, manifest)).toMatchObject({ skipped: 0 });
+    await settle(server, devices);
+    expect((await lists(a)).map((l) => l.id)).toEqual([list]);
+    expect(await titled(a, 'one')).toMatchObject([{ id: one, spaceId: list }]);
+  });
+
+  it('makes another copy when the last one is no longer theirs to write in', async () => {
+    const { server, devices, list } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    await createItem(a, list, { title: 'one', order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await purgeList(a, list);
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    const [copy] = await lists(a);
+    server.roles.set(copy!.id, 'viewer');
+    await a.sync();
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    expect((await lists(a)).filter((l) => l.id !== copy!.id)).toHaveLength(1);
   });
 });

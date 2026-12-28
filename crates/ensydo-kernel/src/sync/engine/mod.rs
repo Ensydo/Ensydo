@@ -192,6 +192,16 @@ pub struct QueuedPurge {
     pub restored: bool,
 }
 
+/// The server has records in `space` that this device leaves out, as `held` here has their IDs: a
+/// list restored under a new ID while the old one is still here. Pulled again once that one goes.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct CrowdedOut {
+    /// The space that has the IDs here.
+    pub held: String,
+    /// The space whose records were left out.
+    pub space: String,
+}
+
 /// `MoveBase`: a record a move here copied and purged, as it was then, and its server version.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -335,6 +345,8 @@ pub(crate) struct State {
     /// Lists the pull under way is to be followed by one from the start for (`stay_unmoved`):
     /// the cursors its pages bring don't count for them.
     pub start_over: BTreeSet<String>,
+    /// What the merge under way left out ([`CrowdedOut`]), not stored yet.
+    pub crowded_out: BTreeSet<CrowdedOut>,
     pub pulled: PullStats,
     pub held_ms: f64,
     pub saved_clock: Option<String>,
@@ -447,6 +459,8 @@ pub mod meta {
     /// The records a restore wrote that weren't here, by ID, until the server has them: one it
     /// says it deleted for good comes back under a new ID (`revived.rs`).
     pub const REVIVING: &str = "reviving";
+    /// Spaces with records left out because another space here has their IDs (`CrowdedOut`).
+    pub const CROWDED_OUT: &str = "crowdedOut";
     /// `META_CLOCK`
     pub const CLOCK: &str = "clock";
     /// `META_SCHEMA`
