@@ -39,7 +39,7 @@ struct ArrangeSheet: View {
   private var areas: [Browse.Area] { session.browse.shown.model?.areas ?? [] }
 
   private func say(_ what: String) {
-    arr(what + " " + arrange.lines.map(\.id.suffix(3)).joined(separator: ","))
+    arr(what + " " + arrange.lines.map { String($0.id.suffix(3)) }.joined(separator: ","))
   }
 
   var body: some View {
@@ -130,7 +130,7 @@ struct ArrangeSheet: View {
     writing += 1
     Task {
       await session.browse.written()
-      say("written \(Arrange(areas).lines.map(\.id.suffix(3)).joined(separator: ","))")
+      say("written \(Arrange(areas).lines.map { String($0.id.suffix(3)) }.joined(separator: ","))")
       writing -= 1
       if writing == 0, !asking { arrange = Arrange(areas) }
     }
