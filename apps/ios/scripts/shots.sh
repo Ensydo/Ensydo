@@ -73,7 +73,7 @@ both() {
   xcrun simctl ui "$sim" appearance light
 }
 xcrun simctl ui "$sim" appearance light
-if [ "$part" != tests ]; then
+if [ "$part" = all ] || [ "$part" = pictures ]; then
   both welcome -fresh YES
   both login-ended -fresh YES -ended YES
   both signin -fresh YES -signin YES
