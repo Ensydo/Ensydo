@@ -1620,7 +1620,7 @@ impl Screens {
                 #[cfg(not(feature = "markdown"))]
                 let card = task::build(v, cx, id);
                 card.map_or(Screen::Missing, |mut t| {
-                    let draft = self.comment_drafts.of(id);
+                    let draft = self.comment_drafts.of(&self.draft_ids(id));
                     t.name_me(self.own_profile(v, cx).as_ref(), cx);
                     t.color_tags(self.settings_fields());
                     t.assignee
