@@ -56,16 +56,18 @@ fn ms(wall: i64) -> f64 {
     t
 }
 
-/// `RESCUED_TYPES.has(payload.type)`.
+/// `RESCUED_TYPES.has(payload.type)`, and a routine's check-ins: kept for the routine a move made
+/// of it (`rejoin_moved`), never a draft.
 fn rescued_type(payload: &crate::merge::Obj) -> bool {
     payload
         .get("type")
         .and_then(Value::as_str)
-        .is_some_and(|t| RESCUED_TYPES.contains(&t))
+        .is_some_and(|t| RESCUED_TYPES.contains(&t) || t == "habitLog")
 }
 
 /// The base for a purge of a version that isn't the server's, `seq`, but an older one: the server
-/// leaves the record and hands its version back.
+/// leaves the record and hands its version back. Not for `seq` 1, the first record a space ever
+/// got: nothing is older, and the purge goes through.
 pub(super) fn older_than(seq: u64) -> u64 {
     seq.saturating_sub(1).max(1)
 }
@@ -669,9 +671,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if cur
                 .payload
                 .as_ref()
-                .and_then(|p| p.get("type"))
-                .and_then(Value::as_str)
-                == Some("item")
+                .is_some_and(|p| matches!(type_of(p), "item" | "habit" | "habitLog"))
             {
                 self.st().moves_to_check.insert(cur.id.clone());
             }

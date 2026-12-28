@@ -20,9 +20,10 @@ use crate::merge::{
     MERGE_STRATEGIES, MergeError, Obj, Strategy, max_t, merge_base, merge_entry, merge_text,
     set_fields, time_of,
 };
+use crate::repo::habits::{log_payload, log_ref};
 use crate::repo::items::{CopyIds, MAX_FORMER_IDS, NoMoved, move_tree, update_item};
-use crate::repo::write::{key_id_for, update_fields};
-use crate::repo::{fail, fields_of, str_field, truthy, type_of};
+use crate::repo::write::{TRASH_DAYS, key_id_for, update_fields};
+use crate::repo::{DAY_MS, fail, fields_of, str_field, truthy, type_of};
 use crate::sync::engine::{EngineError, FileCheck, RecordRef, Rescued, SyncEngine};
 use crate::sync::shell::Shell;
 use crate::sync::storage::{LocalRecord, StorageAdapter};
@@ -71,7 +72,7 @@ pub fn changed_since(
 ) -> Result<Option<Changed>, MergeError> {
     let kind = next.get("type").and_then(Value::as_str);
     if kind != copied.get("type").and_then(Value::as_str)
-        || !matches!(kind, Some("item" | "comment"))
+        || !matches!(kind, Some("item" | "comment" | "habit" | "habitLog"))
     {
         return Ok(None);
     }
@@ -128,9 +129,14 @@ pub fn changed_since(
         // When what changed was written, if it was brought over there itself.
         fields.insert(BROUGHT_AT.to_owned(), at.clone());
     }
-    if kind == "comment" {
-        // What its copy is found by (`comment_copy`).
-        for name in ["item", "author", "createdAt"] {
+    // What its copy is found by (`comment_copy`, `bring_days`).
+    let found_by: &[&str] = match kind {
+        "comment" => &["item", "author", "createdAt"],
+        "habitLog" => &["habit", "user", "year"],
+        _ => &[],
+    };
+    if !found_by.is_empty() {
+        for &name in found_by {
             if let Some(value) = fields_of(next).get(name) {
                 fields.insert(name.to_owned(), value.clone());
                 ts.insert(name.to_owned(), Value::String(time_of(next, name)));
@@ -152,21 +158,20 @@ pub fn changed_since(
     }))
 }
 
-/// `rescuedIds`: the IDs a kept record is about: its own, and a comment's task (what a move
-/// takes it to).
+/// `rescuedIds`: the IDs a kept record is about: its own, and a comment's task or a check-in's
+/// routine (what a move takes it to).
 #[must_use]
 pub fn rescued_ids(kept: &[Rescued]) -> Vec<String> {
     let mut ids = Vec::new();
     for k in kept {
         ids.push(k.id.clone());
-        if k.payload.get("type").and_then(Value::as_str) == Some("comment")
-            && let Some(item) = k
-                .payload
-                .get("fields")
-                .and_then(|f| f.get("item"))
-                .and_then(Value::as_str)
-        {
-            ids.push(item.to_owned());
+        let about = match type_of(&k.payload) {
+            "comment" => "item",
+            "habitLog" => "habit",
+            _ => continue,
+        };
+        if let Some(id) = str_field(fields_of(&k.payload), about) {
+            ids.push(id.to_owned());
         }
     }
     ids
@@ -175,14 +180,19 @@ pub fn rescued_ids(kept: &[Rescued]) -> Vec<String> {
 /// `MOVED_ITEM` and `MOVED_COMMENT`: values the move set for the copy, with the time of the
 /// move: the old list's section, parent, order and people don't apply where it went, so changes
 /// to them there are left out.
-fn set_by_move(is_item: bool, name: &str) -> bool {
-    if is_item {
-        matches!(
+fn set_by_move(kind: &str, name: &str) -> bool {
+    match kind {
+        "item" => matches!(
             name,
             "section" | "parent" | "order" | "formerIds" | "assignee" | "assignedBy"
-        )
-    } else {
-        name == "item"
+        ),
+        // Whose check-ins count is chosen with the move; the rest is the old form of what's in
+        // each user's habitPrefs and logs now.
+        "habit" => matches!(
+            name,
+            "mode" | "formerIds" | "order" | "reminders" | "category" | "archivedAt" | "checkins"
+        ),
+        _ => name == "item",
     }
 }
 
@@ -205,7 +215,7 @@ fn brought_at(written: &str, newest: &str) -> Option<String> {
 /// The field of a task or comment that says when values brought over to it were written: per
 /// field an entry with the time the value got in the copy and, as `at`, when it was written. It
 /// holds as long as the value has that time, so whatever is written to the field later ends it.
-const BROUGHT_AT: &str = "broughtAt";
+pub(crate) const BROUGHT_AT: &str = "broughtAt";
 
 /// The entry of [`BROUGHT_AT`] for a value with the time `t` in the copy.
 fn brought_entry(t: &str, written: &str) -> Value {
@@ -292,7 +302,7 @@ pub fn merge_into_moved(
     // Their `broughtAt`, by field.
     let mut marks = Obj::new();
     for (name, value) in &kept_fields {
-        if set_by_move(is_item, name) || name == BROUGHT_AT {
+        if set_by_move(kind, name) || name == BROUGHT_AT {
             continue;
         }
         let strategy = strategy_of(kind, name);
@@ -779,6 +789,9 @@ async fn may_have_left_behind<St: StorageAdapter, T: Transport, Sh: Shell>(
     {
         return Ok(true);
     }
+    if checkins_left_behind(engine, ids).await? {
+        return Ok(true);
+    }
     let kids = engine.storage.children_of(ids).await?;
     let mut refs: Vec<String> = Vec::new();
     for r in &kids {
@@ -797,12 +810,170 @@ async fn may_have_left_behind<St: StorageAdapter, T: Transport, Sh: Shell>(
             .any(Option::is_none))
 }
 
+fn type_of_record(r: &LocalRecord) -> &str {
+    r.payload.as_ref().map_or("", type_of)
+}
+
+/// Whether check-ins around these IDs (moved routines, check-ins whose routine wasn't here) still
+/// name a routine that isn't here.
+async fn checkins_left_behind<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    ids: &[String],
+) -> crate::repo::Result<bool> {
+    let mut habits: BTreeSet<String> = BTreeSet::new();
+    let mut named: Vec<String> = Vec::new();
+    for r in engine.storage.get_many(ids).await?.iter().flatten() {
+        match type_of_record(r) {
+            "habit" | "habitPrefs" => habits.extend(former_ids(r).map(str::to_owned)),
+            "habitLog" => named.extend(
+                r.payload
+                    .as_ref()
+                    .and_then(|p| str_field(fields_of(p), "habit"))
+                    .map(str::to_owned),
+            ),
+            _ => {}
+        }
+    }
+    if engine
+        .storage
+        .get_many(&named)
+        .await?
+        .iter()
+        .any(Option::is_none)
+    {
+        return Ok(true);
+    }
+    if habits.is_empty() {
+        return Ok(false);
+    }
+    let mut spaces: Vec<String> = engine.spaces().await?.into_iter().map(|s| s.id).collect();
+    if !spaces.iter().any(|s| s == engine.personal_space()) {
+        spaces.push(engine.personal_space().to_owned());
+    }
+    for habit in &habits {
+        if engine.storage.get(habit).await?.is_some() {
+            continue;
+        }
+        for space in &spaces {
+            let logs = engine.storage.habit_logs(space, habit).await?;
+            if logs.iter().any(|r| {
+                r.payload.as_ref().is_some_and(|p| {
+                    type_of(p) == "habitLog" && str_field(fields_of(p), "habit") == Some(habit)
+                })
+            }) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Brings check-ins (`log`, a habitLog of the space `from`, or the days of one that changed) to
+/// the routine a move made of theirs, `to`: into the log there of the same user and year. Day by
+/// day, the newer one stays, as in any merge: a copied day keeps the time it was written.
+///
+/// Out of a list into the personal space only this user's own come along, as with the move. A day
+/// there may hold everyone's together, which the user's own count alone must not lower: the higher
+/// count stays. (Adding what the user's went up by would be closer, but couldn't be told from
+/// having been added already.)
+///
+/// Every device that brings the same days over makes the same record. Returns its ID, `None` for
+/// days that don't come along.
+async fn bring_days<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    log: &Obj,
+    from: &str,
+    to: &LocalRecord,
+) -> crate::repo::Result<Option<String>> {
+    let me = engine.personal_space();
+    let f = fields_of(log);
+    let (Some(user), Some(year)) = (str_field(f, "user"), f.get("year").and_then(Value::as_i64))
+    else {
+        return Ok(None);
+    };
+    let leaves_list = to.space_id == me && from != me;
+    // The personal space's are this user's, whatever they say.
+    let user = if from == me { me } else { user };
+    if leaves_list && user != me {
+        return Ok(None);
+    }
+    let days = f.get("days").and_then(Value::as_object);
+    let Some(days) = days.filter(|days| !days.is_empty()) else {
+        return Ok(None);
+    };
+    let (id, key_id) = log_ref(engine, &to.space_id, &to.id, user, year).await?;
+    let target = RecordRef {
+        space_id: to.space_id.clone(),
+        id: id.clone(),
+        key_id,
+    };
+    engine
+        .write(&target, |cur| {
+            let cur = cur.filter(|c| type_of(c) == "habitLog");
+            let there = cur.and_then(|c| fields_of(c).get("days")?.as_object());
+            let days: Obj = days
+                .iter()
+                .map(|(date, day)| {
+                    let day = if leaves_list {
+                        higher_count(day, there.and_then(|t| t.get(date)))
+                    } else {
+                        day.clone()
+                    };
+                    (date.clone(), day)
+                })
+                .collect();
+            let next = log_payload(&to.id, user, year, &days);
+            let merged = match cur {
+                Some(cur) => merge_payloads(cur, &next, None)?,
+                None => next,
+            };
+            // As in `merge_kept`.
+            engine.hlc_receive(&max_t(&merged)?)?;
+            Ok(merged)
+        })
+        .await?;
+    Ok(Some(id))
+}
+
+/// `day`, brought out of a list, so that merging it with `had`, the day there, leaves the higher
+/// count of the two. Whom it was for only means something in a list.
+fn higher_count(day: &Value, had: Option<&Value>) -> Value {
+    let Value::Object(e) = day else {
+        return day.clone();
+    };
+    let count = |e: &Obj| {
+        let count = fields_of(e).get("count");
+        count.and_then(Value::as_f64).unwrap_or(0.0)
+    };
+    let mut fields = fields_of(e).clone();
+    let mut ts = e
+        .get("ts")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    fields.shift_remove("for");
+    ts.shift_remove("for");
+    if let Some(Value::Object(had)) = had {
+        if count(had) >= count(e) {
+            fields.shift_remove("count");
+            ts.shift_remove("count");
+        } else if let Some(at) = brought_at(&time_of(e, "count"), &time_of(had, "count")) {
+            ts.insert("count".into(), Value::String(at));
+        }
+    }
+    let mut out = e.clone();
+    out.insert("ts".into(), Value::Object(ts));
+    out.insert("fields".into(), Value::Object(fields));
+    Value::Object(out)
+}
+
 /// `rejoinMoved`: brings what moves left behind over to where it went (see `repo/moved.ts`):
 /// - merges the edits kept of a purged task ([`SyncEngine::rescued`]) into the live task whose
 ///   `formerIds` name it, and those of a purged comment into the comment's moved copy;
 /// - puts comments and subtasks whose task is gone but named in a live task's `formerIds` under
 ///   that task: moved into its list under IDs every device derives the same, so two devices
 ///   doing it make one record;
+/// - brings a moved routine's check-ins that the move didn't know to the new one ([`bring_days`]);
 /// - joins two copies of one task in the same list ([`join`]).
 ///
 /// With `ids` (what a sync found to look at), it reads everything only when something around
@@ -829,18 +1000,19 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     // The live task each former ID went to; of two (moved at once on two devices), the same one
     // on every device.
     let mut moved_to: BTreeMap<String, &LocalRecord> = BTreeMap::new();
-    // All of them, the one above first.
+    // All of them, the one above first. Routines apart: everyone who can edit a list can write any
+    // ID into `formerIds`, a task's into a routine's too, and nothing of a task may go to a routine.
     let mut copies: BTreeMap<String, Vec<&LocalRecord>> = BTreeMap::new();
+    let mut routines: BTreeMap<String, Vec<&LocalRecord>> = BTreeMap::new();
     for r in &all {
-        let Some(p) = r.payload.as_ref().filter(|p| type_of(p) == "item") else {
-            continue;
+        let of = match type_of_record(r) {
+            "item" => &mut copies,
+            "habit" => &mut routines,
+            _ => continue,
         };
-        let Some(Value::Array(former)) = fields_of(p).get("formerIds") else {
-            continue;
-        };
-        for id in former.iter().filter_map(Value::as_str) {
+        for id in former_ids(r) {
             // Kept in order while they come in: the only sort of records here would cost 7 KB of WASM.
-            let to = copies.entry(id.to_owned()).or_default();
+            let to = of.entry(id.to_owned()).or_default();
             let at = to.partition_point(|x| cmp_utf16(&x.id, &r.id).is_le());
             to.insert(at, r);
         }
@@ -878,16 +1050,55 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     // A list the server doesn't know (not synced yet) is this user's own.
     let writable = |s: &str| roles.get(s) != Some(&SpaceRole::Viewer);
 
+    // Where a move took a task (one of `copies`) or a routine (one of `routines`).
+    let gone_to = |id: &str, routine: bool| -> Option<&LocalRecord> {
+        let to = if routine { &routines } else { &copies }.get(id)?;
+        let can = to.iter().find(|r| writable(&r.space_id));
+        can.or(to.first()).copied()
+    };
+    // A routine that was in `space`. Everyone who can edit a list can write any ID into
+    // `formerIds` there, so that alone never takes what's in the personal space into a list: that
+    // it was moved, this user's own habitPrefs must say, which only they can write.
+    let me = engine.personal_space();
+    let mine: Vec<&Obj> = all
+        .iter()
+        .filter(|r| r.space_id == me)
+        .filter_map(|r| r.payload.as_ref())
+        .filter(|p| type_of(p) == "habitPrefs")
+        .collect();
+    let routine_gone_to = |id: &str, space: &str| -> Option<&LocalRecord> {
+        if space != me {
+            return gone_to(id, true);
+        }
+        mine.iter()
+            .filter(|p| former_ids_in(p).any(|former| former == id))
+            .filter_map(|p| str_field(fields_of(p), "habit"))
+            // Maybe moved on from there since, by anyone in that list.
+            .filter_map(|to| by_id.get(to).copied().or_else(|| gone_to(to, true)))
+            .filter(|to| type_of_record(to) == "habit")
+            .min_by(|a, b| {
+                let of = |r: &LocalRecord| !writable(&r.space_id);
+                of(a).cmp(&of(b)).then_with(|| cmp_utf16(&a.id, &b.id))
+            })
+    };
+
+    #[expect(clippy::cast_precision_loss, reason = "a ms timestamp, far below 2^53")]
+    let now = engine.wall() as f64;
+    let too_large = |id: &str, to: &LocalRecord| {
+        engine
+            .shell
+            .warn(&format!("changes kept of {id} are too large for {}", to.id));
+    };
     let mut waits: Option<TransportError> = None;
     let mut done: Vec<String> = Vec::new();
     for kept in rescued {
         let p = &kept.payload;
         // Of several copies, one that can be written.
         let to: Option<&LocalRecord> = match type_of(p) {
-            "item" => copies.get(&kept.id).and_then(|to| {
-                let can = to.iter().find(|r| writable(&r.space_id));
-                can.or(to.first()).copied()
-            }),
+            "item" => gone_to(&kept.id, false),
+            "habit" => routine_gone_to(&kept.id, &kept.space_id),
+            "habitLog" => str_field(fields_of(p), "habit")
+                .and_then(|habit| routine_gone_to(habit, &kept.space_id)),
             "comment" => str_field(fields_of(p), "item").and_then(|item| {
                 let (mut on, viewed): (Vec<&str>, Vec<&str>) = copies_of(item, &by_id, &copies)
                     .into_iter()
@@ -898,13 +1109,18 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             _ => None,
         };
         match to {
+            Some(to) if writable(&to.space_id) && type_of(p) == "habitLog" => {
+                match bring_days(engine, p, &kept.space_id, to).await {
+                    Ok(_) => done.push(kept.id.clone()),
+                    // As for a task below.
+                    Err(EngineError::RecordTooLarge { .. }) => too_large(&kept.id, to),
+                    Err(e) => return Err(e),
+                }
+            }
             Some(to) if writable(&to.space_id) => match merge_kept(engine, &kept, to).await {
                 Ok(()) => done.push(kept.id.clone()),
                 // Too large together: it stays kept, and the others go on.
-                Err(EngineError::RecordTooLarge { .. }) => engine.shell.warn(&format!(
-                    "changes kept of {} are too large for {}",
-                    kept.id, to.id
-                )),
+                Err(EngineError::RecordTooLarge { .. }) => too_large(&kept.id, to),
                 // Kept until attachments are on again; what has no files goes on.
                 Err(EngineError::Transport(e)) if files_off(&e) => waits = Some(e),
                 Err(e) => return Err(e),
@@ -916,7 +1132,10 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             // Others' changes to what a move here copied, and the copy is gone (deleted for
             // good since): nothing to bring them to, and no task to restore.
             None => {
-                if kept.partial == Some(true) {
+                // Check-ins are no draft: their routine was deleted for good, unless the one it
+                // was moved to is still to come.
+                let old = type_of(p) == "habitLog" && now - kept.at > TRASH_DAYS * DAY_MS;
+                if kept.partial == Some(true) || old {
                     done.push(kept.id.clone());
                 }
             }
@@ -924,6 +1143,36 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     if !done.is_empty() {
         engine.forget_rescued(&done).await?;
+    }
+
+    // Check-ins of a routine that was moved on, which the move didn't know: the first of a year on
+    // another device, or on one that hadn't heard of the move yet.
+    for r in &all {
+        let Some(p) = r.payload.as_ref().filter(|p| type_of(p) == "habitLog") else {
+            continue;
+        };
+        let Some(habit) = str_field(fields_of(p), "habit").filter(|id| !here.contains(id)) else {
+            continue;
+        };
+        let Some(to) = routine_gone_to(habit, &r.space_id) else {
+            continue;
+        };
+        if writable(&r.space_id) && writable(&to.space_id) {
+            let made = match bring_days(engine, p, &r.space_id, to).await {
+                Ok(Some(made)) => made,
+                // Somebody else's, and the routine went to Only me here: they stay, as somebody
+                // may have moved it to another list at the same time, and bring them there.
+                Ok(None) => continue,
+                // It stays where it is, and the others go on.
+                Err(EngineError::RecordTooLarge { .. }) => {
+                    too_large(&r.id, to);
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+            let gone = std::slice::from_ref(&r.id);
+            engine.purge(gone, std::slice::from_ref(r), &[made]).await?;
+        }
     }
 
     // Where a record's task or parent is: here, or the live task a move took it to.

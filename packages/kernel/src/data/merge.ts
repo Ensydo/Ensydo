@@ -174,6 +174,8 @@ export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strat
     often: 'lww',
     amount: 'lww',
     who: 'lww',
+    formerIds: 'lww',
+    broughtAt: 'entries',
   },
   habitLog: { habit: 'lww', user: 'lww', year: 'lww', days: 'entries' },
   habitPrefs: {
@@ -182,6 +184,7 @@ export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strat
     order: 'lww',
     category: 'lww',
     archivedAt: 'lww',
+    formerIds: 'lww',
   },
   habitCategory: { name: 'lww', order: 'lww', deletedAt: 'lww' },
   calendar: {

@@ -303,10 +303,11 @@ impl Draft {
 /// comment kept without its task.
 #[must_use]
 pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
-    // Changes from elsewhere on their way to a moved copy are no task of their own.
+    // Changes from elsewhere on their way to a moved copy are no task of their own, nor are
+    // check-ins.
     let mut kept: Vec<&Rescued> = rescued
         .iter()
-        .filter(|k| !k.partial.unwrap_or(false))
+        .filter(|k| !k.partial.unwrap_or(false) && type_of(&k.payload) != "habitLog")
         .collect();
     if kept.is_empty() {
         return Vec::new();
