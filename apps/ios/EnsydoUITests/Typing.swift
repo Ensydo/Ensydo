@@ -28,4 +28,6 @@ extension XCUIApplication {
 
 extension XCUIElement {
   @MainActor var stringValue: String? { value as? String }
+  /// A title in its field, starting with a link's Markdown.
+  @MainActor var isWritten: Bool { stringValue?.hasPrefix("[") == true }
 }
