@@ -1679,6 +1679,7 @@ async fn attach(
     }
     let recorded = record_attachment(
         &engine,
+        &space,
         &file.item,
         &id,
         &file.name.0,
