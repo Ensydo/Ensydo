@@ -1,0 +1,64 @@
+import { expect } from '@playwright/test';
+import { deleteFromDetail, reload, saved, setUp, tasks, test, withMotion } from './helpers';
+
+// A deleted task's details, opened again by Forward, a reload or its link, looked like any other
+// task's (wfgdxuBA): they say it's in the trash, with the trash's Restore.
+
+for (const phone of [false, true]) {
+  // @feature:history.trash @feature:tasks.delete
+  test(`a deleted task opened again says it's in the trash and can be restored, ${phone ? 'phone' : 'desktop'} (wfgdxuBA)`, async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext(
+      phone
+        ? { ...withMotion, hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }
+        : withMotion,
+    );
+    const a = await ctx.newPage();
+    await setUp(a, `e2e-trashed-${phone}-${Date.now()}`, (s) =>
+      s.tasks(s.inbox, ['Call the vet', 'Water plants']),
+    );
+    const detail = a.getByTestId('task-detail').filter({ visible: true });
+    const banner = a.getByTestId('trash-banner');
+    const title = detail.getByLabel('Title', { exact: true });
+    const row = tasks(a).filter({ hasText: 'Call the vet' });
+
+    await row.getByTestId('task-title').click();
+    await expect(title).toHaveValue('Call the vet');
+    await expect(a).toHaveURL(/\/t\//);
+    const link = a.url();
+    await expect(banner).toHaveCount(0);
+
+    // Its details close without saying so on their way out.
+    await a.evaluate(() => {
+      const w = window as unknown as { __said: boolean };
+      w.__said = false;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid=trash-banner]')) w.__said = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await deleteFromDetail(detail);
+    await expect(detail).toHaveCount(0);
+    await expect(row).toHaveCount(0);
+    expect(await a.evaluate(() => (window as unknown as { __said: boolean }).__said)).toBe(false);
+    await saved(a);
+
+    // (A desktop's details have no entry of their own to go forward to.)
+    if (phone) await a.goForward();
+    else await a.goto(link);
+    await expect(title).toHaveValue('Call the vet');
+    await expect(banner).toContainText('This task is in the trash');
+
+    await reload(a);
+    await expect(title).toHaveValue('Call the vet');
+    await expect(banner).toBeVisible();
+
+    await banner.getByRole('button', { name: 'Restore' }).click();
+    await expect(banner).toHaveCount(0);
+    await expect(title).toHaveValue('Call the vet');
+    await saved(a);
+    await a.goto('/');
+    await expect(row).toHaveCount(1);
+    await ctx.close();
+  });
+}

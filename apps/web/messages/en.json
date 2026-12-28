@@ -3470,6 +3470,8 @@
   "privacy_short": "Encrypted on your devices: this server can't read your tasks.",
   "privacy_to_app": "Open the app",
   "privacy_desc": "What the app sends, and how your data is protected.",
+  "task_in_trash": "This task is in the trash",
+  "note_in_trash": "This note is in the trash",
   "wontdo_name": "Won’t do",
   "wontdo_action": "Won’t do",
   "wontdo_reopen": "Reopen",

@@ -43,6 +43,7 @@
   onchange={(id, c) => act.change(id, c)}
   ontoggle={(d) => act.toggle(task, d)}
   ondelete={() => act.remove(task)}
+  onrestore={() => data.updateItem(task.id, { deletedAt: null })}
   onmove={(listId, section) => act.move(task, listId, section)}
   ondone={inSheet ? () => (sel.selectedId = null) : undefined}
   subtasks={data.view.subtasks.get(task.id) ?? []}
