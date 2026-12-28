@@ -184,7 +184,8 @@ final class Transfers: @unchecked Sendable {
 
   private func folder(of file: URL) throws {
     let folder = file.deletingLastPathComponent()
-    if folder == temporary || folder == taken { return try Files.plain(folder) }
+    // By path: a folder's URL ends in "/" or doesn't, by whether the folder is there.
+    if [temporary.path, taken.path].contains(folder.path) { return try Files.plain(folder) }
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
   }
 
