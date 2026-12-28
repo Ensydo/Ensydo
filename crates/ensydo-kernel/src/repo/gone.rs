@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{Result, fail, type_of};
+use super::{Result, fail, fields_of, truthy, type_of};
 use crate::js::cmp_utf16;
 use crate::merge::Obj;
 use crate::moved::{former_ids, set_by_move};
@@ -139,7 +139,8 @@ pub fn changes_here(id: &str, record: &str, changes: &Obj) -> Obj {
 
 /// The task that was moved from `id`. Of several (moved at once on two devices) one in a list only
 /// this user is in comes first: members of a shared one could write any ID into `formerIds`. Then
-/// the same one on every device. Never one that can only be viewed.
+/// one that isn't in the trash, then the same one on every device. Never one that can only be
+/// viewed.
 fn moved_from<'a>(
     spaces: &BTreeMap<String, SpaceInfo>,
     all: &'a [LocalRecord],
@@ -148,12 +149,18 @@ fn moved_from<'a>(
     // A list the server doesn't know (not synced yet) is this user's own.
     let viewed = |s: &str| spaces.get(s).is_some_and(|s| s.role == SpaceRole::Viewer);
     let shared = |s: &str| spaces.get(s).is_some_and(|s| s.members > 1);
+    let trashed = |r: &LocalRecord| {
+        r.payload
+            .as_ref()
+            .is_some_and(|p| truthy(fields_of(p).get("deletedAt")))
+    };
     all.iter()
         .filter(|r| is_item(r) && !viewed(&r.space_id))
         .filter(|r| former_ids(r).any(|former| former == id))
         .min_by(|a, b| {
             shared(&a.space_id)
                 .cmp(&shared(&b.space_id))
+                .then_with(|| trashed(a).cmp(&trashed(b)))
                 .then_with(|| cmp_utf16(&a.id, &b.id))
         })
 }

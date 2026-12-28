@@ -597,6 +597,16 @@ impl Host {
         F: FnOnce(Rc<Engine>) -> Fut + 'static,
         Fut: Future<Output = Result<(), EngineError>> + 'static,
     {
+        self.spawn_as(which, |engine| async move { (None, call(engine).await) });
+    }
+
+    /// [`Self::spawn`] for a call that may turn out to be another one than it was asked as (a
+    /// write of a task that has moved): the shell is told of that one.
+    fn spawn_as<F, Fut>(&mut self, which: Call, call: F)
+    where
+        F: FnOnce(Rc<Engine>) -> Fut + 'static,
+        Fut: Future<Output = (Option<Call>, Result<(), EngineError>)> + 'static,
+    {
         let (opened, slot, bridge) = (
             self.opened.clone(),
             Rc::clone(&self.engine),
@@ -605,9 +615,12 @@ impl Host {
         self.exec.spawn(Box::pin(async move {
             opened.wait().await;
             let engine = slot.borrow().clone();
-            let error = match engine {
-                Some(engine) => call(engine).await.err().map(|e| e.to_string()),
-                None => Some("the engine isn't open".to_owned()),
+            let (which, error) = match engine {
+                Some(engine) => {
+                    let (was, done) = call(engine).await;
+                    (was.unwrap_or(which), done.err().map(|e| e.to_string()))
+                }
+                None => (which, Some("the engine isn't open".to_owned())),
             };
             // A change made here goes out soon, as `add` and `complete` ask (the web's sync
             // trigger after a write).
@@ -842,19 +855,29 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
             // `null` is a value (TS's `completedAt: null`), never a removal: a removed field
             // keeps no time, so an older edit made elsewhere would win over it (merge.ts
             // `setFields`).
-            host.spawn(call, move |e| async move {
-                let (record, fields) = here(&e, record, fields).await?;
-                let changes: Vec<(String, Option<Value>)> =
-                    fields.into_iter().map(|(k, v)| (k, Some(v))).collect();
-                let record = with_key(&e, record).await?;
-                e.write(&record, |cur| {
-                    let clock = e.edit_clock();
-                    let base = cur.cloned().unwrap_or_else(new_task);
-                    let next = set_fields(&base, &changes, &mut |previous| clock(previous))?;
-                    readable(&next, now)?;
-                    Ok(next)
-                })
-                .await
+            host.spawn_as(call, move |e| async move {
+                let (record, fields) = match here(&e, record, fields).await {
+                    Ok(here) => here,
+                    Err(err) => return (None, Err(err)),
+                };
+                // Where it went is what the screens read again.
+                let wrote = Call::Write {
+                    id: record.id.clone(),
+                };
+                let done = async {
+                    let changes: Vec<(String, Option<Value>)> =
+                        fields.into_iter().map(|(k, v)| (k, Some(v))).collect();
+                    let record = with_key(&e, record).await?;
+                    e.write(&record, |cur| {
+                        let clock = e.edit_clock();
+                        let base = cur.cloned().unwrap_or_else(new_task);
+                        let next = set_fields(&base, &changes, &mut |previous| clock(previous))?;
+                        readable(&next, now)?;
+                        Ok(next)
+                    })
+                    .await
+                };
+                (Some(wrote), done.await)
             });
         }
     }
