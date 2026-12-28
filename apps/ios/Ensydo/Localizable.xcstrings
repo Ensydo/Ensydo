@@ -2853,6 +2853,16 @@
         }
       }
     },
+    "Browser on %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browser auf %@"
+          }
+        }
+      }
+    },
     "Calendar": {
       "localizations": {
         "de": {
@@ -5363,6 +5373,16 @@
         }
       }
     },
+    "It’s the only way back in if you forget your password. Make a new one and keep it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur mit ihm kommst du wieder rein, wenn du dein Passwort vergisst. Erstell einen neuen und bewahre ihn auf."
+          }
+        }
+      }
+    },
     "I’ve kept them": {
       "localizations": {
         "de": {
@@ -7115,6 +7135,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur ich"
+          }
+        }
+      }
+    },
+    "Only on this device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur auf diesem Gerät"
           }
         }
       }
@@ -10955,6 +10985,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein Name, Bild, deine Buchstaben und Farbe."
+          }
+        }
+      }
+    },
+    "Your recovery key isn’t saved yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Wiederherstellungsschlüssel ist noch nicht gespeichert"
           }
         }
       }
