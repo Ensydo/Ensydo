@@ -23,6 +23,8 @@ public final class Tips {
 
   private var due: Tip?
   private var allowed = false
+  /// Asked about, while its card is open.
+  @ObservationIgnored private var asked: Explained?
   /// Learned since the start: told once, not on each swipe.
   private var told: Set<String> = []
   @ObservationIgnored private var open = false
@@ -40,7 +42,7 @@ public final class Tips {
 
   func end() {
     open = false
-    (due, allowed, explaining) = (nil, false, nil)
+    (due, allowed, explaining, asked) = (nil, false, nil, nil)
     told = []
   }
 
@@ -49,7 +51,10 @@ public final class Tips {
     due = call["due"]?.array?.lazy.compactMap { $0.string.flatMap(Tip.init) }
       .first { !told.contains($0.rawValue) }
     allowed = call["allowed"]?.bool ?? false
-    if let id = call["explain"]?.string { explaining = Explained(rawValue: id) }
+    if let asked, call["explain"]?.string == asked.rawValue {
+      explaining = asked
+      self.asked = nil
+    }
   }
 
   // MARK: The app's
@@ -84,11 +89,13 @@ public final class Tips {
   /// A checklist or a subtask was started on this task; the core says whether it's the first.
   public func explain(_ what: Explained, on task: String) {
     guard explaining == nil, !told.contains(what.rawValue) else { return }
+    asked = what
     tell("explain", what.rawValue, ["task": .string(task)])
   }
 
   /// Got it, or not (its card closed).
   public func explained(_ understood: Bool) {
+    asked = nil
     guard let what = explaining else { return }
     explaining = nil
     if understood { learned(what.rawValue) } else { tell("hidden", what.rawValue) }

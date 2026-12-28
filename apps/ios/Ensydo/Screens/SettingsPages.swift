@@ -414,7 +414,7 @@ struct HelpPage: View {
         .accessibilityIdentifier("tips")
         // @feature:settings.tips-reset
         if again {
-          Text("Tips will show again").foregroundStyle(Tone.mutedForeground)
+          SettingsNote(String(localized: "Tips will show again"))
         } else {
           SettingsAction("Show all tips again", id: "tips again") {
             session.tips.reset()
@@ -424,6 +424,7 @@ struct HelpPage: View {
       }
     }
     HelpTipCards { tip in
+      if tip == .swipe { session.tips.learned(.swipe) }
       ways.tipCame = false
       ways.tip = tip
       // Those two have no tasks of their own.
