@@ -765,6 +765,29 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:calendar.add-task
+  // @feature:calendar.views
+  @Test func aTapOnTheCalendarAddsATaskThere() async throws {
+    let s = try await started()
+    let today = try await screen(s, .page(.calendarDays(from: nil, count: 3)), as: CalendarDays.self)
+    #expect(today.days.count == 3 && today.days[0].today)
+    let date = today.days[1].date
+    // In the half hour under the finger.
+    await s.add("Call Ben", from: .calendar(date: date, minute: 9 * 60 + 44))
+    await s.add("Bake", from: .calendar(date: date, minute: nil))
+    let days = try await screen(
+      s, .page(.calendarDays(from: nil, count: 3)), as: CalendarDays.self
+    ) { $0.days[1].blocks.count == 1 && $0.days[1].untimed.count == 1 }
+    let block = try #require(days.days[1].blocks.first)
+    #expect(block.item.title == "Call Ben" && block.from == "09:30" && block.point)
+    #expect(block.column == 0 && block.columns == 1)
+    #expect(days.days[1].untimed.map(\.title) == ["Bake"])
+    #expect(days.bars.isEmpty)
+    let week = try await screen(
+      s, .page(.calendarDays(from: today.next, count: 7)), as: CalendarDays.self)
+    #expect(week.days.count == 7 && !week.days[0].today)
+  }
+
   // @feature:comments.draft
   // @feature:comments.reply-edit-delete
   @Test func aCommentIsChangedDeletedAndBack() async throws {
