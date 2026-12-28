@@ -151,6 +151,16 @@
         }
       }
     },
+    "%@ is still in %@. Only a list’s owner can remove people from it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist noch in %@. Nur der Besitzer einer Liste kann Leute daraus entfernen."
+          }
+        }
+      }
+    },
     "%@ isn’t an iCalendar file (.ics).": {
       "localizations": {
         "de": {
@@ -16091,6 +16101,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "gestern"
+          }
+        }
+      }
+    },
+    "“%@” (owner: %@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ (Besitzer: %@)"
           }
         }
       }
