@@ -115,7 +115,7 @@ struct SharedInTests {
     await s.takeShared()
     #expect(s.problem == "shared_file")
     let waiting = try #require(box.waiting(for: store).first)
-    #expect(waiting.pictures.first?.there != nil)
+    #expect(try waiting.pictures().first?.there != nil)
     try files.removeItem(at: blocked)
     await s.takeShared()
     #expect(box.waiting(for: store).isEmpty)
@@ -155,6 +155,40 @@ struct SharedInTests {
     let card = try await screen(again, .task(id), as: TaskCard.self) { !$0.attachments.isEmpty }
     #expect(card.attachments.count == 1)
     #expect(again.problem == nil)
+  }
+
+  /// The phone locks while the first is taken in: the pictures of the next can't be read, which
+  /// doesn't make them no pictures.
+  @Test func whatCantBeReadNowStays() async throws {
+    let s = try await started()
+    _ = try await inbox(s, count: 0)
+    let store = try #require(s.kept?.store)
+    let only = try share(pictures: ["Leak.png"])
+    let both = try share(text: "Ring the plumber", pictures: ["Tap.png"])
+    let plain = try share(text: "Buy a washer")
+    for locked in [only + "/0", only + "/item.json"] {
+      var cut = box
+      cut.open = {
+        if $0.path.hasSuffix(locked) || $0.path.hasSuffix(both + "/0") { throw CocoaError(.fileReadNoPermission) }
+        return try FileHandle(forReadingFrom: $0)
+      }
+      s.shares = cut
+      await s.takeShared()
+      #expect(s.problem == nil)
+      #expect(Set(box.waiting(for: store).map(\.id)) == [only, both])
+      #expect(cut.left(for: store) == 2)
+      #expect(try await inbox(s, count: 1) == ["Buy a washer"])
+    }
+    #expect(plain != only)
+
+    s.shares = box
+    await s.takeShared()
+    #expect(box.left(for: store) == 0)
+    #expect(try await inbox(s, count: 3).count == 3)
+    for id in [only, both] {
+      let card = try await screen(s, .task(id), as: TaskCard.self) { !$0.attachments.isEmpty }
+      #expect(card.attachments.count == 1)
+    }
   }
 
   @Test func overAFormWithTextInItNoCardOpens() async throws {
@@ -210,6 +244,52 @@ struct SharedInTests {
     await s.takeShared()
     #expect(try await inbox(s, count: 0).isEmpty)
     #expect(s.sharedIn == nil)
+  }
+
+  /// Start syncing puts the store aside, and deletes it once its tasks are in the account: what was
+  /// shared to it is taken in first, or it doesn't start.
+  @Test func startSyncingLeavesNoShareBehind() async throws {
+    let s = try await started()
+    _ = try await inbox(s, count: 0)
+    let store = try #require(s.kept?.store)
+    try share(pictures: ["Leak.png"])
+    var locked = box
+    locked.open = {
+      if $0.lastPathComponent == "0" { throw CocoaError(.fileReadNoPermission) }
+      return try FileHandle(forReadingFrom: $0)
+    }
+    s.shares = locked
+    #expect(await s.startSyncing() == "files")
+    #expect(s.phase == .open)
+    #expect(box.left(for: store) == 1)
+    // It stayed, so shares go to it still.
+    try share(text: "Ring the plumber")
+
+    s.shares = box
+    // The picture is attached in a moment.
+    var end = await s.startSyncing()
+    for _ in 0..<500 where end == "files" {
+      try await Task.sleep(for: .milliseconds(10))
+      end = await s.startSyncing()
+    }
+    #expect(end == nil)
+    #expect(box.left(for: store) == 0)
+    #expect(throws: SharedInbox.Refusal.nowhere) { try box.begin() }
+    await s.resumeLocal()
+    s.visible(true)
+    #expect(try await inbox(s, count: 2).count == 2)
+  }
+
+  /// Its folder is there still, but nobody would take it in.
+  @Test func oneFinishedAfterItsStoreClosedSaysSo() throws {
+    let store = UUID().uuidString.lowercased()
+    try box.open(store)
+    let late = try box.begin()
+    box.close()
+    #expect(throws: SharedInbox.Refusal.failed) {
+      try late.keep(title: "", text: "Too late", url: "", pictures: [], at: .now)
+    }
+    #expect(box.left(for: store) == 0)
   }
 
   @Test func whatIsNobodysIsDeleted() throws {
@@ -276,13 +356,13 @@ struct SharedInTests {
     let there = box.root.appendingPathComponent(store).appendingPathComponent(id)
     try Data("no picture".utf8).write(to: there.appendingPathComponent("1"))
     let item = try #require(box.waiting(for: store).first)
-    #expect(item.pictures.map(\.index) == [0])
+    #expect(try item.pictures().map(\.index) == [0])
     // A link out of the folder isn't followed.
     try files.removeItem(at: there.appendingPathComponent("0"))
     let secret = group.appendingPathComponent("secret")
     try Self.png.write(to: secret)
     try files.createSymbolicLink(at: there.appendingPathComponent("0"), withDestinationURL: secret)
-    #expect(item.pictures.isEmpty)
+    #expect(try item.pictures().isEmpty)
 
     try Data(#"{"title":"","text":"","url":"file:///a","pictures":[],"at":0}"#.utf8)
       .write(to: there.appendingPathComponent("item.json"))

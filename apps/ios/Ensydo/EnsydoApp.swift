@@ -233,11 +233,14 @@ enum Launch {
       session.elsewhere = { _ in NoServer() }
       return session
     }
+    // Without its team's prefix no key could be read: such a build mustn't start at all.
+    let group = Bundle.main.object(forInfoDictionaryKey: "keychainGroup") as? String
+    precondition(
+      group?.hasSuffix(".com.ensydo.ios") == true && group != ".com.ensydo.ios",
+      "built without the keychain group's prefix")
     return told { notices in
       Session(
-        keys: Keychain(
-          service: "com.ensydo.ios",
-          group: Bundle.main.object(forInfoDictionaryKey: "keychainGroup") as? String),
+        keys: Keychain(service: "com.ensydo.ios", group: group),
         folder: URL.applicationSupportDirectory.appendingPathComponent("ensydo"), notices: notices,
         calendars: FinishedCalendars(), group: Session.group)
     }

@@ -37,12 +37,26 @@ extension Session {
     } while sharedDue && phase == .open
   }
 
+  /// Before the open store is let go of: nothing more can be shared to it, and what waits is taken
+  /// in. How many are left; `offerShares` opens it again if it stays.
+  func settleShares() async -> Int {
+    guard let shares, let store = kept?.store else { return 0 }
+    shares.close()
+    await takeShared()
+    // Another call was at it.
+    while takingShared { try? await Task.sleep(for: .milliseconds(20)) }
+    return shares.left(for: store)
+  }
+
   private func takeWaiting() async {
     guard let shares, let store = kept?.store else { return }
     let mine = opened
     var last: String?
     for item in shares.waiting(for: store) {
-      let pictures = item.pictures
+      // Off screen the phone may lock, and nothing there can be read then.
+      guard onScreen, phase == .open, !lettingGo, !sessionEnded else { break }
+      // Not now: it stays for the next time.
+      guard let pictures = try? item.pictures() else { continue }
       guard !(item.title.isEmpty && item.text.isEmpty && item.url.isEmpty && pictures.isEmpty) else {
         // Only what isn't a picture, or is too large.
         shares.done(item)
@@ -59,8 +73,12 @@ extension Session {
           "title": .string(item.title), "text": .string(text), "url": .string(item.url),
           "files": .array(pictures.map { .string($0.name) }),
         ], call: "add", fits: { $0["id"]?.string == item.id })
-      // It waits there for the next time.
-      guard mine == opened, case .done(_, nil) = end else { break }
+      guard mine == opened else { break }
+      guard case .done(_, nil) = end else {
+        // It waits there for the next time, and holds up none after it.
+        problem = "shared_kept"
+        continue
+      }
       let task = item.id
       var taken: [Picked] = []
       for picture in pictures {

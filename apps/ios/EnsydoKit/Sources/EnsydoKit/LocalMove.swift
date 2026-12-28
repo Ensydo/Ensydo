@@ -97,8 +97,14 @@ extension Session {
   // @feature:sync.start
   public func startSyncing() async -> String? {
     guard phase == .open, let profile = kept, profile.server == nil else { return "account" }
+    // What was shared and can't be taken in now would stay behind.
+    let shared = await settleShares()
+    guard phase == .open, kept?.store == profile.store else { return "busy" }
     // A comment's too: those picked for it don't come along.
-    guard files.uploads.isEmpty, files.comments.isEmpty else { return "files" }
+    guard shared == 0, files.uploads.isEmpty, files.comments.isEmpty else {
+      offerShares()
+      return "files"
+    }
     do {
       // First: without either entry the store would have no key.
       try keep(Aside(profile: profile))
