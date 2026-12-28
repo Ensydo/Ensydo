@@ -11,11 +11,19 @@ import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.rust
 import com.ensydo.nativeapp.screens.RealCore
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.withLock
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -95,6 +103,17 @@ class MeaningRunnerTest {
     private fun idle(ms: Long) {
         Thread.sleep(ms)
         shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    /** WorkManager that doesn't start (a full phone) closed the app from this coroutine. */
+    @Test
+    fun aDownloadThatCantBeFollowedEndsNothing() {
+        val thrown = CopyOnWriteArrayList<Throwable>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> thrown += e })
+        MeaningDownloads.Work(app) { error("no database") }.watch(scope) {}
+        runBlocking { withTimeout(5_000) { scope.coroutineContext.job.children.forEach { it.join() } } }
+        assertEquals(emptyList<Throwable>(), thrown)
+        scope.cancel()
     }
 
     // A log-out or Delete everything within the start's delay: the index is never opened after it,
