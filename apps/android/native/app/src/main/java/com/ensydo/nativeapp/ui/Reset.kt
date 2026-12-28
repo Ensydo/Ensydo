@@ -132,6 +132,9 @@ internal fun ColumnScope.ForgotSentBody(state: UiState, onAgain: () -> Unit, onB
     Spacer(Modifier.height(8.dp))
 }
 
+/** Whether the sign-in sheet shows a key in plain text (a recovery key typed, the device link): it stays out of screenshots then. */
+internal val UiState.showsSignInKey: Boolean get() = recoverKey != null || linkShown != null || reset?.step == ResetStep.Key
+
 /** What [ResetBody] does with the user's answers. */
 internal class ResetActions(
     val onKey: (String) -> Unit = {},
