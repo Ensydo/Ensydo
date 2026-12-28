@@ -291,14 +291,14 @@ impl NoTrial {
 /// one this server doesn't know is counted as `unknown`, never refused).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TrialFrom {
-    /// `web`, `android`, `desktop` or `extension`
+    /// `web`, `android`, `ios`, `desktop` or `extension`
     pub platform: Option<&'static str>,
     /// Which way into the sync flow
     pub entry: Option<&'static str>,
 }
 
 /// `TRIAL_PLATFORMS`
-pub const TRIAL_PLATFORMS: [&str; 4] = ["web", "android", "desktop", "extension"];
+pub const TRIAL_PLATFORMS: [&str; 5] = ["web", "android", "ios", "desktop", "extension"];
 /// `TRIAL_ENTRIES`
 pub const TRIAL_ENTRIES: [&str; 13] = [
     "settings",

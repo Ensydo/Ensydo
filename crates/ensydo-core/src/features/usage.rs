@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::boundary::{Effect, SyncOp};
-use crate::feature::Effects;
+use crate::feature::{Effects, PLATFORM};
 use crate::features::account::api::Api;
 use crate::features::sync::turns::Turns;
 use crate::features::sync::{self, Call, Engine};
@@ -38,12 +38,6 @@ pub const KEY: &str = "usageStats";
 pub const KEEP_DAYS: i64 = 7;
 /// What's unsent goes at most this often, in ms (`FLUSH_MS`).
 pub const FLUSH_MS: i64 = 60 * 60_000;
-/// The platform the reports name.
-const PLATFORM: &str = if cfg!(target_os = "ios") {
-    "ios"
-} else {
-    "android"
-};
 /// A day in ms.
 const DAY_MS: i64 = 86_400_000;
 

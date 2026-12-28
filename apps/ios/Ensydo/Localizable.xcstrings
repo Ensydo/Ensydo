@@ -7398,7 +7398,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kostenloser Test"
+            "value": "Kostenlose Testphase"
           }
         }
       }
@@ -13936,7 +13936,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Begonnen %@"
+            "value": "Begonnen am %@"
           }
         }
       }

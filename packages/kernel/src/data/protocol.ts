@@ -322,7 +322,7 @@ export const ForgetRequestSchema = v.object({
 });
 
 /** Where a trial was started from, for the funnel's counts (Z2BjxUrE; aggregates only). */
-export const TRIAL_PLATFORMS = ['web', 'android', 'desktop', 'extension'] as const;
+export const TRIAL_PLATFORMS = ['web', 'android', 'ios', 'desktop', 'extension'] as const;
 /** Which way into the sync flow (T0GEFYhj, gFiOFrVt) */
 export const TRIAL_ENTRIES = [
   'settings',
