@@ -333,7 +333,7 @@ nonisolated final class TourTests: XCTestCase {
       let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
       let end = start.withOffset(CGVector(dx: 0, dy: y - row.frame.midY))
       // Held longer, its menu opens instead.
-      start.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.5)
+      start.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 1.5)
       look(2.5)
     }
     drag("Oat milk", to: basil.frame.maxY + 14)
