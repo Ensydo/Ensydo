@@ -169,12 +169,13 @@ class KeptDrafts {
       drop: async (from, to) => {
         if (await within(from, to)) await db.drafts.bulkDelete([KEY, FILES]);
       },
-      put: async ({ key, draft, at }) => {
+      put: async ({ key, draft, at, files }) => {
         const row = await sealed(db).drafts.get(key);
         if (row && row.at > at) return;
         if (draft === null) await sealed(db).drafts.delete(key);
-        // (Its files stay: only its text could be kept.)
-        else await sealed(db).drafts.put({ key, draft, files: row?.files ?? [], at });
+        else await sealed(db).drafts.put({ key, draft, files: (files && row?.files) || [], at });
+        // Without files of its own, those there are another one's.
+        if (key === KEY && !files) await db.drafts.delete(FILES);
       },
     };
   }
@@ -217,7 +218,13 @@ class KeptDrafts {
     );
     this.#queue = write.catch(() => {});
     // (Added or thrown away: what was saved of it is dropped with that, kept-restore.ts.)
-    if (d) keptEdits.noteDraft(db.name, { key: KEY, draft: d.contents, at: d.at }, write);
+    // (Closed: logged out, with a card still open. Nothing of it stays.)
+    if (d && !db.hasBeenClosed())
+      keptEdits.noteDraft(
+        db.name,
+        { key: KEY, draft: d.contents, at: d.at, files: files.length > 0 },
+        write,
+      );
     else keptEdits.letDraftGo(db.name, KEY);
     return saving(write).then(
       () => undefined,

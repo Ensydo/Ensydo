@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
+import { keptEdits } from './kept-edits';
 import { sealed } from './sealed-store';
 import { EnsydoDb } from './storage';
 
@@ -168,15 +169,36 @@ describe('keptDrafts', () => {
     const get = () => sealed(db).drafts.get('new');
     keptDrafts.keep(draft({ title: 'Ca' }), [new File(['x'], 'x.jpg')], 50);
     await keptDrafts.written();
-    await put({ key: 'new', draft: draft({ title: 'Call' }), at: 60 });
+    await put({ key: 'new', draft: draft({ title: 'Call' }), at: 60, files: true });
     expect((await get())!.draft).toMatchObject({ title: 'Call' });
     await put({ key: 'new', draft: draft({ title: 'C' }), at: 55 });
     await put({ key: 'new', draft: null, at: 55 });
     expect((await get())!.draft).toMatchObject({ title: 'Call' });
     // Its file is still with it.
     expect(await sealed(db).drafts.get('new:files')).toBeDefined();
+    // Another one, without files: it doesn't get them.
+    await put({ key: 'new', draft: draft({ title: 'Other' }), at: 65, files: false });
+    expect(await sealed(db).drafts.get('new:files')).toBeUndefined();
     await put({ key: 'new', draft: null, at: 70 });
     expect(await get()).toBeUndefined();
+    await db.delete();
+  });
+
+  it('notes what it saves for a page going away, but nothing once logged out', async () => {
+    const db = (app.db = new EnsydoDb(`drafts-${n++}`));
+    await keptDrafts.load();
+    const note = vi.spyOn(keptEdits, 'noteDraft');
+    const saved = keptDrafts.save(draft({ title: 'Call' }), []);
+    expect(note).toHaveBeenCalledExactlyOnceWith(
+      db.name,
+      expect.objectContaining({ key: 'new', files: false }),
+      expect.anything(),
+    );
+    await saved;
+    db.close();
+    keptDrafts.keep(draft({ title: 'Call Anna' }), []);
+    expect(note).toHaveBeenCalledTimes(1);
+    note.mockRestore();
     await db.delete();
   });
 
