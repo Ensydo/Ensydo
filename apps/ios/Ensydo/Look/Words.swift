@@ -4,6 +4,14 @@ import SwiftUI
 /// Dates as the rows say them: the core picks which word (`DayWord`), the phone's language and
 /// region how it's written.
 enum Words {
+  /// Why Start syncing didn’t begin.
+  static func notSyncing(_ why: String) -> String {
+    if why == "files" {
+      return String(localized: "A file is still being attached. Try again in a moment.")
+    }
+    return String(localized: "Start syncing didn’t work. Your tasks are all still on this phone.")
+  }
+
   /// "Every day, 9:00".
   static func nudge(_ nudge: Settings.Nudge) -> String {
     let days =

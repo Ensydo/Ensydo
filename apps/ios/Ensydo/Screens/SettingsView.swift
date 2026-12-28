@@ -316,13 +316,7 @@ struct AccountView: View {
     leaving = true
     problem = nil
     Task {
-      switch await session.startSyncing() {
-      case nil: break
-      case "files": problem = String(localized: "A file is still being attached. Try again in a moment.")
-      default:
-        problem = String(
-          localized: "Start syncing didn’t work. Your tasks are all still on this phone.")
-      }
+      problem = await session.startSyncing().map(Words.notSyncing)
       leaving = false
     }
   }
