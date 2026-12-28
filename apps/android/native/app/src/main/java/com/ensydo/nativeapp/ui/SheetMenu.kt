@@ -5,11 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -135,8 +132,8 @@ fun SheetMenu(look: SheetLook, groups: List<List<SheetAction>>, modifier: Modifi
         verticalArrangement = Arrangement.spacedBy(if (look.joined) 10.dp else 0.dp),
     ) {
         if (quick.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (a in quick) Tile(a, Modifier.weight(1f).fillMaxHeight())
+            ButtonRow(Modifier.fillMaxWidth()) {
+                for (a in quick) Tile(a)
             }
         }
         rest.forEach { g ->
@@ -199,12 +196,12 @@ fun IconTile(icon: List<String>, ink: Color, filled: Boolean = false, size: Dp =
 
 /** An action as a tile: the icon over its name, on two lines where it needs them. */
 @Composable
-private fun Tile(a: SheetAction, modifier: Modifier) {
+private fun Tile(a: SheetAction) {
     val c = LocalColors.current
     val ink = if (a.destructive) c.destructive else a.ink?.takeIf { a.filled } ?: c.foreground
     PressBox(
         onClick = a.onClick,
-        modifier = modifier.heightIn(min = 84.dp).testTag(a.tag),
+        modifier = Modifier.heightIn(min = 84.dp).testTag(a.tag),
         shape = RoundedCornerShape(Radii.radiusPage),
         fill = c.item,
         contentAlignment = Alignment.TopCenter,
@@ -215,7 +212,7 @@ private fun Tile(a: SheetAction, modifier: Modifier) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Ico(a.icon, ink, 24.dp, fillAlpha = if (a.filled) 1f else 0f)
-            Txt(a.label, Type.rowMeta, c.foreground, maxLines = 2, align = TextAlign.Center)
+            Txt(a.label, Type.rowMeta, c.foreground, maxLines = atLarge(usual = 2), align = TextAlign.Center)
         }
     }
 }
