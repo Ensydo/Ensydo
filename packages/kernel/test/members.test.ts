@@ -1147,6 +1147,65 @@ describe('a key from a profile share never serves a list (tD53bfvE)', () => {
     expect(world.spaces.get(list)!.has(bob.id)).toBe(false);
   });
 
+  it('a returning member who holds old and new keys, but none between, is refused: they would write under the oldest', async () => {
+    const world = new World();
+    const [ann, bob] = [await world.user('ann'), await world.user('bob')];
+    const list = await sharedList(world, ann, [bob]);
+    await bob.housekeeping();
+    world.spaces.get(list)!.delete(bob.id);
+    await bob.engine.sync();
+    const key = await toBase64(await generateKey());
+    // Bob kept versions 1 and 3; the invitation names 3 only, so nothing tells what 2 was.
+    await storeSpaceKey(bob.engine, { spaceId: list, version: 3, key });
+    const message = {
+      spaceId: list,
+      version: 3,
+      key,
+      name: 'Groceries',
+      owner: { id: ann.id, publicKey: ann.info.publicKey },
+    };
+    world.send(ann.id, bob.id, list, 'invite', await sealedBy(ann, bob, message));
+    const { invitations } = await receiveShares(bob.acct, bob.engine, { profiles: true });
+    const again = invitations.find((i) => i.spaceId === list)!;
+    await expect(joinList(bob.acct, bob.engine, again, false)).rejects.toThrow(KeyConflictError);
+    expect(world.spaces.get(list)!.has(bob.id)).toBe(false);
+  });
+
+  it('a returning member learns whom the list is going to, but not from an invitation older than what the owner said since', async () => {
+    for (const old of [false, true]) {
+      const world = new World();
+      const [ann, bob, cy, dan] = [
+        await world.user('ann'),
+        await world.user('bob'),
+        await world.user('cy'),
+        await world.user('dan'),
+      ];
+      const list = await sharedList(world, ann, [bob, cy, dan]);
+      const v1 = await toBase64((await ann.engine.spaceKey(list, 1))!);
+      // Taking Dan out makes version 2, which Bob gets from Ann, the owner.
+      await removeFromList(ann.s, await ann.lists(), { id: list }, dan.id);
+      await bob.housekeeping();
+      expect(await version(bob, list)).toBe(2);
+      const v2 = await toBase64((await bob.engine.spaceKey(list, 2))!);
+      world.spaces.get(list)!.delete(bob.id);
+      await bob.engine.sync();
+      const message = {
+        spaceId: list,
+        ...(old
+          ? { version: 1, key: v1 }
+          : { version: 2, key: v2, keys: [{ version: 1, key: v1 }] }),
+        name: 'Groceries',
+        owner: { id: ann.id, publicKey: ann.info.publicKey },
+        next: { id: cy.id, publicKey: cy.info.publicKey },
+      };
+      world.send(ann.id, bob.id, list, 'invite', await sealedBy(ann, bob, message));
+      const { invitations } = await receiveShares(bob.acct, bob.engine, { profiles: true });
+      const again = invitations.find((i) => i.spaceId === list)!;
+      await joinList(bob.acct, bob.engine, again, false);
+      expect(await listOwner(bob.engine, list)).toEqual({ user: ann.id, next: old ? null : cy.id });
+    }
+  });
+
   it('a made-up sender’s list inside a real list, or holding one, is asked about, not joined', async () => {
     for (const into of ['parent', 'holds'] as const) {
       const world = new World();
