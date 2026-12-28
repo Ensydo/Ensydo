@@ -392,6 +392,92 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["upcoming month"], "the month still open")
   }
 
+  // @feature:capture.share-target
+  @MainActor func testSharingToIt() throws {
+    let app = launch("-demo", "YES")
+    see(app.buttons["check Water the plants"], "the demo's Today")
+    let page = try SharingPage(title: "How to stop a dripping tap", picture: SharingPage.leak())
+    defer { page.stop() }
+    XCUIDevice.shared.system.open(try page.start())
+    let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    let picture = safari.webViews.images["The leak"]
+    // Safari's first start in a new simulator takes its time.
+    if !picture.waitForExistence(timeout: 90) {
+      XCTFail("Safari never showed the page\n\(safari.debugDescription)")
+    }
+    look(1)
+
+    // The page, by Safari's own button: under "more" on newer iPhones.
+    let share = safari.buttons["ShareButton"].firstMatch
+    if !share.waitForExistence(timeout: 3) {
+      let more = safari.buttons["More"].firstMatch
+      seeIn(safari, more, "Safari's menu")
+      let entry = safari.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share'")).firstMatch
+      // A tip of Safari's over the page takes the first tap.
+      for _ in 0..<3 {
+        more.tap()
+        if entry.waitForExistence(timeout: 5) { break }
+      }
+      seeIn(safari, entry, "Share in Safari's menu")
+      entry.tap()
+    } else {
+      share.tap()
+    }
+    shareToEnsydo(safari)
+    app.activate()
+    // Its task's card opens.
+    let title = app.field("title")
+    see(title, "the task's card")
+    XCTAssert(title.stringValue?.contains("How to stop a dripping tap") == true, title.stringValue ?? "")
+    look(1.5)
+    app.buttons["close card"].tap()
+    XCTAssert(title.waitForNonExistence(timeout: 10), "the card is still open")
+
+    // The picture on it, by the page's button.
+    safari.activate()
+    let send = safari.webViews.buttons["Send the picture"]
+    seeIn(safari, send, "the page again")
+    XCTAssert(send.wait(for: \.isEnabled, toEqual: true, timeout: 15), "the page has no picture to share")
+    // Safari comes back from behind the app: a tap while it moves is lost.
+    let sheet = safari.otherElements["ActivityListView"]
+    for _ in 0..<3 {
+      Thread.sleep(forTimeInterval: 1)
+      send.tap()
+      if sheet.waitForExistence(timeout: 10) { break }
+    }
+    shareToEnsydo(safari)
+    app.activate()
+    let file = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'file '")).firstMatch
+    see(file, "the picture on its task")
+    look(2)
+  }
+
+  /// With what there was instead, when another app's screen isn't as it was.
+  @MainActor private func seeIn(_ other: XCUIApplication, _ e: XCUIElement, _ what: String) {
+    if !e.waitForExistence(timeout: 15) { XCTFail("not there: \(what)\n\(other.debugDescription)") }
+  }
+
+  /// Picks Ensydo in the share sheet `other` has open, and waits until it's kept.
+  @MainActor private func shareToEnsydo(_ other: XCUIApplication) {
+    let ours = other.descendants(matching: .any).matching(
+      NSPredicate(format: "label == 'Ensydo' AND elementType IN {%d, %d}",
+        XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
+    // iOS fills the sheet from a process of its own, which starts slowly the first time.
+    let filled = other.otherElements["ActivityListView"].cells.firstMatch
+    if !filled.waitForExistence(timeout: 90) {
+      XCTFail("the share sheet stayed empty\n\(other.debugDescription)")
+    }
+    seeIn(other, ours, "Ensydo in the share sheet")
+    look(1)
+    ours.tap()
+    seeIn(other, other.descendants(matching: .any)["share saved"].firstMatch, "that it's saved")
+    look(0.5)
+    XCTAssert(
+      other.descendants(matching: .any)["share saved"].firstMatch.waitForNonExistence(timeout: 15),
+      "it doesn't close by itself")
+  }
+
   // @feature:calendar.layers
   @MainActor func testCalendarLayers() {
     let app = launch("-demo", "YES", "-tab", "upcoming")
