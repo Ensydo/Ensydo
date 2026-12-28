@@ -35,10 +35,9 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.SheetField
-import com.ensydo.nativeapp.ui.Txt
-import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.ConfirmSheet
+import com.ensydo.nativeapp.ui.FormError
 import com.ensydo.nativeapp.ui.SheetGroup
 
 /** The recovery key check (recovery-check-offer.ts, RecoveryCheckDialog.svelte), as the core answered. */
@@ -125,6 +124,7 @@ fun RecoveryCheckDialog(state: RecoveryCheckState, actions: RecoveryCheckActions
         destructive = false,
         dialog = "recovery-check",
         busy = state.busy,
+        secure = true,
         onConfirm = { actions.onSubmit(typed) },
         onCancel = actions.onDone,
     ) {
@@ -140,15 +140,7 @@ fun RecoveryCheckDialog(state: RecoveryCheckState, actions: RecoveryCheckActions
                 capitals = KeyboardCapitalization.Characters,
                 inset = 0.dp,
             )
-            state.error?.let {
-                Txt(
-                    stringResource(if (it == "wrong") R.string.rk_check_wrong else R.string.rk_check_failed),
-                    Type.xs,
-                    c.destructive,
-                    Modifier.announced().testTag("recovery-check-error"),
-                    maxLines = 4,
-                )
-            }
+            state.error?.let { FormError(stringResource(if (it == "wrong") R.string.rk_check_wrong else R.string.rk_check_failed), "recovery-check-error") }
         }
     }
 }

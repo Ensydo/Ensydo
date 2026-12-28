@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.Join
 import com.ensydo.nativeapp.LinkAsk
@@ -92,8 +93,8 @@ class JoinComposeTest : NotesComposeTest() {
     @Test
     fun loggingInWhileTheTasksWaitOffersKeepingThisDevice() {
         val waiting = UiState(phase = Phase.SignedOut, localMoving = true)
-        rule.setContent { EnsydoTheme { Column { SignInBody(waiting, onKeepThisDevice = { taps += "keep" }) { _, _, _ -> } } } }
-        rule.onNodeWithTag("move-cancel").assertTextContains("Keep using this device only").performClick()
+        rule.setContent { EnsydoTheme { Column { SheetForm { SignInBody(waiting, onKeepThisDevice = { taps += "keep" }) { _, _, _ -> } } } } }
+        rule.onNodeWithTag("move-cancel").performScrollTo().assertTextContains("Keep using this device only").performClick()
         assertEquals(listOf("keep"), taps)
     }
 
@@ -103,6 +104,7 @@ class JoinComposeTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { JoinSignedInDialog(onDone = { taps += "done" }) } }
         rule.onNodeWithText("This app is signed in already. Log out first to use the invitation.").assertIsDisplayed()
         rule.onNodeWithTag("join-signed-in-done").performClick()
+        rule.waitForIdle()
         assertEquals(listOf("done"), taps)
     }
 
@@ -114,9 +116,10 @@ class JoinComposeTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { LinkAskDialog(ask, onAnswer = { taps += "$it" }) } }
         rule.onNodeWithText("Join on evil.example:8443?").assertIsDisplayed()
         rule.onNodeWithText("app.ensydo.com", substring = true).assertIsDisplayed()
-        rule.onNodeWithTag("link-ask-cancel").performClick()
         rule.onNodeWithTag("link-ask-ok").performClick()
-        assertEquals(listOf("false", "true"), taps)
+        rule.onNodeWithTag("link-ask-cancel").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("true", "false"), taps)
     }
 
     // @feature:account.forgot-password
@@ -135,6 +138,7 @@ class JoinComposeTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { LinkAskDialog(ask, onAnswer = { taps += "$it" }) } }
         rule.onNodeWithText("Log in on evil.example?").assertIsDisplayed()
         rule.onNodeWithTag("link-ask-cancel").performClick()
+        rule.waitForIdle()
         assertEquals(listOf("false"), taps)
     }
 
@@ -163,8 +167,8 @@ class JoinComposeTest : NotesComposeTest() {
     @Test
     fun theInvitationOverALocalProfileOffersKeepingThisDevice() {
         val waiting = joining.copy(localMoving = true)
-        rule.setContent { EnsydoTheme { Column { SignInBody(waiting, onKeepThisDevice = { taps += "keep" }) { _, _, _ -> } } } }
-        rule.onNodeWithTag("move-cancel").assertTextContains("Keep using this device only").performClick()
+        rule.setContent { EnsydoTheme { Column { SheetForm { SignInBody(waiting, onKeepThisDevice = { taps += "keep" }) { _, _, _ -> } } } } }
+        rule.onNodeWithTag("move-cancel").performScrollTo().assertTextContains("Keep using this device only").performClick()
         assertEquals(listOf("keep"), taps)
     }
 

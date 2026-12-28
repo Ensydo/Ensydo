@@ -99,7 +99,7 @@ internal fun ColumnScope.RecoveryKeyBody(
     val title = stringResource(if (confirming) R.string.rk_confirm_title else R.string.rk_title)
     val wrong = if (notSame) stringResource(R.string.rk_not_same) else null
     // Each step starts at its top.
-    SheetForm(confirming, title) {
+    SheetForm(confirming) {
         SheetHead(title, lines = 3)
         if (!confirming) {
             SheetText(stringResource(R.string.rk_desc_password))

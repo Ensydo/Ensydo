@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.ensydo.nativeapp.Phase
@@ -28,21 +29,21 @@ class SignUpComposeTest : NotesComposeTest() {
     fun createAccountModeAsksTheServerAndSignsUp() {
         rule.setContent {
             EnsydoTheme {
-                Column {
+                Column { SheetForm {
                     SignInBody(
                         signedOut.copy(signingUp = true),
                         onSubmit = { _, _, _ -> taps += "signIn" },
                         onSignUp = { s, e, p -> taps += "signUp:$s:$e:$p" },
                         onMode = { up, s -> taps += "mode:$up:$s" },
                     )
-                }
+                } }
             }
         }
-        rule.onNodeWithTag("signup-password-hint").assertIsDisplayed()
+        rule.onNodeWithTag("signup-password-hint").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("signin-email").performTextInput("a@example.com")
         rule.onNodeWithTag("signin-password").performTextInput("correct horse")
-        rule.onNodeWithTag("signup-submit").performClick()
-        rule.onNodeWithTag("signin-mode").performClick()
+        rule.onNodeWithTag("signup-submit").performScrollTo().performClick()
+        rule.onNodeWithTag("signin-mode").performScrollTo().performClick()
         assertEquals(
             listOf("signUp:https://app.ensydo.com:a@example.com:correct horse", "mode:false:https://app.ensydo.com"),
             taps,
@@ -53,9 +54,9 @@ class SignUpComposeTest : NotesComposeTest() {
     @Test
     fun signInOffersCreatingAnAccount() {
         rule.setContent {
-            EnsydoTheme { Column { SignInBody(signedOut, onMode = { up, _ -> taps += "mode:$up" }) { _, _, _ -> } } }
+            EnsydoTheme { Column { SheetForm { SignInBody(signedOut, onMode = { up, _ -> taps += "mode:$up" }) { _, _, _ -> } } } }
         }
-        rule.onNodeWithTag("signin-mode").performClick()
+        rule.onNodeWithTag("signin-mode").performScrollTo().performClick()
         assertEquals(listOf("mode:true"), taps)
     }
 

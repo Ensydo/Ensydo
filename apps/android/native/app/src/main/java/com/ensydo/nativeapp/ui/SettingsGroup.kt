@@ -210,7 +210,7 @@ internal val GROUP_BUTTON = Modifier.padding(start = 16.dp, end = 16.dp, top = 6
  * [action] across it (red where something is lost) and Cancel under it. Back, a pull down and a tap
  * beside it are Cancel, too; it rides down before [onCancel] hears of it. [dialog] is all of it, [yes] and
  * [no] the buttons. [ready]: [text] is all there is to say. [busy]: the answer is on its way, nothing
- * can be tapped. [other]: a second way, between the two. [more] comes under the text (a choice that goes with it).
+ * can be tapped. [secure]: it asks for a secret, so it stays out of screenshots. [other]: a second way, between the two. [more] comes under the text (a choice that goes with it).
  */
 @Composable
 internal fun ConfirmSheet(
@@ -228,19 +228,20 @@ internal fun ConfirmSheet(
     no: String = "$tag-cancel",
     dialog: String = "$tag-dialog",
     busy: Boolean = false,
+    secure: Boolean = false,
     other: OtherAnswer? = null,
     more: @Composable ColumnScope.() -> Unit = {},
 ) {
     var up by remember { mutableStateOf(true) }
     val close = { if (!busy) up = false }
-    EnsydoSheet(visible = up, onDismiss = close, onGone = onCancel) {
+    EnsydoSheet(visible = up, onDismiss = close, secure = secure, onGone = onCancel) {
         // Large text on a small phone: the words scroll (Tab stops at them then, for Page Down), the buttons stay in sight.
         val scroll = rememberScrollState()
         val scrolls by remember { derivedStateOf { scroll.maxValue in 1..<Int.MAX_VALUE } }
         Column(Modifier.weight(1f, fill = false).fillMaxWidth().semantics { if (title == null && text != null) paneTitle = text }.testTag(dialog)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).focusable(enabled = scrolls)) {
                 if (title != null) SheetHead(title, lines = Int.MAX_VALUE)
-                if (text != null) Txt(text, Type.body, LocalColors.current.mutedForeground, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp), maxLines = Int.MAX_VALUE)
+                if (text != null) Txt(text, Type.body, LocalColors.current.mutedForeground, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp).testTag("$tag-text"), maxLines = Int.MAX_VALUE)
                 more()
             }
             if (action != null) PrimaryButton(action, yes, enabled = ready && !busy, destructive = destructive) { if (up) onConfirm() }
