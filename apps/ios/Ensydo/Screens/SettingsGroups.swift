@@ -315,7 +315,11 @@ private struct GroupPage: View {
     guard !working else { return }
     (working, problem) = (true, nil)
     Task {
-      leaving = Leaving(owned: await session.sharing.owned(inGroup: id))
+      if let owned = await session.sharing.owned(inGroup: id) {
+        leaving = Leaving(owned: owned)
+      } else {
+        problem = .offline
+      }
       working = false
     }
   }
