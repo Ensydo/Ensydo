@@ -399,3 +399,15 @@ extension View {
       .environment(\.defaultMinListRowHeight, 1)
   }
 }
+
+extension View {
+  /// Over the page, on iOS' own glass; before iOS 26 on its material.
+  @ViewBuilder func floating(in shape: some Shape = Capsule()) -> some View {
+    if #available(iOS 26, *) {
+      glassEffect(.regular.interactive(), in: shape)
+    } else {
+      background(.regularMaterial, in: shape)
+        .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
+    }
+  }
+}
