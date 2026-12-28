@@ -22,7 +22,7 @@
   changed since the one before it, applied to what's stored** (`mergeTyped`), which has that one in
   it, so what others put in, take out or put back in the
   meantime holds. A line written right below or above the one being typed is a change of its own
-  there, not a conflict as in sync's merge: else each save would leave a line half typed. Only a
+  there, as in sync's merge, not a conflict: else each save would leave a line half typed. Only a
   line both sides changed is there twice, once in each version; what either took out stays out.
   What a page going away keeps has the text it was typed over too, and the next start makes the
   same changes again, but for those that were stored after all. A list's description is saved the same way (`updateList`'s `was`).

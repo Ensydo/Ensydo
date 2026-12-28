@@ -1,7 +1,8 @@
-//! Three-way text merge, a line-for-line port of node-diff3 4.0.0's `diff3Merge` (MIT) with its
-//! default options (`excludeFalseConflicts: true`) and the helpers it needs: `LCS`,
-//! `diffIndices` and `diff3MergeRegions`. The output is the same as the JS one for every input
-//! whose comparison stays within [`MAX_CANDIDATES`].
+//! Three-way text merge. [`apply_change`] is the one the apps use, for typed saves and for what
+//! sync receives; it finds the common lines as [`diff3_merge`] does, a line-for-line port of
+//! node-diff3 4.0.0's `diff3Merge` (MIT) with its default options (`excludeFalseConflicts: true`)
+//! and the helpers it needs: `LCS`, `diffIndices` and `diff3MergeRegions`. The output is the same
+//! as the JS one for every input whose comparison stays within [`MAX_CANDIDATES`].
 //!
 //! `LCS` keeps a candidate per pair of equal lines it tries, which grows with the square of a
 //! repetitive text's length. Past [`MAX_CANDIDATES`] the two texts are compared by their fewest
@@ -707,8 +708,8 @@ pub fn diff3_merge<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> Vec<Block
     results
 }
 
-/// What the change from `o` to `b` makes of `a`, itself made from `o` with `b`'s earlier changes in
-/// it; and in how many places both wrote something else for the same lines. Unlike in
+/// What the change from `o` to `b` makes of `a`, itself made from `o` (of a typed save: with `b`'s
+/// earlier changes in it); and in how many places both wrote something else for the same lines. Unlike in
 /// [`diff3_merge`], changes that only touch (a line written below the one the other side is
 /// changing) are two changes, not one of both sides. Where both changed the same lines, what
 /// either took out is gone, and of what they wrote one side's is enough when it has all of the
