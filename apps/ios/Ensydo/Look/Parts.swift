@@ -228,6 +228,35 @@ struct Face: View {
   }
 }
 
+/// The user's own circle: as their profile has it, else their address's first letter; without an
+/// account it's this phone.
+struct OwnFace: View {
+  /// Newer than Browse's, where a page has it.
+  var avatar: Avatar?
+  let size: CGFloat
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    if session.server != nil, let avatar = avatar ?? session.browse.shown.model?.me,
+      avatar.picture != nil || !avatar.letters.isEmpty
+    {
+      Face(avatar: avatar, size: size)
+    } else {
+      Circle().fill(Tone.primary).frame(width: size, height: size)
+        .overlay {
+          if session.server == nil {
+            Glyph(.phone, size * 0.45).foregroundStyle(Tone.primaryForeground)
+          } else {
+            Text(verbatim: (session.email?.prefix(1)).map { $0.uppercased() } ?? "?")
+              .font(.system(size: size * 0.42, weight: .semibold))
+              .foregroundStyle(Tone.primaryForeground)
+          }
+        }
+        .accessibilityHidden(true)
+    }
+  }
+}
+
 /// Keeps what's in it at its own width, up to `width`; then it's cut off with an ellipsis.
 struct AtMost: Layout {
   let width: CGFloat
