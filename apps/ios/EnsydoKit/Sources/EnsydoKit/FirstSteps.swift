@@ -4,7 +4,7 @@ import Observation
 /// The core's Get started: the first steps, how far they are and which comes next.
 public struct StartScreen: Hashable, Sendable, Decodable {
   public struct Step: Hashable, Sendable, Decodable, Identifiable {
-    /// `task`, `showcase`, `reminders`, `date`, `backup`
+    /// `task`, `showcase`, `reminders`, `date`, `backup`, `import`
     public let id: String
     /// `done`, `skipped`, `open`
     public let state: String
@@ -134,7 +134,7 @@ public final class FirstSteps {
   }
 
   private var device: ScreenKey {
-    var offers = ["showcase", "date"]
+    var offers = ["showcase", "date", "import"]
     if allowed != nil { offers.append("reminders") }
     if local { offers.append("backup") }
     // Every field, as the core writes the key back: it names the screens that changed by it.

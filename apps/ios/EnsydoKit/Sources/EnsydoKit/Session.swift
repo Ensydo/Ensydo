@@ -387,6 +387,19 @@ public final class Session {
     allowed: reminders.map { reminders in { @MainActor in await reminders.allowed(asking: $0) } },
     toast: { [weak self] in self?.say($0) },
     send: { [weak self] in self?.send("settings", $0, $1) })
+  @ObservationIgnored public private(set) lazy var importer = Importer(
+    now: { [weak self] in self?.now ?? 0 },
+    read: { [weak self] reader, input in
+      guard let driver = self?.driver else { return nil }
+      return await Task.detached(priority: .userInitiated) {
+        driver.read(reader, input).map { Data($0.utf8) }
+      }.value
+    },
+    start: { [weak self] in await self?.run($0, call: "import") ?? Self.closed },
+    imported: { [weak self] in self?.send("settings", "startDone", ["ids": ["import"]]) },
+    ask: todoist)
+  /// How Todoist is asked; the tests have their own.
+  @ObservationIgnored var todoist: Todoist.Ask = Todoist.online
   /// The places, on show for as long as the session: the core adds a task to a list it has read.
   public let browse: ScreenModel<Browse>
   @ObservationIgnored private var browsing: Task<Void, Never>?
@@ -1410,6 +1423,7 @@ public final class Session {
     // Its answers are dropped from here on, so nobody waits for one.
     files.forget()
     sharing.forget()
+    importer.forget()
     let left = waiting.values.flatMap { $0 }
     waiting = [:]
     for w in left { w.continuation.resume(returning: Self.closed) }
@@ -1979,7 +1993,10 @@ public final class Session {
       }
       if let error, let list = call["unshare"]?.string {
         stillShared = .init(list: list, inside: error == "still_in_lists")
-      } else if let error { problem = error } else if let end = CheckinEnd(call: call) {
+      } else if let error {
+        // An import says so on its page.
+        if name != "import" { problem = error }
+      } else if let end = CheckinEnd(call: call) {
         switch end {
         case .asks(let ask): routineAsk = ask
         case .says(let done): undoable = done
@@ -2022,6 +2039,7 @@ public final class Session {
         try? await Task.sleep(for: .milliseconds(800))
         if !Task.isCancelled { poll.run() }
       }
+    case .imported(let done, let total): importer.progressed(done, of: total)
     case .warning(let message): log(message)
     }
   }
