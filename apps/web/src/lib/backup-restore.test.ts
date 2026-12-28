@@ -8,11 +8,14 @@ import {
   HttpError,
   MemoryStorage,
   project,
+  purgeItems,
+  readAttachment,
   SyncEngine,
   wrapWithRecoveryKey,
   WrongRecoveryKeyError,
   type FileTransport,
 } from '@ensydo/kernel';
+import { FakeServer } from '@ensydo/test-support/fake-server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.stubGlobal('navigator', { storage: { estimate: async () => ({ quota: 1e9, usage: 0 }) } });
@@ -25,12 +28,16 @@ const userId = '00000000-0000-4000-8000-000000000001';
 /** A server's file store in memory; `refuse` answers puts with that status. */
 function fileStore(refuse = 0) {
   const files = new Map<string, Uint8Array>();
-  const store: FileTransport & { files: typeof files; refuse: number } = {
+  /** The task each file was put for */
+  const tasks = new Map<string, string>();
+  const store: FileTransport & { files: typeof files; tasks: typeof tasks; refuse: number } = {
     files,
+    tasks,
     refuse,
-    put: async (space, id, _item, data) => {
+    put: async (space, id, item, data) => {
       if (store.refuse) throw new HttpError(store.refuse);
       files.set(`${space}/${id}`, data);
+      tasks.set(`${space}/${id}`, item);
     },
     get: async (space, id) => {
       const f = files.get(`${space}/${id}`);
@@ -130,6 +137,67 @@ describe('a backup', () => {
     const again = await restoreFrom(file, engine, null, async () => {});
     expect(again.restored).toBe(0);
     expect(again.unchanged).toBeGreaterThan(0);
+  });
+
+  /** The one task called Passport in `space` is what the file there was put for. */
+  async function expectFileOf(
+    engine: SyncEngine,
+    store: ReturnType<typeof fileStore>,
+    not: string,
+  ) {
+    const found = [...project(await engine.storage.all()).tasks.values()].filter(
+      (t) => t.title === 'Passport' && t.id !== not,
+    );
+    expect(found).toHaveLength(1);
+    const { id, attachments } = found[0]!;
+    const { spaceId } = (await engine.storage.get(id))!;
+    expect(store.tasks.get(`${spaceId}/${attachments[0]!.id}`)).toBe(id);
+    const data = await readAttachment(engine, spaceId, attachments[0]!.id, attachments[0]!.key);
+    expect(new TextDecoder().decode(data)).toBe('P123-0');
+  }
+
+  it('puts a file with its task where that has another ID: taken in this account already', async () => {
+    // A profile without an account started from the account's backup, then joins the account.
+    const { file, masterKey, recoveryKey, item } = await backedUp();
+    const store = fileStore();
+    const engine = await engineWith(masterKey, store);
+    await restoreFrom(file, engine, null, async () => {});
+    const profileId = '00000000-0000-4000-8000-000000000002';
+    const profile = await engineWith(masterKey, fileStore(), profileId);
+    await restoreFrom(file, profile, null, async () => {});
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    await makeBackup(
+      {
+        engine: profile,
+        db: null,
+        userId: profileId,
+        recovery: await wrapWithRecoveryKey(masterKey, recoveryKey),
+        files: true,
+      },
+      (c) => void parts.push(c.slice()),
+    );
+    const out = await restoreFrom(new Blob(parts), engine, null, async () => {}, { join: true });
+    expect(out).toMatchObject({ files: 1, failedFiles: 0 });
+    await expectFileOf(engine, store, item);
+  });
+
+  it('puts a file with its task where that has another ID: deleted for good since', async () => {
+    const { file, masterKey, item } = await backedUp();
+    const store = fileStore();
+    const engine = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: { ...new FakeServer(undefined, userId).transport(), files: store },
+      userId,
+      masterKey,
+      historyHoldMs: 0,
+    });
+    const sync = () => engine.sync();
+    await restoreFrom(file, engine, null, sync);
+    await purgeItems(engine, [item]);
+    await sync();
+    const out = await restoreFrom(file, engine, null, sync);
+    expect(out).toMatchObject({ files: 1, failedFiles: 0 });
+    await expectFileOf(engine, store, item);
   });
 
   it('counts files it couldn’t upload: offline, or refused', async () => {
