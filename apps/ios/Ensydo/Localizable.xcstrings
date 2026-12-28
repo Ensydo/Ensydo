@@ -2357,6 +2357,16 @@
         }
       }
     },
+    "Add screenshot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot hinzufügen"
+          }
+        }
+      }
+    },
     "Add section": {
       "localizations": {
         "de": {
@@ -2833,6 +2843,16 @@
         }
       }
     },
+    "Answer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antworten"
+          }
+        }
+      }
+    },
     "Anyone": {
       "localizations": {
         "de": {
@@ -2869,6 +2889,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "App"
+          }
+        }
+      }
+    },
+    "App version": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-Version"
           }
         }
       }
@@ -3593,6 +3623,16 @@
         }
       }
     },
+    "Black out private parts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privates schwärzen"
+          }
+        }
+      }
+    },
     "Blue": {
       "localizations": {
         "de": {
@@ -4303,6 +4343,16 @@
         }
       }
     },
+    "Couldn’t black it out. Try again, or remove the screenshot.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schwärzen hat nicht geklappt. Versuch es nochmal oder entferne den Screenshot."
+          }
+        }
+      }
+    },
     "Couldn’t check it just now. Try again later.": {
       "localizations": {
         "de": {
@@ -4379,6 +4429,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Todoist konnte nicht gelesen werden: HTTP %@."
+          }
+        }
+      }
+    },
+    "Couldn’t read the picture.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Bild ließ sich nicht lesen."
           }
         }
       }
@@ -5023,6 +5083,16 @@
         }
       }
     },
+    "Device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerät"
+          }
+        }
+      }
+    },
     "Diagnostics": {
       "localizations": {
         "de": {
@@ -5149,6 +5219,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgabe ziehen"
+          }
+        }
+      }
+    },
+    "Drag over anything private to black it out. Only this copy is sent.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zieh über alles Private, um es zu schwärzen. Nur diese Fassung wird gesendet."
           }
         }
       }
@@ -5413,6 +5493,16 @@
         }
       }
     },
+    "Email, if you’d like a reply there too": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail, falls du die Antwort auch dort möchtest"
+          }
+        }
+      }
+    },
     "Emails": {
       "localizations": {
         "de": {
@@ -5603,6 +5693,16 @@
         }
       }
     },
+    "Ensydo team": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ensydo-Team"
+          }
+        }
+      }
+    },
     "Enter the code": {
       "localizations": {
         "de": {
@@ -5619,6 +5719,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gib deinen Wiederherstellungsschlüssel ein"
+          }
+        }
+      }
+    },
+    "Error": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehler"
           }
         }
       }
@@ -5983,6 +6093,16 @@
         }
       }
     },
+    "Feedback": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback"
+          }
+        }
+      }
+    },
     "Files": {
       "localizations": {
         "de": {
@@ -6039,6 +6159,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mehr als fünf geht nicht. Nimm erst einen heraus"
+          }
+        }
+      }
+    },
+    "Fixed in %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behoben in %@"
           }
         }
       }
@@ -6205,6 +6335,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zu heute"
+          }
+        }
+      }
+    },
+    "Goes to the Ensydo team at ensydo.com. Not shared with anyone else.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geht an das Ensydo-Team bei ensydo.com. Wird mit niemandem sonst geteilt."
           }
         }
       }
@@ -6651,6 +6791,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anhänge mitsichern"
+          }
+        }
+      }
+    },
+    "Include device info": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geräteinfos mitschicken"
           }
         }
       }
@@ -7481,6 +7631,26 @@
         }
       }
     },
+    "Local (no account)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokal (ohne Konto)"
+          }
+        }
+      }
+    },
+    "Local mode sends only this, when you tap Send, and then checks for our reply.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der lokale Modus sendet nur das, wenn du auf Senden tippst, und schaut dann nach unserer Antwort."
+          }
+        }
+      }
+    },
     "Log a slip": {
       "localizations": {
         "de": {
@@ -7821,6 +7991,16 @@
         }
       }
     },
+    "Mode": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modus"
+          }
+        }
+      }
+    },
     "Monday": {
       "localizations": {
         "de": {
@@ -8021,6 +8201,16 @@
         }
       }
     },
+    "Never sent: tasks, list names, tags, comments, files or keys.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie gesendet: Aufgaben, Listennamen, Tags, Kommentare, Dateien oder Schlüssel."
+          }
+        }
+      }
+    },
     "New": {
       "localizations": {
         "de": {
@@ -8147,6 +8337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neuer Wiederherstellungsschlüssel gespeichert. Der alte entsperrt nichts mehr."
+          }
+        }
+      }
+    },
+    "New reply": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Antwort"
           }
         }
       }
@@ -8617,6 +8817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch nicht geöffnet"
+          }
+        }
+      }
+    },
+    "Not sent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gesendet"
           }
         }
       }
@@ -9221,6 +9431,26 @@
         }
       }
     },
+    "Only your message and the screenshot. No device info.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur deine Nachricht und der Screenshot. Keine Geräteinfos."
+          }
+        }
+      }
+    },
+    "Only your message. No device info.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur deine Nachricht. Keine Geräteinfos."
+          }
+        }
+      }
+    },
     "Open": {
       "localizations": {
         "de": {
@@ -9661,6 +9891,16 @@
         }
       }
     },
+    "Platform": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plattform"
+          }
+        }
+      }
+    },
     "Previous day": {
       "localizations": {
         "de": {
@@ -9951,6 +10191,16 @@
         }
       }
     },
+    "Remove screenshot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot entfernen"
+          }
+        }
+      }
+    },
     "Remove tag": {
       "localizations": {
         "de": {
@@ -10117,6 +10367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ersetzt den Wiederherstellungsschlüssel, mit dem sich deine Sicherungen öffnen. Ältere Sicherungen öffnen sich weiter nur mit dem alten."
+          }
+        }
+      }
+    },
+    "Replied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beantwortet"
           }
         }
       }
@@ -10471,6 +10731,16 @@
         }
       }
     },
+    "Saved. It sends when you’re online.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichert. Es wird gesendet, sobald du online bist."
+          }
+        }
+      }
+    },
     "Scan %@": {
       "localizations": {
         "de": {
@@ -10507,6 +10777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Termine"
+          }
+        }
+      }
+    },
+    "Screenshot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screenshot"
           }
         }
       }
@@ -10631,6 +10911,16 @@
         }
       }
     },
+    "See what’s sent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansehen, was gesendet wird"
+          }
+        }
+      }
+    },
     "Seen": {
       "localizations": {
         "de": {
@@ -10667,6 +10957,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgaben auswählen"
+          }
+        }
+      }
+    },
+    "Send": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senden"
           }
         }
       }
@@ -10711,6 +11011,16 @@
         }
       }
     },
+    "Send feedback": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feedback senden"
+          }
+        }
+      }
+    },
     "Send it again": {
       "localizations": {
         "de": {
@@ -10727,6 +11037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link senden"
+          }
+        }
+      }
+    },
+    "Sent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesendet"
           }
         }
       }
@@ -10767,6 +11087,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einstellungen"
+          }
+        }
+      }
+    },
+    "Settings › Feedback has the thread.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter Einstellungen › Feedback findest du den Verlauf."
+          }
+        }
+      }
+    },
+    "Settings › Feedback shows it as “Waiting to send”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter Einstellungen › Feedback steht es als „Wartet auf Senden“."
           }
         }
       }
@@ -11211,6 +11551,16 @@
         }
       }
     },
+    "Something broken, missing or odd? Tell us here: a person reads every message and replies in the app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etwas kaputt, fehlt oder ist seltsam? Sag es uns hier: Ein Mensch liest jede Nachricht und antwortet in der App."
+          }
+        }
+      }
+    },
     "Sort": {
       "localizations": {
         "de": {
@@ -11287,6 +11637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leg die erste an"
+          }
+        }
+      }
+    },
+    "Started %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Begonnen %@"
           }
         }
       }
@@ -11467,6 +11827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jetzt synchronisieren"
+          }
+        }
+      }
+    },
+    "Synced (%@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisiert (%@)"
           }
         }
       }
@@ -11891,6 +12261,16 @@
         }
       }
     },
+    "Thanks! We’ll reply here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danke! Wir antworten hier."
+          }
+        }
+      }
+    },
     "That backup code doesn’t work: it’s wrong or used already.": {
       "localizations": {
         "de": {
@@ -12311,12 +12691,32 @@
         }
       }
     },
+    "The screenshot goes as you see it, without what you black out. Nothing else is sent of your tasks, lists, tags, comments, files or keys.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Screenshot geht so raus, wie du ihn siehst, ohne das Geschwärzte. Sonst wird nichts von deinen Aufgaben, Listen, Tags, Kommentaren, Dateien oder Schlüsseln gesendet."
+          }
+        }
+      }
+    },
     "The server can’t be reached. Check your connection and try again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Der Server ist nicht erreichbar. Prüf deine Verbindung und versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "The server didn’t take this. Check the email address, or try again later.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat das nicht angenommen. Prüf die E-Mail-Adresse oder versuch es später noch mal."
           }
         }
       }
@@ -13521,12 +13921,42 @@
         }
       }
     },
+    "Waiting to send": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf Senden"
+          }
+        }
+      }
+    },
     "Water the plants every Sunday": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Pflanzen gießen jeden Sonntag"
+          }
+        }
+      }
+    },
+    "We reply here in the app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wir antworten hier in der App."
+          }
+        }
+      }
+    },
+    "We reply here, and by email to %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wir antworten hier und per E-Mail an %@."
           }
         }
       }
@@ -13641,6 +14071,16 @@
         }
       }
     },
+    "What happened, or what’s missing?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ist passiert, oder was fehlt?"
+          }
+        }
+      }
+    },
     "What swiping a task all the way does.": {
       "localizations": {
         "de": {
@@ -13657,6 +14097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Was die App sendet"
+          }
+        }
+      }
+    },
+    "What you sent us, and what the team answered.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du uns geschickt hast und was das Team geantwortet hat."
           }
         }
       }
@@ -13927,6 +14377,22 @@
         }
       }
     },
+    "You (feedback)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You"
+          }
+        }
+      }
+    },
     "You already have lists with these names. Add the tasks to yours, or keep both?": {
       "localizations": {
         "de": {
@@ -14063,6 +14529,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine E-Mail-Adresse ist bestätigt. Andere können jetzt Listen mit dir teilen."
+          }
+        }
+      }
+    },
+    "Your feedback": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Feedback"
           }
         }
       }
