@@ -15,7 +15,6 @@ import {
 } from '@ensydo/kernel';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('./native/platform', () => ({ isBackground: false }));
 vi.stubGlobal('navigator', { storage: { estimate: async () => ({ quota: 1e9, usage: 0 }) } });
 
 const { backupKey, backupName, fileChunks, makeBackup, readHead, restoreFrom, uploadMissing } =

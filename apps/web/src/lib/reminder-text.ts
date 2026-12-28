@@ -14,7 +14,7 @@ import { m } from './i18n';
 /**
  * What a reminder says under its title (yS5JGtyB): why it shows,
  * in clock times only, never "now" or "in 30 min", since a notification's text stays as it was
- * sent. The same words on Android (snapshot.ts → Reminders.kt), in browser notifications
+ * sent. The same words in the notifications of the browser and the desktop app
  * (reminder-notification.ts) and in the app's Reminders rows (reminder-rows.ts).
  */
 

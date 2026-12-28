@@ -12,7 +12,7 @@ android {
         applicationId "com.ensydo.app"
         minSdkVersion 30
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // As the phone app's: set by the release (and build.sh).
+        // As the phone app's: set by the release.
         versionCode Integer.parseInt(System.getenv('ENSYDO_VERSION_CODE') ?: '1')
         versionName System.getenv('ENSYDO_VERSION_NAME') ?: 'dev'
     }

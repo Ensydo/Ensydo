@@ -5,8 +5,6 @@ import android.security.keystore.KeyProperties
 import android.os.SystemClock
 import android.util.Base64
 import java.security.KeyStore
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -42,16 +40,6 @@ object Vault {
      */
     @Volatile
     private var cached: SecretKey? = null
-
-    /**
-     * The app's own Keystore calls (NativePlugin's vaultOpen/vaultSeal) run here, not on
-     * Capacitor's one plugin thread: a start's opens (the token, the device copy, the local key)
-     * neither wait behind the other plugin calls nor hold them up, and run side by side
-     * (NyeOW4tD: a hardware Keystore, the S23's, takes ~100+ ms a call).
-     */
-    val calls: ExecutorService = Executors.newFixedThreadPool(3) { r ->
-        Thread(r, "Vault").apply { isDaemon = true }
-    }
 
     /** Whether [warm] ran in this process (reset by tests); public for MainActivity's check and the tests */
     val warming = java.util.concurrent.atomic.AtomicBoolean(false)

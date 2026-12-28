@@ -24,7 +24,6 @@ vi.mock('@ensydo/kernel', async (original) => ({
   ...(await original<typeof import('@ensydo/kernel')>()),
   attachmentRefs: () => current,
 }));
-vi.mock('./native/platform', () => ({ isBackground: false }));
 // What the browser grants and what's used: the files stored by the test's fake database.
 const QUOTA = 1024 * 1024 * 1024;
 let usage = () => 0;
