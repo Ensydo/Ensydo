@@ -36,7 +36,7 @@ DATABASE_URL=$DATABASE_URL \
   ENSYDO_DATA_KEY=CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk= \
   ENSYDO_APP_URL=http://localhost:8080 PORT=8080 STATIC_DIR="$dir/web" \
   ENSYDO_FILES_DIR="$dir/files" ENSYDO_PASSWORD_SIGNUP=open \
-  ENSYDO_ANDROID_RELEASES=off ENSYDO_TELEMETRY_DEFAULT=off \
+  ENSYDO_ANDROID_RELEASES=off ENSYDO_TELEMETRY_DEFAULT=off ENSYDO_USAGE_STATS=on \
   nohup "${ENSYDO_SERVER_BIN:-$root/crates/target/debug/ensydo-server}" >"$dir/server.log" 2>&1 &
 echo $! >"$dir/server.pid"
 for _ in $(seq 1 60); do

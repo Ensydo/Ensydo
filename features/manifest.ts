@@ -254,7 +254,7 @@ export const FEATURES: Feature[] = [
   // Android: the bubbles at the faster way's button and Show all tips again; the quick-add tip comes only from its Help card, a board's jump menu isn't a tip's anchor, and nest-drag's bubble points at the computer's sidebar, which the phone doesn't have
   { id: 'onboarding.tips', title: 'Occasional tips about faster ways, with a demo; reset all tips', web: 'done', android: 'done' },
   { id: 'onboarding.tour', title: 'Take the tour: sample lists to try every feature', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'onboarding.usage-stats-offer', title: 'Asked once whether to share anonymous usage statistics', web: 'done', android: 'done' },
+  { id: 'onboarding.usage-stats-offer', title: 'Asked once whether to share anonymous usage statistics', web: 'done', android: 'done', ios: 'done' },
   { id: 'platform.android-download', title: 'Download page for the Android app', web: 'done', android: 'n/a:web page for getting the app' },
   { id: 'platform.extension-page', title: 'Page to get the browser extension', web: 'done', android: 'n/a:web page for getting the extension' },
   { id: 'platform.install-pwa', title: 'Install Ensydo as an app from the browser', web: 'done', android: 'n/a:web install' },
