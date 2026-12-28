@@ -112,14 +112,26 @@ export class Server {
 
   log = () => readFileSync(join(this.dir, 'server.log'), 'utf8');
 
-  /** Everything the server keeps, as text */
-  dump = () =>
-    execFileSync('pg_dump', ['--data-only', '--inserts', this.#database], {
-      encoding: 'latin1',
-      // (Its hints about circular keys)
-      stdio: ['ignore', 'pipe', 'ignore'],
-      maxBuffer: 2 ** 30,
-    });
+  /** Everything the server keeps, as text: bytes too, where they are text */
+  dump = () => {
+    const tables = this.rows<{ name: string }>(
+      "select format('%I.%I', schemaname, tablename) as name from pg_tables where schemaname not in ('pg_catalog', 'information_schema')",
+    );
+    const copies = tables.flatMap(({ name }) => ['-c', `copy ${name} to stdout`]);
+    return execFileSync(
+      'psql',
+      [
+        '-q',
+        '-v',
+        'ON_ERROR_STOP=1',
+        this.#database,
+        '-c',
+        "set bytea_output = 'escape'",
+        ...copies,
+      ],
+      { encoding: 'latin1', maxBuffer: 2 ** 30 },
+    );
+  };
 
   rows = <T>(sql: string): T[] => {
     const out = execFileSync(
