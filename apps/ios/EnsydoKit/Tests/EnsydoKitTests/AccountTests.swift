@@ -669,6 +669,87 @@ struct AccountTests {
     other.close()
   }
 
+  /// By itself, without asking: off screen it waits until the app is shown, and what's typed until
+  /// then is kept for the next log-in.
+  // @feature:account.login
+  @Test func anEndedLoginLocksOnceTheAppIsShown() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let (s, list) = try await ended(phone, server)
+    // The recovery key is shown this once: never locked over it.
+    s.visible(true)
+    try await Task.sleep(for: .milliseconds(1500))
+    #expect(s.phase == .open)
+    s.visible(false)
+    s.keptRecoveryKey()
+    try await Task.sleep(for: .milliseconds(1500))
+    #expect(s.phase == .open, "locked off screen")
+    s.visible(true)
+    try await wait("the pages gone") { s.locking }
+    // A page going away writes what was typed in it.
+    let late = try #require(await s.createList("Typed as it locked"))
+    try await wait("the log-in") { s.phase == .welcome }
+    #expect(!s.locking)
+    #expect(s.loginEnded == .init(server: server, email: email))
+    #expect(try phone.keys.read("over") == nil)
+    #expect(await s.signIn(server: server, email: email, password: password) == .signedIn)
+    try await wait("both lists") { Set(lists(s)) == [list, late] }
+    // Logged in again it stays open.
+    #expect(await s.sync())
+    try await Task.sleep(for: .milliseconds(1200))
+    #expect(s.phase == .open)
+    s.close()
+  }
+
+  /// Stopped before it could lock, the app starts at the log-in, without asking the server.
+  @Test func anEndedLoginLocksAtTheNextStart() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let (s, list) = try await ended(phone, server)
+    s.close()
+    try move(phone, to: #require(URL(string: "http://127.0.0.1:9")))
+    // Its entry too, as a lock cut short leaves it.
+    let profile = try #require(phone.keys.read("profile"))
+    try phone.keys.write("ended", Data("[".utf8) + profile + Data("]".utf8))
+    let next = await phone.session()
+    #expect(next.phase == .welcome)
+    #expect(!next.locking)
+    #expect(next.loginEnded?.email == email)
+    #expect(try phone.keys.read("over") == nil)
+    let there = try #require(phone.keys.read("ended"))
+    var all = try #require(JSONSerialization.jsonObject(with: there) as? [[String: Any]])
+    all[0]["server"] = server.absoluteString
+    try phone.keys.write("ended", JSONSerialization.data(withJSONObject: all))
+    let again = await phone.session()
+    #expect(await again.signIn(server: server, email: email, password: password) == .signedIn)
+    try await wait("the list") { lists(again) == [list] }
+    again.close()
+  }
+
+  // @feature:account.remove-ended
+  @Test func anEndedLoginsDataCanBeRemoved() async throws {
+    let server = try #require(server)
+    let phone = Device()
+    let (s, _) = try await ended(phone, server)
+    // Not while it's open.
+    await s.removeEnded()
+    #expect(s.phase == .open)
+    #expect(await s.logInAgain())
+    #expect(!phone.files.isEmpty)
+    await s.removeEnded()
+    #expect(s.loginEnded == nil)
+    #expect(s.left == .loggedOut)
+    #expect(phone.files.isEmpty)
+    #expect(try phone.keys.read("ended") == nil)
+    let next = await phone.session()
+    #expect(next.phase == .welcome)
+    #expect(next.loginEnded == nil)
+    // The account itself is as it was.
+    #expect(await next.signIn(server: server, email: email, password: password) == .signedIn)
+    #expect(lists(next).isEmpty)
+    next.close()
+  }
+
   /// Tapped twice, the second one must not take the store's only key with it.
   @Test func loggingInAgainTwiceKeepsTheKey() async throws {
     let server = try #require(server)
@@ -742,7 +823,8 @@ struct AccountTests {
     let (s, list) = try await ended(phone, server)
     let profile = try #require(phone.keys.read("profile"))
     s.close()
-    // The entry is written, the core hasn't let go.
+    // The entry is written, the core hasn't let go, and that it's over couldn't be written.
+    try phone.keys.delete("over")
     try phone.keys.write("ended", Data("[".utf8) + profile + Data("]".utf8))
     let opened = await phone.session()
     #expect(opened.phase == .open)

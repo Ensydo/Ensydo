@@ -54,6 +54,8 @@ export const FEATURES: Feature[] = [
   // Android: no profile in local mode (no account), where the web makes one: with no server, nobody sees it; signing in for sync makes it after the first sync.
   { id: 'account.profile', title: 'Edit my profile name, picture or letters, and colour shown to people I share with', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.reauth', title: 'Asked again for the password or a passkey before sensitive changes', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  // Elsewhere a log-in and a log-out do it; on iOS the start screen offers it when a login ended.
+  { id: 'account.remove-ended', title: 'Take the data of an account whose login ended off this device without logging in again', web: 'gap:K5EMCfye', android: 'gap:K5EMCfye', ios: 'done' },
   { id: 'account.reset-recovery-key', title: 'After a reset, unlock the data with the recovery key or a passkey', web: 'done', android: 'done' },
   { id: 'account.safety-code', title: 'See my safety code so people I share with can verify it is me', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.sign-up', title: 'Create an account with email and password, confirmed by a 6-digit code emailed to you', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },

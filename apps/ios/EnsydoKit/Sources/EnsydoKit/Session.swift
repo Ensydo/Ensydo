@@ -428,7 +428,7 @@ public final class Session {
   @ObservationIgnored private var alarming: Task<Void, Never>?
   @ObservationIgnored private var fronting: Task<Void, Never>?
   private struct Front: Decodable, Sendable {}
-  @ObservationIgnored private let reminders: Reminders?
+  @ObservationIgnored let reminders: Reminders?
   @ObservationIgnored let keys: any KeyStore
   @ObservationIgnored let folder: URL
   /// Read again when the app comes back: a flight or the settings change it.
@@ -463,11 +463,12 @@ public final class Session {
   // @feature:sync.first-sync
   public private(set) var firstSync: Int?
   /// The server doesn't know this device's login any more (ended from another device, or run out):
-  /// nothing syncs until the user logs in again (`logInAgain`). What's on the device stays.
+  /// the app locks itself (`lockSoon`), and what's on the device stays for the next log-in.
   public private(set) var sessionEnded = false
-  /// Asked about and answered "Later": not said again on the next sheet.
-  public var endedSaid = false
-  /// "Log in again" is on its way.
+  /// The app is about to lock: its pages go first, so that what's typed in them is written.
+  public internal(set) var locking = false
+  @ObservationIgnored var locker: Task<Void, Never>?
+  /// The profile is on its way out: nothing else may take it there too.
   @ObservationIgnored var lettingGo = false
   /// The sync that's running left something out.
   @ObservationIgnored private var leftOut = false
@@ -478,7 +479,7 @@ public final class Session {
   @ObservationIgnored private(set) var stream: SyncStream?
   @ObservationIgnored private var http: Http?
   /// On screen: false until a window says so (a notification's button starts the app without one).
-  @ObservationIgnored private var onScreen = false
+  @ObservationIgnored private(set) var onScreen = false
   @ObservationIgnored private var pushing: Task<Void, Never>?
   @ObservationIgnored private var hasInbox = false
   @ObservationIgnored private var makingInbox: Task<Void, Never>?
@@ -597,8 +598,13 @@ public final class Session {
         return
       }
       let leaving = try keys.read(Self.leaving) == Data(profile.store.utf8)
+      // The server ended it, and the app was stopped before it could lock.
+      let over = try keys.read(Self.over) == Data(profile.store.utf8)
+      locking = over
+      defer { locking = false }
       do {
         try await open(profile)
+        if over, await letGo(profile) { return }
         if leaving { try? keys.delete(Self.leaving) }
         // Stopped before the core let go of it, or right after it logged in again.
         forgetEnded(profile.store)
@@ -1038,6 +1044,8 @@ public final class Session {
     guard !lettingGo else { return .failed("busy") }
     let open = files.uploads.count + files.comments.values.reduce(0) { $0 + $1.files.count }
     guard force || dropping || open == 0 else { return .files(open) }
+    lettingGo = true
+    defer { lettingGo = false }
     // The core syncs once more itself; nothing else may in between.
     stopSync()
     try? keys.write(Self.leaving, Data(profile.store.utf8))
@@ -1067,6 +1075,7 @@ public final class Session {
     remove(profile)
     try? keys.delete(Self.profile)
     try? keys.delete(Self.leaving)
+    try? keys.delete(Self.over)
     forgetEnded(profile.store)
     kept = nil
     await reminders?.clear()
@@ -1083,6 +1092,8 @@ public final class Session {
   public func deleteAccount(password: String, lists: [DeleteAccount.Handover]) async -> String? {
     guard phase == .open, let profile = kept, let email = profile.email else { return "local" }
     guard !lettingGo else { return "busy" }
+    lettingGo = true
+    defer { lettingGo = false }
     stopSync()
     try? keys.write(Self.leaving, Data(profile.store.utf8))
     let end = await account(
@@ -1146,6 +1157,7 @@ public final class Session {
       first.check()
     }
     onScreen = shown
+    if shown { lockSoon() }
     // Off screen the stream closes: no radio kept awake for a screen nobody sees.
     if !shown {
       stream?.close()
@@ -1356,6 +1368,16 @@ public final class Session {
     pushing?.cancel()
   }
 
+  /// The server doesn't know the login any more. Written down, so that a start finds it too.
+  private func serverEndedIt() {
+    if !sessionEnded, let kept { try? keys.write(Self.over, Data(kept.store.utf8)) }
+    sessionEnded = true
+    lockSoon()
+  }
+
+  /// Something was asked of the core whose end is waited for; the syncs come by themselves.
+  var askedSomething: Bool { waiting.contains { $0.key != "sync" && !$0.value.isEmpty } }
+
   /// One at a time: two at once would both find no Inbox and make one each.
   private func ensureInbox() async {
     // The one of the tasks that are still to come is the account's.
@@ -1429,7 +1451,8 @@ public final class Session {
     recoveryCheckDue = false
     recoveryAsked = false
     sessionEnded = false
-    endedSaid = false
+    locker?.cancel()
+    locker = nil
     localTasks = nil
     settling = nil
     settled = nil
@@ -2057,14 +2080,14 @@ public final class Session {
       syncLimit = .next(syncLimit, status: status, code: code)
       // Offline afterwards it's still ended; only a sync that works says otherwise.
       if status == "idle" {
+        if sessionEnded { try? keys.delete(Self.over) }
         sessionEnded = false
-        endedSaid = false
         if !recoveryAsked, phase == .open {
           recoveryAsked = true
           Task { await askRecoveryCheck() }
         }
       }
-      else if Self.sessionGone.contains(code ?? "") { sessionEnded = true }
+      else if Self.sessionGone.contains(code ?? "") { serverEndedIt() }
     case .leftOut(let code):
       leftOut = true
       syncLimit = SyncLimit(rawValue: code) ?? syncLimit
