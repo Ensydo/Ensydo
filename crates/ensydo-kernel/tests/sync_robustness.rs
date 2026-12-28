@@ -235,6 +235,8 @@ struct Srv {
     always_newer: bool,
     /// Copies no files.
     copies_none: bool,
+    /// Copies this many more, then none.
+    copies: Option<u32>,
     pulls: u64,
     pushes: u64,
 }
@@ -277,6 +279,11 @@ impl FileTransport for Net {
     ) -> Result<(), TransportError> {
         if self.srv.borrow().copies_none {
             return Err(TransportError::Other("no copies now".into()));
+        }
+        match &mut self.srv.borrow_mut().copies {
+            Some(0) => return Err(TransportError::Other("no more copies".into())),
+            Some(left) => *left -= 1,
+            None => {}
         }
         Ok(())
     }
@@ -1094,6 +1101,68 @@ fn every_change_to_many_tasks_deleted_elsewhere_is_a_draft() {
     kept.sort();
     tasks.sort();
     assert!(kept == tasks, "{} of {} kept", kept.len(), tasks.len());
+    settle_first(&srv, &a);
+}
+
+/// Without a connection its files can't be copied: nothing is restored then, or every try left
+/// another task without them beside the draft (K5EMCfye).
+#[test]
+fn a_draft_whose_files_cannot_be_copied_now_is_not_half_restored() {
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    let file = |id: &str| {
+        let mut files = json!({});
+        files[id] = json!({"t": a.now(),
+            "fields": {"name": id, "size": 1, "type": "text/plain", "key": "AA==", "deletedAt": null}});
+        files
+    };
+    let sub = task(&a, &l, json!({"title": "sub", "order": "a1", "parent": t}));
+    sync(&a);
+    edit(&a, &t, json!({"title": "mine", "attachments": file("f1")}));
+    edit(
+        &a,
+        &sub,
+        json!({"title": "mine too", "attachments": file("f2")}),
+    );
+    let c = comment(&a, &t, "with a file");
+    let mut held = local(&a, &c);
+    held.payload.as_mut().unwrap()["fields"]["attachments"] = file("f3");
+    a.storage.r.borrow_mut().insert(c, held);
+    for gone in [&t, &sub] {
+        srv.borrow_mut().put(&l, gone, "", None);
+    }
+    sync(&a);
+    assert_eq!(shown(&a), std::slice::from_ref(&t));
+
+    let records = || a.storage.r.borrow().len();
+    let before = records();
+    let restore = || run(restore_draft(&a, &t, &l, "2025-12-23T10:00:00.000Z"));
+    // (The comment is still in the list: it needs no copy.)
+    for copied in [0, 1] {
+        srv.borrow_mut().copies = Some(copied);
+        assert!(restore().is_err());
+        assert_eq!(records(), before, "after {copied} files");
+        assert_eq!(shown(&a), std::slice::from_ref(&t));
+    }
+    srv.borrow_mut().copies = None;
+    let again = restore().unwrap();
+    assert!(drafts(&a).is_empty());
+    assert_eq!(value(&a, &again, "title"), "mine");
+    // (A log has no fields.)
+    let field = |r: &LocalRecord, name: &str| -> Option<String> {
+        let fields = r.payload.as_ref()?.get("fields")?;
+        Some(fields.get(name)?.as_str()?.to_owned())
+    };
+    let files = |name: &str, is: &str| {
+        let all = a.storage.r.borrow();
+        let r = all.values().find(|r| field(r, name).as_deref() == Some(is));
+        let fields = &r.unwrap().payload.as_ref().unwrap()["fields"];
+        let files = fields["attachments"].as_object().unwrap();
+        files.keys().cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(files("title", "mine"), ["f1"]);
+    assert_eq!(files("parent", &again), ["f2"]);
+    assert_eq!(files("item", &again), ["f3"]);
     settle_first(&srv, &a);
 }
 
