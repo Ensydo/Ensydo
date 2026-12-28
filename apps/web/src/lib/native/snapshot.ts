@@ -4,6 +4,7 @@ import { plainTitle, titleParts } from '../links';
 import {
   areaGroups,
   DEFAULT_AREA,
+  inboxIdOf,
   listLabels,
   SHARED_WITH_YOU,
   type AreaList,
@@ -57,6 +58,7 @@ export function buildSnapshot(
   } = {},
 ): Snapshot {
   const closed = new Set<string>();
+  const inboxId = inboxIdOf(records, spaces);
   const open: (AreaList & { sharedParent: string | null })[] = [];
   /** Where this user put each list (placements; of several, the largest record ID counts) */
   const placed = new Map<string, { id: string; parent: string | null }>();
@@ -78,8 +80,8 @@ export function buildSnapshot(
     }
     open.push({
       id: r.id,
-      name: f.inbox ? m.list_inbox() : f.name,
-      inbox: !!f.inbox,
+      name: r.id === inboxId ? m.list_inbox() : f.name,
+      inbox: r.id === inboxId,
       order: f.order,
       parent: null,
       sharedParent: f.parent ?? null,

@@ -37,7 +37,7 @@ import {
 import { SyncEngine } from '@ensydo/kernel';
 import { ensurePersonalArea } from '@ensydo/kernel';
 import { encode } from '@msgpack/msgpack';
-import { MemoryStorage } from '@ensydo/kernel';
+import { inboxIdOf, MemoryStorage } from '@ensydo/kernel';
 import { FakeServer } from '../../test-support/src/fake-server';
 import type { Transport } from '../src/types/sync/transport';
 
@@ -458,6 +458,70 @@ describe('backup', () => {
         join: true,
       });
       expect(again).toMatchObject({ restored: 0, spaces: res.spaces });
+    });
+
+    it("only the profile's own Inbox joins the account's: a list of someone else in it comes as a list", async () => {
+      const local = await localProfile();
+      const a = await engine(alice, local.mk);
+      const opts = { masterKey: local.mk };
+      await a.restoreBackup(local.head.records, local.head.manifest, opts);
+      const party = await createList(a, { name: 'Party', order: 'Z0', inbox: true });
+      const cake = await createItem(a, party, { title: 'Cake', order: 'a0' });
+      const { head } = await read(
+        (await backupOf(a, await generateRecoveryKey(), local.mk, [])).bytes,
+      );
+      head.manifest.spaces = [
+        { id: local.inbox, kind: 'list', role: 'owner' },
+        { id: party, kind: 'list', role: 'editor' },
+      ];
+      for (const noInbox of [false, true]) {
+        const { b, inbox } = await accountDevice(
+          new FakeServer(500, account),
+          await generateKey(),
+          noInbox,
+        );
+        const res = await b.restoreBackup(head.records, head.manifest, { ...opts, join: true });
+        const own = inbox ?? res.spaces[local.inbox]!;
+        expect(res.spaces[local.inbox]).toBe(own);
+        expect((await b.storage.get(local.inboxTask))?.spaceId).toBe(own);
+        const copy = res.spaces[party]!;
+        expect(copy).not.toBe(own);
+        expect((await b.storage.get(cake))?.spaceId).toBe(copy);
+        const l = (await b.storage.get(copy))?.payload;
+        expect(l?.type === 'list' && l.fields.name).toBe('Party');
+        expect((await inboxes(b)).map((r) => r.id)).toEqual([own]);
+      }
+    });
+
+    it("the Inbox the backup's settings name joins, not another list marked as one", async () => {
+      const local = await localProfile();
+      const a = await engine(alice, local.mk);
+      const opts = { masterKey: local.mk };
+      await a.restoreBackup(local.head.records, local.head.manifest, opts);
+      const party = await createList(a, { name: 'Party', order: 'Z0', inbox: true });
+      await updateSettings(a, { inbox: local.inbox });
+      const { head } = await read(
+        (await backupOf(a, await generateRecoveryKey(), local.mk, [])).bytes,
+      );
+      // Into an empty account, its settings come too, naming the list as it's called there.
+      const c = await engine(account, await generateKey());
+      const all = await c.restoreBackup(head.records, head.manifest, opts);
+      expect((await settingsOf(c))?.inbox).toBe(all.spaces[local.inbox]);
+      for (const noInbox of [false, true]) {
+        const { b, inbox } = await accountDevice(
+          new FakeServer(500, account),
+          await generateKey(),
+          noInbox,
+        );
+        const res = await b.restoreBackup(head.records, head.manifest, { ...opts, join: true });
+        const own = inbox ?? res.spaces[local.inbox]!;
+        expect(res.spaces[local.inbox]).toBe(own);
+        expect(res.spaces[party]).not.toBe(own);
+        await b.sync();
+        await b.sync();
+        expect((await settingsOf(b))?.inbox).toBe(own);
+        expect(inboxIdOf(await b.storage.all(), await b.spaces())).toBe(own);
+      }
     });
 
     it("without an Inbox in the account, the backup's comes as it is, also when restored again", async () => {

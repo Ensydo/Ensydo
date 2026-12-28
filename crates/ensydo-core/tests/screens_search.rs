@@ -9,7 +9,7 @@ use ensydo_core::screens::search::{
     build_related,
 };
 use ensydo_core::screens::zone::Tz;
-use ensydo_kernel::view::{Record, ViewOptions, project};
+use ensydo_kernel::view::{ListOwners, Record, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -72,6 +72,7 @@ fn search_with(
             inbox_name: "Inbox",
             me: Some("u1"),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     );
     let cx = Cx {

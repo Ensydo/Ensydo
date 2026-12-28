@@ -106,7 +106,9 @@ export async function showReminder(data: ReminderPushData) {
       const habit =
         payload?.type === 'habit' ? resolveHabits(records, msg.userId).get(msg.itemId) : null;
       const list =
-        payload?.type === 'item' ? listName((await storage.get(msg.spaceId))?.payload) : null;
+        payload?.type === 'item'
+          ? await listName(storage, msg.spaceId, (await storage.get(msg.spaceId))?.payload)
+          : null;
       shown = reminderNotification(
         msg,
         payload,

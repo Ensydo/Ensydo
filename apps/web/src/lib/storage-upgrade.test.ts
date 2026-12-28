@@ -227,6 +227,27 @@ async function sync(storage: DexieStorage, server: FakeServer) {
   return engine;
 }
 
+/**
+ * The one thing today's engine adds by itself: the settings name the user's Inbox, one of the
+ * lists marked as it. A payload without that, for the rest to be the same as it was.
+ */
+function withoutInbox(
+  payload: LocalRecord['payload'] | undefined,
+  was: LocalRecord['payload'],
+  before: LocalRecord[],
+) {
+  if (payload?.type !== 'settings' || was?.type !== 'settings' || was.fields.inbox) return payload;
+  const { inbox, ...fields } = payload.fields;
+  if (!inbox) return payload;
+  const list = before.find((r) => r.id === inbox && r.spaceId === inbox)?.payload;
+  expect(list?.type === 'list' && list.fields.inbox).toBe(true);
+  // Each field keeps its time: as `ts`, now that the record's own is the Inbox's.
+  const { ts, ...rest } = payload;
+  if (was.ts) return { ...payload, t: was.t, fields };
+  expect(new Set(Object.values(ts ?? {}))).toEqual(new Set([was.t]));
+  return { ...rest, t: was.t, fields };
+}
+
 /** After a sync: all of it on this device and, decrypted, on another one; nothing left to send */
 async function expectSent(tag: string, f: Fixture, storage: DexieStorage, server: FakeServer) {
   const before = f.read.records;
@@ -248,8 +269,10 @@ async function expectSent(tag: string, f: Fixture, storage: DexieStorage, server
   const there = new Map((await elsewhere.all()).map((r) => [r.id, r]));
   for (const r of before) {
     const what = `${tag}: ${r.payload!.type} ${r.id}`;
-    expect(here.get(r.id)?.payload, `${what} here`).toEqual(r.payload);
-    expect(there.get(r.id)?.payload, `${what} on another device`).toEqual(r.payload);
+    const read = (from: Map<string, LocalRecord>) =>
+      withoutInbox(from.get(r.id)?.payload, r.payload, before);
+    expect(read(here), `${what} here`).toEqual(r.payload);
+    expect(read(there), `${what} on another device`).toEqual(r.payload);
   }
 }
 

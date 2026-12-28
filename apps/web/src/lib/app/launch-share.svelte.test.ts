@@ -9,6 +9,7 @@ import {
   reminderTokenWith,
   SyncEngine,
   type LocalRecord,
+  type SpaceInfo,
   type Transport,
 } from '@ensydo/kernel';
 import { sodium } from '@ensydo/kernel/sodium';
@@ -23,6 +24,8 @@ vi.stubGlobal('sessionStorage', {
 
 const { Launch } = await import('./launch.svelte');
 const { stashShare } = await import('../share');
+const { listName } = await import('../reminder-notification');
+const { m } = await import('../i18n');
 
 const offline: Transport = {
   pull: async () => {
@@ -76,6 +79,37 @@ describe('content shared into the app', () => {
     expect(launch.focus?.fromLink).toBeUndefined();
     // After what the Inbox shows, a task just ticked off too
     expect(shared?.payload?.type === 'item' && shared.payload.fields.order > done).toBe(true);
+  });
+});
+
+describe('which list is the Inbox', () => {
+  it("is their own one, also in a reminder's text", async () => {
+    const e = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: offline,
+      userId: '00000000-0000-4000-8000-000000000001',
+      masterKey: await generateKey(),
+    });
+    const party = await createList(e, { name: 'Party', order: 'a0', inbox: true });
+    const spaces: SpaceInfo[] = [{ id: party, kind: 'list', role: 'editor', members: 2 }];
+    await e.storage.setMeta('spaces', JSON.stringify(spaces));
+    const launch = new Launch(
+      () => e,
+      () => {},
+      () => e.storage.all(),
+    );
+    // None of their own here yet: what is shared waits for it, or a new one is made.
+    stashShare(new URLSearchParams({ title: 'A page' }));
+    await launch.saveShared(true);
+    const saved = async () =>
+      (await e.storage.all()).filter((r) => r.payload?.type === 'item').map((r) => r.spaceId);
+    expect(await saved()).toEqual([]);
+    await launch.saveShared();
+    const inbox = (await e.storage.listRecords()).find((r) => r.id !== party && r.id === r.spaceId);
+    expect(await saved()).toEqual([inbox!.id]);
+    const name = async (id: string) => listName(e.storage, id, (await e.storage.get(id))?.payload);
+    expect(await name(party)).toBe('Party');
+    expect(await name(inbox!.id)).toBe(m.list_inbox());
   });
 });
 

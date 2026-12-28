@@ -186,7 +186,7 @@ fn kept(id: &str, url: &str, body: &str, fetched_at: i64) -> CachedCalendar {
 fn loaded(now: i64, records: Vec<LocalRecord>) -> (Core, Vec<Request>) {
     let mut core = Core::new();
     let out = started(&mut core, start(now));
-    let [(id, StorageOp::All)] = storage(&out)[..] else {
+    let [(_, StorageOp::GetMeta { .. }), (id, StorageOp::All)] = storage(&out)[..] else {
         panic!("{out:?}")
     };
     core.update(ev(screens::Event::Show {
@@ -1256,7 +1256,12 @@ fn a_kept_today_keeps_its_events_through_the_start() {
         .resolve(id, Answer::Meta { value: Some(value) })
         .unwrap();
     assert_eq!(titles(&events(&core).rows), vec!["Breakfast", "Lunch"]);
-    let [(cache, StorageOp::Calendars), (all, StorageOp::All)] = storage(&out)[..] else {
+    let [
+        (cache, StorageOp::Calendars),
+        (_, StorageOp::GetMeta { .. }),
+        (all, StorageOp::All),
+    ] = storage(&out)[..]
+    else {
         panic!("{out:?}")
     };
     let calendars = vec![kept("home", HOME_URL, &body(), NOON - 10 * MINUTE)];

@@ -14,14 +14,14 @@ const START: &str = r#"{"feature":"screens","event":"start","now":1797395400000,
     "zone":"America/New_York","me":"u1","inboxName":"Inbox",
     "language":{"language":"en","dayFirst":false}}"#;
 
-/// The one storage request in `m`.
+/// The one storage request in `m`, beside the one for the spaces.
 fn asked(m: &Message) -> u32 {
     let v: Value = serde_json::from_str(&m.json).unwrap();
     let id = v
         .as_array()
         .unwrap()
         .iter()
-        .find(|r| r["effect"]["effect"] == "storage")
+        .find(|r| r["effect"]["effect"] == "storage" && r["effect"]["key"] != "spaces")
         .unwrap_or_else(|| panic!("no storage request: {v}"));
     u32::try_from(id["id"].as_u64().unwrap()).unwrap()
 }

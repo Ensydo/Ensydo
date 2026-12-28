@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use ensydo_kernel::view::{self as kernel, Record, ViewOptions};
+use ensydo_kernel::view::{self as kernel, ListOwners, Record, ViewOptions};
 use indexmap::IndexMap;
 use js_sys::{Array, Function, Map, Object, Reflect};
 use serde_json::Value;
@@ -454,6 +454,7 @@ struct Options {
     inbox_name: Option<Function>,
     me: Option<Function>,
     watched: Option<Function>,
+    spaces: Option<Function>,
 }
 
 /// `view.ts` `ViewBuilder`
@@ -498,6 +499,7 @@ impl ViewBuilder {
                 inbox_name: callback(options, "inboxName"),
                 me: callback(options, "me"),
                 watched: callback(options, "watched"),
+                spaces: callback(options, "spaces"),
             },
             records: IndexMap::new(),
             reminders: IndexMap::new(),
@@ -516,7 +518,7 @@ impl ViewBuilder {
         }
     }
 
-    /// `watchedChanged()`: the view after the watched lists changed.
+    /// `watchedChanged()`: the view after the watched lists or the spaces changed.
     #[wasm_bindgen(js_name = "watchedChanged")]
     pub fn watched_changed(&mut self) -> Result<JsValue, JsValue> {
         self.build()
@@ -661,10 +663,15 @@ impl ViewBuilder {
                 }
             }
         }
+        let owners = match &self.options.spaces {
+            Some(f) => list_owners(&f.call0(&JsValue::NULL)?)?,
+            None => ListOwners::default(),
+        };
         let delta = self.kernel.borrow_mut().update(&ViewOptions {
             inbox_name: &inbox_name,
             me: me.as_deref(),
             watched: &watched,
+            owners: &owners,
         });
         let kernel = self.kernel.borrow();
         let data = kernel.view();
@@ -1028,12 +1035,26 @@ pub fn project(records: &JsValue, options: &JsValue) -> Result<JsValue, JsValue>
     ViewBuilder::new(options).reset(records)
 }
 
-/// `view.ts` `inboxIdOf(records)`
+/// Whose the lists of these spaces are (`SpaceInfo[]`, or null: not known).
+fn list_owners(spaces: &JsValue) -> Result<ListOwners, JsValue> {
+    if spaces.is_undefined() || spaces.is_null() {
+        return Ok(ListOwners::default());
+    }
+    let mut all = Vec::new();
+    for s in items(spaces)? {
+        all.push(
+            serde_json::from_value(json_in(&s)?).map_err(|e| JsValue::from_str(&e.to_string()))?,
+        );
+    }
+    Ok(ListOwners::of(&all))
+}
+
+/// `view.ts` `inboxIdOf(records, spaces)`
 #[wasm_bindgen(js_name = "view__inboxIdOf")]
-pub fn inbox_id_of(records: &JsValue) -> Result<JsValue, JsValue> {
+pub fn inbox_id_of(records: &JsValue, spaces: &JsValue) -> Result<JsValue, JsValue> {
     let mut all = Vec::new();
     for some in items(records)?.chunks(AT_ONCE) {
         all.extend(records_of(some)?);
     }
-    Ok(kernel::inbox_id_of(&all).map_or(JsValue::NULL, JsValue::from))
+    Ok(kernel::inbox_id_of(&all, &list_owners(spaces)?).map_or(JsValue::NULL, JsValue::from))
 }

@@ -34,7 +34,7 @@ import { SyncedSettings } from './app/synced-settings.svelte';
 import { madeNew } from './recovery-check';
 import { SyncTriggers } from './app/sync-triggers.svelte';
 import { keepLeftLocal, keepMe, knownMe, leftLocal, localRecords } from './app/records';
-import { Boot, ENDED_KEY, type Ended } from './app/boot.svelte';
+import { Boot, ENDED_KEY, type EarlyRead, type Ended } from './app/boot.svelte';
 import { LocalMode } from './app/local-mode.svelte';
 import { SyncLoop } from './app/sync-loop.svelte';
 import type { PasskeyUnlock } from './passkeys';
@@ -570,7 +570,7 @@ class App {
     return this.booting.boot();
   }
   /** The records read early from this database, once; null when they have to be read again. */
-  takeEarly(db: EnsydoDb): Promise<LocalRecord[] | null> | null {
+  takeEarly(db: EnsydoDb): Promise<EarlyRead | null> | null {
     return this.booting.takeEarly(db);
   }
   /** Shows why a login didn't work on the login screen. */

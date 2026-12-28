@@ -471,7 +471,7 @@ pub(super) fn build(view: &ViewData, cx: &Cx, rows: &Rows<'_>, i: &Inputs<'_>) -
 #[cfg(test)]
 mod tests {
     use ensydo_kernel::history::HistoryEvent;
-    use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+    use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project};
     use ensydo_types::protocol::SpaceInfo;
     use indexmap::IndexMap;
     use serde_json::{Value, json};
@@ -545,6 +545,7 @@ mod tests {
                 inbox_name: "Inbox",
                 me: Some("me"),
                 watched: &watched,
+                owners: &ListOwners::default(),
             },
         )
     }

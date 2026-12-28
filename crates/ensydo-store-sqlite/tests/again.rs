@@ -850,6 +850,7 @@ fn what_was_deleted_on_the_server_goes_and_isnt_sent_again() {
             pending_ready: None,
             resend: None,
             link: None,
+            inbox: None,
         }],
         records: vec![],
         purged: vec![PurgedRecord {

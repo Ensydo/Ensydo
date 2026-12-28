@@ -15,6 +15,7 @@ import type {
   NotifyLevel,
   RepeatRule,
 } from './schema';
+import type { SpaceInfo } from './protocol';
 import type { LocalRecord } from './sync/storage';
 /**
  * The view of the local data that every app shows: lists with their tasks, sections, comments,
@@ -331,6 +332,12 @@ export interface ViewOptions {
    * (`Habit.watching`). After it changes, `watchedChanged`.
    */
   watched?: () => ReadonlyMap<string, string | null>;
+  /**
+   * The spaces as of the last sync (`SyncEngine.spaces`, read after the records): whose each list
+   * is, which decides the one that is the Inbox. After it changes, `watchedChanged`. By default
+   * none are known: right for records that are all the user's own.
+   */
+  spaces?: () => readonly SpaceInfo[] | null;
 }
 /** A task's checklist lines that aren't deleted: open ones by order, then checked ones by order. */
 export declare function checklistItems(
@@ -344,7 +351,7 @@ export declare function attachmentsOf(
 export declare class ViewBuilder {
   #private;
   constructor(options?: ViewOptions);
-  /** (6p0xZrPZ) The lists this user only watches changed: the view after it. */
+  /** (6p0xZrPZ) The lists this user only watches, or the spaces, changed: the view after it. */
   watchedChanged(): View;
   /** The view as of the last change (empty before any) */
   get view(): View;
@@ -362,5 +369,11 @@ export declare class ViewBuilder {
 }
 /** The view of these records, built at once. */
 export declare function project(records: Iterable<LocalRecord>, options?: ViewOptions): View;
-/** The Inbox's ID as `project` finds it (the first by order, if devices made two), or null. */
-export declare function inboxIdOf(records: Iterable<LocalRecord>): string | null;
+/**
+ * The Inbox's ID as `project` finds it (the user's own; the first by order, if devices made two),
+ * or null. `spaces`: `SyncEngine.spaces`, read after the records.
+ */
+export declare function inboxIdOf(
+  records: Iterable<LocalRecord>,
+  spaces: readonly SpaceInfo[] | null,
+): string | null;

@@ -15,7 +15,7 @@ use ensydo_core::screens::{
     task, today, upcoming, views,
 };
 use ensydo_kernel::export::{export_task, list_tasks};
-use ensydo_kernel::view::{Record, ViewData, ViewOptions, project, whole_task};
+use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project, whole_task};
 use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -184,6 +184,7 @@ fn account(seed: u64) -> ViewData {
             inbox_name: "Inbox",
             me: Some("u1"),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     )
 }

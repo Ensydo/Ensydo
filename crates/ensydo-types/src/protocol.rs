@@ -112,6 +112,12 @@ pub struct SpaceInfo {
     /// The list has a live read-only link.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<True>,
+    /// Only in what a device stores, never on the wire, and only on the personal space: the ID of
+    /// the list that is the user's Inbox (named by their settings, or made here and named soon);
+    /// `""`: none is; `"?"`: not known until the first sync is through. Not there: no sync by a
+    /// version that names it yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbox: Option<String>,
 }
 
 /// `PullRequestSchema`: POST /api/sync/pull.

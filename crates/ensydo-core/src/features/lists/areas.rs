@@ -21,7 +21,7 @@ use ensydo_kernel::nesting::{
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::lists::update_list;
 use ensydo_kernel::tasks::reorder;
-use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project};
 use ensydo_types::protocol::{SpaceInfo, SpaceRole};
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -42,6 +42,7 @@ impl Lists {
     pub(super) async fn read(engine: &Engine) -> Result<Self, String> {
         let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
         let records = lists_view_records(engine, false).await.map_err(err)?;
+        let spaces = engine.spaces().await.map_err(err)?;
         let watched = IndexMap::new();
         let view = project(
             records.into_iter().map(|r| Record {
@@ -53,9 +54,9 @@ impl Lists {
                 inbox_name: "Inbox",
                 me: Some(engine.personal_space()),
                 watched: &watched,
+                owners: &ListOwners::of(&spaces),
             },
         );
-        let spaces = engine.spaces().await.map_err(err)?;
         Ok(Self { view, spaces })
     }
 

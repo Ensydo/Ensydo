@@ -81,7 +81,7 @@ function task(id: string, listId: string, title: string): LocalRecord {
 }
 
 const space = (id: string, role: string, members: number) =>
-  ({ id, role, members }) as unknown as SpaceInfo;
+  ({ id, kind: 'list', role, members }) as SpaceInfo;
 
 // IDs look like the app's (UUIDs), so the ID-prefix lookups don't match names by chance.
 const id = (k: number) => `0190a1b2-c3d4-7e5f-8a9b-${String(k).padStart(12, '0')}`;

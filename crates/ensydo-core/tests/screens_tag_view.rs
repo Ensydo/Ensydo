@@ -127,7 +127,7 @@ fn loaded(keys: &[ScreenKey]) -> Core {
         })
         .unwrap_or_else(|| panic!("{out:?}"));
     let out = core.resolve(meta, Answer::Meta { value: None }).unwrap();
-    let [(id, StorageOp::All)] = asked(&out)[..] else {
+    let [(_, StorageOp::GetMeta { .. }), (id, StorageOp::All)] = asked(&out)[..] else {
         panic!("{out:?}")
     };
     for key in keys {

@@ -1,4 +1,11 @@
-import { readHot, type LocalRecord, type Me, type SyncEngine } from '@ensydo/kernel';
+import {
+  readHot,
+  storedSpaces,
+  type LocalRecord,
+  type Me,
+  type SpaceInfo,
+  type SyncEngine,
+} from '@ensydo/kernel';
 import Dexie from 'dexie';
 import * as api from '../api';
 import type { AppMe } from '../app.svelte';
@@ -67,6 +74,13 @@ export interface BootParts {
   stop: () => void;
 }
 
+/** What the first screen shows, read early */
+export interface EarlyRead {
+  records: LocalRecord[];
+  /** The stored spaces: with the records they say which list is the Inbox */
+  spaces: SpaceInfo[];
+}
+
 /**
  * Starting the app: the launch link, who the user is (the device's copy first: the app always
  * starts offline, docs/architecture.md), the local database and reading it early, unlocking, and
@@ -76,7 +90,7 @@ export class Boot {
   /** The last user's local data, read while the login is checked (only shown once unlocked). */
   private early: {
     db: EnsydoDb;
-    records: Promise<LocalRecord[] | null> | null;
+    read: Promise<EarlyRead | null> | null;
     stop: () => void;
   } | null = null;
   /** This page is the start over after a 401 (restart): another 401 before a sync doesn't reload */
@@ -370,16 +384,20 @@ export class Boot {
       this.earlyUnlock = { userId: id, mk };
       const changed = (parts: Record<string, unknown>) => {
         if (!Object.keys(parts).some((k) => k.startsWith(`idb://${db.name}/records/`))) return;
-        early.records = null;
+        early.read = null;
         early.stop();
+      };
+      const read = async (): Promise<EarlyRead> => {
+        const storage = new DexieStorage(db);
+        // Without the cold records and those read after the first screen, as the workspace
+        // reads them (lib/workspace/data).
+        const records = await readHot(storage, startCutoff, true);
+        // (After the records: a sync stores the spaces first.)
+        return { records, spaces: await storedSpaces(storage) };
       };
       const early = {
         db,
-        // Without the cold records and those read after the first screen, as the workspace
-        // reads them (lib/workspace/data).
-        records: readHot(new DexieStorage(db), startCutoff, true).catch(() => null) as Promise<
-          LocalRecord[] | null
-        > | null,
+        read: read().catch(() => null) as Promise<EarlyRead | null> | null,
         stop: () => Dexie.on('storagemutated').unsubscribe(changed),
       };
       Dexie.on('storagemutated', changed);
@@ -401,16 +419,16 @@ export class Boot {
    */
   async earlyRead(db: EnsydoDb): Promise<void> {
     if (this.early?.db !== db) return;
-    await this.early.records?.catch(() => {});
+    await this.early.read?.catch(() => {});
   }
 
-  /** The records read early from this database, once; null when they have to be read again. */
-  takeEarly(db: EnsydoDb): Promise<LocalRecord[] | null> | null {
+  /** What was read early from this database, once; null when it has to be read again. */
+  takeEarly(db: EnsydoDb): Promise<EarlyRead | null> | null {
     if (this.early?.db !== db) return null;
-    const records = this.early.records;
+    const read = this.early.read;
     this.early.stop();
     this.early = null;
-    return records;
+    return read;
   }
 
   /** Shows why a login didn't work on the login screen. */

@@ -22,7 +22,7 @@
     if (!engine) return;
     busy = true;
     try {
-      const view = project(await engine.storage.all());
+      const view = project(await engine.storage.all(), await engine.spaces());
       await saveExport('json', toJson(exportAll(view)), exportName('ensydo'));
     } catch (err) {
       reportError('export', err);

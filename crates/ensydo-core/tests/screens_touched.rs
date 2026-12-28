@@ -142,6 +142,17 @@ fn start() -> Event {
     })
 }
 
+/// The read of every record among `requests` (asked after the spaces' own).
+fn asked_all(requests: &[Request]) -> u32 {
+    requests
+        .iter()
+        .find_map(|r| match (&r.effect, r.id) {
+            (Effect::Storage(StorageOp::All), Some(id)) => Some(id),
+            _ => None,
+        })
+        .unwrap()
+}
+
 fn asked(requests: &[Request]) -> (u32, StorageOp) {
     requests
         .iter()
@@ -243,7 +254,7 @@ fn shown() -> Vec<ScreenKey> {
 /// A core showing every screen of [`shown`], with `records` read.
 fn loaded(records: Vec<LocalRecord>) -> Core {
     let mut core = Core::new();
-    let (id, _) = asked(&started(&mut core, start()));
+    let id = asked_all(&started(&mut core, start()));
     for key in shown() {
         core.update(Event::Screens(screens::Event::Show { key }));
     }
@@ -446,7 +457,7 @@ fn todays_count_is_its_open_tasks() {
         (2, later.clone(), 1),
     ];
     let mut core = Core::new();
-    let (id, _) = asked(&started(&mut core, start()));
+    let id = asked_all(&started(&mut core, start()));
     core.update(Event::Screens(screens::Event::Show {
         key: ScreenKey::TodayCount,
     }));
@@ -542,7 +553,7 @@ fn glance_has_today_and_the_days_after() {
         (0, done, 1),
     ];
     let mut core = Core::new();
-    let (id, _) = asked(&started(&mut core, start()));
+    let id = asked_all(&started(&mut core, start()));
     core.update(Event::Screens(screens::Event::Show {
         key: ScreenKey::Glance,
     }));
@@ -648,7 +659,7 @@ fn glance_keeps_its_first_tasks() {
         })
         .collect();
     let mut core = Core::new();
-    let (id, _) = asked(&started(&mut core, start()));
+    let id = asked_all(&started(&mut core, start()));
     core.update(Event::Screens(screens::Event::Show {
         key: ScreenKey::Glance,
     }));
