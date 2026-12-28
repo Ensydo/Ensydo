@@ -171,6 +171,10 @@ pub struct Rescued {
     /// A partial of what was changed here after a move copied it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local: Option<bool>,
+    /// A partial's: the records the move here made (`QueuedPurge.copies`), as its purge may be out
+    /// before the changes are brought over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copies: Option<Vec<String>>,
 }
 
 /// `QueuedPurge`: a purge waiting to go out (`META_PURGES`), with the records a move copied

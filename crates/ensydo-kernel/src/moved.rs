@@ -1083,10 +1083,31 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         let own = can.clone().find(|r| r.space_id == space);
         own.or_else(|| can.next()).or(to.first()).copied()
     };
+    let me = engine.personal_space();
+    // Whether `r` is what this device's own move made of what `kept` is of (`Rescued.copies`), or
+    // where that went since (moved on, joined). Another live copy may be left from a move that was
+    // cut off, or be another device's, and go with its list. Of a routine of the personal space only
+    // the copy itself: anyone in a list can write its ID into `formerIds` there (`routine_gone_to`).
+    let made_here = |kept: &Rescued, r: &LocalRecord| -> bool {
+        let made = kept.copies.as_deref().unwrap_or_default();
+        let anyone = type_of_record(r) == "habit" && kept.space_id == me;
+        made.contains(&r.id) || !anyone && former_ids(r).any(|id| made.iter().any(|m| m == id))
+    };
+    // Where this device's own move took it, unless a copy is in its own space (`gone_to`): the copy
+    // itself, and only when that's gone one that names it.
+    let own_move = |kept: &Rescued, id: &str, routine: bool| -> Option<&LocalRecord> {
+        let to = if routine { &routines } else { &copies }.get(id)?;
+        let mut can = to.iter().filter(|r| writable(&r.space_id));
+        if can.clone().any(|r| r.space_id == kept.space_id) {
+            return None;
+        }
+        let itself = |r: &LocalRecord| kept.copies.iter().flatten().any(|m| *m == r.id);
+        let own = can.clone().find(|r| itself(r));
+        own.or_else(|| can.find(|r| made_here(kept, r))).copied()
+    };
     // A routine that was in `space`. Everyone who can edit a list can write any ID into
     // `formerIds` there, so that alone never takes what's in the personal space into a list: that
     // it was moved, this user's own habitPrefs must say, which only they can write.
-    let me = engine.personal_space();
     let mine: Vec<&Obj> = all
         .iter()
         .filter(|r| r.space_id == me)
@@ -1123,16 +1144,24 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         let p = &kept.payload;
         // Of several copies, one that can be written.
         let to: Option<&LocalRecord> = match type_of(p) {
-            "item" => gone_to(&kept.id, &kept.space_id, false),
-            "habit" => routine_gone_to(&kept.id, &kept.space_id),
-            "habitLog" => str_field(fields_of(p), "habit")
-                .and_then(|habit| routine_gone_to(habit, &kept.space_id)),
+            "item" => own_move(&kept, &kept.id, false)
+                .or_else(|| gone_to(&kept.id, &kept.space_id, false)),
+            "habit" => own_move(&kept, &kept.id, true)
+                .or_else(|| routine_gone_to(&kept.id, &kept.space_id)),
+            "habitLog" => str_field(fields_of(p), "habit").and_then(|habit| {
+                own_move(&kept, habit, true).or_else(|| routine_gone_to(habit, &kept.space_id))
+            }),
             "comment" => str_field(fields_of(p), "item").and_then(|item| {
-                let (mut on, viewed): (Vec<&str>, Vec<&str>) = copies_of(item, &by_id, &copies)
+                let (on, viewed): (Vec<&str>, Vec<&str>) = copies_of(item, &by_id, &copies)
                     .into_iter()
                     .partition(|id| by_id.get(id).is_none_or(|r| writable(&r.space_id)));
+                // As for a task: the one in the comment's own list first, then this device's move's.
+                let (mut on, others): (Vec<&str>, Vec<&str>) = on
+                    .into_iter()
+                    .partition(|id| by_id.get(id).is_some_and(|r| made_here(&kept, r)));
+                on.sort_by_key(|id| !kept.copies.iter().flatten().any(|m| m == id));
+                on.extend(others);
                 on.extend(viewed);
-                // As in `gone_to`: the one in the comment's own list first.
                 let (mut on, others): (Vec<&str>, Vec<&str>) = on.into_iter().partition(|id| {
                     let own = |r: &&LocalRecord| r.space_id == kept.space_id;
                     by_id.get(id).is_some_and(own) && writable(&kept.space_id)
@@ -1508,6 +1537,7 @@ mod tests {
             context: None,
             partial: None,
             local: None,
+            copies: None,
         };
         let list = [
             kept("t", json!({ "type": "item", "fields": {} })),

@@ -6163,6 +6163,90 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     }
   });
 
+  it.each([
+    'before the move',
+    "while the move's purge is on its way",
+    'before two moves',
+    'before a move and a cut-off one',
+  ])(
+    "what others changed %s goes to where the task was moved, not to a cut-off move's copy (AfgZ1ESQ)",
+    async (when) => {
+      const { server, engines, from, to } = await devices(2);
+      const [first, b] = engines as [SyncEngine, SyncEngine];
+      let beforePurge: (() => Promise<void>) | undefined;
+      const net = server.transport();
+      const a = await SyncEngine.create({
+        storage: first.storage,
+        transport: {
+          ...net,
+          push: async (req) => {
+            const run = req.purges?.length ? beforePurge : undefined;
+            if (run) beforePurge = undefined;
+            await run?.();
+            return net.push(req);
+          },
+        },
+        userId,
+        masterKey: (first as unknown as { masterKey: Uint8Array }).masterKey,
+        historyHoldMs: 0,
+      });
+      const other = await createList(a, { name: 'Other', order: 'a2' });
+      const made: { x: string; comment: string }[] = [];
+      for (let i = 0; i < 24; i++) {
+        const x = await createItem(a, from, { title: 'x', order: `a${i}` });
+        made.push({ x, comment: await createComment(a, x, { body: 'before', author: userId }) });
+      }
+      for (const e of [a, b]) await e.sync();
+      // B ticks them and edits the comments; A doesn't know.
+      const done = '2026-12-01T10:00:00.000Z';
+      const changes = async () => {
+        for (const { x, comment } of made) {
+          await updateItem(b, x, { completedAt: done });
+          await editComment(b, comment, 'edited by B');
+        }
+        await b.sync();
+      };
+      const onItsWay = when === "while the move's purge is on its way";
+      if (!onItsWay) await changes();
+      // A's move is cut off once the copy is there, and it moves the task again, which gets
+      // through. The first pair where the copy left behind has the smaller ID.
+      let pair: { left: string; moved: string } | undefined;
+      const cutOff = (item: string) =>
+        new Promise<string>((resolve) => {
+          void moveTree(a, item, to, null, (was, id) => {
+            if (was === item) resolve(id);
+            return new Promise(() => {});
+          });
+        });
+      for (const { x } of made) {
+        // Or the move that got through comes first, and moving its copy on is what's cut off.
+        const last = when === 'before a move and a cut-off one';
+        let left = last ? '' : await cutOff(x);
+        let moved = await moveTree(a, x, other);
+        if (last) left = await cutOff(moved);
+        if (when === 'before two moves')
+          moved = await moveTree(a, moved, await createList(a, { name: 'Third', order: 'a3' }));
+        if (left < moved) {
+          pair = { left, moved };
+          break;
+        }
+      }
+      const { moved } = pair!;
+      if (onItsWay) beforePurge = changes;
+      // The list with the copy left behind goes for good, and that copy with it.
+      await a.sync();
+      expect(beforePurge).toBeUndefined();
+      await a.deleteSpace(to);
+      for (let i = 0; i < 3; i++) for (const e of [a, b]) await e.sync();
+      for (const e of [a, b]) {
+        expect((await fieldsOf(e, moved)).completedAt).toBe(done);
+        const on = (await contents(e)).filter((r) => r[0] === 'comment' && r[3] === moved);
+        expect(on.map((r) => r[2])).toEqual(['edited by B']);
+        expect(await e.rescued()).toEqual([]);
+      }
+    },
+  );
+
   it('keeps apart two comments written in the same millisecond', async () => {
     const { engines, from, to } = await devices();
     const [a, b] = engines as [SyncEngine, SyncEngine];

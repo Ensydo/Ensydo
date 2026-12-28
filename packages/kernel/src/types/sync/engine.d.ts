@@ -58,6 +58,8 @@ export interface Rescued {
    * other devices' partial of the same record, which keepForMoved replaces as newer versions come.
    */
   local?: true;
+  /** A partial's: the records the move here made, where the changes go first */
+  copies?: string[];
 }
 /** SyncEngine.pulled */
 export interface PullStats {

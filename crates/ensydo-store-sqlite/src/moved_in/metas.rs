@@ -189,11 +189,12 @@ fn same_as(key: &str, e: &Value) -> String {
         kept::FORGETS => format!("{}{}", part("space_id"), part("id")),
         kept::MOVE_BASES => format!("{}{}", part("spaceId"), part("id")),
         kept::BROUGHT => part("from"),
-        // When it was kept doesn't make it another one.
+        // When it was kept and what the move made don't make it another one.
         kept::RESCUED => {
             let mut e = e.clone();
             if let Some(e) = e.as_object_mut() {
                 e.shift_remove("at");
+                e.shift_remove("copies");
             }
             canonical_json(&e)
         }
@@ -218,6 +219,7 @@ fn add(key: &str, list: &mut Vec<Value>, entry: Value) {
             union(there, &entry, "copies");
             union(there, &entry, "joined");
         }
+        kept::RESCUED => union(there, &entry, "copies"),
         kept::BROUGHT => union(there, &entry, "ids"),
         _ => {}
     }
