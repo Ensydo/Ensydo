@@ -2,6 +2,7 @@ import { untrack } from 'svelte';
 import { offerReport } from './asked-report-hook';
 import { isNetworkFailure } from './network-failure';
 import { reportError } from './report';
+import { storageFull } from './storage-full';
 
 /**
  * Unexpected errors (a bug of ours) never take the app down (4HiNRu9v): "show a toast on unexpected errors. the app must always stay
@@ -86,9 +87,12 @@ export function partFailed(where: string, caught: unknown, now = Date.now()): bo
   return again;
 }
 
-/** Whether an uncaught error is worth the toast: ours, not the network's or the browser's. */
+/**
+ * Whether an uncaught error is worth the toast: ours, not the network's or the browser's. Nor a
+ * full device's: the edit that didn't fit says so itself, and "Nothing was lost" would hide it.
+ */
 export function unexpected(err: unknown): boolean {
-  if (err == null || isNetworkFailure(err)) return false;
+  if (err == null || isNetworkFailure(err) || storageFull(err)) return false;
   const text = err instanceof Error ? err.message : String(err);
   return !/^ResizeObserver loop/.test(text);
 }

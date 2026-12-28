@@ -88,6 +88,7 @@ async function setUp() {
       edit: <T>(fn: () => Promise<T>) => fn(),
       // (Not kept for the next start here, and no other tab does it.)
       keepAct: () => () => false,
+      notSaved: vi.fn(),
     },
   };
   const task = {
@@ -99,7 +100,7 @@ async function setUp() {
     deadline,
     repeat,
   } as unknown as Task;
-  return { engine, fields, task, actions: new TaskActions(ws as unknown as Workspace) };
+  return { engine, fields, task, ws, actions: new TaskActions(ws as unknown as Workspace) };
 }
 
 async function expectPutBack(fields: () => Promise<ItemFields>) {
@@ -147,9 +148,11 @@ describe('Undo after a repeating task moved on', () => {
 // Left marked, its row stayed faded out but kept its room in the list: an empty space (found on BES7HQXD).
 describe('a check-off that fails', () => {
   it("doesn't leave the row marked as being checked off", async () => {
-    const { engine, task, actions } = await setUp();
+    const { engine, task, actions, ws } = await setUp();
     vi.spyOn(engine.storage, 'get').mockRejectedValueOnce(new Error('storage closed'));
     await expect(actions.toggle(task, true, { undo: false })).rejects.toThrow('storage closed');
     await vi.waitFor(() => expect(checking.has(task.id)).toBe(false));
+    // And says so (a full disk, zrVb0iBW).
+    expect(ws.data.notSaved).toHaveBeenCalledOnce();
   });
 });
