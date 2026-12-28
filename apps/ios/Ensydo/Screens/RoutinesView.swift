@@ -55,7 +55,7 @@ struct RoutinesView: View {
         ViewTabs(
           choices: RoutinesPage.Look.allCases.map { ($0, Words.look($0), "routines \($0.rawValue)") },
           chosen: $look))
-    ) { Glyph(.routines, 24).foregroundStyle(Tone.mutedForeground) }
+    ) { Glyph(.routines, 30).foregroundStyle(Tone.mutedForeground) }
     .safeAreaInset(edge: .bottom, alignment: .trailing) {
       PlusButton("New routine") { adding = true }.accessibilityIdentifier("add routine")
     }

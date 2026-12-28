@@ -21,6 +21,12 @@ struct TypeStyle {
   }
 }
 
+extension Typography {
+  /// A page's name, as large as Android's (ListHeader.kt, TITLE).
+  static let header = TypeStyle(
+    size: 30, line: 36, weight: .semibold, tracking: -0.02, tabular: false)
+}
+
 extension View {
   /// Text in one of `Typography`'s styles, following Dynamic Type.
   func type(_ style: TypeStyle) -> some View {

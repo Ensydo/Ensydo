@@ -202,7 +202,7 @@ struct FavouritesView: View {
         ? String(localized: "Favourites") : String(localized: "This spot opens"),
       about: about
     ) {
-      Glyph(.star, 24, filled: 1).foregroundStyle(Tone.star)
+      Glyph(.star, 30, filled: 1).foregroundStyle(Tone.star)
     }
     .sensoryFeedback(.selection, trigger: favourites.stored)
     .sensoryFeedback(.warning, trigger: tooMany)
