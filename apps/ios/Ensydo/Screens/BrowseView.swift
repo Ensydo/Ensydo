@@ -208,7 +208,7 @@ struct BrowseView: View {
   @ViewBuilder private func heading(_ area: Browse.Area) -> some View {
     let name = HStack(spacing: 12) {
       if area.legacy, let place = area.place {
-        ListIconView(icon: place.icon, color: place.color, size: 18)
+        ListIconView(icon: place.icon, color: Tone.list(place.color), size: 18)
       } else {
         AreaMark(icon: area.icon, color: area.color)
       }
