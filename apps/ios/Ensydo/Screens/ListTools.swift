@@ -29,7 +29,6 @@ struct ListTools: View {
           .accessibilityIdentifier("list menu")
       }
     }
-    .pageTools()
     .sheet(isPresented: $editing) { ListForm(list).says() }
     .alert("New section", isPresented: $adding) {
       TextField("Section name", text: $section)
@@ -139,7 +138,7 @@ struct ListTools: View {
 
 /// A list's view options: how it's sorted and grouped, how much of a task shows, and how that
 /// stands against this device's defaults. They apply at once, on the page behind.
-/// One of a page's buttons beside its name.
+/// One of a page's buttons.
 struct Tool: View {
   let icon: Icon
   init(_ icon: Icon) { self.icon = icon }
@@ -147,11 +146,6 @@ struct Tool: View {
   var body: some View {
     Glyph(icon, 20).frame(width: 44, height: 44).contentShape(.rect)
   }
-}
-
-extension View {
-  /// Beside a page's name: the icons end where the rows do, their tap areas past them.
-  func pageTools() -> some View { foregroundStyle(Tone.foreground).padding(.trailing, -12) }
 }
 
 /// Opens how a page is shown.

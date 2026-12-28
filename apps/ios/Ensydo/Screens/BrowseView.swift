@@ -18,18 +18,18 @@ struct BrowseView: View {
   @State private var asked: AreaAsk?
   @State private var asking = false
   @State private var account = Launch.settings != nil
-  @Binding var tab: MainTab
-  @Binding var path: [Place]
+  @Environment(Ways.self) private var ways
 
   var body: some View {
     List {
       if let browse = session.browse.shown.model {
         head(browse)
+        search
         if let inbox = browse.inbox {
           row(inbox.name, count: inbox.count) {
             ListIconView(icon: inbox.icon, color: Tone.inbox, size: 20)
           } action: {
-            tab = .inbox
+            ways.tab = .inbox
           }
           .padding(.top, 8)
           .pageRow()
@@ -39,7 +39,7 @@ struct BrowseView: View {
             row(title, count: smart.count) {
               Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
             } action: {
-              tab = at
+              ways.tab = at
             }
             .pageRow()
           }
@@ -48,7 +48,7 @@ struct BrowseView: View {
           row(String(localized: "Assigned to me"), count: mine.count) {
             Glyph(.assigned, 20).foregroundStyle(Tone.mutedForeground)
           } action: {
-            path.append(.assigned)
+            ways.open(.assigned)
           }
           .accessibilityIdentifier("assigned")
           .pageRow()
@@ -56,7 +56,7 @@ struct BrowseView: View {
         row(String(localized: "Routines")) {
           Glyph(.routines, 20).foregroundStyle(Tone.mutedForeground)
         } action: {
-          path.append(.routines)
+          ways.tab = .routines
         }
         .accessibilityIdentifier("routines")
         .pageRow()
@@ -88,13 +88,13 @@ struct BrowseView: View {
     }
     .page()
     .animation(.snappy, value: session.browse.shown.model)
-    .titled(String(localized: "Browse"), root: true)
+    .titled(String(localized: "Browse"))
     .sheet(isPresented: $account) { AccountView().says() }
     .sheet(isPresented: $adding) {
-      ListForm(new: session.browse.shown.model?.freshColor) { path.append(.list($0)) }.says()
+      ListForm(new: session.browse.shown.model?.freshColor) { ways.open(.list($0)) }.says()
     }
     .sheet(isPresented: $addingArea) {
-      ListForm(new: nil, area: true) { path.append(.list($0)) }.says()
+      ListForm(new: nil, area: true) { ways.open(.list($0)) }.says()
     }
     .sheet(item: $editing) { ListForm(area: $0).says() }
     .alert(
@@ -138,7 +138,7 @@ struct BrowseView: View {
     row(name, quiet: true) {
       Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
     } action: {
-      path.append(place)
+      ways.open(place)
     }
     .accessibilityIdentifier("place \(icon)")
     .pageRow()
@@ -161,7 +161,7 @@ struct BrowseView: View {
       }
       .accessibilityIdentifier("account")
       Button {
-        path.append(.reminders)
+        ways.open(.reminders)
       } label: {
         Glyph(.bell, 20).foregroundStyle(Tone.mutedForeground)
           .frame(width: 44, height: 48).contentShape(.rect)
@@ -176,6 +176,27 @@ struct BrowseView: View {
     .pageRow()
   }
 
+  /// Looks like a field and opens the page that has it.
+  private var search: some View {
+    Button { ways.open(.search) } label: {
+      HStack(spacing: 8) {
+        Glyph(.search, 18)
+        Text("Search").type(Typography.row)
+        Spacer(minLength: 0)
+      }
+      .foregroundStyle(Tone.mutedForeground)
+      .padding(.horizontal, 12)
+      .frame(minHeight: 44)
+      .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.item, style: .continuous))
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("search")
+    .padding(.horizontal, 12)
+    .padding(.top, 4)
+    .pageRow()
+  }
+
   /// The saved filters, a page each.
   @ViewBuilder private func filters(_ all: [Browse.Filter]) -> some View {
     Text("Filters").type(Typography.label).foregroundStyle(Tone.mutedForeground)
@@ -187,7 +208,7 @@ struct BrowseView: View {
       row(Self.named(filter.name)) {
         ListIconView(icon: filter.icon, color: Tone.mutedForeground, size: 20)
       } action: {
-        path.append(.filter(filter))
+        ways.open(.filter(filter))
       }
       .accessibilityIdentifier("filter \(filter.name)")
       .pageRow()
@@ -201,7 +222,7 @@ struct BrowseView: View {
   @ViewBuilder private func heading(_ area: Browse.Area) -> some View {
     let name = HStack(spacing: 12) {
       if area.legacy, let place = area.place {
-        ListIconView(icon: place.icon, color: place.color, size: 18)
+        ListIconView(icon: place.icon, color: Tone.list(place.color), size: 18)
       } else {
         AreaMark(icon: area.icon, color: area.color)
       }
@@ -221,7 +242,7 @@ struct BrowseView: View {
     .accessibilityAddTraits(.isHeader)
     HStack(spacing: 0) {
       if let place = area.place {
-        Button { path.append(.list(place)) } label: { name }
+        Button { ways.open(.list(place)) } label: { name }
           .buttonStyle(.plain)
           .accessibilityIdentifier("area \(place.name)")
         Menu { items(area, place) } label: {
@@ -284,7 +305,7 @@ struct BrowseView: View {
     row(place.name, count: place.count, indent: area ? 32 : 0) {
       ListIconView(icon: place.icon, color: Tone.list(place.color), size: 20)
     } action: {
-      path.append(.list(place))
+      ways.open(.list(place))
     }
     .accessibilityIdentifier("list \(place.name)")
     .pageRow()
