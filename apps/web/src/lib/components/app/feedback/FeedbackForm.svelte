@@ -13,7 +13,6 @@
   import { isFeedbackEmail } from '@ensydo/kernel/protocol';
   import { onMount, tick } from 'svelte';
   import { app } from '#lib/app.svelte.js';
-  import { pickAttachments } from '#lib/attach-source.svelte.js';
   import { captureView } from '#lib/capture-view.js';
   import { Button } from '#lib/components/ui/button/index.js';
   import { FileButton } from '#lib/components/ui/file-button/index.js';
@@ -146,17 +145,15 @@
     shot = { type: s.type, data: s.data, url: s.url, ...draft };
   }
 
-  function pick() {
-    pickAttachments(input, (files) => {
-      const file = files.find((f) => f.type.startsWith('image/')) ?? files[0];
-      if (!file) return;
-      shotFailed = takeFailed = false;
-      // Black parts out later starts from what fits, not the picked file (it may be huge).
-      void feedbackScreenshot(file).then(
-        (s) => attach(s, { source: s.blob, boxes: [] }),
-        () => (shotFailed = true),
-      );
-    });
+  function picked(files: File[]) {
+    const file = files.find((f) => f.type.startsWith('image/')) ?? files[0];
+    if (!file) return;
+    shotFailed = takeFailed = false;
+    // Black parts out later starts from what fits, not the picked file (it may be huge).
+    void feedbackScreenshot(file).then(
+      (s) => attach(s, { source: s.blob, boxes: [] }),
+      () => (shotFailed = true),
+    );
   }
 
   /** A picture of the view under the sheet, the sheet and its shade left out */
@@ -241,6 +238,11 @@
   bind:ref={input}
   accept="image/png,image/jpeg,image/webp,image/*"
   data-testid="feedback-screenshot-input"
+  onchange={(e) => {
+    const files = [...(e.currentTarget.files ?? [])];
+    e.currentTarget.value = '';
+    picked(files);
+  }}
 />
 {#if sent}
   <div
@@ -367,7 +369,7 @@
           size={phone ? 'touch' : 'sm'}
           disabled={taking}
           data-testid="feedback-add-screenshot"
-          onclick={pick}><ImagePlus />{m.feedback_add_screenshot()}</Button
+          onclick={() => input?.click()}><ImagePlus />{m.feedback_add_screenshot()}</Button
         >
       </div>
       <p id="feedback-take-hint" class="text-muted-foreground text-meta -mt-2">
