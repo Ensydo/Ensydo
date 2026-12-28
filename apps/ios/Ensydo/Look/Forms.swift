@@ -168,16 +168,20 @@ struct FormError: View {
 /// Words that do something, as high as a finger needs.
 struct TextAction: View {
   let name: LocalizedStringKey
+  /// Beside a button that matters more.
+  let quiet: Bool
   let action: () -> Void
 
-  init(_ name: LocalizedStringKey, action: @escaping () -> Void) {
+  init(_ name: LocalizedStringKey, quiet: Bool = false, action: @escaping () -> Void) {
     self.name = name
+    self.quiet = quiet
     self.action = action
   }
 
   var body: some View {
     Button(action: action) {
-      Text(name).type(Typography.bodyMedium).foregroundStyle(Tone.primaryText)
+      Text(name).type(Typography.bodyMedium)
+        .foregroundStyle(quiet ? Tone.mutedForeground : Tone.primaryText)
         .frame(minHeight: ControlSize.control).contentShape(.rect)
     }
     .buttonStyle(.plain)
