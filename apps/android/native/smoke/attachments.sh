@@ -19,28 +19,18 @@
 
 attach_report() { echo "$*" | tee -a "$OUT/attachments.txt"; }
 
-# The test files: a voice memo whose loudness swells and fades (so its bars differ), the same as an
-# .mp3, and 30 photos of a phone camera's size, into $media. smoke.sh starts it in the background
-# while the emulator boots (`media_start`), and `attachments` waits for it: ffmpeg comes from apt,
-# whose mirror stalled once for the whole run, so each try has a limit and there's a second.
-media_start() {
-  media=$(mktemp -d)
-  media_files < /dev/null > "$OUT/media.log" 2>&1 &
-  media_job=$!
-}
+# The test files, into $media: a voice memo whose loudness swells and fades (so its bars differ), the
+# same as an .mp3 (both from media/), and 30 photos of a phone camera's size (media/Photos.java, drawn
+# with the runner's Java: nothing is downloaded). It takes seconds, so smoke.sh does it before the
+# emulator boots: a missing file fails the job there. The recordings were made once, with
+#   tone="aevalsrc=sin(440*2*PI*t)*(0.08+0.92*abs(sin(PI*t/4))):s=44100:d=10"
+#   ffmpeg -f lavfi -i "$tone" -c:a aac -b:a 64k voice-memo.m4a
+#   ffmpeg -f lavfi -i "$tone" -c:a libmp3lame -b:a 96k song.mp3
 media_files() {
-  local try
-  for try in 1 2; do
-    command -v ffmpeg > /dev/null && break
-    echo "ffmpeg from apt, try $try"
-    timeout 180 sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o DPkg::Lock::Timeout=60 update -qq || continue
-    timeout 300 sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o DPkg::Lock::Timeout=60 \
-      install -y -qq --no-install-recommends ffmpeg || true
-  done
-  local tone="aevalsrc=sin(440*2*PI*t)*(0.08+0.92*abs(sin(PI*t/4))):s=44100:d=10"
-  ffmpeg -loglevel error -f lavfi -i "$tone" -c:a aac -b:a 64k "$media/voice-memo.m4a"
-  ffmpeg -loglevel error -f lavfi -i "$tone" -c:a libmp3lame -b:a 96k "$media/song.mp3"
-  ffmpeg -loglevel error -f lavfi -i "testsrc2=size=2400x1800:rate=1:duration=30" -vf noise=alls=24:allf=t -q:v 3 "$media/photo-%02d.jpg"
+  media=$(mktemp -d)
+  cp "$SMOKE/media/voice-memo.m4a" "$SMOKE/media/song.mp3" "$media/" &&
+    java "$SMOKE/media/Photos.java" "$media" 30 ||
+    { echo "files on a card: the test files couldn't be made (smoke/media/)" >&2; exit 1; }
 }
 
 # The other app (clip/): built with the SDK's tools, signed with a key made for it, installed.
@@ -458,7 +448,6 @@ attachments() {
 
 # The CLI's tasks for the recordings, the paste and the photos, and the app that copies pictures.
 attachments_files() {
-  wait "$media_job" || { echo "the test files couldn't be made:" >&2; tail -20 "$OUT/media.log" >&2; return 1; }
   attach_report "media: $(find "$media" -type f -printf '%s\n' | awk '{ s += $1 } END { print NR " files, " int(s / 1048576) " MB" }')"
   cli_task_with "Voice memos" "$media/voice-memo.m4a" "$media/song.mp3" > /dev/null
   cli_task_with "Thirty photos" "$media"/photo-*.jpg > /dev/null
