@@ -36,8 +36,9 @@ use ensydo_kernel::quickadd::{
     self, Due, ListName, Reading, parse_marks, parse_note_marks, parse_quick_add,
 };
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::items::{create_item, new_checklist, update_item};
+use ensydo_kernel::repo::items::{create_item, new_checklist};
 use ensydo_kernel::repo::settings::default_reminder;
+use ensydo_kernel::repo::write::update_fields_with;
 use ensydo_kernel::sync::shell::ShellRandom;
 use ensydo_kernel::sync::storage::{LocalRecord, StorageAdapter as _, is_cold};
 use ensydo_kernel::tags::tag_key;
@@ -1519,29 +1520,42 @@ fn link_titles(
         let done = match engine {
             Some(engine) => {
                 async {
+                    let titled = |fields: &Obj| {
+                        let mut changes = Obj::new();
+                        if truthy(fields.get("deletedAt")) {
+                            return changes;
+                        }
+                        for key in ["title", "body"] {
+                            let was = fields.get(key).and_then(Value::as_str).unwrap_or("");
+                            let next = with_link_titles(was, &titles);
+                            if next != was {
+                                changes.insert(key.to_owned(), Value::from(next));
+                            }
+                        }
+                        changes
+                    };
+                    // Nothing to title: nothing written.
                     let record = engine.storage.get(&id).await.map_err(|e| e.to_string())?;
-                    let Some(fields) = record
+                    let due = record
                         .and_then(|r| r.payload)
                         .filter(|p| p.get("type").and_then(Value::as_str) == Some("item"))
-                        .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
-                        .filter(|f| !truthy(f.get("deletedAt")))
-                    else {
-                        return Ok(Vec::new());
-                    };
-                    let mut changes = Obj::new();
-                    for key in ["title", "body"] {
-                        let was = fields.get(key).and_then(Value::as_str).unwrap_or("");
-                        let next = with_link_titles(was, &titles);
-                        if next != was {
-                            changes.insert(key.to_owned(), Value::from(next));
-                        }
-                    }
-                    if changes.is_empty() {
+                        .and_then(|p| p.get("fields").and_then(Value::as_object).map(titled))
+                        .is_some_and(|changes| !changes.is_empty());
+                    if !due {
                         return Ok(Vec::new());
                     }
-                    update_item(engine.as_ref(), &id, changes)
-                        .await
-                        .map_err(|e| e.to_string())?;
+                    // Made again from the text as the write finds it: what was typed since stays.
+                    let mut changed = false;
+                    update_fields_with(engine.as_ref(), "item", &id, |fields| {
+                        let changes = titled(fields);
+                        changed = !changes.is_empty();
+                        changes
+                    })
+                    .await
+                    .map_err(|e| e.to_string())?;
+                    if !changed {
+                        return Ok(Vec::new());
+                    }
                     Ok::<_, String>(vec![id.clone()])
                 }
                 .await
