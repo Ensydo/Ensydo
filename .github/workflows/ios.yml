@@ -138,7 +138,7 @@ jobs:
 
       - name: Upload the app
         timeout-minutes: 5
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload
         with:
           name: ios-app
           path: ${{ runner.temp }}/app/Ensydo.app.zip
@@ -148,7 +148,7 @@ jobs:
       - name: Upload the build's log
         if: always()
         timeout-minutes: 5
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload
         with:
           name: ios-build
           path: apps/ios/build/build.log
@@ -207,7 +207,7 @@ jobs:
       - name: Upload the screenshots or the videos
         if: always()
         timeout-minutes: 5
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload
         with:
           name: ios-${{ matrix.part }}
           path: |
@@ -247,7 +247,7 @@ jobs:
 
       - name: Upload it
         timeout-minutes: 5
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload
         with:
           name: ios-inspect-cli
           path: apps/cli/dist
@@ -335,7 +335,7 @@ jobs:
       - name: Upload what it saw
         if: always()
         timeout-minutes: 5
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload
         with:
           name: ios-inspect
           path: |
