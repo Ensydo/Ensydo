@@ -124,6 +124,8 @@ enum Launch {
   static let guide =
     UserDefaults.standard.object(forKey: "guide") == nil
     ? !(demo || fresh || server != nil) : UserDefaults.standard.bool(forKey: "guide")
+  /// `-settings all -settingssearch <words>`: with its search open.
+  static let settingsSearch = UserDefaults.standard.string(forKey: "settingssearch")
   /// `-usageoffer YES`: the question about usage statistics.
   static let usageOffer = UserDefaults.standard.bool(forKey: "usageoffer")
   /// `-server http://…`: what the sign-in's server field begins with.
