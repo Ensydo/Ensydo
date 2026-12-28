@@ -9,7 +9,7 @@ private let server = ProcessInfo.processInfo.environment["ENSYDO_TEST_SERVER"].f
 
 /// Two people and a list of theirs, against a real server, as in `AccountTests`.
 @MainActor
-@Suite(.enabled(if: server != nil))
+@Suite(.enabled(if: server != nil), .aFew)
 struct SharedListTests {
   private func person(_ name: String) async throws -> (session: Session, email: String) {
     let s = Session(
