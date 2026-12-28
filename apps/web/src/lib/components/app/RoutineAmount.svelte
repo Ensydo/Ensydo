@@ -57,8 +57,7 @@
   <div class="flex items-center justify-between gap-2">
     <Button
       variant="outline"
-      size="icon"
-      class="rounded-full"
+      size="icon-round"
       aria-label={amounts
         ? m.routine_card_less({ amount: amountText(step, unit) })
         : m.habit_remove_one()}
@@ -74,8 +73,7 @@
     >
     <Button
       variant="outline"
-      size="icon"
-      class="rounded-full"
+      size="icon-round"
       aria-label={amounts
         ? m.routine_card_more({ amount: amountText(step, unit) })
         : m.habit_one_more()}
@@ -121,9 +119,9 @@
     <div class="flex gap-1">
       {#if r.kind === 'build'}
         <Button
-          variant="ghost"
+          variant="muted"
           size="sm"
-          class="text-muted-foreground flex-1"
+          class="flex-1"
           onclick={() => onchange({ count: 0, skipped: !skipped })}
         >
           {skipped ? m.habit_unskip_day() : m.habit_skip_day()}

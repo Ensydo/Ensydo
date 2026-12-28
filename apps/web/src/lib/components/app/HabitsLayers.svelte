@@ -22,8 +22,7 @@
 <Button
   bind:ref={button}
   variant="ghost"
-  size="icon-bar"
-  class="[&_svg:not([class*='size-'])]:size-5"
+  size="icon-bar-lg"
   aria-label={m.habits_shown_title()}
   aria-haspopup="dialog"
   aria-expanded={open}

@@ -56,18 +56,18 @@
     </span>
     <span class="flex">
       <Button
-        variant="ghost"
+        variant="muted"
         size="icon-sm"
-        class="text-muted-foreground hover:bg-accent hover:text-foreground"
+        class="hover:bg-accent hover:text-foreground"
         aria-label={m.calendar_previous()}
         onclick={() => (month = shiftAnchor(month, 'month', -1))}
         ><ChevronLeft class="size-4" /></Button
       >
       <!-- Back to today's month: a dot, as between a pager's arrows -->
       <Button
-        variant="ghost"
+        variant="muted"
         size="icon-sm"
-        class="text-muted-foreground hover:bg-accent hover:text-foreground"
+        class="hover:bg-accent hover:text-foreground"
         aria-label={m.calendar_mini_today()}
         aria-disabled={onToday || undefined}
         data-testid="calendar-mini-today"
@@ -76,9 +76,9 @@
         ></span></Button
       >
       <Button
-        variant="ghost"
+        variant="muted"
         size="icon-sm"
-        class="text-muted-foreground hover:bg-accent hover:text-foreground"
+        class="hover:bg-accent hover:text-foreground"
         aria-label={m.calendar_next()}
         onclick={() => (month = shiftAnchor(month, 'month', 1))}
         ><ChevronRight class="size-4" /></Button

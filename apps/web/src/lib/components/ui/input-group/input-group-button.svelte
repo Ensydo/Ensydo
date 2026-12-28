@@ -8,6 +8,9 @@
       size: {
         xs: "h-6 gap-1 rounded-[calc(var(--radius)_-_3px)] px-1.5 [&>svg:not([class*='size-'])]:size-3.5",
         sm: '',
+        /** The field's one action, a word (Add, Invite); -sheet in a phone's sheet */
+        action: 'rounded-md px-3',
+        'action-sheet': 'h-8 rounded-control px-3',
         'icon-xs': 'size-6 rounded-[calc(var(--radius)_-_3px)] p-0 has-[>svg]:p-0',
         'icon-sm': 'size-8 p-0 has-[>svg]:p-0',
       },

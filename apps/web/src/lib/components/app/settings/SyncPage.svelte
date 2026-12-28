@@ -23,7 +23,7 @@
   <SyncPerks perks={syncPerks()} />
   <div class="flex flex-col items-stretch gap-1.5">
     <Button
-      class="text-row"
+      size="touch"
       onclick={() => {
         ui.settings = false;
         openSyncFlow('settings');

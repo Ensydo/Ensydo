@@ -16,7 +16,7 @@
   },
   "apps/web/src/lib/components/app/AccountCard.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 7
+      "count": 6
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -60,21 +60,8 @@
     "ensydo-style/arbitrary-values": {
       "count": 2
     },
-    "ensydo-style/primitive-looks": {
-      "count": 6
-    },
     "svelte/no-restricted-html-elements": {
       "count": 3
-    }
-  },
-  "apps/web/src/lib/components/app/AgentList.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
-    }
-  },
-  "apps/web/src/lib/components/app/ApiKeyList.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
     }
   },
   "apps/web/src/lib/components/app/ArchiveView.svelte": {
@@ -142,11 +129,6 @@
       "count": 2
     }
   },
-  "apps/web/src/lib/components/app/Banner.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/BatchBar.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
@@ -186,7 +168,7 @@
   },
   "apps/web/src/lib/components/app/CalendarMini.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 9
+      "count": 6
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -218,7 +200,7 @@
       "count": 6
     },
     "ensydo-style/primitive-looks": {
-      "count": 4
+      "count": 3
     },
     "svelte/no-restricted-html-elements": {
       "count": 3
@@ -229,7 +211,7 @@
       "count": 4
     },
     "ensydo-style/primitive-looks": {
-      "count": 6
+      "count": 4
     },
     "svelte/no-restricted-html-elements": {
       "count": 5
@@ -240,7 +222,7 @@
       "count": 2
     },
     "ensydo-style/primitive-looks": {
-      "count": 10
+      "count": 9
     },
     "svelte/no-restricted-html-elements": {
       "count": 7
@@ -269,7 +251,7 @@
       "count": 1
     },
     "ensydo-style/primitive-looks": {
-      "count": 15
+      "count": 13
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -301,7 +283,7 @@
   },
   "apps/web/src/lib/components/app/ClipPopup.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 8
+      "count": 2
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -321,26 +303,13 @@
     }
   },
   "apps/web/src/lib/components/app/ColumnAdd.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 3
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
   },
   "apps/web/src/lib/components/app/CrashCard.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 6
-    }
-  },
-  "apps/web/src/lib/components/app/DeleteAccount.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/DesktopQuickAdd.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 1
+      "count": 5
     }
   },
   "apps/web/src/lib/components/app/DiagramView.svelte": {
@@ -405,7 +374,7 @@
       "count": 5
     },
     "ensydo-style/primitive-looks": {
-      "count": 14
+      "count": 13
     },
     "svelte/no-restricted-html-elements": {
       "count": 19
@@ -413,7 +382,7 @@
   },
   "apps/web/src/lib/components/app/EmojiPicker.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 3
+      "count": 2
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -424,12 +393,7 @@
       "count": 1
     },
     "ensydo-style/primitive-looks": {
-      "count": 5
-    }
-  },
-  "apps/web/src/lib/components/app/EmptyList.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
+      "count": 3
     }
   },
   "apps/web/src/lib/components/app/EncryptionLink.svelte": {
@@ -475,7 +439,7 @@
       "count": 1
     },
     "ensydo-style/primitive-looks": {
-      "count": 12
+      "count": 10
     },
     "svelte/no-restricted-html-elements": {
       "count": 5
@@ -496,15 +460,7 @@
       "count": 2
     }
   },
-  "apps/web/src/lib/components/app/ForYouView.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/GetStartedRow.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 1
-    },
     "svelte/no-restricted-html-elements": {
       "count": 2
     }
@@ -512,9 +468,6 @@
   "apps/web/src/lib/components/app/GetStartedSteps.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/GuideBubble.svelte": {
@@ -537,7 +490,7 @@
   },
   "apps/web/src/lib/components/app/HabitDetail.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 8
+      "count": 1
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -546,9 +499,6 @@
   "apps/web/src/lib/components/app/HabitEditor.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 3
     },
     "svelte/no-restricted-html-elements": {
       "count": 3
@@ -575,7 +525,7 @@
       "count": 3
     },
     "ensydo-style/primitive-looks": {
-      "count": 5
+      "count": 3
     },
     "svelte/no-restricted-html-elements": {
       "count": 3
@@ -596,15 +546,7 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/HabitsLayers.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/HabitsPage.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -640,9 +582,6 @@
     }
   },
   "apps/web/src/lib/components/app/IconPicker.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 1
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -677,7 +616,7 @@
       "count": 1
     },
     "ensydo-style/primitive-looks": {
-      "count": 4
+      "count": 2
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -688,11 +627,6 @@
       "count": 1
     },
     "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/ListHabits.svelte": {
-    "ensydo-style/primitive-looks": {
       "count": 1
     }
   },
@@ -779,7 +713,7 @@
   },
   "apps/web/src/lib/components/app/PageHeader.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 5
+      "count": 3
     },
     "svelte/no-restricted-html-elements": {
       "count": 9
@@ -792,11 +726,6 @@
   },
   "apps/web/src/lib/components/app/PassphraseScreen.svelte": {
     "svelte/no-restricted-html-elements": {
-      "count": 1
-    }
-  },
-  "apps/web/src/lib/components/app/PasswordInput.svelte": {
-    "ensydo-style/primitive-looks": {
       "count": 1
     }
   },
@@ -860,9 +789,6 @@
     "ensydo-style/arbitrary-values": {
       "count": 2
     },
-    "ensydo-style/primitive-looks": {
-      "count": 2
-    },
     "svelte/no-restricted-html-elements": {
       "count": 3
     }
@@ -906,12 +832,12 @@
   },
   "apps/web/src/lib/components/app/RoutineAmount.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 5
+      "count": 2
     }
   },
   "apps/web/src/lib/components/app/RoutineAmountPanel.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 3
+      "count": 1
     }
   },
   "apps/web/src/lib/components/app/RoutineAsk.svelte": {
@@ -930,9 +856,6 @@
     }
   },
   "apps/web/src/lib/components/app/RoutineOftenPanel.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 4
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -949,9 +872,6 @@
   },
   "apps/web/src/lib/components/app/RoutinesLegend.svelte": {
     "ensydo-style/arbitrary-values": {
-      "count": 1
-    },
-    "ensydo-style/primitive-looks": {
       "count": 1
     }
   },
@@ -991,7 +911,7 @@
       "count": 1
     },
     "ensydo-style/primitive-looks": {
-      "count": 7
+      "count": 6
     },
     "svelte/no-restricted-html-elements": {
       "count": 2
@@ -1019,9 +939,6 @@
     }
   },
   "apps/web/src/lib/components/app/ServerPeople.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -1031,16 +948,13 @@
       "count": 3
     },
     "ensydo-style/primitive-looks": {
-      "count": 5
+      "count": 4
     },
     "svelte/no-restricted-html-elements": {
       "count": 5
     }
   },
   "apps/web/src/lib/components/app/ShareDialog.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 18
-    },
     "svelte/no-restricted-html-elements": {
       "count": 2
     }
@@ -1091,7 +1005,7 @@
       "count": 11
     },
     "ensydo-style/primitive-looks": {
-      "count": 32
+      "count": 11
     },
     "svelte/no-restricted-html-elements": {
       "count": 4
@@ -1102,11 +1016,6 @@
       "count": 5
     }
   },
-  "apps/web/src/lib/components/app/SmartEmpty.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
-    }
-  },
   "apps/web/src/lib/components/app/SublistSections.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -1114,9 +1023,6 @@
   },
   "apps/web/src/lib/components/app/SyncNeededSheet.svelte": {
     "ensydo-style/arbitrary-values": {
-      "count": 1
-    },
-    "ensydo-style/primitive-looks": {
       "count": 1
     }
   },
@@ -1127,7 +1033,7 @@
   },
   "apps/web/src/lib/components/app/TagEditor.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 3
+      "count": 1
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -1143,7 +1049,7 @@
   },
   "apps/web/src/lib/components/app/TagRenameDialog.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 5
+      "count": 3
     }
   },
   "apps/web/src/lib/components/app/TagSettings.svelte": {
@@ -1203,7 +1109,7 @@
       "count": 5
     },
     "ensydo-style/primitive-looks": {
-      "count": 20
+      "count": 18
     },
     "svelte/no-restricted-html-elements": {
       "count": 2
@@ -1211,9 +1117,6 @@
   },
   "apps/web/src/lib/components/app/TaskDetailMore.svelte": {
     "ensydo-style/arbitrary-values": {
-      "count": 1
-    },
-    "ensydo-style/primitive-looks": {
       "count": 1
     }
   },
@@ -1245,7 +1148,7 @@
   },
   "apps/web/src/lib/components/app/TimePanel.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 3
+      "count": 2
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -1305,9 +1208,6 @@
   "apps/web/src/lib/components/app/auth/AuthFrame.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 5
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 1
     }
   },
   "apps/web/src/lib/components/app/auth/AuthSwitch.svelte": {
@@ -1347,7 +1247,7 @@
   },
   "apps/web/src/lib/components/app/feedback/FeedbackForm.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 10
+      "count": 5
     },
     "svelte/no-restricted-html-elements": {
       "count": 4
@@ -1363,7 +1263,7 @@
       "count": 1
     },
     "ensydo-style/primitive-looks": {
-      "count": 3
+      "count": 1
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -1376,7 +1276,7 @@
   },
   "apps/web/src/lib/components/app/feedback/FeedbackThread.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 4
+      "count": 3
     }
   },
   "apps/web/src/lib/components/app/feedback/ScreenshotRedact.svelte": {
@@ -1442,11 +1342,6 @@
       "count": 4
     }
   },
-  "apps/web/src/lib/components/app/settings/DataPage.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/settings/DeveloperPage.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -1458,17 +1353,11 @@
     }
   },
   "apps/web/src/lib/components/app/settings/GroupPage.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 22
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
   },
   "apps/web/src/lib/components/app/settings/GroupsPage.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 5
-    },
     "svelte/no-restricted-html-elements": {
       "count": 1
     }
@@ -1503,11 +1392,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/settings/SyncPage.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/settings/VersionLabel.svelte": {
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -1523,19 +1407,9 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/share/ShareGroups.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 4
-    }
-  },
-  "apps/web/src/lib/components/app/share/ShareInviteNew.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 4
-    }
-  },
   "apps/web/src/lib/components/app/share/ShareLink.svelte": {
     "ensydo-style/primitive-looks": {
-      "count": 24
+      "count": 5
     }
   },
   "apps/web/src/lib/components/viewer/SharedPage.svelte": {

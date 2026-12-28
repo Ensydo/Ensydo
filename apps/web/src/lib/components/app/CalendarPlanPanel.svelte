@@ -143,9 +143,9 @@
     <div class="flex items-center justify-between px-4 pt-3 pb-2">
       <h3 class="text-sm font-medium">{m.calendar_to_schedule()}</h3>
       <Button
-        variant="ghost"
+        variant="muted"
         size="icon-sm"
-        class="text-muted-foreground hover:bg-accent hover:text-foreground"
+        class="hover:bg-accent hover:text-foreground"
         aria-label={m.settings_close()}
         data-testid="calendar-plan-close"
         onclick={() => (cal.plan.on = false)}><X class="size-4" /></Button

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tip } from '#lib/tip.js';
   import TagDot from './TagDot.svelte';
-  import { cn } from '#lib/utils.js';
   import { m } from '#lib/i18n.js';
   import Check from '@lucide/svelte/icons/check';
   import TagIcon from '@lucide/svelte/icons/tag';
@@ -135,9 +134,9 @@
         {#if part === 'picker'}
           <Button
             {...props}
-            variant="ghost"
+            variant="muted"
             size={text ? 'sm' : 'icon-sm'}
-            class={cn('text-muted-foreground', triggerClass)}
+            class={triggerClass}
             aria-label={m.add_tag()}
             {...tip(m.add_tag())}
           >
@@ -147,9 +146,9 @@
         {:else}
           <Button
             {...props}
-            variant="ghost"
+            variant="muted"
             size="xs"
-            class="text-muted-foreground rounded-pill"
+            class="rounded-pill"
             aria-label={m.add_tag()}
           >
             {#if tags.length}<Plus />{:else}<TagIcon /> {m.add_tag()}{/if}

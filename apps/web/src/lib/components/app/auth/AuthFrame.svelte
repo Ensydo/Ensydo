@@ -190,9 +190,9 @@
   <div class="flex h-14 shrink-0 items-center sm:h-10">
     {#if back}
       <Button
-        variant="ghost"
+        variant="muted"
         size="icon-bar"
-        class="text-muted-foreground -ms-3 sm:-ms-2"
+        class="-ms-3 sm:-ms-2"
         aria-label={m.action_back()}
         onclick={goBack}
         data-testid={backTestid}
