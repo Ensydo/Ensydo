@@ -449,3 +449,58 @@ fn a_large_batch_that_aborts_at_the_end_stores_nothing() {
     assert_eq!(all[0].id, "kept");
     assert!(s.tagged("t").unwrap().is_empty());
 }
+
+// ── A device that is full ───────────────────────────────────────────────────────────────────
+
+/// A clean close takes the `-shm` file away, and a full device has no room for a new one. The
+/// child is this test again, under a limit on how long a file may get that stands in for it:
+/// a little less than the `-shm`'s 32 KB, so making one fails as it does on a full disk.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "the child process that runs under the limit, and how long it waits"
+)]
+fn a_store_closed_cleanly_opens_on_a_full_device_and_saves_again_once_there_is_room() {
+    const FILE: &str = "ENSYDO_FULL_DEVICE_STORE";
+    let more: Vec<LocalRecord> = (0..200).map(|n| item(&format!("n{n}"), &[])).collect();
+    if let Ok(path) = std::env::var(FILE) {
+        let s = open(&path);
+        assert_eq!(s.all().unwrap().len(), 50);
+        // No second connection: at once, not after waiting for the file.
+        let asked = std::time::Instant::now();
+        assert!(s.reader().is_err());
+        assert!(asked.elapsed() < std::time::Duration::from_secs(1));
+        let ids: Vec<String> = more.iter().map(|r| r.id.clone()).collect();
+        assert!(
+            s.modify(&ids, &mut |_, id| Ok(Some(item(id, &[]))))
+                .is_err(),
+            "the limit doesn't hold"
+        );
+        assert_eq!(s.all().unwrap().len(), 50);
+        // The same connection saves what there is room for.
+        store(&s, &[item("small", &[])]);
+        assert_eq!(s.all().unwrap().len(), 51);
+        return;
+    }
+    let dir = Dir::new("full");
+    let path = dir.file();
+    let old: Vec<LocalRecord> = (0..50).map(|n| item(&format!("o{n}"), &[])).collect();
+    store(&open(&path), &old);
+    assert!(!Path::new(&format!("{path}-shm")).exists());
+    let child = std::process::Command::new("sh")
+        .args(["-c", "trap '' XFSZ; ulimit -f 60; exec \"$0\" --exact a_store_closed_cleanly_opens_on_a_full_device_and_saves_again_once_there_is_room"])
+        .arg(std::env::current_exe().unwrap())
+        .env(FILE, &path)
+        .output()
+        .unwrap();
+    assert!(
+        child.status.success(),
+        "{}",
+        String::from_utf8_lossy(&child.stdout)
+    );
+    let s = open(&path);
+    assert!(s.reader().is_ok());
+    store(&s, &more);
+    assert_eq!(s.all().unwrap().len(), 251);
+}
