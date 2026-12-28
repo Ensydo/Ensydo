@@ -109,9 +109,9 @@
       <!-- Not `disabled` while it syncs: that drops the focus to the page, and the account menu
            opened by keyboard has it here, so its keys went nowhere (eFQ3y4eN). -->
       <Button
-        variant="ghost"
+        variant="muted"
         size="icon-sm"
-        class="text-muted-foreground shrink-0 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+        class="shrink-0 aria-disabled:pointer-events-none aria-disabled:opacity-50"
         aria-disabled={sync === 'syncing' || undefined}
         aria-label={m.sync_now()}
         {...tip(m.sync_now())}

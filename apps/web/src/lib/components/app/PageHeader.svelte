@@ -797,8 +797,8 @@
          views (Week, Month…). -->
     <Button
       variant="ghost"
-      size="icon-bar"
-      class="text-foreground [&_svg:not([class*='size-'])]:size-5"
+      size="icon-bar-lg"
+      class="text-foreground"
       aria-label={m.view_options()}
       aria-haspopup="dialog"
       data-testid="view-options"
@@ -815,8 +815,8 @@
     {#if adds || tag || saved || list}
       <Button
         variant="ghost"
-        size="icon-bar"
-        class="text-foreground relative [&_svg:not([class*='size-'])]:size-5"
+        size="icon-bar-lg"
+        class="text-foreground relative"
         aria-label={moreLabel}
         aria-haspopup="menu"
         aria-expanded={listSheetOpen}

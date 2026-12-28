@@ -417,8 +417,8 @@
       </h2>
       <Button
         variant="ghost"
-        size="icon"
-        class="justify-self-center rounded-full bg-fill-quiet"
+        size="icon-round"
+        class="justify-self-center bg-fill-quiet"
         aria-label={m.settings_close()}
         data-testid="settings-close"
         onclick={close}

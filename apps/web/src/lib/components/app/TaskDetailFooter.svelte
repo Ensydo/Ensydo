@@ -896,9 +896,9 @@
            first until then, VBFnoNnj). The same menu as its row's right-click. -->
         {#if p.touch}
           <Button
-            variant="ghost"
+            variant="muted"
             size="icon"
-            class={['text-muted-foreground', QUICK]}
+            class={QUICK}
             aria-label={m.more()}
             {...tip(m.more())}
             data-testid="detail-more"
@@ -927,8 +927,8 @@
         {:else if d.saveButton && d.inPlace}
           <!-- Phones, in place: a round ✓ (iDcuiHdM; its sizes: `data-round` below). -->
           <Button
-            size="icon"
-            class="rounded-full shadow-sm"
+            size="icon-round"
+            class="shadow-sm"
             data-round
             aria-label={m.save()}
             data-testid="detail-save"

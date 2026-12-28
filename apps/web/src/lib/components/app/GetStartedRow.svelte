@@ -66,9 +66,9 @@
         <div class="flex flex-col gap-3 px-3.5 pt-1 pb-3">
           <GetStartedSteps mode="list" />
           <Button
-            variant="ghost"
+            variant="muted"
             size="sm"
-            class="text-muted-foreground -ms-3 self-start"
+            class="-ms-3 self-start"
             onclick={() => {
               getStarted.expanded = false;
               getStarted.hide();

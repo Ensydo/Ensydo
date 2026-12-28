@@ -283,12 +283,7 @@
                   onclick={() => run(() => agents.signOut(a.id))}>{m.agents_sign_out_all()}</Button
                 >
               {/if}
-              <Button
-                variant="ghost"
-                class="text-destructive hover:text-destructive"
-                disabled={busy}
-                onclick={() => (removing = a)}
-              >
+              <Button variant="destructive-ghost" disabled={busy} onclick={() => (removing = a)}>
                 {m.passkeys_remove()}
               </Button>
             </div>

@@ -151,9 +151,9 @@
         />
       </div>
       <Button
-        variant="ghost"
+        variant="muted"
         size="sm"
-        class="text-muted-foreground -ms-2 -mt-4 self-start"
+        class="-ms-2 -mt-4 self-start"
         data-testid="for-you-all-activity"
         onclick={() => nav.show('activity')}
       >

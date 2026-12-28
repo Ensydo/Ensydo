@@ -165,8 +165,8 @@
         {#each SHAPES as s (s.id)}
           <Button
             variant={shape === s.id ? 'default' : 'outline'}
-            size="lg"
-            class={cn('text-meta w-full px-2', large && 'text-base')}
+            size={large ? 'choice-lg' : 'choice'}
+            class="w-full"
             aria-pressed={shape === s.id}
             onclick={() => setShape(s.id)}
           >
@@ -233,8 +233,8 @@
           {#each [{ from: 'schedule', label: m.repeat_on_schedule() }, { from: 'done', label: m.often_after_done() }] as const as o (o.from)}
             <Button
               variant={value.from === o.from ? 'default' : 'outline'}
-              size="lg"
-              class={cn('text-meta w-full px-2', large && 'text-base')}
+              size={large ? 'choice-lg' : 'choice'}
+              class="w-full"
               aria-pressed={value.from === o.from}
               onclick={() => value.type === 'every' && onchange({ ...value, from: o.from })}
             >

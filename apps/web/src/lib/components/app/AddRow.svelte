@@ -104,10 +104,7 @@
         >{@render taskMark()}{m.add_kind_task()}</span
       >
       <!-- T beside it until it's been used a few times (lib/add-key) -->
-      {#if addKey.hint}<Kbd
-          class="text-subtle-foreground bg-fill-quiet ms-2 h-4.5 min-w-4.5 pointer-coarse:hidden"
-          >T</Kbd
-        >{/if}
+      {#if addKey.hint}<Kbd variant="quiet" class="ms-2 pointer-coarse:hidden">T</Kbd>{/if}
     </button>
     {@render kind(m.add_kind_note(), 'N', noteMark, () => open('note'), 'add-row-note')}
     {#if routineList}{@const l = routineList}{@render kind(
@@ -133,8 +130,7 @@
   >
     <span class="flex h-6 shrink-0 items-center"><Plus class="size-4" /></span>
     {text ?? (notes ? m.add_note() : m.add_task())}
-    {#if addKey.hint && !text}<Kbd
-        class="text-subtle-foreground bg-fill-quiet h-4.5 min-w-4.5 pointer-coarse:hidden"
+    {#if addKey.hint && !text}<Kbd variant="quiet" class="pointer-coarse:hidden"
         >{notes ? 'N' : 'T'}</Kbd
       >{/if}
   </button>

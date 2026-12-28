@@ -260,8 +260,7 @@
             {#each dueChoices as { choice, label } (choice)}
               <Button
                 variant={clip.due === choice ? 'default' : 'outline'}
-                size="sm"
-                class="rounded-pill px-2.5 text-xs"
+                size="chip"
                 onclick={() => setDue(choice)}>{label()}</Button
               >
             {/each}
@@ -339,8 +338,7 @@
             {#each dueChoices.filter((d) => d.choice !== 'week') as { choice, label } (choice)}
               <Button
                 variant={settings.due === choice ? 'default' : 'outline'}
-                size="sm"
-                class="rounded-pill px-2.5 text-xs"
+                size="chip"
                 onclick={() => change({ due: choice as ClipSettings['due'] })}>{label()}</Button
               >
             {/each}
@@ -354,8 +352,7 @@
                 {@const chosen = list.inbox ? !settings.list : settings.list === list.id}
                 <Button
                   variant={chosen ? 'default' : 'outline'}
-                  size="sm"
-                  class="rounded-pill px-2.5 text-xs"
+                  size="chip"
                   onclick={() => change({ list: list.inbox ? null : list.id })}
                   >{label(list)}</Button
                 >

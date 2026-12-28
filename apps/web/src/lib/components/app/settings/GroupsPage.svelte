@@ -4,7 +4,6 @@
   import { app } from '#lib/app.svelte.js';
   import { groups, createGroup, refreshGroups } from '#lib/groups.svelte.js';
   import { m } from '#lib/i18n.js';
-  import { cn } from '#lib/utils.js';
   import * as InputGroup from '#lib/components/ui/input-group/index.js';
   import MemberAvatar from '../MemberAvatar.svelte';
   import GroupPage from './GroupPage.svelte';
@@ -116,9 +115,8 @@
     {/if}
     <SettingsRow>
       <form onsubmit={create}>
-        <InputGroup.Root class={cn('h-control-lg', host.phone && 'rounded-surface')}>
+        <InputGroup.Root size={host.phone ? 'sheet' : 'lg'}>
           <InputGroup.Input
-            class={host.phone ? 'text-base' : undefined}
             placeholder={m.groups_new_name()}
             aria-label={m.groups_new_name()}
             maxlength={MAX_GROUP_NAME}
@@ -130,8 +128,7 @@
             <InputGroup.Button
               type="submit"
               variant="default"
-              size="sm"
-              class={cn('rounded-md px-3', host.phone && 'h-8 rounded-control')}
+              size={host.phone ? 'action-sheet' : 'action'}
               disabled={busy || !name.trim()}>{m.groups_create()}</InputGroup.Button
             >
           </InputGroup.Addon>

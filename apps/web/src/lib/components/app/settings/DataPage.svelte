@@ -36,9 +36,9 @@
     <SettingsGroup testid="local-delete">
       <SettingsRow label={m.local_delete_row()}>
         <Button
-          variant="outline"
+          variant="destructive-outline"
           size="sm"
-          class="text-destructive shrink-0"
+          class="shrink-0"
           onclick={deleteEverything}
           aria-label={m.local_delete_start()}
           data-testid="logout">{m.local_delete_go()}</Button
