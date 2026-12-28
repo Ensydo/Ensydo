@@ -84,7 +84,7 @@ pub struct Place {
     pub base: String,
     origin: String,
     host: String,
-    here: bool,
+    home: Home,
 }
 
 impl Place {
@@ -109,17 +109,22 @@ impl Place {
         if url.scheme() == "http" && public(&url.host()?) {
             return None;
         }
-        let here = match url.host()? {
-            Host::Domain(d) => d.trim_end_matches('.') == "localhost",
-            Host::Ipv4(ip) => ip.is_loopback(),
-            Host::Ipv6(ip) => ip.is_loopback(),
+        let https = url.scheme() == "https";
+        let home = match url.host()? {
+            Host::Domain(d) if d.trim_end_matches('.') == "localhost" => Home::This,
+            Host::Ipv4(ip) if ip.is_loopback() => Home::This,
+            Host::Ipv6(ip) if ip.is_loopback() => Home::This,
+            // The shell sends plain http to a name only when it stands for the own network.
+            Host::Domain(_) if https => Home::Elsewhere,
+            ip if public(&ip) => Home::Elsewhere,
+            _ => Home::Network,
         };
         Some(Self {
             provider,
             base: url.as_str().trim_end_matches('/').to_owned(),
             origin: url.origin().ascii_serialization(),
             host,
-            here,
+            home,
         })
     }
 
@@ -136,11 +141,7 @@ impl Place {
             provider: self.provider,
             base: self.base.clone(),
             host: self.host.clone(),
-            home: match (self.provider.cloud(), self.here) {
-                (true, _) => None,
-                (false, true) => Some(Home::This),
-                (false, false) => Some(Home::Network),
-            },
+            home: (!self.provider.cloud()).then_some(self.home),
         }
     }
 }
@@ -173,18 +174,20 @@ pub struct Named {
     pub base: String,
     /// Its host, with the port when it's not the usual one.
     pub host: String,
-    /// A computer of the person's own, and which; none: a server elsewhere.
+    /// Where the person's own model server is; none: someone else's (the full consent).
     pub home: Option<Home>,
 }
 
-/// Which computer of the person's own.
+/// Where a model server of the person's own is, as far as its address tells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Home {
     /// This device itself.
     This,
-    /// Another one on their network.
+    /// Another computer on their network.
     Network,
+    /// A public address, or a name over https, which can stand for any: the consent only names it.
+    Elsewhere,
 }
 
 /// That this device may send to a place (`Consent`).
@@ -283,8 +286,26 @@ mod tests {
         ] {
             assert_eq!(home(here), Some(Home::This), "{here}");
         }
-        assert_eq!(home("http://localhost.example:11434"), Some(Home::Network));
-        assert_eq!(home("http://10.0.0.5:11434/v1"), Some(Home::Network));
+        for network in [
+            "http://localhost.example:11434",
+            "http://10.0.0.5:11434/v1",
+            "https://10.0.0.5/v1",
+            "https://[fd00::5]/v1",
+        ] {
+            assert_eq!(home(network), Some(Home::Network), "{network}");
+        }
+    }
+
+    #[test]
+    fn a_public_address_or_a_name_over_https_is_not_called_the_own_network() {
+        for base in [
+            "https://93.184.216.34/v1",
+            "https://[2606:2800:220:1::1]/v1",
+            "https://models.example.com/v1",
+        ] {
+            let named = Place::read(Provider::Ollama, base).unwrap().named();
+            assert_eq!(named.home, Some(Home::Elsewhere), "{base}");
+        }
     }
 
     #[test]
