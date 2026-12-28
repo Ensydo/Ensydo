@@ -30,6 +30,7 @@
   import { viewDrawing } from '#lib/drawing/drawings.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { FileButton, FilePage } from '#lib/components/ui/file-button/index.js';
   import AudioPlayer from './AudioPlayer.svelte';
   import FileViewer from './FileViewer.svelte';
 
@@ -310,21 +311,18 @@
         () => undefined,
       );
   });
-
-  /** A drawn page's lines (widths in %) */
-  const LINES = [90, 100, 95, 70, 100, 85, 92, 60, 100, 80];
 </script>
 
 {#snippet removeButton(a: Attachment)}
   {#if onremove}
-    <button
-      type="button"
-      class="bg-background/90 absolute top-1 right-1 flex size-6 items-center justify-center rounded-full border shadow-xs pointer-fine:opacity-0 pointer-fine:group-hover/att:opacity-100 focus-visible:opacity-100"
+    <FileButton
+      look="remove"
+      class="top-1 right-1"
       aria-label={m.attachment_remove()}
       onclick={() => onremove(a)}
     >
       <X class="size-3.5" />
-    </button>
+    </FileButton>
   {/if}
 {/snippet}
 
@@ -340,52 +338,6 @@
     {#if kind(a) === 'zip'}<Archive class="size-5" />{:else}{typeLabel(a)}{/if}
   </span>
 {/snippet}
-
-<!-- A document's first page: the PDF's own, a text's first lines, or a drawn page. -->
-<!-- eslint-disable ensydo-style/tokens -->
-{#snippet page(a: Attachment)}
-  {@const pv = preview(a)}
-  <span class="relative block size-full overflow-hidden bg-white text-zinc-800">
-    {#if pv?.src}
-      <img src={pv.src} alt="" class="size-full object-cover object-top" />
-    {:else if pv?.lines}
-      <span
-        class={[
-          'block p-[8%] font-mono leading-tight whitespace-pre',
-          small ? 'text-[5px]' : 'text-[7px]',
-        ]}
-      >
-        {#each pv.lines as l, i (i)}<span class="block truncate">{l || ' '}</span>{/each}
-      </span>
-    {:else if kind(a) === 'sheet'}
-      <span class="grid grid-cols-4 gap-px bg-emerald-200 p-px">
-        {#each Array(28) as _, i (i)}<span
-            class={['h-[7px]', i < 4 ? 'bg-emerald-100' : 'bg-white']}
-          ></span>{/each}
-      </span>
-    {:else}
-      <span class="block p-[8%]">
-        <span class="mb-[8%] block h-1.5 w-3/5 rounded-sm bg-zinc-700"></span>
-        {#each LINES as w, i (i)}
-          <span class="mb-[5%] block h-bar-thin rounded-sm bg-zinc-300" style:width="{w}%"></span>
-        {/each}
-      </span>
-    {/if}
-    {#if pv === undefined && previews.has(a.id)}
-      <span class="absolute inset-0 flex items-center justify-center bg-white/60">
-        <LoaderCircle class="size-4 animate-spin text-zinc-500" />
-      </span>
-    {/if}
-    <span
-      class={[
-        'absolute right-0 bottom-0 rounded-tl-md px-1 font-semibold text-white',
-        small ? 'text-[7px]' : 'text-tiny',
-        TINT[kind(a)],
-      ]}>{typeLabel(a)}</span
-    >
-  </span>
-{/snippet}
-<!-- eslint-enable ensydo-style/tokens -->
 
 {#snippet progressBar(u: { name: string; progress?: number }, cls: string)}
   {@const percent = Math.round((u.progress ?? 0) * 100)}
@@ -426,13 +378,8 @@
         {#each media as a (a.id)}
           {@const pv = preview(a)}
           <li class="group/att relative aspect-square" data-testid="attachment" {@attach near(a)}>
-            <button
-              type="button"
-              class={[
-                'relative flex size-full items-center justify-center overflow-hidden rounded-control focus-ring',
-                // A drawing on its own background, dark as Excalidraw draws it dark.
-                kind(a) === 'drawing' ? 'bg-white dark:bg-[#121212]' : 'bg-muted',
-              ]}
+            <FileButton
+              look={kind(a) === 'drawing' ? 'drawing' : 'picture'}
               aria-label={m.attachment_open({ name: a.name })}
               {...tip(a.name)}
               onclick={() => open(a)}
@@ -442,7 +389,7 @@
                 <img
                   src={pv.src}
                   alt={a.name}
-                  class="size-full object-contain p-1.5 dark:[filter:invert(93%)_hue-rotate(180deg)]"
+                  class="size-full object-contain p-1.5 dark:drawing-invert"
                   data-testid="drawing-preview"
                 />
                 <span
@@ -492,7 +439,7 @@
                   >
                 {/if}
               {/if}
-            </button>
+            </FileButton>
             {@render removeButton(a)}
           </li>
         {/each}
@@ -520,21 +467,28 @@
             data-testid="attachment"
             {@attach near(a)}
           >
-            <button
-              type="button"
-              class="block w-full text-left focus-ring-inset"
+            <FileButton
+              look="page"
               aria-label={m.attachment_open({ name: a.name })}
               {...tip(a.name)}
               onclick={() => open(a)}
             >
               <span class="block aspect-[3/4] overflow-hidden rounded-md border shadow-xs">
-                {@render page(a)}
+                <FilePage
+                  src={pv?.src}
+                  lines={pv?.lines}
+                  sheet={kind(a) === 'sheet'}
+                  loading={pv === undefined && previews.has(a.id)}
+                  {small}
+                  label={typeLabel(a)}
+                  tint={TINT[kind(a)]}
+                />
               </span>
               <span class="mt-1 block truncate text-xs">{a.name}</span>
               <span class="text-muted-foreground block truncate text-micro"
                 >{pv?.pages ? m.attachment_pages({ count: pv.pages }) : formatSize(a.size)}</span
               >
-            </button>
+            </FileButton>
             {@render removeButton(a)}
           </li>
         {/each}
@@ -561,19 +515,18 @@
             data-testid="attachment"
           >
             {@render badge(a, small ? 'size-8' : 'size-9')}
-            <button
-              type="button"
-              class="min-w-0 flex-1 truncate text-left"
+            <FileButton
+              look="name"
               {...tip(a.name)}
               aria-label={m.attachment_open({ name: a.name })}
-              onclick={() => open(a)}>{a.name}</button
+              onclick={() => open(a)}>{a.name}</FileButton
             >
             <span class="text-muted-foreground shrink-0 text-xs">{formatSize(a.size)}</span>
             {#if onremove}
               <Button
                 variant="ghost"
                 size="icon-xs"
-                class="pointer-fine:opacity-0 pointer-fine:group-hover/att:opacity-100"
+                reveal="file"
                 aria-label={m.attachment_remove()}
                 onclick={() => onremove(a)}
               >

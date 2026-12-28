@@ -25,6 +25,7 @@
   import { app } from '#lib/app.svelte.js';
   import { ui } from '#lib/ui.svelte.js';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { CalendarButton } from '#lib/components/ui/calendar-button/index.js';
   import EventButton from './EventButton.svelte';
   import TaskCheckbox from './TaskCheckbox.svelte';
   import { calendarPage } from '#lib/calendar-page/view.svelte.js';
@@ -96,7 +97,7 @@
     {@const label = m.calendar_habits_day({ done, count: counted.length })}
     <Popover.Root>
       <Popover.Trigger
-        class="hover:bg-accent relative flex size-5 shrink-0 items-center justify-center rounded-full after:absolute after:-inset-1"
+        variant="ring"
         aria-label={label}
         data-testid="calendar-habits"
         data-share={Math.round(share * 100)}
@@ -134,9 +135,8 @@
           {dayLabel(day, cal.today)}
         </p>
         {#each states as { h, s } (h.id)}
-          <button
-            type="button"
-            class="hover:bg-accent flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm"
+          <CalendarButton
+            look="habit"
             aria-pressed={s === 'done'}
             data-testid="calendar-habit"
             onclick={() => {
@@ -165,7 +165,7 @@
             >
               {#if s === 'done'}<Check class="text-background size-3" strokeWidth={3.5} />{/if}
             </span>
-          </button>
+          </CalendarButton>
         {/each}
       </Popover.Content>
     </Popover.Root>
@@ -178,13 +178,9 @@
     <!-- Red once it's due (today or missed), as in the lists' rows (TaskRow); a coming one is
          quiet: six red flags in a week read as alarm (JzEIUm07). -->
     {@const due = !t.completedAt && !!t.deadline && t.deadline.date <= cal.today}
-    <button
-      type="button"
-      class={cn(
-        'hover:bg-accent flex min-w-0 items-center gap-1.5 rounded-item text-left',
-        due ? 'text-destructive' : 'text-muted-foreground',
-        size === 'sm' ? `px-1.5 text-xs leading-5 ${ROOMY}` : 'min-h-11 px-3 text-row',
-      )}
+    <CalendarButton
+      look={size === 'sm' ? 'deadline' : 'deadline-touch'}
+      {due}
       data-testid="calendar-deadline"
       data-task-id={t.id}
       data-due={due || undefined}
@@ -192,7 +188,7 @@
     >
       <Hourglass class={size === 'sm' ? `size-3 shrink-0 ${ROOMY_ICON}` : 'size-4 shrink-0'} />
       <span class="truncate">{t.title || m.untitled()}</span>
-    </button>
+    </CalendarButton>
   {:else if u.kind === 'ghost'}
     <div
       class={cn(
@@ -425,12 +421,7 @@
       </p>
       <div class="flex max-h-[55vh] flex-col overflow-y-auto" data-sheet-scroll>
         {#each sched.phonePlan as t (t.id)}
-          <button
-            type="button"
-            class="active:bg-accent flex min-h-12 items-center gap-3 rounded-control px-2 text-left"
-            data-testid="tray-task"
-            onclick={() => place.pickToPlace(t)}
-          >
+          <CalendarButton look="task" data-testid="tray-task" onclick={() => place.pickToPlace(t)}>
             <span class="flex min-w-0 flex-1 flex-col">
               <span class="truncate text-row">{t.title || m.untitled()}</span>
               {#if t.start}<span class="text-destructive text-xs"
@@ -440,7 +431,7 @@
             {#if t.duration}<span class="text-muted-foreground text-xs tabular-nums"
                 >{cal.hoursText(t.duration)}</span
               >{/if}
-          </button>
+          </CalendarButton>
         {:else}
           <p class="text-muted-foreground py-6 text-center text-sm">{m.calendar_plan_nothing()}</p>
         {/each}

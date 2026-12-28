@@ -41,6 +41,9 @@
         /** Muted, the accent's tint under the pointer: the calendar's arrows */
         pager:
           'text-muted-foreground hover:bg-accent hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+        /** The accent's tint with its label in the accent: a main button while what it does is on
+         * (the calendar's Plan) */
+        tinted: 'bg-primary/15 text-primary-text hover:bg-primary/20 font-medium',
         link: 'text-primary-text underline-offset-4 hover:underline',
         /** The accent's tint behind its word: a card's one quiet action (the crash card's Send report) */
         soft: 'text-primary-text bg-current/12 hover:bg-current/18 aria-expanded:bg-current/18',
@@ -103,9 +106,11 @@
         inline: 'h-auto rounded-sm p-0 text-[length:inherit] leading-[inherit]',
       },
       /** Shown while its section (`group/section`) is under the pointer: its ⋯ (from `md` up, and
-       * while its menu is open) and its + (with the focus on it too) */
+       * while its menu is open) and its + (with the focus on it too); `file` while its file is */
       reveal: {
         menu: 'data-[state=open]:opacity-100 md:opacity-0 md:group-hover/section:opacity-100',
+        /** An attached file's row (`group/att`): always there on touch */
+        file: 'pointer-fine:opacity-0 pointer-fine:group-hover/att:opacity-100',
         add: 'opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100',
       },
     },

@@ -469,6 +469,10 @@ html[data-font-scale] {
 @utility fade-cut {
   mask-image: linear-gradient(to left, transparent var(--cut), #000 calc(var(--cut) + 0.75rem));
 }
+/* Excalidraw's own dark mode on a light picture: inverted, its colours turned back. */
+@utility drawing-invert {
+  filter: invert(93%) hue-rotate(180deg);
+}
 @utility segmented-lg {
   & > * {
     height: var(--control-lg);

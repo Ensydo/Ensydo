@@ -10,6 +10,7 @@
   import Play from '@lucide/svelte/icons/play';
   import X from '@lucide/svelte/icons/x';
   import { app } from '#lib/app.svelte.js';
+  import { FileButton } from '#lib/components/ui/file-button/index.js';
   import { clock } from '#lib/attachment-kind.js';
   import { attachmentBlob, type Attachment } from '#lib/attachments.js';
   import { feedback } from '#lib/feedback.svelte.js';
@@ -155,12 +156,8 @@
   ]}
   data-testid="attachment"
 >
-  <button
-    type="button"
-    class={[
-      'bg-primary text-primary-foreground flex shrink-0 items-center justify-center rounded-full',
-      small ? 'size-8' : 'size-10',
-    ]}
+  <FileButton
+    look={small ? 'play-sm' : 'play'}
     aria-label={playing ? m.audio_pause({ name: file.name }) : m.audio_play({ name: file.name })}
     {...tip(file.name)}
     onclick={() => void toggle()}
@@ -173,7 +170,7 @@
     {:else}
       <Play class="ms-0.5 size-4 fill-current" />
     {/if}
-  </button>
+  </FileButton>
   <div class="min-w-0 flex-1">
     <div
       class="flex h-8 cursor-pointer touch-pan-y items-center gap-px overflow-hidden rounded-sm focus-ring"
@@ -207,13 +204,13 @@
     >{playing || time ? clock(time) : duration ? clock(duration) : ''}</span
   >
   {#if onremove}
-    <button
-      type="button"
-      class="bg-background/90 absolute -top-1.5 -right-1.5 flex size-6 items-center justify-center rounded-full border shadow-xs pointer-fine:opacity-0 pointer-fine:group-hover/att:opacity-100 focus-visible:opacity-100"
+    <FileButton
+      look="remove"
+      class="-top-1.5 -right-1.5"
       aria-label={m.attachment_remove()}
       onclick={onremove}
     >
       <X class="size-3.5" />
-    </button>
+    </FileButton>
   {/if}
 </div>
