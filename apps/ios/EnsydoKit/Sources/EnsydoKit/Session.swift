@@ -1297,6 +1297,8 @@ public final class Session {
     batch("assign", ids, ["assignee": JSON(user)])
   }
   public func duplicate(_ ids: [String]) { batch("duplicate", ids) }
+  /// Subtasks into tasks of their own.
+  public func unnest(_ ids: [String]) { batch("unnest", ids) }
   /// Open tasks into notes, or notes into tasks.
   public func convert(_ ids: [String], toNote: Bool) {
     batch("kind", ids, ["kind": toNote ? "note" : "task"])
