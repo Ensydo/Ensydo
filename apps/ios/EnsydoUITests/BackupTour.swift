@@ -92,6 +92,10 @@ nonisolated extension TourTests {
     open.tap()
     // The first comes at once.
     let first = written([], leaving: 1)
+    // The file is there a moment before the app has noted it: until then its button is off.
+    let now = app.buttons["backup now"].firstMatch
+    see(now, "Back up now")
+    for _ in 0..<60 where !now.isEnabled { Thread.sleep(forTimeInterval: 0.5) }
 
     // After a restart the folder is still open to the app.
     settings()
@@ -136,7 +140,12 @@ nonisolated extension TourTests {
     browse.tap()
     for _ in 0..<40 {
       for (i, name) in way.enumerated() {
-        let called = NSPredicate(format: "label BEGINSWITH %@ OR identifier BEGINSWITH %@", name, name)
+        // Not a second backup of the same minute, which has -2 after the same name.
+        let called = NSPredicate(
+          format: "(label BEGINSWITH %@ OR identifier BEGINSWITH %@) AND NOT label BEGINSWITH %@",
+          name, name, name + "-")
+        // Already in it, and its files still load: its name on top opens a menu.
+        if i > 0, app.navigationBars.buttons.matching(called).firstMatch.exists { break }
         let cell = app.cells.matching(called).firstMatch
         let button = app.buttons.matching(called).firstMatch
         guard let there = [cell, button].first(where: { $0.exists && $0.isHittable }) else { continue }

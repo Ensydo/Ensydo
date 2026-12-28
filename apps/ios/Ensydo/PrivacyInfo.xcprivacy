@@ -3,7 +3,7 @@
 <!--
   What the app tells Apple about privacy. The App Store's privacy answers have to say the same.
   Collected is what leaves the phone readable and is kept (Apple's "collect"): tasks and all else a
-  person writes go end-to-end encrypted, a calendar link is passed on and not kept. The reasons why
+  person writes go end-to-end encrypted, and the phone itself fetches the calendars added by link. The reasons why
   are with Google Play's answers, apps/android/store/data-safety.md; change both together.
   scripts/privacy.sh checks the reasons for Apple's APIs against the built app.
 -->
@@ -19,19 +19,6 @@
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeEmailAddress</string>
-			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<true/>
-			<key>NSPrivacyCollectedDataTypeTracking</key>
-			<false/>
-			<key>NSPrivacyCollectedDataTypePurposes</key>
-			<array>
-				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
-			</array>
-		</dict>
-		<!-- From a sign-in provider, until the app has encrypted it -->
-		<dict>
-			<key>NSPrivacyCollectedDataType</key>
-			<string>NSPrivacyCollectedDataTypeName</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
