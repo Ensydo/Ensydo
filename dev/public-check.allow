@@ -13,3 +13,5 @@ crates/ensydo-server/tests/fetch.rs : 192.168.7.25
 apps/android/native/app/src/test/java/com/ensydo/nativeapp/LinkTitlesTest.kt : 192.168.7.25
 # Ask's model on the own network: plain http is allowed only there, and the test proves it.
 crates/ensydo-core/src/features/ask/place.rs : 192.168.7.25
+# The iOS app sends no password over plain http, except in the own network; its test proves it.
+apps/ios/EnsydoKit/Tests/EnsydoKitTests/SessionTests.swift : 192.168.7.25
