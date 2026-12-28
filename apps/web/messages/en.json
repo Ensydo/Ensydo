@@ -4504,6 +4504,7 @@
       }
     }
   ],
+  "ask_now_shared": "A list was shared in the meantime. Nothing was added yet: please check what’s ticked.",
   "ask_with": "With {name} · {model}",
   "ask_setup_title": "Choose a model first",
   "ask_setup_text": "Ask answers with a model you choose: Ollama or LM Studio on your computer, or a cloud API with your own key. Ensydo never runs one.",
