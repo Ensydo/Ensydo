@@ -9,7 +9,14 @@ struct SearchView: View {
   @State private var words = Launch.search ?? ""
   @State private var filters: [SearchResults.Filter] = []
   @State private var typing = false
+  /// With nothing typed: all there is, not only the first few.
+  @State private var more = false
   @Environment(Ways.self) private var ways
+  @Environment(Session.self) private var session
+
+  /// So many tasks and places at first, and tags on their line before "Show more" is offered.
+  private static let few = 3
+  private static let tagsOnLine = 6
 
   init(hub: ScreenHub) { _finder = State(initialValue: Finder(hub)) }
 
@@ -56,12 +63,11 @@ struct SearchView: View {
     }
     if !found.picking {
       if found.recent {
-        tasks(found)
-        tags(found)
+        recent(found)
       } else {
         tags(found)
         lists(found)
-        tasks(found)
+        tasks(found.tasks)
       }
       if !found.recent, found.tasks.isEmpty, found.lists.isEmpty, found.tags.isEmpty,
         found.options.isEmpty
@@ -78,9 +84,103 @@ struct SearchView: View {
       .frame(maxWidth: .infinity).padding(.vertical, 28).pageRow()
   }
 
-  @ViewBuilder private func tasks(_ found: SearchResults) -> some View {
-    if !found.tasks.isEmpty {
-      ForEach(found.tasks) { hit in
+  /// The tasks and places opened last and the tags on one line; "Show more" has the rest.
+  // @feature:views.jump-to-recent
+  @ViewBuilder private func recent(_ found: SearchResults) -> some View {
+    let few = more ? Int.max : Self.few
+    let places = ways.seen.compactMap(place)
+    tasks(Array(found.tasks.prefix(few)), last: card.opened.first)
+    ForEach(Array(places.prefix(few).enumerated()), id: \.element.id) { at, place in
+      row { place.mark } text: {
+        Text(place.name).type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(1)
+      } action: {
+        go(place.id)
+      }
+      .accessibilityIdentifier("recent \(place.name)")
+      .padding(.top, at == 0 && !found.tasks.isEmpty ? 8 : 0)
+    }
+    if more {
+      tags(found)
+    } else if !found.tags.isEmpty {
+      ScrollView(.horizontal) {
+        HStack(spacing: 6) { tagChips(found) }.padding(.horizontal, 22).padding(.vertical, 10)
+      }
+      .scrollIndicators(.hidden)
+      .pageRow()
+    }
+    if !more,
+      found.tasks.count > few || places.count > few || found.tags.count > Self.tagsOnLine
+    {
+      row { Glyph(.chevronDown, 18).foregroundStyle(Tone.mutedForeground) } text: {
+        Text("Show more").type(Typography.row).foregroundStyle(Tone.mutedForeground)
+      } action: {
+        more = true
+      }
+      .accessibilityIdentifier("show more")
+    }
+  }
+
+  private struct Recent {
+    let id: Ways.Seen
+    let name: String
+    let mark: AnyView
+  }
+
+  /// As it is now; none: it's gone or put away.
+  private func place(_ seen: Ways.Seen) -> Recent? {
+    func quiet(_ name: String, _ icon: Icon) -> Recent {
+      Recent(
+        id: seen, name: name,
+        mark: AnyView(Glyph(icon, 18).foregroundStyle(Tone.mutedForeground)))
+    }
+    let browse = session.browse.shown.model
+    switch seen {
+    case .tab(.inbox):
+      return browse?.inbox.map {
+        Recent(
+          id: seen, name: $0.name,
+          mark: AnyView(ListIconView(icon: $0.icon, color: Tone.inbox, size: 18)))
+      }
+    case .tab(.today): return quiet(String(localized: "Today"), .calendarCheck)
+    case .tab(.upcoming): return quiet(String(localized: "Upcoming"), .calendarRange)
+    case .tab(.routines): return quiet(String(localized: "Routines"), .routines)
+    case .tab(.browse): return nil
+    case .assigned: return quiet(String(localized: "Assigned to me"), .assigned)
+    case .list(let id):
+      return browse?.place(id).map {
+        Recent(
+          id: seen, name: $0.name.isEmpty ? String(localized: "Untitled") : $0.name,
+          mark: AnyView(
+            ListIconView(icon: $0.icon, color: Tone.list($0.color, inbox: false), size: 18)))
+      }
+    case .filter(let id):
+      return browse?.filters.first { $0.id == id }.map {
+        Recent(
+          id: seen, name: $0.name,
+          mark: AnyView(ListIconView(icon: $0.icon, color: Tone.mutedForeground, size: 18)))
+      }
+    }
+  }
+
+  private func go(_ seen: Ways.Seen) {
+    let browse = session.browse.shown.model
+    switch seen {
+    case .tab(let tab):
+      // Browse isn't left on a search that's over.
+      ways.leave(.search)
+      ways.tab = tab
+    case .assigned: ways.open(.assigned)
+    case .list(let id): browse?.place(id).map { ways.open(.list($0)) }
+    case .filter(let id): browse?.filters.first { $0.id == id }.map { ways.open(.filter($0)) }
+    }
+  }
+
+  /// `last`: the one opened last, which says so in place of its list.
+  @ViewBuilder private func tasks(
+    _ hits: [SearchResults.TaskHit], last: String? = nil
+  ) -> some View {
+    if !hits.isEmpty {
+      ForEach(hits) { hit in
         row {
           if hit.row.isNote {
             Glyph(.notes, 18).foregroundStyle(Tone.mutedForeground)
@@ -97,7 +197,7 @@ struct SearchView: View {
               .type(Typography.row)
               .foregroundStyle(hit.row.done ? Tone.mutedForeground : Tone.foreground)
               Spacer(minLength: 0)
-              Text(hit.row.listName).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+              Text(hit.id == last ? String(localized: "Last open") : hit.row.listName).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
                 .layoutPriority(-1)
             }
             if let context = hit.context { ContextLine(context: context, more: hit.more) }
@@ -136,16 +236,20 @@ struct SearchView: View {
   @ViewBuilder private func tags(_ found: SearchResults) -> some View {
     if !found.tags.isEmpty {
       Flow(spacing: 6) {
-        ForEach(found.tags, id: \.self) { tag in
-          chip { ways.open(.tag(tag)) } label: {
-            TagLabel(tag: tag, color: found.tagColors?[tag])
-          }
-          .accessibilityIdentifier("tag \(tag)")
-        }
+        tagChips(found)
       }
       .padding(.horizontal, 22)
       .padding(.vertical, 10)
       .pageRow()
+    }
+  }
+
+  private func tagChips(_ found: SearchResults) -> some View {
+    ForEach(found.tags, id: \.self) { tag in
+      chip { ways.open(.tag(tag)) } label: {
+        TagLabel(tag: tag, color: found.tagColors?[tag])
+      }
+      .accessibilityIdentifier("tag \(tag)")
     }
   }
 
