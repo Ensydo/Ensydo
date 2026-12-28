@@ -133,7 +133,7 @@
           <span>{r.label}</span>
           <span class="text-muted-foreground text-xs">{r.hint}</span>
           {#if r.progress !== undefined}<span
-              class="bg-border mt-1.5 block h-[3px] overflow-hidden rounded-full"
+              class="bg-border mt-1.5 block h-bar-thin overflow-hidden rounded-full"
               data-testid="{r.testid}-progress"
               ><span class="bg-primary block h-full" style:width="{Math.round(r.progress * 100)}%"
               ></span></span

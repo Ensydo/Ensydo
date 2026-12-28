@@ -28,7 +28,7 @@
   </SheetMenu>
 {:else}
   <Dialog.Root bind:open>
-    <Dialog.Content class="max-h-[85dvh] overflow-y-auto sm:max-w-md" data-testid="task-activity">
+    <Dialog.Content class="max-h-dialog overflow-y-auto sm:max-w-md" data-testid="task-activity">
       <Dialog.Header>
         <Dialog.Title>{m.history_tab()}</Dialog.Title>
         <Dialog.Description class="truncate">{title || m.untitled()}</Dialog.Description>

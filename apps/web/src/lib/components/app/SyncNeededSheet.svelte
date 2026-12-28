@@ -97,7 +97,7 @@
   </BottomSheet>
 {:else}
   <Dialog.Root open={syncFlow.needed !== null} onOpenChange={(o) => !o && close()}>
-    <Dialog.Content class="max-h-[92dvh] sm:max-w-md" data-testid="sync-needed-sheet">
+    <Dialog.Content class="max-h-dialog-full sm:max-w-md" data-testid="sync-needed-sheet">
       <Dialog.Header>
         <Dialog.Title>{title}</Dialog.Title>
       </Dialog.Header>

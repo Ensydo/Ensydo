@@ -36,7 +36,7 @@
     <Dialog.Content
       bind:ref={content}
       tabindex={-1}
-      class="max-h-[85dvh] overflow-y-auto sm:max-w-3xl"
+      class="max-h-dialog overflow-y-auto sm:max-w-3xl"
       data-testid="privacy-dialog"
       onOpenAutoFocus={(e) => {
         e.preventDefault();

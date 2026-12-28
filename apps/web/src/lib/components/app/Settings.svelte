@@ -549,7 +549,7 @@
        centred on the right (task pPydryye). -->
   <Dialog.Root bind:open>
     <Dialog.Content
-      class="flex h-[min(48rem,92dvh)] max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[66rem]"
+      class="flex h-[min(48rem,92dvh)] max-h-dialog-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[66rem]"
       onOpenAutoFocus={(e) => {
         // On the chosen tab, not the first (the profile's ring read as the chosen one). Set by
         // the app, not the keyboard: no ring (Ctrl+, and the reload after picking a language

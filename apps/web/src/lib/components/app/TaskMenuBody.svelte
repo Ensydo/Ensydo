@@ -563,7 +563,7 @@
         {m.tile_move()}
         {@render badge(TASK_KEYS.move.show, NEAR_DISC)}
       </P.SubTrigger>
-      <P.SubContent class="max-h-[60vh] min-w-48 overflow-y-auto">
+      <P.SubContent class="max-h-menu min-w-48 overflow-y-auto">
         <MoveToMenu
           {kind}
           lists={menu.move.lists}

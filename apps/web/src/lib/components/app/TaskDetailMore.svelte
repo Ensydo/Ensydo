@@ -50,7 +50,7 @@
     align="end"
     side="bottom"
     collisionPadding={8}
-    class="max-h-[calc(100dvh-1rem)] w-[18.5rem] max-w-[calc(100vw-1rem)] overflow-y-auto"
+    class="max-h-menu-full w-[18.5rem] max-w-[calc(100vw-1rem)] overflow-y-auto"
     data-testid="more-menu"
   >
     <TaskMenuBody
