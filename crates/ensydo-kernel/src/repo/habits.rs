@@ -8,13 +8,17 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
 
 use super::calendars::create_personal;
+use super::items::MAX_FORMER_IDS;
 use super::write::{fresh, key_id_for, list_there, update_entries, update_fields};
 use super::{Result, fail, fields_of, str_field, truthy, type_of};
 use crate::habits::{HabitParts, resolve_habit};
 use crate::ids::new_id;
 use crate::js::{cmp_utf16, num_value, to_number};
 use crate::keys::record_ids;
-use crate::merge::{Obj, merge_payloads, payloads_equal, set_entry, set_fields, time_of};
+use crate::merge::{
+    Obj, merge_entry, merge_payloads, payloads_equal, set_entry, set_fields, time_of,
+};
+use crate::moved::BROUGHT_AT;
 use crate::routines::{Routine, Track, day_progress, goal_for, routine_of};
 use crate::sync::engine::{RecordRef, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
@@ -178,6 +182,44 @@ pub async fn create_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     values: &Obj,
     list_id: Option<&str>,
 ) -> Result<String> {
+    make_habit(engine, values, list_id, None).await
+}
+
+/// What a move makes a copy of.
+struct Moved<'a> {
+    /// The habit's payload.
+    from: &'a Obj,
+    /// The copy's `formerIds` in this user's own habitPrefs: what says that this user moved it
+    /// (`rejoin_moved`).
+    former: Value,
+    /// Whether the people who joined it stay in: from one list to another, as Each of us.
+    joined: bool,
+}
+
+/// What a moved habit keeps as it was, with the times it was written: a change another device made
+/// before the move is older than the name the move took along only if it really was made earlier
+/// (`merge_into_moved`), as with a task.
+const KEPT_BY_MOVE: &[&str] = &[
+    "name",
+    "description",
+    "icon",
+    "color",
+    "goal",
+    "kind",
+    "often",
+    "amount",
+    "who",
+    "startDate",
+    "createdBy",
+];
+
+/// [`create_habit`], or the copy a move makes.
+async fn make_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    values: &Obj,
+    list_id: Option<&str>,
+    moved: Option<Moved<'_>>,
+) -> Result<String> {
     let id = new_id(&mut ShellRandom(&engine.shell));
     let t = engine.now();
     let (mut own, mine) = split_habit(values, None);
@@ -211,12 +253,18 @@ pub async fn create_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
             f.insert("mode".into(), mode);
             // Who makes an Each-of-us habit is in it.
             if each {
-                f.insert(
-                    "joined".into(),
-                    json!({ me.clone(): { "t": t, "fields": { "on": true } } }),
-                );
+                let from = moved.as_ref().filter(|m| m.joined).map(|m| m.from);
+                let mut joined = from
+                    .and_then(|p| fields_of(p).get("joined")?.as_object())
+                    .cloned()
+                    .unwrap_or_default();
+                joined.insert(me.clone(), json!({ "t": t, "fields": { "on": true } }));
+                f.insert("joined".into(), Value::Object(joined));
             }
         }
+    }
+    if let Some(m) = &moved {
+        keep_as_was(&mut payload, m.from);
     }
     let key_id = match list_id {
         Some(l) => key_id_for(engine, l).await?,
@@ -226,6 +274,9 @@ pub async fn create_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     let mut pf = Obj::new();
     pf.insert("habit".into(), json!(id));
     pf.extend(mine);
+    if let Some(m) = moved {
+        pf.insert("formerIds".into(), m.former);
+    }
     let mut prefs = Obj::new();
     prefs.insert("type".into(), json!("habitPrefs"));
     prefs.insert("schema".into(), json!(PAYLOAD_SCHEMA));
@@ -252,6 +303,24 @@ pub async fn create_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
         )
         .await?;
     Ok(id)
+}
+
+/// Gives a moved habit's copy ([`KEPT_BY_MOVE`]) the values of the original, with their times.
+fn keep_as_was(copy: &mut Obj, from: &Obj) {
+    let mut fields = fields_of(copy).clone();
+    let mut ts = Obj::new();
+    for &name in KEPT_BY_MOVE {
+        if let Some(value) = fields_of(from).get(name) {
+            fields.insert(name.into(), value.clone());
+            ts.insert(name.into(), Value::String(time_of(from, name)));
+        }
+    }
+    // Of a value brought over by an earlier move: when it was written.
+    if let Some(at) = fields_of(from).get(BROUGHT_AT) {
+        fields.insert(BROUGHT_AT.into(), at.clone());
+    }
+    copy.insert("fields".into(), Value::Object(fields));
+    copy.insert("ts".into(), Value::Object(ts));
 }
 
 /// `updateHabit`: changes a habit: its own parts for everyone; reminders, order, category and
@@ -419,21 +488,10 @@ pub async fn join_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     on: Value,
     now: f64,
 ) -> Result<()> {
-    join_as(engine, id, engine.personal_space(), on, now).await
-}
-
-/// Joins `user` to an Each-of-us habit.
-async fn join_as<St: StorageAdapter, T: Transport, Sh: Shell>(
-    engine: &SyncEngine<St, T, Sh>,
-    id: &str,
-    user: &str,
-    on: Value,
-    now: f64,
-) -> Result<()> {
     let mut change = Obj::new();
     change.insert("on".into(), on);
     let mut changes = IndexMap::new();
-    changes.insert(user.to_owned(), change);
+    changes.insert(engine.personal_space().to_owned(), change);
     update_entries(engine, id, "joined", &changes, &|c| Some(c.clone()), now).await
 }
 
@@ -667,18 +725,14 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     mode: &str,
     now: f64,
 ) -> Result<String> {
+    // Read first: what a sync brings after that isn't in the copy, and goes there as a change made
+    // meanwhile (`purge`).
+    let from = engine.storage.get(id).await?;
     let Some(h) = habit_of(engine, id).await? else {
         return Err(fail(format!("No habit {id}")));
     };
     let me = engine.personal_space().to_owned();
     let space_id = list_id.map_or_else(|| me.clone(), str::to_owned);
-    let joined: Vec<String> = h
-        .get("joined")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|u| u.as_str().map(str::to_owned))
-        .collect();
     if str_field(&h, "spaceId") == Some(space_id.as_str()) {
         if list_id.is_none() || str_field(&h, "mode") == Some(mode) {
             return Ok(id.to_owned());
@@ -686,7 +740,8 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
         let mut changes = Obj::new();
         changes.insert("mode".into(), json!(mode));
         update_fields(engine, "habit", id, changes).await?;
-        if mode == "each" && !joined.contains(&me) {
+        let joined = h.get("joined").and_then(Value::as_array);
+        if mode == "each" && !joined.is_some_and(|all| all.contains(&json!(me))) {
             join_habit(engine, id, Value::Bool(true), now).await?;
         }
         return Ok(id.to_owned());
@@ -702,115 +757,41 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
             values.insert(name.into(), v);
         }
     };
-    let truthy_of = |name: &str| f.get(name).filter(|v| truthy(Some(v))).cloned();
-    let or_null =
-        |v: Option<&Value>| Some(v.filter(|v| !v.is_null()).cloned().unwrap_or(Value::Null));
-    put("name", f.get("name").cloned());
-    put("description", truthy_of("description"));
-    put("icon", or_null(f.get("icon")));
-    put("color", or_null(f.get("color")));
-    put("goal", f.get("goal").cloned());
-    put("kind", f.get("kind").cloned());
-    // How often as it reads now (a goal an older client changed later included).
-    put(
-        "often",
-        truthy_of("often").and(h.get("routine").and_then(|r| r.get("often")).cloned()),
-    );
-    put("amount", truthy_of("amount"));
-    put("who", truthy_of("who"));
-    put("startDate", f.get("startDate").cloned());
-    // Its maker stays its maker (an older one without: whoever moves it).
-    put("createdBy", truthy_of("createdBy"));
     put("order", h.get("order").cloned());
     put("reminders", h.get("reminders").cloned());
     // The user's own category, wherever it goes.
     put("category", h.get("category").cloned());
     put("archivedAt", h.get("archivedAt").cloned());
+    // What other devices do to the old one meanwhile finds it here (`rejoin_moved`).
+    put("formerIds", Some(former_with(f, id)));
     if list_id.is_some() {
         put("mode", Some(json!(mode)));
     }
-    let copy = create_habit(engine, &values, list_id).await?;
     let from_list = truthy(h.get("listId"));
-    // Whose days go along, under which user.
-    let people: Obj = match (from_list && list_id.is_some(), h.get("byPerson")) {
-        (true, Some(Value::Object(b))) => b.clone(),
-        (true, _) => Obj::new(),
-        (false, _) => {
-            let mut o = Obj::new();
-            o.insert(
-                me.clone(),
-                h.get("data")
-                    .and_then(|d| d.get("checkins"))
-                    .cloned()
-                    .unwrap_or_else(|| json!({})),
-            );
-            o
-        }
+    let from_space = str_field(&h, "spaceId").unwrap_or("").to_owned();
+    let mut copied: Vec<LocalRecord> = logs_of(engine, &from_space, id).await?;
+    let prefs = prefs_id(engine, id).await?;
+    let mine = engine.storage.get(&prefs).await?;
+    let mine = mine.as_ref().and_then(|r| r.payload.as_ref());
+    let moved_from = former_with(mine.map_or(&empty, fields_of), id);
+    let moved = Moved {
+        from: from
+            .as_ref()
+            .and_then(|r| r.payload.as_ref())
+            .unwrap_or(&empty),
+        former: moved_from,
+        joined: from_list && list_id.is_some(),
     };
-    if from_list && list_id.is_some() && mode == "each" {
-        let mut all: IndexSet<String> = joined.into_iter().collect();
-        all.insert(me.clone());
-        for user in all.iter().filter(|u| **u != me) {
-            join_as(engine, &copy, user, Value::Bool(true), now).await?;
-        }
-    }
-    let key_id = match list_id {
-        Some(l) => key_id_for(engine, l).await?,
-        None => "master".into(),
-    };
-    let t = engine.now();
-    let key = log_key(engine, &space_id).await?;
-    let mut logs: IndexMap<String, Obj> = IndexMap::new();
-    for (user, days) in &people {
-        let mut years: IndexMap<i64, Obj> = IndexMap::new();
-        for (date, c) in days.as_object().into_iter().flatten() {
-            let mut fields = Obj::new();
-            if let Some(n) = c.get("count").filter(|n| truthy(Some(n))) {
-                fields.insert("count".into(), n.clone());
-            }
-            if truthy(c.get("skipped")) {
-                fields.insert("skipped".into(), Value::Bool(true));
-            }
-            // Whom it was for only means something in a list.
-            if let Some(whom) = c
-                .get("for")
-                .filter(|w| truthy(Some(w)) && list_id.is_some())
-            {
-                fields.insert("for".into(), whom.clone());
-            }
-            years
-                .entry(year_of(date)?)
-                .or_default()
-                .insert(date.clone(), json!({ "t": t, "fields": fields }));
-        }
-        for (year, entries) in years {
-            let log_id = record_ids::habit_log(key.as_slice(), &copy, user, year)?;
-            let mut p = Obj::new();
-            p.insert("type".into(), json!("habitLog"));
-            p.insert("schema".into(), json!(PAYLOAD_SCHEMA));
-            p.insert("t".into(), json!(t));
-            p.insert(
-                "fields".into(),
-                json!({ "habit": copy, "user": user, "year": year, "days": entries }),
-            );
-            logs.insert(log_id, p);
-        }
-    }
+    let copy = make_habit(engine, &values, list_id, Some(moved)).await?;
+    let logs = logs_for(engine, &copied, &copy, list_id, from_list, &h).await?;
     if !logs.is_empty() {
-        let refs: Vec<RecordRef> = logs
-            .keys()
-            .map(|id| RecordRef {
-                space_id: space_id.clone(),
-                id: id.clone(),
-                key_id: key_id.clone(),
-            })
-            .collect();
+        let refs: Vec<RecordRef> = logs.values().map(|(r, _)| r.clone()).collect();
         engine
             .write_many(
                 &refs,
                 |_, r| {
                     logs.get(&r.id)
-                        .cloned()
+                        .map(|(_, p)| p.clone())
                         .ok_or_else(|| fail(format!("No log {}", r.id)))
                 },
                 true,
@@ -826,13 +807,180 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
         engine.purge(&made, &[], &[]).await?;
         return Err(e);
     }
-    let mut purged = vec![id.to_owned()];
-    purged.extend(habit_records_of(engine, &[id.to_owned()], None).await?);
+    // Conditional, as a task's move: the days another device checked in meanwhile come back and go
+    // to the copy. One this move didn't copy stays, and is brought over by the next sync.
+    copied.extend(from);
+    let mut purged: Vec<String> = copied.iter().map(|r| r.id.clone()).collect();
+    purged.push(prefs);
     // Only once the copy and its days are on the server.
     let mut copies = vec![copy.clone()];
     copies.extend(logs.into_keys());
-    engine.purge(&purged, &[], &copies).await?;
+    engine.purge(&purged, &copied, &copies).await?;
+    engine.look_at_moves(std::slice::from_ref(&copy)).await?;
     Ok(copy)
+}
+
+/// A moved record's `formerIds`: those it had (`f`, its fields), and `id`, what it was until now.
+fn former_with(f: &Obj, id: &str) -> Value {
+    let mut former: Vec<Value> = f
+        .get("formerIds")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    former.push(json!(id));
+    Value::Array(former.split_off(former.len().saturating_sub(MAX_FORMER_IDS)))
+}
+
+/// A habit's habitLogs in its space.
+async fn logs_of<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    space_id: &str,
+    habit: &str,
+) -> Result<Vec<LocalRecord>> {
+    let mut logs = engine.storage.habit_logs(space_id, habit).await?;
+    logs.retain(|r| {
+        r.space_id == space_id
+            && r.payload.as_ref().is_some_and(|p| {
+                type_of(p) == "habitLog" && str_field(fields_of(p), "habit") == Some(habit)
+            })
+    });
+    Ok(logs)
+}
+
+/// The ID of a habit's log of one user and year in a space, and the key it's written under.
+pub(crate) async fn log_ref<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    space_id: &str,
+    habit: &str,
+    user: &str,
+    year: i64,
+) -> Result<(String, String)> {
+    let key = log_key(engine, space_id).await?;
+    let id = record_ids::habit_log(key.as_slice(), habit, user, year)?;
+    let key_id = if space_id == engine.personal_space() {
+        "master".into()
+    } else {
+        key_id_for(engine, space_id).await?
+    };
+    Ok((id, key_id))
+}
+
+/// A habitLog with these `days`, as old as the newest of them.
+pub(crate) fn log_payload(habit: &str, user: &str, year: i64, days: &Obj) -> Obj {
+    let newest = days
+        .values()
+        .filter_map(Value::as_object)
+        .flat_map(entry_times)
+        .max_by(|a, b| cmp_utf16(a, b))
+        .unwrap_or_default();
+    let mut p = Obj::new();
+    p.insert("type".into(), json!("habitLog"));
+    p.insert("schema".into(), json!(PAYLOAD_SCHEMA));
+    p.insert("t".into(), json!(newest));
+    p.insert(
+        "fields".into(),
+        json!({ "habit": habit, "user": user, "year": year, "days": days }),
+    );
+    p
+}
+
+/// The times an entry and its values were written.
+fn entry_times(e: &Obj) -> Vec<String> {
+    let mut times: Vec<String> = fields_of(e).keys().map(|name| time_of(e, name)).collect();
+    times.extend(str_field(e, "t").map(str::to_owned));
+    times
+}
+
+/// The copies a move makes of a habit's logs, by ID: each day with the time it was written, so that
+/// a check-in another device made meanwhile is newer than the day it was made on. From the personal
+/// space, the user's, as theirs; from one list to another, everyone's as they were; out of a list,
+/// the track the user saw: their own, or in Together everyone's added up.
+async fn logs_for<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    from: &[LocalRecord],
+    copy: &str,
+    list_id: Option<&str>,
+    from_list: bool,
+    h: &Obj,
+) -> Result<IndexMap<String, (RecordRef, Obj)>> {
+    let me = engine.personal_space().to_owned();
+    let leaves_list = from_list && list_id.is_none();
+    let together = str_field(h, "mode") != Some("each");
+    let mut by: IndexMap<(String, i64), Obj> = IndexMap::new();
+    for p in from.iter().filter_map(|r| r.payload.as_ref()) {
+        let f = fields_of(p);
+        let (Some(year), Some(days)) = (
+            f.get("year").and_then(Value::as_i64),
+            f.get("days").and_then(Value::as_object),
+        ) else {
+            continue;
+        };
+        let user = str_field(f, "user").unwrap_or("");
+        if leaves_list && !together && user != me {
+            continue;
+        }
+        let user = if from_list && !leaves_list { user } else { &me };
+        let all = by.entry((user.to_owned(), year)).or_default();
+        for (date, day) in days {
+            let Value::Object(day) = day else {
+                continue;
+            };
+            let next = match all.get(date).and_then(Value::as_object) {
+                Some(there) if leaves_list => added_up(there, day),
+                Some(there) => merge_entry(there, day)?,
+                None => day.clone(),
+            };
+            all.insert(date.clone(), Value::Object(next));
+        }
+    }
+    let mut logs = IndexMap::new();
+    for ((user, year), mut days) in by {
+        if days.is_empty() {
+            continue;
+        }
+        if leaves_list {
+            // Whom it was for only means something in a list.
+            for day in days.values_mut() {
+                for part in ["fields", "ts"] {
+                    if let Some(Value::Object(o)) = day.get_mut(part) {
+                        o.shift_remove("for");
+                    }
+                }
+            }
+        }
+        let space_id = list_id.unwrap_or(&me);
+        let (id, key_id) = log_ref(engine, space_id, copy, &user, year).await?;
+        let r = RecordRef {
+            space_id: space_id.to_owned(),
+            id: id.clone(),
+            key_id,
+        };
+        logs.insert(id, (r, log_payload(copy, &user, year, &days)));
+    }
+    Ok(logs)
+}
+
+/// Two members' check-ins of one day as one (`sum_days`), as new as the newer one.
+fn added_up(a: &Obj, b: &Obj) -> Obj {
+    let count = |e: &Obj| to_number(fields_of(e).get("count").filter(|c| !c.is_null()));
+    let of = |e: &Obj| {
+        if fields_of(e).contains_key("count") {
+            count(e)
+        } else {
+            0.0
+        }
+    };
+    let skipped = [a, b].iter().any(|e| truthy(fields_of(e).get("skipped")));
+    let mut times = entry_times(a);
+    times.extend(entry_times(b));
+    let t = times.into_iter().max_by(|a, b| cmp_utf16(a, b));
+    let mut out = Obj::new();
+    out.insert("t".into(), json!(t.unwrap_or_default()));
+    out.insert(
+        "fields".into(),
+        json!({ "count": num_value(of(a) + of(b)), "skipped": skipped }),
+    );
+    out
 }
 
 /// `habitRecordsOf`: the records that go with these habits: their logs and this user's

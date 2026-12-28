@@ -722,6 +722,19 @@
               "x": 1
             },
             "createdBy": "00000000-0000-4000-8000-000000000032",
+            "formerIds": [
+              "00000000-0000-4000-8000-00000000003c",
+              "00000000-0000-4000-8000-00000000003d"
+            ],
+            "broughtAt": {
+              "name": {
+                "t": "00000000s0000dev1",
+                "fields": {
+                  "at": "00000000q0000dev1",
+                  "later": "kept"
+                }
+              }
+            },
             "later": "kept"
           }
         },
@@ -732,7 +745,7 @@
         "pending": null
       },
       "withStart": {
-        "payload": "{\"type\":\"habit\",\"schema\":4,\"t\":\"00000000s0000dev1\",\"ts\":{\"goal\":\"00000000t0000dev1\"},\"fields\":{\"name\":\"Run\",\"description\":\"Three times a *week*\",\"icon\":\"emoji:🏃\",\"color\":null,\"goal\":{\"per\":\"week\",\"count\":3,\"days\":[1,3,5],\"extra\":1},\"reminders\":[\"07:30\",\"19:00\"],\"order\":\"a1\",\"category\":null,\"startDate\":\"2026-01-05\",\"archivedAt\":\"2026-12-01T00:00:00.000Z\",\"deletedAt\":null,\"checkins\":{\"2026-12-01\":{\"t\":\"00000000u0000dev1\",\"fields\":{\"count\":2,\"skipped\":false,\"for\":\"00000000-0000-4000-8000-000000000032\",\"x\":1}},\"2026-12-02\":{\"t\":\"00000000v0000dev1\",\"ts\":{\"skipped\":\"00000000w0000dev1\"},\"fields\":{\"skipped\":true,\"for\":null}}},\"mode\":\"each\",\"joined\":{\"00000000-0000-4000-8000-000000000032\":{\"t\":\"00000000x0000dev1\",\"fields\":{\"on\":true,\"x\":1}},\"00000000-0000-4000-8000-000000000033\":{\"t\":\"00000000y0000dev1\",\"fields\":{\"on\":false}}},\"kind\":\"chore\",\"often\":{\"type\":\"times\",\"per\":\"week\",\"count\":3,\"days\":[1,2],\"n\":2,\"unit\":\"day\",\"from\":\"done\",\"x\":1},\"amount\":{\"target\":2000,\"unit\":\"ml\",\"step\":250,\"x\":1},\"who\":{\"mode\":\"turns\",\"members\":[\"00000000-0000-4000-8000-000000000032\",\"00000000-0000-4000-8000-000000000033\"],\"person\":null,\"x\":1},\"createdBy\":\"00000000-0000-4000-8000-000000000032\",\"later\":\"kept\"}}"
+        "payload": "{\"type\":\"habit\",\"schema\":4,\"t\":\"00000000s0000dev1\",\"ts\":{\"goal\":\"00000000t0000dev1\"},\"fields\":{\"name\":\"Run\",\"description\":\"Three times a *week*\",\"icon\":\"emoji:🏃\",\"color\":null,\"goal\":{\"per\":\"week\",\"count\":3,\"days\":[1,3,5],\"extra\":1},\"reminders\":[\"07:30\",\"19:00\"],\"order\":\"a1\",\"category\":null,\"startDate\":\"2026-01-05\",\"archivedAt\":\"2026-12-01T00:00:00.000Z\",\"deletedAt\":null,\"checkins\":{\"2026-12-01\":{\"t\":\"00000000u0000dev1\",\"fields\":{\"count\":2,\"skipped\":false,\"for\":\"00000000-0000-4000-8000-000000000032\",\"x\":1}},\"2026-12-02\":{\"t\":\"00000000v0000dev1\",\"ts\":{\"skipped\":\"00000000w0000dev1\"},\"fields\":{\"skipped\":true,\"for\":null}}},\"mode\":\"each\",\"joined\":{\"00000000-0000-4000-8000-000000000032\":{\"t\":\"00000000x0000dev1\",\"fields\":{\"on\":true,\"x\":1}},\"00000000-0000-4000-8000-000000000033\":{\"t\":\"00000000y0000dev1\",\"fields\":{\"on\":false}}},\"kind\":\"chore\",\"often\":{\"type\":\"times\",\"per\":\"week\",\"count\":3,\"days\":[1,2],\"n\":2,\"unit\":\"day\",\"from\":\"done\",\"x\":1},\"amount\":{\"target\":2000,\"unit\":\"ml\",\"step\":250,\"x\":1},\"who\":{\"mode\":\"turns\",\"members\":[\"00000000-0000-4000-8000-000000000032\",\"00000000-0000-4000-8000-000000000033\"],\"person\":null,\"x\":1},\"createdBy\":\"00000000-0000-4000-8000-000000000032\",\"formerIds\":[\"00000000-0000-4000-8000-00000000003c\",\"00000000-0000-4000-8000-00000000003d\"],\"broughtAt\":{\"name\":{\"t\":\"00000000s0000dev1\",\"fields\":{\"at\":\"00000000q0000dev1\",\"later\":\"kept\"}}},\"later\":\"kept\"}}"
       },
       "completedAtOf": null,
       "isCold": [false, false, false, false],
@@ -905,6 +918,7 @@
             "order": "a5",
             "category": null,
             "archivedAt": null,
+            "formerIds": ["00000000-0000-4000-8000-00000000003c"],
             "later": 1
           }
         },
@@ -915,7 +929,7 @@
         "pending": null
       },
       "withStart": {
-        "payload": "{\"type\":\"habitPrefs\",\"schema\":4,\"t\":\"0000000150000dev1\",\"fields\":{\"habit\":\"00000000-0000-4000-8000-00000000005a\",\"reminders\":[\"08:00\"],\"order\":\"a5\",\"category\":null,\"archivedAt\":null,\"later\":1}}"
+        "payload": "{\"type\":\"habitPrefs\",\"schema\":4,\"t\":\"0000000150000dev1\",\"fields\":{\"habit\":\"00000000-0000-4000-8000-00000000005a\",\"reminders\":[\"08:00\"],\"order\":\"a5\",\"category\":null,\"archivedAt\":null,\"formerIds\":[\"00000000-0000-4000-8000-00000000003c\"],\"later\":1}}"
       },
       "completedAtOf": null,
       "isCold": [false, false, false, false],

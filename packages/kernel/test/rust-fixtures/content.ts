@@ -137,6 +137,8 @@ export const contentFixtures: Fixture[] = [
       amount: { target: 2000, unit: 'ml', step: 250, x: 1 },
       who: { mode: 'turns', members: [id(50), id(51)], person: null, x: 1 },
       createdBy: id(50),
+      formerIds: [id(60), id(61)],
+      broughtAt: { name: { t: hlc(28), fields: { at: hlc(26), later: 'kept' } } },
     },
   }),
   payload('habit-nulls', {
@@ -195,6 +197,7 @@ export const contentFixtures: Fixture[] = [
       order: 'a5',
       category: null,
       archivedAt: null,
+      formerIds: [id(60)],
     },
   }),
   payload('habitCategory-minimal', {

@@ -282,6 +282,8 @@ pub const MERGE_STRATEGIES: &[(&str, &[(&str, Strategy)])] = &[
             ("often", L),
             ("amount", L),
             ("who", L),
+            ("formerIds", L),
+            ("broughtAt", E),
         ],
     ),
     (
@@ -296,6 +298,7 @@ pub const MERGE_STRATEGIES: &[(&str, &[(&str, Strategy)])] = &[
             ("order", L),
             ("category", L),
             ("archivedAt", L),
+            ("formerIds", L),
         ],
     ),
     (
