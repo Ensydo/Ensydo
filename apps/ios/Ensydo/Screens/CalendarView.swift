@@ -46,7 +46,7 @@ struct CalendarView: View {
     .clipped()
     .animation(.snappy, value: page.shown?.month)
     .background(Tone.background.ignoresSafeArea())
-    .header(name, tools: tools) { Glyph(.calendar, 24).foregroundStyle(Tone.red) }
+    .header(name, tools: tools) { Glyph(.calendar, 30).foregroundStyle(Tone.red) }
     .task(id: month) { await page.run(.calendar(month: month)) }
     .task(id: page.shown?.nextDayAt) {
       guard let at = page.shown?.nextDayAt else { return }
