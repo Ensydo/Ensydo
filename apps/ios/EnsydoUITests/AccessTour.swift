@@ -61,20 +61,23 @@ nonisolated extension TourTests {
 
   @MainActor private func audit(_ app: XCUIApplication, _ name: String) -> [String] {
     var here: [String] = []
-    // On a busy Mac it can run out of its own time.
+    // On a busy Mac it can run out of its own time, or tell of something that went as the page
+    // came: then it looks again. What's wrong with the page is still there the next time.
     for _ in 0..<3 {
       here = []
+      var gone = false
       do {
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion]) { issue in
           // A field lies in a box as high as a finger needs, which takes the tap for it.
           let kind = issue.element?.elementType
           let field = kind == .textField || kind == .secureTextField
           if field, issue.auditType == .hitRegion { return true }
+          if issue.element == nil { gone = true }
           let what = issue.element.map { "\($0.elementType.rawValue) “\($0.label)” \($0.frame)" }
           here.append("\(name): \(issue.compactDescription) | \(what ?? "no element")")
           return true
         }
-        break
+        if !gone { break }
       } catch {
         here.append("\(name): \(error.localizedDescription)")
       }
