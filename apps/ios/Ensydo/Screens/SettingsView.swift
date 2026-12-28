@@ -5,6 +5,8 @@ import SwiftUI
 /// this app has no page for yet are left out.
 enum SettingsPage: String, Hashable, CaseIterable {
   case all, profile, appearance, notifications, general, calendars, tags, data, privacy, help, about
+  /// Under About.
+  case licenses
 
   var name: String {
     switch self {
@@ -19,6 +21,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .privacy: String(localized: "Privacy & security")
     case .help: String(localized: "Help")
     case .about: String(localized: "About")
+    case .licenses: String(localized: "Open-source licenses")
     }
   }
 
@@ -37,6 +40,8 @@ enum SettingsPage: String, Hashable, CaseIterable {
         localized:
           "How you sign in and unlock, the devices signed in, and what the server can and can’t see."
       )
+    case .licenses:
+      String(localized: "Every open-source package in Ensydo, with its license.")
     case .all, .help, .about: ""
     }
   }
@@ -54,6 +59,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .privacy: .shield
     case .help: .help
     case .about: .about
+    case .licenses: .licenses
     }
   }
 }
@@ -307,6 +313,7 @@ private struct SettingsPageView: View {
     case .appearance: AppearancePage()
     case .help: HelpPage()
     case .about: AboutPage()
+    case .licenses: LicensesPage()
     case .profile, .notifications, .general, .calendars, .tags:
       if let settings = session.settings.shown.model {
         switch page {
