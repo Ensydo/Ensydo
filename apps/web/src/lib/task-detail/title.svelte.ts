@@ -191,7 +191,9 @@ export function detailTitle(p: DetailProps, d: DetailState, edit: EditBuffer) {
       else getSelection()?.collapse(input, input.childNodes.length);
       if (all) p.ontitleselected?.();
     };
-    place(0);
+    // (Untracked: the focus runs `titleFocused` at once, which reads the task. The task's next
+    // change, a save or a sync, then ran this again and put the caret at the title's end, xDzlhfj8)
+    untrack(() => place(0));
     return () => cancelAnimationFrame(frame);
   });
 
@@ -199,7 +201,8 @@ export function detailTitle(p: DetailProps, d: DetailState, edit: EditBuffer) {
   $effect(() => {
     if (!p.draft) return;
     void d.taskId;
-    (titleInput ?? titleRich)?.focus({ preventScroll: true });
+    const field = titleInput ?? titleRich;
+    untrack(() => field?.focus({ preventScroll: true }));
   });
   return {
     get titleInput() {

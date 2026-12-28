@@ -118,6 +118,24 @@ test('desktop notebook: a new note opens in the panel as "New note <date>", its 
 });
 
 // @feature:notes.notebook
+test('desktop notebook: a title being typed keeps its caret where it is as it saves (xDzlhfj8)', async ({
+  browser,
+}) => {
+  const { ctx, a } = await notebook(browser);
+  await tasks(a).filter({ hasText: 'Garden' }).click();
+  const title = a.locator(`[data-detail-title]${NOT_WARM}`);
+  await expect(title).toBeFocused();
+  await a.keyboard.press('Home');
+  await a.keyboard.type('My ');
+  await expect(tasks(a).filter({ hasText: 'My Garden' })).toHaveCount(1);
+  await saved(a);
+  // (It went to the title's end)
+  await a.keyboard.type('own ');
+  await expect(title).toHaveValue('My own Garden');
+  await ctx.close();
+});
+
+// @feature:notes.notebook
 test('phone notebook: + opens the new note in its sheet, its title selected (S0eHUMHo)', async ({
   browser,
 }) => {
