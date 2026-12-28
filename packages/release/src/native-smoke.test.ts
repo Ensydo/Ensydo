@@ -38,6 +38,7 @@ function install(failures: number) {
       env: {
         ...process.env,
         ANDROID_HOME: dir,
+        TMPDIR: dir,
         OUT: dir,
         SMOKE_CLI: 'true',
         SMOKE_HOST_SERVER: 'http://127.0.0.1:1',
@@ -72,6 +73,40 @@ describe("the native smoke's emulator download", () => {
     expect(status).not.toBe(0);
     expect(stdout).toBe('');
     expect(calls).toHaveLength(3);
+  });
+
+  // Two sdkmanagers at once break each other's packages.
+  it('waits for the one install-ahead.sh started', () => {
+    const bin = join(dir, 'cmdline-tools/latest/bin');
+    mkdirSync(bin, { recursive: true });
+    const calls = join(dir, 'calls');
+    writeFileSync(
+      join(bin, 'sdkmanager'),
+      `#!/bin/sh\necho start >> "${calls}"\nsleep 0.5\necho end >> "${calls}"\n`,
+    );
+    chmodSync(join(bin, 'sdkmanager'), 0o755);
+    const both =
+      'set -euo pipefail; "$(dirname "$1")/install-ahead.sh" "$OUT/ahead" & . "$1"; install_emulator; wait';
+    const run = spawnSync('bash', ['-c', both, 'bash', lib], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        ANDROID_HOME: dir,
+        TMPDIR: dir,
+        OUT: dir,
+        SMOKE_CLI: 'true',
+        SMOKE_HOST_SERVER: 'http://127.0.0.1:1',
+        SMOKE_APP_SERVER: 'http://127.0.0.1:1',
+      },
+    });
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(readFileSync(calls, 'utf8').trim().split('\n')).toEqual([
+      'start',
+      'end',
+      'start',
+      'end',
+    ]);
   });
 });
 

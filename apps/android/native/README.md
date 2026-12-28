@@ -293,8 +293,10 @@ the merge queue when they touch this app, `:shared`, the crates or the CLI, and 
 (`NATIVE_SEES` in `packages/release/src/pr-gates.ts`); Run workflow starts it on its own. It runs the unit tests, the APK, and `smoke/smoke.sh` on an emulator against the Rust
 server (`smoke/compose.yaml`), with the CLI as the account's second device: sign in, the CLI's task
 shown, a task added and one ticked in the app and seen by the CLI, the CLI's next task shown after a
-cold start. It times five cold starts to the last opened list painted (`reportFullyDrawn`, the log
-line `EnsydoStart listPainted <ms> ms`) and writes the median to the run's summary; the goal is
+cold start. `smoke.sh` is split over three emulators (`SMOKE_PART`): `smoke` does the above,
+`smoke-attachments` the files on a card, `smoke-words` the words in pictures. `smoke`
+times five cold starts to the last opened list painted (`reportFullyDrawn`, the log line
+`EnsydoStart listPainted <ms> ms`) and writes the median to the run's summary; the goal is
 ≤ 1 s on a phone. It fails when even the fastest start takes over 7 s (a normal one there: 2–4 s).
 To compare two builds or see where a start's time goes: [inspect/](inspect/README.md#cold-starts). Screenshots and logcat are the run's `ensydo-native-smoke` artifact.
 To look at a screen, a gesture or an animation of the real app yourself, run a list of steps on the

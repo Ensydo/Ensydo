@@ -387,6 +387,8 @@ jobs:
       - name: The Rust server and the CLI
         timeout-minutes: 15
         uses: ./.github/actions/native-server
+        with:
+          emulator-ahead: 'true'
       - name: Smoke run on the emulator
         timeout-minutes: 25
         env:
@@ -437,6 +439,8 @@ jobs:
       - name: The Rust server and the CLI
         timeout-minutes: 15
         uses: ./.github/actions/native-server
+        with:
+          emulator-ahead: 'true'
       - name: Files on a card on the emulator
         timeout-minutes: 25
         env:
@@ -485,6 +489,8 @@ jobs:
       - name: The Rust server and the CLI
         timeout-minutes: 15
         uses: ./.github/actions/native-server
+        with:
+          emulator-ahead: 'true'
       - name: The words in pictures on the emulator
         timeout-minutes: 25
         env:
