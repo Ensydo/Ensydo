@@ -58,7 +58,6 @@ enum Icon: String, CaseIterable {
   case nobody = "user-round-x"
   case none = "minus"
   case notes = "text-align-start"
-  case notebook = "notebook-text"
   case overdue = "clock-alert"
   case person = "user"
   case picture = "image"
