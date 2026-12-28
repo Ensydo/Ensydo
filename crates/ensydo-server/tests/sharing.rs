@@ -23,7 +23,10 @@ use ensydo_server::http::AppState;
 use ensydo_server::mail::{MailSender, Outbox};
 use ensydo_server::sync::limits;
 use ensydo_server::{db, routes};
-use ensydo_types::protocol::SYNC_PROTOCOL;
+use ensydo_types::protocol::{
+    PullResponse, Purge, PurgedRecord, PushRecord, PushRequest, PushResponse, SYNC_PROTOCOL,
+};
+use ensydo_types::wire::{WIRE_TYPE, decode_wire, encode_wire};
 use http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -4520,5 +4523,151 @@ with_db!(
         let a = w.call(&ann, "POST", &path, Some(share)).await;
         assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
         assert_eq!(a.json()["error"], "no_shared_list");
+    }
+);
+
+with_db!(
+    only_its_owner_puts_an_agent_into_a_list,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let agent = w.user("agent").await;
+        w.sql(&format!(
+            "update users set owner_id = '{}' where id = '{}'",
+            ann.id, agent.id
+        ))
+        .await;
+        let invite = json!({ "to": agent.sid, "kind": "invite", "sealed": SEALED });
+        let theirs = w.list(&bob).await;
+        let path = format!("/api/spaces/{theirs}/shares");
+        let a = w.call(&bob, "POST", &path, Some(invite)).await;
+        assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+        assert_eq!(a.json()["error"], "not_your_agent");
+        assert!(w.shares(&agent).await.is_empty());
+        // Ann's own list is hers to give it.
+        let hers = w.list(&ann).await;
+        w.invite(&ann, hers, &agent, None).await;
+        w.join(&agent, hers).await;
+    }
+);
+
+with_db!(
+    an_invitation_names_only_a_group_the_list_is_shared_with,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let list = w.list(&ann).await;
+        let (shared, other) = (w.group(&ann, &[&bob]).await, w.group(&ann, &[&cy]).await);
+        w.share_with_group(&ann, list, shared, &[]).await;
+        let path = format!("/api/spaces/{list}/shares");
+        // Cy's group doesn't have the list, and the one that has it is without Cy.
+        for group in [shared, other] {
+            let invite = json!({
+                "to": cy.sid, "kind": "invite", "sealed": SEALED, "group": group.to_string() });
+            let a = w.call(&ann, "POST", &path, Some(invite)).await;
+            assert_eq!(a.status, StatusCode::CONFLICT, "{}", a.body);
+            assert_eq!(a.json()["error"], "not_in_group");
+        }
+        assert!(w.shares(&cy).await.is_empty());
+        w.invite(&ann, list, &bob, Some(shared)).await;
+    }
+);
+
+/// What `POST /api/sync/…` answers.
+async fn sync<T: serde::de::DeserializeOwned>(
+    w: &World,
+    user: &User,
+    path: &str,
+    body: Vec<u8>,
+) -> T {
+    let req = Request::builder()
+        .method("POST")
+        .uri(path)
+        .header("host", "app.test")
+        .header("x-forwarded-for", "198.18.0.1")
+        .header("authorization", format!("Bearer {}", user.token))
+        .header("content-type", WIRE_TYPE)
+        .body(Body::from(body))
+        .unwrap();
+    let res = w.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    decode_wire(&bytes).unwrap()
+}
+
+with_db!(
+    a_change_and_a_deletion_show_at_once_on_the_other_s_open_app,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let list = w.list(&ann).await;
+        w.invite(&ann, list, &bob, None).await;
+        w.join(&bob, list).await;
+
+        // Bob has the app open.
+        let req = Request::builder()
+            .uri("/api/sync/events")
+            .header("host", "app.test")
+            .header("x-forwarded-for", "198.18.0.1")
+            .header("authorization", format!("Bearer {}", bob.token))
+            .body(Body::empty())
+            .unwrap();
+        let res = w.app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        // A proxy in between that kept the events back would hold up every change.
+        assert_eq!(res.headers()["x-accel-buffering"], "no");
+        assert_eq!(res.headers()["cache-control"], "no-store");
+        let mut body = res.into_body();
+        let mut next = async |wait: u64| {
+            let frame = tokio::time::timeout(Duration::from_millis(wait), body.frame()).await;
+            let data = frame.ok()?.unwrap().unwrap().into_data().unwrap();
+            Some(String::from_utf8(data.to_vec()).unwrap())
+        };
+        assert!(next(5_000).await.unwrap().starts_with("event: ready\n"));
+
+        let id = new_id().to_string();
+        let mut ciphertext = vec![ensydo_kernel::record_crypto::RECORD_FORMAT_VERSION];
+        ciphertext.extend_from_slice(&[7; 40]);
+        let push = async |records: Vec<PushRecord>, purges: Vec<Purge>| -> PushResponse {
+            let body = encode_wire(&PushRequest {
+                protocol: Some(SYNC_PROTOCOL),
+                records,
+                purges,
+                delete_spaces: vec![],
+            });
+            sync(&w, &ann, "/api/sync/push", body.unwrap()).await
+        };
+        let record = PushRecord {
+            space_id: list.to_string(),
+            id: id.clone(),
+            key_id: format!("{list}:1"),
+            ciphertext,
+            base_seq: 0,
+            create_only: None,
+            trashed: None,
+            trashed_anew: None,
+        };
+        assert_eq!(push(vec![record], vec![]).await.accepted.len(), 1);
+        let told = Some("event: sync\ndata: \n\n".to_owned());
+        assert_eq!(next(5_000).await, told);
+        // Told once: an app that heard it over and over would sync without end.
+        assert_eq!(next(200).await, None);
+
+        let purge = Purge {
+            space_id: list.to_string(),
+            id: id.clone(),
+            base_seq: None,
+        };
+        assert_eq!(push(vec![], vec![purge]).await.purged.len(), 1);
+        assert_eq!(next(5_000).await, told);
+        assert_eq!(next(200).await, None);
+
+        let body = encode_wire(&json!({ "protocol": SYNC_PROTOCOL, "cursors": {} }));
+        let page: PullResponse = sync(&w, &bob, "/api/sync/pull", body.unwrap()).await;
+        let gone = |p: &PurgedRecord| p.id == id;
+        assert!(page.records.iter().all(|r| r.id != id));
+        assert!(page.purged.iter().any(gone));
+        // The app may leave its Trash to this server.
+        assert_eq!(page.trash, Some(true));
     }
 );
