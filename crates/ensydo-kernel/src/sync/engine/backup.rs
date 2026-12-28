@@ -17,7 +17,7 @@ use crate::encoding::{from_base64, to_base64};
 use crate::js::{cmp_utf16, truthy};
 use crate::keys::{derive_id_key, generate_key, list_id_key_for, record_ids};
 use crate::legacy_labels::{derive_old_id_key, old_personal_area_ids};
-use crate::merge::{Obj, max_t};
+use crate::merge::{Obj, max_t, normalize};
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::schema::is_personal_only;
 use crate::sorted::CollectSorted as _;
@@ -938,13 +938,39 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let mut taken: IndexSet<String> = IndexSet::new();
             let mut failed: Option<EngineError> = None;
             let ready_ids: Vec<String> = ready.keys().cloned().collect();
+            // A copy's key goes in with its list, in one transaction: with the app killed between
+            // the two, the list would stay on this device, as nothing goes out without its key.
+            let mut owned: IndexMap<String, (String, RecordRef, Obj)> = IndexMap::new();
+            for (id, r) in &ready {
+                if copied_to.contains(id) && type_of(&r.payload) == "list" {
+                    for (to, payload) in self.missing_of_copy(id).await? {
+                        owned.insert(to.id.clone(), (id.clone(), to, payload));
+                    }
+                }
+            }
+            // After the lists: one whose ID is taken gets none.
+            let ids: Vec<String> = ready_ids.iter().chain(owned.keys()).cloned().collect();
             self.mark_reviving(ready.iter().map(|(id, r)| (id, &r.payload)))
                 .await?;
             // A merge that fails aborts the transaction (TS throws inside it): its error is
             // returned rather than the abort's.
             let done = self
                 .storage
-                .modify(&ready_ids, &mut |cur, id| {
+                .modify(&ids, &mut |cur, id| {
+                    if let Some((list, to, payload)) = owned.get(id) {
+                        let has = cur.as_ref().is_some_and(|c| c.payload.is_some());
+                        return Ok((!has && !taken.contains(list)).then(|| LocalRecord {
+                            id: to.id.clone(),
+                            space_id: to.space_id.clone(),
+                            key_id: to.key_id.clone(),
+                            payload: Some(payload.clone()),
+                            seq: cur.as_ref().map_or(0, |c| c.seq),
+                            dirty: true,
+                            rev: cur.as_ref().map_or(0, |c| c.rev) + 1,
+                            synced: cur.as_ref().and_then(|c| c.synced.clone()),
+                            pending: cur.and_then(|c| c.pending),
+                        }));
+                    }
                     let Some(next) = ready.get(id) else {
                         return Ok(None);
                     };
@@ -979,6 +1005,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 return Err(e);
             }
             done?;
+            if !owned.is_empty() {
+                self.keys_changed();
+            }
             let back = changed.iter().filter(|id| purging.contains(*id));
             let back = back.cloned().collect_set();
             self.take_back_moves(&back).await?;
@@ -1005,6 +1034,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             })
             .await?;
         }
+        // Those an app from before the key went in with the list was killed in the middle of.
         for id in &copied_to {
             self.own_copy(id).await?;
         }
@@ -1268,63 +1298,66 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if !is_list {
             return Ok(());
         }
+        let missing = self.missing_of_copy(list_id).await?;
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let refs: Vec<RecordRef> = missing.iter().map(|(to, _)| to.clone()).collect();
+        self.write_many(
+            &refs,
+            |cur, to| {
+                let new = missing.iter().find(|(r, _)| r.id == to.id);
+                cur.or(new.map(|(_, p)| p))
+                    .cloned()
+                    .ok_or_else(|| EngineError::Other("Not a copy's record".into()))
+            },
+            true,
+        )
+        .await
+    }
+
+    /// The key and the owner record a copy (`own_copy`) doesn't have yet, as they'd be written.
+    async fn missing_of_copy(&self, list_id: &str) -> Result<Vec<(RecordRef, Obj)>> {
         let id_key = self.id_key().await?;
-        let key_ref = RecordRef {
-            space_id: self.personal_space().to_owned(),
-            id: record_ids::key(id_key.as_slice(), list_id, 1)?,
+        let me = self.personal_space().to_owned();
+        let own = |id: String| RecordRef {
+            space_id: me.clone(),
+            id,
             key_id: "master".to_owned(),
         };
-        if self
-            .storage
-            .get(&key_ref.id)
-            .await?
-            .and_then(|r| r.payload)
-            .is_none()
-        {
+        let key_ref = own(record_ids::key(id_key.as_slice(), list_id, 1)?);
+        let owner_ref = own(record_ids::owner(id_key.as_slice(), list_id)?);
+        let here = async |id: &str| -> Result<bool> {
+            Ok(self
+                .storage
+                .get(id)
+                .await?
+                .is_some_and(|r| r.payload.is_some()))
+        };
+        let mut missing = Vec::new();
+        if !here(&key_ref.id).await? {
             let key = to_base64(generate_key(&mut ShellRandom(&self.shell)).as_slice());
-            let t = self.now();
-            self.write(&key_ref, |cur| {
-                Ok(cur.cloned().unwrap_or_else(|| {
-                    obj(json!({
-                        "type": "key",
-                        "schema": PAYLOAD_SCHEMA,
-                        "spaceId": list_id,
-                        "version": 1,
-                        "key": key,
-                        "t": t,
-                    }))
-                }))
-            })
-            .await?;
+            let payload = json!({
+                "type": "key",
+                "schema": PAYLOAD_SCHEMA,
+                "spaceId": list_id,
+                "version": 1,
+                "key": key,
+                "t": self.now(),
+            });
+            missing.push((key_ref, normalize(&obj(payload))?));
         }
-        let owner_id = record_ids::owner(id_key.as_slice(), list_id)?;
-        if self
-            .storage
-            .get(&owner_id)
-            .await?
-            .and_then(|r| r.payload)
-            .is_none()
-        {
+        if !here(&owner_ref.id).await? {
             let t = (self.edit_clock())("");
-            let me = self.personal_space().to_owned();
-            let owner_ref = RecordRef {
-                space_id: me.clone(),
-                id: owner_id,
-                key_id: "master".to_owned(),
-            };
-            self.write(&owner_ref, |cur| {
-                Ok(cur.cloned().unwrap_or_else(|| {
-                    obj(json!({
-                        "type": "owner",
-                        "schema": PAYLOAD_SCHEMA,
-                        "t": t,
-                        "fields": { "list": list_id, "user": me },
-                    }))
-                }))
-            })
-            .await?;
+            let payload = json!({
+                "type": "owner",
+                "schema": PAYLOAD_SCHEMA,
+                "t": t,
+                "fields": { "list": list_id, "user": me },
+            });
+            missing.push((owner_ref, normalize(&obj(payload))?));
         }
-        Ok(())
+        Ok(missing)
     }
 
     /// `renameRecord`: a record of a backup restored into the same account where some lists come
