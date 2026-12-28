@@ -73,7 +73,7 @@ planted() { # <bug> <words the failure says> <test ...>
   adb shell am force-stop "$PKG"
   adb shell "setprop debug.ensydo.bug $bug"
   mkdir -p "$OUT/$bug"
-  MONKEY_OUT="$OUT/$bug" timeout 600 python3 -B "$HERE/$1.py" "${@:2}" > "$OUT/$bug.log" 2>&1 || code=$?
+  MONKEY_OUT="$OUT/$bug" timeout 900 python3 -B "$HERE/$1.py" "${@:2}" > "$OUT/$bug.log" 2>&1 || code=$?
   if [ "$bug" = none ]; then [ "$code" = 0 ] || missed=1; elif [ "$code" = 0 ] || ! grep -qE "$says" "$OUT/$bug.log"; then missed=1; fi
   echo "=== $bug: exit $code"
   tail -25 "$OUT/$bug.log"
@@ -81,15 +81,15 @@ planted() { # <bug> <words the failure says> <test ...>
 case "${asked[1]:-}" in
   killed)
     planted none "" killed title-ended list_page checklist_line unsent-ended
-    planted title "BROKEN  title-" killed title
-    planted card "BROKEN  checklist_line" killed checklist_line
-    planted line "BROKEN  checklist_line-died" killed checklist_line-died
-    planted page "BROKEN  list_page" killed list_page
-    planted tick "BROKEN  unsent" killed unsent-ended ;;
+    planted title "BROKEN  title-[a-z]*: the open task" killed title
+    planted card "BROKEN  checklist_line-ended: the checklist line being typed is gone" killed checklist_line
+    planted line "BROKEN  checklist_line-died: the checklist line being typed is gone" killed checklist_line-died
+    planted page "BROKEN  list_page-ended: the page" killed list_page
+    planted tick "BROKEN  unsent-ended: the core never had" killed unsent-ended ;;
   *)
-    planted crash "crashed or hung" user --seed 1 --minutes 7
-    planted hang "crashed or hung|never|empty" user --seed 2 --minutes 7
-    planted stuck "stuck|Back" user --seed 3 --minutes 7
-    planted undo "the core has something else|title" user --seed 4 --minutes 7 ;;
+    planted crash "crashed or hung" user --seed 1 --minutes 8
+    planted hang "crashed or hung" user --seed 2 --minutes 8
+    planted stuck "stuck|stayed open" user --seed 3 --minutes 8
+    planted undo "the core has something else" user --seed 4 --minutes 8 ;;
 esac
 exit "$missed"
