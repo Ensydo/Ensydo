@@ -14,5 +14,9 @@
 - **An edit found stored after all is left out, and an earlier one goes with a later one that was
   stored.** **Why:** a page can go away between its write and clearing what it kept; merged again,
   the text would be there twice.
+- **So are a comment just sent and the last words of one being written** (wfgdxuBA). **Why:** sending
+  one empties the field first and then stores it, so a reload in between lost the comment with its
+  text. The next start adds it under the ID it was sent with, only when that isn't there: never
+  twice, and not when it was deleted since. A draft goes with the comment it became.
 - **Not a "leave this page?" question** (`beforeunload`). **Why:** it's the browser's own dialog,
   and the user would have to answer for something the app can keep by itself.
