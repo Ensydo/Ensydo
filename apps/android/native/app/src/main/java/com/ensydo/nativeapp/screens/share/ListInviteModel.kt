@@ -68,11 +68,18 @@ data class SharingDone(val call: String, val list: String?, val email: String?, 
         /** This user's [contacts]; whether the server finds people by email ([discovery]) and how it [invites] someone new. */
         data class Contacts(val contacts: List<Contact>, val discovery: Boolean = true, val invites: InviteMode = InviteMode.Unknown) : Outcome
 
+        /** Out of the list; [stillIn] are the lists in it someone else owns, who alone can take them out there. */
+        data class Removed(val stillIn: List<StillIn> = emptyList()) : Outcome
+
         data class Failed(val code: String, val status: Int?) : Outcome
 
         /** Any other outcome (another flow's). */
         data object Other : Outcome
     }
+
+    /** A list someone is still in: its [name] and its [owner]'s. */
+    @Immutable
+    data class StillIn(val name: String, val owner: String)
 
     companion object {
         /** A notification's JSON as the driver passes it on; null for anything but a sharing flow's end. */
@@ -109,6 +116,10 @@ data class SharingDone(val call: String, val list: String?, val email: String?, 
                     discovery = r.optBoolean("discovery", true),
                     invites = mode(r.optString("invites")),
                 )
+            }
+            "removed" -> {
+                val still = r.optJSONArray("stillIn")
+                Outcome.Removed(List(still?.length() ?: 0) { still!!.getJSONObject(it) }.map { StillIn(it.getString("name"), it.getString("owner")) })
             }
             "failed" -> Outcome.Failed(r.optString("code"), if (r.has("status") && !r.isNull("status")) r.getInt("status") else null)
             else -> Outcome.Other
