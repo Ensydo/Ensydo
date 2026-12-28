@@ -16,6 +16,8 @@ public enum Note: Sendable {
   /// A call of `files`, `sharing` or `viewLinks` ended: its `outcome` and what came with it, which
   /// may be a file's name or a link's address. Never logged.
   case ended(feature: String, call: JSON, result: JSON)
+  /// When the next calendar by link is due (ms): the core wants a `tick` then. Nil: none is.
+  case calendarDue(at: Int64?)
   /// The core's own log line; it never holds content or keys.
   case warning(String)
 }
@@ -32,6 +34,7 @@ public final class Driver: @unchecked Sendable {
   private let store: SqliteStore
   private let transport: any Transport
   private let transfers: Transfers
+  private let calendars: any CalendarNet
   private let onNote: @Sendable (Note) -> Void
   private let onScreens: @Sendable ([JSON]) -> Void
 
@@ -45,12 +48,14 @@ public final class Driver: @unchecked Sendable {
 
   init(
     core: Core, store: SqliteStore, transport: any Transport, transfers: Transfers,
+    calendars: any CalendarNet = CalendarHttp(),
     onScreens: @escaping @Sendable ([JSON]) -> Void, onNote: @escaping @Sendable (Note) -> Void
   ) {
     self.core = core
     self.store = store
     self.transport = transport
     self.transfers = transfers
+    self.calendars = calendars
     self.onScreens = onScreens
     self.onNote = onNote
   }
@@ -131,7 +136,7 @@ public final class Driver: @unchecked Sendable {
         case "sync":
           calls.append(
             Call(id: id) { try $0.resolve(id: id, json: #"{"answer":"done"}"#, bytes: Data()) })
-        // Calendars from the web: not on iOS yet (docs/architecture/ios.md).
+        case "calendar": calendar(id, effect)
         default: calls.append(Call(id: nil) { try $0.fail(id, "not supported: \(kind)") })
         }
       }
@@ -156,6 +161,7 @@ public final class Driver: @unchecked Sendable {
         .account(call: op["call"]?["call"]?.string ?? "", result: op["result"] ?? .null))
     case ("files", "done"), ("sharing", "done"), ("viewLinks", "done"):
       onNote(.ended(feature: kind, call: op["call"] ?? .null, result: op["result"] ?? .null))
+    case ("calendar", "wakeAt"): onNote(.calendarDue(at: op["at"]?.int))
     case (_, "warn"): onNote(.warning(op["message"]?.string ?? ""))
     default: break
     }
@@ -192,6 +198,21 @@ public final class Driver: @unchecked Sendable {
       } catch {
         resolve(id, Self.failed("offline"))
       }
+    }
+  }
+
+  /// A calendar's file by its link, straight from its host. The kept copy is the store's.
+  private func calendar(_ id: UInt32, _ effect: String) {
+    guard let op = try? JSON(text: effect), op["op"] == "fetch", let url = op["url"]?.string else {
+      return resolve(id, Self.failed("calendar: unreadable"))
+    }
+    Task { [self] in
+      let result = await CalendarFetch.fetch(
+        url, etag: op["etag"]?.string, modified: op["lastModified"]?.string, over: calendars)
+      guard let (answer, body) = CalendarFetch.answer(result) else {
+        return resolve(id, Self.failed("offline"))
+      }
+      resolve(id, Message(json: answer.text, bytes: body))
     }
   }
 
