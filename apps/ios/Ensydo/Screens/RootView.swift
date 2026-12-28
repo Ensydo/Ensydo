@@ -325,7 +325,7 @@ private struct Tabs: View {
 
   /// There's a crash to say, and nothing else is being said.
   private var tellsCrash: Bool {
-    session.crash != nil && session.undoable == nil && session.settings.shown.model != nil
+    session.crash != nil && !session.saying && session.settings.shown.model != nil
   }
 
   private var covered: Bool {
