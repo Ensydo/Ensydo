@@ -45,7 +45,7 @@ enum Launch {
   static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).
   static let reminders = UserDefaults.standard.bool(forKey: "reminders")
-  /// `-tab lists`, `-tab routines`, `-tab completed`, `-tab archive`, `-tab trash`,
+  /// `-tab lists`, `-tab routines`, `-tab calendar`, `-tab updates`, `-tab completed`, `-tab archive`, `-tab trash`,
   /// `-tab assigned`, `-list Home` (an area or a saved filter too), `-tag garden`,
   /// `-card "Water the plants"` (one on Today): where it opens.
   static let tab = UserDefaults.standard.string(forKey: "tab")
@@ -79,6 +79,13 @@ enum Launch {
   static let tags = UserDefaults.standard.bool(forKey: "tags")
   /// `-tab lists -settings account`: the account sheet, or a page of its settings (`SettingsPage`).
   static let settings = UserDefaults.standard.string(forKey: "settings")
+
+  /// `-list Home -share YES`: with its people, link and invitations open.
+  static let share = UserDefaults.standard.bool(forKey: "share")
+  /// `-invitations YES`: the invitations to shared lists open on the Inbox.
+  static let invitations = UserDefaults.standard.bool(forKey: "invitations")
+  /// `-card <title> -comments YES`: scrolled to its comments.
+  static let comments = UserDefaults.standard.bool(forKey: "comments")
 
   /// `-filter YES`: Today with its tag filter open.
   static let filter = UserDefaults.standard.bool(forKey: "filter")
