@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.CardLines
 import com.ensydo.nativeapp.KeptDrafts
 import com.ensydo.nativeapp.capture.KeptShares
 import com.ensydo.nativeapp.reminders.PendingActions
@@ -242,7 +243,7 @@ object Aside {
                 if (kept) tapsAside(c, to)
                 // (An account's name it, and wait where they are: [users].)
                 if (kept && !o.optBoolean("signOut")) sharesAside(c, to)
-                val more = if (kept) listOf(TAKEN, KeptDrafts.FILE) else emptyList()
+                val more = if (kept) listOf(TAKEN, KeptDrafts.FILE, CardLines.FILE) else emptyList()
                 for (name in listOf(SESSION, WAY_BACK, KEY) + JOURNALS + folders + more + AppViewModel.DB) put(live(c, name), File(to, name))
             }
             "out" -> {
@@ -265,7 +266,7 @@ object Aside {
 
     private fun bringIn(c: Context, from: File) {
         // (A new task typed here since stays: there's room for one.)
-        val draft = if (live(c, KeptDrafts.FILE).exists()) emptyList() else listOf(KeptDrafts.FILE)
+        val draft = listOf(KeptDrafts.FILE, CardLines.FILE).filter { !live(c, it).exists() }
         for (name in listOf(WAY_BACK, KEY) + JOURNALS + FOLDERS + TAKEN + KeptShares.DIR + draft + AppViewModel.DB + SESSION) put(File(from, name), live(c, name))
         val taps = File(from, TAPS)
         if (taps.exists()) {

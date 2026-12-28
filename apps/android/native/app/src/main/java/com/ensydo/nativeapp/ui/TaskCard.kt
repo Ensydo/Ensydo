@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -217,6 +218,8 @@ data class CardRequest(
     val selectTitle: Boolean = false,
     /** Open already, without a ride: the screen was built again around it (OpenCard.kt). */
     val still: Boolean = false,
+    /** Back after Android ended the app: the core had its task then, so one it doesn't have now is gone. */
+    val back: Boolean = false,
     /** With [still]: it fills the screen (Add and start another from a card that does), and is this high (px) once it doesn't; 0: it doesn't. */
     val full: Float = 0f,
     /** What a new task's title starts with (an example on the empty Inbox). */
@@ -773,7 +776,7 @@ fun TaskCardOverlay(
     val keep = remember { if (task == null && quickMarks != null) QuickKeep(quickMarks) else null }
     SideEffect { keep?.by = marksBy }
     // A new task's checklist, written on its card before it's added (the web's draft `lines`).
-    var draftMode by remember { mutableStateOf(false) }
+    var draftMode by rememberSaveable { mutableStateOf(false) }
     // Its open lines and its ticked ones: a tick moves a line from one to the other.
     val draftOpen = remember { mutableStateListOf<DraftLine>() }
     val draftDone = remember { mutableStateListOf<DraftLine>() }
@@ -828,6 +831,10 @@ fun TaskCardOverlay(
         }
     }
 
+    val lineTask by rememberUpdatedState(task?.id)
+    val cardLines = LocalCardLines.current
+    val addLines = remember { AddLines(cardLines) { lineTask } }
+
     // Without a title, but with something else on it, it's added as "Unnamed task" (the web's `submit`).
     val unnamed = if (isNew) stringResource(if (req.note) R.string.unnamed_note else R.string.unnamed_task) else ""
     fun draftNow() = NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone, files = draftFiles, unnamed = unnamed)
@@ -867,6 +874,7 @@ fun TaskCardOverlay(
     /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. [add]: a new one's ✓ (else it's kept). [byBack]: from where the back gesture has it. */
     fun close(leaving: Boolean = false, add: Boolean = false, byBack: Boolean = false, then: (() -> Unit)? = null) {
         if (geo.phase == CardPhase.Closing) return
+        addLines.add()
         // Being added already (Add and start another): it only closes, onto that task's place.
         val sent = again.fired
         val late = req.hand.late()
@@ -1041,6 +1049,7 @@ fun TaskCardOverlay(
     // Shift+Enter (AddAgain.kt): added, and the next card follows; nothing typed: it closes.
     fun addAgain() {
         if (geo.phase == CardPhase.Closing) return
+        addLines.add()
         again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() && mayAdd() }, { close(add = true) }, { kept?.added(); place?.addNext() }) {
             notesSettled[0]?.invoke()
             notes.flush()?.let(saveNotes)
@@ -1146,7 +1155,7 @@ fun TaskCardOverlay(
         if (stepsOn && offersSteps(subtaskAdd != null, task.done)) add(stepsMenuEntry(task.id))
         addAll(moreEntries)
         // (The developer menu's ⋯ and the one picked by key have their own dates, checklist and attach.)
-        if (order == null && keyed.value == null) addAll(cardMoreDetail(shown, dates, onWhen, pages.dates, checklist, { onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
+        if (order == null && keyed.value == null) addAll(cardMoreDetail(shown, dates, onWhen, pages.dates, checklist, { addLines.add(); onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
             add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks, page = wontDoPage.takeIf { asks }) {
@@ -1181,6 +1190,7 @@ fun TaskCardOverlay(
             return
         }
         geo.stop()
+        addLines.add()
         focus.clearFocus()
         // A new task is kept for the next one, once its notes have caught up with the last keystroke.
         if (task != null) commit()
@@ -1361,118 +1371,126 @@ fun TaskCardOverlay(
                     )
                 }
                 // 1: the content.
-                CardContent(
-                    geo = geo,
-                    isNew = isNew,
-                    selectTitle = req.selectTitle,
-                    listName = listName,
-                    sectionName = sectionName,
-                    inInbox = inInbox,
-                    listGlyph = listGlyph,
-                    listColor = listColor,
-                    title = titleNow,
-                    onTitle = { title = it },
-                    // A new task's notes start empty, as the web's draft's.
-                    body = if (isNew) notes.shown ?: "" else notes.shown,
-                    bodyComing = bodyComing,
-                    onBody = {
-                        notes.typed(it)
-                        bodyBlank = it.isBlank()
-                    },
-                    onWriting = { notes.writing = it },
-                    notesRevision = notes.revision,
-                    // (A description written: ✓ adds it as an unnamed task, the mic gives way.)
-                    voice = if (bodyBlank && !draftNow().filled) voice else voice?.takeIf { it.listening },
-                    isNote = task?.kind == "note" || (isNew && req.note),
-                    notesCore = notesCore,
-                    onNotesSettle = { notesSettled[0] = it },
-                    links = cardLinks,
-                    facts = if (isNew) facts else facts.copy(unread = facts.unread || hadUnread),
-                    done = task?.done == true,
-                    rowRide = rowOrigin != null,
-                    row = geo.back ?: rowOrigin?.rect,
-                    rowLines = task?.let { rowLines(it.id) } ?: if (place != null) 1 else 2,
-                    titleDx = titleDx,
-                    boxDx = boxDx,
-                    connection = connection,
-                    dragState = dragState,
-                    onDragStopped = { v -> geo.release(v / 1000f, { close() }, { flingOff(it) }) },
-                    onCheck = {
-                        if (task != null) {
+                CompositionLocalProvider(LocalAddLines provides addLines) {
+                    CardContent(
+                        geo = geo,
+                        isNew = isNew,
+                        selectTitle = req.selectTitle,
+                        listName = listName,
+                        sectionName = sectionName,
+                        inInbox = inInbox,
+                        listGlyph = listGlyph,
+                        listColor = listColor,
+                        title = titleNow,
+                        onTitle = { title = it },
+                        // A new task's notes start empty, as the web's draft's.
+                        body = if (isNew) notes.shown ?: "" else notes.shown,
+                        bodyComing = bodyComing,
+                        onBody = {
+                            notes.typed(it)
+                            bodyBlank = it.isBlank()
+                        },
+                        onWriting = { notes.writing = it },
+                        notesRevision = notes.revision,
+                        // (A description written: ✓ adds it as an unnamed task, the mic gives way.)
+                        voice = if (bodyBlank && !draftNow().filled) voice else voice?.takeIf { it.listening },
+                        isNote = task?.kind == "note" || (isNew && req.note),
+                        notesCore = notesCore,
+                        onNotesSettle = { notesSettled[0] = it },
+                        links = cardLinks,
+                        facts = if (isNew) facts else facts.copy(unread = facts.unread || hadUnread),
+                        done = task?.done == true,
+                        rowRide = rowOrigin != null,
+                        row = geo.back ?: rowOrigin?.rect,
+                        rowLines = task?.let { rowLines(it.id) } ?: if (place != null) 1 else 2,
+                        titleDx = titleDx,
+                        boxDx = boxDx,
+                        connection = connection,
+                        dragState = dragState,
+                        onDragStopped = { v -> geo.release(v / 1000f, { close() }, { flingOff(it) }) },
+                        onCheck = {
                             // The caller waits 420 ms after the close, then checks the row off.
-                            if (!task.done) close { onCheckOff(task.id) } else close { onUncheck(task.id) }
-                        }
-                    },
-                    onSave = { close(add = true) },
-                    onSaveAgain = { addAgain() },
-                    chains = isNew && onAddAgain != null,
-                    dates = dates,
-                    onWhen = onWhen,
-                    onTags = onTags,
-                    onAssignee = onAssignee,
-                    onPriorityChip = if (!canPriority) null else ({ priorityOpen = true }),
-                    keep = keep,
-                    onPlace = if (pageOfMove == null) null else ({ moveOpen = true }),
-                    onMore = if (task == null && draftMenu.isEmpty()) null else ({ moreOpen = true }),
-                    subtasks = if (isNew) emptyList() else subtasks,
-                    subtaskProgress = subtaskProgress,
-                    onSubtaskCheck = onSubtaskCheck,
-                    // Through the close, so its title and notes are saved first (the web's edit.flush()).
-                    onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
-                    onOpenParent = { openThroughClose.value(it) },
-                    checklist = if (isNew) draftChecklist(draftMode, draftOpen, draftDone) else checklist,
-                    attachButton = attachButton,
-                    quick = quick,
-                    onQuick = { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() },
-                    attachOpen = attachOpen,
-                    attachments = attachments,
-                    onChecklist = { tap ->
-                        if (task == null) {
-                            // A new task's: kept on the card until it's added (the web's draft).
-                            when (tap) {
-                                is ChecklistTap.Mode -> scope.launch {
-                                    keptFields.switchChecklist(tap.on, { notesSettled[0]?.invoke() }, onDraftChecklist)
-                                }
-                                is ChecklistTap.Add -> draftOpen += DraftLine("d${draftCount++}", tap.text.trim())
-                                is ChecklistTap.Tick -> {
-                                    val (from, to) = if (tap.done) draftOpen to draftDone else draftDone to draftOpen
-                                    val i = from.indexOfFirst { it.id == tap.line }
-                                    if (i >= 0) to += from.removeAt(i).copy(done = tap.done)
-                                }
-                                is ChecklistTap.Edit -> for (lines in listOf(draftOpen, draftDone)) {
-                                    val i = lines.indexOfFirst { it.id == tap.line }
-                                    if (i >= 0) lines[i] = lines[i].copy(text = tap.text.replace('\n', ' '))
-                                }
-                                is ChecklistTap.Move -> {
-                                    val i = draftOpen.indexOfFirst { it.id == tap.line }
-                                    if (i >= 0) draftOpen.add(tap.to.coerceIn(0, draftOpen.size - 1), draftOpen.removeAt(i))
-                                }
-                                // A draft's line goes without a toast: nothing was saved yet.
-                                is ChecklistTap.Delete -> {
-                                    draftOpen.removeAll { it.id == tap.line }
-                                    draftDone.removeAll { it.id == tap.line }
-                                }
+                            if (task != null) {
+                                if (!task.done) close { onCheckOff(task.id) } else close { onUncheck(task.id) }
                             }
-                        } else {
-                            if (tap is ChecklistTap.Mode) {
-                                // The notes as typed travel with the toggle, so the split or the join starts
-                                // from them (the web's edit.flush()), and the core's answer is shown, even
-                                // when it's a text this card wrote before (the web's edit.wrote()).
-                                // Not before the editor has answered what was just typed: later, that
-                                // would be saved over the core's answer.
-                                scope.launch {
-                                    notesSettled[0]?.invoke()
-                                    onChecklist(task, tap.copy(body = notes.handOver()))
+                        },
+                        onSave = { close(add = true) },
+                        onSaveAgain = { addAgain() },
+                        chains = isNew && onAddAgain != null,
+                        dates = dates,
+                        onWhen = onWhen,
+                        onTags = onTags,
+                        onAssignee = onAssignee,
+                        onPriorityChip = if (!canPriority) null else ({ priorityOpen = true }),
+                        keep = keep,
+                        onPlace = if (pageOfMove == null) null else ({ moveOpen = true }),
+                        onMore = if (task == null && draftMenu.isEmpty()) null else ({ moreOpen = true }),
+                        subtasks = if (isNew) emptyList() else subtasks,
+                        subtaskProgress = subtaskProgress,
+                        onSubtaskCheck = onSubtaskCheck,
+                        // Through the close, so its title and notes are saved first (the web's edit.flush()).
+                        onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
+                        onOpenParent = { openThroughClose.value(it) },
+                        checklist = if (isNew) draftChecklist(draftMode, draftOpen, draftDone) else checklist,
+                        attachButton = attachButton,
+                        quick = quick,
+                        onQuick = { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() },
+                        attachOpen = attachOpen,
+                        attachments = attachments,
+                        onChecklist = { tap ->
+                            if (task == null) {
+                                // A new task's: kept on the card until it's added (the web's draft).
+                                when (tap) {
+                                    is ChecklistTap.Mode -> scope.launch {
+                                        keptFields.switchChecklist(tap.on, { notesSettled[0]?.invoke() }, onDraftChecklist)
+                                    }
+                                    is ChecklistTap.Add -> draftOpen += DraftLine("d${draftCount++}", tap.text.trim())
+                                    is ChecklistTap.Tick -> {
+                                        val (from, to) = if (tap.done) draftOpen to draftDone else draftDone to draftOpen
+                                        val i = from.indexOfFirst { it.id == tap.line }
+                                        if (i >= 0) to += from.removeAt(i).copy(done = tap.done)
+                                    }
+                                    is ChecklistTap.Edit -> for (lines in listOf(draftOpen, draftDone)) {
+                                        val i = lines.indexOfFirst { it.id == tap.line }
+                                        if (i >= 0) lines[i] = lines[i].copy(text = tap.text.replace('\n', ' '))
+                                    }
+                                    is ChecklistTap.Move -> {
+                                        val i = draftOpen.indexOfFirst { it.id == tap.line }
+                                        if (i >= 0) draftOpen.add(tap.to.coerceIn(0, draftOpen.size - 1), draftOpen.removeAt(i))
+                                    }
+                                    // A draft's line goes without a toast: nothing was saved yet.
+                                    is ChecklistTap.Delete -> {
+                                        draftOpen.removeAll { it.id == tap.line }
+                                        draftDone.removeAll { it.id == tap.line }
+                                    }
                                 }
                             } else {
-                                onChecklist(task, tap)
+                                if (tap is ChecklistTap.Mode) {
+                                    // The notes as typed travel with the toggle, so the split or the join starts
+                                    // from them (the web's edit.flush()), and the core's answer is shown, even
+                                    // when it's a text this card wrote before (the web's edit.wrote()).
+                                    // Not before the editor has answered what was just typed: later, that
+                                    // would be saved over the core's answer.
+                                    scope.launch {
+                                        notesSettled[0]?.invoke()
+                                        onChecklist(task, tap.copy(body = notes.handOver()))
+                                    }
+                                } else {
+                                    onChecklist(task, tap)
+                                }
                             }
-                        }
-                    },
-                    comments = if (isNew) null else comments,
-                    asked = asked,
-                    onRestart = kept?.takeIf { it.restoredAs != null }?.let { k -> k::startEmpty },
-                )
+                        },
+                        comments = if (isNew) null else comments,
+                        asked = asked,
+                        onRestart = kept?.takeIf { it.restoredAs != null }?.let { k ->
+                            {
+                                // (What's typed in a line and not added goes too: the line would add it as it leaves.)
+                                addLines.add()
+                                k.startEmpty()
+                            }
+                        },
+                    )
+                }
             },
         ) { ms, cons ->
             val w = cons.maxWidth.toFloat()
@@ -1692,6 +1710,7 @@ private fun CardContent(
     var notesEnd by remember { mutableIntStateOf(0) }
     var notesDrawn by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+    val addLines = LocalAddLines.current
     val bodyAlpha = Modifier.graphicsLayer { alpha = geo.body }
     val moreLabel = stringResource(R.string.more)
     val saveLabel = stringResource(R.string.action_save)
@@ -1973,7 +1992,8 @@ private fun CardContent(
                     WhenButtonsComing(due = "due" in shown, deadline = "deadline" in shown)
                 }
                 val toggleChecklist = { on: Boolean ->
-                    // The line being typed is added first (its field's blur), before the mode changes (the web's order).
+                    // The line being typed is added first, before the mode changes (the web's order).
+                    addLines?.add()
                     // The title has the focus meanwhile, and keeps it once the lines are gone: with nothing
                     // focused, the keyboard would close and open again (9hSUMEKu).
                     if (writes) focus.requestFocus() else focusManager.clearFocus()
