@@ -36,5 +36,8 @@
   come back over what was changed until then. One too large to store is dropped: it never fits.
 - **The app's own reloads wait for a tick from the press on** (`saving()`). **Why:** an update's
   reload in the pause lost it the same way.
-- **Not moves to another list, changes to lists and sections, comments or files.** **Why:** they are
-  many records or wait on the network; a move that didn't happen leaves the task where it was.
+- **A sent comment and a saved edit of one too, by the comment's ID;** an edit only over the text it
+  was typed over. **Why:** the field had let go of it already. Edited elsewhere since, the comment
+  stays as it is and the kept edit opens again.
+- **Not moves to another list, changes to lists and sections, or files.** **Why:** they are many
+  records or wait on the network; a move that didn't happen leaves the task where it was.

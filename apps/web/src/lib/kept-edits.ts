@@ -69,7 +69,17 @@ type Doing =
   /** Put in the trash, with its subtasks */
   | { id: string; op: 'trash' }
   /** A comment sent to it, under the ID it shows with */
-  | { id: string; op: 'comment'; comment: SentComment };
+  | { id: string; op: 'comment'; comment: SentComment }
+  /**
+   * An edit of comment `comment.id` saved, typed over `was`. `draft`: the row of `drafts` it was
+   * kept in as it was written (comment-drafts.ts), gone once it's stored
+   */
+  | {
+      id: string;
+      op: 'comment-edit';
+      comment: { id: string; was: string; body: string; editedAt: string };
+      draft: string;
+    };
 export interface SentComment {
   id: string;
   body: string;
@@ -119,7 +129,7 @@ export function leaves(act: Act): Left[] {
   if (act.op === 'new') return Object.entries(act.values);
   if (act.op === 'done') return TICKED;
   if (act.op === 'trash') return [['deletedAt']];
-  if (act.op === 'comment') return [];
+  if (act.op === 'comment' || act.op === 'comment-edit') return [];
   const { change } = act;
   return change.op === 'tick'
     ? [[`done ${change.line!}`]]
