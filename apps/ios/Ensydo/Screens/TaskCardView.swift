@@ -168,6 +168,7 @@ struct TaskCardView: View {
       session.guide.closed(id)
       save(focus)
       link(focus)
+      session.tips.explained(false)
       addLine()
       addSubtask()
     }
@@ -236,6 +237,7 @@ struct TaskCardView: View {
     settled {
       turning = to
       session.checklist(id, .mode(to))
+      if to { session.tips.explain(.checklist, on: id) }
       // Refused: the notes are saved again as before.
       try? await Task.sleep(for: .seconds(3))
       if turning == to { turning = nil }
@@ -294,8 +296,14 @@ struct TaskCardView: View {
       .padding(.horizontal, 12)
       .frame(minHeight: 48)
       notes(card).padding(.horizontal, 14).padding(.top, 2)
-      if card.checklistMode { checklist(card).padding(.horizontal, 12).padding(.top, 16) }
-      if !card.subtasks.isEmpty || splitting { subtasks(card).padding(.top, 24) }
+      if card.checklistMode {
+        checklist(card).padding(.horizontal, 12).padding(.top, 16)
+        ExplainedTip(what: .checklist)
+      }
+      if !card.subtasks.isEmpty || splitting {
+        subtasks(card).padding(.top, 24)
+        ExplainedTip(what: .subtask)
+      }
       if AttachmentsView.shown(card, session.files) {
         AttachmentsView(card: card).padding(.horizontal, 14).padding(.top, 24)
       }
@@ -579,6 +587,7 @@ struct TaskCardView: View {
           splitting = true
           // Its field is there from the next frame on.
           Task { focus = .subtask }
+          session.tips.explain(.subtask, on: card.id)
         }
       }
     }
