@@ -237,41 +237,25 @@ In a TraceQL search (Grafana Tempo): `{ resource.service.name = "ensydo-web" && 
 
 ## App start
 
-(What this section says of the Android app is the Capacitor app, which the native app replaced; the
-native app sends no such span.)
+(The native Android app sends no such span.)
 
 The `app start` span (service `ensydo-web`, built in `lib/telemetry-start.ts`) runs from the
 navigation to the first tasks painted, with the steps as events named after the marks without
-`ensydo:`: `js` (the app's code runs), `boot` (`app.boot` begins: in the Android app after the
-native setup), `token` (the token is loaded, from the Keystore in the app), `db` (the local
+`ensydo:`: `js` (the app's code runs), `boot` (`app.boot` begins), `token` (the token is loaded, in the desktop app from its vault), `db` (the local
 database open, its upgrades included), `me`, `unlocked`, and inside `unlocked`→`ready` `kept` (the
 local key checked against the master key), `keyring` and `engine` (`SyncEngine.create`), up to
 `painted`. The local key's own steps (`lib/local-key.ts`) show where `unlocked`→`kept` goes: begun
 by the early record read, often before `unlocked`, its value read (`key-read`), unwrapped by the
-vault (`key-vault`, the Keystore in the app), the kernel there for it (`key-sodium`); and in `kept`'s
+vault (`key-vault`, the desktop app's), the kernel there for it (`key-sodium`); and in `kept`'s
 check the master key's copy read and opened (`key-copy`) beside the key's load, that load awaited
-(`key-loaded`), then any sealing or wrapping anew up to `kept`. On the emulator the key is loaded
-long before `unlocked`, so `unlocked`→`kept` is ~1 ms there. Starts in the background are sent too (`ensydo.start.hidden`, a `shown` event when it
+(`key-loaded`), then any sealing or wrapping anew up to `kept`. Starts in the background are sent too (`ensydo.start.hidden`, a `shown` event when it
 came to the front before `painted`), but only foreground starts go into the `app.start.painted`
 histogram. `ensydo.start.new_version` is the first start of a build on the device,
 `ensydo.start.nav` the navigation type (`reload` after an update).
 
-In the Android app the span also says where the Keystore's time goes (`lib/native/vault-timing.ts`,
-content free, NyeOW4tD): each `vaultOpen`/`vaultSeal` answered before `painted` as a `vault open` /
-`vault open done` event pair (`vault seal` likewise), and `ensydo.start.vault.*`: `calls`, `total_ms` (round trips),
-`wait_ms` (until Capacitor's plugin thread took it), `pool_ms` (then until
-Vault's threads ran it), `op_ms` (in the Keystore), `max_ms`, `first_op_ms`,
-`first_warm_ms` (-1: the warm-up still ran at the first call), `warm_ms` (Vault.warm at launch). The
-native part before the navigation, asked once painted (NativePlugin.startTimes): on a cold start
-`ensydo.start.native.nav_ms` (process start → the WebView's navigation) and `activity_ms` (process
-start → MainActivity). The Keystore calls run on their own threads (Vault.calls), not Capacitor's
-one plugin thread, and MainActivity warms the key up while the WebView loads: a hardware Keystore
-(the S23's TEE) takes far longer per call than the emulator's software one.
-
 ```sh
 # Production build against an e2e server; prints the median steps of 8 reloads, in two setups:
-# `phone app` (CPU 4× slower, 30 ms per request, no service worker: about the Android app, whose
-# files come from the APK through Capacitor at ~30 ms each) and `desktop web`
+# `phone app` (CPU 4× slower, 30 ms per request, no service worker: about a slow phone's browser) and `desktop web`
 pnpm --filter @ensydo/web build
 TEST_INSTANCE=13 dev/e2e-server.sh
 cd apps/web && E2E_BASE_URL=http://127.0.0.1:8920 pnpm exec playwright test -c dev/start-bench.config.ts
@@ -283,7 +267,7 @@ cd apps/web && E2E_BASE_URL=http://127.0.0.1:8920 pnpm exec playwright test -c d
 # START_SELECTORS=1 its selector stats; START_MANY=<n> the extra records
 ```
 
-- **`app.prepare()`** runs as soon as the app's code does: in the Android app the Keystore's
+- **`app.prepare()`** runs as soon as the app's code does: in the desktop app the vault's
   token, then /api/me and the session key (`api.askEarly`, the app's
   version of app.html's early requests on the web) and the local data read, while the native setup
   runs. `boot` takes the answers if they went with the same token.

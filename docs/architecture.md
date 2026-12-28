@@ -21,7 +21,7 @@ The server can't read any content. It authenticates users, stores ciphertext and
 
 ```
 apps/web        SvelteKit SPA (adapter-static), Tailwind, shadcn-svelte
-apps/android    Android app: native/ is the app people get (Jetpack Compose over the Rust core); android/ holds the watch app, the shared module and the Capacitor app it replaced
+apps/android    Android app: native/ is the app people get (Jetpack Compose over the Rust core); android/ holds the watch app and the shared module
 apps/desktop    desktop app (Electron): the web app's build at app://local, login through the system browser
 apps/extension  browser extension (web clipper): the web app's build plus a service worker
 apps/cli        `ensydo` command line client and MCP server, used by agents (Node, SQLite)
@@ -89,7 +89,7 @@ What every change keeps true. Each is explained in its area's file; [AGENTS.md](
 | [Dates, reminders and activity](architecture/reminders.md) | Due dates and reminders, server-sent reminder pushes, activity notifications and history                                 |
 | [Backups](architecture/backups.md)                         | The client's encrypted backups (web, Android, desktop)                                                                   |
 | [Web client](architecture/web.md)                          | The SvelteKit SPA: routes, service worker and updates, views, settings, offline start                                    |
-| [Android app](architecture/android.md)                     | Compose over the Rust core; and the Capacitor app it replaced                                                            |
+| [Android app](architecture/android.md)                     | Compose over the Rust core, the watch app, instant sync                                                                  |
 | [iOS app](architecture/ios.md)                             | SwiftUI over the Rust core: first version, simulator only                                                                |
 | [Desktop app](architecture/desktop.md)                     | Electron shell at app://local: sign-in, vault, quick entry, tray, backups, packaging                                     |
 | [Browser extension](architecture/extension.md)             | The web clipper: the web build plus a service worker                                                                     |
