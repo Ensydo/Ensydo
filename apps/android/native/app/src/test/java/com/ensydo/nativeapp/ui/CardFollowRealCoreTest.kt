@@ -1,18 +1,28 @@
 package com.ensydo.nativeapp.ui
 
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.net.Uri
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.PickedFile
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.shared.Vault
+import java.io.FileNotFoundException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +39,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
@@ -50,6 +61,7 @@ class CardFollowRealCoreTest {
 
     @After
     fun done() {
+        Slow.go.countDown()
         scope.cancel()
         store.clear()
         Tips.detach()
@@ -112,6 +124,60 @@ class CardFollowRealCoreTest {
         ended(scope.launch { follow.move(vm.states.value.inboxId!!, null) })
         assertEquals(vm.states.value.inboxId, ui.card!!.task!!.listId)
         assertEquals(req.nonce, ui.card!!.nonce)
+    }
+
+    /** A file the core can't read before [go]: its comment is on its way until then. */
+    class Slow : ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor? = null
+        override fun getType(uri: Uri) = "application/pdf"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            go.await(30, TimeUnit.SECONDS)
+            throw FileNotFoundException()
+        }
+
+        companion object {
+            @Volatile var go = CountDownLatch(1)
+        }
+    }
+
+    // @feature:comments.add
+    // @feature:tasks.move
+    @Test
+    fun aCommentsPickedFilesGoAlongAndSentOnTheWayItLeavesNothing() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        Slow.go = CountDownLatch(1)
+        Robolectric.buildContentProvider(Slow::class.java).create("slow.test")
+        val (vm, id) = started()
+        val ui = Chrome()
+        val req = open(vm, id)
+        ui.card = req
+        val follow = CardFollow(vm, ui, req.nonce)
+        val file = PickedFile("content://slow.test/a", "Tickets.pdf", 2_000, "application/pdf")
+        vm.keepCommentDraft(id, "Look")
+        vm.commentFiles.add(id, listOf(file))
+
+        ended(scope.launch { follow.move(errands(vm)!!, null) })
+        val there = ui.card!!.task!!.id
+        assertNotEquals(id, there)
+        assertEquals(listOf(file), vm.commentFiles.pending.value[there]?.files)
+        assertNull(vm.commentFiles.pending.value[id])
+
+        // Sent, and moved back while its file goes up.
+        vm.addComment(there, "Look")
+        val transfer = vm.commentFiles.pending.value[there]!!.transfer!!
+        ended(scope.launch { follow.move(vm.states.value.inboxId!!, null) })
+        val back = ui.card!!.task!!.id
+        assertNotEquals(there, back)
+        assertEquals(transfer, vm.commentFiles.pending.value[back]?.transfer)
+        assertEquals("Look", vm.commentDrafts.value[back])
+        vm.commentWritten(FilesNote.Done("comment", null, transfer, "c1", "commented", null, null, null, null, null))
+        assertNull(vm.commentFiles.pending.value[back])
+        assertEquals("", vm.commentDrafts.value[back])
+        assertNull(kept(vm, back))
     }
 
     // @feature:tasks.move
