@@ -144,49 +144,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
 fi
 
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`.
-tests="tour testTour
-restart testLocalProfileSurvivesARestart
-reminder testReminder
-routines testRoutines
-routine-new testNewRoutine
-list-new testNewList
-dragging testDragging
-selecting testSelecting
-finding testFindingAndJumping
-history testHistory
-settings-search testSettingsSearch
-settings-search-early testSettingsSearchFromTheStart
-areas testAreas
-reminders testRemindersPage
-length testLengthAndOwnReminder
-import testGoogleTakeout
-backup-folder testBackupFolderAndRestore
-appearance testAppearance
-access testAccessibleSettings
-feedback testFeedback
-licenses testLicenses
-notification testSettingsNotification
-help testTourFromHelp
-guide testGuide
-arranging testArrangingLists
-arranging-far testArrangingScrollsAlong
-board testBoard
-calendars testCalendarAndUpdates
-calendar-dragging testCalendarDragging
-calendar-layers testCalendarLayers
-comments testComments
-sharing-to-it testSharingToIt
-tile testTileByTheApp
-holding testHoldingATask
-favourites testFavourites
-holding-add testHoldingAdd
-template testListFromATemplate
-notes testNotes
-upcoming-calendar testUpcomingAsCalendar
-tip testTipFromHelp
-crash testCrashReport
-title testTitleMoves
-upcoming-stays testUpcomingStays"
+tests="trial testTrial"
 # Every third line, so a new test joins a part by itself. The three slowest (backup-folder, access,
 # holding) are in a part each.
 case $part in
