@@ -86,6 +86,7 @@ case "${asked[1]:-}" in
     planted line "BROKEN  checklist_line-died: the checklist line being typed is gone" killed checklist_line-died
     planted page "BROKEN  list_page-ended: the page" killed list_page
     planted tick "BROKEN  unsent-ended: the core never had" killed unsent-ended ;;
+  hang) for n in 2 5 6; do planted hang "crashed or hung" user --seed "$n" --minutes 8; mv "$OUT/hang" "$OUT/hang-$n"; mv "$OUT/hang.log" "$OUT/hang-$n.log"; done ;;
   *)
     planted crash "crashed or hung" user --seed 1 --minutes 8
     planted hang "crashed or hung" user --seed 2 --minutes 8

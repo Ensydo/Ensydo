@@ -17,9 +17,10 @@ import traceback
 
 from phone import BACK, ENTER, MOVE_END, PKG, Broken, Missed, Phone, shell, tasks_there
 
-# What a person taps only to leave the test: signing out, deleting everything, other apps, locks.
+# What a person taps only to leave the test: signing out, deleting everything, other apps, locks. And what makes
+# tasks by itself (start-go: the tour's example list).
 NEVER = re.compile(r"logout|log-out|delete-account|account-delete|signin|sign-out|passkey|two-step|app-lock|unlock|server|local-delete|export|backup|open-with|"
-                   r"recovery|device-link|agent|feedback|import|offer|usage|plan-|language|leave|share|invite|group|reset|dev-|attach|viewer|privacy|about|email|password")
+                   r"recovery|device-link|agent|feedback|import|offer|usage|plan-|language|leave|share|invite|group|reset|dev-|attach|viewer|privacy|about|email|password|start-go")
 
 
 class Task:
