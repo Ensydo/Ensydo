@@ -7,9 +7,11 @@ import UniformTypeIdentifiers
 struct BackupPage: View {
   /// A recovery key just made, and what it's for.
   private struct NewKey: Identifiable {
+    enum Reason { case download, folder, replace }
     let key: String
-    /// A backup waits for it; else it replaces the one there was.
-    let first: Bool
+    let why: Reason
+    /// Something waits for it; else it replaces the one there was.
+    var first: Bool { why != .replace }
     var id: String { key }
   }
   /// A file on its way to where the user wants it.
@@ -32,7 +34,9 @@ struct BackupPage: View {
   @State private var keyKnown: Bool?
   @State private var newKey: NewKey?
   /// The key is saved, and the backup can be made once its sheet is gone.
-  @State private var keyIsSaved = false
+  @State private var keyIsSaved: NewKey.Reason?
+  @State private var choosing = false
+  @State private var folderFailed = false
   @State private var backingUp = false
   @State private var exporting = false
   @State private var leaving: Leaving?
@@ -54,6 +58,7 @@ struct BackupPage: View {
   var body: some View {
     List {
       backup
+      daily
       if local, keyKnown == true { replaceKey }
       restore
       export
@@ -62,11 +67,18 @@ struct BackupPage: View {
     .settingsList()
     .onAppear { here = true }
     .onDisappear { here = false }
-    .task { keyKnown = await session.recoveryKnown() }
+    .task {
+      keyKnown = await session.recoveryKnown()
+      _ = await session.backups.look()
+    }
     .sheet(item: $newKey) {
-      guard keyIsSaved else { return }
-      keyIsSaved = false
-      make()
+      let why = keyIsSaved
+      keyIsSaved = nil
+      switch why {
+      case .download: make()
+      case .folder: choosing = true
+      case .replace, nil: break
+      }
     } content: { keySheet($0) }
     .sheet(isPresented: $restoring) { RestoreSheet(merge: true) }
     .confirmationDialog(
@@ -96,7 +108,7 @@ struct BackupPage: View {
       VStack(alignment: .leading, spacing: 12) {
         Text("Encrypted backup file").foregroundStyle(Tone.foreground)
         WideButton(backingUp ? "Backing up…" : "Download") {
-          if needsKey { makeKey(first: true) } else { make() }
+          if needsKey { makeKey(.download) } else { make() }
         }
         .disabled(backingUp || exporting || (local && keyKnown == nil))
         .accessibilityIdentifier("backup")
@@ -129,12 +141,89 @@ struct BackupPage: View {
     }
   }
 
+  // @feature:backup.auto-folder
+  private var daily: some View {
+    let backups = session.backups
+    return SettingsGroup(
+      "Daily backup",
+      hint:
+        "Once a day, when the app is open, it saves a new backup into this folder and keeps the last two. In iCloud Drive or another cloud’s folder your backups are safe even if the phone is lost."
+    ) {
+      VStack(alignment: .leading, spacing: 12) {
+        if let name = backups.name {
+          Text("Folder: \(name)").foregroundStyle(Tone.foreground)
+        } else {
+          Text("No folder chosen yet.").foregroundStyle(Tone.mutedForeground)
+        }
+        if let last = backups.last {
+          SettingsNote(
+            String(
+              localized:
+                "Last backup: \(Formats.shared.moment(last.at)), \(last.bytes.formatted(.byteCount(style: .file)))"
+            ))
+          if last.skipped > 0 {
+            SettingsNote(
+              String(localized: "Left out because they couldn’t be read: \(last.skipped)."),
+              bad: true)
+          }
+          if last.missing > 0 {
+            SettingsNote(
+              String(
+                localized: "Attachments left out because they couldn’t be fetched: \(last.missing)."),
+              bad: true)
+          }
+        }
+        if let name = backups.name, backups.lost {
+          SettingsNote(
+            String(
+              localized:
+                "The app can’t save backups to \(name) any more: the folder was deleted, or the app’s access to it was taken away. Choose a folder again."
+            ), bad: true)
+        } else if backups.failed {
+          SettingsNote(String(localized: "Couldn’t make the backup."), bad: true)
+        }
+        if folderFailed {
+          SettingsNote(
+            String(localized: "The app can’t use this folder. Choose another one."), bad: true)
+        }
+        if backups.name == nil || backups.lost {
+          WideButton("Choose folder", action: choose).accessibilityIdentifier("backup folder")
+        } else {
+          WideButton(backups.running ? "Backing up…" : "Back up now") {
+            Task { await session.backUpNow() }
+          }
+          .accessibilityIdentifier("backup now")
+        }
+      }
+      .padding(.vertical, 6)
+      .disabled(backups.running || (local && keyKnown == nil))
+      // On this row, not the group, whose rows would each have their own.
+      .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { chosen in
+        guard case .success(let url) = chosen else { return }
+        Task { folderFailed = await !session.chooseBackupFolder(url) }
+      }
+      if backups.name != nil {
+        if !backups.lost {
+          SettingsAction("Change folder", id: "backup folder", action: choose)
+            .disabled(backups.running)
+        }
+        SettingsAction("Stop backing up", id: "backup stop") { session.stopBackups() }
+          .disabled(backups.running)
+      }
+    }
+  }
+
+  private func choose() {
+    folderFailed = false
+    if needsKey { makeKey(.folder) } else { choosing = true }
+  }
+
   private var replaceKey: some View {
     SettingsGroup(
       hint:
         "Replaces the recovery key your backups open with. Backups made before still open with the old one only."
     ) {
-      SettingsAction("New recovery key", id: "new recovery key") { makeKey(first: false) }
+      SettingsAction("New recovery key", id: "new recovery key") { makeKey(.replace) }
         .disabled(backingUp)
     }
   }
@@ -153,11 +242,11 @@ struct BackupPage: View {
   }
 
   // @feature:backup.local-setup
-  private func makeKey(first: Bool) {
+  private func makeKey(_ why: NewKey.Reason) {
     (saved, failed) = (nil, false)
     Task {
       switch await session.makeLocalRecoveryKey() {
-      case .success(let key): newKey = NewKey(key: key, first: first)
+      case .success(let key): newKey = NewKey(key: key, why: why)
       case .failure: failed = true
       }
     }
@@ -176,7 +265,7 @@ struct BackupPage: View {
           return String(localized: "That didn’t work. Try again in a moment.")
         }
         keyKnown = true
-        keyIsSaved = new.first
+        keyIsSaved = new.why
         newKey = nil
         return nil
       }

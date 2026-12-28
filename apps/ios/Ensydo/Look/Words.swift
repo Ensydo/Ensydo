@@ -257,8 +257,15 @@ enum Words {
   }
 
   static func problem(_ code: String) -> String {
-    code == "not_known"
-      ? String(localized: "Can’t save this right now. Try again in a moment.") : code
+    switch code {
+    case "not_known": String(localized: "Can’t save this right now. Try again in a moment.")
+    case "backup_folder":
+      String(
+        localized:
+          "The app can’t save backups to your folder any more: it was deleted, or the app’s access to it was taken away. Choose a folder again in Settings › Backup & export."
+      )
+    default: code
+    }
   }
 
   /// What went wrong with a file; `opening`: one that's there already.
