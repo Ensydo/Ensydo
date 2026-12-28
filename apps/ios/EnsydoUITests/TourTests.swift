@@ -432,8 +432,13 @@ nonisolated final class TourTests: XCTestCase {
     // The picture on it, from its own menu.
     safari.activate()
     see(picture, "the page again")
-    picture.press(forDuration: 1.5)
     let entry = safari.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share'")).firstMatch
+    // Safari comes back from behind the app: a press while it moves is lost.
+    for _ in 0..<3 {
+      Thread.sleep(forTimeInterval: 1)
+      picture.press(forDuration: 2)
+      if entry.waitForExistence(timeout: 5) { break }
+    }
     seeIn(safari, entry, "Share in the picture's menu")
     entry.tap()
     shareToEnsydo(safari)
