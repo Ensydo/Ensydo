@@ -61,6 +61,7 @@ export const FEATURES: Feature[] = [
   { id: 'account.start-over', title: 'Delete my data and start over when password, recovery key and passkeys are all lost', web: 'done', android: 'done' },
   // Android: the secret opens the authenticator app on the phone (otpauth link) or is typed; no QR code, which is for another device's camera.
   { id: 'account.two-step', title: 'Set up, manage and turn off two-factor authentication with an authenticator app and backup codes', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  // iOS: the unlocked iPhone takes the pasted link only, no camera yet.
   // Android: the recovery step shows the code and link; an unlocked phone takes it through the App Link (app.ensydo.com) or Settings › Account › New device (a photo the camera app takes, or the pasted link; any server, only the one it's signed in to).
   { id: 'account.unlock-other-device', title: 'Unlock a new device by scanning a QR code or opening a link on an unlocked device', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   // Android has no lock screen (a locked device is signed out): "Log in with a passkey" unlocks with its PRF output.

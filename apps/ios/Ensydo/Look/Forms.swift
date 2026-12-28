@@ -234,11 +234,12 @@ struct KeyBox: View {
 }
 
 enum Pasteboard {
-  /// Copies a secret: it stays on this device, and is forgotten after two minutes.
-  @MainActor static func secret(_ text: String) {
+  /// Copies a secret: it's forgotten after two minutes, and stays on this device unless it's meant
+  /// for another of the user's (`shared`: iOS's own clipboard between them).
+  @MainActor static func secret(_ text: String, shared: Bool = false) {
     UIPasteboard.general.setItems(
       [["public.utf8-plain-text": text]],
-      options: [.localOnly: true, .expirationDate: Date(timeIntervalSinceNow: 120)])
+      options: [.localOnly: !shared, .expirationDate: Date(timeIntervalSinceNow: 120)])
   }
 }
 

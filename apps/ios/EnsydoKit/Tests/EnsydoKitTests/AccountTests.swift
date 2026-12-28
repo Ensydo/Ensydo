@@ -218,6 +218,121 @@ struct AccountTests {
     one.close()
   }
 
+  /// The account's keys on the server, asked with a device's token.
+  private func keys(_ device: Device, put body: Data? = nil) async throws -> [String: Any] {
+    let kept = try #require(device.keys.read("profile"))
+    let profile = try #require(JSONSerialization.jsonObject(with: kept) as? [String: Any])
+    let token = try #require(profile["token"] as? String)
+    var request = URLRequest(url: try #require(server).appendingPathComponent("api/keys"))
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    if let body {
+      request.httpMethod = "PUT"
+      request.httpBody = body
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    }
+    let (data, answer) = try await URLSession.shared.data(for: request)
+    #expect((answer as? HTTPURLResponse)?.statusCode == 200)
+    return try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+  }
+
+  /// As after an admin set a new password: the password signs in, and opens nothing. The password's
+  /// slot becomes another account's.
+  private func lockAway(_ device: Device) async throws {
+    let other = Device()
+    let s = await other.session()
+    let server = try #require(server)
+    #expect(await s.signUp(server: server, email: "x" + email, password: password) == .signedIn)
+    let foreign = try #require(try await keys(other)["blob"] as? [String: Any])
+    s.close()
+    let mine = try await keys(device)
+    var blob = try #require(mine["blob"] as? [String: Any])
+    blob["passphrase"] = foreign["passphrase"]
+    let body = try JSONSerialization.data(
+      withJSONObject: ["blob": blob, "rev": try #require(mine["rev"])])
+    _ = try await keys(device, put: body)
+  }
+
+  /// The link as the other device reads it: `scanDeviceLink` takes https only, and the test
+  /// server has none.
+  private func asked(_ url: URL) throws -> DeviceAsk {
+    let parts = try #require(url.fragment).split(separator: ".").map(String.init)
+    try #require(parts.count == 3)
+    return DeviceAsk(
+      server: try #require(server).absoluteString, id: parts[0], keyHash: parts[1],
+      secret: parts[2])
+  }
+
+  // @feature:account.unlock-other-device
+  @Test func anUnlockedDeviceUnlocksAnother() async throws {
+    let server = try #require(server)
+    let first = Device()
+    let made = await first.session()
+    #expect(await made.signUp(server: server, email: email, password: password) == .signedIn)
+    made.close()
+    try await lockAway(first)
+    // Started anew: the key it hands over is the one it kept.
+    let one = await first.session()
+    let two = await Device().session()
+    #expect(
+      await two.signIn(server: server, email: email, password: password)
+        == .needsRecoveryKey(reset: true))
+    let link = try await two.askLink().get()
+    #expect(await two.checkLink() == .waiting)
+    let ask = try asked(link)
+    // Not the key the link names: nothing is handed over.
+    let wrong = DeviceAsk(
+      server: ask.server, id: ask.id, keyHash: String(ask.keyHash.reversed()), secret: ask.secret)
+    #expect(await one.unlock(wrong) == .success(false))
+    let elsewhere = DeviceAsk(
+      server: "https://elsewhere.example", id: ask.id, keyHash: ask.keyHash, secret: ask.secret)
+    #expect(await one.unlock(elsewhere) == .failure(AccountError("other_server")))
+    #expect(await two.checkLink() == .waiting)
+    #expect(await one.unlock(ask) == .success(true))
+    #expect(await two.checkLink() == .ended(.signedIn))
+    #expect(two.phase == .open)
+    // Used up.
+    #expect(await one.unlock(ask) == .success(false))
+    #expect(!"\(ask)".contains(try #require(ask.secret)))
+    one.close()
+    two.close()
+  }
+
+  // @feature:account.unlock-recovery-key
+  @Test func theRecoveryKeyOpensWhatThePasswordDoesNot() async throws {
+    let server = try #require(server)
+    let first = Device()
+    let one = await first.session()
+    #expect(await one.signUp(server: server, email: email, password: password) == .signedIn)
+    let key = try #require(one.newRecoveryKey)
+    try await lockAway(first)
+    let two = await Device().session()
+    #expect(
+      await two.signIn(server: server, email: email, password: password)
+        == .needsRecoveryKey(reset: true))
+    #expect(await two.unlock(recoveryKey: "abc") == .failed("malformed_recovery_key"))
+    #expect(await two.unlock(recoveryKey: key) == .signedIn)
+    // The password opens it from then on.
+    let three = await Device().session()
+    #expect(await three.signIn(server: server, email: email, password: password) == .signedIn)
+    one.close()
+    two.close()
+    three.close()
+  }
+
+  // @feature:account.unlock-other-device
+  @Test func aCodeIsReadForThisAccountsServerOnly() async throws {
+    let one = await Device().session()
+    #expect(
+      await one.signUp(server: try #require(server), email: email, password: password)
+        == .signedIn)
+    let code = String(repeating: "a", count: 22) + "." + String(repeating: "b", count: 43)
+    #expect(
+      one.otherDevice(" https://app.example.com/link#\(code) ") == .otherServer("app.example.com"))
+    #expect(one.otherDevice("https://app.example.com/t/abc") == .notALink)
+    #expect(one.otherDevice("") == .notALink)
+    one.close()
+  }
+
   // @feature:account.profile
   @Test func theProfileChanges() async throws {
     let server = try #require(server)

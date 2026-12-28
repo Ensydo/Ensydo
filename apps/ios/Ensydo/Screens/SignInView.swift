@@ -442,12 +442,13 @@ private struct LinkStep: View {
   @Environment(\.scenePhase) private var scene
   @State private var link: URL?
   @State private var failed = false
+  @State private var copied = false
   /// Another one each time it's asked for.
   @State private var round = 0
 
   var body: some View {
     FormText(
-      "Scan this with a phone where you’re logged in to Ensydo, then confirm it there. Only scan it with your own."
+      "Scan this with a device where you’re logged in to Ensydo, or copy the link and open it there. That device asks before it unlocks this one."
     )
     Group {
       if failed {
@@ -463,6 +464,10 @@ private struct LinkStep: View {
           .background(.white, in: .rect(cornerRadius: Corner.card, style: .continuous))
           .privacySensitive()
           .accessibilityLabel("Code to scan")
+        TextAction(copied ? "Copied" : "Copy link") {
+          Pasteboard.secret(link.absoluteString, shared: true)
+          copied = true
+        }
       } else {
         ProgressView().frame(height: 256)
       }
@@ -473,7 +478,7 @@ private struct LinkStep: View {
   }
 
   private func wait() async {
-    failed = false
+    (failed, copied) = (false, false)
     link = nil
     guard case .success(let url) = await session.askLink() else { return failed = true }
     link = url
