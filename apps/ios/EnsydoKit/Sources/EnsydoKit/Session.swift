@@ -1053,6 +1053,7 @@ public final class Session {
   /// The store being emptied for good, while the core does it.
   static let leaving = "leaving"
   private static let sessionGone: Set = ["unauthenticated", "http_401"]
+  private static let quiet: Set = ["sync", "import", "feedback", "feedbackThreads", "guide", "usage"]
   private static let codeAgain: Set = ["wrong_code", "unreachable"]
 
   /// Where the login-device token of an email's last sign-in is kept: each server gives its own,
@@ -1495,6 +1496,7 @@ public final class Session {
     makingInbox = nil
     syncStatus = "syncing"
     syncLimit = nil
+    problem = nil
     leftOut = false
     firstSync = nil
     recoveryCheckDue = false
@@ -2123,8 +2125,11 @@ public final class Session {
       if let error, let list = call["unshare"]?.string {
         stillShared = .init(list: list, inside: error == "still_in_lists")
       } else if let error {
-        // An import says so on its page.
-        if !["import", "feedback", "feedbackThreads", "guide", "usage"].contains(name) { problem = error }
+        // These say so where they're shown: a sync in its status, an import on its page. And an
+        // ended login locks the app, which says why.
+        if !Self.quiet.contains(name), !Self.sessionGone.contains(where: error.contains) {
+          problem = error
+        }
       } else if name == "guide" {
         guide.answer(call)
       } else if name == "usage" {
