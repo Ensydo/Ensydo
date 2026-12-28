@@ -21,6 +21,8 @@ struct ListPage: View {
   /// The page after a drop, until the core has it: the row stays where it was let go.
   @State private var dropped: [ListScreen.Line]?
   @State private var picking = Picking()
+  /// Put away or deleted here: back to where it was opened.
+  @State private var leaving = false
   @Environment(Session.self) private var session
 
   private var name: String { model.shown.model?.name ?? place.name }
@@ -30,7 +32,7 @@ struct ListPage: View {
       let list = model.shown.model
       PageTitle(
         title: name, about: list?.description, top: root ? 12 : 0,
-        tools: list.map { AnyView(ListTools(page: model, list: $0) { next = $0 }) }
+        tools: list.map { AnyView(ListTools(page: model, list: $0, close: { leaving = true }) { next = $0 }) }
       ) {
         ListIconView(
           icon: list?.icon ?? place.icon,
@@ -57,11 +59,12 @@ struct ListPage: View {
         }
         // One run of headings and rows, so a row can be dragged from section to section.
         let lines = dropped ?? list.lines(folded: model.folded)
-        ForEach(lines) { one in
+        ForEach(lines + [.end]) { one in
           line(one, most: list.options.lines).moveDisabled(picking.on || area || !list.drags(one))
         }
         .onMove { from, to in
-          guard let from = from.first, let (drop, page) = list.dropping(from, before: to, of: lines)
+          guard let from = from.first, let (drop, page) = list.dropping(
+              from, before: min(to, lines.count), of: lines)
           else { return }
           dropped = page
           session.drop(drop, in: list.id)
@@ -77,6 +80,7 @@ struct ListPage: View {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }
     .selecting(picking)
+    .modifier(Leaving(now: leaving))
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
     .navigationDestination(item: $next) { ListPage(place: $0, hub: hub) }
@@ -165,10 +169,21 @@ struct ListPage: View {
       )
       .accessibilityAction(named: one.folded ? "Expand" : "Collapse") { fold(one) }
     } else {
-      Color.clear.frame(height: 12)
+      Color.clear.frame(height: one == .end ? 64 : 12)
         .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
         .accessibilityHidden(true)
     }
+  }
+}
+
+/// Closes a page that was opened on another one. The page asks for it here and not in one of its
+/// rows, where `dismiss` does nothing.
+private struct Leaving: ViewModifier {
+  let now: Bool
+  @Environment(\.dismiss) private var dismiss
+
+  func body(content: Content) -> some View {
+    content.onChange(of: now) { if now { dismiss() } }
   }
 }
 
