@@ -10,13 +10,9 @@ struct ListPage: View {
   init(place: Browse.Place, hub: ScreenHub, root: Bool = false) {
     self.place = place
     self.root = root
-    self.hub = hub
     _model = State(initialValue: Listing(place.id, hub, kept: Launch.looks))
   }
 
-  private let hub: ScreenHub
-  /// A copy just made, or a list of this area.
-  @State private var next: Browse.Place?
   @State private var filtering = false
   /// The page after a drop, until the core has it: the row stays where it was let go.
   @State private var dropped: [ListScreen.Line]?
@@ -24,24 +20,23 @@ struct ListPage: View {
   /// Put away or deleted here: back to where it was opened.
   @State private var leaving = false
   @Environment(Session.self) private var session
+  @Environment(Ways.self) private var ways
+
+  /// A section without a name of its own (what's in none) has no heading.
+  private var startsWithHeading: Bool {
+    guard let list = model.shown.model, let head = (dropped ?? list.lines(folded: model.folded)).first?.head
+    else { return false }
+    return head.kind != "group" || head.key.map(GroupHeading.shows) ?? false
+  }
 
   private var name: String { model.shown.model?.name ?? place.name }
 
   var body: some View {
     List {
       let list = model.shown.model
-      PageTitle(
-        title: name, about: list?.description, top: root ? 12 : 0,
-        tools: list.map { AnyView(ListTools(page: model, list: $0, close: { leaving = true }) { next = $0 }) }
-      ) {
-        ListIconView(
-          icon: list?.icon ?? place.icon,
-          color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? root), size: 24)
-      }
       if case .missing = model.shown {
         EmptyPage(title: "This list is gone", text: "It was deleted, here or on another device.")
       } else if let list {
-        TagFilter(offers: list.filters, filter: $model.filter, open: $filtering)
         let area = list.area == true
         let empty = list.parts.allSatisfy { $0.rows.isEmpty || $0.head?.kind == "completed" }
         if list.filters.chosen != nil {
@@ -74,7 +69,18 @@ struct ListPage: View {
     .page()
     .animation(.snappy, value: model.shown.model)
     .animation(.snappy, value: model.folded)
-    .titled(name, root: root)
+    .header(
+      name, about: model.shown.model?.description, root: root, heading: startsWithHeading,
+      tools: model.shown.model.map {
+        ListTools(page: model, list: $0, close: { leaving = true }) { ways.open(.list($0)) }
+      },
+      below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
+    ) {
+      let list = model.shown.model
+      ListIconView(
+        icon: list?.icon ?? place.icon,
+        color: Tone.list(list?.color ?? place.color, inbox: list?.inbox ?? root), size: 24)
+    }
     .addButton(from: model.shown.model?.area == true ? .area : .list(place.id)) { model.filter.keep($0) }
     .sheet(isPresented: $filtering) {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
@@ -83,7 +89,6 @@ struct ListPage: View {
     .modifier(Leaving(now: leaving))
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
-    .navigationDestination(item: $next) { ListPage(place: $0, hub: hub) }
     .task(id: model.look) { await model.run() }
     .onChange(of: model.shown.model) { _, list in
       dropped = nil
@@ -125,7 +130,7 @@ struct ListPage: View {
         model.foldSubtasks(row.task.id)
       }
     } else if let head = one.head, let list = inside(head) {
-      Button { next = list } label: {
+      Button { ways.open(.list(list)) } label: {
         GroupHeading(head).overlay(alignment: .bottomTrailing) {
           Glyph(.chevronRight, 14).foregroundStyle(Tone.subtleForeground)
             .frame(minHeight: 40).padding(.trailing, 16).accessibilityHidden(true)
@@ -256,6 +261,12 @@ struct GroupHeading: View {
     name = list
     icon = mark?.icon
     color = Tone.list(mark?.color, inbox: mark?.inbox == true)
+  }
+
+  /// Whether a group with this in common has one.
+  static func shows(_ key: ListScreen.Key) -> Bool {
+    ["pinned", "list", "overdue", "day", "priority", "tag", "noTag", "later", "noDate"]
+      .contains(key.kind)
   }
 
   var body: some View {
