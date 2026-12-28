@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import {
   test,
   fromMore,
+  saved,
   setUp,
   tasks,
   toast,
@@ -352,6 +353,35 @@ test('a new task in place takes files like any task: pasted, dropped or picked, 
   await expect(card.getByTestId('attachment')).toHaveText([/invoice\.txt/]);
   await card.getByLabel('Title').press('Enter');
   await expect(card).toHaveCount(0);
+  await tasks(a).filter({ hasText: 'Invoice' }).getByTestId('task-title').click();
+  await expect(a.getByTestId('task-detail').getByTestId('attachment')).toHaveText([/invoice\.txt/]);
+  await ctx.close();
+});
+
+// @feature:attachments.add
+test("a new task's file that isn't up yet goes up after the page was opened again (zrVb0iBW)", async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-waiting-file-${Date.now()}`, (s) => s.tasks(s.inbox, ['Anchor']));
+  const upload = /\/api\/spaces\/[^/]+\/files\//;
+  await ctx.route(upload, (r) => r.abort('internetdisconnected'));
+  await tasks(a).filter({ hasText: 'Anchor' }).getByTestId('task-title').hover();
+  await a.keyboard.press('t');
+  const card = a.getByTestId('new-task-card');
+  await card.getByLabel('Title').fill('Invoice');
+  await card
+    .getByTestId('draft-attach-input')
+    .setInputFiles([{ name: 'invoice.txt', mimeType: 'text/plain', buffer: Buffer.from('Paid.') }]);
+  await expect(card.getByTestId('attachment')).toHaveText([/invoice\.txt/]);
+  await card.getByLabel('Title').press('Enter');
+  await expect(card).toHaveCount(0);
+  await saved(a);
+  await syncNow(a);
+
+  await ctx.unroute(upload);
+  await a.reload();
   await tasks(a).filter({ hasText: 'Invoice' }).getByTestId('task-title').click();
   await expect(a.getByTestId('task-detail').getByTestId('attachment')).toHaveText([/invoice\.txt/]);
   await ctx.close();

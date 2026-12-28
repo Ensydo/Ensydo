@@ -9,11 +9,10 @@ import { confirm } from '#lib/haptics.js';
 import { reveal, stopGlide } from '#lib/scroll-motion.svelte.js';
 import { SHEET_HALF } from '#lib/sheet.js';
 import { heightWithoutKeyboard } from '#lib/keyboard.svelte.js';
-import { startUpload } from '#lib/uploads.svelte.js';
+import { attachFiles } from '#lib/waiting-files.js';
 import { stored } from '#lib/stored.svelte.js';
 import { rememberTask } from '#lib/nav.svelte.js';
 import {
-  addAttachment,
   completeChanges,
   completeItem,
   createItem,
@@ -42,7 +41,7 @@ import {
 import { feedback } from '#lib/feedback.svelte.js';
 import { app } from '#lib/app.svelte.js';
 import { wanted } from '#lib/rows-window.svelte.js';
-import { fileErrorMessage, formatSize } from '#lib/attachments.js';
+import { formatSize } from '#lib/attachments.js';
 import { dayLabel, dueLabel } from '#lib/dates.js';
 import { m } from '#lib/i18n.js';
 import {
@@ -568,45 +567,19 @@ export class TaskActions {
     }, STAYS_CHECK_MS);
   }
 
-  /** Attaches files to a task just added, in the order they were picked. */
+  /** Attaches files to a task just added, in the order they were picked (waiting-files.ts). */
   async #attach(id: string, files: File[]) {
     const limits = app.me?.files;
     if (!limits) return;
-    const picked = Date.now();
-    // All of them on their way at once: the task's row shows them coming (its card is closed by
-    // now, c0Z8SoSs), though they go up one after another.
-    const coming = files.map((file) =>
-      file.size > limits.maxFileBytes ? null : startUpload(id, file.name, file),
-    );
-    for (const [i, file] of files.entries()) {
-      if (file.size > limits.maxFileBytes) {
+    const fit = files.filter((f) => f.size <= limits.maxFileBytes);
+    for (const { name, size } of files)
+      if (size > limits.maxFileBytes)
         feedback.warn({
-          key: `attach:${file.name}`,
-          message: m.attachment_too_big_size({
-            name: file.name,
-            max: formatSize(limits.maxFileBytes),
-          }),
+          key: `attach:${name}`,
+          message: m.attachment_too_big_size({ name, max: formatSize(limits.maxFileBytes) }),
         });
-        continue;
-      }
-      try {
-        const data = new Uint8Array(await file.arrayBuffer());
-        const addedAt = new Date(picked + i).toISOString();
-        const attached = await addAttachment(this.#engine(), id, {
-          name: file.name,
-          type: file.type,
-          data,
-          addedAt,
-          onProgress: coming[i]?.progress,
-        });
-        coming[i]?.done(attached);
-        app.changed();
-      } catch (err) {
-        feedback.warn({ key: 'attach', message: fileErrorMessage(err) });
-      } finally {
-        coming[i]?.done();
-      }
-    }
+    const listId = (await this.#engine().storage.get(id))?.spaceId ?? '';
+    await attachFiles({ id, taskId: id, listId }, fit);
   }
 
   /**
