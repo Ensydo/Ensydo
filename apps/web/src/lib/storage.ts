@@ -392,6 +392,16 @@ export const startCutoff = coldCutoff();
 /** One database per user, so a different login never sees another user's data. */
 export const dbName = (userId: string) => `ensydo-${userId}`;
 
+/**
+ * Everything this device keeps of a user's data: their database (`name`, dbName), search by
+ * meaning's index of it (lib/meaning/db.ts), and Ask's key and what it sent (lib/ai/store.ts).
+ */
+export async function deleteUserDbs(name: string) {
+  await EnsydoDb.delete(name);
+  await EnsydoDb.delete(`${name}-meaning`);
+  await EnsydoDb.delete(`${name}-ai`);
+}
+
 export class DexieStorage implements StorageAdapter {
   private readonly keys: Keyring;
 

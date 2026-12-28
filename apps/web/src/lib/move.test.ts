@@ -10,9 +10,19 @@ import {
   type BackupManifest,
   type RecoverySlot,
 } from '@ensydo/kernel';
-import { afterEach, describe, expect, it } from 'vitest';
+import Dexie from 'dexie';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keepLeftLocal, keepMe, leftLocal } from './app/records';
 import { useKeyVault, type KeyVault } from './local-key';
-import { moveKeys, type PendingMove } from './move';
+import {
+  dropMoved,
+  forgetMove,
+  keepMove,
+  moveBackup,
+  moveKeys,
+  pendingMove,
+  type PendingMove,
+} from './move';
 import { dbName, EnsydoDb } from './storage';
 
 /**
@@ -113,5 +123,151 @@ describe('moveKeys', () => {
       recoveryKnown: true,
     }));
     expect(await moveKeys(move(locked.id), manifest(locked.recovery))).toBeNull();
+  });
+});
+
+describe('forgetMove', () => {
+  const values = new Map<string, string>();
+  beforeEach(() => {
+    values.clear();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => values.get(k) ?? null,
+      setItem: (k: string, v: string) => void values.set(k, v),
+      removeItem: (k: string) => void values.delete(k),
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  /** A move under way from a local profile, with search by meaning's index and Ask's data */
+  async function moving() {
+    const { id } = await profile((masterKey) => ({ masterKey }));
+    for (const more of ['meaning', 'ai']) {
+      const db = new Dexie(`${dbName(id)}-${more}`);
+      db.version(1).stores({ rows: 'id' });
+      await db.open();
+      db.close();
+    }
+    await keepMove(me(id), new Blob(['backup']));
+    return id;
+  }
+  const left = async (id: string) =>
+    (await Dexie.getDatabaseNames()).filter((n) => n === 'pending-move' || n.includes(id)).sort();
+
+  it('done: the backup and everything of the local profile go', async () => {
+    const id = await moving();
+    await forgetMove(true);
+    expect(await left(id)).toEqual([]);
+    expect(values.size).toBe(0);
+  });
+
+  it('given up: only the backup goes', async () => {
+    const id = await moving();
+    await forgetMove(false);
+    await dropMoved();
+    expect(await left(id)).toEqual([dbName(id), `${dbName(id)}-ai`, `${dbName(id)}-meaning`]);
+    expect(pendingMove()).toBeNull();
+  });
+
+  it('cut short by a reload: the next start deletes the rest (xDzlhfj8)', async () => {
+    const id = await moving();
+    // The page goes away while the backup is being deleted: nothing after that runs.
+    const cut = vi.spyOn(Dexie, 'delete').mockReturnValue(new Dexie.Promise<void>(() => {}));
+    // (Its lock goes with it: this page's never held any.)
+    vi.stubGlobal('navigator', {});
+    void forgetMove(true);
+    cut.mockRestore();
+    expect(pendingMove()).toBeNull();
+    expect(await left(id)).toContain(dbName(id));
+
+    await dropMoved();
+    expect(await left(id)).toEqual([]);
+    expect(values.size).toBe(0);
+  });
+
+  it("a database that can't be deleted is tried again", async () => {
+    const id = await moving();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(EnsydoDb, 'delete').mockRejectedValueOnce(new Error('busy'));
+    await forgetMove(true);
+    expect(await left(id)).toContain(dbName(id));
+
+    await dropMoved();
+    expect(await left(id)).toEqual([]);
+  });
+
+  it("an earlier move's leftovers go before the next backup is kept, which stays", async () => {
+    const [before, id] = [await moving(), await moving()];
+    values.set('ensydo:moved', before);
+    values.delete('ensydo:move');
+    await keepMove(me(id), new Blob(['backup']));
+    expect(await left(before)).toEqual(['pending-move']);
+    await dropMoved();
+    expect(await moveBackup()).not.toBeNull();
+    expect(await left(id)).toContain(dbName(id));
+  });
+
+  it('a local profile whose own move is still under way stays', async () => {
+    const id = await moving();
+    values.set('ensydo:moved', id);
+    await dropMoved();
+    expect(await left(id)).toContain(dbName(id));
+    expect(await left(id)).toContain('pending-move');
+  });
+
+  it('gone back to from another tab: the live profile stays, whatever the note says', async () => {
+    const id = await moving();
+    // Tab 1: the Add is done, the page closes before the profile is deleted.
+    values.delete('ensydo:move');
+    values.set('ensydo:moved', id);
+    // Tab 2: "Keep using this device only".
+    keepMe(me(id));
+    await dropMoved();
+    expect(await left(id)).toContain(dbName(id));
+    // Not later either, once it's logged out of or an account is open.
+    keepMe(me('account'));
+    await dropMoved();
+    expect(await left(id)).toContain(dbName(id));
+  });
+
+  it('logged out of again: the profile Continue opens stays', async () => {
+    const id = await moving();
+    values.delete('ensydo:move');
+    values.set('ensydo:moved', id);
+    keepLeftLocal(me(id));
+    await dropMoved();
+    expect(await left(id)).toContain(dbName(id));
+    expect(values.has('ensydo:moved')).toBe(false);
+  });
+
+  it('given up although noted as done: the profile stays', async () => {
+    const id = await moving();
+    // The page went away between the note and forgetting the move.
+    values.set('ensydo:moved', id);
+    await forgetMove(false);
+    expect(await left(id)).toContain(dbName(id));
+    await dropMoved();
+    expect(await left(id)).toContain(dbName(id));
+  });
+
+  it('moving again although noted as done: the profile stays, its keys open the backup', async () => {
+    const id = await moving();
+    values.delete('ensydo:move');
+    values.set('ensydo:moved', id);
+    await keepMove(me(id), new Blob(['backup']));
+    await dropMoved();
+    expect(await left(id)).toContain(dbName(id));
+    expect(await moveBackup()).not.toBeNull();
+    expect(values.has('ensydo:moved')).toBe(false);
+  });
+
+  it('done, still kept as logged out of: it goes, and is not asked about again', async () => {
+    const id = await moving();
+    keepLeftLocal(me(id));
+    await forgetMove(true);
+    expect(leftLocal()).toBeNull();
+    expect(await left(id)).toEqual([]);
   });
 });

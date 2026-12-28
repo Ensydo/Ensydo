@@ -1,12 +1,13 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { BackupManifest, Me, RecoverySlot, SyncEngine } from '@ensydo/kernel';
+import { keepLeftLocal, knownMe, leftLocal } from './app/records';
 import {
   LOCAL_KEYS_META,
   openLocalMasterKey,
   type LocalKeys,
   type LockedLocalKeys,
 } from './local-keys';
-import { DexieStorage, dbName, EnsydoDb } from './storage';
+import { DexieStorage, dbName, deleteUserDbs, EnsydoDb } from './storage';
 
 /**
  * Local mode's "Start syncing" (docs/decisions.md, step 4): the local profile's data
@@ -77,13 +78,19 @@ export function moveAdding(userId: string, addingNew = false) {
 
 /** Keeps the backup to move and the profile it's from. */
 export async function keepMove(me: PendingMove['me'], backup: Blob) {
-  const db = new MoveDb();
-  try {
-    await db.backups.put({ id: 'backup', blob: backup });
-  } finally {
-    db.close();
-  }
-  localStorage.setItem(MOVE_KEY, JSON.stringify({ me, at: Date.now() } satisfies PendingMove));
+  // Moving (again): its data and keys are what the backup comes from and opens with.
+  profileStays(me.id);
+  await oneAtATime(async () => {
+    // An earlier move's leftovers first: deleted later, they'd take this backup along.
+    await dropNoted();
+    const db = new MoveDb();
+    try {
+      await db.backups.put({ id: 'backup', blob: backup });
+    } finally {
+      db.close();
+    }
+    localStorage.setItem(MOVE_KEY, JSON.stringify({ me, at: Date.now() } satisfies PendingMove));
+  });
 }
 
 /** The local profile's keys a move's backup opens with (moveKeys) */
@@ -155,9 +162,65 @@ export async function moveBackup(): Promise<Blob | null> {
  */
 export async function forgetMove(done: boolean) {
   const move = pendingMove();
+  if (move && done) {
+    // (Still kept as logged out of when the page went away as its move was made.)
+    if (leftLocal()?.id === move.me.id) keepLeftLocal(null);
+    // Noted before the move is forgotten: a page closed or reloaded meanwhile goes on (dropMoved).
+    localStorage.setItem(MOVED_KEY, move.me.id);
+  } else if (move) profileStays(move.me.id);
   localStorage.removeItem(MOVE_KEY);
-  await Dexie.delete('pending-move').catch(() => {});
-  if (done && move) await EnsydoDb.delete(dbName(move.me.id)).catch(() => {});
+  await oneAtATime(async () => {
+    // (Unless another tab keeps a new one meanwhile.)
+    if (!pendingMove()) await Dexie.delete('pending-move').catch(() => {});
+    await dropNoted();
+  });
+}
+
+/**
+ * The local profile that still has to go from this device: its data is in the account now, or the
+ * user chose Delete (or made nothing in it). Never one in use again (profileStays, dropNoted).
+ */
+const MOVED_KEY = 'ensydo:moved';
+
+/** The local profile `id` is in use again (gone back to, or moving again): nothing deletes it. */
+export function profileStays(id: string) {
+  if (localStorage.getItem(MOVED_KEY) === id) localStorage.removeItem(MOVED_KEY);
+}
+
+/** Keeping a move and deleting one's leftovers, one at a time across the tabs */
+function oneAtATime(fn: () => Promise<void>): Promise<void> {
+  // (Without the API, e.g. on a page that isn't secure: in this tab as it comes.)
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  return locks ? locks.request('ensydo:move', fn) : fn();
+}
+
+/**
+ * Deletes what's left of a moved local profile (forgetMove), also after a page that closed before
+ * it was all gone: nothing else would ever delete it.
+ */
+export async function dropMoved() {
+  if (localStorage.getItem(MOVED_KEY)) await oneAtATime(dropNoted);
+}
+
+async function dropNoted() {
+  const id = localStorage.getItem(MOVED_KEY);
+  if (!id) return;
+  // The last guard: the profile the app is in, or that Continue opens, is never deleted.
+  if (knownMe()?.id === id || leftLocal()?.id === id) return profileStays(id);
+  const move = pendingMove();
+  // (Its move isn't forgotten yet: finishMove ends it.)
+  if (move?.me.id === id) return;
+  try {
+    if (!move) await Dexie.delete('pending-move');
+    // (Another tab went back to it meanwhile.)
+    if (localStorage.getItem(MOVED_KEY) !== id) return;
+    await deleteUserDbs(dbName(id));
+  } catch (err) {
+    // Still noted: tried again after the next sync.
+    return console.warn("the moved local profile isn't deleted yet:", (err as Error).message);
+  }
+  // Gone: nothing left to note.
+  localStorage.removeItem(MOVED_KEY);
 }
 
 /** In a local profile's own database: core's `meta::MOVED_INTO`, sealed like its other values. */
