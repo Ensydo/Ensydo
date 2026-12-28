@@ -122,6 +122,7 @@ feedback testFeedback
 licenses testLicenses
 notification testNotification
 help testTourFromHelp
+tip testTipFromHelp
 guide testGuide"
 
 recorder=
