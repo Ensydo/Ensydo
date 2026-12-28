@@ -8,7 +8,7 @@ import {
   syncNow,
   tasks,
   signedInOnly,
-  PASSWORD,
+  unlock,
 } from './helpers';
 
 // @feature:updates.own-devices
@@ -27,8 +27,7 @@ test('a change on another of my devices: a capsule with the device that opens in
   const ctxB = await browser.newContext({ serviceWorkers: 'block' });
   const b = await ctxB.newPage();
   await signedInOnly(b, user);
-  await b.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await b.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await unlock(b);
   await expect(tasks(b).filter({ hasText: 'Buy stamps' })).toBeVisible();
   // Both devices are on the user's list of their devices.
   await syncNow(b);

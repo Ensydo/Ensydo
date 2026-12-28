@@ -28,6 +28,7 @@ import {
   signUpWithCode,
   signedInOnly,
   PASSWORD,
+  appOpened,
 } from './helpers';
 
 const notes = Buffer.from('Sharpen first.\n'.repeat(2000));
@@ -779,6 +780,7 @@ test('local mode: a profile locked with a passphrase unlocks once, then opens wi
   );
   await a.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
   await a.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await appOpened(a);
   await expect(tasks(a).filter({ hasText: 'From before' })).toBeVisible();
   // Kept the new way now: the passphrase's blob is gone, the next start asks nothing.
   const kept = await localKeys(a);

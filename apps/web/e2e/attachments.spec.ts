@@ -11,7 +11,7 @@ import {
   downloadText,
   syncNow,
   signedInOnly,
-  PASSWORD,
+  unlock,
 } from './helpers';
 
 // @feature:attachments.add @feature:attachments.download-share @feature:attachments.remove
@@ -638,8 +638,7 @@ test('a download that takes a while says so, then that it is done (8rpuqrLN)', a
     await route.fallback();
   });
   await signedInOnly(b, user);
-  await b.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await b.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await unlock(b);
   await tasks(b).filter({ hasText: 'Manual' }).getByTestId('task-title').click();
   await b.getByTestId('task-detail').getByRole('button', { name: 'Open manual.zip' }).click();
   await expect(toast(b, 'Downloading manual.zip…')).toBeVisible();

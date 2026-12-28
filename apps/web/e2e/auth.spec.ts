@@ -6,6 +6,8 @@ import {
   haveAccount,
   signUpWithCode,
   serverCli,
+  unlock,
+  appOpened,
 } from './helpers';
 import {
   test,
@@ -125,8 +127,7 @@ test('main flow: set up, add, edit, complete, delete, reload, unlock, second dev
   await expect(b.getByRole('alert')).toHaveText(
     "That password doesn't open your tasks. Check it and try again.",
   );
-  await b.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await b.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await unlock(b);
   await expect(tasks(b).filter({ hasText: 'Buy oat milk' })).toBeVisible();
   await expect(tasks(b).filter({ hasText: 'Delete me' })).toHaveCount(0);
   await expect(tasks(b).filter({ hasText: 'Added offline' })).toBeVisible();
@@ -168,6 +169,7 @@ test('main flow: set up, add, edit, complete, delete, reload, unlock, second dev
   await c.getByLabel('Recovery key').fill(recoveryKey);
   await c.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await c.getByRole('button', { name: 'Unlock and save' }).click();
+  await appOpened(c);
   await expect(tasks(c).filter({ hasText: 'From device A' })).toBeVisible();
 
   // A stays unlocked.
@@ -209,8 +211,7 @@ test('logging out right after unlocking a new device goes straight out: nothing 
     { times: 1 },
   );
   await signedInOnly(b, user);
-  await b.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await b.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await unlock(b);
   await expect(b.getByTestId('list')).toHaveText([/Inbox/]);
   await account(b, 'Log out');
   await expect(loginScreen(b)).toBeVisible();
@@ -242,8 +243,7 @@ test('setting up on two devices at once: the second one is asked to unlock', asy
   await afterSetup(a);
   await expect(a.getByTestId('empty-list')).toBeVisible();
   await expect(b.getByRole('status')).toHaveText(/just set up on another device/);
-  await b.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await b.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await unlock(b);
   await expect(b.getByTestId('empty-list')).toBeVisible();
 
   await ctxA.close();

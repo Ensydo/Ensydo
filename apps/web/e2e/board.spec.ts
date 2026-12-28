@@ -20,8 +20,8 @@ import {
   viewChoice,
   NOT_WARM,
   signedInOnly,
-  PASSWORD,
   saved,
+  unlock,
 } from './helpers';
 
 /**
@@ -1723,8 +1723,7 @@ test("a list's view type follows the user to another device, its view options st
   const ctxB = await browser.newContext();
   const b = await ctxB.newPage();
   await signedInOnly(b, user);
-  await b.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await b.getByRole('button', { name: 'Unlock', exact: true }).click();
+  await unlock(b);
   await b.getByTestId('list').filter({ hasText: 'Project' }).click();
   await expect(tasks(b)).toHaveCount(2);
   // The board picked on the first device is one here too.
