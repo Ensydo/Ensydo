@@ -26,6 +26,7 @@ struct BrowseView: View {
   @State private var account = Launch.settings.map { AccountSheet(page: SettingsPage(rawValue: $0)) }
   @State private var tiles: ScreenModel<Tiles>
   @Environment(Ways.self) private var ways
+  @Environment(\.dynamicTypeSize) private var textSize
   @Environment(Favourites.self) private var favourites
   private let hub: ScreenHub
 
@@ -39,7 +40,7 @@ struct BrowseView: View {
       if let browse = session.browse.shown.model {
         head(browse)
         search
-        routines
+        places
         if let cells = favourites.shown { FavouritesRow(cells: cells).pageRow() }
         if let inbox = browse.inbox {
           row(inbox.name, count: inbox.count) {
@@ -70,13 +71,6 @@ struct BrowseView: View {
           .accessibilityIdentifier("assigned")
           .pageRow()
         }
-        row(String(localized: "Calendar")) {
-          Glyph(.calendar, 20).foregroundStyle(Tone.mutedForeground)
-        } action: {
-          ways.open(.calendar)
-        }
-        .accessibilityIdentifier("calendar")
-        .pageRow()
         if !browse.filters.isEmpty { filters(browse.filters) }
         ForEach(Array(browse.areas.enumerated()), id: \.offset) { _, area in
           let named = browse.headings || area.shared
@@ -109,6 +103,11 @@ struct BrowseView: View {
     .titled(String(localized: "Browse"))
     .sheet(item: $account) { AccountView(page: $0.page).says() }
     .task { await tiles.run() }
+    .task(id: tiles.shown.model?.nextChangeAt) {
+      guard let at = tiles.shown.model?.nextChangeAt else { return }
+      try? await Task.sleep(for: .seconds(max(1, at / 1000 - Date.now.timeIntervalSince1970)))
+      if !Task.isCancelled { session.tick() }
+    }
     .task(id: favourites.stored) { await favourites.run(hub) }
     .sheet(isPresented: $adding) {
       ListForm(new: session.browse.shown.model?.freshColor) { ways.open(.list($0)) }.says()
@@ -210,32 +209,68 @@ struct BrowseView: View {
     return session.email?.split(separator: "@").first.map(String.init) ?? String(localized: "Account")
   }
 
-  /// The way to them, with how today's are going.
-  private var routines: some View {
-    Button { ways.tab = .routines } label: {
+  /// Routines and Calendar side by side, or below each other where large text would cut their lines.
+  private var places: some View {
+    let layout =
+      textSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+    let next = tiles.shown.model?.next
+    return layout {
+      tile(
+        String(localized: "Routines"), .routines, line: tiles.shown.model.map(Self.today) ?? " "
+      ) { ways.tab = .routines }
+      .accessibilityIdentifier("routines")
+      tile(
+        String(localized: "Calendar"), .calendar, line: Self.next(tiles.shown.model),
+        after: next.map { ", " + Words.time($0.time) }
+      ) { ways.open(.calendar) }
+      .accessibilityIdentifier("calendar")
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    .padding(.horizontal, 10)
+    .padding(.top, 8)
+    .pageRow()
+  }
+
+  /// `line` keeps its room until the core has answered; nil: only the name. `after` is the line's
+  /// end, which a long one never pushes out.
+  private func tile(
+    _ name: String, _ icon: Icon, line: String?, after: String? = nil,
+    action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
       HStack(spacing: 10) {
-        Glyph(.routines, 22).foregroundStyle(Tone.foreground)
+        Glyph(icon, 22).foregroundStyle(Tone.foreground)
         VStack(alignment: .leading, spacing: 0) {
-          Text("Routines").type(Typography.rowMedium).foregroundStyle(Tone.foreground)
-          // Its room is there before the core has answered.
-          Text(tiles.shown.model.map(Self.today) ?? " ").type(Typography.meta)
-            .foregroundStyle(Tone.mutedForeground).lineLimit(1)
+          Text(name).type(Typography.rowMedium).foregroundStyle(Tone.foreground)
+          if let line {
+            HStack(spacing: 0) {
+              Text(line)
+              if let after { Text(after).fixedSize() }
+            }
+            .type(Typography.meta).foregroundStyle(Tone.mutedForeground).lineLimit(1)
+          }
         }
         Spacer(minLength: 0)
       }
-      .padding(.horizontal, 12)
+      .padding(.horizontal, 10)
       .padding(.vertical, 6)
-      .frame(minHeight: 54)
+      .frame(minHeight: 54, maxHeight: .infinity)
       .background(
         Color(light: 0xFFF6F6F6, dark: 0x0FEBEBED),
         in: .rect(cornerRadius: Corner.control, style: .continuous))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityIdentifier("routines")
-    .padding(.horizontal, 10)
-    .padding(.top, 8)
-    .pageRow()
+  }
+
+  /// The next event's name, or that nothing more comes; without a calendar nothing.
+  private static func next(_ tiles: Tiles?) -> String? {
+    guard let tiles else { return " " }
+    if let next = tiles.next {
+      return next.title.isEmpty ? String(localized: "Untitled") : next.title
+    }
+    return tiles.calendars ? String(localized: "Nothing more today") : nil
   }
 
   private static func today(_ tiles: Tiles) -> String {
