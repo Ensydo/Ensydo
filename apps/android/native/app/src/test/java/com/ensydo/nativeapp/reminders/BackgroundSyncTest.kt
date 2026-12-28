@@ -45,7 +45,8 @@ import org.robolectric.shadows.ShadowLog
 @RunWith(RobolectricTestRunner::class)
 class BackgroundSyncTest {
     private val c: Context = ApplicationProvider.getApplicationContext()
-    private val now get() = System.currentTimeMillis() / 60_000L * 60_000L
+    /** Taken once: read anew, the minute can turn between setting an alarm and expecting it. */
+    private val now = System.currentTimeMillis() / 60_000L * 60_000L
     private val hour = 3_600_000L
     private val account = Session("https://sync.example", "a@example.com", "u1", "token")
 

@@ -28,7 +28,8 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ReminderActionsTest {
     private val c: Context = ApplicationProvider.getApplicationContext()
-    private val now get() = System.currentTimeMillis() / 60_000L * 60_000L
+    /** Taken once: read anew, the minute can turn between setting an alarm and expecting it. */
+    private val now = System.currentTimeMillis() / 60_000L * 60_000L
     private val minute = 60_000L
     private val hour = 60 * minute
     private val sent = mutableListOf<JSONObject>()
