@@ -136,7 +136,18 @@ struct CalendarDaysView: View {
       return old == nil ? .impact(weight: .medium) : .selection
     }
     .task(id: edge) { await scroll() }
-    .onChange(of: page.shown) { if held?.loose == true { held = nil } }
+    .onChange(of: page.shown) { old, new in
+      guard let held else { return }
+      // What's held is gone (done or deleted elsewhere), or it's other days now.
+      let there = new?.days.contains {
+        $0.untimed.contains { $0.key == held.item.key }
+          || $0.blocks.contains { $0.item.key == held.item.key }
+      }
+      if held.loose || there != true || old?.from != new?.from {
+        self.held = nil
+        edge = 0
+      }
+    }
     .animation(.snappy, value: page.shown?.from)
     .background(Tone.background.ignoresSafeArea())
     .header(name, root: true, fixed: true, tools: tools, staying: tabs) {
