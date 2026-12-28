@@ -503,6 +503,33 @@ struct SettingsWithHint: View {
   }
 }
 
+/// A name with a hint below it, and what's chosen beside both: iOS's own row puts a choice under a
+/// name this long, and further in.
+struct SettingsPicker<Value: Hashable, Choices: View>: View {
+  let name: LocalizedStringKey
+  let hint: LocalizedStringKey
+  @Binding var selection: Value
+  @ViewBuilder let choices: Choices
+
+  init(
+    _ name: LocalizedStringKey, _ hint: LocalizedStringKey, selection: Binding<Value>,
+    @ViewBuilder choices: () -> Choices
+  ) {
+    self.name = name
+    self.hint = hint
+    _selection = selection
+    self.choices = choices()
+  }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      SettingsWithHint(name, hint).frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityHidden(true)
+      Picker(name, selection: $selection) { choices }.labelsHidden().fixedSize()
+    }
+  }
+}
+
 /// Rows lighter than what they lie on, without lines between them; a name above, a hint below.
 struct SettingsGroup<Rows: View>: View {
   let name: LocalizedStringKey?
