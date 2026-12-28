@@ -858,7 +858,8 @@ public final class Session {
   }
 
   /// Makes an account on a server that takes sign-ups, and signs in. A server that mails sends a
-  /// code to the address first (`.mailedCode`): the same again with it.
+  /// code to the address first (`.mailedCode`): the same again with it. Not to the one an
+  /// invitation came to, which is proven by that.
   // @feature:account.sign-up
   public func signUp(
     server: URL, email: String, password: String, code: String? = nil, invitation: Invitation? = nil
@@ -872,8 +873,24 @@ public final class Session {
     guard let p = pending else { return .failed("closed") }
     let language = JSON.string(locality().language)
     // Told to the server it came from only.
-    let invite = JSON(invitation?.server == p.profile.server ? invitation?.token : nil)
+    let invited = invitation.flatMap { $0.server == p.profile.server ? $0 : nil }
+    let invite = JSON(invited?.token)
+    func make() async -> Note {
+      await run(
+        [
+          "feature": "account", "event": "signUp", "now": now, "email": .string(p.email),
+          "password": .string(password), "locale": language, "invite": invite,
+          "code": JSON(code.map { $0.filter { !$0.isWhitespace } }),
+        ], call: "signUp")
+    }
     if code == nil {
+      // The setup link's has no address, and is the operator's own.
+      if let invited, invited.email.isEmpty || invited.email.lowercased() == p.email.lowercased() {
+        let end = await make()
+        guard case .account(_, let result) = end, result["code"] == "code_required" else {
+          return await signedIn(end)
+        }
+      }
       let asked = await run(
         [
           "feature": "account", "event": "signUpCode", "now": now, "email": .string(p.email),
@@ -884,13 +901,7 @@ public final class Session {
       }
       if result["sent"]?.bool == true { return .mailedCode }
     }
-    return await signedIn(
-      run(
-        [
-          "feature": "account", "event": "signUp", "now": now, "email": .string(p.email),
-          "password": .string(password), "locale": language, "invite": invite,
-          "code": JSON(code.map { $0.filter { !$0.isWhitespace } }),
-        ], call: "signUp"))
+    return await signedIn(make())
   }
 
   /// Reads an invitation's link and asks its server whose it is: `not_an_invitation`,

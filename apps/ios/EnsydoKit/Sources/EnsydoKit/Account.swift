@@ -120,6 +120,40 @@ public struct Invitation: Hashable, Sendable, CustomStringConvertible, CustomRef
   public var customMirror: Mirror { Mirror(self, children: [:]) }
 }
 
+/// What's typed to log in or to make an account.
+public struct SignInForm {
+  public var server: String
+  public var email: String
+  public var password = ""
+  /// From a mail or the authenticator app.
+  public var code = ""
+  /// The account is made with it.
+  public private(set) var invitation: Invitation?
+
+  public init(server: String, email: String) {
+    self.server = server
+    self.email = email
+  }
+
+  /// To the invitation's server. A password typed for another one never goes there: that server
+  /// could guess it from what it's sent.
+  public mutating func take(_ found: Invitation) {
+    invitation = found
+    server = found.server.absoluteString
+    if !found.email.isEmpty { email = found.email }
+    password = ""
+    code = ""
+  }
+
+  /// Without its invitation, and so without the password chosen for that server.
+  public mutating func leaveInvitation() {
+    guard invitation != nil else { return }
+    invitation = nil
+    password = ""
+    code = ""
+  }
+}
+
 /// What a server says about itself (`GET /api/instance`): who runs it, and what it takes.
 public struct ServerNote: Hashable, Sendable {
   public enum Diagnostics: Hashable, Sendable { case none, off, on }
