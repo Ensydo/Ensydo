@@ -71,9 +71,11 @@ both local-tasks -demo YES -localtasks YES
 both first-task -fresh YES -local YES -tab inbox
 both get-started -demo YES -steps YES -tab inbox
 both settings -demo YES -tab lists -settings all
-for page in account profile appearance notifications general calendars tags templates help about licenses; do
+for page in account profile appearance notifications general calendars tags templates import todoist help about licenses; do
   both "settings-$page" -demo YES -tab lists -settings "$page"
 done
+both settings-google -demo YES -tab lists -settings google -importfile "$PWD/EnsydoUITests/takeout.zip"
+both settings-pasted -demo YES -tab lists -settings pasted -importtext $'# Packing\n\n## Clothes\n- Rain jacket !high\n- Hiking boots tomorrow\n  - Fresh laces\n\n## Papers\n- [x] Passport\n- Train tickets friday 9am #travel'
 both settings-data -demo YES -tab lists -settings data
 both settings-privacy -demo YES -tab lists -settings privacy
 both today -demo YES
@@ -110,7 +112,8 @@ selecting testSelecting
 history testHistory
 areas testAreas
 reminders testRemindersPage
-length testLengthAndOwnReminder"
+length testLengthAndOwnReminder
+import testGoogleTakeout"
 
 recorder=
 stop_recording() {
