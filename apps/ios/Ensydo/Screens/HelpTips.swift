@@ -98,10 +98,11 @@ struct TipHost: View {
           let at = GuideMarks.shared.spots.values
             .filter { $0.minY >= room.minY + 60 && $0.maxY <= room.maxY + space.safeAreaInsets.bottom }
             .min { $0.minY < $1.minY }
+          let words = tip.words(session.settings.shown.model?.prefs)
           AtMark(at: at?.offsetBy(dx: -room.minX, dy: -room.minY)) {
             BubbleArrow().opacity(at == nil ? 0 : 1)
             BubbleCard {
-              Text(tip.words(session.settings.shown.model?.prefs)).type(Typography.row)
+              Text(words).type(Typography.row)
                 .foregroundStyle(Tone.primaryForeground).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("tip says")
               HStack {
@@ -111,6 +112,7 @@ struct TipHost: View {
             }
           }
           .transition(.opacity)
+          .onAppear { AccessibilityNotification.Announcement(words).post() }
         }
       }
       .animation(.easeOut(duration: 0.2), value: shows)
