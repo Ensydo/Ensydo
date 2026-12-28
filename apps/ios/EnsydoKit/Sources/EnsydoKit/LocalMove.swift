@@ -20,6 +20,8 @@ struct Aside: Codable {
   var join: Bool?
   /// All of it that can be is in the account's store on this device.
   var added = false
+  /// Some couldn't be added the last time: they're here only, and are added again, not asked after.
+  var skipped: Bool?
   /// How much waits, for the settings to say.
   var tasks = 0
   var lists = 0
@@ -239,10 +241,30 @@ extension Session {
     guard aside?.join != nil, localTasks == nil else { return }
     if let settled, settled.duration(to: .now) < .seconds(15) { return }
     let mine = opened
-    if case .failed(let code) = await settleAside(files: true), mine == opened, let aside {
+    let end = await settleAside(files: true)
+    guard mine == opened else { return }
+    switch end {
+    case .done: break
+    case .waiting: goOnSettling()
+    case .failed(let code):
+      guard let aside else { return }
       localTasks = LocalTasks(
         counts: .init(tasks: aside.tasks, lists: aside.lists, routines: 0), partly: aside.added,
         problem: code)
+    }
+  }
+
+  /// Another record just on its way holds it back, and while the server's stream is up no sync
+  /// comes by itself to go on with: so it's tried again, with a growing pause.
+  private func goOnSettling() {
+    let pause = settlePause
+    settlePause = min(pause * 2, 60)
+    goingOn?.cancel()
+    goingOn = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(pause))
+      guard !Task.isCancelled, let self else { return }
+      self.settled = nil
+      await self.settleAsideAgain()
     }
   }
 
@@ -270,7 +292,7 @@ extension Session {
       // First: the tasks come with files that only this device has.
       let names = try copyFiles(of: aside.profile, to: account)
       var end: JSON?
-      if aside.added {
+      if aside.added, aside.skipped != true {
         // An account's store that was emptied since says `not_here`.
         switch await self.account("checkLocal", ["from": .string(aside.profile.userId)]) {
         case .success(let there): end = there
@@ -316,6 +338,7 @@ extension Session {
     if let moved = end["moved"]?.string { await side.remember(moved, packed.bundle) }
     guard mine == opened else { throw AccountError("closed") }
     now.added = true
+    now.skipped = (end["skipped"]?.int ?? 0) > 0
     now.tasks = packed.counts.tasks
     now.lists = packed.counts.lists
     try keep(now)
