@@ -172,7 +172,14 @@ export default defineConfig({
         // With the later parts split off (lib/lazy.svelte.ts), every icon became a file of its
         // own and the start ~230 files, each ~30 ms from the Android app's APK: one for them all.
         codeSplitting: {
-          groups: [{ name: 'icons', test: /@lucide[\\/]svelte[\\/]dist[\\/]icons[\\/]/ }],
+          groups: [
+            { name: 'icons', test: /@lucide[\\/]svelte[\\/]dist[\\/]icons[\\/]/ },
+            // Likewise the small controls every start draws, a few hundred bytes each.
+            {
+              name: 'controls',
+              test: /components[\\/]ui[\\/](button|inline-field|search-well|segment)[\\/]/,
+            },
+          ],
         },
       },
     },
