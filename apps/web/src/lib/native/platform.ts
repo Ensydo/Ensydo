@@ -18,14 +18,16 @@ export const isExtension: boolean = /^(chrome|moz)-extension:$/.test(
 /**
  * Loads the page again, once what's still being stored is (`storePending`: typed text, the edit
  * queue; at most a moment): every reload the app makes on its own goes through here, and an edit
- * shows before it's stored, so a reload right after a tap lost it (9iibZyYQ).
+ * shows before it's stored, so a reload right after a tap lost it (9iibZyYQ). Before the wait for
+ * the server, which can be cut short by the page being closed, and after it: up to a minute in
+ * which the user goes on working (LvfQ3dSJ).
  */
-export function reloadPage(): Promise<void> {
-  return storePending()
-    .catch(() => {})
-    .then(reachable)
-    .then(() => answers())
-    .then(reloadNow);
+export async function reloadPage(): Promise<void> {
+  await storePending().catch(() => {});
+  await reachable();
+  await answers();
+  await storePending().catch(() => {});
+  reloadNow();
 }
 
 /** Pauses between asks while the server doesn't answer a reload's page */
