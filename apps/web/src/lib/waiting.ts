@@ -79,8 +79,24 @@ export const connection = (tried: number) =>
     addEventListener('online', done);
   });
 
+/** What makes a new task in the Inbox for a file whose own task is gone (App's Launch) */
+export type Adopt = (name: string) => Promise<Owner>;
+
 /**
- * What the server refused, or whose task is gone, since the page started: tried again at the next
- * start, not each sync
+ * The new task a file got, where this device had no room to note it with the file: without this,
+ * each sync would make another one.
  */
+export const adopted = new Map<string, Owner>();
+
+/** What the server refused since the page started: tried again at the next start, not each sync */
 export const refused = new Set<string>();
+
+/** One tab at a time does this for the file at `key`; where there are no locks, there's one tab. */
+export const oneTab = async <T>(key: string, run: () => Promise<T>): Promise<T> => {
+  if (!navigator.locks) return run();
+  let done!: T;
+  await navigator.locks.request(`ensydo:adopting:${key}`, async () => {
+    done = await run();
+  });
+  return done;
+};
