@@ -11,9 +11,9 @@ use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
 #[cfg(feature = "screens")]
 use crate::features::{
-    access, add, batch, calendar, checklist, comments, feedback, groups, guide, history, import,
-    lists, plan, reminder, report, routine, settings, sharing, tips, updates, usage, view_links,
-    when,
+    access, add, ask, batch, calendar, checklist, comments, feedback, groups, guide, history,
+    import, lists, plan, reminder, report, routine, settings, sharing, tips, updates, usage,
+    view_links, when,
 };
 use crate::features::{account, complete, files, list, records};
 #[cfg(feature = "screens")]
@@ -86,6 +86,10 @@ pub enum Event {
     /// `send-feedback.svelte.ts`).
     #[cfg(feature = "screens")]
     Feedback(feedback::Event),
+    /// [`ask`]: the person's own model, its consent and log, Suggest steps (`screens` feature:
+    /// the web keeps its own, `lib/ai/`).
+    #[cfg(feature = "screens")]
+    Ask(ask::Event),
     /// [`report`]: a crash's report, asked for or always sent (`screens` feature: the web sends
     /// its own, `asked-report.svelte.ts`).
     #[cfg(feature = "screens")]
@@ -203,6 +207,9 @@ pub struct Core {
     /// The feedback on its way ([`feedback`]).
     #[cfg(feature = "screens")]
     feedback: feedback::Feedback,
+    /// The requests to the model under way ([`ask`]).
+    #[cfg(feature = "screens")]
+    ask: ask::Ask,
     /// The running file transfers ([`files`]), for cancelling them.
     files: files::State,
 }
@@ -245,6 +252,8 @@ impl Core {
             tips: tips::Tips::default(),
             #[cfg(feature = "screens")]
             feedback: feedback::Feedback::default(),
+            #[cfg(feature = "screens")]
+            ask: ask::Ask::default(),
             files: files::State::default(),
         }
     }
@@ -343,6 +352,8 @@ impl Core {
             Event::Tips(e) => tips::update(&self.tips, &self.screens, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Feedback(e) => feedback::update(&self.feedback, &mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
+            Event::Ask(e) => ask::update(&self.ask, &self.screens, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Report(e) => report::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
@@ -666,7 +677,10 @@ impl Core {
         self.next_id = next_id;
         self.waiting.append(&mut asked);
         // The store cleared (a log-out, a local profile deleted): the comments not sent it held go
-        // from the screens too, and a read of one on its way isn't taken.
+        // from the screens too, and a read of one on its way isn't taken. What's on its way to
+        // Ask's model is broken off, and its answer dropped.
+        #[cfg(feature = "screens")]
+        let mut requests = requests;
         #[cfg(feature = "screens")]
         if requests.iter().any(|r| {
             matches!(
@@ -675,6 +689,8 @@ impl Core {
             )
         }) {
             self.screens.forget_comment_drafts();
+            let cancelled = self.ask.forget().into_iter();
+            requests.extend(cancelled.map(|effect| Request { id: None, effect }));
         }
         requests
     }

@@ -11,3 +11,5 @@ crates/ensydo-server/src/outbound.rs : 192.168.7.25
 crates/ensydo-server/tests/fetch.rs : 192.168.7.25
 # The native Android app's link titles refuse them too (LinkTitles.kt), and its test proves it.
 apps/android/native/app/src/test/java/com/ensydo/nativeapp/LinkTitlesTest.kt : 192.168.7.25
+# Ask's model on the own network: plain http is allowed only there, and the test proves it.
+crates/ensydo-core/src/features/ask/place.rs : 192.168.7.25
