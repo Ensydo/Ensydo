@@ -546,8 +546,9 @@
    * The save failed (or gave no task): what was written is kept for the next new task, wherever
    * it's started (it may be gone from the screen by now), and a banner says so.
    */
-  function notSaved(title: string, written: DraftContents, writtenFiles: File[]) {
-    const kept = keptDrafts.keep(written, writtenFiles);
+  function notSaved(title: string, written: DraftContents, writtenFiles: File[], at: number) {
+    // (From when it was added: found at the next start, added after all, it goes with it.)
+    const kept = keptDrafts.keep(written, writtenFiles, at);
     feedback.warn({
       key: 'task-not-saved',
       message: m.task_not_saved({ title }),
@@ -582,6 +583,7 @@
     // As written, in case the save fails.
     const written = contents();
     const writtenFiles = [...files];
+    const pressed = Date.now();
     // Plain values: state proxies can't be stored.
     const saving = onadd({
       ...$state.snapshot({
@@ -617,7 +619,7 @@
             }
           : {}),
       }),
-      ...(saved || restored ? { drafted: restored ? 0 : savedAt } : {}),
+      drafted: restored ? 0 : saved ? savedAt : pressed,
       // Not a snapshot: Files are kept as they are.
       ...(files.length ? { files: [...files] } : {}),
     });
@@ -634,7 +636,7 @@
           ...state,
           ms: Math.round(performance.now() - started),
         });
-        stuck = notSaved(title, written, writtenFiles);
+        stuck = notSaved(title, written, writtenFiles, pressed);
       }, SAVE_STUCK_MS);
       saving.then(
         (id) => {
@@ -642,7 +644,7 @@
           const ms = Math.round(performance.now() - started);
           if (!id) {
             reportAddLoss('save gave no task', { ...state, ms });
-            if (!stuck) notSaved(title, written, writtenFiles);
+            if (!stuck) notSaved(title, written, writtenFiles, pressed);
             return;
           }
           addStep('saved', { ms });
@@ -659,7 +661,7 @@
             ms: Math.round(performance.now() - started),
             error: err instanceof Error ? err.name : typeof err,
           });
-          if (!stuck) notSaved(title, written, writtenFiles);
+          if (!stuck) notSaved(title, written, writtenFiles, pressed);
         },
       );
     } else addStep('added', { promise: false });
