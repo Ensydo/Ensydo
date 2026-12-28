@@ -65,7 +65,6 @@ import com.ensydo.nativeapp.ui.PICK_GAP
 import com.ensydo.nativeapp.ui.rememberHeld
 import com.ensydo.nativeapp.ui.SheetGroup
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.Radii
 import java.time.LocalDate
@@ -234,7 +233,6 @@ internal fun PlanSheet(plan: PlanUi, model: ScreenState<CalendarPlanModel>?) {
             plan.state.sheet = false
             plan.state.slot = null
         },
-        look = SheetLook.Tiles,
     ) { PlanSheetBody(plan, model) }
 }
 

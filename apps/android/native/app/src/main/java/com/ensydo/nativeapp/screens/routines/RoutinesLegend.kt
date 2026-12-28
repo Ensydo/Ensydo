@@ -35,7 +35,6 @@ import com.ensydo.nativeapp.ui.lucide.SkipForward
 import com.ensydo.nativeapp.ui.SheetGroup
 import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 
 /**
@@ -46,7 +45,7 @@ import com.ensydo.nativeapp.ui.tokens.FontWeights
 // @feature:habits.sidebar
 @Composable
 internal fun RoutinesLegendSheet(visible: Boolean, onDismiss: () -> Unit) {
-    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
         SheetHead(stringResource(R.string.routines_legend))
         SheetGroups(Modifier.testTag("routines-legend-sheet")) { RoutinesLegend() }
     }

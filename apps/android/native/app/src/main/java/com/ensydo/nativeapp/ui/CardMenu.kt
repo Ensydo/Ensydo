@@ -73,7 +73,7 @@ fun CardMoreSheet(
     val look = sheetLook()
     val held = rememberHeld(visible, entries)
     val heldSet = rememberHeld(visible, set)
-    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = look) {
+    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
         CardMenuPages(look, held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag, heldSet, onDismiss)
     }
 }

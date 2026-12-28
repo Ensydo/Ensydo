@@ -4,17 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.screens.settings.OwnProfile
 import com.ensydo.nativeapp.screens.settings.ProfileSettings
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.SheetSurface
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
 import org.junit.Test
@@ -46,13 +44,7 @@ class InvitationsScreenshotTest {
                     InvitationList(InvitationsState(sample), none, Modifier.padding(16.dp))
                     ProfileSettings(OwnProfile(name = "Alice"), {}, Modifier.padding(top = 8.dp))
                 }
-                val r = EnsydoTokens.radius.sheet
-                Column(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp),
-                ) {
-                    NameSheetContent(sample.invitations.first(), sample.nameGuess, busy = false, onSave = {}, onSkip = {})
-                }
+                Box(Modifier.align(Alignment.BottomCenter)) { SheetSurface { NameSheetContent(sample.invitations.first(), sample.nameGuess, busy = false, onSave = {}, onSkip = {}) } }
             }
         }
     }

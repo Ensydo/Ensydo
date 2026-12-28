@@ -146,7 +146,6 @@ fun BoxScope.RoutineLayer(
             if (sharing) vm.closeShare()
             onOpen(null)
         },
-        look = look,
         // @feature:views.sheet-drag
         half = true,
     ) {

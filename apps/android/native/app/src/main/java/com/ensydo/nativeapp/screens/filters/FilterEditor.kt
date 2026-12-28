@@ -52,7 +52,6 @@ import com.ensydo.nativeapp.ui.rememberHeld
 import com.ensydo.nativeapp.ui.SheetGroup
 import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -247,7 +246,7 @@ private fun assigneeLabel(a: AssigneePick): String {
 @Composable
 fun FilterEditorSheet(host: FilterEditorHost) {
     val open by host.open.collectAsState()
-    EnsydoSheet(visible = open != null, onDismiss = host::close, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = open != null, onDismiss = host::close) {
         val o = open
         val vm = o?.let { viewModel(it.owner) { FilterEditorViewModel(host.screens, it.id) } }
         val model = vm?.run { state.collectAsState().value }

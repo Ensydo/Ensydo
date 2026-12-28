@@ -30,7 +30,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -48,19 +47,6 @@ import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
-
-@Composable
-internal fun SheetTitle(text: String, maxLines: Int = 3) {
-    if (LocalSheetLook.current?.joined == true) return SheetHead(text, lines = maxLines)
-    Txt(
-        text,
-        Type.sheetTitle,
-        LocalColors.current.foreground,
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
-        align = TextAlign.Center,
-        maxLines = maxLines,
-    )
-}
 
 /** A white group of a sheet's form: its fields and what belongs to them (a hint, a link, what was wrong). */
 @Composable
@@ -228,8 +214,7 @@ internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: 
 }
 
 /** A sheet's button, across the sheet with its margins: as wide as the groups over it. */
-@Composable
-private fun sheetButton(): Modifier = Modifier.padding(horizontal = if (LocalSheetLook.current?.joined == true) 12.dp else 16.dp, vertical = 8.dp).fillMaxWidth()
+private fun sheetButton(): Modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth()
 
 private fun buttonHeight(small: Boolean): Dp = if (small) ControlsTouch.controlXs else 48.dp
 

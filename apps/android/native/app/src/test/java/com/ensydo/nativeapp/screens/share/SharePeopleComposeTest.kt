@@ -188,7 +188,7 @@ class SharePeopleComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("share-security-code").assertExists()
         rule.onNodeWithTag("share-details-key-changed").assertExists()
         assertEquals(0, count("list-invite"))
-        rule.onNodeWithTag("share-details-back").performClick()
+        rule.onNodeWithTag("page-back").performClick()
         await { count("list-invite") == 1 && count("share-person-details") == 0 }
     }
 

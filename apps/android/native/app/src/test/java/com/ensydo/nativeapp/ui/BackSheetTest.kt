@@ -33,11 +33,11 @@ class BackSheetTest : NotesComposeTest() {
     private var dismissed = 0
     private lateinit var backs: OnBackPressedDispatcher
 
-    private fun show(style: String?, look: SheetLook? = null, reduced: Boolean = false) {
+    private fun show(style: String?, reduced: Boolean = false) {
         rule.setContent {
             EnsydoTheme {
                 CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.BackSheets, style), LocalMotion provides Motion(reduced)) {
-                    EnsydoSheet(open, { dismissed++; if (!busy) open = false }, look = look) {
+                    EnsydoSheet(open, { dismissed++; if (!busy) open = false }) {
                         backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
                         Box(Modifier.fillMaxWidth().height(300.dp).testTag("inside"))
                     }
@@ -76,24 +76,24 @@ class BackSheetTest : NotesComposeTest() {
 
     @Test
     fun everyStyleMovesItAndLetGoItIsClosedOnce() {
-        for (style in DevSwitches.BackSheets.options) for (look in listOf(null, SheetLook.entries.first())) {
+        for (style in DevSwitches.BackSheets.options) {
             dismissed = 0
-            closes(style, look)
+            closes(style)
         }
     }
 
-    private var case by mutableStateOf<Pair<String, SheetLook?>?>(null)
+    private var case by mutableStateOf<String?>(null)
     private var set = false
 
-    private fun closes(style: String, look: SheetLook?) {
+    private fun closes(style: String) {
         if (!set) {
             set = true
             rule.setContent {
-                case?.let { (s, l) ->
-                    androidx.compose.runtime.key(s, l) {
+                case?.let { s ->
+                    androidx.compose.runtime.key(s) {
                         EnsydoTheme {
                             CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.BackSheets, s)) {
-                                EnsydoSheet(open, { dismissed++; open = false }, look = l) {
+                                EnsydoSheet(open, { dismissed++; open = false }) {
                                     backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
                                     Box(Modifier.fillMaxWidth().height(300.dp).testTag("inside"))
                                 }
@@ -105,7 +105,7 @@ class BackSheetTest : NotesComposeTest() {
         }
         rule.runOnUiThread {
             open = true
-            case = style to look
+            case = style
             Snapshot.sendApplyNotifications()
         }
         rule.waitForIdle()
@@ -120,12 +120,12 @@ class BackSheetTest : NotesComposeTest() {
         }
         rule.runOnUiThread { backs.onBackPressed() }
         rule.waitForIdle()
-        assertEquals("$style $look", 1, dismissed)
+        assertEquals(style, 1, dismissed)
         rule.onNodeWithTag("inside").assertDoesNotExist()
         // Opened again it stands where it was.
         rule.runOnUiThread { open = true; Snapshot.sendApplyNotifications() }
         rule.waitForIdle()
-        assertEquals("$style $look", rest, drawn())
+        assertEquals(style, rest, drawn())
     }
 
     @Test

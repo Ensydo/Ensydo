@@ -93,7 +93,6 @@ import com.ensydo.nativeapp.ui.rowIcon
 import com.ensydo.nativeapp.ui.SheetGroup
 import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.TimePicker
 import com.ensydo.nativeapp.ui.timeLabel
 import com.ensydo.nativeapp.ui.Txt
@@ -692,7 +691,7 @@ private fun unitLabel(unit: String) = stringResource(
 @Composable
 fun RoutineEditorSheet(host: RoutineEditorHost) {
     val open by host.open.collectAsState()
-    EnsydoSheet(visible = open != null, onDismiss = host::close, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = open != null, onDismiss = host::close) {
         val o = open
         val vm = o?.let { viewModel(it.owner) { RoutineEditorViewModel(host.screens, it.editing) } }
         val model = vm?.run { state.collectAsState().value }

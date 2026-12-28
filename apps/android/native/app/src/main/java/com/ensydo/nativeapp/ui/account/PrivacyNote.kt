@@ -41,7 +41,6 @@ import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Server
 import com.ensydo.nativeapp.ui.SheetGroup
 import com.ensydo.nativeapp.ui.SheetHead
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 
@@ -78,7 +77,7 @@ internal fun ColumnScope.EncryptedNote(onPrivacy: () -> Unit) {
 @Composable
 internal fun PrivacySheet(visible: Boolean, info: InstanceInfo?, onDismiss: () -> Unit) {
     // @feature:views.sheet-drag
-    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = SheetLook.Tiles, half = true) {
+    EnsydoSheet(visible = visible, onDismiss = onDismiss, half = true) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp).testTag("privacy-dialog")) {
             SheetHead(stringResource(R.string.privacy_title))
             PrivacyNote(info)

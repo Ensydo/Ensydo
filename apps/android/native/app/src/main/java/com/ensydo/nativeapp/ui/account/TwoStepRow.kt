@@ -61,7 +61,6 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ShieldCheck
 import com.ensydo.nativeapp.ui.rememberHeld
-import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.SheetText
 import java.time.Instant
 import java.time.ZoneId
@@ -157,7 +156,7 @@ fun TwoStepRow(state: TwoStepState, on: TwoStepActions) {
     // (Still so while it rides down with them.)
     val secret = rememberHeld(sheet != null, sheet == TwoStepSheet.Setup || sheet == TwoStepSheet.Codes)
     // While a change is on the core the sheet stays: its end decides what shows next.
-    EnsydoSheet(visible = sheet != null, onDismiss = on.close, dismissible = !secret && !state.busy, look = SheetLook.Tiles) {
+    EnsydoSheet(visible = sheet != null, onDismiss = on.close, dismissible = !secret && !state.busy) {
         // (Held in the sheet, so the secret goes with it.)
         val held = rememberHeld(sheet != null, state)
         SheetForm(step = held.sheet) {

@@ -60,7 +60,7 @@ typealias SheetPageBody = @Composable ColumnScope.(SheetNav) -> Unit
 /** [body] as a sheet of its own (its chip was tapped): no arrow, and a pick that ends it closes it. */
 @Composable
 fun PageSheet(visible: Boolean, onDismiss: () -> Unit, half: Boolean = false, body: SheetPageBody) {
-    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = SheetLook.Tiles, half = half) { body(SheetNav(null, onDismiss, onDismiss)) }
+    EnsydoSheet(visible = visible, onDismiss = onDismiss, half = half) { body(SheetNav(null, onDismiss, onDismiss)) }
 }
 
 /** A row to pick, or one that opens a page. */
