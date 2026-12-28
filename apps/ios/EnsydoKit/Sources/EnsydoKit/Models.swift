@@ -473,6 +473,11 @@ public struct RepeatFacts: Hashable, Sendable, Decodable {
   /// How many times are left.
   public let left: Int?
   public let paused: Bool
+
+  /// Nothing of its own: every one of its unit, without an end.
+  public var plain: Bool {
+    interval == 1 && end == .never && !fromDone && !paused && !last && ownDays.isEmpty
+  }
 }
 
 /// How a reminder is said.
