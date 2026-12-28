@@ -644,6 +644,24 @@ fn a_server_that_is_down_is_waited_for_then_unreachable() {
     attached(ana.attach(&server, TASK, "a.txt", b"abc"));
 }
 
+/// The tests' own server: its port isn't given to another test's server or connection while it's
+/// down, or it couldn't come back.
+#[test]
+fn a_server_that_is_down_keeps_its_port() {
+    let Some(mut server) = Server::start() else {
+        return;
+    };
+    server.down();
+    // Without address reuse, as a connection or a new listener gets a port from the system.
+    let taken = tokio::net::TcpSocket::new_v4().unwrap().bind(server.addr());
+    assert_eq!(
+        taken.unwrap_err().kind(),
+        std::io::ErrorKind::AddrInUse,
+        "someone else got the port"
+    );
+    server.up();
+}
+
 /// Random bytes, as a user's photo or archive.
 fn random_bytes(n: usize) -> Vec<u8> {
     let mut data = vec![0; n];
