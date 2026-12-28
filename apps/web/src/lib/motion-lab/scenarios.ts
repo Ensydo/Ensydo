@@ -1612,7 +1612,8 @@ const STAGED: Scenario[] = [
     task: 'Greek yoghurt',
     other: 'Spinach',
     viewport: 'desktop',
-    sequence: ['open', 'delete', 'open-switch'],
+    // (Then another task's row: the deleted one's was still going, or gone, by when it was tapped.)
+    sequence: ['open', 'delete', 'switch'],
   },
   {
     id: 'list-end',
