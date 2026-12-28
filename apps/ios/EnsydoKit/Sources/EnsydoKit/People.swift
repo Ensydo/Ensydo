@@ -42,6 +42,36 @@ public struct Members: Hashable, Sendable, Decodable {
   public let ownerName: String?
   public let people: [Person]
   public let pending: [Pending]
+  /// Whom its tasks can be given to: its members, not those only invited.
+  public let assignees: [Person]
+  /// It's shared: its tasks can be assigned.
+  public let canAssign: Bool
+}
+
+/// Whom a list's tasks can be assigned to.
+@MainActor
+@Observable
+public final class Assignees {
+  public private(set) var list: String?
+  /// Empty while the list isn't shared.
+  public private(set) var people: [Members.Person] = []
+  @ObservationIgnored private let hub: ScreenHub
+
+  public init(_ hub: ScreenHub) { self.hub = hub }
+
+  /// Until it's cancelled: in a `.task(id:)` of the list.
+  public func run(_ list: String?) async {
+    if self.list != list { people = [] }
+    self.list = list
+    guard let list else { return }
+    let screen = ScreenModel<Members>(.page(.members(list)), hub)
+    screen.onModel = { [weak self] in
+      guard self?.list == list else { return }
+      self?.people = $0.canAssign ? $0.assignees : []
+    }
+    screen.onMissing = { [weak self] in if self?.list == list { self?.people = [] } }
+    await screen.run()
+  }
 }
 
 /// "Anyone with the link". Its address opens the list: never logged nor kept.
