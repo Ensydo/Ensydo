@@ -1,5 +1,6 @@
 import EnsydoCore
 import Foundation
+import Synchronization
 
 #if canImport(FoundationNetworking)
   import FoundationNetworking
@@ -21,14 +22,19 @@ final class LinkTitles {
   /// Pages read at the same time at most.
   static let atOnce = 4
 
-  private let fetch: @Sendable (URL) async -> String?
-  private let on: @MainActor () -> Bool
+  /// Reads a page; asked before each request of it whether that may still be.
+  typealias Fetch = @Sendable (URL, @escaping @Sendable () async -> Bool) async -> String?
+
+  private let fetch: Fetch
+  private let on: @MainActor @Sendable () -> Bool
   /// What was found, by address (nil: the page has none), so that a link typed twice is read once.
   private var known: [String: String?] = [:]
+  private var reading = 0
+  private var waiting: [CheckedContinuation<Void, Never>] = []
 
   init(
-    on: @escaping @MainActor () -> Bool = { LinkTitles.on },
-    fetch: @escaping @Sendable (URL) async -> String? = { await WebPage.html($0) }
+    on: @escaping @MainActor @Sendable () -> Bool = { LinkTitles.on },
+    fetch: @escaping Fetch = { await WebPage.html($0, while: $1) }
   ) {
     (self.on, self.fetch) = (on, fetch)
   }
@@ -42,26 +48,28 @@ final class LinkTitles {
     }
   }
 
+  /// The links typed into `field` that are still bare, those of an earlier time whose title hasn't
+  /// come yet among them.
+  nonisolated static func typed(in field: inout Typed, server: String) -> [String] {
+    guard field.text.localizedCaseInsensitiveContains("http") else {
+      field.links = []
+      return []
+    }
+    // One that had its title as the field was entered isn't waited for any more.
+    if !field.links.isEmpty {
+      field.links.formIntersection(linksToTitle(text: field.entered, server: server))
+    }
+    field.links.formUnion(new(in: field.text, before: field.entered, server: server))
+    guard !field.links.isEmpty else { return [] }
+    return linksToTitle(text: field.text, server: server).filter(field.links.contains)
+  }
+
   /// The titles of those of `urls` that have one.
   func titles(_ urls: [String]) async -> [String: String] {
     guard on() else { return [:] }
     let urls = Array(urls.prefix(Self.most))
-    var left = urls.filter { known[$0] == nil }[...]
-    while !left.isEmpty, on() {
-      let now = left.prefix(Self.atOnce)
-      left = left.dropFirst(Self.atOnce)
-      await withTaskGroup(of: (String, read: Bool, title: String?).self) { group in
-        for url in now {
-          group.addTask { [fetch] in
-            guard let page = URL(string: url), let html = await fetch(page) else {
-              return (url, false, nil)
-            }
-            return (url, true, pageTitle(html: html))
-          }
-        }
-        // One that wasn't reached is asked again the next time it's typed.
-        for await (url, read, title) in group where read { known.updateValue(title, forKey: url) }
-      }
+    await withTaskGroup(of: Void.self) { group in
+      for url in urls where known[url] == nil { group.addTask { await self.read(url) } }
     }
     // Switched off while the pages were read: none of it is used.
     guard on() else { return [:] }
@@ -70,6 +78,24 @@ final class LinkTitles {
     }
     if known.count > 200 { known = [:] }
     return found
+  }
+
+  /// Waits until fewer than `atOnce` pages are read, whichever task they're for.
+  private func read(_ url: String) async {
+    if reading < Self.atOnce {
+      reading += 1
+    } else {
+      // The place is handed over, still counted.
+      await withCheckedContinuation { waiting.append($0) }
+    }
+    defer { if waiting.isEmpty { reading -= 1 } else { waiting.removeFirst().resume() } }
+    // Read or switched off meanwhile.
+    guard known[url] == nil, on(), let page = URL(string: url) else { return }
+    // One that isn't reached is asked again the next time it's typed.
+    guard let html = await fetch(page, { [on] in await on() }) else { return }
+    let title = await Task.detached { pageTitle(html: html) }.value
+    // Letters that couldn't be read: no title rather than a broken one.
+    known.updateValue(title.flatMap { $0.contains("\u{FFFD}") ? nil : $0 }, forKey: url)
   }
 }
 
@@ -82,14 +108,23 @@ enum WebPage {
   static let time: TimeInterval = 15
   static let hops = 5
 
-  static func html(_ url: URL) async -> String? {
+  /// `allowed` is asked before each request; `resolves` and `read` are the tests' to replace.
+  static func html(
+    _ url: URL, while allowed: @Sendable () async -> Bool = { true },
+    resolves: @Sendable (String, TimeInterval) async -> Bool = { await isOnTheInternet($0, within: $1) },
+    read: @Sendable (URL, TimeInterval) async -> PageRead.End = {
+      await PageRead($0, seconds: $1).run()
+    }
+  ) async -> String? {
     let until = Date() + time
     var at = url
     for _ in 0...hops {
+      guard let host = host(at), await allowed(),
+        await resolves(host, until.timeIntervalSinceNow)
+      else { return nil }
       let left = until.timeIntervalSinceNow
-      guard left > 0, let host = host(at) else { return nil }
-      guard await Task.detached(operation: { resolvesPublic(host) }).value else { return nil }
-      switch await PageRead(at, seconds: left).run() {
+      guard left > 0 else { return nil }
+      switch await read(at, left) {
       case .moved(let to):
         guard let next = URL(string: to, relativeTo: at)?.absoluteURL else { return nil }
         at = next
@@ -114,6 +149,19 @@ enum WebPage {
       host != "home.arpa"
     else { return nil }
     return host
+  }
+
+  /// `resolvesPublic`, on a thread of its own as it waits for the network; false after `seconds`.
+  static func isOnTheInternet(
+    _ host: String, within seconds: TimeInterval,
+    look: @escaping @Sendable (String) -> Bool = { resolvesPublic($0) }
+  ) async -> Bool {
+    guard seconds > 0 else { return false }
+    return await withCheckedContinuation { (waiting: CheckedContinuation<Bool, Never>) in
+      let end = Once(waiting)
+      DispatchQueue.global(qos: .utility).async { end.say(look(host)) }
+      DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + seconds) { end.say(false) }
+    }
   }
 
   /// All the addresses `host` has are on the internet.
@@ -172,6 +220,18 @@ enum WebPage {
   }
 }
 
+/// Two may answer; the first does.
+private final class Once: Sendable {
+  private let waiting: Mutex<CheckedContinuation<Bool, Never>?>
+  init(_ waiting: CheckedContinuation<Bool, Never>) { self.waiting = Mutex(waiting) }
+  func say(_ answer: Bool) {
+    waiting.withLock { one in
+      defer { one = nil }
+      return one
+    }?.resume(returning: answer)
+  }
+}
+
 /// One request of a page, ended once it isn't one or enough of it is here.
 final class PageRead: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   enum End: Sendable, Equatable { case page(String), moved(String), nothing }
@@ -180,7 +240,7 @@ final class PageRead: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   private let seconds: TimeInterval
   // Only on the session's queue, one call at a time.
   private var data = Data()
-  private var latin = false
+  private var charset: String?
   private var end: End?
   private var waiting: CheckedContinuation<End, Never>?
 
@@ -190,6 +250,8 @@ final class PageRead: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     r.setValue("Ensydo", forHTTPHeaderField: "User-Agent")
     r.setValue(
       "text/html, application/xhtml+xml;q=0.9, */*;q=0.1", forHTTPHeaderField: "Accept")
+    // Otherwise iOS sends the phone's languages.
+    r.setValue("*", forHTTPHeaderField: "Accept-Language")
     (request, self.seconds) = (r, seconds)
   }
 
@@ -228,7 +290,10 @@ final class PageRead: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     } else if status != 200 || type?.contains("html") == false {
       end = .nothing
     }
-    latin = type.map { $0.contains("8859-1") || $0.contains("windows-1252") } ?? false
+    charset = type?.split(separator: ";").dropFirst().lazy
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .first { $0.hasPrefix("charset=") }
+      .map { $0.dropFirst(8).trimmingCharacters(in: CharacterSet(charactersIn: "\"' ")) }
     completionHandler(end == nil ? .allow : .cancel)
   }
 
@@ -246,8 +311,42 @@ final class PageRead: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   }
 
   private var text: String {
-    if latin, let text = String(data: data, encoding: .windowsCP1252) { return text }
+    Self.text(data, charset: charset)
+  }
+
+  /// What isn't readable in its charset becomes U+FFFD.
+  static func text(_ data: Data, charset: String?) -> String {
+    let encoding: String.Encoding? =
+      switch charset {
+      case nil, "utf-8", "utf8": nil
+      // What browsers take these for.
+      case "iso-8859-1", "latin1", "us-ascii", "windows-1252": .windowsCP1252
+      case let name?: named(name)
+      }
+    if let encoding, let text = String(data: data, encoding: encoding) { return text }
+    // A page cut at the limit can end within a letter.
+    if let encoding, data.count >= WebPage.most {
+      for less in 1...3 {
+        if let text = String(data: data.dropLast(less), encoding: encoding) { return text }
+      }
+    }
     return String(decoding: data, as: UTF8.self)
+  }
+
+  private static func named(_ charset: String) -> String.Encoding? {
+    #if canImport(Darwin)
+      let known = CFStringConvertIANACharSetNameToEncoding(charset as CFString)
+      guard known != kCFStringEncodingInvalidId else { return nil }
+      return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(known))
+    #else
+      return switch charset {
+      case "shift_jis": .shiftJIS
+      case "euc-jp": .japaneseEUC
+      case "iso-8859-2": .isoLatin2
+      case "windows-1251": .windowsCP1251
+      default: nil
+      }
+    #endif
   }
 }
 
@@ -255,10 +354,17 @@ extension Session {
   /// Whether this phone reads the titles of links; a change holds at once.
   public static let linkTitles = LinkTitles.key
 
-  /// The links in a task's text that weren't in it `before` get their pages' titles, in the task as
-  /// it is by then.
-  public func titleLinks(in id: String, _ text: String, before: String = "") {
-    let urls = LinkTitles.new(in: text, before: before, server: server?.absoluteString ?? "")
+  /// The links in a new task's text get their pages' titles, in the task as it is by then.
+  func titleLinks(in id: String, _ text: String) {
+    titleLinks(in: id, LinkTitles.new(in: text, before: "", server: server?.absoluteString ?? ""))
+  }
+
+  /// The same for the links typed into a field of a task, once it's left.
+  public func titleLinks(in id: String, _ field: inout Typed) {
+    titleLinks(in: id, LinkTitles.typed(in: &field, server: server?.absoluteString ?? ""))
+  }
+
+  private func titleLinks(in id: String, _ urls: [String]) {
     guard !urls.isEmpty else { return }
     Task {
       let titles = await pages.titles(urls)
