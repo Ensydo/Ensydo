@@ -11,6 +11,7 @@ import {
   pauseForPage,
   readHot,
   RecordTooLargeError,
+  storedSpaces,
   updateItem,
   updateItems,
   subtasksAlong,
@@ -23,6 +24,7 @@ import {
   type LocalRecord,
   type SectionValues,
   type ShownChange,
+  type SpaceInfo,
   type SyncEngine,
   type Task,
   type View,
@@ -153,8 +155,19 @@ export class LocalData {
       .sort()
       .join(),
   );
+  /** Whose each list is, for which one is the Inbox: those of its spaces it depends on, joined */
+  readonly #owners = $derived(
+    app.spaces
+      .filter((s) => s.kind === 'list' || s.kind === 'personal')
+      .map((s) => `${s.id}:${s.role}:${s.members > 1 || !!s.link}:${s.inbox ?? '-'}`)
+      .sort()
+      .join(),
+  );
+  /** The spaces as the view was last built with: read with the lists' records, or a sync's */
+  #spaces: readonly SpaceInfo[] = [];
   readonly #builder = new ViewBuilder({
     inboxName,
+    spaces: () => this.#spaces,
     me: () => app.engine?.personalSpace ?? null,
     watched: () =>
       new Map(
@@ -237,6 +250,16 @@ export class LocalData {
       if (watched !== null && now !== watched && untrack(() => this.loaded))
         this.view = this.#builder.watchedChanged();
       watched = now;
+    });
+    // A list shared, or its people gone (empty before this session's first sync: the reads have the
+    // stored ones).
+    let owners = '';
+    $effect(() => {
+      const now = this.#owners;
+      if (!now || now === owners) return;
+      owners = now;
+      this.#spaces = untrack(() => app.spaces);
+      if (untrack(() => this.loaded)) this.view = this.#builder.watchedChanged();
     });
     $effect(() => {
       const db = app.db;
@@ -505,8 +528,9 @@ export class LocalData {
               if (whole) {
                 // (The early read has no cold ones: not when some are asked for already.)
                 const started = await early;
+                const start = started && !coldAll && !coldSpaces.size ? started : null;
                 const r =
-                  (started && !coldAll && !coldSpaces.size ? started : null) ??
+                  start?.records ??
                   (coldAll
                     ? await storage.all(this.loaded ? step : undefined)
                     : [
@@ -522,6 +546,8 @@ export class LocalData {
                             ).flat()),
                       ]);
                 early = null;
+                // (After the records: a sync stores the spaces first.)
+                const spaces = start?.spaces ?? (await storedSpaces(storage));
                 span?.read(r.length);
                 // (As below: built and drawn after a motion playing now. Before the records
                 // read go in: until then what an edit meanwhile shows is built on the old ones,
@@ -537,6 +563,7 @@ export class LocalData {
                 }
                 // (Read all again: `records` keeps the ones shown till then.)
                 this.#records ??= [...byId.values()];
+                this.#spaces = spaces;
                 byId.clear();
                 // withStart: a tab from an older version may have written here (storage.ts).
                 settings = undefined;
@@ -564,6 +591,9 @@ export class LocalData {
                           known,
                         )
                       : await storage.getMany(ids, known);
+                  const spaces = got.some((r) => r && r.id === r.spaceId)
+                    ? await storedSpaces(storage)
+                    : null;
                   span?.compare(ids, got, (id) => byId.get(id));
                   // Changes from elsewhere wait for a motion that plays now: working out the
                   // view and drawing it would take its frames (FexwPUA7). After the database was
@@ -579,6 +609,7 @@ export class LocalData {
                     await holdUnlessWanted();
                     span?.lap('held');
                   }
+                  if (spaces) this.#spaces = spaces;
                   ids.forEach((id, i) => {
                     const rec = got[i];
                     // Unchanged: as it is in the view already.

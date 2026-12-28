@@ -120,6 +120,7 @@ pub const MERGE_STRATEGIES: &[(&str, &[(&str, Strategy)])] = &[
         "settings",
         &[
             ("accent", L),
+            ("inbox", L),
             ("tagColors", L),
             ("timeFormat", L),
             ("dateFormat", L),

@@ -10,7 +10,7 @@ use ensydo_core::screens::members::auto_tag_color;
 use ensydo_core::screens::settings::{
     DETAIL_ACTIONS, SectionWords, build, detail_shown, search, toggle_detail_action,
 };
-use ensydo_kernel::view::{Record, ViewOptions, project};
+use ensydo_kernel::view::{ListOwners, Record, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -48,6 +48,7 @@ fn the_settings_screen_is_the_webs() {
             inbox_name: "Inbox",
             me: fx["me"].as_str(),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     );
     let cases = fx["cases"].as_array().unwrap();
@@ -104,6 +105,7 @@ fn a_note_swipes_only_what_fits_a_note() {
             inbox_name: "Inbox",
             me: None,
             watched: &IndexMap::new(),
+            owners: &ListOwners::default(),
         },
     );
     let fields = json!({ "swipeRight": "tomorrow", "swipeLeft": "menu" });
@@ -170,6 +172,7 @@ fn the_sections_are_the_webs_in_its_order_and_search_finds_their_settings() {
             inbox_name: "Inbox",
             me: None,
             watched: &IndexMap::new(),
+            owners: &ListOwners::default(),
         },
     );
     let s = serde_json::to_value(build(&view, None)).unwrap();
@@ -333,6 +336,7 @@ fn the_detail_actions_shown_are_the_chosen_ones_in_the_rows_order() {
             inbox_name: "Inbox",
             me: Some("u1"),
             watched: &IndexMap::new(),
+            owners: &ListOwners::default(),
         },
     );
     let s = build(&view, None);

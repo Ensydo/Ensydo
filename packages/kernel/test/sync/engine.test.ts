@@ -1278,7 +1278,8 @@ describe('SyncEngine', () => {
     });
     const list = await createList(first, { name: 'Inbox', order: 'a0', inbox: true });
     await first.sync();
-    // (The next pull brings its own records back once.)
+    // (The next pulls bring its own records back once, the settings naming the Inbox last.)
+    await first.sync();
     await first.sync();
     Object.assign(first.pulled, { pages: 0, empty: 0, records: 0, applyMs: 0, applyMaxMs: 0 });
     await first.sync();
@@ -1488,8 +1489,8 @@ describe('SyncEngine', () => {
     });
     await b.sync();
     const all = await storage.all();
-    // Key, owner and list record.
-    expect(all.length).toBe(3);
+    // Key, owner and list record, and the settings, which name the Inbox.
+    expect(all.length).toBe(4);
     for (const rec of all) {
       expect(rec.payload).toBeNull();
       expect(rec.pending).not.toBeNull();
@@ -1521,8 +1522,8 @@ describe('SyncEngine', () => {
     } finally {
       console.warn = warn;
     }
-    // The key and owner records (master key); the list record waits for its key, unread.
-    expect(warned).toHaveLength(2);
+    // The key, owner and settings records (master key); the list record waits for its key, unread.
+    expect(warned).toHaveLength(3);
     for (const w of warned)
       expect(w).toMatch(
         /failed to decrypt: Record could not be decrypted \(master key, personal space, seq \d+\)$/,
@@ -1641,8 +1642,8 @@ describe('SyncEngine', () => {
     a.unlock(mk);
     await a.sync();
     expect(withoutHistory(await storage.dirty())).toEqual([]);
-    // Key, owner, list and task.
-    expect(server.records.size).toBe(4);
+    // Key, owner, list, task and settings (which list is the Inbox).
+    expect(server.records.size).toBe(5);
   });
 
   it('splits pushes by size, so large records never exceed the request limit', async () => {
@@ -1665,8 +1666,8 @@ describe('SyncEngine', () => {
       await createItem(engine, list, { title: `t${i}`, body: big, order: `a${i}` });
     await engine.sync();
     expect(withoutHistory(await storage.dirty())).toEqual([]);
-    // The 20 tasks, the list, its key and owner records.
-    expect(server.records.size).toBe(23);
+    // The 20 tasks, the list, its key and owner records, the settings (which is the Inbox).
+    expect(server.records.size).toBe(24);
     expect(server.pushes.length).toBeGreaterThan(1);
   });
 
@@ -2182,9 +2183,10 @@ describe('SyncEngine', () => {
           const server = new FakeServer();
           const masterKey = await generateKey();
           class Killed extends MemoryStorage {
-            kill = false;
-            override setMeta(key: string, value: string) {
-              if (this.kill && key === 'spaces') return Promise.reject(new Error('killed'));
+            /** Nothing is noted any more once this record is stored */
+            killAfter: string | null = null;
+            override async setMeta(key: string, value: string) {
+              if (this.killAfter && (await this.get(this.killAfter))) throw new Error('killed');
               return super.setMeta(key, value);
             }
           }
@@ -2198,11 +2200,11 @@ describe('SyncEngine', () => {
           const shared = await createList(a, { name: 'Shared', order: 'a1' });
           const task = await createItem(a, shared, { title: 'x', order: 'a0' });
           await a.sync();
-          // The app's end: the page's records are stored, but not yet that there is such a list.
-          storage.kill = true;
+          // The app's end: the page's records are stored, but nothing after them.
+          storage.killAfter = task;
           await expect((await device(storage)).sync()).rejects.toThrow('killed');
           expect(await storage.get(task)).toBeDefined();
-          storage.kill = false;
+          storage.killAfter = null;
           server.roles.set(shared, 'gone');
           const b = await device(storage);
           await b.sync();
@@ -2315,6 +2317,10 @@ describe('SyncEngine', () => {
           override setMeta(key: string, value: string) {
             if (this.kill && key === 'spaces') return Promise.reject(new Error('killed'));
             return super.setMeta(key, value);
+          }
+          override updateMeta(...args: Parameters<MemoryStorage['updateMeta']>) {
+            if (this.kill && args[0] === 'spaces') return Promise.reject(new Error('killed'));
+            return super.updateMeta(...args);
           }
         }
         const storage = new Killed();

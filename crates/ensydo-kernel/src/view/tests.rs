@@ -5,9 +5,11 @@
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
+use ensydo_types::protocol::{SpaceInfo, SpaceRole};
+
 use super::{
-    Record, ViewBuilder, ViewData, ViewOptions, compact, project, reference, whole_task,
-    whole_task_json,
+    ListOwners, Record, ViewBuilder, ViewData, ViewOptions, compact, project, reference,
+    whole_task, whole_task_json,
 };
 
 /// A small deterministic random source (xorshift64*), so a failing seed replays.
@@ -329,14 +331,36 @@ pub(super) fn same(a: &ViewData, b: &ViewData, at: &str) {
     );
 }
 
-/// Random options: who the user is, which lists they watch.
-pub(super) fn options(rng: &mut Rng) -> (Option<&'static str>, IndexMap<String, Option<String>>) {
+/// A list's space, as a pull says.
+pub(super) fn space(id: &str, role: SpaceRole, members: u32) -> SpaceInfo {
+    let space = json!({ "id": id, "kind": "list", "role": role, "members": members });
+    serde_json::from_value(space).unwrap()
+}
+
+/// Random options: who the user is, which lists they watch, whose the lists are.
+pub(super) fn options(
+    rng: &mut Rng,
+) -> (
+    Option<&'static str>,
+    IndexMap<String, Option<String>>,
+    ListOwners,
+) {
     let me = *rng.pick(&[None, Some(ME), Some("la")]);
     let mut watched = IndexMap::new();
     if rng.one_in(2) {
         watched.insert("lb".to_owned(), rng.one_in(2).then(|| "u1".to_owned()));
     }
-    (me, watched)
+    let mut spaces = Vec::new();
+    if !rng.one_in(3) {
+        for id in LISTS {
+            let role = *rng.pick(&[SpaceRole::Owner, SpaceRole::Owner, SpaceRole::Editor]);
+            let members = if rng.one_in(2) { 1 } else { 2 };
+            if !rng.one_in(3) {
+                spaces.push(space(id, role, members));
+            }
+        }
+    }
+    (me, watched, ListOwners::of(&spaces))
 }
 
 #[test]
@@ -355,11 +379,12 @@ fn the_indexed_build_is_the_old_one() {
                     b.add(record(&mut rng));
                 }
             }
-            let (me, watched) = options(&mut rng);
+            let (me, watched, owners) = options(&mut rng);
             let options = ViewOptions {
                 inbox_name: "Eingang",
                 me,
                 watched: &watched,
+                owners: &owners,
             };
             let records: Vec<&Record> = b.ids().filter_map(|id| b.get(id)).collect();
             let old = reference::build(&records, &options);
@@ -441,7 +466,7 @@ fn the_patched_view_is_the_view_built_at_once() {
     for seed in 0..400 {
         let mut rng = Rng::new(seed);
         let mut b = ViewBuilder::new();
-        let (mut me, mut watched) = options(&mut rng);
+        let (mut me, mut watched, mut owners) = options(&mut rng);
         let mut inbox = "Inbox";
         for step in 0..80 {
             let ids: Vec<String> = b.ids().map(str::to_owned).collect();
@@ -454,7 +479,7 @@ fn the_patched_view_is_the_view_built_at_once() {
                 }
             }
             if rng.one_in(8) {
-                (me, watched) = options(&mut rng);
+                (me, watched, owners) = options(&mut rng);
             }
             if rng.one_in(10) {
                 inbox = *rng.pick(&["Inbox", "Eingang"]);
@@ -464,6 +489,7 @@ fn the_patched_view_is_the_view_built_at_once() {
                 inbox_name: inbox,
                 me: me.or(guess.as_deref()),
                 watched: &watched,
+                owners: &owners,
             };
             let before = b.view().clone();
             let delta = b.update(&options);
@@ -545,6 +571,7 @@ fn breaking_a_loop_moves_the_task_that_was_on_top() {
         inbox_name: "Inbox",
         me: None,
         watched: &watched,
+        owners: &ListOwners::default(),
     };
     let mut b = ViewBuilder::new();
     // a → b → c → a: a, the smallest, is on top.
@@ -577,6 +604,7 @@ fn a_tree_that_loops_and_unloops_patches_as_built() {
         inbox_name: "Inbox",
         me: None,
         watched: &watched,
+        owners: &ListOwners::default(),
     };
     let ids = ["a", "b", "c", "d"];
     for seed in 0..200 {
@@ -624,6 +652,7 @@ fn compacts_a_task_to_what_the_view_reads() {
             inbox_name: "Inbox",
             me: None,
             watched: &IndexMap::new(),
+            owners: &ListOwners::default(),
         });
         b.view().tasks.get("r").cloned()
     };

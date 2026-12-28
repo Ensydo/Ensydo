@@ -121,7 +121,7 @@ use ensydo_kernel::habits::HabitRecord;
 use ensydo_kernel::quickadd::{ListName, Reading};
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::tasks::Obj;
-use ensydo_kernel::view::{Record, ViewBuilder, ViewData, ViewDelta, ViewOptions};
+use ensydo_kernel::view::{ListOwners, Record, ViewBuilder, ViewData, ViewDelta, ViewOptions};
 use ensydo_kernel::zone::Zone as _;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};

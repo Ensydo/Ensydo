@@ -172,7 +172,7 @@ fn loaded_at(
         panic!("{out:?}")
     };
     let out = core.resolve(id, Answer::Meta { value: None }).unwrap();
-    let [(id, StorageOp::All)] = storage(&out)[..] else {
+    let [(_, StorageOp::GetMeta { .. }), (id, StorageOp::All)] = storage(&out)[..] else {
         panic!("{out:?}")
     };
     core.update(Event::Screens(screens::Event::Show { key: key(None) }));

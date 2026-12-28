@@ -26,6 +26,7 @@ pub use backup::{
     BackupInfo, BackupRecord, BackupRecords, BackupSpace, RestoreOptions, RestoreResult,
 };
 mod deletions;
+mod inbox;
 mod keyring;
 mod pull;
 pub(crate) use pull::parse_iso_ms;
@@ -762,6 +763,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// When storage fails.
     pub async fn spaces(&self) -> Result<Vec<SpaceInfo>> {
         stored_spaces(&self.storage).await
+    }
+
+    /// Whose each list is, as of the last sync: which one is the Inbox ([`inbox_id_of`]) goes by
+    /// it. Read after the lists' records (a pull stores the spaces first).
+    ///
+    /// [`inbox_id_of`]: crate::view::inbox_id_of
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn list_owners(&self) -> Result<crate::view::ListOwners> {
+        Ok(crate::view::ListOwners::of(&self.spaces().await?))
     }
 
     /// `sharesTag`

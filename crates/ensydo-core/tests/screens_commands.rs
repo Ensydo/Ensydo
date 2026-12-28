@@ -5,7 +5,7 @@
 use ensydo_core::screens::commands::{self, Command};
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
-use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -64,6 +64,7 @@ fn view(with_inbox: bool) -> ViewData {
             inbox_name: "Inbox",
             me: Some("u1"),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     )
 }

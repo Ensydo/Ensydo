@@ -116,6 +116,9 @@ pub struct SettingsFields {
         with = "crate::js::nullable"
     )]
     pub accent: Option<Option<String>>,
+    /// The ID of the list that is the user's Inbox (set by the engine after a pull).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbox: Option<String>,
     /// Tag colours: palette names by tag key.
     #[serde(
         default,

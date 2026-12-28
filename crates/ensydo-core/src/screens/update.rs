@@ -419,6 +419,7 @@ pub fn resolve(
                 model.error = Some(crate::features::list::wrong_answer());
                 return Err(WrongAnswer);
             }
+            s.know_inboxes(&records, fx);
             s.apply(ids.into_iter().zip(records).collect(), true, fx);
         }
         (Waiting::CalendarCache, answer) => {
@@ -521,12 +522,13 @@ pub fn resolve(
             if !s.kept.is_empty() {
                 calendars::read_ahead(&mut s.calendars, fx);
             }
+            // So are the spaces: whose the lists are says which one is the Inbox.
+            s.ask_spaces(fx);
             s.reads_open += 1;
             fx.ask(
                 Effect::Storage(StorageOp::All),
                 crate::Waiting::Screens(Waiting::Load { generation }),
             );
-            s.read_spaces(fx);
         }
         (Waiting::Rescued { generation }, answer) => {
             // (A read that failed keeps what was read before.)

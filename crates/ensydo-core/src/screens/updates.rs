@@ -213,7 +213,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use ensydo_kernel::history::HistoryEvent;
-    use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
+    use ensydo_kernel::view::{ListOwners, Record, ViewData, ViewOptions, project};
     use indexmap::IndexMap;
     use serde_json::{Value, json};
 
@@ -292,6 +292,7 @@ mod tests {
                 inbox_name: "Inbox",
                 me: Some("me"),
                 watched: &watched,
+                owners: &ListOwners::default(),
             },
         )
     }

@@ -1,15 +1,18 @@
 import {
   dayProgress,
   fireTimes,
+  inboxIdOf,
   isEventReminder,
   isStreakReminder,
   streakSettingOf,
+  storedSpaces,
   type LocalRecord,
   NUDGE_ITEM,
   type EventReminder,
   type Payload,
   type ResolvedHabit,
   type ReminderPush,
+  type StorageAdapter,
   type StreakSetting,
   type WeekStart,
 } from '@ensydo/kernel';
@@ -211,9 +214,14 @@ export const eventFor = (events: readonly EventReminder[], msg: ReminderPush) =>
 export const isNudge = (msg: { itemId?: string } | null | undefined) => msg?.itemId === NUDGE_ITEM;
 
 /** A list record's name as the app shows it (the Inbox in this device's language) */
-export function listName(payload: Payload | null | undefined): string | null {
+export async function listName(
+  storage: StorageAdapter,
+  id: string,
+  payload: Payload | null | undefined,
+): Promise<string | null> {
   if (payload?.type !== 'list') return null;
-  return payload.fields.inbox ? m.list_inbox() : payload.fields.name || null;
+  const inbox = inboxIdOf(await storage.listRecords(), await storedSpaces(storage)) === id;
+  return inbox ? m.list_inbox() : payload.fields.name || null;
 }
 
 type Shown = { title: string; options: NotificationOptions };

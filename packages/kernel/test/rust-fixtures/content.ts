@@ -31,6 +31,7 @@ export const contentFixtures: Fixture[] = [
     fields: {
       later: 'kept',
       accent: null,
+      inbox: '00000000-0000-4000-8000-000000000046',
       tagColors: { work: 'blue', home: 'green' },
       timeFormat: '24',
       dateFormat: 'ymd',

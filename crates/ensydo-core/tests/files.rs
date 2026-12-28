@@ -845,7 +845,7 @@ fn an_added_at_given_to_attach_is_the_entrys_and_the_cards() {
     assert_eq!(w.entry(&id)["addedAt"], AT);
     #[cfg(feature = "screens")]
     {
-        use ensydo_kernel::view::{Record, ViewOptions, project};
+        use ensydo_kernel::view::{ListOwners, Record, ViewOptions, project};
         let records: Vec<_> = w
             .records
             .values()
@@ -862,6 +862,7 @@ fn an_added_at_given_to_attach_is_the_entrys_and_the_cards() {
                 inbox_name: "Inbox",
                 me: Some(USER),
                 watched: &watched,
+                owners: &ListOwners::default(),
             },
         );
         let cx = ensydo_core::screens::Cx {
@@ -2173,7 +2174,7 @@ fn search_finds_a_word_of_the_text_afterwards() {
     use ensydo_core::screens::Cx;
     use ensydo_core::screens::search::{HitSource, build};
     use ensydo_core::screens::zone::Tz;
-    use ensydo_kernel::view::{Record, ViewOptions, project};
+    use ensydo_kernel::view::{ListOwners, Record, ViewOptions, project};
 
     let mut w = World::with_task();
     let id = stored(&mut w, b"abc");
@@ -2200,6 +2201,7 @@ fn search_finds_a_word_of_the_text_afterwards() {
                 inbox_name: "Inbox",
                 me: Some(USER),
                 watched: &watched,
+                owners: &ListOwners::default(),
             },
         );
         let cx = Cx {

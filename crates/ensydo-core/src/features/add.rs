@@ -43,7 +43,7 @@ use ensydo_kernel::sync::shell::ShellRandom;
 use ensydo_kernel::sync::storage::{LocalRecord, StorageAdapter as _, is_cold};
 use ensydo_kernel::tags::tag_key;
 use ensydo_kernel::tasks::{order_at_end, section_groups, with_tag};
-use ensydo_kernel::view::{ListOut, Record, ViewData, ViewOptions, project};
+use ensydo_kernel::view::{ListOut, ListOwners, Record, ViewData, ViewOptions, project};
 use ensydo_kernel::zone::Zone as _;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -989,6 +989,7 @@ async fn stored_list(
             inbox_name: &cx.inbox_name,
             me: cx.me.as_deref(),
             watched: &watched,
+            owners: &ListOwners::default(),
         },
     );
     Ok(shown_list(&view, list_id).map(|l| list_end(&view, l, cutoff)))
