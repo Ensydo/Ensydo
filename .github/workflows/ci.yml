@@ -1803,7 +1803,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2]
     env:
       ENSYDO_IMAGE: ensydo:ci
       COMPOSE: docker compose -p ensydo-android -f dev/compose.e2e.yaml
@@ -1876,6 +1876,7 @@ jobs:
           GATE_REPEAT: ${{ inputs.android_repeat }}
         run: |
           read -ra dc <<< "$COMPOSE"
+          if [ "$GATE_SHARD" = 2 ]; then for _ in 1 2; do (timeout 1800 yes > /dev/null &) ; done; fi
           "${dc[@]}" --profile android run -d --name android android
           rc=$(timeout "${LIMIT}m" docker wait android) || rc=124
           docker logs android 2>&1

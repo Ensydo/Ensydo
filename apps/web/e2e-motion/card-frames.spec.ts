@@ -143,6 +143,35 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
         ...(ANDROID ? {} : { init: touchOnlyPhone }),
       });
     });
+    if (id === 'phone-card-bar') {
+      page.on('console', (m) => {
+        if (m.text().startsWith('LATE')) console.log(m.text());
+      });
+      await page.evaluate(() => {
+        const say = (what: string) =>
+          console.log(
+            `LATE ${Math.round(performance.now())} ${what} at ${location.pathname.slice(0, 3)} card ${!!document.querySelector('[data-float-card]:not([data-closing])')} left ${window.motionStage!.left()}`,
+          );
+        (window as unknown as { say_: typeof say }).say_ = say;
+        const back = history.back.bind(history);
+        history.back = () => {
+          say('back asked');
+          back();
+        };
+        addEventListener('popstate', () => say('pop'), true);
+        for (const t of ['touchstart', 'click'] as const)
+          addEventListener(
+            t,
+            (e) => {
+              const el = e.target as Element;
+              say(
+                `${t} on ${el.tagName} ${el.closest('[data-testid]')?.getAttribute('data-testid')}`,
+              );
+            },
+            true,
+          );
+      });
+    }
     const cdp = await stage.cdp();
     await cdp.send('DOM.enable');
     await cdp.send('LayerTree.enable');
@@ -163,6 +192,11 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
     const skipped: string[] = [];
     for (const [i, action] of scenario.sequence.entries()) {
       if (NOT_HERE[id]?.includes(i)) continue;
+      if (id === 'phone-card-bar')
+        await page.evaluate(
+          (a) => (window as unknown as { say_: (s: string) => void }).say_(`--- ${a}`),
+          `${i + 1} ${action}`,
+        );
       const gesture = await stage.gesture(action);
       const name = `${String(i + 1).padStart(2, '0')}-${action}`;
       if (!gesture) {
