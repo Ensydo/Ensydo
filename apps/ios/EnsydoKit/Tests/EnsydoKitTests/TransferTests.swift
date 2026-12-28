@@ -96,6 +96,21 @@ struct TransferTests {
     #expect(await read(0).isEmpty)
   }
 
+  @Test func aTransferThatEndedHoldsNoFileOpen() async throws {
+    let t = transfers()
+    let file = try #require(t.url("a.plain"))
+    let words: JSON = ["op": "append", "file": "a.plain", "bytes": ["$bytes": [0, 3]]]
+    let piece: JSON = ["op": "read", "file": "a.plain", "offset": 0, "len": 3]
+    _ = await t.carryOut(words, Data("abc".utf8))
+    // As long as one piece: nothing says yet that it was the last.
+    #expect(await t.carryOut(piece, Data()).bytes == Data("abc".utf8))
+    t.letGo(["a.plain"])
+    try FileManager.default.removeItem(at: file)
+    #expect(try answer(await t.carryOut(piece, Data()))["answer"] == "failed")
+    _ = await t.carryOut(words, Data("def".utf8))
+    #expect(try Data(contentsOf: file) == Data("def".utf8))
+  }
+
   @Test func bytesOutsideTheCallAreRefused() {
     let all = Data([1, 2, 3])
     #expect((["$bytes": [1, 2]] as JSON).bytes(in: all) == Data([2, 3]))
@@ -175,6 +190,29 @@ struct FilesTests {
 
   func gone() async {
     for _ in 0..<200 where !left().isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+  }
+
+  #if !os(Linux)
+    /// Linux has no such mark; on the app itself inspect.sh looks at it.
+    @Test func plaintextIsInNoBackupOfThePhone() async throws {
+      let s = Stand(folder)
+      _ = await s.files.take(Data([1]), name: "1", type: "")
+      _ = await s.files.take(Data([1]), name: "1", type: "", for: .init(task: "t1", comment: false))
+      for folder in [s.files.folder, s.files.taken] {
+        #expect(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+      }
+    }
+  #endif
+
+  @Test func aTransfersFilesAreLetGoWithItsEnd() async throws {
+    let s = Stand(folder)
+    var ended: [[String]] = []
+    s.files.onEnded = { ended.append($0) }
+    let one = try #require(await s.files.take(Data([1]), name: "1", type: ""))
+    s.files.attach([one], to: "t1")
+    let transfer = s.last
+    s.end("attach", ["outcome": "failed", "code": "unreachable"])
+    #expect(ended == [[transfer + ".plain", one.id]])
   }
 
   // @feature:attachments.camera-scan
