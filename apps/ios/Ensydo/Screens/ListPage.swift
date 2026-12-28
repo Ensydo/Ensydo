@@ -20,6 +20,7 @@ struct ListPage: View {
   /// Put away or deleted here: back to where it was opened.
   @State private var leaving = false
   @Environment(Session.self) private var session
+  @Environment(OpenPlace.self) private var going: OpenPlace?
   @Environment(Ways.self) private var ways
 
   /// A section without a name of its own (what's in none) has no heading.
@@ -34,6 +35,7 @@ struct ListPage: View {
   var body: some View {
     List {
       let list = model.shown.model
+      if root { InvitationCard(hub: hub) { joined($0) } }
       if case .missing = model.shown {
         EmptyPage(title: "This list is gone", text: "It was deleted, here or on another device.")
       } else if let list {
@@ -112,6 +114,18 @@ struct ListPage: View {
       return nil
     }
     return .init(id: id, name: head.name ?? "", icon: head.icon ?? .usual, color: head.color)
+  }
+
+  /// To what an invitation led to, once it has arrived.
+  private func joined(_ at: Answering.Joined) {
+    Task {
+      await session.sync()
+      if at.routines { return going?.place = .routines }
+      for _ in 0..<60 {
+        if let place = session.browse.shown.model?.place(at.list) { return going?.place = .list(place) }
+        try? await Task.sleep(for: .milliseconds(500))
+      }
+    }
   }
 
   private func fold(_ one: ListScreen.Line) {
