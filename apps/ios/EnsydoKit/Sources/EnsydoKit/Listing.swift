@@ -10,6 +10,8 @@ public struct ListLook: Hashable, Sendable, Codable {
   var defaultView: JSON?
   /// Finished tasks in a section of their own at the end; nil and false: not shown.
   var done: Bool?
+  /// The tasks whose subtasks are folded on this device, in every list; the core leaves them out.
+  var foldedSubtasks: [String] = []
   /// For as long as the page is open.
   var filter = ListFilter()
 
@@ -38,6 +40,9 @@ public struct ListLook: Hashable, Sendable, Codable {
   var listed: JSON {
     var look: [String: JSON] = if case .object(let look) = json { look } else { [:] }
     look["layout"] = "list"
+    if !foldedSubtasks.isEmpty {
+      look["foldedSubtasks"] = .array(foldedSubtasks.map { .string($0) })
+    }
     return .object(look)
   }
 }
@@ -64,6 +69,7 @@ public final class Listing<Model: Viewed> {
   @ObservationIgnored private let kept: UserDefaults
 
   private static var defaultView: String { "lists look" }
+  private static var foldedSubtasks: String { "folded subtasks" }
 
   private init(
     _ name: String, isList: Bool, _ hub: ScreenHub, _ kept: UserDefaults,
@@ -76,15 +82,20 @@ public final class Listing<Model: Viewed> {
     self.kept = kept
     look = Self.read(kept, "look \(name)") ?? ListLook()
     folded = Self.read(kept, "folded \(name)") ?? []
-    if isList { look.defaultView = Self.read(kept, Self.defaultView) }
+    if isList {
+      look.defaultView = Self.read(kept, Self.defaultView)
+      look.foldedSubtasks = Self.read(kept, Self.foldedSubtasks) ?? []
+    }
   }
 
   /// Until it's cancelled: in a `.task(id:)` of the look.
   public func run() async {
     if isList {
-      // Another list's page may have chosen it since.
+      // Another list's page may have changed them since.
       let now: JSON? = Self.read(kept, Self.defaultView)
       if now != look.defaultView { look.defaultView = now }
+      let folded: [String] = Self.read(kept, Self.foldedSubtasks) ?? []
+      if folded != look.foldedSubtasks { look.foldedSubtasks = folded }
     }
     let screen = ScreenModel<Model>(key(look), hub)
     screen.onModel = { [weak self] in self?.shown = .model($0) }
@@ -114,6 +125,14 @@ public final class Listing<Model: Viewed> {
   public func fold(_ part: String) {
     folded.formSymmetricDifference([part])
     Self.write(kept, "folded \(name)", folded)
+  }
+
+  /// Shows a task's subtasks or puts them away, wherever its list is shown on this device.
+  public func foldSubtasks(_ task: String) {
+    var folded: [String] = Self.read(kept, Self.foldedSubtasks) ?? []
+    if let at = folded.firstIndex(of: task) { folded.remove(at: at) } else { folded.append(task) }
+    Self.write(kept, Self.foldedSubtasks, folded)
+    look.foldedSubtasks = folded
   }
 
   /// As this device's defaults have it.

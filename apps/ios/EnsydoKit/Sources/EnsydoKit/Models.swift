@@ -442,6 +442,8 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
     public let task: TaskRow
     /// Its notes' first lines, when the list shows them.
     public let description: String?
+    /// Its subtasks are folded; nil: it has none to fold.
+    public let fold: Bool?
     public var id: String { task.id }
   }
   /// What a group of a sorted page has in common (the core's `GroupKey`).
