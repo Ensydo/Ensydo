@@ -78,7 +78,7 @@ private struct CommentRow: View {
             .tint(Tone.link).textSelection(.enabled)
         }
         if !comment.files.isEmpty {
-          FilesView(files: comment.files, item: comment.id, small: true).padding(.top, 4)
+          FilesView(files: comment.files, item: comment.id).padding(.top, 4)
         }
       }
     }
