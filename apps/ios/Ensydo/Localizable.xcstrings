@@ -16931,16 +16931,6 @@
         }
       }
     },
-    "View": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ansicht"
-          }
-        }
-      }
-    },
     "View options": {
       "localizations": {
         "de": {

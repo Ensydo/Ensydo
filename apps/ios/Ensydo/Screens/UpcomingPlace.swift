@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Upcoming: the list, or the calendar by days or the month. The last one chosen is kept.
 struct UpcomingPlace: View {
-  enum Part: String, CaseIterable {
+  nonisolated enum Part: String, CaseIterable {
     case list, days, week, month
 
     var name: String {
