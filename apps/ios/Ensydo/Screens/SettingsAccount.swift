@@ -677,7 +677,7 @@ private struct ChangePasswordSheet: View {
 
 /// The password again, before a change to how the user signs in or to their keys.
 // @feature:account.reauth
-private struct ReauthForm: View {
+struct ReauthForm: View {
   let done: () -> Void
   @Environment(Session.self) private var session
   @State private var password = ""
