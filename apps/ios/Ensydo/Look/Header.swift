@@ -26,7 +26,8 @@ extension View {
   ) -> some View {
     modifier(
       Header(
-        title: title, about: about.flatMap { $0.isEmpty ? nil : $0 }, root: root, heading: heading, fixed: fixed, finds: finds,
+        title: title, about: about.flatMap { $0.isEmpty ? nil : $0 }, root: root,
+        heading: heading, fixed: fixed, finds: finds,
         tools: tools.map { AnyView($0.foregroundStyle(Tone.foreground)) }, kept: staying,
         below: below, mark: Header.some(mark())))
   }
@@ -282,8 +283,6 @@ private struct Name: View {
 
   private var words: some View {
     Text(title).type(Typography.header).foregroundStyle(Tone.foreground)
-      .accessibilityAddTraits(.isHeader)
-      .accessibilityIdentifier("page title")
   }
 
   private var name: some View {
@@ -294,9 +293,19 @@ private struct Name: View {
     .lineLimit(1)
   }
 
+  /// One heading for VoiceOver, the icon in it: hidden on its own it still came up, since the
+  /// `accessibilityHidden` around the name, when it's false, shows what's hidden inside.
+  private func heading(_ name: some View) -> some View {
+    name
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(Text(verbatim: title))
+      .accessibilityAddTraits([.isStaticText, .isHeader])
+      .accessibilityIdentifier("page title")
+  }
+
   /// On one line, as it is in the bar.
   private func line(_ width: CGFloat, at spot: TitleGlide.Spot) -> some View {
-    name
+    heading(name)
       .frame(minHeight: 44)
       .frame(maxWidth: max(width, 0), alignment: .leading)
       .modifier(Placed(spot: spot, line: max(slide.line, 44)))
@@ -304,10 +313,12 @@ private struct Name: View {
 
   /// As it is on the page: all of it, on two lines at most, the first where the short one's is.
   private func full(_ width: CGFloat, at spot: TitleGlide.Spot) -> some View {
-    HStack(alignment: .top, spacing: 10) {
-      if let mark { mark.frame(height: slide.line) }
-      words.lineLimit(2).fixedSize(horizontal: false, vertical: true)
-    }
+    heading(
+      HStack(alignment: .top, spacing: 10) {
+        if let mark { mark.frame(height: slide.line) }
+        words.lineLimit(2).fixedSize(horizontal: false, vertical: true)
+      }
+    )
     .padding(.vertical, max(44 - slide.line, 0) / 2)
     .frame(maxWidth: max(width, 0), alignment: .leading)
     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { slide.row = $0 }
