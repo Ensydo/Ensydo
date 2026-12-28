@@ -30,6 +30,39 @@ describe('comment drafts', () => {
     db.close();
   });
 
+  it('emptied right after the last letter stays empty', async () => {
+    const db = new EnsydoDb(`comment-drafts-${Math.random()}`);
+    void keepCommentDraft(db, 'a', 'Sent at once');
+    await keepCommentDraft(db, 'a', '');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await commentDraft(db, 'a')).toBe('');
+    db.close();
+  });
+
+  it('is found under the IDs its task had before it moved, the last written one (wfgdxuBA)', async () => {
+    const db = new EnsydoDb(`comment-drafts-${Math.random()}`);
+    const put = (id: string, draft: string, at: number) =>
+      sealed(db).drafts.put({ key: `comment:${id}`, draft, files: [], at });
+    await put('a', 'Half a thought', 1);
+    expect(await commentDraft(db, 'b')).toBe('');
+    expect(await commentDraft(db, 'b', ['a'])).toBe('Half a thought');
+    await put('b', 'Half a thought more', 2);
+    // Moved back: a third ID.
+    expect(await commentDraft(db, 'c', ['a', 'b'])).toBe('Half a thought more');
+    // Sent or emptied, it doesn't come back from under the old ones.
+    await keepCommentDraft(db, 'c', '', ['a', 'b']);
+    expect(await commentDraft(db, 'c', ['a', 'b'])).toBe('');
+    expect(await db.drafts.count()).toBe(0);
+    db.close();
+  });
+
+  it('is read with the last letters, still being written', async () => {
+    const db = new EnsydoDb(`comment-drafts-${Math.random()}`);
+    void keepCommentDraft(db, 'a', 'typed');
+    expect(await commentDraft(db, 'b', ['a'])).toBe('typed');
+    db.close();
+  });
+
   it('does nothing without a database', async () => {
     await keepCommentDraft(null, 'a', 'x');
     expect(await commentDraft(null, 'a')).toBe('');
