@@ -264,12 +264,15 @@ struct PeopleTests {
       ["outcome": "failed", "code": "http", "status": 413],
       ["outcome": "left", "kept": []],
       ["outcome": "owned", "lists": [["id": "L1", "name": "Trip"]]],
+      ["outcome": "failed", "code": "unreachable"],
       ["outcome": "failed", "code": "network"],
     ]
     #expect(await s.sharing.leaveGroup("G1", handing: ["L1"]) == .noRoom)
     #expect(s.sent[0]["handOver"] == ["L1"])
     #expect(await s.sharing.leaveGroup("G1", handing: []) == nil)
     #expect(await s.sharing.owned(inGroup: "G1") == [.init(id: "L1", name: "Trip")])
+    // Not "none": then nothing would be offered to be handed over.
+    #expect(await s.sharing.owned(inGroup: "G1") == nil)
     #expect(await s.sharing.createGroup("Family") == .offline)
     #expect(s.sent.last?["group"] == nil)
   }
