@@ -1,6 +1,7 @@
 import {
   changeChecklist,
   completeItem,
+  createComment,
   createItem,
   createList,
   generateKey,
@@ -486,6 +487,34 @@ describe('acts the page went away with', () => {
     }
   });
 
+  it("a comment's saved edit is stored once, unless it was edited since", async () => {
+    const at = '2026-12-28T10:00:00.000Z';
+    await createComment(engine, id, { id: OTHER, body: 'Milk', author: 'u1', createdAt: at });
+    const now = async () => (await engine.storage.get(OTHER))?.payload;
+    const save = async (was: string, body: string) => {
+      const page = new KeptEdits();
+      const comment = { id: OTHER, was, body, editedAt: '2026-12-28T10:05:00.000Z' };
+      page.noteAct(DB, { id, op: 'comment-edit', comment, draft: 'its row' }, never);
+      page.keep();
+      const put = vi.fn(() => Promise.resolve());
+      await new KeptEdits().restore(DB, engine, { drop: vi.fn(), hasFiles: vi.fn(), put });
+      expect(Object.keys(storage)).toEqual([]);
+      return put.mock.calls;
+    };
+    const dropped = [[{ key: 'its row', draft: null, at: Date.parse('2026-12-28T10:05:00.000Z') }]];
+    expect(await save('Milk', 'Oat milk')).toEqual(dropped);
+    expect(await now()).toMatchObject({
+      fields: { body: 'Oat milk', editedAt: '2026-12-28T10:05:00.000Z' },
+    });
+    // Stored after all: only what was kept of it goes.
+    const was = await engine.storage.get(OTHER);
+    expect(await save('Milk', 'Oat milk')).toEqual(dropped);
+    expect(await engine.storage.get(OTHER)).toEqual(was);
+    // Another device's: it stays, and this one is still being edited.
+    expect(await save('Milk', 'Soy milk')).toEqual([]);
+    expect(await now()).toMatchObject({ fields: { body: 'Oat milk' } });
+  });
+
   it('a comment too large to sync goes back into the field', async () => {
     const page = new KeptEdits();
     const body = 'x'.repeat(600_000);
@@ -497,7 +526,12 @@ describe('acts the page went away with', () => {
     const saved = { drop: vi.fn(), hasFiles: vi.fn(), put };
     await expect(new KeptEdits().restore(DB, engine, saved)).rejects.toThrow(RecordTooLargeError);
     expect(put).toHaveBeenLastCalledWith(
-      expect.objectContaining({ key: `comment:${id}`, draft: body }),
+      // (When it was sent: `put` leaves a newer half-written one alone.)
+      expect.objectContaining({
+        key: `comment:${id}`,
+        draft: body,
+        at: Date.parse(comment.createdAt),
+      }),
     );
     expect(Object.keys(storage)).toEqual([]);
   });

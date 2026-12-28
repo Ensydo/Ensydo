@@ -3,6 +3,7 @@ import {
   completeItem,
   createComment,
   createItem,
+  editComment,
   mergeText,
   orderAtEnd,
   RecordTooLargeError,
@@ -106,16 +107,19 @@ async function restoreActs(
       const there = async () => !!(await engine.storage.get(act.id));
       // Its files are only in what was saved of it: that opens as the next new task, whole.
       if (saved && act.files && (await drafts?.hasFiles(...saved)) && !(await there())) continue;
-      passed.set(act.id, [...own, ...(await redo(act, engine, own))]);
+      passed.set(act.id, [...own, ...(await redo(act, engine, own, drafts))]);
       // (Not added, its list gone: what was saved is all there is of it.)
       if (saved && !act.files && (await there())) await drafts?.drop(...saved);
     } catch (err) {
       failed ??= err;
       // (One too large never fits: not tried again at every start.)
       if (err instanceof RecordTooLargeError) {
-        // A comment's text goes back into the field, as in a page that's open.
-        if (act.op === 'comment')
-          await drafts?.put({ key: `comment:${act.id}`, draft: act.comment.body, at: Date.now() });
+        // A comment's text goes back into the field, as in a page that's open: not over what was
+        // written there since (`at`).
+        if (act.op === 'comment') {
+          const { body, createdAt } = act.comment;
+          await drafts?.put({ key: `comment:${act.id}`, draft: body, at: Date.parse(createdAt) });
+        }
         continue;
       }
       left.push({ ...act, own });
@@ -130,7 +134,12 @@ async function restoreActs(
  * `own`: what the acts before it left in the task. Returns what this one left there, now or
  * before the page went (nothing where it was changed since).
  */
-async function redo(act: Act, engine: SyncEngine, own: readonly Left[]): Promise<Left[]> {
+async function redo(
+  act: Act,
+  engine: SyncEngine,
+  own: readonly Left[],
+  drafts?: SavedDrafts,
+): Promise<Left[]> {
   const record = await engine.storage.get(act.id);
   const payload = record?.payload;
   if (act.op === 'new' && !record) {
@@ -141,6 +150,16 @@ async function redo(act: Act, engine: SyncEngine, own: readonly Left[]): Promise
   if (act.op === 'comment') {
     const { id, ...comment } = act.comment;
     if (!(await engine.storage.get(id))) await createComment(engine, act.id, { ...comment, id });
+    return [];
+  }
+  if (act.op === 'comment-edit') {
+    const { id, was, body, editedAt } = act.comment;
+    const comment = (await engine.storage.get(id))?.payload;
+    if (comment?.type !== 'comment' || comment.fields.deletedAt) return [];
+    // Edited since (another device): that text stays, and this one opens as the edit it was.
+    if (![was, body].includes(comment.fields.body)) return [];
+    if (comment.fields.body !== body) await editComment(engine, id, body, editedAt);
+    await drafts?.put({ key: act.draft, draft: null, at: Date.parse(editedAt) });
     return [];
   }
   const now = payload.fields;
