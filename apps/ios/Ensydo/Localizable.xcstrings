@@ -241,6 +241,16 @@
         }
       }
     },
+    "%@ wants to share a list with you": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ möchte eine Liste mit dir teilen"
+          }
+        }
+      }
+    },
     "%@, after it’s done": {
       "localizations": {
         "de": {
@@ -5889,6 +5899,16 @@
         }
       }
     },
+    "It arrives once one of %@’s devices is online.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie kommt an, sobald eines der Geräte von %@ online ist."
+          }
+        }
+      }
+    },
     "It moved, but its people still have it: the server couldn’t be reached.": {
       "localizations": {
         "de": {
@@ -6005,6 +6025,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mitmachen"
+          }
+        }
+      }
+    },
+    "Joining %@’s list…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du trittst der Liste von %@ bei …"
           }
         }
       }
@@ -11871,6 +11901,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wann Erinnerungen fällig sind, nie zu welcher Aufgabe"
+          }
+        }
+      }
+    },
+    "Who asks or their key changed since this was shown: check it again before you accept.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer fragt oder dessen Schlüssel hat sich geändert, seit das angezeigt wurde: prüfe es noch einmal, bevor du annimmst."
           }
         }
       }
