@@ -240,6 +240,39 @@ struct FilesTests {
     #expect(left().isEmpty)
   }
 
+  /// The system may end the app halfway through an upload (NiD9toj7).
+  // @feature:attachments.add
+  @Test func aPickedFileIsOfferedAgainAfterTheAppWasEnded() async throws {
+    let data = Data("a form".utf8)
+    let picked = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+    try data.write(to: picked)
+    let first = Stand(folder)
+    let form = try #require(
+      await first.files.take(picked, name: "form.txt", for: .init(task: "t1", comment: false)))
+    let page = try #require(
+      await first.files.take(picked, name: "page.txt", for: .init(task: "t2", comment: true)))
+    first.files.attach([form], to: "t1")
+    first.files.add([page], toCommentOn: "t2")
+    // Gone from where it was picked, too.
+    try FileManager.default.removeItem(at: picked)
+
+    // Ended with the upload under way.
+    Files.sweep(first.files.folder)
+    let again = Stand(folder)
+    await again.files.offerLeft()
+    #expect(again.files.uploads.count == 1)
+    let upload = try #require(again.files.uploads.first)
+    #expect((upload.item, upload.file, upload.problem) == ("t1", form, "interrupted"))
+    #expect(try Data(contentsOf: again.files.taken.appendingPathComponent(form.id)) == data)
+    #expect(again.files.comments["t2"]?.files == [page])
+
+    again.files.retry(upload)
+    again.end("attach", ["outcome": "attached"])
+    again.files.remove(page, fromCommentOn: "t2")
+    await gone()
+    #expect(left().isEmpty)
+  }
+
   @Test func aPhotoForACommentWaitsInItAgain() async throws {
     let first = Stand(folder)
     let photo = try #require(

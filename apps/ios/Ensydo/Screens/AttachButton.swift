@@ -7,7 +7,7 @@ import VisionKit
 /// The paperclip: a photo, pictures and videos, files or a scan, copied into the app at once.
 // @feature:attachments.add
 struct AttachButton<Label: View>: View {
-  /// What a photo or scan made here is kept for until it's attached.
+  /// What a file is kept for until it's attached.
   let purpose: Files.Purpose
   /// While what was picked is being copied.
   var copying: Binding<Bool> = .constant(false)
@@ -51,15 +51,18 @@ struct AttachButton<Label: View>: View {
       guard !picked.isEmpty else { return }
       let items = picked
       picked = []
+      let purpose = purpose
       copy(items) { item, files in
         guard let at = try? await item.loadTransferable(type: Copied.self) else { return nil }
         defer { try? FileManager.default.removeItem(at: at.url.deletingLastPathComponent()) }
-        return await files.take(at.url)
+        return await files.take(at.url, for: purpose)
       }
     }
     .fileImporter(isPresented: $files, allowedContentTypes: [.item], allowsMultipleSelection: true) {
       switch $0 {
-      case .success(let urls): copy(urls) { await $1.take($0) }
+      case .success(let urls):
+        let purpose = purpose
+        copy(urls) { await $1.take($0, for: purpose) }
       case .failure: failed = true
       }
     }

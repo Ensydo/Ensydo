@@ -96,8 +96,9 @@ public struct CommentFiles: Hashable, Sendable {
   @ObservationIgnored private let clock: () -> Date
   /// The temporaries: the picked copies, the core's, and those opened.
   nonisolated let folder: URL
-  /// The photos and scans made here, each with a note of what it's for (`Taken`): their only copy,
-  /// so they stay through a restart until they're attached or let go.
+  /// What waits to be attached, each with a note of what it's for (`Taken`): the photos and scans
+  /// made here, whose only copy this is, and the files picked. They stay through a restart until
+  /// they're attached or let go.
   nonisolated let taken: URL
 
   init(folder: URL, taken: URL, clock: @escaping () -> Date, send: @escaping @MainActor ([String: JSON]) -> Bool) {
@@ -123,12 +124,22 @@ public struct CommentFiles: Hashable, Sendable {
   // MARK: Picking
 
   /// Copies what the user picked, which may be gone or closed to the app by the time it's sent.
-  nonisolated public func take(_ url: URL, name: String? = nil, type: String = "") async -> Picked? {
+  /// With what it's for, the copy stays until it's attached (`offerLeft`).
+  nonisolated public func take(
+    _ url: URL, name: String? = nil, type: String = "", for purpose: Purpose? = nil
+  ) async -> Picked? {
     #if !os(Linux)
       let scoped = url.startAccessingSecurityScopedResource()
       defer { if scoped { url.stopAccessingSecurityScopedResource() } }
     #endif
-    return keep(name ?? url.lastPathComponent, type) { try FileManager.default.copyItem(at: url, to: $0) }
+    let name = name ?? url.lastPathComponent
+    guard let made = keep(name, type, { try FileManager.default.copyItem(at: url, to: $0) }) else { return nil }
+    guard let purpose else { return made }
+    // Moved there once it's whole: half a copy would be offered as the file.
+    let copy = folder.appendingPathComponent(made.id)
+    let kept = take(over: copy, as: UUID().uuidString, name: name, type: type, for: purpose)
+    if kept == nil { try? FileManager.default.removeItem(at: copy) }
+    return kept
   }
 
   /// What a file taken here is for.
@@ -139,7 +150,7 @@ public struct CommentFiles: Hashable, Sendable {
     public init(task: String, comment: Bool) { (self.task, self.comment) = (task, comment) }
   }
 
-  /// Next to a file taken here.
+  /// Next to a file that waits.
   private struct Taken: Codable {
     let name: String
     let type: String
@@ -195,7 +206,7 @@ public struct CommentFiles: Hashable, Sendable {
   nonisolated func takenPlace(_ name: String) -> URL { taken.appendingPathComponent(name + ".taken") }
   nonisolated private func note(_ id: String) -> URL { taken.appendingPathComponent(id + ".json") }
 
-  /// Offers what an earlier run took and didn't get attached: on its task again, or with its next
+  /// Offers what an earlier run took or copied and didn't get attached: on its task again, or with its next
   /// comment. Before the app shows, so nothing is being taken meanwhile.
   func offerLeft() async {
     let taken = taken
