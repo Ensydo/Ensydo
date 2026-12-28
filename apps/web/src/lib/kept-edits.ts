@@ -24,6 +24,8 @@ interface TextEdit {
   /** What this was typed over */
   from: string;
   to: string;
+  /** What the task then had, when that's not `to`: a description merged with what came in */
+  made?: string;
 }
 
 const PREFIX = 'ensydo:typed:';
@@ -34,6 +36,33 @@ function keysOf(db: string): string[] {
   } catch {
     return [];
   }
+}
+
+/** The newest title typed over the one the task has `now` (or after one it has), or that */
+function titleOf(now: string, edits: TextEdit[]): string {
+  const at = edits.findLastIndex((e) => e.to === now || e.from === now);
+  return at < 0 ? now : edits.at(-1)!.to;
+}
+
+/** What `edits` of a description make of the one the task has `now`, some of them stored maybe */
+function descriptionOf(now: string, edits: TextEdit[]): string {
+  const at = edits.findLastIndex((e) => e.to === now || e.made === now);
+  // From the last text they were typed over on, not from a failed edit before it.
+  const run = edits.findLastIndex(
+    (e, i) => i === 0 || ![edits[i - 1]!.to, edits[i - 1]!.made].includes(e.from),
+  );
+  // One text typed on, save after save, is one change; another once the field had been left.
+  const typed: { from: string; to: string[] }[] = [];
+  for (const [i, e] of edits.slice(at < 0 ? run : at + 1).entries()) {
+    const last = typed.at(-1);
+    if (i && last?.to.at(-1) === e.from) last.to.push(e.to);
+    else typed.push({ from: e.from, to: [e.to] });
+  }
+  return typed.reduce((text, { from, to }) => {
+    // The newest that's stored already: making its change again changes nothing.
+    const stored = to.findLast((t) => mergeTyped(now, from, t) === now);
+    return mergeTyped(text, stored ?? from, to.at(-1)!);
+  }, now);
 }
 
 export class KeptEdits {
@@ -64,20 +93,23 @@ export class KeptEdits {
 
   /**
    * Notes a task's title or description being stored in `db` until `write` is done. One that
-   * fails stays noted: a page going away can make it fail. `was`: the description it was typed
-   * over, when the task has had another since.
+   * fails stays noted: a page going away can make it fail. `typed`: the description it was typed
+   * over, and what the task shows with it, when it has had another since.
    */
   note(
     db: string,
     task: { id: string; title: string; body: string },
     changes: Partial<ItemValues>,
     write: Promise<unknown>,
-    was?: string,
+    typed?: { was: string; made: string },
   ) {
-    const had = { title: task.title, body: was ?? task.body };
+    const had = { title: task.title, body: typed?.was ?? task.body };
+    const made = { title: undefined, body: typed?.made };
     const edits = (['title', 'body'] as const).flatMap((field): TextEdit[] => {
       const to = changes[field];
-      return to === undefined ? [] : [{ id: task.id, field, from: had[field], to }];
+      return to === undefined
+        ? []
+        : [{ id: task.id, field, from: had[field], to, made: made[field] }];
     });
     if (!edits.length) return;
     const all = this.#writing.get(db) ?? new Set();
@@ -132,22 +164,7 @@ export class KeptEdits {
       const payload = (await engine.storage.get(id))?.payload;
       if (payload?.type !== 'item') continue;
       const now = payload.fields[field] ?? '';
-      // Not the ones stored after all, up to the last of them: a description's (merged with what
-      // came in) is when making its change again changes nothing.
-      const stored = edits.findLastIndex((e) =>
-        field === 'body' ? mergeTyped(now, e.from, e.to) === now : e.to === now,
-      );
-      // None: from the last text they were typed over on, not from a failed edit before it.
-      const run = edits.findLastIndex((e, i) => i === 0 || e.from !== edits[i - 1]!.to);
-      const from = field === 'body' ? -1 : edits.findLastIndex((e) => e.from === now);
-      const left = edits.slice(stored < 0 && from < 0 ? run : Math.max(stored + 1, from));
-      if (!left.length) continue;
-      const text =
-        field === 'body'
-          ? left.reduce((text, e) => mergeTyped(text, e.from, e.to), now)
-          : now === left[0]!.from
-            ? left.at(-1)!.to
-            : now;
+      const text = field === 'body' ? descriptionOf(now, edits) : titleOf(now, edits);
       if (text === now) continue;
       // Noted as what it's about to become: a start cut off here doesn't merge it in again.
       byField.set(of, [{ id, field, from: now, to: text }]);

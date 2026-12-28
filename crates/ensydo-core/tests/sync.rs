@@ -11,6 +11,7 @@
 
 use std::collections::BTreeMap;
 
+#[cfg(feature = "screens")]
 use ensydo_core::features::add::Event as AddEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent, Waiting as SyncWaiting};
 use ensydo_core::{
@@ -1595,6 +1596,7 @@ fn changes_the_server_refuses_are_told_after_the_sync() {
 
 /// Typing on in a description that this device put a link's title into: the line is there once,
 /// as typed (xPVCgqqw).
+#[cfg(feature = "screens")]
 #[test]
 fn typing_on_after_a_link_got_its_title_keeps_one_line() {
     let mut w = World::new(SEED);
@@ -1627,6 +1629,7 @@ fn typing_on_after_a_link_got_its_title_keeps_one_line() {
 
 /// A link's title stays while another line is changed on both sides, whether the screen shows the
 /// title already or not (xPVCgqqw).
+#[cfg(feature = "screens")]
 #[test]
 fn a_links_title_stays_when_both_change_another_line() {
     for (sep, shown) in [("\n", true), ("\n\n", true), ("\n", false), ("\n\n", false)] {
@@ -1666,6 +1669,52 @@ fn a_links_title_stays_when_both_change_another_line() {
             ),
             format!("{page}{sep}oat milk\nmilk 2"),
             "{sep:?}, shown: {shown}"
+        );
+    }
+}
+
+/// Saves of a description that overlap, answered in whatever order: a write made again because the
+/// other was stored first still leaves what was typed once, and the line that came in since
+/// (xPVCgqqw).
+#[test]
+fn overlapping_saves_of_a_description_are_there_once() {
+    for order in 0..256_usize {
+        let mut w = World::new(SEED);
+        w.write("a", "A");
+        w.settle();
+        let typed = |w: &mut World, was: &str, text: &str| {
+            w.event(SyncEvent::WriteText {
+                now: T0,
+                record: at("a"),
+                field: "body".into(),
+                text: text.into(),
+                was: was.into(),
+            });
+        };
+        typed(&mut w, "", "milk\neggs");
+        w.settle();
+        typed(&mut w, "milk\neggs", "oat milk\neggs");
+        w.settle();
+        // The screen still shows the text before.
+        for (was, text) in [
+            ("milk\neggs", "milk 2\neggs"),
+            ("milk 2\neggs", "milk 2 l\neggs"),
+            ("milk 2 l\neggs", "milk 2 li\neggs"),
+        ] {
+            typed(&mut w, was, text);
+        }
+        for bit in 0.. {
+            let ids: Vec<_> = w.open.iter().filter_map(|r| r.id).collect();
+            let Some(&id) = ids.get((order >> (bit % 8) & 1).min(ids.len().saturating_sub(1)))
+            else {
+                break;
+            };
+            w.answer(id);
+        }
+        assert_eq!(
+            w.records["a"].payload.as_ref().unwrap()["fields"]["body"],
+            "oat milk\nmilk 2 li\neggs",
+            "order {order:08b}"
         );
     }
 }

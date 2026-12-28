@@ -1184,14 +1184,15 @@ export class LocalData {
     // (As it was before this change shows.)
     const task = this.view.tasks.get(id);
     // (Typed over an older description, it shows as the write merges it.)
-    const shown =
+    const typed =
       task && was !== undefined && changes.body !== undefined
-        ? { ...changes, body: mergeTyped(task.body, was, changes.body) }
-        : changes;
+        ? { was, made: mergeTyped(task.body, was, changes.body) }
+        : undefined;
+    const shown = typed ? { ...changes, body: typed.made } : changes;
     const write = this.edit(() => updateItem(this.engine(), id, changes, was), {
       shows: this.shownAlong([{ id, changes: shown }]),
     });
-    if (task && app.db) keptEdits.note(app.db.name, task, changes, write, was);
+    if (task && app.db) keptEdits.note(app.db.name, task, changes, write, typed);
     return write;
   };
   /** Several tasks' fields in one write (core's updateItems) */

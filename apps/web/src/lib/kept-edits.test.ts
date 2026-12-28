@@ -150,8 +150,9 @@ describe('text edits the page went away with', () => {
     const came = 'Milk\nEggs';
     await updateItem(engine, id, { body: came });
     // The field shows no eggs yet; the task has them.
-    page.note(DB, task('', came), { body: 'Milk 2' }, never, 'Milk');
-    page.note(DB, task('', came), { body: 'Milk 2 l' }, never, 'Milk 2');
+    const typed = (was: string, now: string) => ({ was, made: `${now}\nEggs` });
+    page.note(DB, task('', came), { body: 'Milk 2' }, never, typed('Milk', 'Milk 2'));
+    page.note(DB, task('', came), { body: 'Milk 2 l' }, never, typed('Milk 2', 'Milk 2 l'));
     page.keep();
     const [key, value] = Object.entries(storage)[0]!;
     // None stored, the first, both
@@ -160,6 +161,25 @@ describe('text edits the page went away with', () => {
       await updateItem(engine, id, { body });
       await new KeptEdits().restore(DB, engine);
       expect((await stored())!.body).toBe('Milk 2 l\nEggs');
+    }
+  });
+
+  it('are all there when the field was left in between, or a line was typed and deleted', async () => {
+    const came = 'Milk\nEggs';
+    for (const [first, second, now] of [
+      // Left, then typed on in what it showed
+      ['Milk 2', ['Milk 2\nEggs', 'Milk 2\nEggs\nTea'], 'Milk 2\nEggs\nTea'],
+      ['Milk\nTea\nJam', ['Milk\nTea\nJam', 'Milk\nJam'], 'Milk\nEggs\nJam'],
+    ] as const) {
+      await updateItem(engine, id, { body: came });
+      const page = new KeptEdits();
+      const made = first === 'Milk 2' ? 'Milk 2\nEggs' : 'Milk\nEggs\nTea\nJam';
+      page.note(DB, task('', came), { body: first }, never, { was: 'Milk', made });
+      const [was, body] = second;
+      page.note(DB, task('', made), { body }, never, { was, made: now });
+      page.keep();
+      await new KeptEdits().restore(DB, engine);
+      expect((await stored())!.body).toBe(now);
     }
   });
 
