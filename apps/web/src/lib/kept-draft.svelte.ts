@@ -151,6 +151,12 @@ class KeptDrafts {
     return this.#write(this.value);
   }
 
+  /** Before anything is read: what's saved in `db` between two times was added (kept-edits.ts) */
+  async added(db: EnsydoDb, from: number, to: number): Promise<void> {
+    const at = (await sealed(db).drafts.get(KEY))?.at;
+    if (at !== undefined && at >= from && at <= to) await db.drafts.bulkDelete([KEY, FILES]);
+  }
+
   /** Once every write made so far is in the database (or failed) */
   written(): Promise<void> {
     return this.#queue.then(() => undefined);

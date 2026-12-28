@@ -53,6 +53,8 @@ interface Act {
   /** What the core must hold of it */
   shows: (h: Held) => unknown;
   want: unknown;
+  /** What the app must show after it, unless it was killed */
+  then?: (page: Page) => Promise<unknown>;
 }
 
 const one = (h: Held, title = 'Groceries') => h.tasks.filter((t) => t.title === title);
@@ -74,6 +76,12 @@ const acts: Act[] = [
     last: (p) => p.keyboard.press('Enter'),
     shows: (h) => one(h, 'Brand new').length,
     want: 1,
+    // Added, so the next one doesn't begin with it.
+    then: async (p) => {
+      await p.mouse.move(1, 1);
+      await p.keyboard.press('t');
+      await expect(p.getByTestId('new-task-card').getByLabel('Title')).toHaveValue('');
+    },
   },
   {
     name: 'a title typed',
@@ -106,6 +114,21 @@ const acts: Act[] = [
     last: (p) => p.keyboard.press('Enter'),
     shows: (h) => one(h).map((t) => t.checklist),
     want: [['[ ] Milk']],
+  },
+  {
+    name: 'a checklist line changed',
+    before: async (p) => {
+      await open(p, 'Groceries');
+      await detail(p).getByTestId('checklist-toggle').click();
+      await detail(p).getByTestId('checklist-add').fill('Milk');
+      await p.keyboard.press('Enter');
+      await saved(p);
+      await detail(p).getByTestId('checklist-item').getByRole('textbox').click();
+      await p.keyboard.press('End');
+    },
+    last: (p) => p.keyboard.type(' and eggs'),
+    shows: (h) => one(h).map((t) => t.checklist),
+    want: [['[ ] Milk and eggs']],
   },
   {
     name: 'a subtask',
@@ -166,7 +189,10 @@ for (const act of acts)
       const now = act.shows(await held(page));
       // A killed process gets no last word: it's as before or done, never half or twice.
       if (how === 'crash') expect([act.want, was]).toContainEqual(now);
-      else expect(now).toEqual(act.want);
+      else {
+        expect(now).toEqual(act.want);
+        await act.then?.(page);
+      }
     });
 
 // @feature:offline.use @feature:offline.queue
