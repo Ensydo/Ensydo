@@ -9,6 +9,7 @@
   import { placeBubble, seenArea } from '#lib/bubble-place.js';
   import { guide } from '#lib/guide.svelte.js';
   import { ui } from '#lib/ui.svelte.js';
+  import { BubbleButton } from '#lib/components/ui/bubble-button/index.js';
 
   /** It grows in from 92 % (no fade) and fades out quicker: its own look, kept from before */
   const GROW: Preset = {
@@ -139,21 +140,17 @@
       <span>{tips.current.text()}</span>
     </p>
     <div class="flex justify-end gap-1">
-      <button
-        type="button"
-        class="text-background/70 hover:bg-background/10 focus-ring min-h-9 rounded-lg px-2.5 text-xs font-medium [--focus-color:color-mix(in_oklab,var(--background)_60%,transparent)]"
+      <BubbleButton
+        ground="ink"
         data-testid="tip-all"
         onclick={() => {
           tips.ok();
           ui.settingsSection = 'help';
           ui.settings = true;
-        }}>{m.tip_all()}</button
+        }}>{m.tip_all()}</BubbleButton
       >
-      <button
-        type="button"
-        class="bg-background text-foreground focus-ring min-h-9 rounded-lg px-3 text-xs font-semibold [--focus-color:color-mix(in_oklab,var(--background)_60%,transparent)]"
-        data-testid="tip-ok"
-        onclick={() => tips.ok()}>{m.got_it()}</button
+      <BubbleButton ground="ink" look="go" data-testid="tip-ok" onclick={() => tips.ok()}
+        >{m.got_it()}</BubbleButton
       >
     </div>
   </aside>

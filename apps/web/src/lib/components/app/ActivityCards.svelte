@@ -19,6 +19,8 @@
   import ListIcon from './ListIcon.svelte';
   import MemberAvatar from './MemberAvatar.svelte';
   import TaskRow from './TaskRow.svelte';
+  import { RowButton } from '#lib/components/ui/row-button/index.js';
+  import { TextButton } from '#lib/components/ui/text-button/index.js';
 
   /**
    * Updates and History as cards (vdCQhbAj): one card per task
@@ -171,9 +173,8 @@
         {@const l = listsById.get(card.item)}
         {@const name = listName(card.item)}
         {#if l && name && onopenlist}
-          <button
-            type="button"
-            class="hover:bg-accent/60 focus-ring flex min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left"
+          <RowButton
+            look="list"
             data-testid="history-list-name"
             onclick={() => onopenlist(card.item)}
           >
@@ -186,7 +187,7 @@
               ]}>{name}</span
             >
             <ChevronRight class="text-subtle-foreground size-4 shrink-0" aria-hidden="true" />
-          </button>
+          </RowButton>
         {:else}
           <span class="text-muted-foreground truncate px-2 py-1.5 font-medium"
             >{e0.title ?? m.history_gone_list()}</span
@@ -271,26 +272,26 @@
         {/each}
       </ol>
       {#if !open}
-        <button
-          type="button"
-          class="text-muted-foreground hover:text-foreground focus-ring ms-[4rem] mt-1 flex md:ms-[3.75rem] items-center gap-0.5 self-start rounded-sm px-1 py-0.5 text-xs"
+        <TextButton
+          variant="fold"
+          class="ms-[4rem] mt-1 self-start md:ms-[3.75rem]"
           data-testid="feed-card-more"
           onclick={() => unfolded.add(card.key)}
         >
           {m.history_more_changes({ count: lines.length - LINES })}
           <ChevronDown class="size-3.5" />
-        </button>
+        </TextButton>
       {/if}
     </li>
   {/each}
 </ol>
 {#if events.length > limit}
-  <button
-    type="button"
-    class="text-primary-text hover:bg-accent self-start rounded-md px-2 py-1 text-sm font-medium"
+  <TextButton
+    variant="load"
+    class="self-start"
     data-testid="history-more"
     onclick={() => (shown = limit + step)}
   >
     {m.history_show_more()}
-  </button>
+  </TextButton>
 {/if}

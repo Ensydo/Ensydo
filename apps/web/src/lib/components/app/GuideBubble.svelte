@@ -28,6 +28,7 @@
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import type { Task } from '#lib/tasks.js';
   import type { HabitOften } from '@ensydo/kernel';
+  import { BubbleButton } from '#lib/components/ui/bubble-button/index.js';
 
   /**
    * The guide's bubble (lib/guide.ts, guide.svelte.ts): in minute 1 the beat's one line at what
@@ -831,9 +832,6 @@
   const tone = {
     box: 'bg-primary text-primary-foreground',
     count: 'text-primary-foreground/75',
-    quiet:
-      'text-primary-foreground/90 hover:bg-primary-foreground/10 [--focus-color:color-mix(in_oklab,var(--primary-foreground)_60%,transparent)]',
-    go: 'bg-primary-foreground text-primary [--focus-color:color-mix(in_oklab,var(--primary-foreground)_60%,transparent)]',
     arrow: 'bg-primary',
   };
 
@@ -994,12 +992,12 @@
     {#if shown.tries}
       <div class="flex flex-wrap gap-1 px-1">
         {#each shown.tries as word (word)}
-          <button
-            type="button"
-            class={[tone.quiet, 'rounded-md min-h-9 px-2 text-xs font-medium focus-ring']}
+          <BubbleButton
+            ground="primary"
+            look="word"
             data-testid="guide-try"
             onpointerdown={keepTitleFocus}
-            onclick={() => addToTitle(word)}>+ {word}</button
+            onclick={() => addToTitle(word)}>+ {word}</BubbleButton
           >
         {/each}
       </div>
@@ -1009,17 +1007,14 @@
           class={[tone.count, 'me-auto ps-2 text-xs tabular-nums']}
           data-testid="guide-count">{shown.count}</span
         >{:else}<span class="me-auto"></span>{/if}
-      <button
-        type="button"
-        class={[tone.quiet, 'rounded-md min-h-9 px-2.5 text-xs font-medium focus-ring']}
-        data-testid="guide-quiet"
-        onclick={shown.quiet.run}>{shown.quiet.label}</button
+      <BubbleButton ground="primary" data-testid="guide-quiet" onclick={shown.quiet.run}
+        >{shown.quiet.label}</BubbleButton
       >
-      {#if shown.go}<button
-          type="button"
-          class={[tone.go, 'rounded-md min-h-9 px-3 text-xs font-semibold focus-ring']}
+      {#if shown.go}<BubbleButton
+          ground="primary"
+          look="go"
           data-testid="guide-go"
-          onclick={shown.go.run}>{shown.go.label}</button
+          onclick={shown.go.run}>{shown.go.label}</BubbleButton
         >{/if}
     </div>
   </aside>

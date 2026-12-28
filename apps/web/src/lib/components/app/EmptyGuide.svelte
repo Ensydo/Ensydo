@@ -77,7 +77,7 @@
           <Button
             variant="secondary"
             size="sm"
-            class="font-normal"
+            plain
             onpointerdown={keepTitleFocus}
             onclick={() => addToTitle(word)}
             data-testid="guide-try">+ {word}</Button
@@ -90,9 +90,9 @@
     <div class="flex flex-wrap justify-center gap-2 pt-1">
       {#each examples as text (text)}
         <Button
-          variant="outline"
+          variant="outline-clear"
           size="sm"
-          class="bg-transparent font-normal"
+          plain
           onpointerdown={keepTitleFocus}
           onclick={() => void example(text)}
           data-testid="guide-example">{text}</Button
