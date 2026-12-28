@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_kernel::js::canonical_json;
-use ensydo_kernel::sync::engine::{MAX_RESCUED, meta as kept};
+use ensydo_kernel::sync::engine::meta as kept;
 use serde_json::{Map, Value};
 
 use super::NOT_COPIED;
@@ -105,9 +105,6 @@ pub(super) fn join_metas(
         if key == kept::RESCUED {
             for entry in rescued {
                 add(key, &mut list, entry.clone());
-            }
-            if list.len() > MAX_RESCUED {
-                return Err(failed("More to keep apart than the app keeps"));
             }
         }
         set_list(&mut out, key, list);
