@@ -183,10 +183,12 @@ impl World {
             .get("cache-control")
             .map(|v| v.to_str().unwrap().to_owned());
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let body = String::from_utf8_lossy(&bytes).into_owned();
+        bystanders::stay_unseen(path, &body);
         Answer {
             status,
             cache,
-            body: String::from_utf8_lossy(&bytes).into_owned(),
+            body,
         }
     }
 
@@ -2097,3 +2099,330 @@ with_db!(a_full_account_is_not_handed_a_list, async |url: String| {
     assert_eq!(role(&bob).await, "owner");
     assert_eq!(role(&ann).await, "editor");
 });
+
+/// Groups with their people, for the tests of who keeps which list.
+impl World {
+    /// Does a request that must succeed.
+    async fn ok(&self, user: &User, method: &str, path: &str, body: Option<Value>) {
+        let a = self.call(user, method, path, body).await;
+        assert_eq!(
+            a.status,
+            StatusCode::NO_CONTENT,
+            "{method} {path}: {}",
+            a.body
+        );
+    }
+
+    async fn group(&self, owner: &User, people: &[&User]) -> Uuid {
+        let id = new_id();
+        let new = json!({ "id": id.to_string(), "sealed": NAME });
+        self.ok(owner, "POST", "/api/groups", Some(new)).await;
+        for p in people {
+            self.invite_to_group(owner, id, p, &[]).await;
+            self.join_group(p, id).await;
+        }
+        id
+    }
+
+    async fn invite_to_group(&self, by: &User, group: Uuid, to: &User, lists: &[Uuid]) {
+        let shares: Vec<_> = lists
+            .iter()
+            .map(|l| json!({ "spaceId": l.to_string(), "sealed": SEALED }))
+            .collect();
+        let invite = json!({ "to": to.sid, "sealed": SEALED, "shares": shares });
+        let path = format!("/api/groups/{group}/invites");
+        self.ok(by, "POST", &path, Some(invite)).await;
+    }
+
+    async fn join_group(&self, user: &User, group: Uuid) {
+        let mine = self.groups(user).await;
+        let invites = mine["invites"].as_array().unwrap();
+        let of = |i: &&Value| i["groupId"] == json!(group.to_string());
+        let id = invites.iter().find(of).unwrap()["id"].as_str().unwrap();
+        let path = format!("/api/groups/invites/{id}/accept");
+        self.ok(user, "POST", &path, None).await;
+    }
+
+    /// Shares a list with a group, whose `people` get in at once.
+    async fn share_with_group(&self, by: &User, list: Uuid, group: Uuid, people: &[&User]) {
+        let body = json!({ "group": group.to_string() });
+        let path = format!("/api/spaces/{list}/groups");
+        self.ok(by, "POST", &path, Some(body)).await;
+        for p in people {
+            self.invite(by, list, p, Some(group)).await;
+            self.join(p, list).await;
+        }
+    }
+
+    async fn invite(&self, by: &User, list: Uuid, to: &User, group: Option<Uuid>) {
+        let mut share = json!({ "to": to.sid, "kind": "invite", "sealed": SEALED });
+        if let Some(g) = group {
+            share["group"] = json!(g.to_string());
+        }
+        let path = format!("/api/spaces/{list}/shares");
+        self.ok(by, "POST", &path, Some(share)).await;
+    }
+
+    async fn join(&self, user: &User, list: Uuid) {
+        let shares = self.shares(user).await;
+        let of = |s: &&Value| s["spaceId"] == json!(list.to_string()) && s["kind"] == "invite";
+        let id = shares.iter().find(of).unwrap()["id"].as_str().unwrap();
+        self.ok(user, "POST", &format!("/api/shares/{id}/accept"), None)
+            .await;
+    }
+
+    /// Who is in a list, in the order of `all`.
+    async fn who(&self, list: Uuid, owner: &User, all: &[&User]) -> Vec<String> {
+        let ids = self.member_ids(owner, list).await;
+        let name = |u: &&&User| ids.contains(&json!(u.sid));
+        all.iter()
+            .filter(name)
+            .map(|u| u.email.split('-').next().unwrap().to_owned())
+            .collect()
+    }
+
+    /// The people a group's member is told are missing in a list.
+    async fn missing(&self, user: &User, group: Uuid, list: Uuid) -> Vec<Value> {
+        let all = self.groups(user).await;
+        let find = |v: &Value, id: Uuid| {
+            let v = v.as_array().unwrap();
+            v.iter().find(|x| x["id"] == json!(id.to_string())).cloned()
+        };
+        let list = find(&find(&all["groups"], group).unwrap()["spaces"], list).unwrap();
+        list["missing"].as_array().unwrap().clone()
+    }
+
+    async fn no_new_keys_needed(&self) {
+        let db = self.pool.get().await.unwrap();
+        db.execute(
+            "update spaces set rekey_at = null where rekey_at is not null",
+            &[],
+        )
+        .await
+        .unwrap();
+    }
+}
+
+/// Ann's two lists are shared with two groups; Bob is only in the first group, Cy in both, and Dan
+/// was added to the first list on his own too.
+struct TwoGroups {
+    people: [User; 4],
+    home: Uuid,
+    work: Uuid,
+    trip: Uuid,
+    shop: Uuid,
+}
+
+async fn two_groups(w: &World) -> TwoGroups {
+    let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+    let (cy, dan) = (w.user("cy").await, w.user("dan").await);
+    let home = w.group(&ann, &[&bob, &cy, &dan]).await;
+    let work = w.group(&ann, &[&cy]).await;
+    let (trip, shop) = (w.list(&ann).await, w.list(&ann).await);
+    w.invite(&ann, trip, &dan, None).await;
+    w.join(&dan, trip).await;
+    w.share_with_group(&ann, trip, home, &[&bob, &cy]).await;
+    w.share_with_group(&ann, trip, work, &[]).await;
+    w.share_with_group(&ann, shop, home, &[&bob, &cy, &dan])
+        .await;
+    w.no_new_keys_needed().await;
+    TwoGroups {
+        people: [ann, bob, cy, dan],
+        home,
+        work,
+        trip,
+        shop,
+    }
+}
+
+with_db!(
+    unsharing_a_list_from_a_group_takes_out_only_who_has_no_other_reason_to_be_in_it,
+    async |url: String| {
+        let w = world(&url);
+        let t = two_groups(&w).await;
+        let [ann, bob, cy, dan] = &t.people;
+        let all = [ann, bob, cy, dan];
+        let (eve, fay) = (w.user("eve").await, w.user("fay").await);
+        // Eve is invited to the group and with it to both lists, Fay to the first list by hand.
+        w.invite_to_group(ann, t.home, &eve, &[t.trip, t.shop])
+            .await;
+        w.invite(ann, t.trip, &fay, None).await;
+
+        let path = format!("/api/spaces/{}/groups/{}", t.trip, t.home);
+        w.ok(ann, "DELETE", &path, None).await;
+        assert_eq!(w.who(t.trip, ann, &all).await, ["ann", "cy", "dan"]);
+        assert_eq!(w.who(t.shop, ann, &all).await, ["ann", "bob", "cy", "dan"]);
+        // Bob held the first list's key, so it needs a new one; the other list doesn't.
+        assert!(w.rekey_at(t.trip).await.is_some());
+        assert!(w.rekey_at(t.shop).await.is_none());
+        let eves = w.groups(&eve).await["invites"][0]["shares"].clone();
+        let lists: Vec<_> = eves.as_array().unwrap().iter().collect();
+        assert_eq!(lists.len(), 1, "{eves}");
+        assert_eq!(lists[0]["spaceId"], json!(t.shop.to_string()));
+        assert_eq!(w.shares(&fay).await.len(), 1);
+        // The other group still has it.
+        assert!(w.missing(ann, t.work, t.trip).await.is_empty());
+    }
+);
+
+with_db!(
+    leaving_a_group_takes_only_what_came_with_it,
+    async |url: String| {
+        let w = world(&url);
+        let t = two_groups(&w).await;
+        let [ann, bob, cy, dan] = &t.people;
+        let all = [ann, bob, cy, dan];
+        // Bob shares a list of his own with the group.
+        let bobs = w.list(bob).await;
+        w.share_with_group(bob, bobs, t.home, &[ann, cy]).await;
+
+        let out = |u: &User| format!("/api/groups/{}/members/{}", t.home, u.id);
+        w.ok(cy, "DELETE", &out(cy), None).await;
+        assert_eq!(w.who(t.trip, ann, &all).await, ["ann", "bob", "cy", "dan"]);
+        assert_eq!(w.who(t.shop, ann, &all).await, ["ann", "bob", "dan"]);
+        assert_eq!(w.who(bobs, bob, &all).await, ["ann", "bob"]);
+        assert!(w.rekey_at(t.trip).await.is_none());
+        assert!(w.rekey_at(t.shop).await.is_some());
+
+        w.ok(ann, "DELETE", &out(dan), None).await;
+        assert_eq!(w.who(t.trip, ann, &all).await, ["ann", "bob", "cy", "dan"]);
+        assert_eq!(w.who(t.shop, ann, &all).await, ["ann", "bob"]);
+
+        // Bob takes his own list along: it stays his, and the group no longer has it.
+        w.ok(bob, "DELETE", &out(bob), None).await;
+        assert_eq!(w.who(bobs, bob, &all).await, ["bob"]);
+        assert_eq!(w.who(t.trip, ann, &all).await, ["ann", "cy", "dan"]);
+        assert_eq!(w.who(t.shop, ann, &all).await, ["ann"]);
+        let groups = w.groups(ann).await;
+        let lists = |i: usize| groups["groups"][i]["spaces"].as_array().unwrap().len();
+        assert_eq!((lists(0), lists(1)), (2, 1), "{groups}");
+        // The other group is as it was.
+        assert_eq!(groups["groups"][1]["members"].as_array().unwrap().len(), 2);
+    }
+);
+
+with_db!(
+    a_group_says_who_of_it_is_missing_in_a_list,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let (cy, dan) = (w.user("cy").await, w.user("dan").await);
+        let home = w.group(&ann, &[&bob, &cy, &dan]).await;
+        let work = w.group(&ann, &[&cy, &dan]).await;
+        let (trip, shop) = (w.list(&ann).await, w.list(&ann).await);
+        w.share_with_group(&ann, trip, home, &[]).await;
+        w.share_with_group(&ann, shop, home, &[]).await;
+        w.share_with_group(&ann, shop, work, &[]).await;
+        let ids = |of: &[&User]| {
+            let mut ids: Vec<_> = of.iter().map(|u| u.id).collect();
+            ids.sort();
+            ids.iter().map(|i| json!(i.to_string())).collect::<Vec<_>>()
+        };
+        assert_eq!(w.missing(&ann, home, trip).await, ids(&[&bob, &cy, &dan]));
+        // Whoever isn't in the list isn't told that it's shared with the group.
+        let bobs = w.groups(&bob).await;
+        assert_eq!(bobs["groups"][0]["spaces"], json!([]), "{bobs}");
+
+        // Invited, joined, or left again: not asked again, for that list.
+        w.invite(&ann, trip, &bob, Some(home)).await;
+        assert_eq!(w.missing(&ann, home, trip).await, ids(&[&cy, &dan]));
+        assert_eq!(w.missing(&ann, home, shop).await, ids(&[&bob, &cy, &dan]));
+        w.join(&bob, trip).await;
+        assert_eq!(w.missing(&ann, home, trip).await, ids(&[&cy, &dan]));
+        assert_eq!(w.missing(&ann, home, shop).await, ids(&[&bob, &cy, &dan]));
+        w.invite(&ann, trip, &cy, Some(home)).await;
+        w.join(&cy, trip).await;
+        let out = format!("/api/spaces/{trip}/members/{}", cy.id);
+        w.ok(&cy, "DELETE", &out, None).await;
+        assert_eq!(w.missing(&ann, home, trip).await, ids(&[&dan]));
+        assert_eq!(w.missing(&ann, home, shop).await, ids(&[&bob, &cy, &dan]));
+        assert_eq!(w.missing(&ann, work, shop).await, ids(&[&cy, &dan]));
+
+        // A deleted list is gone from the group for everyone.
+        let db = w.pool.get().await.unwrap();
+        db.execute(
+            "update spaces set deleted_at = now() where id = $1",
+            &[&trip],
+        )
+        .await
+        .unwrap();
+        let anns = w.groups(&ann).await["groups"][0]["spaces"].clone();
+        assert_eq!(anns.as_array().unwrap().len(), 1, "{anns}");
+
+        // Asked again once the list is unshared from the group and shared with it anew.
+        let link = format!("/api/spaces/{shop}/groups/{home}");
+        w.invite(&ann, shop, &cy, Some(home)).await;
+        w.join(&cy, shop).await;
+        let out = format!("/api/spaces/{shop}/members/{}", cy.id);
+        w.ok(&cy, "DELETE", &out, None).await;
+        assert_eq!(w.missing(&ann, home, shop).await, ids(&[&bob, &dan]));
+        w.ok(&ann, "DELETE", &link, None).await;
+        w.share_with_group(&ann, shop, home, &[]).await;
+        assert_eq!(w.missing(&ann, home, shop).await, ids(&[&bob, &cy, &dan]));
+        assert_eq!(w.missing(&ann, work, shop).await, ids(&[&dan]));
+    }
+);
+
+with_db!(
+    a_group_invitation_is_only_for_who_it_was_sent_to,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let (cy, dan) = (w.user("cy").await, w.user("dan").await);
+        let home = w.group(&ann, &[&dan]).await;
+        let trip = w.list(&ann).await;
+        w.share_with_group(&ann, trip, home, &[]).await;
+        w.invite_to_group(&ann, home, &bob, &[trip]).await;
+        w.invite_to_group(&ann, home, &cy, &[trip]).await;
+
+        // Neither Cy (invited too) nor Dan (in the group) can take or decline Bob's.
+        let bobs = w.groups(&bob).await["invites"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let bobs = format!("/api/groups/invites/{bobs}");
+        for other in [&cy, &dan] {
+            let a = w.call(other, "POST", &format!("{bobs}/accept"), None).await;
+            assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+            let a = w.call(other, "DELETE", &bobs, None).await;
+            assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+        }
+        // Each sees their own; the rest of the group only who's in it.
+        assert_eq!(w.groups(&cy).await["invites"].as_array().unwrap().len(), 1);
+        assert_eq!(w.groups(&dan).await["groups"][0]["invited"], json!([]));
+
+        // Bob joining leaves Cy's invitation open, with the list in it.
+        w.join_group(&bob, home).await;
+        assert_eq!(w.member_ids(&ann, trip).await.len(), 2);
+        let cys = w.groups(&cy).await["invites"].clone();
+        assert_eq!(cys[0]["shares"].as_array().unwrap().len(), 1, "{cys}");
+        // Cy declining changes nothing for Bob, but the list needs a new key.
+        w.no_new_keys_needed().await;
+        let id = cys[0]["id"].as_str().unwrap();
+        w.ok(&cy, "DELETE", &format!("/api/groups/invites/{id}"), None)
+            .await;
+        assert_eq!(w.member_ids(&ann, trip).await.len(), 2);
+        assert!(w.rekey_at(trip).await.is_some());
+
+        // Only its owner invites to the group, hands it on or renames it for its members.
+        let dans = format!("/api/groups/{home}");
+        let invite = json!({ "to": cy.sid, "sealed": SEALED, "shares": [] });
+        let a = w
+            .call(&dan, "POST", &format!("{dans}/invites"), Some(invite))
+            .await;
+        assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+        let to = Some(json!({ "to": dan.sid }));
+        let a = w.call(&dan, "POST", &format!("{dans}/owner"), to).await;
+        assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+        // And a member takes nobody else out.
+        let a = w
+            .call(&dan, "DELETE", &format!("{dans}/members/{}", bob.id), None)
+            .await;
+        assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+        let name = json!({ "names": [{ "user": bob.sid, "sealed": "AmI=" }] });
+        w.ok(&ann, "PUT", &format!("{dans}/names"), Some(name))
+            .await;
+        assert_eq!(w.groups(&bob).await["groups"][0]["sealed"], "AmI=");
+        assert_eq!(w.groups(&dan).await["groups"][0]["sealed"], SEALED);
+    }
+);
