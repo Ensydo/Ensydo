@@ -107,6 +107,59 @@ struct RowPerson: Hashable, Sendable, Decodable {
   }
 }
 
+/// A link in a task's title, which the row shows by its words alone.
+public struct TitleLink: Hashable, Sendable, Decodable {
+  /// The titles of the tasks a screen's links go to, by the link's code.
+  struct Tasks: Sendable {
+    static let key = CodingUserInfoKey(rawValue: "linkedTasks")!
+    let titles: [String: String]
+
+    /// Nil when it links to none, as most.
+    init?(_ text: String, _ data: Data) throws {
+      guard data.range(of: Data(#""linkedTasks":"#.utf8)) != nil,
+        let field = RawJSON.field(text, "linkedTasks")
+      else { return nil }
+      struct Task: Decodable {
+        let code: String
+        let title: String
+      }
+      let tasks = try JSONDecoder().decode([Task].self, from: Data(field.utf8))
+      titles = .init(tasks.map { ($0.code, $0.title) }) { first, _ in first }
+    }
+  }
+
+  /// Where it is in the title, in UTF-16 units.
+  let range: NSRange
+  /// Its label, else its address.
+  let text: String
+  /// A bare link to a task shows that task's title.
+  let task: String?
+  public let url: URL?
+
+  private enum CodingKeys: String, CodingKey { case from, to, text, url, task, bare }
+
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    let from = try c.decode(Int.self, forKey: .from)
+    range = NSRange(location: from, length: try c.decode(Int.self, forKey: .to) - from)
+    text = try c.decode(String.self, forKey: .text)
+    url = URL(string: try c.decode(String.self, forKey: .url))
+    let tasks = decoder.userInfo[Tasks.key] as? Tasks
+    let bare = try c.decodeIfPresent(Bool.self, forKey: .bare) ?? false
+    let title = try bare ? c.decodeIfPresent(String.self, forKey: .task).flatMap { tasks?.titles[$0] } : nil
+    task = title?.isEmpty == false ? title : nil
+  }
+}
+
+/// A piece of a title as it's shown.
+public struct TitlePiece: Hashable, Sendable {
+  public let text: String
+  /// Where it is in the title as written, in UTF-16 units; nil: these words aren't in it.
+  public let start: Int?
+  /// Where it leads, if it's a link.
+  public let url: URL?
+}
+
 public struct DateFact: Hashable, Sendable, Decodable {
   public enum Word: String, Sendable, Decodable {
     case today, tomorrow, yesterday, weekday, date, dateWithYear
@@ -155,7 +208,9 @@ public struct TaskRow: Hashable, Sendable, Decodable, Identifiable {
   public let listId: String
   public let listName: String
   public let kind: String
+  /// As written: a link in it is Markdown.
   public let title: String
+  private let titleLinks: [TitleLink]?
   public let done: Bool
   public let cancelled: Bool
   public let hasNotes: Bool
@@ -182,6 +237,30 @@ public struct TaskRow: Hashable, Sendable, Decodable, Identifiable {
   /// Who it's assigned to, to show; nil also for someone no longer in its list.
   public var who: Assignee? { assignee.flatMap { $0.left.contains(listId) ? nil : $0.person } }
   public var isNote: Bool { kind == "note" }
+  public var hasTitleLinks: Bool { titleLinks?.isEmpty == false }
+  /// Its title as it's read: a link by its words.
+  public var name: String { hasTitleLinks ? titlePieces.map(\.text).joined() : title }
+  public var titlePieces: [TitlePiece] {
+    let written = title as NSString
+    var out: [TitlePiece] = []
+    var at = 0
+    func plain(to end: Int) {
+      guard end > at else { return }
+      let text = written.substring(with: NSRange(location: at, length: end - at))
+      out.append(.init(text: text, start: at, url: nil))
+    }
+    for link in titleLinks ?? [] where link.range.location >= at && link.range.upperBound <= written.length {
+      plain(to: link.range.location)
+      let words = written.range(of: link.text, range: link.range)
+      out.append(
+        .init(
+          text: link.task ?? link.text,
+          start: link.task == nil && words.location != NSNotFound ? words.location : nil, url: link.url))
+      at = link.range.upperBound
+    }
+    plain(to: written.length)
+    return out
+  }
 }
 
 public struct Today: Hashable, Sendable, Decodable, Viewed {
