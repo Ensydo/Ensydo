@@ -4654,7 +4654,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // Its end on the main thread, both at once: the field never shows the sent text again.
             // Its progress here, as the attachments' rows take theirs.
             if (note is FilesNote.Done) {
-                viewModelScope.launch(Dispatchers.Main) { commentFiles.note(note)?.let { task -> keepCommentDraft(task, "", now = true) } }
+                viewModelScope.launch(Dispatchers.Main) { commentWritten(note) }
             } else {
                 commentFiles.note(note)
             }
@@ -6223,6 +6223,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val at = now()
         keepCommentDraft(taskId, "", now = true)
         driver?.send { event("comments", "add").put("now", at).put("taskId", taskId).put("body", body) }
+    }
+
+    /** A comment with files ended ([note]): written, its text goes with its files. */
+    // @feature:comments.add
+    internal fun commentWritten(note: FilesNote.Done) {
+        commentFiles.note(note)?.let { task -> keepCommentDraft(task, "", now = true) }
     }
 
     /** Copies the link to comment [code] of task [task] in list [list]: the task's link with `#c-<code>` (the web's `commentHash`). */
