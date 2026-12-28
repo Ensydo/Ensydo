@@ -220,7 +220,7 @@ nonisolated final class TourTests: XCTestCase {
       let row = app.descendants(matching: .any)["open \(title)"].firstMatch
       let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
       let end = start.withOffset(CGVector(dx: 0, dy: y - row.frame.midY))
-      start.press(forDuration: 0.8, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.5)
+      start.press(forDuration: 1.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.5)
       look(2.5)
     }
     drag("Oat milk", to: basil.frame.maxY + 14)
@@ -250,6 +250,48 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:views.browse-favourites
+  // @feature:views.anytime
+  // @feature:views.someday
+  @MainActor func testFavourites() {
+    let app = launch("-demo", "YES", "-tab", "lists")
+    func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    see(app.buttons["favourites add"], "the way to the first one")
+    app.buttons["favourites add"].tap()
+    for name in ["Anytime", "Groceries"] {
+      let place = app.buttons["place \(name)"]
+      see(place, name)
+      for _ in 0..<6 where !place.isHittable { app.swipeUp() }
+      place.tap()
+      XCTAssert(place.wait(for: \.isSelected, toEqual: true, timeout: 10), "\(name) has no star")
+    }
+    look(1)
+    back()
+
+    let anytime = app.buttons["favourite Anytime"]
+    see(anytime, "the favourite in Browse")
+    XCTAssertLessThan(anytime.frame.minX, app.buttons["favourite Groceries"].frame.minX)
+    look(1)
+    anytime.tap()
+    see(app.staticTexts["Everything you can do whenever it suits you"], "Anytime's page")
+    look(1)
+    back()
+
+    // Held, it can open something else.
+    see(anytime, "Browse again")
+    anytime.press(forDuration: 1.2)
+    see(app.buttons["Change"], "its menu")
+    app.buttons["Change"].tap()
+    see(app.buttons["place Someday"], "what else it can open")
+    look(1)
+    app.buttons["place Someday"].tap()
+    see(app.buttons["favourite Someday"], "Someday in its place")
+    XCTAssertFalse(anytime.exists, "Anytime is still there")
+    app.buttons["favourite Someday"].tap()
+    see(app.staticTexts["Ideas and plans for later"], "Someday's page")
+    look(1)
+  }
+
   // @feature:history.completed
   // @feature:history.archive
   // @feature:history.trash
@@ -266,7 +308,7 @@ nonisolated final class TourTests: XCTestCase {
     }
     func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
 
-    // One done, one deleted, and then the list put away.
+    // One done, one deleted; later the list is put away.
     see(app.buttons["check Basil"], "the list")
     app.buttons["check Basil"].tap()
     XCTAssert(app.buttons["check Basil"].waitForNonExistence(timeout: 15), "still open")
@@ -274,10 +316,9 @@ nonisolated final class TourTests: XCTestCase {
     milk.swipeLeft()
     app.buttons["Delete"].tap()
     XCTAssert(milk.waitForNonExistence(timeout: 15), "still there")
-    app.buttons["list menu"].tap()
-    app.buttons["Archive"].tap()
-    see(app.buttons["new list"], "Browse")
+    back()
 
+    // Before its list is archived: Completed has only the tasks of lists still in use.
     go("completed")
     see(app.descendants(matching: .any)["open Basil"].firstMatch, "what was done")
     look(1)
@@ -288,6 +329,13 @@ nonisolated final class TourTests: XCTestCase {
     look(0.8)
     back()
 
+    let list = app.buttons["list Groceries"]
+    for _ in 0..<6 where !(list.exists && list.isHittable) { app.swipeDown() }
+    list.tap()
+    see(app.buttons["list menu"], "the list again")
+    app.buttons["list menu"].tap()
+    app.buttons["Archive"].tap()
+    see(app.buttons["account"], "Browse")
     go("archive")
     see(past("Groceries"), "the archived list")
     look(1)
@@ -434,7 +482,8 @@ nonisolated final class TourTests: XCTestCase {
     fern.tap()
     see(app.buttons["card check"], "its card")
     look(1)
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+    // Above the card, under the status bar.
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
     let box = app.buttons["deal Water the fern"]
     see(box, "the page again")
     box.tap()

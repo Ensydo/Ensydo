@@ -68,6 +68,7 @@ enum Icon: String, CaseIterable {
   case snooze = "alarm-clock"
   case someday = "sofa"
   case sprout = "sprout"
+  case star = "star"
   case sun = "sun"
   case sunrise = "sunrise"
   case tag = "tag"
