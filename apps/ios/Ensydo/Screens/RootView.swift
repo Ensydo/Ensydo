@@ -92,6 +92,7 @@ enum Place: Hashable {
 final class Ways {
   var tab = MainTab.first { didSet { if tab != oldValue { see(.tab(tab)) } } }
   var pages: [MainTab: [Place]] = [:]
+  var start: Start?
 
   /// A tab, a list or a filter, as Search offers it again.
   enum Seen: Hashable {
@@ -250,6 +251,12 @@ private struct Tabs: View {
     }
     .sheet(item: $routine.routine) {
       RoutineSheet(id: $0.id, hub: session.hub).says().tint(Tone.primaryText)
+    }
+    .sheet(item: $ways.start) {
+      switch $0 {
+      case .settings(let page): AccountView(page: page).environment(ways).says()
+      case .task(let inbox): AddSheet(from: .list(inbox), session: session) { _ in }
+      }
     }
     .says(above: 72, besidePlus: true)
     .environment(stack)
