@@ -47,8 +47,7 @@
   let { inline = false }: { inline?: boolean } = $props();
   const { filter, model, nav, shell, data } = getWorkspace();
 
-  // eslint-disable-next-line ensydo-style/tokens -- a letter inside a 16 px avatar
-  const TINY_LETTER = 'text-[8px]';
+  const TINY_LETTER = 'text-initials';
 
   const chips = $derived.by(() => {
     const here = nav.tag ? tagKey(nav.tag) : null;

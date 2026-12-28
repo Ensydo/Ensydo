@@ -172,7 +172,7 @@ export function calendarPage(
   const taskCheck = (t: Task, onFill = true) => {
     const vars = colorVars(colorOf(t));
     return cn(
-      'rounded-[32%] border-0 inset-ring-[1.5px] inset-ring-foreground/30 data-checked:inset-ring-transparent',
+      'rounded-tick border-0 inset-ring-[1.5px] inset-ring-foreground/30 data-checked:inset-ring-transparent',
       t.priority && !t.completedAt && priority(t.priority).border,
       vars && onFill
         ? `${vars} inset-ring-tint-on-solid/75 bg-transparent dark:bg-transparent data-checked:bg-tint-on-solid dark:data-checked:bg-tint-on-solid data-checked:text-tint-solid`

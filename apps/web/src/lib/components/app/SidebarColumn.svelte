@@ -359,7 +359,7 @@
       {@render count(due, true, pie)}
       {#if pies && !list.inbox}<ListPie
           {list}
-          class="absolute inset-y-0 right-[round(0.5rem,1px)] my-auto pointer-fine:group-focus-within/menu-item:invisible pointer-fine:group-hover/menu-item:invisible pointer-fine:group-data-menu-open/menu-item:invisible"
+          class="absolute inset-y-0 right-2 my-auto pointer-fine:group-focus-within/menu-item:invisible pointer-fine:group-hover/menu-item:invisible pointer-fine:group-data-menu-open/menu-item:invisible"
         />{/if}
       {#if quickAdd}
         <!-- Desktop: the Inbox's + writes a new task for it, wherever you are (I, CUffTtZF). -->
@@ -450,7 +450,7 @@
        on it goes to its end. "Shared with you" and the first "Personal" have no page. -->
   <div
     class={cn(
-      'group/menu-item relative mt-[round(0.75rem,1px)] first:mt-0',
+      'group/menu-item relative mt-3 first:mt-0',
       over && 'ring-sidebar-ring rounded-md ring-2 ring-inset',
     )}
     data-testid="area"
@@ -522,13 +522,7 @@
           ? 'hover:bg-sidebar-hover right-1 size-6 rounded-md'
           : cn(
               // (Desktop: no icon to stand in for; at the heading's end, before its + and ⋯)
-              gLook
-                ? a
-                  ? 'right-[round(3.75rem,1px)]'
-                  : 'right-1.5'
-                : a
-                  ? 'left-2'
-                  : 'left-[round(0.375rem,1px)]',
+              gLook ? (a ? 'right-15' : 'right-1.5') : a ? 'left-2' : 'left-1.5',
               'opacity-0 transition-opacity group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 group-data-menu-open/menu-item:opacity-100',
             ),
       )}
@@ -811,7 +805,7 @@
       <Sidebar.Group>
         <Sidebar.Menu>{@render newItem()}</Sidebar.Menu>
       </Sidebar.Group>
-      <div class="h-[round(0.25rem,1px)]" aria-hidden="true"></div>
+      <div class="h-1" aria-hidden="true"></div>
     {/if}
     {#if calendar}
       <CalendarSidebar />
@@ -829,7 +823,7 @@
             {/each}
           </Sidebar.Menu>
         </Sidebar.Group>
-        <div class="h-[round(0.75rem,1px)]" aria-hidden="true" data-sidebar-gap></div>
+        <div class="h-3" aria-hidden="true" data-sidebar-gap></div>
       {:else}
         <Sidebar.Group>
           <Sidebar.Menu aria-label={m.list_inbox()}>
@@ -837,7 +831,7 @@
           </Sidebar.Menu>
         </Sidebar.Group>
         <!-- The Inbox stands apart from the smart views, by the same gap as the lists (6zu5kFXC). -->
-        <div class="h-[round(0.75rem,1px)]" aria-hidden="true" data-sidebar-gap></div>
+        <div class="h-3" aria-hidden="true" data-sidebar-gap></div>
         <Sidebar.Group>
           <Sidebar.Menu aria-label={m.views()}>
             {#each smart as v (v.id)}
@@ -846,7 +840,7 @@
           </Sidebar.Menu>
         </Sidebar.Group>
         <!-- Groups are apart by space, not lines. -->
-        <div class="h-[round(0.75rem,1px)]" aria-hidden="true" data-sidebar-gap></div>
+        <div class="h-3" aria-hidden="true" data-sidebar-gap></div>
       {/if}
 
       <!-- Saved filters: smart views of the user's own (only once there is one). Their heading
@@ -891,7 +885,7 @@
             </div>
           {/if}
         </Sidebar.Group>
-        <div class="h-[round(0.75rem,1px)]" aria-hidden="true" data-sidebar-gap></div>
+        <div class="h-3" aria-hidden="true" data-sidebar-gap></div>
       {/if}
 
       {#if app.invitations.length || groupInvitations}
@@ -967,10 +961,7 @@
   <!-- New stays at the bottom of the column, below what scrolls (
        JMMl8LJL: it scrolled away with a long column of lists). (Completed, the archived lists
        and the Trash are History's, a tool of their own since 9Q4KQsu6.) -->
-  <Sidebar.Group
-    class="shrink-0 flex-row items-center gap-1 pt-[round(0.25rem,1px)]"
-    data-testid="sidebar-new-row"
-  >
+  <Sidebar.Group class="shrink-0 flex-row items-center gap-1 pt-1" data-testid="sidebar-new-row">
     {#if !calendar && footNew}<Sidebar.Menu class="min-w-0 flex-1">
         <!-- One New for everything the column holds: a list, an area or a filter. -->
         <Sidebar.MenuItem>

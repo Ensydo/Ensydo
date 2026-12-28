@@ -359,7 +359,7 @@
              (2026-12-02), as the desktop's New ▾ has them -->
         <span class="hold-mark grid size-5 shrink-0 place-items-center" aria-hidden="true">
           {#if k.kind === 'ask'}
-            <Ask class="size-4 max-md:size-[1.1875rem]" />
+            <Ask class="size-4 max-md:size-tick" />
           {:else}
             {@render mark(k.kind)}
           {/if}

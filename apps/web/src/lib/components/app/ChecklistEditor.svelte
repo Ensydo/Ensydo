@@ -230,9 +230,7 @@
         addTyped();
       }}
     >
-      <Plus
-        class="text-primary mt-[0.53125rem] size-[1.1875rem] shrink-0 md:mt-[0.5rem] md:size-4"
-      />
+      <Plus class="text-primary mt-[0.53125rem] size-tick shrink-0 md:mt-[0.5rem] md:size-4" />
       <!-- Wraps like a line (ChecklistRow); Enter adds it. -->
       <textarea
         bind:this={addInput}
@@ -265,7 +263,7 @@
           data-testid="checklist-done"
           onclick={() => (doneOpen = !doneOpen)}
         >
-          <span class="grid size-[1.1875rem] shrink-0 place-items-center md:size-4">
+          <span class="grid size-tick shrink-0 place-items-center md:size-4">
             <ChevronRight
               class="size-3.5 transition-transform duration-(--motion-move) ease-(--ease-out) {doneOpen
                 ? 'rotate-90'

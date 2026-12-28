@@ -195,7 +195,7 @@
                   userId={id}
                   email={emailOf(id)}
                   class="size-4"
-                  fallbackClass="text-[8px]"
+                  fallbackClass="text-initials"
                 />
                 <!-- eslint-enable ensydo-style/tokens -->
               {/snippet}

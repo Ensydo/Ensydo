@@ -45,7 +45,7 @@
       class={cn(
         // transition-none: the dialog's duration with no property animated every change of size,
         // so it grew into the screenshot's shape over a few frames (and the picture with it).
-        'max-h-[92dvh] grid-rows-[auto_minmax(0,1fr)] transition-none',
+        'max-h-dialog-full grid-rows-[auto_minmax(0,1fr)] transition-none',
         editing ? 'sm:max-w-[min(72rem,calc(100%-2rem))]' : 'sm:max-w-md',
       )}
       data-testid="feedback-sheet"

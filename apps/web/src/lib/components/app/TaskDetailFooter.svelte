@@ -413,7 +413,7 @@
         {@render quickButton(id, label, icon, undefined, undefined, props)}
       {/snippet}
     </DropdownMenu.Trigger>
-    <DropdownMenu.Content align="end" side="top" class="max-h-[60vh] min-w-48 overflow-y-auto">
+    <DropdownMenu.Content align="end" side="top" class="max-h-menu min-w-48 overflow-y-auto">
       {@render items()}
     </DropdownMenu.Content>
   </DropdownMenu.Root>
@@ -934,7 +934,7 @@
             data-testid="detail-save"
             onclick={save}
           >
-            <Check class="stroke-[2.5]" />
+            <Check class="stroke-bold" />
           </Button>
         {:else if d.sendButton}
           <!-- The new task's sheet: adds it, as Enter does; with nothing written there's nothing to add
@@ -949,7 +949,7 @@
             data-testid="draft-send"
             onclick={() => edit.finish()}
           >
-            <ArrowUp class="stroke-[2.5]" />
+            <ArrowUp class="stroke-bold" />
           </Button>
         {:else if d.saveButton}
           <!-- Primary buttons, hover included (a ghost button with the accent on top went near black

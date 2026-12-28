@@ -90,8 +90,8 @@
           role="switch"
           aria-checked={shown}
           class={cn(
-            'focus-ring flex min-w-0 flex-1 items-center gap-[round(0.5rem,1px)] self-stretch rounded-md text-left',
-            phone ? 'px-2.5 [&_svg]:size-5' : 'px-[round(0.5rem,1px)] [&_svg]:size-4',
+            'focus-ring flex min-w-0 flex-1 items-center gap-2 self-stretch rounded-md text-left',
+            phone ? 'px-2.5 [&_svg]:size-5' : 'px-2 [&_svg]:size-4',
             '[&_svg]:shrink-0',
           )}
           style={depth

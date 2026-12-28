@@ -89,7 +89,7 @@
         <DropdownMenu.Content
           customAnchor={at}
           align="start"
-          class="max-h-[60vh] min-w-48 overflow-y-auto"
+          class="max-h-menu min-w-48 overflow-y-auto"
           data-testid="row-move-menu"
         >
           <MoveToMenu

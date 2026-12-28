@@ -303,7 +303,7 @@
   {@render layerRow(deadlines)}
 
   {#if tree.length}
-    <div class="h-[round(0.75rem,1px)]" aria-hidden="true"></div>
+    <div class="h-3" aria-hidden="true"></div>
   {/if}
   {#each tree as r, i (r.kind === 'area' ? `area:${r.key}` : `list:${r.list.id}`)}
     {#if r.kind === 'area'}
@@ -315,7 +315,7 @@
         shown={!areaHidden(r.group)}
         label={name}
         {phone}
-        class={cn(rowHover, i > 0 && 'mt-[round(0.75rem,1px)]')}
+        class={cn(rowHover, i > 0 && 'mt-3')}
         testid="calendar-area"
         key={r.key}
         folded={listFolded(r.key)}
@@ -337,13 +337,13 @@
   {/each}
 
   {#if habits.length}
-    <div class="h-[round(0.75rem,1px)]" aria-hidden="true"></div>
+    <div class="h-3" aria-hidden="true"></div>
     {@render groupHead('habits', m.calendar_habits())}
     {#if !isFolded('habits')}{#each habits as r (r.key)}{@render layerRow(r)}{/each}{/if}
   {/if}
 
   {#if calendars.length || !app.local}
-    <div class="h-[round(0.75rem,1px)]" aria-hidden="true"></div>
+    <div class="h-3" aria-hidden="true"></div>
     {@render groupHead('calendars', m.calendar_calendars())}
     {#if !isFolded('calendars')}
       {#each calendars as r (r.key)}

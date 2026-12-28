@@ -131,7 +131,8 @@ describe('type tuner', () => {
     expect(title).toContain('text-[1.125rem] leading-[round(1.4em,1px)]');
     expect(title).toContain('text-[1.03125rem] leading-[round(1.5556em,1px)]');
     const check = read('../app/ChecklistRow.svelte');
-    expect(check).toContain('mt-[0.53125rem] size-[1.1875rem] md:mt-[0.5rem] md:size-4');
+    expect(check).toContain('mt-[0.53125rem] size-tick md:mt-[0.5rem] md:size-4');
+    expect(read('../../../routes/kit.css')).toContain('--spacing-tick: 1.1875rem;');
     expect(check).toContain('text-row');
     expect(check).toContain('py-[0.5625rem] text-row');
     expect(check).toContain('md:py-2 md:text-check');

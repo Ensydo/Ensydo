@@ -73,7 +73,7 @@
   >
     <div
       class={cn(
-        'text-foreground flex flex-col items-center overflow-hidden border-[1.5px] shadow-lg transition-[background-color,border-color] duration-(--motion-fade)',
+        'text-foreground flex flex-col items-center overflow-hidden border-mark shadow-lg transition-[background-color,border-color] duration-(--motion-fade)',
         open
           ? 'bg-popover w-[min(22rem,calc(100vw-2rem))] rounded-sheet border-transparent p-3'
           : drag.quick === 'hover'

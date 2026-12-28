@@ -831,6 +831,7 @@ object TextSizes {
   val textMeta = 13.sp
   val textMicro = 11.sp
   val textTiny = 10.sp
+  val textInitials = 8.sp
 }
 
 /** Only the sizes with a line height of their own; the others take their element's. */
