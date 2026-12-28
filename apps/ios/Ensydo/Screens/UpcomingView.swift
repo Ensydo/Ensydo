@@ -87,7 +87,7 @@ struct UpcomingView: View {
         )
       },
       below: TagFilter.below(model.shown.model?.filters, $model.filter, open: $filtering)
-    ) { Glyph(.calendarRange, 24).foregroundStyle(Tone.red) }
+    ) { Glyph(.calendarRange, 30).foregroundStyle(Tone.red) }
     .addButton(from: .upcoming) { model.filter.keep($0) }
     .selecting(picking)
     .onScrollPhaseChange { if $1 == .interacting { picked = nil } }
