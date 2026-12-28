@@ -84,22 +84,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/AttachmentList.svelte": {
-    "ensydo-style/arbitrary-values": {
-      "count": 8
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 2
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 4
-    }
-  },
-  "apps/web/src/lib/components/app/AudioPlayer.svelte": {
-    "svelte/no-restricted-html-elements": {
-      "count": 2
-    }
-  },
   "apps/web/src/lib/components/app/BatchBar.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
@@ -132,9 +116,6 @@
   "apps/web/src/lib/components/app/CalendarLayers.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/CalendarMini.svelte": {
@@ -163,23 +144,11 @@
   "apps/web/src/lib/components/app/CalendarPage.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 2
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 3
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 3
     }
   },
   "apps/web/src/lib/components/app/CalendarPhone.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 1
-    },
-    "ensydo-style/primitive-looks": {
-      "count": 4
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 5
     }
   },
   "apps/web/src/lib/components/app/CalendarPlanPanel.svelte": {
@@ -200,14 +169,6 @@
   "apps/web/src/lib/components/app/CalendarTimeGrid.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 2
-    }
-  },
-  "apps/web/src/lib/components/app/CalendarToolbar.svelte": {
-    "ensydo-style/primitive-looks": {
-      "count": 2
-    },
-    "svelte/no-restricted-html-elements": {
-      "count": 1
     }
   },
   "apps/web/src/lib/components/app/ChecklistEditor.svelte": {

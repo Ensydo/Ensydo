@@ -22,6 +22,8 @@
   import { isFolded as listFolded, toggleFold } from '#lib/nav.svelte.js';
   import { areaName, areaRows } from '#lib/area-rows.js';
   import type { AreaGroup } from '@ensydo/kernel';
+  // (From its file: the index would bring the calendar's other buttons into every start)
+  import CalendarLayerButton from '#lib/components/ui/calendar-button/calendar-layer-button.svelte';
   import * as ContextMenu from '#lib/components/ui/context-menu/index.js';
   import ShowRow from './ShowRow.svelte';
   import ShowStatus from './ShowStatus.svelte';
@@ -129,6 +131,7 @@
   /** A row's hover: the sidebar's own in the column, the menu's in the popover */
   const rowHover = $derived(phone ? 'active:bg-accent' : sidebar ? undefined : 'hover:bg-accent');
   const markSize = $derived(phone ? 'size-5' : 'size-[round(up,1rem,2px)]');
+  const place = $derived(phone ? 'phone' : sidebar ? 'sidebar' : 'menu');
   const eyeCls = $derived(cn('shrink-0', phone ? 'size-4.5' : 'size-3.5'));
   const headCls = $derived(
     cn(
@@ -188,24 +191,18 @@
 
 <!-- An eye that hides or shows several at once (an area's lists, a group) -->
 {#snippet eyeFor(hidden: boolean, label: string, onclick: () => void, testid: string)}
-  <button
-    type="button"
-    class={cn(
-      'text-muted-foreground hover:text-foreground flex shrink-0 items-center justify-center rounded-md',
-      phone ? 'size-9' : 'size-6',
-      !phone && (sidebar ? 'hover:bg-sidebar-hover' : 'hover:bg-accent'),
-      // Shown: on hover with a mouse (always on touch); hidden: always, crossed out.
-      !hidden &&
-        !phone &&
-        'pointer-fine:invisible pointer-fine:group-hover/head:visible pointer-fine:group-focus-within/head:visible',
-    )}
+  <!-- Shown: on hover with a mouse (always on touch); hidden: always, crossed out. -->
+  <CalendarLayerButton
+    look="eye"
+    {place}
+    rest={!hidden}
     aria-label={label}
     {...tip(label)}
     data-testid={testid}
     {onclick}
   >
     {#if hidden}<EyeOff class={eyeCls} />{:else}<Eye class={eyeCls} />{/if}
-  </button>
+  </CalendarLayerButton>
 {/snippet}
 
 <!-- A button in a group's heading (Calendars: add, refresh) -->
@@ -216,13 +213,9 @@
   icon: Snippet,
   busy = false,
 )}
-  <button
-    type="button"
-    class={cn(
-      'hover:text-foreground focus-ring flex shrink-0 items-center justify-center rounded-md aria-disabled:opacity-50',
-      phone ? 'size-9' : 'size-6',
-      !phone && (sidebar ? 'hover:bg-sidebar-hover' : 'hover:bg-accent'),
-    )}
+  <CalendarLayerButton
+    look="action"
+    {place}
     aria-label={label}
     aria-disabled={busy || undefined}
     {...tip(label)}
@@ -230,7 +223,7 @@
     {onclick}
   >
     {@render icon()}
-  </button>
+  </CalendarLayerButton>
 {/snippet}
 {#snippet plusIcon()}<Plus class={eyeCls} />{/snippet}
 {#snippet refreshIcon()}<RefreshCw
@@ -242,16 +235,15 @@
   {@const hidden = layers.allHidden(id)}
   <div class={cn('group/head', headCls)}>
     {#if sidebar}
-      <button
-        type="button"
-        class="hover:text-foreground flex min-w-0 flex-1 items-center gap-1 self-stretch text-left"
+      <CalendarLayerButton
+        look="fold"
         aria-expanded={!shut}
         data-testid="calendar-layers-group"
         onclick={() => fold(id)}
       >
         {title}
         <ChevronRight class={cn('motion-chevron size-3.5 opacity-60', !shut && 'rotate-90')} />
-      </button>
+      </CalendarLayerButton>
     {:else}
       <span class="min-w-0 flex-1 truncate">{title}</span>
     {/if}
