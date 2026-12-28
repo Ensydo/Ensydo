@@ -1208,6 +1208,13 @@ pub fn assert_converged(devices: &[&Device]) {
     }
 }
 
+/// What still fits on a device that got full ([`Phone::room`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Room {
+    None,
+    Some,
+}
+
 /// A device that isn't signed in yet: a core with a seed and no master key, its store and,
 /// once signed in, the session token the shell keeps.
 pub struct Phone {
@@ -1238,6 +1245,14 @@ pub struct Phone {
     pub rng: u64,
     /// Faults for upcoming server requests, each for the first whose path contains the string.
     pub faults: Vec<(String, Fault)>,
+    /// The device is full: how many of a hundred writes to its store fail (0: there's room; a
+    /// small one may still fit where a larger one doesn't).
+    pub full: u64,
+    /// How many failed so far.
+    pub unsaved: usize,
+    /// This many more writes fit; then none do, or only that one doesn't (`Room::Some`: a large
+    /// one, where smaller ones still fit).
+    pub room: Option<(usize, Room)>,
     /// The app is killed once this many more requests of the core were answered.
     pub kill_after: Option<usize>,
     /// The same, counting only what changes something: writes to its store and what's sent to the
@@ -1327,6 +1342,9 @@ impl Phone {
             short_reads: None,
             rng: 0x2545_f491_4f6c_dd1d,
             faults: Vec::new(),
+            full: 0,
+            unsaved: 0,
+            room: None,
             kill_after: None,
             kill_after_writes: None,
             killed: false,
@@ -1351,6 +1369,39 @@ impl Phone {
         self.kill_after_writes = None;
         self.meanwhile = None;
         self.before = None;
+    }
+
+    /// A storage request, whose write fails when the device is [`Phone::full`] (as `SQLite`
+    /// says it: nothing of that write is stored).
+    fn keep(&mut self, op: StorageOp) -> Answer {
+        let op = match self.store.answer_read(op) {
+            Ok(answer) => return answer,
+            Err(write) => write,
+        };
+        match &mut self.room {
+            Some((0, left)) => {
+                if *left == Room::None {
+                    self.full = 100;
+                }
+                self.room = None;
+                self.unsaved += 1;
+                return Answer::Failed {
+                    message: "database or disk is full".into(),
+                };
+            }
+            Some((n, _)) => *n -= 1,
+            None => {}
+        }
+        if self.full > 0 {
+            self.rng = self.rng.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(1);
+            if (self.rng >> 33) % 100 < self.full {
+                self.unsaved += 1;
+                return Answer::Failed {
+                    message: "database or disk is full".into(),
+                };
+            }
+        }
+        self.store.answer(op)
     }
 
     /// Sends `event`, answers what it asks until nothing is open; returns the one `Done`.
@@ -1386,7 +1437,7 @@ impl Phone {
             written += usize::from(changes_something(&r.effect));
             let id = r.id.expect("a request without an id");
             let answer = match r.effect {
-                Effect::Storage(op) => self.store.answer(op),
+                Effect::Storage(op) => self.keep(op),
                 Effect::Compute(op) => ensydo_core::compute(op.clone()),
                 Effect::Server(ServerOp::Wait { ms }) => {
                     self.waits.push(ms);

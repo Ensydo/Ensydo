@@ -35,7 +35,7 @@ use ensydo_core::features::comments::Event as Comments;
 use ensydo_core::features::history::Event as History;
 use ensydo_core::features::lists::Event as Lists;
 use ensydo_core::features::sharing::{Event as Sharing, Outcome, Role, SharingOp};
-use ensydo_core::features::sync::Event as Sync;
+use ensydo_core::features::sync::{Call, Event as Sync};
 use ensydo_core::screens::{Event as Screens, Language, ScreenKey};
 use ensydo_kernel::merge::{Obj, time_of};
 use ensydo_kernel::sync::engine::RecordRef;
@@ -114,6 +114,8 @@ pub struct Run {
     devices: Vec<Device>,
     /// More devices, longer offline, cut off more often ([`Run::wide`]).
     wide: bool,
+    /// Whether devices get full ([`Run::full`]).
+    fills: bool,
     tasks: BTreeMap<String, Task>,
     /// Who could write where at the last look (user, space).
     writers: BTreeSet<(String, String)>,
@@ -432,6 +434,13 @@ impl Run {
         Self::start(seed, true)
     }
 
+    /// Devices that are full now and then: what they write fails, all of it or here and there.
+    pub fn full(seed: u64) -> Option<Self> {
+        let mut run = Self::start(seed, false)?;
+        run.fills = true;
+        Some(run)
+    }
+
     fn start(seed: u64, wide: bool) -> Option<Self> {
         let server = Server::start_discoverable()?;
         replay_randomness(seed);
@@ -488,6 +497,7 @@ impl Run {
             accounts,
             devices,
             wide,
+            fills: false,
             tasks: BTreeMap::new(),
             writers: BTreeSet::new(),
             shut_out: BTreeSet::new(),
@@ -824,8 +834,15 @@ impl Run {
         }
         let purge = matches!(event, Event::History(History::PurgeItems { .. }));
         let queued = self.devices[d].purging();
+        let unsaved = self.devices[d].phone.unsaved;
+        let done = self.devices[d].phone.done.len();
         self.devices[d].phone.run(&self.server, event);
-        let killed = self.devices[d].phone.killed;
+        if self.devices[d].phone.unsaved > unsaved {
+            self.say(d, "  couldn't save (all of) that");
+            self.count("unsaved");
+            self.told_right(d, done, &before);
+        }
+        let killed = self.devices[d].phone.killed || self.devices[d].phone.unsaved > unsaved;
         self.revive(d);
         let mut after = self.devices[d].records();
         if purge && killed {
@@ -836,6 +853,19 @@ impl Run {
             after.retain(|id, _| !going.contains(id) || queued.contains(id));
         }
         self.note(d, &before, &after);
+    }
+
+    /// Whether the person was told what became of an edit on a full device: a failure only for
+    /// what isn't there (or they add the task again and have it twice), and never none for that.
+    fn told_right(&self, d: usize, done: usize, before: &BTreeMap<String, LocalRecord>) {
+        let phone = &self.devices[d].phone;
+        let after = self.devices[d].records();
+        for (call, error) in &phone.done[done..] {
+            let Call::Write { id } = call else { continue };
+            let payload = |of: &BTreeMap<String, LocalRecord>| of.get(id)?.payload.clone();
+            let saved = payload(before) != payload(&after);
+            assert_eq!(saved, error.is_none(), "{id} on device {d}: {error:?}");
+        }
     }
 
     fn revive(&mut self, d: usize) {
@@ -871,6 +901,14 @@ impl Run {
         self.clock
             .advance(1 + i64::try_from(self.rng.below(3000)).unwrap());
         let d = self.rng.below(self.devices.len());
+        if self.fills && self.rng.chance(40) {
+            // (Mostly a write here and there: that breaks a sync off in its middle.)
+            let full = [0, 0, 10, 15, 20, 30, 100][self.rng.below(7)];
+            if full != self.devices[d].phone.full {
+                self.devices[d].phone.full = full;
+                self.say(d, &format!("has no room for {full} of 100 writes"));
+            }
+        }
         let now = self.devices[d].phone.now();
         let held = self.devices[d].records();
         let watched = self.devices[d].watched();
@@ -1481,6 +1519,7 @@ impl Run {
     pub fn settle(&mut self) {
         for d in &mut self.devices {
             d.phone.offline = false;
+            d.phone.full = 0;
             d.phone.faults.clear();
         }
         let mut last: Vec<Vec<_>> = Vec::new();
