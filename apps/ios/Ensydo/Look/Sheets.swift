@@ -2,10 +2,11 @@ import SwiftUI
 
 extension View {
   /// What a sheet holds, which is then as tall as that; longer than the screen, it scrolls.
-  func fitted() -> some View { modifier(Fitted()) }
+  func fitted(on ground: Color = Tone.card) -> some View { modifier(Fitted(ground: ground)) }
 }
 
 private struct Fitted: ViewModifier {
+  let ground: Color
   @State private var height: CGFloat = 320
 
   func body(content: Content) -> some View {
@@ -16,7 +17,7 @@ private struct Fitted: ViewModifier {
     .scrollBounceBehavior(.basedOnSize)
     .presentationDetents([.height(height)])
     .presentationDragIndicator(.visible)
-    .presentationBackground(Tone.card)
+    .presentationBackground(ground)
   }
 }
 
