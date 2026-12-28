@@ -82,8 +82,14 @@ export async function commentEdits(
     .map((r) => r.draft as CommentEdit);
 }
 
-/** The comment of `mine` an edit is of by now: itself, or its copy in the list its task moved to */
+/**
+ * The comment of `mine` (those of task `taskId`) an edit is of by now: itself, or, when its task
+ * moved to another list, its copy there
+ */
 export const editedComment = <C extends { id: string; body: string }>(
   e: CommentEdit,
+  taskId: string,
   mine: readonly C[],
-): C | undefined => mine.find((c) => c.id === e.id) ?? mine.find((c) => c.body === e.was);
+): C | undefined =>
+  mine.find((c) => c.id === e.id) ??
+  (e.taskId === taskId ? undefined : mine.find((c) => c.body === e.was));

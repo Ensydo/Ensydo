@@ -55,9 +55,11 @@ describe('comments being edited', () => {
   it('are of the same comment, or of its copy in the list its task moved to', () => {
     const here = { id: 'c1', body: 'before' };
     const copy = { id: 'x', body: 'before' };
-    expect(editedComment(edit('c1', 'after'), [copy, here])).toBe(here);
-    expect(editedComment(edit('c1', 'after'), [{ id: 'y', body: 'z' }, copy])).toBe(copy);
-    expect(editedComment(edit('c1', 'after'), [])).toBeUndefined();
+    expect(editedComment(edit('c1', 'after'), 'moved', [copy, here])).toBe(here);
+    expect(editedComment(edit('c1', 'after'), 'moved', [{ id: 'y', body: 'z' }, copy])).toBe(copy);
+    expect(editedComment(edit('c1', 'after'), 'moved', [])).toBeUndefined();
+    // Its task didn't move: the comment was deleted elsewhere, and this one only says the same.
+    expect(editedComment(edit('c1', 'after'), 'a', [copy])).toBeUndefined();
   });
 
   it('are nothing without a database', async () => {

@@ -445,7 +445,7 @@
     const kept = await keptEdits();
     if (task.id !== id || editingId) return;
     for (const e of kept) {
-      const c = editedComment(e, mine());
+      const c = editedComment(e, task.id, mine());
       if (c) {
         // (Saved after all, or the same on another device.)
         if (c.body === e.text) void dropCommentEdit(app.db, e);
@@ -455,7 +455,7 @@
   }
   async function startEdit(c: { id: string; body: string }) {
     const fresh = { taskId: task.id, id: c.id, was: c.body, text: c.body };
-    const kept = (await keptEdits()).find((e) => editedComment(e, mine())?.id === c.id);
+    const kept = (await keptEdits()).find((e) => editedComment(e, task.id, mine())?.id === c.id);
     showEdit(c.id, kept ?? fresh, true);
   }
   function showEdit(id: string, e: CommentEdit, focus: boolean) {
@@ -631,13 +631,19 @@
     if (!data) return;
     editingId = null;
     const editedAt = new Date().toISOString();
-    const saved = await data.edit(
-      async () => {
-        await editComment(data.engine(), id, body, editedAt);
-        return true;
-      },
-      { shows: [{ id, fields: { body, editedAt } }] },
-    );
+    const saved = await data
+      .edit(
+        async () => {
+          await editComment(data.engine(), id, body, editedAt);
+          return true;
+        },
+        { shows: [{ id, fields: { body, editedAt } }] },
+      )
+      .catch((err: unknown) => {
+        reportError('comment edit', err);
+        problem = m.comment_save_failed();
+        return false;
+      });
     if (!was) return;
     if (saved) await dropCommentEdit(app.db, was);
     // Not stored: the text is still there to save again.
