@@ -840,6 +840,17 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  @Test func aTaskIsFollowedAndNoLonger() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Fix the bike", from: .today))
+    let was = try await screen(s, .task(id), as: TaskCard.self).following
+    s.follow(id, !was)
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.following != was }
+    s.follow(id, was)
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.following == was }
+    #expect(s.problem == nil)
+  }
+
   @Test func aSubtaskACommentAndAMove() async throws {
     let s = try await started()
     let list = try #require(await s.createList("Home", color: "green"))

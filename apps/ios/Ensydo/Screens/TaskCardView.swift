@@ -537,6 +537,12 @@ struct TaskCardView: View {
         Button("Make it a normal task", systemImage: "decrease.indent") { session.unnest([card.id]) }
       }
     }
+    // @feature:tasks.follow
+    if others.canFollow {
+      Button(
+        card.following ? "Unfollow" : "Follow", systemImage: card.following ? "bell.slash" : "bell"
+      ) { session.follow(card.id, !card.following) }
+    }
     if let link = session.link(to: card.code) {
       Button("Copy link", systemImage: "link") { UIPasteboard.general.url = link }
     }
