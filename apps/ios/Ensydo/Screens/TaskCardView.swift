@@ -155,6 +155,12 @@ struct TaskCardView: View {
       notes.follow(new.body, typing: focus == .notes)
       if old == nil, let page = Launch.when.flatMap(WhenPage.init) { dating = page }
       if old == nil, Launch.tags { tagging = true }
+      if old == nil, let path = Launch.attach, let task = new?.id {
+        Task {
+          guard let file = await session.files.take(URL(filePath: path)) else { return }
+          session.files.attach([file], to: task)
+        }
+      }
     }
     .onChange(of: others.people.isEmpty) { if Launch.assign, !others.people.isEmpty { assigning = true } }
     // Deleted, here or on another device.
