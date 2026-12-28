@@ -460,8 +460,6 @@ pub const OPEN_BATCH: usize = 500;
 pub const MERGE_IN_STEPS: usize = 100;
 /// `RESCUED_TYPES`: what people write.
 pub const RESCUED_TYPES: [&str; 3] = ["item", "comment", "habit"];
-/// `MAX_RESCUED`
-pub const MAX_RESCUED: usize = 500;
 /// `DELETION_LOG_MS`
 pub const DELETION_LOG_MS: f64 = 40.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 /// `FILE_CHECK_AFTER_MS`
