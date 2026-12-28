@@ -1711,6 +1711,16 @@
         }
       }
     },
+    "Adds what’s in a backup to your data. Nothing here is replaced: where something changed since the backup, the newer change wins.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fügt den Inhalt einer Sicherung zu deinen Daten hinzu. Hier wird nichts ersetzt: Wo sich seit der Sicherung etwas geändert hat, gewinnt die neuere Änderung."
+          }
+        }
+      }
+    },
     "After %lld times": {
       "localizations": {
         "de": {
@@ -1867,6 +1877,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Menge"
+          }
+        }
+      }
+    },
+    "An encrypted copy of your tasks as a file; attachments aren’t in it yet. It opens with a recovery key, which you note down once, before the first backup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine verschlüsselte Kopie deiner Aufgaben als Datei; Anhänge sind noch nicht dabei. Sie öffnet sich mit einem Wiederherstellungsschlüssel, den du dir einmal notierst, vor der ersten Sicherung."
+          }
+        }
+      }
+    },
+    "An encrypted copy of your tasks; attachments aren’t in it yet. Only your recovery key opens it. Keep it somewhere safe: it brings your tasks to a new phone or account, even without a server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine verschlüsselte Kopie deiner Aufgaben; Anhänge sind noch nicht dabei. Nur dein Wiederherstellungsschlüssel öffnet sie. Bewahre sie sicher auf: Sie bringt deine Aufgaben auf ein neues Handy oder in ein neues Konto, auch ohne Server."
           }
         }
       }
@@ -2151,6 +2181,16 @@
         }
       }
     },
+    "Attachments not restored: %lld. Keep the backup file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht wiederhergestellte Anhänge: %lld. Behalt die Sicherungsdatei."
+          }
+        }
+      }
+    },
     "Automatic": {
       "localizations": {
         "de": {
@@ -2187,6 +2227,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurück zu Notizen"
+          }
+        }
+      }
+    },
+    "Back up your tasks, or put a backup back.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichere deine Aufgaben oder stell eine Sicherung wieder her."
+          }
+        }
+      }
+    },
+    "Backed up (%@).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesichert (%@)."
+          }
+        }
+      }
+    },
+    "Backing up…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gesichert…"
+          }
+        }
+      }
+    },
+    "Backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung"
+          }
+        }
+      }
+    },
+    "Backup & export": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung & Export"
+          }
+        }
+      }
+    },
+    "Backup from %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherung vom %@"
           }
         }
       }
@@ -2381,6 +2481,26 @@
         }
       }
     },
+    "Choose another file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Datei wählen"
+          }
+        }
+      }
+    },
+    "Choose backup file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherungsdatei wählen"
+          }
+        }
+      }
+    },
     "Chore": {
       "localizations": {
         "de": {
@@ -2501,12 +2621,92 @@
         }
       }
     },
+    "Copied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieren"
+          }
+        }
+      }
+    },
     "Copy link": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Link kopieren"
+          }
+        }
+      }
+    },
+    "Couldn’t delete it. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Löschen hat nicht geklappt. Versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "Couldn’t make a recovery key. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Wiederherstellungsschlüssel ließ sich nicht erstellen. Versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "Couldn’t make the backup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sicherung hat nicht geklappt."
+          }
+        }
+      }
+    },
+    "Couldn’t restore the backup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Wiederherstellung hat nicht geklappt."
+          }
+        }
+      }
+    },
+    "Couldn’t save the backup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sicherung ließ sich nicht speichern."
+          }
+        }
+      }
+    },
+    "Couldn’t save the file. Copy the key instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei ließ sich nicht speichern. Kopier stattdessen den Schlüssel."
           }
         }
       }
@@ -2711,6 +2911,26 @@
         }
       }
     },
+    "Delete everything": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles löschen"
+          }
+        }
+      }
+    },
+    "Delete everything on this phone?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles auf diesem Handy löschen?"
+          }
+        }
+      }
+    },
     "Delete list %@ for good": {
       "localizations": {
         "de": {
@@ -2861,6 +3081,16 @@
         }
       }
     },
+    "Deletes your tasks, lists and settings from this phone and starts over. They’re only here: without a backup they’re gone for good.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löscht deine Aufgaben, Listen und Einstellungen von diesem Handy und fängt neu an. Sie sind nur hier: Ohne Sicherung sind sie endgültig weg."
+          }
+        }
+      }
+    },
     "Description": {
       "localizations": {
         "de": {
@@ -2947,6 +3177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heute nicht aussetzen"
+          }
+        }
+      }
+    },
+    "Download": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herunterladen"
           }
         }
       }
@@ -3151,6 +3391,16 @@
         }
       }
     },
+    "Encrypted backup file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselte Sicherungsdatei"
+          }
+        }
+      }
+    },
     "Ends": {
       "localizations": {
         "de": {
@@ -3217,6 +3467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ensydo konnte deine Aufgaben nicht öffnen"
+          }
+        }
+      }
+    },
+    "Ensydo recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ensydo-Wiederherstellungsschlüssel"
           }
         }
       }
@@ -3741,6 +4001,16 @@
         }
       }
     },
+    "I saved it": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich habe ihn gespeichert"
+          }
+        }
+      }
+    },
     "Icon and colour": {
       "localizations": {
         "de": {
@@ -3821,6 +4091,16 @@
         }
       }
     },
+    "It opens the backups of your tasks. Nothing else can. Keep it somewhere safe, e.g. in a password manager.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er öffnet die Sicherungen deiner Aufgaben. Sonst kann das nichts. Bewahre ihn sicher auf, z. B. in einem Passwortmanager."
+          }
+        }
+      }
+    },
     "It was deleted, here or on another device.": {
       "localizations": {
         "de": {
@@ -3837,6 +4117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Punkt"
+          }
+        }
+      }
+    },
+    "Its attachments can’t be restored on iPhone yet: %lld. Keep the file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Anhänge lassen sich auf dem iPhone noch nicht wiederherstellen: %lld. Behalt die Datei."
           }
         }
       }
@@ -3887,6 +4177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Behalten"
+          }
+        }
+      }
+    },
+    "Kept in Drafts: %lld you had deleted for good.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Entwürfen: %lld, die du endgültig gelöscht hattest."
           }
         }
       }
@@ -4023,6 +4323,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Späteste zuerst"
+          }
+        }
+      }
+    },
+    "Left out (unreadable, or lists you can’t edit): %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgelassen (nicht lesbar, oder Listen, die du nicht bearbeiten kannst): %lld."
+          }
+        }
+      }
+    },
+    "Left out because they couldn’t be read: %lld.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgelassen, weil nicht lesbar: %lld."
           }
         }
       }
@@ -4473,6 +4793,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Liste"
+          }
+        }
+      }
+    },
+    "New recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Wiederherstellungsschlüssel"
           }
         }
       }
@@ -5237,6 +5567,16 @@
         }
       }
     },
+    "Pick a backup file (ensydo-backup-….zip, from Settings › Backup & export) and type its recovery key. Its tasks are set up on this phone, without an account.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähl eine Sicherungsdatei (ensydo-backup-….zip, aus Einstellungen › Sicherung & Export) und gib ihren Wiederherstellungsschlüssel ein. Ihre Aufgaben werden auf diesem Handy eingerichtet, ohne Konto."
+          }
+        }
+      }
+    },
     "Pick how often it repeats below.": {
       "localizations": {
         "de": {
@@ -5373,6 +5713,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lesen, dehnen, Vitamine nehmen: Kleines, das du jeden Tag abhakst."
+          }
+        }
+      }
+    },
+    "Recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederherstellungsschlüssel"
           }
         }
       }
@@ -5587,6 +5937,16 @@
         }
       }
     },
+    "Replaces the recovery key your backups open with. Backups made before still open with the old one only.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ersetzt den Wiederherstellungsschlüssel, mit dem sich deine Sicherungen öffnen. Ältere Sicherungen öffnen sich weiter nur mit dem alten."
+          }
+        }
+      }
+    },
     "Reply…": {
       "localizations": {
         "de": {
@@ -5617,6 +5977,36 @@
         }
       }
     },
+    "Restore": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restore from a backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus einer Sicherung wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restore from backup": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus Sicherung wiederherstellen"
+          }
+        }
+      }
+    },
     "Restore list %@": {
       "localizations": {
         "de": {
@@ -5633,6 +6023,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgabe %@ wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restored: %lld new or newer than here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederhergestellt: %lld neu oder neuer als hier."
+          }
+        }
+      }
+    },
+    "Restoring…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird wiederhergestellt…"
           }
         }
       }
@@ -5753,6 +6163,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Speichern"
+          }
+        }
+      }
+    },
+    "Save as file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Datei speichern"
+          }
+        }
+      }
+    },
+    "Save your recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichere deinen Wiederherstellungsschlüssel"
+          }
+        }
+      }
+    },
+    "Saving…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gespeichert…"
           }
         }
       }
@@ -5993,6 +6433,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anzahl der Aufgaben in der Übersicht zeigen"
+          }
+        }
+      }
+    },
+    "Show the key again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schlüssel noch einmal zeigen"
           }
         }
       }
@@ -6637,12 +7087,32 @@
         }
       }
     },
+    "That recovery key doesn’t open this backup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Wiederherstellungsschlüssel öffnet diese Sicherung nicht."
+          }
+        }
+      }
+    },
     "That wasn’t added. Try again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Das wurde nicht hinzugefügt. Versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "That’s not the same key. Check it and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist nicht derselbe Schlüssel. Prüf ihn und versuch es noch einmal."
           }
         }
       }
@@ -6757,12 +7227,52 @@
         }
       }
     },
+    "This backup belongs to another account or profile. It can’t be added to this one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Sicherung gehört zu einem anderen Konto oder Profil. Sie lässt sich diesem nicht hinzufügen."
+          }
+        }
+      }
+    },
+    "This backup was made by a newer version of the app. Update the app first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Sicherung stammt von einer neueren Version der App. Aktualisier erst die App."
+          }
+        }
+      }
+    },
     "This filter is gone": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Diesen Filter gibt es nicht mehr"
+          }
+        }
+      }
+    },
+    "This is your recovery key. Keep it somewhere safe, away from this phone: without it, a backup can’t be opened, and nobody can reset it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist dein Wiederherstellungsschlüssel. Bewahre ihn sicher auf, nicht auf diesem Handy: Ohne ihn lässt sich eine Sicherung nicht öffnen, und niemand kann ihn zurücksetzen."
+          }
+        }
+      }
+    },
+    "This isn’t a backup of this app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ist keine Sicherung dieser App."
           }
         }
       }
@@ -6783,6 +7293,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Monat"
+          }
+        }
+      }
+    },
+    "This replaces the recovery key your backups open with. Keep it somewhere safe, away from this phone. Backups made before still open with the old one only.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er ersetzt den Wiederherstellungsschlüssel, mit dem sich deine Sicherungen öffnen. Bewahre ihn sicher auf, nicht auf diesem Handy. Ältere Sicherungen öffnen sich weiter nur mit dem alten."
           }
         }
       }
@@ -6873,6 +7393,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Titelzeilen"
+          }
+        }
+      }
+    },
+    "To make sure it’s saved. Paste it or type it, with or without the dashes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damit sicher ist, dass du ihn hast. Füg ihn ein oder tipp ihn ab, mit oder ohne Bindestriche."
           }
         }
       }
@@ -6997,6 +7527,16 @@
         }
       }
     },
+    "Type your recovery key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib deinen Wiederherstellungsschlüssel ein"
+          }
+        }
+      }
+    },
     "Undo": {
       "localizations": {
         "de": {
@@ -7083,6 +7623,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Für neue Listen nehmen"
+          }
+        }
+      }
+    },
+    "Use this key": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Schlüssel verwenden"
           }
         }
       }
@@ -7343,6 +7893,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein Passwort entschlüsselt auch deine Aufgaben. Es verlässt dieses Handy nie."
+          }
+        }
+      }
+    },
+    "Your tasks are only on this phone. Without a backup they’re gone for good.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Aufgaben sind nur auf diesem Handy. Ohne Sicherung sind sie endgültig weg."
           }
         }
       }

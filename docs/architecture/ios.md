@@ -20,6 +20,8 @@ Part of [the architecture](../architecture.md).
 
 A profile that doesn't open (a wrong or missing key) is kept and shown as such, never replaced by a new one. A store without a key (a backup restored to another phone) can be put aside to start anew; it isn't deleted.
 
+**Backups** (`Backup.swift`, `BackupZip.swift`): the core seals the records and the manifest (its `writeBackup`, `restoreBackup`), as files in a folder beside the store that every start empties (`Transfers.swift` carries out the core's file operations); the app packs them into the same `.zip` the other apps make and read, and iOS's own sheet asks where it goes. A profile without an account first gets a recovery key, shown and typed in again. On the welcome screen a backup makes a new profile, which is kept only once the data is in it. Attachments aren't in it yet: a restore says how many it left out.
+
 ## Settings
 
 The account sheet (from Browse) leads to Settings; only sections that work are there. What syncs (time format, week start, counts, the default reminder, the overdue digest, tags) is the core's `settings` screen, kept on show for the whole session (`Session.settings`). `Formats` turns the time format into a locale that `Words` and the date pickers read. The theme is this device's own, set on the windows so sheets and alerts follow it. Language, text size and animations are iOS's own settings.

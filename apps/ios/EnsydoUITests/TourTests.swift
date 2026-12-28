@@ -532,6 +532,58 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:backup.download
+  // @feature:backup.local-setup
+  // @feature:backup.recovery-key
+  // @feature:settings.local-delete
+  /// Without an account the first backup begins with its recovery key, typed in again; then iOS
+  /// asks where the file goes. Everything can be deleted, and the start offers a backup back.
+  @MainActor func testBackup() {
+    let app = launch("-demo", "YES", "-tab", "lists", "-settings", "data")
+    let backup = app.buttons["backup"]
+    see(backup, "Backup & export")
+    wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: backup)], timeout: 20)
+    look(1)
+    backup.tap()
+    let shown = app.staticTexts["recovery key"]
+    see(shown, "the recovery key")
+    let saved = app.buttons["key saved"]
+    wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: saved)], timeout: 20)
+    let key = shown.value as? String ?? ""
+    XCTAssertEqual(key.filter { $0 != "-" }.count, 32, "the key to note")
+    look(1)
+    saved.tap()
+    let field = app.field("recovery key field")
+    see(field, "where it's typed")
+    field.tap()
+    field.enter("0000")
+    app.buttons["use key"].tap()
+    see(app.staticTexts["key problem"], "another key is refused")
+    look(1)
+    field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + key)
+    app.buttons["use key"].tap()
+    // iOS's own sheet, with the folders to pick from.
+    let cancel = app.navigationBars.buttons["Cancel"].firstMatch
+    see(cancel, "where the file goes")
+    look(2)
+    cancel.tap()
+
+    see(app.buttons["new recovery key"], "the key is there")
+    let wipe = app.buttons["delete everything"]
+    for _ in 0..<4 where !(wipe.exists && wipe.isHittable) { app.swipeUp() }
+    wipe.tap()
+    // The dialog's, over the page's.
+    let sure = app.buttons.matching(NSPredicate(format: "label == 'Delete everything'"))
+      .allElementsBoundByIndex.last { $0.identifier != "delete everything" && $0.isHittable }
+    look(1)
+    XCTAssertNotNil(sure, "asked first")
+    sure?.tap()
+    see(app.buttons["get started"], "the start")
+    app.buttons["restore"].tap()
+    see(app.buttons["choose backup"], "a backup back")
+    look(1)
+  }
+
   // @feature:lists.create
   // @feature:lists.edit
   // @feature:notes.list-description

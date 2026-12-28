@@ -4,7 +4,7 @@ import SwiftUI
 /// A page of Settings, by the web's names for them (`/settings/<id>`). The core lists more: those
 /// this app has no page for yet are left out.
 enum SettingsPage: String, Hashable, CaseIterable {
-  case all, profile, appearance, notifications, general, calendars, tags, help, about
+  case all, profile, appearance, notifications, general, calendars, tags, data, help, about
 
   var name: String {
     switch self {
@@ -15,6 +15,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .general: String(localized: "Language & region")
     case .calendars: String(localized: "Calendars")
     case .tags: String(localized: "Tags")
+    case .data: String(localized: "Backup & export")
     case .help: String(localized: "Help")
     case .about: String(localized: "About")
     }
@@ -29,6 +30,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .general: String(localized: "Language, time and the first day of the week.")
     case .calendars: String(localized: "The hours your days are planned in.")
     case .tags: String(localized: "Rename a tag or change its colour.")
+    case .data: String(localized: "Back up your tasks, or put a backup back.")
     case .all, .help, .about: ""
     }
   }
@@ -42,6 +44,7 @@ enum SettingsPage: String, Hashable, CaseIterable {
     case .general: .region
     case .calendars: .calendar
     case .tags: .tag
+    case .data: .archive
     case .help: .help
     case .about: .about
     }
@@ -193,6 +196,7 @@ private struct SettingsPageView: View {
     switch page {
     case .all: EmptyView()
     case .appearance: AppearancePage()
+    case .data: BackupPage()
     case .help: HelpPage()
     case .about: AboutPage()
     case .profile, .notifications, .general, .calendars, .tags:
@@ -316,6 +320,7 @@ private struct AllSettings: View {
         "settings_counts": String(localized: "Show task counts in Browse"),
         "default_reminder": String(localized: "Default reminder"),
         "nudge_setting": String(localized: "Overdue"),
+        "settings_backup": String(localized: "Backup"),
         "settings_get_apps": String(localized: "Get the apps"),
       ],
       pages: Dictionary(

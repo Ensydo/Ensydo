@@ -5,13 +5,14 @@ struct RootView: View {
   @Environment(Session.self) private var session
   @Environment(\.scenePhase) private var scenePhase
   @AppStorage(Theme.key) private var theme = Theme.system
+  @State private var restoring = false
 
   var body: some View {
     Group {
       switch session.phase {
       // The page's colour, not a spinner: it takes a moment, not a wait.
       case .opening: Tone.background.ignoresSafeArea()
-      case .welcome: Welcome()
+      case .welcome: Welcome(restoring: $restoring)
       case .open: Tabs()
       case .failed(let why):
         ContentUnavailableView {
@@ -29,6 +30,8 @@ struct RootView: View {
         }
       }
     }
+    // Here, not on the welcome screen: that goes once the data is in, and what came back is still to be said.
+    .sheet(isPresented: $restoring) { RestoreView() }
     .tint(Tone.primaryText)
     .environment(\.locale, Formats.shared.locale)
     .onChange(of: session.settings.shown.model?.timeFormat, initial: true) { _, format in
@@ -346,6 +349,7 @@ private struct UndoToast: View {
 }
 
 private struct Welcome: View {
+  @Binding var restoring: Bool
   @Environment(Session.self) private var session
   @State private var signingIn = Launch.signIn
 
@@ -372,6 +376,10 @@ private struct Welcome: View {
         .font(.headline)
         .padding(.vertical, 8)
         .accessibilityIdentifier("sign in")
+      Button("Restore from backup") { restoring = true }
+        .foregroundStyle(Tone.mutedForeground)
+        .padding(.vertical, 4)
+        .accessibilityIdentifier("restore")
     }
     .padding(.horizontal, 28)
     .padding(.bottom, 20)
