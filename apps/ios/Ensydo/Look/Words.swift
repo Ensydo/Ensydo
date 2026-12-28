@@ -188,6 +188,38 @@ enum Words {
       ? String(localized: "Can’t save this right now. Try again in a moment.") : code
   }
 
+  /// What went wrong with a file; `opening`: one that's there already.
+  static func file(problem code: String, opening: Bool = false) -> String {
+    switch code {
+    case "quota", "too_large", "too_many_files":
+      String(
+        localized: "That file is too big, or you’ve reached this server’s limit for attachments.")
+    case "no_access": String(localized: "You can’t add files to this list.")
+    case "unreachable": String(localized: "Attachments need a connection. Try again when you’re online.")
+    default:
+      opening
+        ? String(localized: "This file couldn’t be loaded.")
+        : String(localized: "The file couldn’t be saved. Try again.")
+    }
+  }
+
+  /// "2.4 MB".
+  static func size(_ size: Attachment.Size) -> String {
+    switch size.unit {
+    case "kb": String(localized: "\(size.n) KB")
+    case "mb": String(localized: "\(size.n) MB")
+    case "gb": String(localized: "\(size.n) GB")
+    default: String(localized: "\(size.n) B")
+    }
+  }
+
+  /// What a person wrote, with its Markdown shown and its line breaks kept.
+  static func marked(_ text: String) -> AttributedString {
+    (try? AttributedString(
+      markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+      ?? AttributedString(text)
+  }
+
   static func undone(_ done: Undoable) -> String? {
     switch done.kind {
     case "archived" where done.routine != nil:
@@ -224,6 +256,8 @@ enum Words {
     case "taskPurged": String(localized: "Task deleted for good")
     case "listPurged": String(localized: "List deleted for good")
     case "sectionDeleted": String(localized: "Section deleted")
+    case "commentDeleted": String(localized: "Comment deleted")
+    case "fileRemoved": String(localized: "Attachment removed")
     // Dragged in a sorted list, it took its neighbour's.
     case "droppedDay":
       if let day = done.next {
