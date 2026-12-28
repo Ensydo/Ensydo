@@ -181,6 +181,8 @@ struct CardBand<Place: View, Tools: View>: View {
   var ready = true
   let label: LocalizedStringKey
   let id: String
+  /// A new task's: add it and start the next one.
+  var again: (() -> Void)?
   let done: () -> Void
   @ViewBuilder let place: Place
   @ViewBuilder let tools: Tools
@@ -190,6 +192,20 @@ struct CardBand<Place: View, Tools: View>: View {
       place
       Spacer(minLength: 8)
       tools
+      if let again {
+        Button(action: again) {
+          Glyph(.add, 24).foregroundStyle(Tone.primaryText)
+            .frame(width: 42, height: 42)
+            .background(Tone.again, in: .circle)
+            .padding(1).contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .opacity(ready ? 1 : 0.38)
+        .disabled(!ready)
+        .accessibilityLabel("Add and start another")
+        .accessibilityIdentifier("add again")
+        .padding(.leading, 8)
+      }
       Button(action: done) {
         Glyph(.check, 24).foregroundStyle(Tone.primaryForeground)
           .frame(width: 42, height: 42)

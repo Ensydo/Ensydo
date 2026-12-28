@@ -46,9 +46,6 @@ nonisolated final class TourTests: XCTestCase {
     field.enter("Water the tomatoes tonight #garden")
     look(1.2)
     app.buttons["add it"].tap()
-    look(0.8)
-    // It stays open for the next one; a tap on the page above closes it.
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
     XCTAssert(field.waitForNonExistence(timeout: 15), "quick add still open")
     see(app.buttons["check Water the tomatoes"], "the new task on Today")
     look(1.5)
@@ -129,7 +126,7 @@ nonisolated final class TourTests: XCTestCase {
     see(field, "quick add")
     field.enter(String(format: "Call Grandma %02d:%02d", c.hour!, c.minute!))
     app.buttons["add it"].tap()
-    // iOS asks over the sheet, which stays open for the next task.
+    // iOS asks once it's added.
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     see(home.buttons["Allow"], "iOS's question")
     look(1)
@@ -306,7 +303,6 @@ nonisolated final class TourTests: XCTestCase {
     app.field("new task").enter("Buy flour")
     app.field("new task").typeText("\n")
     look(1.5)
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
     see(app.buttons["Buy flour"].firstMatch, "the task in the week")
     app.buttons["upcoming month"].tap()
     see(
@@ -468,7 +464,6 @@ nonisolated final class TourTests: XCTestCase {
     app.field("new task").enter("Peaches")
     app.field("new task").typeText("\n")
     look(1)
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
     let peaches = app.descendants(matching: .any)["open Peaches"].firstMatch
     see(peaches, "the new task")
     look(1)
@@ -689,6 +684,7 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:reminders.page
   // @feature:reminders.missed
   // @feature:reminders.swipe
+  // @feature:tasks.add-again
   @MainActor func testRemindersPage() {
     let app = launch("-demo", "YES")
     see(app.buttons["add"].firstMatch, "Today")
@@ -698,7 +694,7 @@ nonisolated final class TourTests: XCTestCase {
     for task in ["Water the fern today 00:00", "Book the ferry tomorrow 09:00", "Bins out tomorrow 18:00 every week"] {
       see(field, "quick add")
       field.enter(task)
-      app.buttons["add it"].tap()
+      app.buttons["add again"].tap()
       look(0.8)
     }
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()

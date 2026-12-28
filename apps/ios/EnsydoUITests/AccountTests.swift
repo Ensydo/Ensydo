@@ -62,7 +62,6 @@ nonisolated final class AccountTests: XCTestCase {
     XCTAssert(app.field("new task").waitForExistence(timeout: 15), "no quick add")
     app.field("new task").enter("Added on the iPhone")
     app.field("new task").typeText("\n")
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
     XCTAssert(scrolled(app, to: "check Added on the other device", 120), "nothing came from the other device")
 
     // Still logged in after a restart.
@@ -156,7 +155,6 @@ nonisolated final class AccountTests: XCTestCase {
     see(task, "quick add")
     task.enter("Kept through a lost phone")
     task.typeText("\n")
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
     let kept = "check Kept through a lost phone"
     see(app.buttons[kept], "the new task")
     func account() {
