@@ -1111,6 +1111,45 @@ with_db!(
         let (own, theirs) = (w.space("ann", "prof").await, w.space("bob", "prof").await);
         assert_eq!((own.members, own.members_tag.is_some()), (4, true));
         assert_eq!((theirs.members, theirs.members_tag), (2, None));
+        assert_eq!(theirs.owner, None);
+
+        // Who is in a list is asked for again when that changed, there or with one of them.
+        let mut tag = w.space("vic", "trip").await.members_tag;
+        for (hears, sql) in [
+            (
+                true,
+                format!("update users set email_hmac = sha256('bob2') where id = '{bob}'"),
+            ),
+            (
+                true,
+                format!("update user_keys set public_key = 'new' where user_id = '{ann}'"),
+            ),
+            (
+                true,
+                format!(
+                    "update space_members set role = 'viewer' where space_id = '{trip}' and user_id = '{bob}'"
+                ),
+            ),
+            (
+                false,
+                format!("update users set email_hmac = sha256('eve2') where id = '{eve}'"),
+            ),
+            (
+                false,
+                format!("update user_keys set public_key = 'new' where user_id = '{eve}'"),
+            ),
+            (
+                false,
+                format!(
+                    "update space_members set role = 'viewer' where space_id = '{shop}' and user_id = '{bob}'"
+                ),
+            ),
+        ] {
+            w.sql(&sql).await;
+            let now = w.space("vic", "trip").await.members_tag;
+            assert_eq!(now != tag, hears, "{sql}");
+            tag = now;
+        }
     }
 );
 
@@ -1119,6 +1158,7 @@ with_db!(
     async |w: World| {
         let (ann, bob, vic, eve) = (id("ann"), id("bob"), id("vic"), id("eve"));
         let (trip, eves, ours, hers) = (id("trip"), id("eves"), id("ours"), id("hers"));
+        let sue = id("sue");
         let member = |group: Uuid, user: Uuid| {
             format!(
                 "insert into group_members (group_id, user_id, sealed) values ('{group}', '{user}', 'x')"
@@ -1132,7 +1172,7 @@ with_db!(
             )
         };
         let mail = |target: &str, from: Uuid, to: &str| {
-            let column = if target == "ours" {
+            let column = if ["ours", "hers"].contains(&target) {
                 "group_id"
             } else {
                 "space_id"
@@ -1171,6 +1211,13 @@ with_db!(
                     "insert into groups (id, owner_id) values ('{ours}', '{bob}'), ('{hers}', '{eve}')"
                 ),
             ),
+            // (Asked into one, in none yet.)
+            (
+                true,
+                format!(
+                    "insert into group_invites (group_id, from_user, to_user, sealed) values ('{hers}', '{eve}', '{ann}', 'x')"
+                ),
+            ),
             (false, member(ours, bob)),
             (false, member(hers, eve)),
             (true, member(ours, ann)),
@@ -1192,12 +1239,6 @@ with_db!(
                 false,
                 format!(
                     "insert into group_invites (group_id, from_user, to_user, sealed) values ('{hers}', '{eve}', '{bob}', 'x')"
-                ),
-            ),
-            (
-                true,
-                format!(
-                    "insert into group_invites (group_id, from_user, to_user, sealed) values ('{hers}', '{eve}', '{ann}', 'x')"
                 ),
             ),
             // Their lists.
@@ -1248,7 +1289,29 @@ with_db!(
                 true,
                 format!("update groups set owner_id = '{ann}' where id = '{ours}'"),
             ),
+            (false, mail("hers", eve, "another")),
             (true, mail("ours", ann, "another")),
+            // Who that is signs up, and can be sent the invitation once they've confirmed the
+            // address and have keys.
+            (
+                false,
+                format!(
+                    "insert into users (id, email_hmac) values ('{sue}', sha256('another'));
+                     insert into user_keys (user_id, public_key) values ('{sue}', 'key of sue')"
+                ),
+            ),
+            (
+                false,
+                format!("update users set email_verified = true where id = '{sue}'"),
+            ),
+            (
+                true,
+                format!("update user_keys set kem_public_key = 'kem' where user_id = '{sue}'"),
+            ),
+            (
+                true,
+                format!("update users set email_verified = false where id = '{sue}'"),
+            ),
             (
                 false,
                 format!("update groups set owner_id = '{vic}' where id = '{hers}'"),
@@ -1301,7 +1364,26 @@ with_db!(
             id("den2")
         ))
         .await;
+        // An invitation to a group too, while she's in none.
+        w.sql(&format!(
+            "insert into groups (id, owner_id) values ('{ours}', '{eve}'), ('{hers}', '{eve}')"
+        ))
+        .await;
         let mut tag = shares_tag(&**w.db, ann, false).await.unwrap();
+        for (hears, sql) in [
+            (false, mail("hers", eve, "vic")),
+            (true, mail("ours", eve, "ann")),
+            (
+                true,
+                format!("delete from pending_shares where group_id = '{ours}'"),
+            ),
+        ] {
+            w.sql(&sql).await;
+            let now = shares_tag(&**w.db, ann, false).await.unwrap();
+            assert_eq!(now != tag, hears, "{sql}");
+            tag = now;
+        }
+
         assert_eq!(tag, "");
         for (hears, sql) in steps {
             w.sql(&sql).await;

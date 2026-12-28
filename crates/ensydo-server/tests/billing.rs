@@ -27,7 +27,8 @@ use ensydo_server::http::AppState;
 use ensydo_server::mail::{MailSender, Outbox};
 use ensydo_server::trial::{self, SweepTo};
 use ensydo_server::{db, routes};
-use ensydo_types::protocol::{PushRecord, PushRequest};
+use ensydo_types::protocol::{PushRecord, PushRequest, PushResponse, SYNC_PROTOCOL};
+use ensydo_types::wire::{WIRE_TYPE, decode_wire, encode_wire};
 use http::{HeaderMap, Request, StatusCode};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -635,6 +636,92 @@ with_db!(paused_lists_take_no_files, async |url: String| {
         (StatusCode::PAYMENT_REQUIRED, r#"{"error":"sync_paused"}"#)
     );
 });
+
+with_db!(
+    changes_to_a_list_that_isn_t_paid_for_wait_on_the_device,
+    async |url: String| {
+        let w = ready(&url, &[("ENSYDO_FILES", "off")]).await;
+        // Ida has a plan, Jon none. Each has a list, where the other edits.
+        let (ida, ida_id) = w.sign_up("ida@example.com").await;
+        let (jon, jon_id) = w.sign_up("jon@example.com").await;
+        let mut db = w.pool.get().await.unwrap();
+        assert!(
+            billing::set_free_plan(&mut db, ida_id, None, None)
+                .await
+                .unwrap()
+        );
+        let (paid, unpaid) = (random_id(), random_id());
+        for (list, owner, editor) in [(paid, ida_id, jon_id), (unpaid, jon_id, ida_id)] {
+            db.batch_execute(&format!(
+                "insert into spaces (id, kind) values ('{list}', 'list');
+                 insert into space_members (space_id, user_id, role)
+                   values ('{list}', '{owner}', 'owner'), ('{list}', '{editor}', 'editor')"
+            ))
+            .await
+            .unwrap();
+        }
+        let record = |space: Uuid| {
+            let mut ciphertext = vec![ensydo_kernel::record_crypto::RECORD_FORMAT_VERSION];
+            ciphertext.extend_from_slice(&[7; 40]);
+            PushRecord {
+                space_id: space.to_string(),
+                id: random_id().to_string(),
+                key_id: format!("{space}:1"),
+                ciphertext,
+                base_seq: 0,
+                create_only: None,
+                trashed: None,
+                trashed_anew: None,
+            }
+        };
+        let push = async |cookie: &str, lists: &[Uuid]| -> PushResponse {
+            let body = encode_wire(&PushRequest {
+                protocol: Some(SYNC_PROTOCOL),
+                records: lists.iter().map(|l| record(*l)).collect(),
+                purges: vec![],
+                delete_spaces: vec![],
+            })
+            .unwrap();
+            let req = Request::builder()
+                .method("POST")
+                .uri("/api/sync/push")
+                .header("host", "app.test")
+                .header("x-forwarded-for", "198.18.0.1")
+                .header("origin", "http://app.test")
+                .header("cookie", cookie)
+                .header("content-type", WIRE_TYPE)
+                .body(Body::from(body))
+                .unwrap();
+            let res = w.app.clone().oneshot(req).await.unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+            let bytes = res.into_body().collect().await.unwrap().to_bytes();
+            decode_wire(&bytes).unwrap()
+        };
+        // Whoever writes, it's the list's owner whose plan counts; the rest of the push is stored,
+        // and what isn't is named, so the app keeps it and says why.
+        for cookie in [&ida, &jon] {
+            let res = push(cookie, &[unpaid, paid, unpaid]).await;
+            assert_eq!(res.paused, Some(vec![unpaid.to_string()]));
+            assert_eq!(res.accepted.len(), 1);
+            assert_eq!(res.accepted[0].space_id, paid.to_string());
+            assert_eq!(push(cookie, &[paid]).await.paused, None);
+        }
+        // A new list is its maker's.
+        let new = random_id();
+        assert_eq!(push(&jon, &[new]).await.paused, Some(vec![new.to_string()]));
+        assert_eq!(push(&ida, &[new]).await.accepted.len(), 1);
+        let stored = db
+            .query(
+                "select space_id, count(*)::int8 as n from records
+                 where space_id = any($1) group by space_id",
+                &[&vec![paid, unpaid]],
+            )
+            .await
+            .unwrap();
+        let stored: Vec<(Uuid, i64)> = stored.iter().map(|r| (r.get(0), r.get(1))).collect();
+        assert_eq!(stored, [(paid, 4)]);
+    }
+);
 
 fn state(account: Uuid, event: &str, external: &str, status: &str, at: i64) -> SubscriptionState {
     SubscriptionState {
