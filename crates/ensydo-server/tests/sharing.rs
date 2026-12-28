@@ -3040,7 +3040,7 @@ with_db!(
                 "space_members"
             };
             let (good, target) = w.mailed(&ann, &ann, &bob, group).await;
-            let (second, _) = w.mailed(&ann, &ann, &bob, group).await;
+            let (second, elsewhere) = w.mailed(&ann, &ann, &bob, group).await;
             // None of these waits for Bob: over, said no to, taken by another account, sent by
             // himself, for where he is already, and one to Cy.
             let (over, _) = w.mailed(&ann, &ann, &bob, group).await;
@@ -3078,6 +3078,7 @@ with_db!(
             assert_eq!(waiting[0]["from"]["id"], json!(ann.sid));
             assert_eq!(waiting[0]["from"]["email"], json!(ann.email));
             assert_eq!(waiting[0]["from"]["publicKey"], json!(ann.public_key));
+            assert!(waiting[0]["expiresAt"].is_string(), "{}", waiting[0]);
             assert!(waiting[0].get("accepted").is_none(), "{}", waiting[0]);
             assert_eq!(ids(&w.requests(&cy, group).await), [sid(cys)]);
             assert!(w.requests(&ann, group).await.is_empty());
@@ -3100,7 +3101,7 @@ with_db!(
             confirmed(true).await;
 
             // Until Bob says yes nobody learns that the address has an account.
-            let sent = async || {
+            let sent = async |target: Uuid, id: Uuid| {
                 let pending = if group {
                     let all = w.groups(&ann).await["groups"].clone();
                     let all = all.as_array().unwrap();
@@ -3110,12 +3111,14 @@ with_db!(
                     w.members(&ann, target).await["pending"].clone()
                 };
                 let pending = pending.as_array().unwrap().clone();
-                assert_eq!(ids(&pending), [sid(good)]);
+                assert_eq!(ids(&pending), [sid(id)]);
+                assert_eq!(pending[0]["via"], "admin");
+                assert!(pending[0]["expiresAt"].is_string(), "{}", pending[0]);
                 assert_eq!(pending[0]["email"], json!(bob.email));
                 assert_eq!(pending[0]["invitedBy"], json!(ann.sid));
                 pending[0]["user"].clone()
             };
-            assert_eq!(sent().await, Value::Null);
+            assert_eq!(sent(target, good).await, Value::Null);
 
             for (user, id) in [
                 (&bob, over),
@@ -3130,10 +3133,10 @@ with_db!(
                     assert_eq!(answer(user, id, a).await, StatusCode::NOT_FOUND, "{a}");
                 }
             }
-            assert_eq!(sent().await, Value::Null);
+            assert_eq!(sent(target, good).await, Value::Null);
             let done = StatusCode::NO_CONTENT;
             assert_eq!(answer(&bob, good, "accept").await, done);
-            let user = sent().await;
+            let user = sent(target, good).await;
             assert_eq!(user["id"], json!(bob.sid));
             assert_eq!(user["email"], json!(bob.email));
             assert_eq!(user["publicKey"], json!(bob.public_key));
@@ -3144,6 +3147,8 @@ with_db!(
             assert!(waiting[1].get("accepted").is_none(), "{}", waiting[1]);
             assert_eq!(answer(&bob, second, "decline").await, done);
             assert_eq!(ids(&w.requests(&bob, group).await), [sid(good)]);
+            // (Which Ann isn't told: only that nobody has said yes.)
+            assert_eq!(sent(elsewhere, second).await, Value::Null);
             assert_eq!(ids(&w.requests(&cy, group).await), [sid(cys)]);
 
             if !group {
