@@ -364,6 +364,9 @@
   }
   /** Whose drafts go once this one is sent or emptied */
   let former: string[] = [];
+  /** The details are closed: there's no task to read any more, nor a field */
+  let closed = false;
+  onDestroy(() => (closed = true));
   // Another task: its own unsent comment, if one was kept (the field shows with it).
   let draftFor = '';
   $effect(() => {
@@ -676,11 +679,12 @@
       if (sent) {
         // Only what was sent goes: more may be written by now, or another task be open.
         pending = pending.filter((f) => !files.includes(f));
-        if (here()) {
+        if (!closed && here()) {
           if (draft.trim() === body) clearField();
           void showSent(before, from, top);
         } else {
-          // Another task is open: this one's draft goes, also if it moved to another list since.
+          // Closed, or another task is open: this one's draft goes, also if it moved to another
+          // list since.
           const copies = [...data.view.tasks.values()].filter((t) => t.formerIds.includes(taskId));
           const ids = [...sentFormer, ...copies.map((t) => t.id)];
           if ((await commentDraft(app.db, taskId, ids)).trim() === body)
