@@ -15,6 +15,8 @@ export interface HeldTask {
   done: boolean;
   notes: string;
   priority: number;
+  /** The day it's for (YYYY-MM-DD) */
+  day: string | null;
   /** Lines as `[x] text` or `[ ] text`, sorted */
   checklist: string[];
   /** Sorted */
@@ -75,6 +77,7 @@ export function heldIn(records: Pick<LocalRecord, 'id' | 'spaceId' | 'payload'>[
       done: !!f.completedAt,
       notes: ((f.body as string | undefined) ?? '').trim(),
       priority: (f.priority as number | undefined) ?? 0,
+      day: (f.start as { date: string } | null | undefined)?.date ?? null,
       checklist: lines
         .filter((l) => !l.fields.deletedAt)
         .map((l) => `[${l.fields.done ? 'x' : ' '}] ${String(l.fields.text)}`)

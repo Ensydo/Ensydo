@@ -166,7 +166,7 @@ Use the `pnpm` scripts, not `npx playwright test`.
 
 ### A random user of the web app
 
-`apps/web/e2e/random-user.ts` (wfgdxuBA) uses the real app as a person does, on a computer and on a phone: lists, areas, sections, tasks and notes, adding, renaming, writing, ticking, undoing, dragging, moving, searching, the board and the calendar, Back and Forward, keys, reloads (some right after a change), no connection, and a second device of the account. It keeps its own account of all that (`held.ts`). After every step there must be no error, something on the screen and nothing stuck, and the app's core must hold exactly what was done; every few steps the second device must too.
+`apps/web/e2e/random-user.ts` (wfgdxuBA) uses the real app as a person does, on a computer and on a phone: lists, areas, sections, tasks and notes, adding, renaming, writing, commenting (with files, begun and left), dates, ticking, undoing, dragging, moving, searching, the board and the calendar, Back and Forward, keys, reloads (some right after a change), no connection, and a second device of the account. It keeps its own account of all that (`held.ts`). After every step there must be no error, something on the screen and nothing stuck, and the app's core must hold exactly what was done; every few steps the second device must too.
 
 A pull request does the same 40 steps each time. Every night `nightly.yml`'s `web-user` does 25 minutes with a new seed. By hand:
 
