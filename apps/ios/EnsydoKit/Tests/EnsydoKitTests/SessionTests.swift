@@ -461,6 +461,22 @@ struct SessionTests {
     #expect(s.phase == .open)
   }
 
+  /// Over the internet, anyone on the way could read a login.
+  @Test func plainHttpOnlyReachesTheOwnNetwork() throws {
+    for own in [
+      "https://example.com", "http://localhost:8080", "http://127.0.0.1", "http://10.1.2.3",
+      "http://172.16.0.1", "http://172.31.0.1", "http://192.168.1.4:8080", "http://169.254.1.1",
+      "http://100.64.0.1", "http://[::1]:8080", "http://[fd12::1]", "http://[fe80::1]",
+      "http://nas.local", "http://nas", "HTTP://NAS",
+    ] { #expect(Http.allowed(try #require(URL(string: own))), "\(own)") }
+    for far in [
+      "http://example.com", "http://8.8.8.8", "http://172.32.0.1", "http://192.169.1.1",
+      "http://100.128.0.1", "http://[2001:db8::1]", "http://[::ffff:8.8.8.8]", "http://134744072",
+      "http://0x08080808", "http://010.0.0.1", "http://local.example.com", "http://nas.local.",
+      "ftp://localhost", "http://8.2056",
+    ] { #expect(!Http.allowed(try #require(URL(string: far))), "\(far)") }
+  }
+
   @Test func aServerSaysWhatItOffers() throws {
     #expect(
       ServerOffer.read(try JSON(text: #"{"signup":true,"reset":true}"#))

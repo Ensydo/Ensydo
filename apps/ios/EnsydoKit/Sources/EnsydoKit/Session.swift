@@ -408,6 +408,10 @@ public final class Session {
   var kept: Profile?
   /// The profile from this device that waits to go into an account (`LocalMove.swift`).
   var aside: Aside?
+  /// Profiles whose login the server ended, the newest last (`EndedLogin.swift`).
+  var ended: [Profile] = []
+  /// Of an address that logged in, the stores that turned out to be another account's.
+  @ObservationIgnored var notTheirs: [String: Set<String>] = [:]
   /// What the user has to answer about it before the account opens.
   public internal(set) var localTasks: LocalTasks?
   @ObservationIgnored var settling: Task<Settled, Never>?
@@ -518,7 +522,7 @@ public final class Session {
     guard phase == .opening else { return }
     await openKept()
     // The app was stopped in a sign-out, or its files are gone.
-    if phase == .welcome { await reminders?.clear() }
+    if phase == .welcome, ended.isEmpty { await reminders?.clear() }
   }
 
   private func openKept() async {
@@ -534,6 +538,7 @@ public final class Session {
         try keys.delete(Self.unfinished)
       }
       try readAside()
+      try readEnded()
       guard let kept = try keys.read(Self.profile) ?? asideAsProfile() else {
         // A store without its key: a backup restored to another phone. Said, not passed over.
         if strays().isEmpty { phase = .welcome } else { phase = .failed(Self.noKey) }
@@ -550,9 +555,19 @@ public final class Session {
       do {
         try await open(profile)
         if leaving { try? keys.delete(Self.leaving) }
-      } catch Failure.locked where leaving {
+        // Stopped before the core let go of it, or right after it logged in again.
+        forgetEnded(profile.store)
+      } catch let shut as Failure where shut.isLocked && leaving {
         // Stopped in a log-out or a deletion, once the core had emptied the store.
         await gone(profile)
+      } catch let shut as Failure
+        where shut.isLocked && ended.contains(where: { $0.store == profile.store })
+      {
+        // Stopped once the core had let go of it.
+        toLogIn()
+      } catch Failure.refused where profile.server != nil {
+        // Its keys don't open here any more, and the server doesn't know the login: as an ended one.
+        guard await letGo(profile) else { throw Failure.locked }
       }
     } catch {
       close()
@@ -566,7 +581,9 @@ public final class Session {
 
   private func strays() -> [URL] {
     ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-      .filter { $0.pathExtension == "db" }
+      .filter { file in
+        file.pathExtension == "db" && !ended.contains { store($0).lastPathComponent == file.lastPathComponent }
+      }
   }
 
   /// Begins again beside a store that has no key. It isn't deleted, only put aside.
@@ -662,6 +679,8 @@ public final class Session {
     /// The server let it in, and the recovery key or another device is asked for: it goes on
     /// until it's cancelled.
     var waits = false
+    /// Its store was here already, from a login that ended: never deleted with the sign-in.
+    var again = false
   }
 
   /// A new account's recovery key, to show once: here only until the user has it
@@ -684,16 +703,23 @@ public final class Session {
     guard phase == .welcome, !signingIn else { return .failed("busy") }
     signingIn = true
     defer { signingIn = false }
-    if let problem = await prepare(server, email) { return .failed(problem) }
-    let email = pending?.email ?? ""
-    let device = (try? keys.read(Self.device(email))).flatMap { $0 }
-    return await signedIn(
-      run(
-        [
-          "feature": "account", "event": "signIn", "now": now, "email": .string(email),
-          "password": .string(password),
-          "device": JSON(device.map { String(decoding: $0, as: UTF8.self) }),
-        ], call: "signIn"))
+    while true {
+      if let problem = await prepare(server, email, again: true) { return .failed(problem) }
+      let email = pending?.email ?? ""
+      let store = pending?.profile.store ?? ""
+      let device = (try? keys.read(Self.device(email, server))).flatMap { $0 }
+      let end = await signedIn(
+        run(
+          [
+            "feature": "account", "event": "signIn", "now": now, "email": .string(email),
+            "password": .string(password),
+            "device": JSON(device.map { String(decoding: $0, as: UTF8.self) }),
+          ], call: "signIn"))
+      // Another account's data waits in that store: once more without it.
+      guard end == .failed("bound"), notTheirs[email.lowercased()]?.contains(store) == true else {
+        return end
+      }
+    }
   }
 
   /// Makes an account on a server that takes sign-ups, and signs in. A server that mails sends a
@@ -749,14 +775,22 @@ public final class Session {
   }
 
   /// A store and a core for a sign-in to begin with; what went wrong, if they couldn't be made.
-  private func prepare(_ server: URL, _ email: String) async -> String? {
+  /// `again`: with the store of this account's login that ended, if there is one.
+  private func prepare(_ server: URL, _ email: String, again: Bool = false) async -> String? {
     dropPending()
+    guard Http.allowed(server) else { return "plain_http" }
+    let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
     do {
-      let profile = Profile(server: server, storageKey: try newStorageKey(seed: Self.random32()))
+      let waiting = again ? waitingStore(for: server, email) : nil
       let http = Http(server: server, token: nil)
-      try keys.write(Self.unfinished, JSONEncoder().encode(profile))
-      pending = Pending(
-        profile: profile, http: http, email: email.trimmingCharacters(in: .whitespacesAndNewlines))
+      let profile: Profile
+      if let waiting {
+        profile = waiting
+      } else {
+        profile = Profile(server: server, storageKey: try newStorageKey(seed: Self.random32()))
+        try keys.write(Self.unfinished, JSONEncoder().encode(profile))
+      }
+      pending = Pending(profile: profile, http: http, email: email, again: waiting != nil)
       driver = try await makeDriver(profile, http)
       return nil
     } catch {
@@ -873,9 +907,10 @@ public final class Session {
         try bindAside(to: userId, new: newRecoveryKey != nil)
         try keep(p.profile)
         try? keys.delete(Self.unfinished)
+        forgetEnded(p.profile.store)
         // The server's new-device mail is skipped next time. Not worth failing for.
-        if let device = result["device"]?.string {
-          try? keys.write(Self.device(p.email), Data(device.utf8))
+        if let device = result["device"]?.string, let server = p.profile.server {
+          try? keys.write(Self.device(p.email, server), Data(device.utf8))
         }
         pending = nil
         phase = .opening
@@ -895,6 +930,9 @@ public final class Session {
       return .needsRecoveryKey(reset: result["reason"] == "passwordReset")
     default:
       let code = result["code"]?.string ?? "failed"
+      if code == "bound", p.again {
+        notTheirs[p.email.lowercased(), default: []].insert(p.profile.store)
+      }
       // The core keeps a sign-in that waits for its recovery key; a mistyped code can be typed
       // again. Anything else starts over.
       if !p.waits, p.challenge == nil || !Self.codeAgain.contains(code) { dropPending() }
@@ -907,22 +945,29 @@ public final class Session {
   private static let sessionGone: Set = ["unauthenticated", "http_401"]
   private static let codeAgain: Set = ["wrong_code", "unreachable"]
 
-  /// Where the login-device token of an email's last sign-in is kept.
-  private static func device(_ email: String) -> String { "device \(email.lowercased())" }
+  /// Where the login-device token of an email's last sign-in is kept: each server gives its own,
+  /// and none is shown another's.
+  private static func device(_ email: String, _ server: URL) -> String {
+    "device \(email.lowercased()) \(name(of: server))"
+  }
 
-  /// The store of a sign-in that didn't happen goes: nothing is in it.
+  /// The store of a sign-in that didn't happen goes: nothing is in it. One that waited for it stays.
   func dropPending() {
     guard let p = pending else { return }
     pending = nil
     close()
+    if p.again { return }
     remove(p.profile)
     try? keys.delete(Self.unfinished)
   }
 
   /// Signs out and takes the account's data off this device. Changes that haven't reached the
-  /// server stop it, unless `force` drops them: the result says how many (`unsynced`).
-  public func signOut(force: Bool = false) async -> SignOut {
+  /// server stop it, unless `force` drops them: the result says how many (`unsynced`). So do files
+  /// that aren't attached yet (`files`), unless `dropping` them; they're asked about first.
+  public func signOut(force: Bool = false, dropping: Bool = false) async -> SignOut {
     guard phase == .open, let profile = kept, profile.server != nil else { return .failed("local") }
+    let open = files.uploads.count + files.comments.values.reduce(0) { $0 + $1.files.count }
+    guard force || dropping || open == 0 else { return .files(open) }
     // The core syncs once more itself; nothing else may in between.
     stopSync()
     try? keys.write(Self.leaving, Data(profile.store.utf8))
@@ -999,6 +1044,8 @@ public final class Session {
   public enum SignOut: Hashable, Sendable {
     case signedOut
     case unsynced(Int)
+    /// Being attached, or picked for a comment that isn't sent.
+    case files(Int)
     case failed(String)
   }
 
@@ -1128,6 +1175,11 @@ public final class Session {
     if local, profile.begun { start["kept"] = true }
     let end = await run(.object(start), call: event)
     guard case .account(_, let result) = end, result["unlocked"]?.bool == true else {
+      if case .account(_, let result) = end,
+        result["unlocked"]?.bool == false || Self.sessionGone.contains(result["code"]?.string ?? "")
+      {
+        throw Failure.refused
+      }
       throw Failure.locked
     }
     try await ready(profile, firstSync: false)
@@ -1197,6 +1249,9 @@ public final class Session {
   }
 
   /// The app syncs by itself from here on.
+  func goOnSyncing() { startSync() }
+  func pauseSync() { stopSync() }
+
   private func startSync() {
     let poll = SyncPoll(
       sync: { [weak self] in
@@ -1250,12 +1305,17 @@ public final class Session {
   enum Failure: Error {
     /// The key on the device doesn't open the profile.
     case locked
+    /// It doesn't, and the server gives no other way in: its login ended.
+    case refused
     case call(String)
+    var isLocked: Bool {
+      if case .call = self { false } else { true }
+    }
   }
 
   static func name(_ error: any Error) -> String {
     switch error {
-    case Failure.locked: "locked"
+    case Failure.locked, Failure.refused: "locked"
     case Failure.call(let message): message
     case let e as KeyStoreError: "keychain \(e.status)"
     default: String(describing: type(of: error))
