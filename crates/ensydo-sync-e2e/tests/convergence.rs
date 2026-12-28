@@ -276,8 +276,8 @@ fn random_edits_converge() {
 
 /// Runs a generator with whole apps: `$run`'s steps, then its checks.
 macro_rules! run_apps {
-    ($run:ident, $seed:expr, $steps:expr) => {{
-        let Some(mut r) = $run::Run::new($seed) else {
+    ($start:expr, $seed:expr, $steps:expr) => {{
+        let Some(mut r) = $start($seed) else {
             return;
         };
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -325,11 +325,15 @@ fn report(
 }
 
 fn run_lists(seed: u64, steps: usize) {
-    run_apps!(lists, seed, steps);
+    run_apps!(lists::Run::new, seed, steps);
+}
+
+fn run_wide(seed: u64, steps: usize) {
+    run_apps!(lists::Run::wide, seed, steps);
 }
 
 fn run_routines(seed: u64, steps: usize) {
-    run_apps!(routines, seed, steps);
+    run_apps!(routines::Run::new, seed, steps);
 }
 
 /// The same with whole apps on shared lists ([`lists`]).
@@ -344,6 +348,21 @@ fn random_use_of_shared_lists_loses_nothing() {
     let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
     for seed in base..base + seeds {
         run_lists(seed, steps);
+    }
+}
+
+/// The same with three devices each, offline for long and killed often ([`lists::Run::wide`]).
+#[test]
+fn many_devices_long_offline_lose_nothing() {
+    let steps = env_number("ENSYDO_E2E_STEPS").map_or(100, |n| usize::try_from(n).unwrap());
+    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
+        run_wide(seed, steps);
+        return;
+    }
+    let seeds = env_number("ENSYDO_E2E_LIST_SEEDS").unwrap_or(2);
+    let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
+    for seed in base..base + seeds {
+        run_wide(seed, steps);
     }
 }
 
