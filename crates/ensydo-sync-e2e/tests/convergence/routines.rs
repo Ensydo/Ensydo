@@ -423,7 +423,7 @@ impl Run {
         };
         for d in 0..self.devices.len() {
             let held = self.devices[d].records();
-            let now = self.devices[d].holds(&held, &key, |p| {
+            let now = self.devices[d].holds(&held, &key, |_, p| {
                 let of = |id: &str| self.keys.get(id);
                 let its = match p["type"].as_str() {
                     Some("habit") => key_of(p),
