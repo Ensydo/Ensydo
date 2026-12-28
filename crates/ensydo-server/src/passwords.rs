@@ -423,7 +423,9 @@ mod tests {
             verify_login(&hash, &password, Some(&other)).await,
             LoginCheck::Ok
         );
-        assert_eq!(verify_login(&hash, &other, None).await, LoginCheck::Wrong);
+        for old in [None, Some(other.as_str())] {
+            assert_eq!(verify_login(&hash, &other, old).await, LoginCheck::Wrong);
+        }
     }
 
     #[tokio::test]
