@@ -751,11 +751,7 @@ export class Drag {
         this.#seeRows();
         return void (this.dragIds = next);
       }
-      const source = this.dragSource ?? '';
-      const keep = crossesSections(this.dragIds, next) ?? [
-        Object.keys(next).find((k) => next[k]!.includes(source)) ?? NO_SECTION,
-      ];
-      return this.#glideSections(() => (this.dragIds = next), keep);
+      return this.#glideSections(() => (this.dragIds = next), this.#keptBy(this.dragIds, next));
     }
     // At the next frame, out of the pointer's event (the copy follows the finger meanwhile).
     const queued = this.#queued;
@@ -769,6 +765,28 @@ export class Drag {
       if (JSON.stringify(ids) === JSON.stringify(this.dragIds)) return;
       this.#flipAround(() => (this.dragIds = ids));
     });
+  }
+  /** The tasks show where they were when the drag started (over a list in the sidebar, Cancel). */
+  #putBack() {
+    const [now, start] = [this.dragIds, this.#startIds];
+    if (
+      !now ||
+      !start ||
+      this.groupMode ||
+      this.#ws.nav.board ||
+      JSON.stringify(now) === JSON.stringify(start)
+    )
+      return void (this.dragIds = start);
+    this.#glideSections(() => (this.dragIds = start), this.#keptBy(now, start));
+  }
+  /** What `#glideSections` leaves to dnd-kit from `now` to `next`: the sections whose rows move */
+  #keptBy(now: DragIds, next: DragIds): string[] {
+    const source = this.dragSource ?? '';
+    return (
+      crossesSections(now, next) ?? [
+        Object.keys(next).find((k) => next[k]!.includes(source)) ?? NO_SECTION,
+      ]
+    );
   }
   /** The order `#setIds` puts in at the next frame */
   #queued: DragIds | null = null;
@@ -1130,7 +1148,7 @@ export class Drag {
     if (!el) return;
     // Lit (layout.css); the tasks show where they were meanwhile.
     el.dataset.dropTarget = '';
-    if (this.#startIds) this.dragIds = this.#startIds;
+    if (this.#startIds) this.#putBack();
     this.nestTarget = null;
   }
 
@@ -1322,7 +1340,7 @@ export class Drag {
           this.overCancel = over;
           // Over Cancel: everything shows where it was.
           if (over) {
-            this.dragIds = this.#startIds;
+            this.#putBack();
             this.nestTarget = null;
             buzz();
           }
@@ -1354,7 +1372,15 @@ export class Drag {
       const id = e.operation.source?.id;
       const into = Object.entries(this.dragIds ?? {}).find(([, ids]) => ids.includes(String(id)));
       if (e.operation.source?.type !== 'column' && !this.#ws.nav.board && !this.groupMode)
-        return this.#glideSections(() => this.#dragEnd(e), into ? [into[0]] : []);
+        return this.#glideSections(
+          () => this.#dragEnd(e),
+          // (Canceled, it goes back into the section it came from: that one's rows move too.)
+          e.canceled && this.dragIds && this.#startIds
+            ? this.#keptBy(this.dragIds, this.#startIds)
+            : into
+              ? [into[0]]
+              : [],
+        );
       this.#dragEnd(e);
     },
   };

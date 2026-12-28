@@ -150,9 +150,13 @@ export function withDone<T extends Pick<Task, 'id' | 'order'>>(
 ): T[] {
   if (!done.length) return open;
   const at = moved ? open.findIndex((t) => t.id === moved.id) : -1;
-  const dropped = new Map(
-    moved && at >= 0 ? reorder(moved.stored, moved.id, at).map((u) => [u.id, u.order]) : [],
-  );
+  const dropped = new Map<string, string>();
+  if (moved && at >= 0) {
+    // (Without the others dragged along, folded away: the place is counted without them.)
+    const shown = new Set(open.map((t) => t.id));
+    const among = moved.stored.filter((t) => shown.has(t.id));
+    for (const u of reorder(among, moved.id, at)) dropped.set(u.id, u.order);
+  }
   const rest = [...done].sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
   const rows: T[] = [];
   for (const t of open) {

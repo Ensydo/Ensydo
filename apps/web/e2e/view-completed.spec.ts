@@ -144,13 +144,22 @@ test('a row dragged in a list that shows completed tasks in place: the rows make
 
   // Up to the top.
   await drag('Keys', 'Boxes');
-  await a.mouse.move((await middle('Boxes')).x, (await middle('Boxes')).y - 5);
-  const held = await titles.allTextContents();
-  expect(held.indexOf('Keys')).toBeLessThan(held.indexOf('Power'));
+  const top = await middle('Boxes');
+  await a.mouse.move(top.x, top.y - 5);
+  const up = ['Keys', 'Boxes', 'Power', 'Bank', 'Oven', 'Books'];
+  await expect(titles).toHaveText(up);
   await a.mouse.up();
   await saved(a);
   await settled(a);
-  await expect(titles).toHaveText(held);
+  await expect(titles).toHaveText(up);
+
+  // Called off with Escape: every row is back where it was.
+  await drag('Keys', 'Oven');
+  await expect(titles).not.toHaveText(up);
+  await a.keyboard.press('Escape');
+  await a.mouse.up();
+  await settled(a);
+  await expect(titles).toHaveText(up);
   await reload(a);
-  await expect(titles).toHaveText(held);
+  await expect(titles).toHaveText(up);
 });
