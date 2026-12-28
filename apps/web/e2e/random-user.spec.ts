@@ -30,6 +30,9 @@ for (const phone of [false, true]) {
         : { viewport: { width: 1280, height: 800 } }),
     });
     const page = await ctx.newPage();
+    // A task opens in its row (the app's own choice) or beside the list (the helpers').
+    if (!(SEED % 2))
+      await page.addInitScript(() => localStorage.setItem('ensydo:task-details', '"inline"'));
     const name = `e2e-random-${Date.now()}-${phone ? 'p' : 'c'}`;
     await setUp(page, name, async (s) => {
       await s.list('Home', {
