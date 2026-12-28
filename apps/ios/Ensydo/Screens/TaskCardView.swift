@@ -247,7 +247,7 @@ struct TaskCardView: View {
     Flow(spacing: 6) {
       FactChips(
         card: card, plan: plan, prioritise: { session.prioritise([card.id], $0) },
-        unpin: { session.pin([card.id]) }, assign: others.people.isEmpty ? nil : assign, tag: tag)
+        unpin: { session.pin([card.id]) }, assign: others.people.isEmpty ? nil : { assign() }, tag: tag)
       if !card.comments.isEmpty {
         let unread = card.comments.contains(where: \.unread)
         Button(action: toComments) {
