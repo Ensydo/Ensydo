@@ -67,6 +67,19 @@ test('Android takes every screen the two apps are compared on', () => {
   expect(screens.map((m) => m[1]).sort()).toEqual(shots.map((m) => m[1]).sort());
 });
 
+// @feature:billing.plan-notices
+test('the iOS app has words for all the core says of the plan, and names no other store', () => {
+  const read = (path: string) => readFileSync(join(root, path), 'utf8');
+  const [core] = read('crates/ensydo-core/src/features/plan.rs').split('#[cfg(test)]');
+  const page = read('apps/ios/Ensydo/Screens/PlanPage.swift');
+  const said = new Set([...core.matchAll(/"((?:notice|plan|sync_trial)_\w+)"/g)].map((m) => m[1]));
+  expect(said.size).toBeGreaterThan(30);
+  // The button has its own.
+  said.delete('sync_trial_go');
+  expect([...said].filter((name) => !page.includes(`case "${name}":`))).toEqual([]);
+  expect(read('apps/ios/Ensydo/Localizable.xcstrings')).not.toMatch(/Google Play|Play Store/);
+});
+
 test("the iOS app's colours, type, corners and motion are the Android app's", () => {
   expect(run('tokens.ts', '--check')).toBe('');
 });

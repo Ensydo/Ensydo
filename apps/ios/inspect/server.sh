@@ -4,6 +4,9 @@
 # in containers (apps/android/native/smoke/compose.yaml). Writes the server's process id to
 # <dir>/server.pid.
 #
+# With PLANS=1 there's a second one at :8081 on the same database, where sync is paid for: an account
+# syncs there once it started the free trial. Its process id is in <dir>/plans.pid.
+#
 #   apps/ios/inspect/server.sh <dir>
 set -euo pipefail
 dir=${1:?usage: server.sh <dir>}
@@ -32,17 +35,24 @@ SQL
 # The server won't start without a web app; nothing here opens it.
 echo '<!doctype html><title>Ensydo</title>' >"$dir/web/index.html"
 # The data key is the e2e servers' (dev/compose.e2e.yaml): test data only.
-DATABASE_URL=$DATABASE_URL \
-  ENSYDO_DATA_KEY=CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk= \
-  ENSYDO_APP_URL=http://localhost:8080 PORT=8080 STATIC_DIR="$dir/web" \
-  ENSYDO_FILES_DIR="$dir/files" ENSYDO_PASSWORD_SIGNUP=open \
-  ENSYDO_ANDROID_RELEASES=off ENSYDO_TELEMETRY_DEFAULT=off ENSYDO_USAGE_STATS=on \
-  nohup "${ENSYDO_SERVER_BIN:-$root/crates/target/debug/ensydo-server}" >"$dir/server.log" 2>&1 &
-echo $! >"$dir/server.pid"
-for _ in $(seq 1 60); do
-  curl -sf http://127.0.0.1:8080/api/health >/dev/null && uncounted && exit 0
-  sleep 1
-done
-echo "the server didn't start:" >&2
-tail -20 "$dir/server.log" >&2
-exit 1
+start() { # <name> <port> [VAR=value…]
+  local name=$1 port=$2
+  shift 2
+  env DATABASE_URL="$DATABASE_URL" \
+    ENSYDO_DATA_KEY=CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk= \
+    ENSYDO_APP_URL="http://localhost:$port" PORT="$port" STATIC_DIR="$dir/web" \
+    ENSYDO_FILES_DIR="$dir/files" ENSYDO_PASSWORD_SIGNUP=open \
+    ENSYDO_ANDROID_RELEASES=off ENSYDO_TELEMETRY_DEFAULT=off ENSYDO_USAGE_STATS=on "$@" \
+    nohup "${ENSYDO_SERVER_BIN:-$root/crates/target/debug/ensydo-server}" >"$dir/$name.log" 2>&1 &
+  echo $! >"$dir/$name.pid"
+  for _ in $(seq 1 60); do
+    curl -sf "http://127.0.0.1:$port/api/health" >/dev/null && return
+    sleep 1
+  done
+  echo "the server didn't start:" >&2
+  tail -20 "$dir/$name.log" >&2
+  exit 1
+}
+start server 8080
+uncounted
+[ -z "${PLANS:-}" ] || start plans 8081 ENSYDO_BILLING=sandbox
