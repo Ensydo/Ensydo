@@ -68,6 +68,7 @@ class OpenCardTest : NotesComposeTest() {
     private val file = File.createTempFile("card", "lines").also { it.delete() }
     private var lines = CardLines({ file }, CoroutineScope(Dispatchers.Default), io)
     private var core: CardModel? by mutableStateOf(CardModel("Write the report", ""))
+    private val ticked = mutableListOf<String>()
 
     @Before
     fun key() {
@@ -105,7 +106,7 @@ class OpenCardTest : NotesComposeTest() {
                                 req = req, listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {}, onSaveNew = { _, _, draft -> sent.add(draft.checklist.map { it.text }) },
                                 kept = remember { if (req.task == null) KeptDraftCard(drafts, "inbox", null) else null },
                                 onRename = { t, title -> kept.renamed(t.id, title); renamed += title },
-                                notesCore = FakeNotesCore(), facts = facts, checklist = checklist, onChecklist = { t, tap -> taps += "${t.id}:$tap" }, onDone = { chrome.card = null }, onCheckOff = {}, onUncheck = {},
+                                notesCore = FakeNotesCore(), facts = facts, checklist = checklist, onChecklist = { t, tap -> taps += "${t.id}:$tap" }, onDone = { chrome.card = null }, onCheckOff = { ticked += it }, onUncheck = {},
                             )
                         }
                     }
@@ -424,6 +425,29 @@ class OpenCardTest : NotesComposeTest() {
         rule.waitForIdle()
         runBlocking { withContext(io) {} }
         assertFalse("added, it's gone", file.exists())
+    }
+
+    /** Left while it closes: the tick is made at once, and the card isn't back open on the task. */
+    // @feature:tasks.complete
+    @Test
+    fun leftWhileItClosesTheTickIsMadeAndTheCardStaysClosed() {
+        showSaved()
+        open(CardRequest(task, CardOrigin.None))
+        // (Renamed first: the title is saved as it closes.)
+        rule.onNodeWithTag("card-title").performTextReplacement("Write the summary")
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("card-check").performClick()
+        rule.mainClock.advanceTimeBy(48)
+        assertEquals(emptyList<String>(), ticked)
+        rule.runOnUiThread { (life.lifecycle as LifecycleRegistry).currentState = Lifecycle.State.CREATED }
+        assertEquals(listOf("t1"), ticked)
+        // (What the system keeps now, the card still on its way out.)
+        assertEquals("t1", ui.card?.task?.id)
+        val state = rule.runOnUiThread { handle.savedStateProvider().saveState() }
+        assertNull(OpenCard(SavedStateHandle.createHandle(state, null)).again(upright))
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(listOf("t1"), ticked)
     }
 
     /** A new task's card goes where it went. */
