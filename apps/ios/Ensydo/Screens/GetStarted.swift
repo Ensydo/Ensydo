@@ -250,7 +250,6 @@ struct TourEnd: View {
 struct FirstTask: View {
   let inbox: String
   @Environment(Session.self) private var session
-  @Environment(OpenCard.self) private var card
   @State private var adding = false
 
   private static var examples: [String] {
@@ -268,7 +267,7 @@ struct FirstTask: View {
       ForEach(Self.examples, id: \.self) { text in
         Button {
           // The new task's sheet takes up what was written and not added.
-          card.unadded.insert((title: text, rest: .init()), at: 0)
+          session.leave(text, .init(), in: session.openStore, first: true)
           adding = true
         } label: {
           Text(text).type(Typography.bodyMedium).foregroundStyle(Tone.foreground)
