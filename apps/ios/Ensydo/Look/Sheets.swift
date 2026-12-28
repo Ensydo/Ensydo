@@ -33,21 +33,28 @@ struct WideButton: View {
 
   let name: LocalizedStringKey
   var quiet = false
+  var destructive = false
   let action: () -> Void
 
-  init(_ name: LocalizedStringKey, quiet: Bool = false, action: @escaping () -> Void) {
+  init(
+    _ name: LocalizedStringKey, quiet: Bool = false, destructive: Bool = false,
+    action: @escaping () -> Void
+  ) {
     self.name = name
     self.quiet = quiet
+    self.destructive = destructive
     self.action = action
   }
 
   var body: some View {
     Button(action: action) {
       Text(name).type(Typography.rowMedium)
-        .foregroundStyle(quiet ? Tone.foreground : Tone.primaryForeground)
+        .foregroundStyle(
+          quiet ? Tone.foreground : destructive ? Tone.onDestructive : Tone.primaryForeground)
         .frame(maxWidth: .infinity, minHeight: 48)
         .background(
-          quiet ? Tone.fillQuiet : Tone.primary, in: .rect(cornerRadius: Corner.control, style: .continuous))
+          quiet ? Tone.fillQuiet : destructive ? Tone.destructive : Tone.primary,
+          in: .rect(cornerRadius: Corner.control, style: .continuous))
         .contentShape(.rect)
     }
     .buttonStyle(Wide())
