@@ -452,6 +452,8 @@ public final class Session {
   @ObservationIgnored var goingOn: Task<Void, Never>?
   @ObservationIgnored var settlePause = 1.0
   @ObservationIgnored private var pending: Pending?
+  /// A log-in waits for its code or its recovery key, with its store open.
+  var loginWaits: Bool { pending != nil }
   /// A sign-in is asking the server.
   public private(set) var signingIn = false
   /// How the last sync went: `idle`, `syncing`, `offline`, `error`.
@@ -468,6 +470,11 @@ public final class Session {
   /// The app is about to lock: its pages go first, so that what's typed in them is written.
   public internal(set) var locking = false
   @ObservationIgnored var locker: Task<Void, Never>?
+  /// The forms with text that's nowhere else (`Unsaved.swift`).
+  @ObservationIgnored var unsavedForms: Set<UUID> = []
+  @ObservationIgnored var unadded: [Unadded] = []
+  /// Feedback being written as its store closed.
+  @ObservationIgnored var unsent: [String: Feedback.Draft] = [:]
   /// The profile is on its way out: nothing else may take it there too.
   @ObservationIgnored var lettingGo = false
   /// The sync that's running left something out.
@@ -1186,6 +1193,8 @@ public final class Session {
   }
 
   func remove(_ profile: Profile) {
+    unadded.removeAll { $0.store == profile.store }
+    unsent[profile.store] = nil
     try? FileManager.default.removeItem(at: files(of: profile))
     try? FileManager.default.removeItem(at: steps(of: profile))
     // SQLite's own files beside it too.
@@ -1277,6 +1286,7 @@ public final class Session {
   private func show(_ profile: Profile) {
     guard let driver else { return }
     tell(profile.userId)
+    if let draft = unsent.removeValue(forKey: profile.store) { feedback.draft = draft }
     hub.attach(driver)
     browsing = Task { [browse] in await browse.run() }
     setting = Task { [settings] in await settings.run() }
@@ -1453,6 +1463,7 @@ public final class Session {
     sessionEnded = false
     locker?.cancel()
     locker = nil
+    unsavedForms = []
     localTasks = nil
     settling = nil
     settled = nil

@@ -153,6 +153,18 @@ public final class Feedback {
 
   // MARK: The session's
 
+  /// What's written and not sent.
+  struct Draft {
+    var text = ""
+    var email = ""
+    var withDevice = true
+    var picture: Data?
+  }
+  var draft: Draft {
+    get { Draft(text: text, email: email, withDevice: withDevice, picture: picture) }
+    set { (text, email, withDevice, picture) = (newValue.text, newValue.email, newValue.withDevice, newValue.picture) }
+  }
+
   func told(_ call: JSON) {
     guard let read = try? JSONDecoder().decode(Told.self, from: Data(call.text.utf8)) else { return }
     threads = read.threads
@@ -166,10 +178,7 @@ public final class Feedback {
 
   /// The profile closed: the next one's isn't this one's.
   func forget() {
-    text = ""
-    email = ""
-    withDevice = true
-    picture = nil
+    draft = Draft()
     sending = false
     end = nil
     threads = []

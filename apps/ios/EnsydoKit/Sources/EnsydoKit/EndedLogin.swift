@@ -34,14 +34,15 @@ extension Session {
   }
 
   /// Locks the app once the server ended its login: at once on screen, else as soon as it's shown
-  /// again. Not in the middle of something, nor over a recovery key that's shown this once.
+  /// again. Not in the middle of something, nor over a recovery key that's shown this once or a form
+  /// with text that's nowhere else.
   func lockSoon() {
     guard sessionEnded, onScreen, locker == nil else { return }
     locker = Task { [weak self] in
       while let self, !Task.isCancelled, self.sessionEnded, self.onScreen {
         var pause = 1
         if self.phase == .open, !self.lettingGo, !self.askedSomething, self.newRecoveryKey == nil,
-          self.localTasks == nil
+          self.localTasks == nil, self.unsavedForms.isEmpty
         {
           if await self.lock() { return }
           pause = 30
@@ -63,7 +64,7 @@ extension Session {
   /// Takes what waits for its log-in off this device (`loginEnded`), unsynced changes too.
   // @feature:account.remove-ended
   public func removeEnded() async {
-    guard phase == .welcome, !signingIn, let last = ended.last else { return }
+    guard phase == .welcome, !signingIn, !loginWaits, let last = ended.last else { return }
     // The files first: an entry without its store is over (`readEnded`).
     remove(last)
     forgetEnded(last.store)
@@ -97,6 +98,7 @@ extension Session {
   /// The core let go of the open profile: the log-in is next. Its reminders ring on, a missed one
   /// is worse than one of an account that has to log in.
   func toLogIn() {
+    if let kept { unsent[kept.store] = feedback.draft }
     close()
     try? keys.delete(Self.profile)
     try? keys.delete(Self.leaving)
