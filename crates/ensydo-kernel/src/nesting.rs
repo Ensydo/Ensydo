@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 
 use crate::invite_times::{
     clock_ms, end_invitation_at, invitation_done, invited_since, note_gone_at, note_invited_now,
-    note_out,
+    note_out, out_since,
 };
 use crate::js::{cmp_utf16, stringify};
 use crate::keys::{moved_record_id, record_ids};
@@ -147,6 +147,8 @@ pub struct NestingState {
     settled: RefCell<BTreeMap<String, u64>>,
     /// The people [`follow_area`] asked the server about, by list: once per start.
     followed: RefCell<BTreeSet<(String, String)>>,
+    /// The notes ([`INVITING`]) of invitations going out right now.
+    inviting: RefCell<BTreeSet<String>>,
 }
 
 /// `Sharer` with its `SharingApi`: the engine, this user's ID, and the server calls.
@@ -478,13 +480,15 @@ async fn groups_of_parent<S: Sharer>(s: &S, list: &str, parent: &str) -> BTreeMa
 }
 
 /// `shareWith`: invites people to a list inside `parent` (those not in it or invited yet), naming
-/// the parent. Only people the parent itself says are in it.
+/// the parent. Only people the parent itself says are in it, and with `since` none who were taken
+/// out of the list after that.
 async fn share_with<S: Sharer>(
     s: &S,
     list: &NestedList,
     parent: &str,
     people: &[UserInfo],
     role: Option<SpaceRole>,
+    since: Option<f64>,
 ) -> Result<()> {
     let already: BTreeSet<String> = people_of(s, &list.id)
         .await
@@ -498,6 +502,11 @@ async fn share_with<S: Sharer>(
             continue;
         }
         if !vouched(s.engine(), parent, p).await? {
+            continue;
+        }
+        if let Some(at) = since
+            && out_since(s.engine(), &list.id, p, at).await?
+        {
             continue;
         }
         let how = Invitation {
@@ -524,6 +533,18 @@ pub async fn share_sublists<S: Sharer>(
     people: &[UserInfo],
     role: Option<SpaceRole>,
 ) -> Result<()> {
+    share_inside(s, lists, parent, people, role, None).await
+}
+
+/// [`share_sublists`], with `since` as in [`share_with`].
+async fn share_inside<S: Sharer>(
+    s: &S,
+    lists: &[NestedList],
+    parent: &str,
+    people: &[UserInfo],
+    role: Option<SpaceRole>,
+    since: Option<f64>,
+) -> Result<()> {
     let engine = s.engine();
     engine.sync().await?;
     for sub in sublists_deep(lists, parent) {
@@ -540,13 +561,14 @@ pub async fn share_sublists<S: Sharer>(
             changes.insert("parent".into(), json!(sub_parent));
             update_list(engine, &sub.id, changes).await?;
         }
-        share_with(s, sub, sub_parent, people, role).await?;
+        share_with(s, sub, sub_parent, people, role, since).await?;
     }
     Ok(())
 }
 
 /// `inviteToList`: invites someone to a list (the caller has checked their key), and to the lists
-/// shared inside it. `role` `viewer`: to read only.
+/// shared inside it. `role` `viewer`: to read only. Cut off on the way, the next
+/// [`finish_invites`] sends the rest.
 ///
 /// # Errors
 /// The engine's, the server's, [`SharingError::NoKemKey`].
@@ -563,8 +585,132 @@ pub async fn invite_to_list<S: Sharer>(
         role,
         ..Invitation::default()
     };
-    invite(s, list, user, how).await?;
-    share_sublists(s, lists, &list.id, std::slice::from_ref(user), role).await
+    let people = std::slice::from_ref(user);
+    if sublists_deep(lists, &list.id).is_empty() {
+        invite(s, list, user, how).await?;
+        // (Its sync sends who was invited.)
+        return share_sublists(s, lists, &list.id, people, role).await;
+    }
+    let note = format!("{}:{}", list.id, user.id);
+    let _going = Going::new(&s.state().inviting, &note);
+    let value = json!({
+        "list": list.id,
+        "user": user.id,
+        "publicKey": user.public_key,
+        "at": clock_ms(s.engine())?,
+    });
+    note_inviting(s, &note, Some(&value)).await?;
+    if let Err(e) = invite(s, list, user, how).await {
+        if s.refused(&e) {
+            note_inviting(s, &note, None).await?;
+        }
+        return Err(e);
+    }
+    share_sublists(s, lists, &list.id, people, role).await?;
+    note_inviting(s, &note, None).await
+}
+
+/// Meta: the invitations to a list with others inside it whose rest may not have gone out yet,
+/// by list and person: `{ list, user, publicKey, at }`. On this device only: it's the one that
+/// was cut off.
+const INVITING: &str = "inviting";
+
+/// Writes, or takes back, a note in [`INVITING`].
+async fn note_inviting<S: Sharer>(s: &S, note: &str, value: Option<&Value>) -> Result<()> {
+    s.engine()
+        .storage
+        .update_meta(INVITING, &mut |saved| {
+            let mut m = meta_map(saved.as_deref()).unwrap_or_default();
+            match value {
+                Some(v) => m.insert(note.to_owned(), v.clone()),
+                None => m.shift_remove(note),
+            };
+            Some(stringify(&Value::Object(m)))
+        })
+        .await
+        .map_err(EngineError::from)?;
+    Ok(())
+}
+
+/// A note in [`NestingState::inviting`] while it lives, also when the call is dropped.
+struct Going<'a>(&'a RefCell<BTreeSet<String>>, &'a str);
+
+impl<'a> Going<'a> {
+    fn new(going: &'a RefCell<BTreeSet<String>>, note: &'a str) -> Self {
+        going.borrow_mut().insert(note.to_owned());
+        Self(going, note)
+    }
+}
+
+impl Drop for Going<'_> {
+    fn drop(&mut self) {
+        self.0.borrow_mut().remove(self.1);
+    }
+}
+
+/// Finishes the invitations to a list with others inside it that were cut off on the way
+/// ([`INVITING`]): whoever is in the list, or invited to it, gets the lists inside it too. Not
+/// one who isn't any more, nor a list they were taken out of since. One that fails is tried
+/// again after the next sync. Returns how many it finished.
+async fn finish_invites<S: Sharer>(s: &S) -> Result<u32> {
+    let engine = s.engine();
+    let saved = engine
+        .storage
+        .get_meta(INVITING)
+        .await
+        .map_err(EngineError::from)?;
+    let notes = meta_map(saved.as_deref())?;
+    // Almost always none: only then are the lists worked out.
+    if notes.is_empty() {
+        return Ok(0);
+    }
+    let view = view_of(engine).await?;
+    let lists = nested_lists(&view, &view.lists);
+    let mut done = 0;
+    for (note, value) in &notes {
+        if s.state().inviting.borrow().contains(note) {
+            continue;
+        }
+        match finish_invite(s, &lists, value).await {
+            Ok(finished) => done += u32::from(finished),
+            // Next time.
+            Err(e) if !s.refused(&e) => continue,
+            Err(_) => {}
+        }
+        note_inviting(s, note, None).await?;
+    }
+    Ok(done)
+}
+
+/// One of [`finish_invites`]'s: false when there's nothing to finish any more.
+async fn finish_invite<S: Sharer>(s: &S, lists: &[NestedList], note: &Value) -> Result<bool> {
+    let engine = s.engine();
+    let text = |name: &str| note.get(name).and_then(Value::as_str).unwrap_or_default();
+    let (list, at) = (text("list"), note.get("at").and_then(Value::as_f64));
+    let (Some(at), true) = (at, lists.iter().any(|l| l.id == list)) else {
+        return Ok(false);
+    };
+    let res = s.members(list).await?;
+    let Some(p) = res.everyone().find(|p| p.user.id == text("user")) else {
+        return Ok(false);
+    };
+    // Only to the key the user invited.
+    if p.user.public_key != text("publicKey") || out_since(engine, list, &p.user, at).await? {
+        return Ok(false);
+    }
+    // Cut off before the list named them.
+    if !vouched(engine, list, &p.user).await? {
+        if check_key(engine, &p.user).await?.status == KeyStatus::Changed {
+            return Ok(false);
+        }
+        if owns(engine, list).await? {
+            note_invited_now(engine, list, &p.user).await?;
+        }
+        vouch_invited(engine, list, &p.user).await?;
+    }
+    let people = std::slice::from_ref(&p.user);
+    share_inside(s, lists, list, people, p.role, Some(at)).await?;
+    Ok(true)
 }
 
 /// `setRole`: (6p0xZrPZ) the owner makes someone in a list an editor or a viewer, and in the lists
@@ -639,7 +785,7 @@ pub async fn nest_list<S: Sharer>(
             };
             let shared_on = async {
                 engine.sync().await?;
-                share_with(s, list, parent, &people, None).await?;
+                share_with(s, list, parent, &people, None, None).await?;
                 // Lists inside it come along.
                 share_sublists(s, lists, &list.id, &people, None).await
             };
@@ -2990,13 +3136,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> CopyIds for MovedIds<'_, St, T
 /// `completePendingInvites`: sends the invitations this user's pending shares waited for
 /// (`SpaceInfo.pendingReady`): only for addresses this user's devices invited ([`note_invited`]),
 /// to the account with that address. The key is trusted on first use; one that changed is left
-/// for the user. A list that fails is tried again after the next sync. Returns how many went
-/// out. `now` in ms.
+/// for the user. A list that fails is tried again after the next sync. Finishes invitations that
+/// were cut off first ([`finish_invites`]). Returns how many went out. `now` in ms.
 ///
 /// # Errors
 /// The engine's.
 pub async fn complete_pending_invites<S: Sharer>(s: &S, now: f64) -> Result<u32> {
     let engine = s.engine();
+    let finished = finish_invites(s).await?;
     let ready: Vec<SpaceInfo> = engine
         .spaces()
         .await?
@@ -3005,11 +3152,11 @@ pub async fn complete_pending_invites<S: Sharer>(s: &S, now: f64) -> Result<u32>
         .collect();
     // Almost always none: only then are the lists worked out.
     if ready.is_empty() {
-        return Ok(0);
+        return Ok(finished);
     }
     let view = view_of(engine).await?;
     let lists = nested_lists(&view, &view.lists);
-    let mut done = 0;
+    let mut done = finished;
     for space in &ready {
         let Some(list) = lists.iter().find(|l| l.id == space.id) else {
             continue;
