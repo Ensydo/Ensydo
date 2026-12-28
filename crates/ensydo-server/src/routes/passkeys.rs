@@ -648,3 +648,54 @@ pub(super) fn add(api: Api) -> Result<Api, BuildError> {
         .route("POST /api/auth/passkey/options", login_options)?
         .route_with_limit("POST /api/auth/passkey", 32 * 1024, login)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::config::{Env, load_config};
+
+    /// Leaving one out locks everybody out who signs in there.
+    #[tokio::test]
+    async fn passkeys_work_on_the_web_the_other_domains_and_in_the_android_app() {
+        let env: Env = [
+            ("DATABASE_URL", "postgres://localhost/none"),
+            ("ENSYDO_APP_URL", "https://app.test/x"),
+            (
+                "ENSYDO_DATA_KEY",
+                "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=",
+            ),
+            ("ENSYDO_PASSKEY_ORIGINS", "https://old.test"),
+            ("ENSYDO_ANDROID_CERT_SHA256", "AB:CD:FF"),
+        ]
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+        let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
+        let pool = crate::db::connect("postgres://localhost/none").unwrap();
+        let state = crate::http::AppState::new(config, pool, "test".into(), 7).unwrap();
+        assert_eq!(
+            origins(&Arc::new(state)),
+            [
+                "https://app.test",
+                "https://old.test",
+                // base64url of the bytes ab cd ff, as Android sends it
+                "android:apk-key-hash:q83_",
+            ]
+        );
+    }
+
+    /// The app reads from `labels` how the slot was sealed: without it the passkey signs in but no
+    /// longer unlocks.
+    #[test]
+    fn a_slot_keeps_how_it_was_sealed() {
+        let sent = json!({ "nonce": "AAAA", "ciphertext": "AAAA", "labels": 2, "more": 1 });
+        let kept = json!({ "nonce": "AAAA", "ciphertext": "AAAA", "labels": 2 });
+        assert_eq!(slot(&sent, "key").unwrap(), kept);
+        let old = json!({ "nonce": "AAAA", "ciphertext": "AAAA" });
+        assert_eq!(slot(&old, "key").unwrap(), old);
+        let newer = json!({ "nonce": "AAAA", "ciphertext": "AAAA", "labels": 3 });
+        assert!(slot(&newer, "key").is_err());
+    }
+}

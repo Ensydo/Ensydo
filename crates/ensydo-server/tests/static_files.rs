@@ -259,7 +259,7 @@ async fn lets_only_this_origin_frame_the_motion_lab_stage() {
 
 #[tokio::test]
 async fn answers_the_well_known_asset_links_as_the_api_does() {
-    let app = app_with(&site(), &[("ENSYDO_ANDROID_CERT_FINGERPRINTS", "AA:BB:CC")]).await;
+    let app = app_with(&site(), &[("ENSYDO_ANDROID_CERT_SHA256", "AA:BB:CC")]).await;
     let api = get(&app, "/api/assetlinks.json", &[]).await;
     let well_known = get(&app, "/.well-known/assetlinks.json", &[]).await;
     assert_eq!(well_known.status(), StatusCode::OK);
