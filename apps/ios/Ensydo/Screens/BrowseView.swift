@@ -125,6 +125,10 @@ struct BrowseView: View {
           .pageRow()
         }
         past(String(localized: "Activity"), .activity, .activity)
+        // Once this phone kept some.
+        if session.drafts.shown.model?.drafts.isEmpty == false {
+          past(String(localized: "Drafts"), .drafts, .drafts)
+        }
         past(String(localized: "Completed"), .completed, .completed)
         past(String(localized: "Archived lists"), .archive, .archive)
         past(String(localized: "Trash"), .trash, .trash).padding(.bottom, 24)

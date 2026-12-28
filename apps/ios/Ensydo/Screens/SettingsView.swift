@@ -389,7 +389,10 @@ private struct SettingsPageView: View {
       } else if page == .privacy {
         SecurityPage()
       } else if page == .data {
-        BackupPage()
+        BackupPage {
+          leave()
+          ways.openDrafts()
+        }
       } else if page == .licenses {
         LicensesPage()
       } else if page == .feedback {

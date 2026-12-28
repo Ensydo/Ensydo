@@ -84,7 +84,7 @@ enum MainTab: Hashable {
 enum Place: Hashable {
   case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
   case anytime, someday, notes, search, calendar, updates, reminders, activity, completed
-  case archive, trash
+  case archive, trash, drafts
   /// The places with their stars, or what else that favourite can open.
   case favourites, favourite(Choice)
 }
@@ -99,6 +99,8 @@ final class Ways {
   var tip: HelpTip?
   /// It came by itself, not by "Try it".
   var tipCame = false
+  /// The draft to scroll to, once its page is open.
+  var draft: String?
 
   /// A tab, a list or a filter, as Search offers it again.
   enum Seen: Hashable {
@@ -121,6 +123,13 @@ final class Ways {
   private func see(_ place: Seen) {
     guard place != .tab(.browse) else { return }
     seen = Array(([place] + seen.filter { $0 != place }).prefix(8))
+  }
+
+  /// What was kept of tasks gone elsewhere; `id`: that one.
+  func openDrafts(at id: String? = nil) {
+    draft = id
+    pages[.browse] = [.drafts]
+    tab = .browse
   }
 
   /// Back from it, while it's still in front.
@@ -153,6 +162,7 @@ private struct PlacePage: View {
     case .completed: CompletedView(hub: hub)
     case .archive: BinView(.archive, hub: hub) { ways.open(.list($0)) }
     case .trash: BinView(.trash, hub: hub) { _ in }
+    case .drafts: DraftsView()
     }
   }
 }
@@ -288,6 +298,7 @@ private struct Tabs: View {
     .onAppear {
       let places: [String: Place] = [
         "search": .search, "activity": .activity, "completed": .completed, "archive": .archive, "trash": .trash,
+        "drafts": .drafts,
         "assigned": .assigned, "reminders": .reminders, "calendar": .calendar, "updates": .updates,
         "anytime": .anytime, "someday": .someday, "notes": .notes,
         "favourites": .favourites,
@@ -458,7 +469,7 @@ private struct UndoToast: View {
     ZStack {
       if let done = session.undoable, let words = Words.undone(done) {
         HStack(spacing: 16) {
-          Text(words).foregroundStyle(Tone.stateForeground).lineLimit(2)
+          Text(words).foregroundStyle(Tone.stateForeground).lineLimit(done.draft == nil ? 2 : 3)
           if done.kind == "doneByYou", case .day(let id, let date, _) = done.routine {
             Button("Change") {
               session.forget(done)
@@ -475,6 +486,15 @@ private struct UndoToast: View {
             }
             .fontWeight(.semibold)
             .foregroundStyle(Tone.stateLink)
+          }
+          if let draft = done.draft, let ways {
+            Button("Show") {
+              session.forget(done)
+              ways.openDrafts(at: draft)
+            }
+            .fontWeight(.semibold)
+            .foregroundStyle(Tone.stateLink)
+            .accessibilityIdentifier("show draft")
           }
           if done.canUndo {
             Button("Undo") { session.undo(done) }
