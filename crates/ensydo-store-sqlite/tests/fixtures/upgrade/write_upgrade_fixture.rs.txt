@@ -1,0 +1,558 @@
+//! Writes one upgrade fixture with the code of the tag it's copied into (see README.md beside
+//! the fixtures). `FIXTURE_OUT` is the directory, `FIXTURE_TAG` the tag's name. Built with
+//! `RUSTFLAGS="--cfg newer"` from v0.719.0 on, whose core has events for lists, comments,
+//! checklists and "delete forever"; before that the same kernel functions are called directly.
+#![allow(warnings, clippy::all, clippy::pedantic, clippy::restriction)]
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::pin;
+use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
+
+use ensydo_core::features::add::{AddedFrom, Event as AddEvent};
+use ensydo_core::features::batch::Event as BatchEvent;
+use ensydo_core::features::routine::{Event as RoutineEvent, Tap};
+use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::screens::quick_add::QuickAddInput;
+use ensydo_core::screens::{Event as ScreensEvent, Language};
+use ensydo_core::{
+    Answer, Core, Effect, Event, Request, Secrets, ServerOp, SyncOp,
+};
+use ensydo_kernel::local_crypto::LocalKey;
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::repo::comments::CommentValues;
+use ensydo_kernel::repo::{calendars, comments, habits, items, lists, settings, trash};
+use ensydo_kernel::sync::engine::{Options, RecordRef, SyncEngine};
+use ensydo_kernel::sync::shell::{Received, Shell as KernelShell, SyncStatus};
+use ensydo_kernel::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use ensydo_store_sqlite::SqliteStore;
+use ensydo_types::js::Record;
+use ensydo_types::protocol::{
+    Accepted, ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse,
+};
+use ensydo_types::wire::{decode_wire, encode_wire};
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+/// Throwaway test keys (the ones tests/core.rs uses).
+const STORAGE_KEY: &str = "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194=";
+const MASTER: [u8; 32] = [0x5c; 32];
+const USER: &str = "u";
+const ICS: &[u8] = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1@example.com\r\nDTSTART;VALUE=DATE:20270101\r\nSUMMARY:New Year\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+const T0: i64 = 1_765_000_000_000;
+
+fn key() -> LocalKey {
+    LocalKey::from_stored(STORAGE_KEY).unwrap()
+}
+
+fn obj(v: Value) -> Obj {
+    match v {
+        Value::Object(o) => o,
+        _ => panic!("not an object"),
+    }
+}
+
+/// The stub server: an empty pull, every push accepted, the spaces pushed to listed.
+#[derive(Default)]
+struct Server {
+    seq: u64,
+    spaces: Vec<String>,
+}
+
+impl Server {
+    fn pull(&self) -> PullResponse {
+        let mut spaces = vec![
+            serde_json::from_value(
+                json!({"id": USER, "kind": "personal", "role": "owner", "members": 1}),
+            )
+            .unwrap(),
+        ];
+        for s in &self.spaces {
+            spaces.push(
+                serde_json::from_value(
+                    json!({"id": s, "kind": "list", "role": "owner", "members": 1}),
+                )
+                .unwrap(),
+            );
+        }
+        PullResponse {
+            spaces,
+            records: vec![],
+            purged: vec![],
+            cursors: Record(vec![(USER.into(), self.seq)]),
+            more: false,
+            epoch: Some("e1".into()),
+            restart: None,
+            shares: None,
+            identity: None,
+            trash: None,
+        }
+    }
+
+    fn push(&mut self, request: &PushRequest) -> PushResponse {
+        let accepted = request
+            .records
+            .iter()
+            .map(|r| {
+                self.seq += 1;
+                if r.space_id != USER && !self.spaces.contains(&r.space_id) {
+                    self.spaces.push(r.space_id.clone());
+                }
+                Accepted { space_id: r.space_id.clone(), id: r.id.clone(), seq: self.seq }
+            })
+            .collect();
+        PushResponse {
+            accepted,
+            conflicts: vec![],
+            purged: vec![],
+            deleted_spaces: vec![],
+            refused: None,
+            full: None,
+            paused: None,
+        }
+    }
+}
+
+type Shared = Rc<RefCell<Server>>;
+
+struct NoFiles;
+impl FileTransport for NoFiles {
+    async fn copy(&self, _: &FileRef, _: &str, _: &str, _: Option<&str>) -> Result<(), TransportError> {
+        panic!("no files")
+    }
+    async fn missing(&self, _: &[FileRef]) -> Option<Result<Vec<FileRef>, TransportError>> {
+        None
+    }
+}
+
+struct Net(Shared);
+impl Transport for Net {
+    type Files = NoFiles;
+    async fn pull(&self, _: &[(String, u64)], _: Option<&str>) -> Result<PullResponse, TransportError> {
+        Ok(self.0.borrow().pull())
+    }
+    async fn push(&self, request: &PushRequest) -> Result<PushResponse, TransportError> {
+        Ok(self.0.borrow_mut().push(request))
+    }
+    async fn forget(&self, _: &ForgetRequest) -> Option<Result<ForgetResponse, TransportError>> {
+        None
+    }
+    fn files(&self) -> Option<&NoFiles> {
+        None
+    }
+}
+
+struct App {
+    now: std::cell::Cell<i64>,
+    random: std::cell::Cell<u64>,
+}
+impl KernelShell for App {
+    fn wall(&self) -> i64 {
+        self.now.set(self.now.get() + 1000);
+        self.now.get()
+    }
+    fn fill_random(&self, dest: &mut [u8]) {
+        for b in dest {
+            let mut x = self.random.get();
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            self.random.set(x);
+            *b = (x >> 24) as u8;
+        }
+    }
+    fn on_status(&self, _: SyncStatus, _: Option<&str>) {}
+    fn on_received(&self, _: &[Received]) {}
+    fn on_paused(&self, _: &[String]) {}
+    fn on_full(&self, _: &[String]) {}
+    fn warn(&self, message: &str) {
+        panic!("engine warning: {message}")
+    }
+    async fn before_merge(&self, _: i64) -> Result<(), ensydo_kernel::sync::shell::ShellError> {
+        Ok(())
+    }
+    async fn pause_for_page(&self) {}
+    #[cfg(not(newer))]
+    async fn rejoin_moved(&self, _: Option<&[String]>) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+type Engine = SyncEngine<SqliteStore, Net, App>;
+
+fn block_on<T>(f: impl Future<Output = T>) -> T {
+    let mut f = pin!(f);
+    let mut cx = Context::from_waker(Waker::noop());
+    for _ in 0..1_000_000 {
+        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
+            return v;
+        }
+    }
+    panic!("a future never ended")
+}
+
+struct Device {
+    path: String,
+    server: Shared,
+    clock: i64,
+    opens: u8,
+}
+
+impl Device {
+    fn store(&mut self) -> SqliteStore {
+        self.opens += 1;
+        SqliteStore::open(&self.path, key(), &Zeroizing::new([self.opens; 32])).unwrap()
+    }
+
+    /// The tag's sync engine on the store, for what its core has no event for.
+    fn kernel<T>(&mut self, f: impl AsyncFnOnce(&Engine) -> T) -> T {
+        let store = self.store();
+        self.clock += 3_600_000;
+        let app = App { now: self.clock.into(), random: (0x9e37_79b9_7f4a_7c15 + u64::from(self.opens)).into() };
+        let server = Rc::clone(&self.server);
+        let options = Options {
+            user_id: USER.into(),
+            master_key: Some(Zeroizing::new(MASTER).into()),
+            ..Options::default()
+        };
+        block_on(async move {
+            let engine = SyncEngine::create(store, Net(server), app, options).await.unwrap();
+            f(&engine).await
+        })
+    }
+
+    /// The tag's core on the store.
+    fn core(&mut self) -> Shell {
+        let store = self.store();
+        self.clock += 3_600_000;
+        let mut shell = Shell {
+            core: Core::with_secrets(Secrets {
+                seed: Zeroizing::new([0xa0 + self.opens; 32]),
+                master_key: Some(Zeroizing::new(MASTER)),
+            }),
+            store,
+            server: Rc::clone(&self.server),
+            now: self.clock,
+            done: Vec::new(),
+        };
+        shell.event(Event::Sync(SyncEvent::Open {
+            now: shell.now,
+            user_id: USER.into(),
+            before_merge: false,
+        }));
+        shell.event(Event::Screens(ScreensEvent::Start {
+            now: shell.now,
+            zone: "Europe/Berlin".into(),
+            me: Some(USER.into()),
+            inbox_name: "Inbox".into(),
+            language: serde_json::from_value::<Language>(json!({"language": "en", "dayFirst": true}))
+                .unwrap(),
+            week_starts_on: None,
+            email: None,
+            #[cfg(newer)]
+            server: None,
+        }));
+        shell
+    }
+}
+
+struct Shell {
+    core: Core,
+    store: SqliteStore,
+    server: Shared,
+    now: i64,
+    done: Vec<(Call, Option<String>)>,
+}
+
+impl Shell {
+    fn event(&mut self, e: Event) {
+        let mut open: Vec<Request> = Vec::new();
+        let first = self.core.update(e);
+        self.take(first, &mut open);
+        while !open.is_empty() {
+            let r = open.remove(0);
+            let answer = match r.effect {
+                Effect::Storage(op) => self.store.answer(op),
+                Effect::Server(op) => self.serve(&op),
+                // The calendar's host: its file, which the core keeps (`PutCalendar`).
+                Effect::Calendar(_) => Answer::Fetched {
+                    status: 200,
+                    etag: Some("\"v1\"".into()),
+                    last_modified: Some("Mon, 30 Nov 2026 10:00:00 GMT".into()),
+                    body: ICS.to_vec().into(),
+                },
+                other => panic!("not a request: {other:?}"),
+            };
+            let next = self.core.resolve(r.id.unwrap(), answer).unwrap();
+            self.take(next, &mut open);
+        }
+        let failed: Vec<_> = self.done.iter().filter(|(_, e)| e.is_some()).collect();
+        assert!(failed.is_empty(), "{failed:?}");
+    }
+
+    fn take(&mut self, requests: Vec<Request>, open: &mut Vec<Request>) {
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => open.push(r),
+                (None, Effect::Sync(SyncOp::Done { call, error })) => {
+                    self.done.push((call.clone(), error.clone()));
+                }
+                (None, _) => {}
+            }
+        }
+    }
+
+    fn serve(&mut self, op: &ServerOp) -> Answer {
+        let ServerOp::Fetch { path, body, .. } = op else {
+            panic!("not a fetch: {op:?}")
+        };
+        let body = match path.as_str() {
+            "/sync/pull" => encode_wire(&self.server.borrow().pull()),
+            "/sync/push" => {
+                let request: PushRequest = decode_wire(body).unwrap();
+                encode_wire(&self.server.borrow_mut().push(&request))
+            }
+            _ => return Answer::Failed { message: format!("no {path} here") },
+        };
+        Answer::Response { status: 200, body: body.unwrap() }
+    }
+
+    fn write(&mut self, space: &str, key_id: &str, id: &str, fields: Value) {
+        self.now += 1000;
+        self.event(Event::Sync(SyncEvent::Write {
+            now: self.now,
+            record: RecordRef { space_id: space.into(), id: id.into(), key_id: key_id.into() },
+            fields: obj(fields),
+        }));
+    }
+
+    fn add(&mut self, text: &str) -> String {
+        self.now += 1000;
+        let before = self.done.len();
+        self.event(Event::Add(AddEvent::Add {
+            input: QuickAddInput {
+                text: text.into(),
+                ignored: vec![],
+                now: self.now,
+                note: false,
+                #[cfg(newer)]
+                picked: false,
+            },
+            from: AddedFrom::Other,
+            notebooks: vec![],
+            filter: None,
+            #[cfg(newer)]
+            draft: None,
+        }));
+        match self.done.get(before) {
+            Some((Call::Add { id: Some(id) }, None)) => id.clone(),
+            other => panic!("not added: {other:?}"),
+        }
+    }
+
+    fn batch(&mut self, e: impl FnOnce(i64) -> BatchEvent) {
+        self.now += 1000;
+        self.event(Event::Batch(e(self.now)));
+    }
+
+    fn checkin(&mut self, habit: &str, date: &str) {
+        self.now += 1000;
+        self.event(Event::Routine(RoutineEvent::Checkin {
+            id: habit.into(),
+            date: date.into(),
+            now: self.now,
+            tap: Tap::Ring,
+        }));
+    }
+
+    fn sync(&mut self) {
+        self.now += 1000;
+        let before = self.done.len();
+        self.event(Event::Sync(SyncEvent::Sync { now: self.now }));
+        assert_eq!(self.done.get(before), Some(&(Call::Sync, None)));
+    }
+}
+
+fn comment(body: &str, at: &str) -> CommentValues {
+    let v = CommentValues {
+        body: Some(json!(body)),
+        author: Some(json!(USER)),
+        created_at: Some(at.into()),
+        ..Default::default()
+    };
+    v
+}
+
+fn checklist(lines: &[(&str, &str, &str)]) -> IndexMap<String, Obj> {
+    lines
+        .iter()
+        .map(|(id, text, order)| ((*id).to_owned(), obj(json!({"text": text, "order": order}))))
+        .collect()
+}
+
+#[test]
+fn write_the_fixture() {
+    let out = std::env::var("FIXTURE_OUT").unwrap();
+    let tag = std::env::var("FIXTURE_TAG").unwrap();
+    let path = format!("{out}/{tag}.db");
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{path}{suffix}"));
+    }
+    let mut device = Device { path: path.clone(), server: Shared::default(), clock: T0, opens: 0 };
+    device.store().set_meta("keyedIds", "2").unwrap();
+
+    // ── Synced part ─────────────────────────────────────────────────────────────────────────
+    let (inbox, work, habit) = device.kernel(async |e| {
+        let inbox = lists::create_list(e, &obj(json!({"name": "Inbox", "inbox": true, "order": "a0"})), None)
+            .await
+            .unwrap();
+        let work = lists::create_list(e, &obj(json!({"name": "Work", "order": "a1", "color": "blue"})), None)
+            .await
+            .unwrap();
+        lists::create_section(e, &work, &obj(json!({"name": "Next up", "order": "a0"})), Some("sec1".into()))
+            .await
+            .unwrap();
+        items::create_item(
+            e,
+            &work,
+            &obj(json!({"title": "Write report", "order": "a1", "body": "# Plan\n\n- **bold** ümlaut ✓ and a [link](https://example.com)", "tags": ["work/reports", "Urgent"], "start": {"date": "2027-01-04", "time": "09:30"}, "due": {"date": "2027-01-08"}, "priority": 2, "section": "sec1"})),
+            Some("report".into()),
+        )
+        .await
+        .unwrap();
+        items::create_item(e, &work, &obj(json!({"title": "Send invoice", "order": "a2", "tags": ["work"]})), Some("invoice".into()))
+            .await
+            .unwrap();
+        items::create_item(e, &work, &obj(json!({"title": "Sub step", "order": "a3", "parent": "report", "tags": ["errand"]})), Some("sub".into()))
+            .await
+            .unwrap();
+        items::create_item(e, &inbox, &obj(json!({"title": "Old done", "order": "a4", "completedAt": "2025-01-02T10:00:00.000Z"})), Some("olddone".into()))
+            .await
+            .unwrap();
+        items::create_item(e, &inbox, &obj(json!({"title": "Doomed", "order": "a5"})), Some("doomed".into()))
+            .await
+            .unwrap();
+        items::create_item(e, &inbox, &obj(json!({"title": "Meeting notes", "kind": "note", "order": "a6", "body": "Agenda\n\n1. one\n2. two", "tags": ["notes"]})), Some("note".into()))
+            .await
+            .unwrap();
+        items::update_checklist(e, "report", &checklist(&[("l1", "outline", "a0"), ("l2", "draft", "a1")]), T0 as f64)
+            .await
+            .unwrap();
+        comments::create_comment(e, "report", comment("First comment", "2026-12-01T08:00:00.000Z"), "2026-12-01T08:00:00.000Z")
+            .await
+            .unwrap();
+        let habit = habits::create_habit(e, &obj(json!({"name": "Read", "order": "a0", "startDate": "2026-12-01", "goal": {"per": "day", "count": 1}})), None)
+            .await
+            .unwrap();
+        calendars::create_calendar(
+            e,
+            &obj(json!({"name": "Holidays", "color": "red", "order": "a0", "source": {"kind": "ics", "url": "https://example.com/cal.ics"}})),
+        )
+        .await
+        .unwrap();
+        settings::update_settings(e, &obj(json!({"defaultReminder": 10}))).await.unwrap();
+        e.sync().await.unwrap();
+        (inbox, work, habit)
+    });
+
+    let (quick, done_later) = {
+        let mut core = device.core();
+        let quick = core.add("Call the bank #errand tomorrow 15:00");
+        let done_later = core.add("Water plants #home/garden");
+        core.checkin(&habit, "2026-12-05");
+        core.batch(|now| BatchEvent::Complete { now, ids: vec![done_later.clone()] });
+        core.batch(|now| BatchEvent::Trash { now, ids: vec!["invoice".into(), "doomed".into()] });
+        core.write(USER, "master", "plain", json!({"title": "Plain write", "order": "a9"}));
+        core.sync();
+        for (k, v) in [("lastBackup", "2026-12-20T10:00:00.000Z"), ("appNote", "{\"pinned\":[\"report\"]}")] {
+            core.store.set_meta(k, v).unwrap();
+        }
+        // (History chunks are held a while before they're sent: those may still wait.)
+        let waiting = core.store.dirty().unwrap();
+        assert!(
+            waiting.iter().all(|r| r.payload.as_ref().unwrap()["type"] == "log"),
+            "synced part is dirty"
+        );
+        (quick, done_later)
+    };
+
+    // ── Not synced: what waits to be sent ───────────────────────────────────────────────────
+    {
+        let mut core = device.core();
+        core.write(&work, "", "report", json!({"title": "Write report (changed offline)", "body": "new body, offline ✓"}));
+        core.write(USER, "master", "offline-only", json!({"title": "Made offline", "order": "b0", "tags": ["offline/deep", "Urgent"]}));
+        core.add("Offline quick add #errand next friday");
+        core.batch(|now| BatchEvent::Complete { now, ids: vec![quick.clone()] });
+        core.batch(|now| BatchEvent::Trash { now, ids: vec!["sub".into()] });
+        core.checkin(&habit, "2026-12-06");
+    }
+    #[cfg(not(newer))]
+    device.kernel(async |e| {
+        comments::create_comment(e, "report", comment("Written offline", "2026-12-21T08:00:00.000Z"), "2026-12-21T08:00:00.000Z")
+            .await
+            .unwrap();
+        items::update_checklist(e, "report", &checklist(&[("l3", "offline line", "a2")]), (T0 + 9_000_000) as f64)
+            .await
+            .unwrap();
+        lists::create_list(e, &obj(json!({"name": "Made offline", "order": "a2"})), None).await.unwrap();
+        trash::purge_items(e, &["doomed".to_owned()]).await.unwrap();
+    });
+    #[cfg(newer)]
+    {
+        use ensydo_core::features::{checklist::Event as C, comments::Event as M, history::Event as H, lists::Event as L};
+        let mut core = device.core();
+        core.now += 1000;
+        core.event(Event::Comments(M::Add { now: core.now, task_id: "report".into(), body: "Written offline".into() }));
+        core.event(Event::Checklist(C::Add { now: core.now, id: "report".into(), text: "offline line".into(), after: None }));
+        core.event(Event::Lists(L::Create {
+            now: core.now,
+            name: "Made offline".into(),
+            icon: None,
+            color: None,
+            board: false,
+            template: None,
+            into: None,
+            for_routine: false,
+        }));
+        core.event(Event::History(H::PurgeItems { now: core.now, ids: vec!["doomed".into()] }));
+    }
+
+    // ── What the tag reads ──────────────────────────────────────────────────────────────────
+    let store = device.store();
+    let mut records = store.all().unwrap();
+    records.sort_by(|a, b| a.id.cmp(&b.id));
+    let keys: Vec<String> = {
+        let db = rusqlite::Connection::open(&path).unwrap();
+        let mut q = db.prepare("select key from meta order by key").unwrap();
+        q.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+    };
+    let meta: BTreeMap<String, String> =
+        keys.iter().map(|k| (k.clone(), store.get_meta(k).unwrap().unwrap())).collect();
+    let mut calendars = store.calendars().unwrap();
+    calendars.sort_by(|a, b| a.id.cmp(&b.id));
+    drop(store);
+    assert_eq!(calendars.len(), 1, "no calendar file kept");
+    assert!(meta.get("purges").is_some_and(|p| p.contains("doomed")), "{meta:?}");
+    assert!(records.iter().all(|r| r.id != "doomed"));
+    let dirty = records.iter().filter(|r| r.dirty).count();
+    let clean = records.len() - dirty;
+    let mut types: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    for r in &records {
+        let t = r.payload.as_ref().and_then(|p| p.get("type")).and_then(Value::as_str).unwrap_or("?");
+        let e = types.entry(t.to_owned()).or_default();
+        if r.dirty { e.1 += 1 } else { e.0 += 1 }
+    }
+    eprintln!("{tag}: {} records ({clean} clean, {dirty} dirty), types (clean, dirty) {types:?}, {} metas, {} calendars", records.len(), meta.len(), calendars.len());
+    let dump = json!({ "tag": tag, "records": records, "meta": meta, "calendars": calendars });
+    std::fs::write(format!("{out}/{tag}.json"), serde_json::to_string_pretty(&dump).unwrap() + "\n").unwrap();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch("vacuum; pragma wal_checkpoint(truncate);").unwrap();
+    drop(db);
+    assert!(std::fs::metadata(format!("{path}-wal")).map_or(true, |m| m.len() == 0));
+    for suffix in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{path}{suffix}"));
+    }
+}
