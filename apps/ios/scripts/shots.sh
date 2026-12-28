@@ -71,6 +71,7 @@ both signin-mailed -fresh YES -signin mailed
 both signin-code -fresh YES -signin code
 both signin-forgot -fresh YES -signin forgot
 both signin-unlock -fresh YES -signin unlock
+both signin-invitation -fresh YES -signin invitation
 both recovery-key -demo YES -recoverykey YES
 both start-syncing -demo YES -startsync YES
 both local-tasks -demo YES -localtasks YES
