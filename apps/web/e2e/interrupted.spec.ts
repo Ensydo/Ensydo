@@ -1,5 +1,14 @@
 import { expect, type Page } from '@playwright/test';
-import { addTask, saved, setUp, tasks, test, withMotion, workerMasterKey } from './helpers';
+import {
+  addTask,
+  saved,
+  setUp,
+  tasks,
+  test,
+  withMotion,
+  withServiceWorker,
+  workerMasterKey,
+} from './helpers';
 import { held, heldIn, type Held } from './held';
 import { nodeDevice, type Seeder } from './seed';
 
@@ -349,10 +358,12 @@ for (const half of halves)
 
 // @feature:offline.use @feature:offline.queue
 test('everything done without a connection survives a reload and a killed tab, and reaches the server once', async ({
-  page: first,
+  browser,
   baseURL,
 }) => {
-  let page = first;
+  // It reloads without a connection, which only the service worker answers.
+  const ctx = await browser.newContext({ ...withServiceWorker, ...withMotion });
+  let page = await ctx.newPage();
   await setUp(page, name('off'), HOME);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await page.context().setOffline(true);
