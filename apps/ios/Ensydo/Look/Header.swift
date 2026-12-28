@@ -1,36 +1,38 @@
 import EnsydoKit
 import SwiftUI
 
-// A page's head (Android's SunkHeader): its name on a ground a little darker than the page, which
-// starts below it with round corners. What's under the name goes away as the page is scrolled.
+// A page's head: its name with its icon, large on the page itself. As the page is scrolled it goes
+// along with the finger, smaller, into the bar between the buttons, and ends left aligned in line
+// with them (TitleGlide). What's under it goes away with the page, or stays below the bar.
 
-extension Tone {
-  /// Behind a page's name.
-  static let sunk = Color(light: 0xFFEEEEEE, dark: 0xFF19191B)
+extension EnvironmentValues {
+  /// The page is on the settings' grey ground.
+  @Entry var grounded = false
+  /// Opened as the first page of a sheet: there's no way back in the bar, only out of it.
+  @Entry var leaves: (@MainActor () -> Void)?
 }
 
 extension View {
-  /// `root`: a tab's own page, whose name stays, with its buttons beside it. A page opened on
-  /// another has them in iOS' bar, and its name goes there once it's scrolled away.
+  /// `root`: a tab's own page; one opened on another has the way back in its bar.
+  /// `about`: under the name.
   /// `heading`: the page begins with one, which brings room of its own.
-  /// `staying`: under the name, and there while the page scrolls; `below` goes away with it.
+  /// `staying`: under the name, and below the bar while the page scrolls; `below` goes away.
   /// `finds`: Search is among the buttons.
-  /// `fixed`: nothing slides away under it; the page scrolls in a part of its own.
+  /// `fixed`: the page scrolls in a part of its own, so its name is in the bar from the start.
   func header(
     _ title: String, about: String? = nil, root: Bool = false, heading: Bool = false,
-    fixed: Bool = false, finds: Bool = true, tools: (some View)?, staying: AnyView? = nil, below: AnyView? = nil,
-    @ViewBuilder mark: () -> some View
+    fixed: Bool = false, finds: Bool = true, tools: (some View)?, staying: AnyView? = nil,
+    below: AnyView? = nil, @ViewBuilder mark: () -> some View
   ) -> some View {
     modifier(
       Header(
-        title: title, about: about, root: root, heading: heading, fixed: fixed, finds: finds,
+        title: title, about: about.flatMap { $0.isEmpty ? nil : $0 }, root: root, heading: heading, fixed: fixed, finds: finds,
         tools: tools.map { AnyView($0.foregroundStyle(Tone.foreground)) }, kept: staying,
-        below: below,
-        mark: AnyView(mark())))
+        below: below, mark: Header.some(mark())))
   }
 
   /// `looking`: the page has a search of its own, whose button turns into its field; nil until then.
-  /// `leave`: the first page of a sheet, which goes with it: name and buttons are in one row.
+  /// `leave`: the first page of a sheet, which goes with it.
   func header(
     _ title: String, looking: Binding<String?>, leave: (() -> Void)?,
     @ViewBuilder mark: () -> some View
@@ -38,8 +40,8 @@ extension View {
     modifier(
       Header(
         title: title, about: nil, root: leave != nil, heading: false, fixed: false, finds: false,
-        tools: leave.map { AnyView(SheetDone(leave: $0)) }, kept: nil, below: nil,
-        mark: AnyView(mark()), looking: looking))
+        tools: nil, kept: nil, below: nil, mark: Header.some(mark()), looking: looking,
+        leave: leave))
   }
 
   func header(
@@ -52,19 +54,28 @@ extension View {
   }
 }
 
-/// Beside the name of a sheet's first page.
-private struct SheetDone: View {
-  let leave: () -> Void
+/// How far the page is scrolled, and how large the head's parts are. Only what moves reads it: a
+/// page isn't drawn anew while it's scrolled.
+@MainActor
+@Observable
+private final class Slide {
+  /// Below 0 while it's pulled down past the top.
+  var y: CGFloat = 0
+  /// The name's row, higher where it takes two lines, and one line of it.
+  var row: CGFloat = 44
+  var line: CGFloat = 44
+  /// The name with its icon on one line, however long.
+  var name: CGFloat = 0
+  var about: CGFloat = 0
+  /// The buttons in the bar.
+  var tools: CGFloat = 0
 
-  var body: some View {
-    Button(action: leave) {
-      Text("Done").type(Typography.rowMedium).foregroundStyle(Tone.primaryText)
-        .padding(.leading, 6).padding(.trailing, 14)
-        .frame(minHeight: 44)
-        .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
+  /// From the bar's middle to where the page begins.
+  static var rise: CGFloat {
+    if #available(iOS 26, *) { 32 } else { 22 }
   }
+  /// From the middle of the name's (first) line to the middle of the bar.
+  var way: CGFloat { max(line, 44) / 2 + Self.rise }
 }
 
 private struct Header: ViewModifier {
@@ -78,99 +89,94 @@ private struct Header: ViewModifier {
   /// Under the name, and there while the page scrolls.
   let kept: AnyView?
   let below: AnyView?
-  let mark: AnyView
+  let mark: AnyView?
   var looking: Binding<String?>?
+  var leave: (() -> Void)?
   @Environment(Ways.self) private var ways
-  @State private var scrolled: CGFloat = 0
-  /// How high the part is that goes away.
-  @State private var extra: CGFloat = 0
+  @Environment(\.grounded) private var grounded
+  @Environment(\.leaves) private var leaves
+  @State private var slide = Slide()
 
-  /// The first page of a sheet, with its name in the row of its buttons.
-  private var sheet: Bool { root && looking != nil }
+  static func some<Mark: View>(_ mark: Mark) -> AnyView? {
+    Mark.self == EmptyView.self ? nil : AnyView(mark)
+  }
 
-  private var slid: CGFloat { fixed ? 0 : min(scrolled, extra) }
+  /// The search in place of the name.
+  private var typing: Bool { looking?.wrappedValue != nil }
+  private var solid: Bool { fixed || kept != nil || typing }
+  private var buttons: Bool {
+    finds || (looking != nil && !typing) || tools != nil || leave != nil || leaves != nil
+  }
+  private var ground: Color { grounded ? Tone.ground : Tone.background }
 
   func body(content: Content) -> some View {
     content
-      .onScrollGeometryChange(for: CGFloat.self) {
-        min(max(0, $0.contentOffset.y + $0.contentInsets.top), 400)
+      .onScrollGeometryChange(for: CGFloat.self) { [grounded] in
+        // The settings' pages load again when they're pulled down: there the name stays.
+        min(max(grounded ? 0 : -300, $0.contentOffset.y + $0.contentInsets.top), 600)
       } action: {
-        scrolled = $1
+        if !fixed { slide.y = $1 }
       }
-      .safeAreaInset(edge: .top, spacing: 0) {
-        VStack(spacing: 0) {
-          VStack(spacing: 0) {
-            staying
-            if let kept { kept }
-          }
-          .background(Tone.sunk, ignoresSafeAreaEdges: .top)
-          .zIndex(1)
-          going
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { extra = $0 }
-            .offset(y: -slid)
-        }
-        .background {
-          Ground().fill(Tone.sunk)
-            .padding(.bottom, -Corner.island)
-            .offset(y: -slid)
-            .ignoresSafeArea(edges: .top)
-        }
-        // A heading comes with 32 points above it; here it needs no more than a row does.
-        .padding(.bottom, heading ? -18 : 14)
-        .animation(.snappy, value: below == nil)
-      }
+      .safeAreaInset(edge: .top, spacing: 0) { parts }
+      .modifier(Edge(hidden: solid))
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
+      .toolbar(removing: .title)
       .toolbar {
-        if !root {
-          ToolbarItem(placement: .principal) {
-            Text(title).font(.headline).lineLimit(1)
-              .opacity(scrolled > 40 ? 1 : 0)
-              .animation(.easeOut(duration: Seconds.fade), value: scrolled > 40)
-              .accessibilityHidden(true)
-          }
-          if finds || tools != nil || (looking != nil && looking?.wrappedValue == nil) {
-            ToolbarItem(placement: .topBarTrailing) {
-              HStack(spacing: 0) {
-                if finds { search.foregroundStyle(Tone.foreground) }
-                if let looking, looking.wrappedValue == nil { look(looking) }
-                if let tools { tools }
-              }
+        if buttons {
+          ToolbarItem(placement: .topBarTrailing) {
+            // One row of its own: the bar puts more room between some items than between others.
+            HStack(spacing: 0) {
+              if finds { search }
+              if let looking, !typing { look(looking) }
+              if let tools { HStack(spacing: 0) { tools } }
+              if let leave = leave ?? leaves { done(leave) }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { slide.tools = $0 }
           }
         }
       }
-      .toolbarVisibility(root ? .hidden : .automatic, for: .navigationBar)
-      .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-      .modifier(SharpTop())
   }
 
-  /// Over what slides away under it, up to the screen's edge.
-  @ViewBuilder private var staying: some View {
-    Group {
-      if let looking, looking.wrappedValue != nil {
-        field(looking).padding(.top, sheet ? 16 : 0)
-      } else if root {
-        HStack(spacing: 8) {
-          name
-          Spacer(minLength: 0)
-          HStack(spacing: 0) {
-            if let looking { look(looking) } else { search }
-            if let tools { tools }
-          }
-          .foregroundStyle(Tone.foreground)
-          .padding(.horizontal, 2)
-          .floating()
+  private var parts: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if !fixed, !typing {
+        Row(slide: slide)
+        if let about {
+          Text((try? AttributedString(markdown: about)) ?? AttributedString(about))
+            .type(Typography.rowTitle).foregroundStyle(Tone.mutedForeground)
+            .padding(.horizontal, 16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { slide.about = $0 }
+            .modifier(Going(slide: slide))
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 12)
-        // Below the handle a sheet is drawn by.
-        .padding(.top, sheet ? 16 : 8)
-      } else {
-        Color.clear.frame(height: 1)
+      }
+      if let looking, looking.wrappedValue != nil {
+        field(looking)
+      } else if let kept {
+        kept.modifier(Staying(slide: slide, fixed: fixed, about: about != nil, ground: ground)).zIndex(1)
+      }
+      VStack(alignment: .leading, spacing: 0) {
+        if root, finds, !fixed { TopNotices() }
+        if let below { below }
+        Color.clear.frame(height: below == nil ? 6 : 0)
+      }
+      .modifier(Going(slide: slide))
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    // A heading comes with 32 points above it; here it needs no more than a row does.
+    .padding(.bottom, heading ? -22 : 8)
+    .coordinateSpace(.named(Going.space))
+    .background(alignment: .top) {
+      if !solid { Fade(slide: slide, ground: ground) }
+    }
+    .overlay(alignment: .top) {
+      if !typing {
+        Name(title: title, mark: mark, back: !root && leaves == nil, fixed: fixed,
+          buttons: buttons, slide: slide)
+          .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
       }
     }
-    .frame(maxWidth: .infinity)
+    .animation(.snappy, value: below == nil)
   }
 
   /// In the name's place, and there while what's found scrolls.
@@ -180,8 +186,16 @@ private struct Header: ViewModifier {
       text: Binding { looking.wrappedValue ?? "" } set: { looking.wrappedValue = $0 },
       id: "settings search", closes: "Cancel"
     ) { withAnimation(.snappy) { looking.wrappedValue = nil } }
-    .padding(.bottom, 2)
+    .background(ground.padding(.top, -200))
     .transition(.opacity)
+  }
+
+  private func done(_ leave: @escaping () -> Void) -> some View {
+    Button(action: leave) {
+      Text("Done").type(Typography.rowMedium).padding(.horizontal, 10)
+        .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+    }
+    .buttonStyle(.plain).foregroundStyle(Tone.primaryText)
   }
 
   /// Turns into the field.
@@ -196,37 +210,203 @@ private struct Header: ViewModifier {
 
   private var search: some View {
     Button { ways.open(.search) } label: { Tool(.search) }
-      .buttonStyle(.plain)
+      .buttonStyle(.plain).foregroundStyle(Tone.foreground)
       .accessibilityLabel("Search")
       .accessibilityIdentifier("search")
   }
+}
 
-  private var going: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      if !root, looking?.wrappedValue == nil {
-        name.padding(.leading, 16).padding(.trailing, 12)
+/// Room for the name, which is drawn over everything.
+private struct Row: View {
+  let slide: Slide
+  var body: some View { Color.clear.frame(height: slide.row) }
+}
+
+/// The page's name on its way. Once for VoiceOver, wherever it is.
+private struct Name: View {
+  let title: String
+  let mark: AnyView?
+  let back: Bool
+  let fixed: Bool
+  let buttons: Bool
+  let slide: Slide
+  @Environment(\.accessibilityReduceMotion) private var still
+  @ScaledMetric(relativeTo: .title2) private var size = Typography.header.size
+
+  var body: some View {
+    GeometryReader { room in
+      let page = room.size.width
+      // The glass is a bit wider than what's on it.
+      let tools = buttons ? max(slide.tools, 44) + 12 : 0
+      let glide = TitleGlide(
+        way: slide.way, back: back, size: size, small: min(size * 0.53, 22))
+      let most = min(glide.room(in: page, tools: tools), page - 32)
+      let cut = slide.name > most
+      let inBar = min(slide.name, most)
+      ZStack(alignment: .topLeading) {
+        if fixed {
+          line(most, at: glide.at(glide.way))
+        } else if still {
+          // It doesn't fly: the one goes away with the page, the other comes.
+          let there = slide.y > glide.way * 0.6
+          Group {
+            full(page - 32, at: .init(x: 16, y: -slide.y, scale: 1))
+              .opacity(there ? 0 : 1).accessibilityHidden(there)
+            line(most, at: glide.at(glide.way))
+              .opacity(there ? 1 : 0).accessibilityHidden(!there)
+          }
+          .animation(.easeOut(duration: Seconds.fade), value: there)
+        } else {
+          let spot = glide.at(slide.y, width: inBar, in: page, tools: tools)
+          let shown = glide.inFull(slide.y)
+          line(most, at: spot)
+            .opacity(cut ? shown.short : 1).accessibilityHidden(cut && shown.long > 0)
+          if cut {
+            full(page - 32, at: spot)
+              .opacity(shown.long).accessibilityHidden(shown.long == 0)
+          }
+        }
       }
-      if let about, !about.isEmpty {
-        Text((try? AttributedString(markdown: about)) ?? AttributedString(about))
-          .type(Typography.body).foregroundStyle(Tone.mutedForeground)
-          .padding(.leading, 56).padding(.trailing, 16)
-      }
-      if root, !sheet, !fixed { TopNotices() }
-      if let below { below }
-      Color.clear.frame(height: below == nil ? 14 : 2)
+      .onChange(of: cut || still, initial: true) { if !$1 { slide.row = max(slide.line, 44) } }
+      .onChange(of: slide.line) { if !cut, !still { slide.row = max($1, 44) } }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(alignment: .topLeading) {
+      name.fixedSize().hidden().accessibilityHidden(true)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: {
+          slide.name = $0.width.rounded(.up)
+          slide.line = $0.height
+        }
+    }
+    .allowsHitTesting(false)
+  }
+
+  private var words: some View {
+    Text(title).type(Typography.header).foregroundStyle(Tone.foreground)
+      .accessibilityAddTraits(.isHeader)
+      .accessibilityIdentifier("page title")
   }
 
   private var name: some View {
     HStack(spacing: 10) {
-      mark
-      // A long one gets smaller letters before it's cut off.
-      Text(title).type(Typography.header).foregroundStyle(Tone.foreground)
-        .lineLimit(1).minimumScaleFactor(0.6)
-        .accessibilityAddTraits(.isHeader)
+      if let mark { mark }
+      words
     }
-    .frame(minHeight: 44)
+    .lineLimit(1)
+  }
+
+  /// On one line, as it is in the bar.
+  private func line(_ width: CGFloat, at spot: TitleGlide.Spot) -> some View {
+    name
+      .frame(minHeight: 44)
+      .frame(maxWidth: max(width, 0), alignment: .leading)
+      .modifier(Placed(spot: spot, line: max(slide.line, 44)))
+  }
+
+  /// As it is on the page: all of it, on two lines at most, the first where the short one's is.
+  private func full(_ width: CGFloat, at spot: TitleGlide.Spot) -> some View {
+    HStack(alignment: .top, spacing: 10) {
+      if let mark { mark.frame(height: slide.line) }
+      words.lineLimit(2).fixedSize(horizontal: false, vertical: true)
+    }
+    .padding(.vertical, max(44 - slide.line, 0) / 2)
+    .frame(maxWidth: max(width, 0), alignment: .leading)
+    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { slide.row = $0 }
+    .modifier(Placed(spot: spot, line: max(slide.line, 44)))
+  }
+
+  /// Smaller towards the middle of its first line's beginning.
+  private struct Placed: ViewModifier {
+    let spot: TitleGlide.Spot
+    let line: CGFloat
+
+    func body(content: Content) -> some View {
+      content
+        .scaleEffect(spot.scale, anchor: .topLeading)
+        .offset(x: spot.x, y: spot.y + line / 2 * (1 - spot.scale))
+    }
+  }
+}
+
+/// Goes away with the page, softly under the bar.
+private struct Going: ViewModifier {
+  static let space = "head"
+  let slide: Slide
+  /// Where it begins below the bar.
+  @State private var top: CGFloat = 0
+
+  func body(content: Content) -> some View {
+    content
+      .offset(y: -slide.y)
+      .mask(alignment: .top) {
+        VStack(spacing: 0) {
+          LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+            .frame(height: 16)
+          Color.black.frame(height: 4000)
+        }
+        .padding(.top, -top)
+      }
+      .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.space)).minY } action: {
+        top = $0
+      }
+  }
+}
+
+/// Goes along up to the bar and stays below it; the page goes away under it.
+private struct Staying: ViewModifier {
+  let slide: Slide
+  /// The name is in the bar already.
+  let fixed: Bool
+  let about: Bool
+  let ground: Color
+
+  func body(content: Content) -> some View {
+    let way = fixed ? 0 : slide.row + (about ? slide.about : 0)
+    content
+      .background { ground }
+      .background(alignment: .bottom) {
+        if slide.y >= way { ground.padding(.top, -200) }
+      }
+      .offset(y: -min(slide.y, way))
+  }
+}
+
+/// What goes away under the bar gets soft there: around its buttons iOS 26 does that itself.
+private struct Edge: ViewModifier {
+  /// Under a part that stays it's gone already.
+  let hidden: Bool
+
+  func body(content: Content) -> some View {
+    if #available(iOS 26, *) {
+      content.scrollEdgeEffectStyle(.soft, for: .top).scrollEdgeEffectHidden(hidden, for: .top)
+    } else {
+      content
+        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        // Only the arrow, no words beside it.
+        .toolbarRole(.editor)
+    }
+  }
+}
+
+/// The page's ground behind the name in the bar, softly ending below it. The system's effect is too
+/// pale there, and late: words went by under the name as dark as the name.
+private struct Fade: View {
+  let slide: Slide
+  let ground: Color
+
+  var body: some View {
+    // Nothing gets there before the name does.
+    let there = min(max((slide.y - slide.way + 16) / 16, 0), 1)
+    VStack(spacing: 0) {
+      ground.frame(height: 200)
+      LinearGradient(
+        colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom
+      )
+      .frame(height: 26)
+    }
+    .offset(y: 12 - Slide.rise - 200)
+    .opacity(there * 0.94)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
   }
 }
 
@@ -240,6 +420,7 @@ struct HeaderField: View {
   let closes: LocalizedStringKey
   let close: () -> Void
   @FocusState private var typing: Bool
+  @Environment(\.grounded) private var grounded
 
   init(
     _ name: LocalizedStringKey, icon: Icon, text: Binding<String>, id: String,
@@ -277,38 +458,7 @@ struct HeaderField: View {
     .padding(.leading, 16)
     .padding(.trailing, 2)
     .frame(minHeight: 44)
-    .background(Tone.cardsCard, in: .capsule)
-    .padding(.horizontal, 12)
-  }
-}
-
-/// The page is cut off by the ground: iOS 26 doesn't blur it there as well.
-private struct SharpTop: ViewModifier {
-  func body(content: Content) -> some View {
-    if #available(iOS 26, *) {
-      content.scrollEdgeEffectHidden(true, for: .top)
-    } else {
-      content
-    }
-  }
-}
-
-/// The ground with the page's round top corners cut out of its last points.
-private struct Ground: Shape {
-  nonisolated func path(in r: CGRect) -> Path {
-    let corner: CGFloat = 26
-    return Path { p in
-      p.move(to: CGPoint(x: r.minX, y: r.minY))
-      p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
-      p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
-      p.addArc(
-        center: CGPoint(x: r.maxX - corner, y: r.maxY), radius: corner, startAngle: .degrees(0),
-        endAngle: .degrees(-90), clockwise: true)
-      p.addLine(to: CGPoint(x: r.minX + corner, y: r.maxY - corner))
-      p.addArc(
-        center: CGPoint(x: r.minX + corner, y: r.maxY), radius: corner, startAngle: .degrees(-90),
-        endAngle: .degrees(-180), clockwise: true)
-      p.closeSubpath()
-    }
+    .background(grounded ? Tone.cardsCard : Tone.fillQuiet, in: .capsule)
+    .padding(.horizontal, 16)
   }
 }

@@ -50,8 +50,6 @@ struct BrowseView: View {
   var body: some View {
     List {
       if let browse = session.browse.shown.model {
-        head(browse)
-        search
         places
         if let cells = favourites.shown { FavouritesRow(cells: cells).pageRow() }
         if let inbox = browse.inbox {
@@ -137,7 +135,9 @@ struct BrowseView: View {
     .page()
     .animation(.snappy, value: session.browse.shown.model)
     .animation(.snappy, value: favourites.shown)
-    .titled(String(localized: "Browse"))
+    .header(
+      String(localized: "Browse"), root: true, finds: false, tools: tools, below: AnyView(search)
+    ) {}
     .sheet(item: $account) { AccountView(page: $0.page).says() }
     .task { await tiles.run() }
     // @feature:lists.progress
@@ -203,50 +203,42 @@ struct BrowseView: View {
     .pageRow()
   }
 
-  private func head(_ browse: Browse) -> some View {
+  private var tools: some View {
     HStack(spacing: 0) {
-      Button {
-        account = .init(page: nil)
-      } label: {
-        HStack(spacing: 10) {
-          OwnFace(size: 28)
-          Text(name)
-            .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
-          if session.syncTrouble {
-            Circle().fill(Tone.destructive).frame(width: 8, height: 8)
-              .accessibilityLabel("Not everything syncs")
-          } else if !session.feedback.unread.isEmpty {
-            NewReply()
+      Button { ways.open(.updates) } label: { Tool(.bell) }
+        .accessibilityLabel("Updates")
+        .accessibilityIdentifier("updates")
+      Button { account = .init(page: .all) } label: { Tool(.settings) }
+        .accessibilityLabel("Settings")
+        .accessibilityIdentifier("open settings")
+      Button { account = .init(page: nil) } label: {
+        OwnFace(size: 28)
+          .overlay(alignment: .topTrailing) {
+            Group {
+              if session.syncTrouble {
+                Circle().fill(Tone.destructive).frame(width: 8, height: 8)
+                  .accessibilityLabel("Not everything syncs")
+              } else if !session.feedback.unread.isEmpty {
+                NewReply()
+              }
+            }
+            .offset(x: 2, y: -2)
           }
-          Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground)
-          Spacer(minLength: 0)
-        }
-        .frame(minHeight: 48)
-        .contentShape(.rect)
+          .frame(width: 44, height: 44)
+          .contentShape(.rect)
+          .accessibilityElement(children: .combine)
+          .accessibilityLabel(Text(verbatim: name))
+          .accessibilityValue(news)
       }
       .accessibilityIdentifier("account")
-      Button {
-        ways.open(.updates)
-      } label: {
-        Glyph(.bell, 20).foregroundStyle(Tone.mutedForeground)
-          .frame(width: 44, height: 48).contentShape(.rect)
-      }
-      .accessibilityLabel("Updates")
-      .accessibilityIdentifier("updates")
-      Button {
-        account = .init(page: .all)
-      } label: {
-        Glyph(.settings, 20).foregroundStyle(Tone.mutedForeground)
-          .frame(width: 44, height: 48).contentShape(.rect)
-      }
-      .accessibilityLabel("Settings")
-      .accessibilityIdentifier("open settings")
     }
     .buttonStyle(.plain)
-    .padding(.leading, 16)
-    .padding(.trailing, 4)
-    .padding(.top, 12)
-    .pageRow()
+  }
+
+  /// What the dot on the account says.
+  private var news: Text {
+    if session.syncTrouble { return Text("Not everything syncs") }
+    return session.feedback.unread.isEmpty ? Text(verbatim: "") : Text("New reply")
   }
 
   /// An address without its server.
@@ -274,8 +266,7 @@ struct BrowseView: View {
       .guideMark(.calendar)
     }
     .fixedSize(horizontal: false, vertical: true)
-    .padding(.horizontal, 10)
-    .padding(.top, 8)
+    .padding(.horizontal, 16)
     .pageRow()
   }
 
@@ -300,12 +291,10 @@ struct BrowseView: View {
         }
         Spacer(minLength: 0)
       }
-      .padding(.horizontal, 10)
+      .padding(.horizontal, 12)
       .padding(.vertical, 6)
       .frame(minHeight: 54, maxHeight: .infinity)
-      .background(
-        Color(light: 0xFFF6F6F6, dark: 0x0FEBEBED),
-        in: .rect(cornerRadius: Corner.control, style: .continuous))
+      .background(Tone.chip, in: .rect(cornerRadius: 20, style: .continuous))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
@@ -338,14 +327,14 @@ struct BrowseView: View {
       .foregroundStyle(Tone.mutedForeground)
       .padding(.horizontal, 12)
       .frame(minHeight: 44)
-      .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.item, style: .continuous))
+      .background(Tone.fillQuiet, in: .capsule)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("search")
-    .padding(.horizontal, 10)
-    .padding(.top, 4)
-    .pageRow()
+    .padding(.horizontal, 16)
+    .padding(.top, 8)
+    .padding(.bottom, 6)
   }
 
   /// The saved filters, a page each.

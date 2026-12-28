@@ -2,16 +2,16 @@
 # Runs the built app in the booted simulator and records it (K5EMCfye): screenshots of each screen
 # in light and dark, and an MP4 of each UI test (EnsydoUITests), into <out>. Needs build.sh first.
 #
-#   apps/ios/scripts/shots.sh <out> [pictures|tests|tests-1|tests-2]
+#   apps/ios/scripts/shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3]
 #
-# tests-1 and tests-2 are each half of the tests, for two machines.
+# tests-1, tests-2 and tests-3 are each a third of the tests, for three machines.
 set -euo pipefail
-out=${1:?usage: shots.sh <out> [pictures|tests|tests-1|tests-2]}
+out=${1:?usage: shots.sh <out> [pictures|tests|tests-1|tests-2|tests-3]}
 part=${2:-all}
 case $part in
-all | pictures | tests | tests-1 | tests-2) ;;
+all | pictures | tests | tests-[123]) ;;
 *)
-  echo "no part \"$part\": pictures, tests, tests-1 or tests-2" >&2
+  echo "no part \"$part\": pictures, tests, tests-1, tests-2 or tests-3" >&2
   exit 1
   ;;
 esac
@@ -73,7 +73,9 @@ both() {
   xcrun simctl ui "$sim" appearance light
 }
 xcrun simctl ui "$sim" appearance light
-if [ "$part" != tests ]; then
+if [ "$part" = all ] || [ "$part" = pictures ]; then
+  # As somebody opens it for the first time: nothing of the tests is in it.
+  shot first-start
   both welcome -fresh YES
   both login-ended -fresh YES -ended YES
   both signin -fresh YES -signin YES
@@ -109,6 +111,8 @@ if [ "$part" != tests ]; then
   both feedback -demo YES -tab lists -settings yourfeedback -feedback YES
   both today -demo YES
   both upcoming -demo YES -tab upcoming
+  both upcoming-days -demo YES -tab upcoming -upcoming days
+  both upcoming-month -demo YES -tab upcoming -upcoming month
   both card -demo YES -card "Order internet for the new flat"
   both comments -demo YES -card "Order internet for the new flat" -comments YES
   both calendar -demo YES -tab calendar
@@ -124,6 +128,9 @@ if [ "$part" != tests ]; then
   both routine-amount -demo YES -routines YES -routine Read
   xcrun simctl ui "$sim" content_size accessibility-large
   shot today-large-text -demo YES
+  shot list-large-text -demo YES -list "Moving to the new flat"
+  shot upcoming-large-text -demo YES -tab upcoming
+  shot lists-large-text -demo YES -tab lists
   shot notifications-large-text -demo YES -tab lists -settings notifications
   shot recovery-key-large-text -demo YES -recoverykey YES
   shot usage-offer-large-text -demo YES -usageoffer YES -tab inbox
@@ -169,18 +176,20 @@ calendar-layers testCalendarLayers
 comments testComments
 sharing-to-it testSharingToIt
 tile testTileByTheApp
-favourites testFavourites
 holding testHoldingATask
+favourites testFavourites
 holding-add testHoldingAdd
 template testListFromATemplate
 notes testNotes
 upcoming-calendar testUpcomingAsCalendar
 tip testTipFromHelp
-crash testCrashReport"
-# Every other line, so a new test joins a half by itself.
+crash testCrashReport
+title testTitleMoves
+upcoming-stays testUpcomingStays"
+# Every third line, so a new test joins a part by itself. The three slowest (backup-folder, access,
+# holding) are in a part each.
 case $part in
-tests-1) tests=$(awk 'NR % 2 == 1' <<<"$tests") ;;
-tests-2) tests=$(awk 'NR % 2 == 0' <<<"$tests") ;;
+tests-[123]) tests=$(awk -v part="${part#tests-}" 'NR % 3 == part % 3' <<<"$tests") ;;
 esac
 
 recorder=
@@ -208,6 +217,8 @@ record_each() {
       echo "$line"
       stop_recording
       ;;
+    # What went wrong, in the job's log too, at once: the videos may never get uploaded.
+    *": error: "* | *" found:"* | *" | "*) echo "$line" ;;
     esac
   done
   stop_recording

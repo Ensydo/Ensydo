@@ -4,9 +4,9 @@
 # no secrets: nothing here reaches a phone.
 #
 # Started by hand, or by a push that changes the app (or this file) on main, next or an iOS branch.
-# Not a gate: CI's `gate` doesn't wait for it. Three jobs, the pictures and each half of the UI
-# tests: all the tests in one took 45 minutes besides the build. No more than that, since each macOS
-# job costs a machine of the few there are: a newer push to the same branch stops the run before.
+# Not a gate: CI's `gate` doesn't wait for it. Four jobs, the pictures and each third of the UI
+# tests: half of them came to the 45 minutes "Run it" has. No more than that, since each macOS job
+# costs a machine of the few there are: a newer push to the same branch stops the run before.
 name: iOS app
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [pictures, tests-1, tests-2]
+        part: [pictures, tests-1, tests-2, tests-3]
     runs-on: macos-26
     timeout-minutes: 70
     defaults:
@@ -96,7 +96,28 @@ jobs:
         timeout-minutes: 15
         run: apps/ios/scripts/build.sh
 
-      # Pictures take about 16 minutes, each half of the tests about 25.
+      # The app itself, for a simulator elsewhere (one in the browser, too). Zipped here: the upload
+      # doesn't keep what may be run.
+      - name: Zip the app
+        if: matrix.part == 'pictures'
+        timeout-minutes: 3
+        working-directory: apps/ios/build/dd/Build/Products/Debug-iphonesimulator
+        run: |
+          lipo -archs Ensydo.app/Ensydo
+          codesign --verify --deep Ensydo.app
+          mkdir -p "$RUNNER_TEMP/app"
+          ditto -c -k --keepParent Ensydo.app "$RUNNER_TEMP/app/Ensydo.app.zip"
+
+      - name: Upload the app
+        if: matrix.part == 'pictures'
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-app
+          path: ${{ runner.temp }}/app/Ensydo.app.zip
+          retention-days: 14
+
+      # Pictures take about 16 minutes, each third of the tests about 20.
       - name: Run it
         timeout-minutes: 45
         env:
@@ -112,6 +133,7 @@ jobs:
           path: |
             ${{ runner.temp }}/ios
             !${{ runner.temp }}/ios/*.xcresult
+            !${{ runner.temp }}/ios/*.sb-*
             apps/ios/build/build.log
           if-no-files-found: ignore
           retention-days: 14

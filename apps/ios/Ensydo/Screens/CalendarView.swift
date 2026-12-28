@@ -24,15 +24,8 @@ struct CalendarView: View {
     _page = State(initialValue: Turning(hub))
   }
 
-  private var name: String {
-    guard let shown = page.shown else { return String(localized: "Calendar") }
-    let date = Words.date(shown.month + "-01")
-    let sameYear = shown.month.prefix(4) == shown.thisMonth.prefix(4)
-    let words = date.formatted(
-      (sameYear ? Date.FormatStyle().month(.wide) : .dateTime.month(.wide).year())
-        .locale(Formats.shared.locale))
-    return words.prefix(1).uppercased() + words.dropFirst()
-  }
+  /// This one until the page is there: what's under its name doesn't move then.
+  private var shownMonth: String { page.shown?.month ?? String(Words.iso(.now).prefix(7)) }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -54,7 +47,10 @@ struct CalendarView: View {
     .clipped()
     .animation(.snappy, value: page.shown?.month)
     .background(Tone.background.ignoresSafeArea())
-    .header(name, root: tabs != nil, tools: tools, staying: tabs) {
+    .header(
+      Words.month(of: shownMonth + "-01"), about: String(shownMonth.prefix(4)), root: tabs != nil,
+      tools: tools, staying: tabs
+    ) {
       Glyph(tabs == nil ? .calendar : .calendarRange, 30).foregroundStyle(Tone.red)
     }
     .addButton(from: .calendar(date: day, minute: nil), over: true) { _ in }
@@ -76,7 +72,6 @@ struct CalendarView: View {
   @ViewBuilder private var tools: some View {
     if let shown = page.shown {
       HStack(spacing: 0) {
-        LayersButton(hub: hub)
         TodayButton(there: shown.month == shown.thisMonth) {
           turn = shown.month < shown.thisMonth ? 1 : -1
           month = nil
@@ -86,6 +81,7 @@ struct CalendarView: View {
           step(.chevronLeft, "Previous month") { go(to: shown.prev, shown, -1) }
           step(.chevronRight, "Next month") { go(to: shown.next, shown, 1) }
         }
+        CalendarMenu(hub: hub)
       }
     }
   }

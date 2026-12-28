@@ -18,8 +18,8 @@ struct UpdatesPage: View {
   private var parts: ViewTabs<Part> {
     ViewTabs(
       choices: [
-        (.forYou, String(localized: "For you"), "updates for you"),
-        (.reminders, String(localized: "Reminders"), "updates reminders"),
+        (.forYou, String(localized: "For you")),
+        (.reminders, String(localized: "Reminders")),
       ], chosen: $part)
   }
 }
