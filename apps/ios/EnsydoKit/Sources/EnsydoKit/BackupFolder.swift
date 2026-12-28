@@ -116,7 +116,7 @@ public final class BackupFolder {
   }
 
   /// Whether the folder is there; a bookmark that went stale is made anew.
-  func look() async -> Bool {
+  public func look() async -> Bool {
     guard let mark = kept?.mark else { return false }
     let at = turn
     let found = await Task.detached { () -> (there: Bool, mark: Data?) in
