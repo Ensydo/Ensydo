@@ -118,6 +118,8 @@ struct AccountView: View {
   @State private var unsynced: Int?
   @State private var files: Int?
   @State private var leaving = false
+  /// Asked: files picked and not sent go with the log-in.
+  @State private var dropping = false
   @State private var problem: String?
   @State private var path: [SettingsPage]
   @State private var detent: PresentationDetent
@@ -138,6 +140,14 @@ struct AccountView: View {
           head
           if session.server != nil {
             sync
+            // It locks by itself, but not over files that can't go up without a login.
+            if session.sessionEnded {
+              Button {
+                if session.files.unsent { dropping = true } else { logInAgain() }
+              } label: { SettingsLabel("Log in again", .logIn) }
+                .disabled(leaving)
+                .accessibilityIdentifier("log in again")
+            }
             if let waiting = session.localWaiting {
               Text(Self.words(waiting)).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
             }
@@ -217,6 +227,13 @@ struct AccountView: View {
         Button("Log out and lose them", role: .destructive) { signOut(force: true) }
       }
       .leavingFiles($files) { signOut(force: false, dropping: true) }
+      .confirmationDialog(
+        "Files you picked haven’t been sent yet", isPresented: $dropping, titleVisibility: .visible
+      ) {
+        Button("Log in and drop them", role: .destructive) { logInAgain() }
+      } message: {
+        Text("You’ll have to pick them again. Everything else you changed stays on this phone.")
+      }
     }
     .presentationDetents([Self.half, .large], selection: $detent)
     // Behind the bars too, which let it through.
@@ -299,6 +316,14 @@ struct AccountView: View {
     return waiting.tasks > 0
       ? String(localized: "\(waiting.tasks) tasks from this phone will be added when you’re online.")
       : String(localized: "The lists from this phone will be added when you’re online.")
+  }
+
+  private func logInAgain() {
+    leaving = true
+    Task {
+      _ = await session.logInAgain()
+      leaving = false
+    }
   }
 
   private func signOut(force: Bool, dropping: Bool = false) {

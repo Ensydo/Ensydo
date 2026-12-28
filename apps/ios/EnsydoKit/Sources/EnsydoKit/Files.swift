@@ -80,7 +80,7 @@ public struct CommentFiles: Hashable, Sendable {
   public private(set) var problems: [String: String] = [:]
 
   /// Files picked and not sent yet, or that failed to be. A photo taken here is kept anyway.
-  var unsent: Bool {
+  public var unsent: Bool {
     (uploads.map(\.file) + comments.values.flatMap(\.files)).contains { !$0.id.hasSuffix(".taken") }
   }
 
