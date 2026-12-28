@@ -442,8 +442,10 @@ step() {
     outside) outside "$1" ;;
     offline) # no network at all, and back; airplane mode leaves adb's tunnel (sign_in), so that goes too
       if [ "$1" = on ]; then
+        tunnel_off=1 # (lib.sh would set it again)
         device cmd connectivity airplane-mode enable && adb reverse --remove-all
       else
+        tunnel_off=
         device cmd connectivity airplane-mode disable || return 1
         [ -z "${app_server##http://127.0.0.1:*}" ] || return 0
         adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null

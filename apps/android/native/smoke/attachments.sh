@@ -142,7 +142,7 @@ audio_seconds() {
 # takes it there (10 s: 0:07 to 0:09).
 plays_and_seeks() {
   local n=$1 name=$2 file=$3 seen=() s last=-1 box x1 y1 x2 y2 at
-  dump > "$OUT/ui.xml"
+  look
   at=$(nth audio-play "$n" | cut -f1)
   [ -n "$at" ] || { echo "$name: no play button" >&2; return 1; }
   read -r x1 y1 x2 y2 <<< "$at"
@@ -163,14 +163,15 @@ plays_and_seeks() {
   read -r x1 y1 x2 y2 <<< "$at"
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
   sleep 0.5
-  dump > "$OUT/ui.xml"
+  look
   grep -qF "content-desc=\"Play $file\"" "$OUT/ui.xml" ||
     { echo "$name: Play didn't pause it" >&2; shot "audio-$n-pause"; return 1; }
   box=$(nth audio-wave "$n" | cut -f1)
   read -r x1 y1 x2 y2 <<< "$box"
   adb shell input tap $((x1 + (x2 - x1) * 8 / 10)) $(((y1 + y2) / 2))
   sleep 0.5
-  s=$(audio_seconds "$n")
+  look
+  s=$(nth audio-time "$n" | cut -f2 | awk -F: 'NF == 2 { print $1 * 60 + $2 }')
   [ -n "$s" ] && [ "$s" -ge 7 ] && [ "$s" -le 9 ] || { echo "$name: a tap at 80 % of the waveform showed ${s:-nothing} s, not 7 to 9" >&2; shot "audio-$n-seek"; return 1; }
   attach_report "$name seeks: a tap at 80 % of its waveform showed 0:0$s"
 }
@@ -194,7 +195,7 @@ scroll_card() {
     adb shell input swipe $((w / 2)) $((h * 45 / 100)) $((w / 2)) $((h * 6 / 10)) 100
     sleep 1.5
   done
-  dump > "$OUT/ui.xml"
+  look
   grep -q 'resource-id="attachment-grid"' "$OUT/ui.xml" || { echo "the card closed while scrolling" >&2; return 1; }
 }
 

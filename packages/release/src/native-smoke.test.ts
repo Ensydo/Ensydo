@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -69,16 +77,33 @@ describe("the native smoke's emulator download", () => {
 
 /**
  * Runs one adb call (a tap) as the smoke does, with an adb whose first `failures` calls (but for
- * wait-for-device) print `error` and exit 1, after `cut`, the part of the answer that still came.
+ * wait-for-device and the tunnel's) print `error` and exit `code`, after `cut`, the part of the
+ * answer that still came. Then the device runs what it's asked: `ran` stands for its command.
  */
-function tap(failures: number, error: string, call = 'shell input tap 1 2', cut = '') {
+function tap(
+  failures: number,
+  error: string,
+  call = 'shell input tap 1 2',
+  cut = '',
+  { code = 1, answers = 0, appServer = 'http://10.0.2.2:1' } = {},
+) {
   const bin = join(dir, 'platform-tools');
   mkdirSync(bin, { recursive: true });
   const calls = join(dir, 'calls');
   writeFileSync(calls, '');
+  rmSync(`${calls}.tunnel`, { force: true });
   writeFileSync(
     join(bin, 'adb'),
-    `#!/bin/sh\n[ "$1" != wait-for-device ] || exit 0\necho "$*" >> "${calls}"\n[ "$(wc -l < "${calls}")" -gt ${failures} ] || { printf '%s' '${cut}'; printf '%s' '${error}' >&2; exit 1; }\necho "ran $*"\n`,
+    `#!/bin/sh
+[ "$1" != wait-for-device ] || exit 0
+[ "$1" != reverse ] || { echo "$*" >> "${calls}.tunnel"; exit 0; }
+echo "$*" >> "${calls}"
+[ "$(wc -l < "${calls}")" -gt ${failures} ] || { printf '%s' '${cut}'; printf '%s' '${error}' >&2; exit ${code}; }
+case "$*" in
+  *"; printf "*) echo "ran \${*%%; printf *}"; sh -c "exit ${answers}; $2" || c=$?; printf 'smoke-exit:%s' "\${c:-0}" ;;
+  *) echo "ran $*" ;;
+esac
+`,
   );
   chmodSync(join(bin, 'adb'), 0o755);
   const run = spawnSync(
@@ -98,11 +123,12 @@ function tap(failures: number, error: string, call = 'shell input tap 1 2', cut 
         OUT: dir,
         SMOKE_CLI: 'true',
         SMOKE_HOST_SERVER: 'http://127.0.0.1:1',
-        SMOKE_APP_SERVER: 'http://127.0.0.1:1',
+        SMOKE_APP_SERVER: appServer,
       },
     },
   );
-  return { ...run, calls: readFileSync(calls, 'utf8').trim().split('\n') };
+  const tunnel = existsSync(`${calls}.tunnel`) ? readFileSync(`${calls}.tunnel`, 'utf8') : '';
+  return { ...run, calls: readFileSync(calls, 'utf8').trim().split('\n'), tunnel };
 }
 
 describe("the native smoke's adb", () => {
@@ -144,6 +170,41 @@ describe("the native smoke's adb", () => {
     expect(calls).toHaveLength(3);
   });
 
+  // Red runs 51923704436 and 51923580116: the drop came while the smoke read something else.
+  it.each(['shell ps -A', 'shell cat /sdcard/ui.xml', 'shell pidof app', 'exec-out screencap -p'])(
+    'asks again when the answer to %s was cut off',
+    (call) => {
+      const { status, stdout, calls } = tap(1, '', call, 'half', { code: 255 });
+      expect(status).toBe(0);
+      expect(stdout).toBe(`ran ${call}\ndone\n`);
+      expect(calls).toHaveLength(2);
+    },
+  );
+
+  it('knows half an answer even when adb says it went well', () => {
+    const { status, stdout, calls } = tap(1, '', 'shell cat /sdcard/ui.xml', 'half', { code: 0 });
+    expect(status).toBe(0);
+    expect(stdout).toBe('ran shell cat /sdcard/ui.xml\ndone\n');
+    expect(calls).toHaveLength(2);
+  });
+
+  it("takes the device's no for an answer", () => {
+    const { status, stdout, stderr, calls } = tap(0, '', 'shell pidof app', '', { answers: 1 });
+    expect(status).toBe(1);
+    expect(stdout).toBe('ran shell pidof app\n');
+    expect(stderr).toBe('');
+    expect(calls).toHaveLength(1);
+  });
+
+  // Red run 51988245939: the drop took the tunnel with it, and the app was offline from there on.
+  it("sets adb's tunnel to the server again after a drop, when the app goes through it", () => {
+    const through = { appServer: 'http://127.0.0.1:8080' };
+    expect(tap(1, 'error: device offline', undefined, '', through).tunnel).toBe(
+      'reverse tcp:8080 tcp:1\n',
+    );
+    expect(tap(1, 'error: device offline').tunnel).toBe('');
+  });
+
   it('never repeats a tap that was cut off', () => {
     const { status, calls } = tap(1, '');
     expect(status).not.toBe(0);
@@ -159,7 +220,12 @@ function asRoot(appServer: string) {
   writeFileSync(calls, '');
   writeFileSync(
     join(bin, 'adb'),
-    `#!/bin/sh\necho "$*" >> "${calls}"\n[ "$*" != "shell id -u" ] || { grep -q '^root$' "${calls}" && echo 0 || echo 2000; }\n`,
+    `#!/bin/sh
+echo "$*" >> "${calls}"
+case "$*" in
+  "shell id -u"*) grep -q '^root$' "${calls}" && echo 0 || echo 2000; printf 'smoke-exit:0' ;;
+esac
+`,
   );
   chmodSync(join(bin, 'adb'), 0o755);
   const run = spawnSync('bash', ['-c', 'set -euo pipefail; . "$1"; as_root', 'bash', lib], {
@@ -189,6 +255,46 @@ describe("the native smoke's root", () => {
     expect(status).toBe(0);
     expect(calls).toContain('root');
     expect(calls.join('\n')).not.toContain('reverse');
+  });
+});
+
+/** Runs `script` with an adb whose tunnels are `list`; the calls it got. */
+function held(list: string, script = 'hold_tunnel') {
+  const bin = join(dir, 'platform-tools');
+  mkdirSync(bin, { recursive: true });
+  const calls = join(dir, 'calls');
+  writeFileSync(calls, '');
+  writeFileSync(
+    join(bin, 'adb'),
+    `#!/bin/sh\necho "$*" >> "${calls}"\n[ "$*" != "reverse --list" ] || echo "${list}"\n`,
+  );
+  chmodSync(join(bin, 'adb'), 0o755);
+  const run = spawnSync('bash', ['-c', `set -euo pipefail; . "$1"; ${script}`, 'bash', lib], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      ANDROID_HOME: dir,
+      OUT: dir,
+      SMOKE_CLI: 'true',
+      SMOKE_HOST_SERVER: 'http://127.0.0.1:18080',
+      SMOKE_APP_SERVER: 'http://127.0.0.1:8080',
+    },
+  });
+  expect(run.status).toBe(0);
+  return readFileSync(calls, 'utf8').trim().split('\n');
+}
+
+describe("the native smoke's tunnel", () => {
+  it('is set again when it went while nothing was asked', () => {
+    expect(held('')).toEqual(['reverse --list', 'reverse tcp:8080 tcp:18080']);
+  });
+
+  it('is left alone while it stands', () => {
+    expect(held('host-12 tcp:8080 tcp:18080')).toEqual(['reverse --list']);
+  });
+
+  it('stays away while a run keeps the app offline', () => {
+    expect(held('', 'tunnel_off=1; hold_tunnel; tunnel_again')).toEqual(['']);
   });
 });
 
