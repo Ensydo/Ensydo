@@ -18,7 +18,7 @@ const SCRIPT =
   /^(EventDispatch|FunctionCall|TimerFire|FireAnimationFrame|FireIdleCallback|RunMicrotasks|EvaluateScript|v8\.evaluateModule|ResizeObserver)$/;
 /** What a script's read forces */
 const FORCED = /^(UpdateLayoutTree|Layout)$/;
-/** V8's collections on the page's thread, and their steps between scripts' own work */
+/** V8's collections on the page's thread, and their steps (counted only inside a script's span) */
 const GC = /^(MinorGC|MajorGC|V8\.GC_.*)$/;
 
 type Span = [from: number, to: number];
@@ -41,7 +41,8 @@ const length = (s: Span[]) => s.reduce((n, [a, b]) => n + b - a, 0);
  * forced, `gc` the collections in it outside those.
  */
 export function scriptTime(on: TraceSpan[], first: TraceSpan, last: TraceSpan) {
-  // (Chrome leaves the thread's time out of an event that took none of it.)
+  // (Chrome leaves the thread's time out of an event that took none of it: in real traces the
+  // script and collections without it lasted 1 µs at most.)
   const timed = on.filter((e) => e.tts !== undefined);
   const until = last.ts + (last.dur ?? 0);
   const inside = timed.filter((e) => e.ts >= first.ts && e.ts + (e.dur ?? 0) <= until);
