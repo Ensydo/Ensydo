@@ -26,6 +26,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.TaskRow
@@ -134,6 +139,33 @@ class AddSubtaskTest {
         assertEquals(listOf("t1:Pack", "t1:Water the plants"), sent)
         field.assertIsFocused()
         assertEquals("", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    // Android ends the app once it's left, the field still in focus (8nq2R9Xq): on a task without subtasks
+    // the field is open again with the line in it, not added as well.
+    // @feature:tasks.subtasks
+    @Test
+    fun aSubtaskNotAddedYetIsThereAfterTheAppWasEnded() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+        }
+        rows = emptyList()
+        val restore = StateRestorationTester(compose)
+        val lines = memoryLines()
+        restore.setContent { CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalCardLines provides lines) { Card(task, null) } }
+        compose.waitForIdle()
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasTestTag("menu-subtask") and inSight, useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("subtask-add").performClick()
+        compose.onNodeWithTag("subtask-add").performTextInput("Pack the ba")
+        compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        restore.emulateSavedInstanceStateRestore()
+        compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.awaitNotes()
+        assertEquals("Pack the ba", compose.onNodeWithTag("subtask-add").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        assertEquals(emptyList<String>(), sent)
     }
 
     // A key right after Enter, before the screen has drawn the empty field: it's the next one's, and

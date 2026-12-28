@@ -47,6 +47,14 @@ import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.notes.awaitNotes
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -94,11 +102,18 @@ class CardChecklistTest {
 
     private var shown by mutableStateOf(on)
 
-    private fun show(checklist: CardChecklist = on, answer: Boolean = false, text: Float = 1f) {
-        compose.setContent {
+    /** The app on screen or off it, as the card sees it. */
+    private val owner = object : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+    }
+
+    private val lines = memoryLines()
+
+    private fun show(checklist: CardChecklist = on, answer: Boolean = false, text: Float = 1f, content: (@Composable () -> Unit) -> Unit = { compose.setContent(it) }) {
+        content {
             shown = checklist
             val normal = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(normal.density, normal.fontScale * text)) { EnsydoTheme {
+            CompositionLocalProvider(LocalDensity provides Density(normal.density, normal.fontScale * text), LocalLifecycleOwner provides owner, LocalCardLines provides lines) { EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     TaskCardOverlay(
                         req = CardRequest(task, CardOrigin.None),
@@ -153,6 +168,79 @@ class CardChecklistTest {
             listOf("t1:Tick(line=c1, done=true)", "t1:Tick(line=c3, done=false)", "t1:Add(text=Butter)"),
             heard,
         )
+    }
+
+    // Android ends the app once it's left, the field still in focus (8nq2R9Xq): the line is back in it,
+    // not lost, and not added as well.
+    // @feature:tasks.checklist
+    @Test
+    fun aLineNotAddedYetIsThereAfterTheAppWasEnded() {
+        val restore = StateRestorationTester(compose)
+        show { restore.setContent(it) }
+        compose.onNodeWithTag("checklist-add").performClick()
+        compose.onNodeWithTag("checklist-add").performTextInput("Butt")
+        compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        restore.emulateSavedInstanceStateRestore()
+        compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("notes-editor").fetchSemanticsNodes().isNotEmpty() }
+        val field = compose.onNodeWithTag("checklist-add")
+        assertEquals("Butt", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        assertEquals(emptyList<String>(), heard)
+        field.performClick()
+        field.performTextInputSelection(TextRange(4))
+        field.performTextInput("er")
+        field.performImeAction()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Add(text=Butter)"), heard)
+    }
+
+    // @feature:tasks.checklist
+    @Test
+    fun aLineBeingEditedIsSavedAsTheAppIsLeft() {
+        show()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Soy milk")
+        compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        assertEquals(listOf("t1:Edit(line=c1, text=Soy milk)"), heard)
+    }
+
+    // The battery out with the card open: what a pause saved is all there is.
+    // @feature:tasks.checklist
+    @Test
+    fun aLineBeingEditedIsSavedAfterAPause() {
+        show()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Soy milk")
+        compose.mainClock.advanceTimeBy(TITLE_SAVE_MS + 100)
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Edit(line=c1, text=Soy milk)"), heard)
+    }
+
+    // Saved as the app was left, another device's edit since isn't written over as the field is (8nq2R9Xq).
+    // @feature:tasks.checklist
+    @Test
+    fun aLineSavedAsTheAppWasLeftDoesntOverwriteALaterEdit() {
+        show()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Soy milk")
+        compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        compose.runOnIdle { shown = on.copy(open = on.open.map { if (it.id == "c1") it.copy(text = "Oat milk") else it }) }
+        compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.onNodeWithTag("checklist-text-c1").performImeAction()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Edit(line=c1, text=Soy milk)"), heard)
+        assertEquals("Oat milk", compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    // An emptied line isn't deleted for looking at another app: only when the field is left.
+    // @feature:tasks.checklist
+    @Test
+    fun anEmptiedLineStaysAsTheAppIsLeft() {
+        show()
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("")
+        compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        assertEquals(emptyList<String>(), heard)
     }
 
     // @feature:tasks.checklist-mode

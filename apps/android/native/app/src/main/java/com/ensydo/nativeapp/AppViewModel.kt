@@ -921,6 +921,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         leave = FileLeave(getApplication<Application>().contentResolver),
     ).also { it.load() }
 
+    /** What's typed on a card and not added yet (CardLines.kt): on this device, sealed. */
+    val cardLines = CardLines({ getApplication<Application>().noBackupFilesDir.resolve(CardLines.FILE) }, viewModelScope).also { it.load() }
+
     /** The files picked for each task's next comment, and how sending them goes. */
     // @feature:comments.add
     val commentFiles = CommentFiles(files::transferName, gone = { f ->
@@ -2501,6 +2504,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 // (Its new task and that one's files went along.)
                 draftFiles.letGo()
                 keptDrafts.signedOut()
+                cardLines.signedOut()
             }
             state = state.copy(signingIn = false, signInError = if (done.isFailure) "aside_failed" else if (done.getOrThrow()) null else "bound_stays")
             lost.look()
@@ -2787,6 +2791,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // (The photos taken for them stay on the phone for the account, as its other unsent ones.)
             draftFiles.letGo()
             keptDrafts.signedOut()
+            cardLines.signedOut()
         }
         // What waited for a turn isn't the next log-in's, nor is what was asked for this one's settings.
         localMove.dropped(queued = queuedFlows.containsKey(Flow.LocalMove))
@@ -2882,6 +2887,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         commentFiles.forget()
         // A new task of the account that's gone: not kept for the next one (nor by its card still open).
         keptDrafts.signedOut()
+        cardLines.signedOut()
         forgetToast()
         syncedOnce.value = false
         // The plan was the account's that's gone.
@@ -6785,6 +6791,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             if (began.said != Aside.Said.Failed) runCatching { asideHere(app, prefs) {} }
             val early = ColdStart.kept(app)
             if (began.said == Aside.Said.Failed) return@withContext Triple(began, early, null)
+            // (Its lines came back with it.)
+            if (began.changed) cardLines.load()
             val kept = if (began.changed) ColdStart.kept(app) else early
             val opened = kept.session?.let { openEarly(it, firstList(kept)) }
             Triple(began, kept, opened)
