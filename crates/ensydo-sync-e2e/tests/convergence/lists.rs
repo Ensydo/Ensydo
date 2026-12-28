@@ -222,17 +222,19 @@ impl Device {
         &self,
         held: &BTreeMap<String, LocalRecord>,
         key: &str,
-        its: impl Fn(&Obj) -> bool,
+        its: impl Fn(&LocalRecord, &Obj) -> bool,
     ) -> String {
         let mut lines = Vec::new();
         for (id, r) in held {
-            let p = r.payload.as_ref().filter(|p| its(p));
+            let p = r.payload.as_ref().filter(|p| its(r, p));
             if p.is_some() {
                 let (seq, dirty, space) = (r.seq, r.dirty, short_id(&r.space_id));
-                lines.push(format!(
-                    "{id} in {space} seq {seq} dirty {dirty} {}",
-                    json!(p)
-                ));
+                let mut p = json!(p);
+                // Test keys, but no log says keys.
+                if let Some(key) = p.get_mut("key") {
+                    *key = json!("…");
+                }
+                lines.push(format!("{id} in {space} seq {seq} dirty {dirty} {p}"));
             }
         }
         for name in ["rescued", "purges", "moveBases"] {
@@ -599,9 +601,31 @@ impl Run {
         let Some(key) = watch_key() else {
             return;
         };
+        // A list's ID: who holds which of its keys, whom it names, and what waits on the server.
+        let list = (key.len() == 36).then_some(&key);
+        if let Some(list) = list {
+            let waiting = self.server.text(&format!(
+                "select coalesce(string_agg(concat_ws(' ', kind, from_user, to_user, created_at), E'\n      ' order by created_at), '') from space_shares \
+                 where space_id = '{list}'"
+            ));
+            let there = self.server.text(&format!(
+                "select coalesce(string_agg(user_id || ' ' || role, ', ' order by user_id), '') \
+                 from space_members where space_id = '{list}'"
+            ));
+            let now = format!("{there}\n      {waiting}");
+            if self.watched.get(&usize::MAX) != Some(&now) {
+                self.log.push(format!("  >> server:\n      {now}"));
+                self.watched.insert(usize::MAX, now);
+            }
+        }
         for (d, held) in records.iter().enumerate() {
-            let now = self.devices[d].holds(held, &key, |p| {
-                is(p, "item") && key_of(p).as_ref() == Some(&key)
+            let now = self.devices[d].holds(held, &key, |r, p| match list {
+                Some(list) => {
+                    p.get("spaceId") == Some(&json!(list))
+                        || r.space_id == *list
+                            && (is(p, "member") || is(p, "invited") || is(p, "owner"))
+                }
+                None => is(p, "item") && key_of(p).as_ref() == Some(&key),
             });
             if self.watched.get(&d) != Some(&now) {
                 let name = &self.devices[d].name;
@@ -1387,19 +1411,34 @@ impl Run {
         self.say(d, &format!("syncs{}: {ended}", during.unwrap_or_default()));
         self.count("sync");
         // The edit made meanwhile: noted if the device shows it (the task may have gone first).
+        // One kept, its task moved on another device, may still be brought over to the copy.
         let Some((_, item, title)) = edit else {
             return;
         };
+        let mut sure = true;
         let shown = items(&self.devices[d].records())
             .into_values()
-            .find(|i| fields(&i.payload)["title"] == json!(title));
+            .find(|i| fields(&i.payload)["title"] == json!(title))
+            .or_else(|| {
+                sure = false;
+                let rescued = self.devices[d].phone.store.get_meta("rescued").unwrap()?;
+                let rescued: Vec<Value> = serde_json::from_str(&rescued).unwrap();
+                rescued.iter().find_map(|r| {
+                    let payload = r["payload"].as_object()?.clone();
+                    (fields(&payload).get("title") == Some(&json!(title))).then(|| Item {
+                        key: item.key.clone(),
+                        space: r["spaceId"].as_str().unwrap_or_default().to_owned(),
+                        payload,
+                    })
+                })
+            });
         if let Some(now) = shown {
             let e = Edit {
                 value: json!(title),
                 stamp: time_of(&now.payload, "title"),
                 seen: Some(fields(&item.payload)["title"].clone()),
                 phone: d,
-                sure: self.may_write(self.devices[d].person, &now.space),
+                sure: sure && self.may_write(self.devices[d].person, &now.space),
                 space: now.space,
                 pushed: false,
                 occurrence: 0,
@@ -1416,7 +1455,7 @@ impl Run {
             d.phone.offline = false;
             d.phone.faults.clear();
         }
-        let mut last = Vec::new();
+        let mut last: Vec<Vec<_>> = Vec::new();
         for round in 0..12 {
             // The activity log's entries are held back a while (HISTORY_HOLD_MS).
             self.clock.advance(3_600_000);
@@ -1429,6 +1468,14 @@ impl Run {
                 let error = d.phone.sync(&self.server);
                 if let Some(e) = error {
                     self.log.push(format!("{} settling: {e}", d.name));
+                } else {
+                    // As the apps do after each sync: a key that didn't reach a member (whoever
+                    // changed it was cut off) goes to them again.
+                    let now = d.phone.now();
+                    let out = d.phone.sharing(&self.server, &Sharing::Refresh { now });
+                    if watch_key().is_some() {
+                        self.log.push(format!("  >> {} refreshed: {out:?}", d.name));
+                    }
                 }
             }
             self.sweep();
@@ -1456,6 +1503,21 @@ impl Run {
                     );
                 }
                 return;
+            }
+            // What goes on changing, for a run that doesn't end.
+            if round > 7 {
+                for (i, now) in held.iter().enumerate() {
+                    let was = last.get(i).into_iter().flatten();
+                    let was: BTreeMap<_, _> = was.map(|r| (&r.0, r)).collect();
+                    for r in now.iter().filter(|r| was.get(&r.0) != Some(r)) {
+                        let was = was.get(&r.0).map(|w| (w.1, w.2, json!(w.3).to_string()));
+                        let name = &self.devices[i].name;
+                        let (id, seq, dirty, p) = (&r.0, r.1, r.2, json!(r.3));
+                        self.log.push(format!(
+                            "round {round}: {name} has {id} seq {seq} dirty {dirty} {p}\n      was {was:?}"
+                        ));
+                    }
+                }
             }
             last = held;
         }
@@ -1498,11 +1560,34 @@ impl Run {
             self.log
                 .push(format!("written where one may only view: {stuck:?}"));
         }
+        // Taken out by one of the owner's devices and invited again by another that hadn't heard
+        // of it and whose clock is behind: the list goes on saying they're out, though the server
+        // has them in it, and nobody gives them its next key until they're taken out and invited
+        // again. Nothing is lost, and nobody reads more than they should.
+        let served = self.members();
+        let turned_away: BTreeSet<(String, String)> = held
+            .iter()
+            .flat_map(BTreeMap::values)
+            .filter_map(|r| {
+                let f = fields(r.payload.as_ref().filter(|p| is(p, "member"))?);
+                let user = f.get("user")?.as_str()?.to_owned();
+                (f.get("removed") == Some(&json!(true))).then(|| (user, r.space_id.clone()))
+            })
+            .filter(|out| served.contains(out))
+            .collect();
+        if !turned_away.is_empty() {
+            self.log
+                .push(format!("taken out, and invited again: {turned_away:?}"));
+        }
+        let away = |i: usize, space: &str| {
+            let user = &self.accounts[self.devices[i].person].user_id;
+            turned_away.contains(&(user.clone(), space.to_owned()))
+        };
         // The activity log is each device's to trim.
         let shown = |i: usize, space: Option<&str>| -> BTreeMap<&String, &Obj> {
             held[i]
                 .iter()
-                .filter(|(_, r)| space.is_none_or(|s| r.space_id == s))
+                .filter(|(_, r)| space.map_or(!away(i, &r.space_id), |s| r.space_id == s))
                 .filter_map(|(id, r)| Some((id, r.payload.as_ref()?)))
                 .filter(|(id, p)| !is(p, "log") && !stuck.contains(*id))
                 .collect()
@@ -1510,11 +1595,11 @@ impl Run {
         for (i, records) in held.iter().enumerate() {
             for r in records.values() {
                 let short = &self.devices[i].name;
-                if r.dirty && !stuck.contains(&r.id) {
+                if r.dirty && !stuck.contains(&r.id) && !away(i, &r.space_id) {
                     let p = r.payload.as_ref().map(|p| json!(p).to_string());
                     problems.push(format!("{short}: {} is still to push: {p:?}", r.id));
                 }
-                if r.payload.is_none() || r.pending.is_some() {
+                if (r.payload.is_none() || r.pending.is_some()) && !away(i, &r.space_id) {
                     problems.push(format!("{short}: {} can't be opened", r.id));
                 }
             }
@@ -1528,7 +1613,9 @@ impl Run {
                 if same {
                     pairs.push(None);
                 } else {
-                    pairs.extend(both.intersection(&spaces(j)).map(|s| Some(*s)));
+                    let shared = both.intersection(&spaces(j)).copied().collect::<Vec<_>>();
+                    let shared = shared.into_iter().filter(|s| !away(i, s) && !away(j, s));
+                    pairs.extend(shared.map(Some));
                 }
                 for space in pairs {
                     let (a, b) = (shown(i, space), shown(j, space));
@@ -1554,10 +1641,25 @@ impl Run {
                     all.entry(id.clone()).or_insert_with(|| r.clone());
                     all
                 });
-        let kept: String = self
+        let mut kept: String = self
             .devices
             .iter()
             .filter_map(|d| d.phone.store.get_meta("rescued").unwrap())
+            .collect();
+        // What such a member changed waits on their device for the list's next key.
+        for (i, records) in held.iter().enumerate() {
+            let waits = |r: &&LocalRecord| r.dirty && away(i, &r.space_id);
+            for r in records.values().filter(waits) {
+                kept += &json!(r.payload).to_string();
+            }
+        }
+        let drafts: BTreeSet<String> = self
+            .devices
+            .iter()
+            .filter_map(|d| d.phone.store.get_meta("rescued").unwrap())
+            .flat_map(|q| serde_json::from_str::<Vec<Value>>(&q).unwrap())
+            .filter(|r| r["partial"] != true && r["payload"]["type"] == "item")
+            .map(|r| r["id"].as_str().unwrap().to_owned())
             .collect();
         let live = items(&everything);
         let comments: Vec<(&str, String, Obj)> = everything
@@ -1660,7 +1762,14 @@ impl Run {
                 continue;
             }
             let reached = t.fields.values().flatten().any(|e| e.sure && e.pushed);
-            if reached && !served.contains(key) {
+            // Moved into a list its mover may only view, it waits on that device; and the list it
+            // was in went for good before the move got to the server.
+            let waits = live
+                .iter()
+                .filter(|(_, i)| i.key == *key)
+                .all(|(id, _)| stuck.contains(id))
+                && t.left.iter().any(|(_, l)| gone.contains(l));
+            if reached && !served.contains(key) && !waits {
                 problems.push(format!(
                     "{key} was on the server, and is only on one device now"
                 ));
@@ -1737,6 +1846,10 @@ impl Run {
                                         .is_some_and(|ids| ids.contains(on))
                                         && !in_both(space, &i.space)
                                 })
+                        })
+                        // Its task is a draft: it shows there, and comes back with it.
+                        || left_behind.iter().any(|(on, _, c, f)| {
+                            reads(c, f, v) && drafts.contains(on.as_str().unwrap())
                         })
                         // In two lists: written on the one that went on into a list deleted for
                         // good. It has nowhere to go, as long as no task that's left was that one.
@@ -1840,12 +1953,27 @@ fn has_stamp(p: &Obj, stamp: &str) -> bool {
     Value::Object(p.clone()).to_string().contains(stamp)
 }
 
-/// Whether `p` holds what `e` wrote. A line of the notes or the checklist is told by its text,
+/// Whether the value `v` is somewhere in `p`.
+fn has_value(p: &Obj, v: &Value) -> bool {
+    p.values().any(|x| x == v || holds_value(x, v))
+}
+
+fn holds_value(x: &Value, v: &Value) -> bool {
+    match x {
+        Value::Object(o) => has_value(o, v),
+        Value::Array(a) => a.iter().any(|x| x == v || holds_value(x, v)),
+        _ => false,
+    }
+}
+
+/// Whether `p` holds what `e` wrote: its time alone doesn't say so, as what's brought over to a
+/// moved task is stamped after the copy's newest value, maybe as the next change here. A line of the notes or the checklist is told by its text,
 /// which no other has: brought to another copy of the task, its notes get a new time.
 fn has_edit(p: &Obj, e: &Edit) -> bool {
     let line = e.value.as_str().filter(|_| is(p, "item"));
     let f = fields(p);
-    has_stamp(p, &e.stamp) || line.is_some_and(|line| notes_of(&f).any(|l| l == line))
+    let holds = has_stamp(p, &e.stamp) && (e.value.is_null() || has_value(p, &e.value));
+    holds || line.is_some_and(|line| notes_of(&f).any(|l| l == line))
 }
 
 /// A problem when what's there now of something given `edits` is none of what may be: the last
