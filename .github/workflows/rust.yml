@@ -106,18 +106,30 @@ jobs:
         run: |
           swift --version
           ../apps/ios/scripts/core.sh host
-          log="$RUNNER_TEMP/server/plans.log"
-          red=0
-          for i in $(seq 1 25); do
-            [ "$i" != 9 ] || for _ in 1 2 3 4; do (yes >/dev/null &); done
-            psql "$DATABASE_URL" -qc 'truncate rate_limits'
-            from=$(wc -l <"$log")
-            if swift test --package-path ../apps/ios/EnsydoKit --skip AccountTests >out.txt 2>&1; then r=passed; else r=failed; fi
-            echo "ROUND $i $r $(grep -a 'aTrialStarted.*after' out.txt)"
-            [ "$r" = failed ] || [ "$i" = 1 ] || continue
-            [ "$r" = passed ] || red=$((red + 1))
-            grep -aE 'PROBE|✘|↳' out.txt || true
-            echo "SERVER"
-            tail -n +"$((from + 1))" "$log" | tail -80
+          admin=postgres://ensydo:test@localhost:5432/postgres
+          pids="$RUNNER_TEMP/server"
+          kit() { swift test --package-path ../apps/ios/EnsydoKit "$@" >out.txt 2>&1 && r=passed || r=failed; }
+          first() { psql "$DATABASE_URL" -Atc "select email from users where role = 'admin'"; }
+          # An empty database and its two servers, as every CI run starts.
+          fresh() {
+            kill "$(cat "$pids/server.pid")" "$(cat "$pids/plans.pid")"
+            psql "$admin" -qc 'drop database ensydo with (force)' -c 'create database ensydo'
+            pids="$RUNNER_TEMP/server-$1"
+            PLANS=1 ../apps/ios/inspect/server.sh "$pids"
+          }
+          swift build --package-path ../apps/ios/EnsydoKit --build-tests >/dev/null
+          for i in 1 2 3; do
+            fresh "alone-$i"
+            kit --filter PaidSyncTests; echo "ALONE $i on an empty server: $r, admin $(first)"
+            [ "$i" != 1 ] || { grep -aE 'PROBE|✘|↳' out.txt || true; }
+            kit --filter PaidSyncTests; echo "ALONE $i once someone signed up: $r"
           done
-          echo "RED $red of 25"
+          red=0
+          for i in $(seq 1 20); do
+            fresh "all-$i"
+            kit --skip AccountTests
+            [ "$r" = passed ] || red=$((red + 1))
+            echo "ROUND $i $r, admin $(first)"
+            [ "$r" = passed ] || { grep -aE '✘|↳' out.txt || true; }
+          done
+          echo "RED $red of 20"
