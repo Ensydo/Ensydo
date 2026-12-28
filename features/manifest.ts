@@ -291,7 +291,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.bottom-bar', title: 'Choose what the phone bottom bar\'s four places open', web: 'done', android: 'done' },
   { id: 'settings.density', title: 'Choose Compact, Normal or Roomy density', web: 'done', android: 'done', ios: 'done' },
   { id: 'settings.diagnostics', title: 'Choose whether to send diagnostics and crash reports', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'settings.formats', title: 'Choose time (12/24 h), date format and week start', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
+  { id: 'settings.formats', title: 'Choose time (12/24 h), date format and week start', web: 'done', android: 'done', ios: 'done' },
   { id: 'settings.get-apps', title: 'Apps & devices: get the Android app, extension, install, see connected devices', web: 'done', android: 'done' },
   { id: 'settings.help', title: 'Help section: tour, tips, guide', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.language', title: 'Choose language: system, English, Deutsch', web: 'done', android: 'done', ios: 'done' },
