@@ -17,7 +17,8 @@
     "playwright.config.ts",
     "playwright.screenshots.config.ts",
     "playwright.marketing.config.ts",
-    "playwright.perf.config.ts"
+    "playwright.perf.config.ts",
+    "playwright.real-clients.config.ts"
   ],
   "exclude": ["src/service-worker"]
 }

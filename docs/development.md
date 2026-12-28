@@ -174,6 +174,40 @@ network over plain HTTP, nothing bind-mounted (a CI runner's Docker may not see 
 the tests in `dev/e2e.Dockerfile`, emails in Mailpit (`mailTo` in `e2e/helpers.ts`), the admin commands (`/ensydo-server <command>`)
 on the stack's database (`E2E_DATABASE_URL`). That's what CI and the release run.
 
+### The real clients together
+
+`pnpm test:real-clients` (`apps/web/real-clients`, xPVCgqqw): two people, each with a phone (the
+native apps' core, without its screens), the CLI and a browser tab, work at random on one real
+server at the same time: tasks, notes, checklists, routines, comments, attachments, lists, sections,
+areas, sharing, removing, leaving, moving, trashing, restoring. Meanwhile connections are cut,
+answers doubled or lost, devices go offline or are killed, the server restarts, and clocks are up to
+an hour off. Then everybody syncs, and it checks that
+
+- every device, and a fresh sign-in, holds the same;
+- each value is the newest one any device had stored, and nothing stored is gone;
+- nobody holds what was never shared with them;
+- the attachments open, and are what was attached;
+- the server never had written text in its database, its log or its files.
+
+What the devices are meant to hold comes from what each showed as stored, so an act that a lost
+connection stopped can't turn a run red. The sync simulation (the core alone, thousands of cases)
+and the web's random user (its UI alone) cover more of their own part; this is for what only shows
+between them. nightly.yml runs new seeds every night.
+
+It needs Postgres (`TEST_ADMIN_DATABASE_URL`, a user that may create databases) with `psql` and
+`pg_dump`, and these builds:
+
+```sh
+pnpm build && pnpm --filter @ensydo/cli build
+(cd crates && cargo build -p ensydo-server && cargo build -p ensydo-core-uniffi --example core_device)
+SEED=5 pnpm test:real-clients        # or SEED=5-9; without, a new one each time
+WORK=20 HAS=phone,cli pnpm test:real-clients   # seconds of work; without the browser
+```
+
+`LOUD=1` prints what everybody does as it happens; it's also in the run's `log.txt`
+(`apps/web/test-results/real-clients/`), the problems at its end. A seed gives the same choices, not
+the same timing: a find can need the same seed several times, or its last acts written as a test.
+
 ## Motion check and screenshots
 
 - `pnpm motion:check`: plays the motion lab's scenarios (`apps/web/src/lib/motion-lab/`) with real
