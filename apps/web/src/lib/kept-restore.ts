@@ -272,6 +272,9 @@ async function redoMode(
   if (text !== had) put(n, [{ id: act.id, field: 'body', from: had, to: text, made: body }]);
   const does = !already && untouched && !now.deletedAt;
   if (does) await setChecklistMode(engine, act.id, { on, body: text, was: had, lines });
+  // On already, perhaps by this: the kernel tells, and writes what was typed if not.
+  else if (text !== had && on && already)
+    await setChecklistMode(engine, act.id, { on, body: text, was: had, lines });
   else if (text !== had) await updateItem(engine, act.id, { body: text });
   if (n) put(n, []);
   return does || already ? leaves(act) : [];
