@@ -231,6 +231,56 @@
         }
       }
     },
+    "%@ invited you to the group “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat dich in die Gruppe „%@“ eingeladen"
+          }
+        }
+      }
+    },
+    "%@ invited you to the group “%@” and %lld lists": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@ hat dich in die Gruppe „%2$@“ und %3$lld Liste eingeladen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@ hat dich in die Gruppe „%2$@“ und %3$lld Listen eingeladen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@ invited you to the group “%2$@” and %3$lld list"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@ invited you to the group “%2$@” and %3$lld lists"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%@ invites you to watch “%@”": {
       "localizations": {
         "de": {
@@ -417,6 +467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ bleiben im Original."
+          }
+        }
+      }
+    },
+    "%@ wants to add you to a group": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ möchte dich zu einer Gruppe hinzufügen"
           }
         }
       }
@@ -1077,6 +1137,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld invitations": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Einladungen"
           }
         }
       }
@@ -8961,6 +9031,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mit einer Einladung beitreten"
+          }
+        }
+      }
+    },
+    "Joining %@’s group…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du trittst der Gruppe von %@ bei …"
           }
         }
       }

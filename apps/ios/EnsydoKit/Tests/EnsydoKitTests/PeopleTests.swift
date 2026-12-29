@@ -37,6 +37,7 @@ struct PeopleTests {
         let event = fields["event"]?.string ?? ""
         var call: [String: JSON] = ["call": .string(event)]
         for key in Self.told(feature, event) { call[key] = fields[key] }
+        if feature == "groups" { call["invite"] = fields["invite"] ?? fields["request"] }
         Task { self.sharing.ended(feature, .object(call), end) }
         return true
       }
@@ -241,6 +242,67 @@ struct PeopleTests {
     await a.decline(one)
     #expect(a.failed == nil)
     #expect(a.under == nil)
+  }
+
+  // @feature:share.groups
+  @Test(.timeLimit(.minutes(1))) func aGroupIsJoinedWithWhatWasShown() async throws {
+    let s = Stand()
+    let a = Answering(s.sharing)
+    let face = #"{"picture":null,"color":"teal","letters":"M"}"#
+    func page(canAccept: Bool = true, code: String = "1234 5678") throws -> Invitations {
+      let text = """
+        {"invitations":[],"requests":[],"askName":true,"nameGuess":"Kai","groups":[{"inviteId":"i1",
+        "groupId":"G1","group":"Family","lists":2,"name":"Mara","email":"mara@example.com",
+        "shownEmail":"mara@example.com","avatar":\(face),"fingerprint":"1234 5678","keyChanged":true,
+        "canAccept":\(canAccept)}],"groupRequests":[{"requestId":"r1","spaceId":"G1","fromId":"u1",
+        "name":"Mara","email":"mara@example.com","avatar":\(face),"fingerprint":"\(code)",
+        "keyChanged":false,"accepted":false}]}
+        """
+      return try JSONDecoder().decode(Invitations.self, from: Data(text.utf8))
+    }
+    let one = try #require(try page().toGroups.first)
+    s.ends = [
+      ["outcome": "profileUpdated"], ["outcome": "failed", "code": "key_changed"],
+      ["outcome": "failed", "code": "network"], ["outcome": "done"],
+    ]
+    await a.accept(one, name: " Kai ")
+    #expect(s.sent.map { $0["event"] } == ["updateProfile", "acceptInvitation"])
+    let sent = s.sent[1]
+    #expect(sent["feature"] == "groups")
+    #expect(sent["invite"] == "i1")
+    #expect(sent["group"] == "G1")
+    #expect(sent["expectedFingerprint"] == "1234 5678")
+    #expect(sent["keyChanged"] == true)
+    #expect(a.changed == "i1" && a.failed == nil && a.under == nil)
+    await a.accept(one)
+    #expect(a.changed == nil && a.failed == "i1")
+    await a.decline(one)
+    #expect(s.sent.last?["event"] == "declineInvitation")
+    #expect(a.failed == nil && a.under == nil)
+    let before = s.sent.count
+    let shut = try #require(try page(canAccept: false).toGroups.first)
+    await a.accept(shut)
+    // Nobody saw the code yet.
+    let unseen = try #require(try page(code: "").requestsToGroups.first)
+    await a.accept(toGroup: unseen)
+    #expect(s.sent.count == before)
+
+    let request = try #require(try page().requestsToGroups.first)
+    s.ends = [["outcome": "done"], ["outcome": "gone"]]
+    await a.accept(toGroup: request)
+    let yes = try #require(s.sent.last)
+    #expect(yes["feature"] == "groups")
+    #expect(yes["event"] == "acceptRequest")
+    #expect(yes["request"] == "r1")
+    #expect(yes["group"] == "G1")
+    #expect(yes["from"] == "u1")
+    #expect(yes["email"] == "mara@example.com")
+    #expect(yes["expectedFingerprint"] == "1234 5678")
+    #expect(yes["keyChanged"] == false)
+    await a.decline(toGroup: request)
+    #expect(s.sent.last?["event"] == "declineRequest")
+    #expect(s.sent.last?["request"] == "r1")
+    #expect(a.failed == nil && a.under == nil)
   }
 
   // @feature:groups.manage
