@@ -18,12 +18,12 @@ import {
   project,
   purgeList,
   removeFromList,
+  restoreFiles,
   type LocalRecord,
   type StorageAdapter,
   type SyncEngine,
 } from '@ensydo/kernel';
 import { RandomUser } from '@ensydo/test-support/random-account';
-import type { Person } from '@ensydo/test-support/test-world';
 import { describe, expect, it, vi } from 'vitest';
 import { restoreFrom } from './backup';
 import {
@@ -36,6 +36,7 @@ import {
   expectFiles,
   expectNewer,
   fieldsOf,
+  fileCache,
   keyOf,
   expectSame,
   missing,
@@ -48,6 +49,7 @@ import {
   whole,
   type Backup,
   type Fields,
+  type Keeper,
 } from './test-fixtures/backup-checks';
 
 vi.setConfig({ testTimeout: 20 * 60_000 });
@@ -58,6 +60,7 @@ const SEEDS: number[] = [
   724, // Two wrote in the same note at once: restoring the one's took out the other's lines
   592861755, // A task duplicated, then moved to a list deleted for good: it's back beside its copy
   1147467746, // A task renamed, then deleted for good: it's back with its newer name
+  2147483622, // A subtask went to its parent's list in the restore's sync: its file goes along
   1285077342, // A file taken out of a task on one device, and out of its duplicate on another
 ];
 
@@ -65,12 +68,13 @@ const SEEDS: number[] = [
 const CUT: number[] = [
   1726424509, // The app ended between a list's copy and its key: it never synced
   822554115, // Another device had deleted a list for good when the backup was made: no files of it
+  1922748061, // Done again on another device: the first one's files go up with its next sync
   375070389, // A list back twice: the history of a move names the other copy
 ];
 
 interface Device {
   name: string;
-  person: Person;
+  person: Keeper;
   player: RandomUser;
   /** Every text it ever had */
   had: Set<string>;
@@ -80,6 +84,12 @@ interface Device {
   keys: Set<string>;
   /** Every name a task ever had there (`titled`) */
   titles: Set<string>;
+}
+
+/** What a device's app opens with */
+interface Held {
+  storage: MemoryStorage;
+  files?: Keeper['files'];
 }
 
 /** How many more writes or calls go through; unset: all */
@@ -140,7 +150,7 @@ async function household(seed: number) {
     log.push(s);
     if (process.env.TRACE) process.stderr.write(`${s}\n`);
   };
-  const device = (name: string, person: Person): Device => ({
+  const device = (name: string, person: Keeper): Device => ({
     name,
     person,
     player: new RandomUser(
@@ -157,26 +167,40 @@ async function household(seed: number) {
     keys: new Set(),
     titles: new Set(),
   });
-  const as = (engine: SyncEngine): Person => ({
+  /** What a restore left on the device goes up after a sync, as in the app (`uploadAfterRestart`). */
+  const keeps = (engine: SyncEngine, files = fileCache()) => ({
+    files,
+    housekeeping: async (e = engine) => {
+      const got = await me.housekeeping(e);
+      await restoreFiles(e, async (id) => (await files.files.get(id))?.data);
+      return got;
+    },
+  });
+  const as = (engine: SyncEngine, files?: Keeper['files']): Keeper => ({
     ...me,
     engine,
     s: { ...me.s, engine },
     lists: async () => project(await all(engine)).lists,
-    housekeeping: (e = engine) => me.housekeeping(e),
+    ...keeps(engine, files),
   });
   /** What the devices opened with it hold, and what's cut now */
-  const held = new Map<SyncEngine, MemoryStorage>();
+  const held = new Map<SyncEngine, Held>();
   const cut: Cut = {};
-  const open = async (storage = new MemoryStorage()) => {
+  const open = async ({ storage, files } = { storage: new MemoryStorage() } as Held) => {
     const plain = world.transport.bind(world);
     world.transport = (id) => cutTransport(plain(id), cut);
     const engine = await me.device(cutStorage(storage, cut));
     world.transport = plain;
-    held.set(engine, storage);
-    return as(engine);
+    const person = as(engine, files);
+    held.set(engine, { storage, files: person.files });
+    return person;
   };
   // (`a.mine` and `a.theirs` were m and f: these start their own count of texts.)
-  const devices = [device('p', me), device('q', await open()), device('r', await open())];
+  const devices = [
+    device('p', { ...me, ...keeps(me.engine) }),
+    device('q', await open()),
+    device('r', await open()),
+  ];
   const everyone = [...devices, device('g', friend)];
   for (const d of everyone) await d.person.housekeeping();
 
@@ -327,8 +351,8 @@ async function household(seed: number) {
     const after = rand.int(kind === 'ended' ? 40 : 14);
     Object.assign(cut, { [kind]: after });
     cuts.add(d);
-    const { engine } = d.person;
-    const done = await restoreFrom(b.file, engine, null, () => engine.sync()).then(
+    const { engine, files = null } = d.person;
+    const done = await restoreFrom(b.file, engine, files, () => engine.sync()).then(
       (r) => `${r.restored} restored, ${r.failedFiles} files failed${r.synced ? '' : ', no sync'}`,
       (err: unknown) => String(err),
     );
