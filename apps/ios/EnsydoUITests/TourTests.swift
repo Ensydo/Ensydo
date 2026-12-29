@@ -1487,6 +1487,24 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:tasks.add-to-calendar
+  @MainActor func testAddToCalendar() {
+    let app = launch("-demo", "YES")
+    let task = app.descendants(matching: .any)["open Call Grandma"].firstMatch
+    see(task, "a task on Today")
+    task.tap()
+    see(app.buttons["more"], "its card")
+    app.buttons["more"].tap()
+    let add = app.buttons["Add to calendar"].firstMatch
+    see(add, "the card's menu")
+    add.tap()
+    // iOS's own sheet lies over the card, and asks for nothing.
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    XCTAssertFalse(home.alerts.firstMatch.waitForExistence(timeout: 3), "it asks for the calendars")
+    look(2)
+    XCTAssertFalse(app.buttons["close card"].isHittable, "no sheet over the card")
+  }
+
   // @feature:habits.move
   @MainActor func testMoveRoutine() {
     let app = launch("-demo", "YES", "-tab", "routines")

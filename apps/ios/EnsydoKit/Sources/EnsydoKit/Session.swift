@@ -2042,6 +2042,13 @@ public final class Session {
     }.value
   }
 
+  /// The task as an event of another calendar, in the core's words.
+  func calendarText(of task: String) async -> String? {
+    guard let driver else { return nil }
+    let input: JSON = ["id": .string(task), "now": now]
+    return await Task.detached(priority: .userInitiated) { driver.taskCalendar(input) }.value
+  }
+
   /// A new task's notes and lines after its checklist button.
   func draftChecklist(_ input: JSON) async -> DraftChecklist? {
     guard let driver else { return nil }
