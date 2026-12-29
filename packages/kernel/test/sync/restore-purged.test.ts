@@ -15,6 +15,7 @@ import {
   createList,
   createSection,
   drafts,
+  ensureProfile,
   generateKey,
   habitPrefsRecordId,
   HttpError,
@@ -23,6 +24,7 @@ import {
   moveHabit,
   moveItem,
   moveTree,
+  newId,
   purgeItems,
   purgeList,
   readAttachment,
@@ -33,6 +35,7 @@ import {
   updateHabit,
   updateItem,
   updateList,
+  updateProfile,
   updateSettings,
 } from '@ensydo/kernel';
 import type { FileTransport, LocalRecord, Transport } from '@ensydo/kernel';
@@ -1312,5 +1315,34 @@ describe('an older backup restored over a task changed since', () => {
       body: 'one\nthree\nfour',
       tags: ['x'],
     });
+  });
+});
+
+describe('what a restore says it left out', () => {
+  it('leaves the profiles out without counting them, and counts a list only viewed', async () => {
+    const { server, devices, list } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    await createItem(a, list, { title: 'one', order: 'a0' });
+    // The user's own and that of someone who shares theirs
+    const [mine, theirs] = [await newId(), await newId()];
+    for (const id of [mine, theirs]) {
+      await ensureProfile(a, id);
+      await updateProfile(a, id, { name: 'Ann' });
+    }
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    const profiles = [
+      { id: mine, kind: 'profile', role: 'owner' },
+      { id: theirs, kind: 'profile', role: 'viewer' },
+    ];
+    const spaces = [{ id: list, kind: 'list', role: 'owner' }, ...profiles] as never;
+    expect(backup.filter((r) => [mine, theirs].includes(r.space_id))).toHaveLength(2);
+    expect(await a.restoreBackup(backup, { userId, spaces })).toMatchObject({ skipped: 0 });
+    server.roles.set(list, 'viewer');
+    await a.sync();
+    // All that's in it, and its key
+    const skipped = backup.filter((r) => r.space_id === list).length + 1;
+    expect(skipped).toBeGreaterThan(2);
+    expect(await a.restoreBackup(backup, { userId, spaces })).toMatchObject({ skipped });
   });
 });
