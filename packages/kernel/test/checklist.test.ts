@@ -9,6 +9,7 @@ import {
   generateKey,
   MemoryStorage,
   SyncEngine,
+  updateChecklist,
   updateItem,
 } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../test-support/src/fake-server';
@@ -74,10 +75,52 @@ describe('changeChecklist', () => {
     await changeChecklist(e, task, { op: 'edit', line: 'n1', text: 'eggs' });
     await changeChecklist(e, task, { op: 'edit', line: 'm1', text: 'oat milk' });
     expect(await body()).toBe('For Sunday\n\n- [ ] oat milk\n- [ ] eggs');
+    // Emptied and typed anew it's still the one box.
+    await changeChecklist(e, task, { op: 'edit', line: 'n1', text: '' });
+    await changeChecklist(e, task, { op: 'edit', line: 'n1', text: 'ham' });
+    expect(await body()).toBe('For Sunday\n\n- [ ] oat milk\n- [ ] ham');
+    // A line the device that made it text hadn't heard of, so it isn't deleted.
+    await updateChecklist(e, task, { u1: { text: 'fi', done: null, order: 'b0' } });
+    await changeChecklist(e, task, { op: 'edit', line: 'u1', text: 'fish' });
+    await changeChecklist(e, task, { op: 'edit', line: 'u1', text: 'fish fingers' });
+    expect(await body()).toBe('For Sunday\n\n- [ ] oat milk\n- [ ] ham\n- [ ] fish fingers');
+    expect(await texts()).toEqual([]);
     // A note keeps its checklist, for when it's a task again.
     await updateItem(e, task, { checklistMode: true, kind: 'note' });
     await changeChecklist(e, task, { op: 'add', text: 'bread' });
     expect(await texts()).toEqual(['bread']);
+  });
+
+  it("never takes somebody else's box in the notes for a line that wasn't there (wfgdxuBA)", async () => {
+    const { e, task } = await setUp();
+    const body = async () => {
+      const p = (await e.storage.get(task))!.payload!;
+      return p.type === 'item' ? p.fields.body : null;
+    };
+    await updateItem(e, task, { checklistMode: false, body: '- [ ] milk\n- [ ] eggs' });
+    const line = (text: string, order: string, done: string | null = null) => ({
+      text,
+      done,
+      order,
+    });
+    await updateChecklist(e, task, {
+      u1: line('milk', 'b0'),
+      u2: line('fish', 'b1'),
+      u3: line('ham', 'b2', '2026-12-29T08:00:00.000Z'),
+    });
+    // The same words, only a space more, and a ticked one.
+    await changeChecklist(e, task, { op: 'edit', line: 'u1', text: 'milk for Ann' });
+    await changeChecklist(e, task, { op: 'edit', line: 'u2', text: 'fish ' });
+    await changeChecklist(e, task, { op: 'edit', line: 'u3', text: 'hams' });
+    expect(await body()).toBe('- [ ] milk\n- [ ] eggs\n- [ ] milk for Ann\n- [ ] fish\n- [x] hams');
+    // Of two boxes that say the same, the one ticked as the line is.
+    await updateItem(e, task, { body: '- [ ] hams\n- [x] hams' });
+    await changeChecklist(e, task, { op: 'edit', line: 'u3', text: 'two hams' });
+    expect(await body()).toBe('- [ ] hams\n- [x] two hams');
+    // A line break of another kind doesn't make a box of each save.
+    for (const text of ['two\u2028h', 'two\u2028ha', 'two\u2028ham'])
+      await changeChecklist(e, task, { op: 'edit', line: 'u3', text });
+    expect(await body()).toBe('- [ ] hams\n- [x] two ham');
   });
 
   it('does nothing to a task that is gone, or a line that is not there', async () => {

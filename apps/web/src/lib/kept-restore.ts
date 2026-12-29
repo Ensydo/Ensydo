@@ -205,7 +205,9 @@ async function redo(
   const entry = now.checklist?.[change.line!];
   const line = entry?.fields;
   if (change.op === 'add' && line) return leaves(act);
-  if (change.op !== 'add' && (!line || line.deletedAt)) return [];
+  // (A line of a checklist that became text is deleted: what's typed in it goes into the notes.)
+  const asText = change.op === 'edit' && !now.checklistMode;
+  if (change.op !== 'add' && (!line || (line.deletedAt && !asText))) return [];
   // Edited since (another device): that text stays, as a title does.
   const mine = own.flatMap(([f, text]) => (f === `line ${change.line!}` ? [text] : []));
   if (change.op === 'edit' && was !== undefined && ![was, ...mine].includes(line!.text))
