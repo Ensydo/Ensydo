@@ -112,15 +112,35 @@ fn order_of(line: &Obj) -> Option<&str> {
     line.get("order").and_then(Value::as_str)
 }
 
-/// The notes with a line of a checklist that was turned into text meanwhile: `text`, instead of
-/// the box saying `was` if there's one, else after everything.
-fn in_notes(notes: &str, was: &str, text: &str) -> String {
+/// A checklist's line that goes into the notes of a task whose checklist was turned into text.
+struct Noted {
+    /// What it said there; `None`: it isn't there yet.
+    was: Option<String>,
+    text: String,
+    done: bool,
+}
+
+/// A line's text as its box in the notes has it: no line breaks, which would end the box.
+fn boxed(text: &str) -> String {
+    let text = text.replace(['\r', '\n', '\u{2028}', '\u{2029}'], " ");
+    text.trim().to_owned()
+}
+
+/// The notes with `line`: in its box, of several saying the same rather one ticked as it is, else
+/// after everything. A line that wasn't there never takes another's box: the same words can be
+/// somebody else's line.
+fn in_notes(notes: &str, line: &Noted) -> String {
     let mut lines: Vec<String> = notes.split('\n').map(str::to_owned).collect();
-    let boxed = |l: &String| checkbox(l).is_some_and(|(_, t)| !was.is_empty() && t.trim() == was);
-    if let Some(line) = lines.iter_mut().find(|l| boxed(l)) {
-        let kept = line.len() - checkbox(line).map_or(0, |(_, t)| t.len());
-        line.truncate(kept);
-        line.push_str(text);
+    let was = line.was.as_deref().filter(|was| !was.is_empty());
+    let says = |l: &str, done: Option<bool>| {
+        checkbox(l).is_some_and(|(d, t)| was == Some(t.trim()) && done.is_none_or(|done| done == d))
+    };
+    let at = lines.iter().position(|l| says(l, Some(line.done)));
+    let at = at.or_else(|| lines.iter().position(|l| says(l, None)));
+    if let Some(old) = at.and_then(|at| lines.get_mut(at)) {
+        let kept = old.len() - checkbox(old).map_or(0, |(_, t)| t.len());
+        old.truncate(kept);
+        old.push_str(&line.text);
         return lines.join("\n");
     }
     let notes = notes.trim_end();
@@ -129,7 +149,8 @@ fn in_notes(notes: &str, was: &str, text: &str) -> String {
         Some(last) if checkbox(last).is_some() => "\n",
         Some(_) => "\n\n",
     };
-    format!("{notes}{apart}- [ ] {text}")
+    let tick = if line.done { 'x' } else { ' ' };
+    format!("{notes}{apart}- [{tick}] {}", line.text)
 }
 
 fn id_of(line: &Obj) -> Option<&str> {
@@ -167,7 +188,7 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
     // the notes, where the others went. The line is kept as they are, deleted, so typing on in it
     // and doing the same again after a reload find it (wfgdxuBA).
     let as_text = !truthy(stored.get("checklistMode"));
-    let mut noted: Option<(String, String)> = None;
+    let mut noted: Option<Noted> = None;
     let mut changes: IndexMap<String, Obj> = IndexMap::new();
     let one = |changes: &mut IndexMap<String, Obj>, line: &str, k: &str, v: Value| {
         let mut c = Obj::new();
@@ -207,7 +228,11 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
             c.insert("order".into(), json!(order));
             if as_text {
                 c.insert("deletedAt".into(), json!(iso_string(now)?));
-                noted = Some((String::new(), text.replace(['\r', '\n'], " ")));
+                noted = Some(Noted {
+                    was: None,
+                    text: boxed(text),
+                    done: false,
+                });
             }
             changes.insert(line.clone(), c);
             line
@@ -234,10 +259,23 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
             if text_of(l) == text {
                 return Ok(None);
             }
-            if as_text && truthy(l.get("deletedAt")) {
-                noted = Some((text_of(l).trim().to_owned(), text.trim().to_owned()));
+            // Emptied, its box stays as it is: what's typed next goes in its place.
+            if as_text && text.trim().is_empty() {
+                return Ok(None);
             }
             one(&mut changes, line, "text", json!(text));
+            if as_text {
+                let live = !truthy(l.get("deletedAt"));
+                noted = Some(Noted {
+                    was: (!live).then(|| boxed(text_of(l))),
+                    text: boxed(&text),
+                    done: truthy(l.get("done")),
+                });
+                // One the device that made it text hadn't heard of: in the notes now, as the others.
+                if let Some(c) = changes.get_mut(line).filter(|_| live) {
+                    c.insert("deletedAt".into(), json!(iso_string(now)?));
+                }
+            }
             line.clone()
         }
         Change::Move { line, to } => {
@@ -279,12 +317,12 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
             line.clone()
         }
     };
-    match noted.filter(|(was, text)| was != text) {
-        Some((was, text)) if !text.is_empty() => {
-            let body = |notes: &str| in_notes(notes, &was, &text);
+    match noted.filter(|n| !n.text.is_empty() && n.was.as_ref() != Some(&n.text)) {
+        Some(line) => {
+            let body = |notes: &str| in_notes(notes, &line);
             update_checklist_over(engine, id, &changes, &Obj::new(), &body, now).await?;
         }
-        _ => update_checklist(engine, id, &changes, now).await?,
+        None => update_checklist(engine, id, &changes, now).await?,
     }
     Ok(Some(written))
 }
