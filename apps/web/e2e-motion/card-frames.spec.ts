@@ -52,7 +52,7 @@ import type { Gesture } from '../src/lib/motion-lab/stage';
 import { spikes, underWay } from '../src/lib/motion-lab/frame-spikes';
 import { layersGone, layersStory, type LayerTree } from './card-layers';
 import { perform, touchOnlyPhone } from './perform';
-import { closePhone, launchPhone, within } from './phone-browser';
+import { PHONE_ARGS, closePhone, launchPhone, within } from './phone-browser';
 import { openStage, PHONE } from './stage';
 
 const OUT = resolve('motion-results/card-frames');
@@ -279,7 +279,13 @@ async function phone(
       { timeout: 20_000 },
     );
   const context = await launchPhone(
-    () => device.launchBrowser({ hasTouch: true, isMobile: true, ...(pkg ? { pkg } : {}) }),
+    () =>
+      device.launchBrowser({
+        hasTouch: true,
+        isMobile: true,
+        args: PHONE_ARGS,
+        ...(pkg ? { pkg } : {}),
+      }),
     stop,
   );
   return {

@@ -1,7 +1,7 @@
 /**
  * The phone's floating new task's card with the real on-screen keyboard (AdUlO6IO): it sits right
  * above the keyboard, the first time once the page has resized for it, the next time at once
- * (where the keyboard ended before) without moving when it's up. The motion itself is the motion
+ * (where the keyboard ended before), without moving when it's up. The motion itself is the motion
  * lab's `phone-new-floating-keyboard` (a simulated keyboard, every frame judged); this is what the
  * simulation can't tell: that the keyboard really comes, really resizes the page, and where.
  *
@@ -15,7 +15,7 @@ import { resolve } from 'node:path';
 import { _android, expect, test, type Page } from './fixtures';
 import { openStage, type Stage } from './stage';
 import { fabAt, writeNew } from './perform';
-import { closePhone, launchPhone, within } from './phone-browser';
+import { PHONE_ARGS, closePhone, launchPhone, within } from './phone-browser';
 
 const ANDROID = process.env.MOTION_ANDROID;
 const OUT = resolve('motion-results/keyboard-card');
@@ -27,6 +27,22 @@ const keyboardShown = () => /mInputShown=true/.test(adb('shell', 'dumpsys', 'inp
 /** The keyboard's window is on screen (has a surface): what `mInputShown` alone doesn't say */
 const keyboardDrawn = () =>
   /mHasSurface=true/.test(adb('shell', 'dumpsys', 'window', 'InputMethod'));
+/**
+ * The phone's network, on or off, once Android says so (`svc` returns before). Only while no page
+ * loads: the browser drops its open requests when the network changes, those through adb too.
+ */
+async function network(on: boolean) {
+  for (const what of ['wifi', 'data']) adb('shell', 'svc', what, on ? 'enable' : 'disable');
+  await expect
+    .poll(
+      () => /Active default network: (\S+)/.exec(adb('shell', 'dumpsys', 'connectivity'))?.[1],
+      {
+        message: `the phone's network ${on ? 'on' : 'off'}`,
+        timeout: 30_000,
+      },
+    )
+    .toMatch(on ? /^\d+$/ : /^none$/);
+}
 
 /** The lines of `adb shell dumpsys <what>` that match `keep` */
 function dumpsys(what: string, keep: RegExp) {
@@ -74,7 +90,13 @@ async function phonePage(): Promise<{ page: Page; done: () => Promise<void> }> {
   const pkg = process.env.MOTION_ANDROID_PKG;
   const stop = () => void adb('shell', 'am', 'force-stop', pkg ?? 'com.android.chrome');
   const context = await launchPhone(
-    () => device.launchBrowser({ hasTouch: true, isMobile: true, ...(pkg ? { pkg } : {}) }),
+    () =>
+      device.launchBrowser({
+        hasTouch: true,
+        isMobile: true,
+        args: PHONE_ARGS,
+        ...(pkg ? { pkg } : {}),
+      }),
     stop,
   );
   const page = context.pages()[0] ?? (await within('newPage', 60_000, context.newPage()));
@@ -109,31 +131,47 @@ const look = (page: Page) =>
       ),
   );
 
+/** [ms since the recording began, the window's height, the card's bottom (null: no card)] */
+type Frame = [number, number, number | null];
+
 /**
  * Records every frame's window height and card bottom (rounded CSS px) from now on, until
- * `recordedFrames`; frames without the card are left out.
+ * `recordedFrames` or the next `recordFrames` (null: no card yet, or still hidden, not at its
+ * place: it waits a moment for the motion that grows it out of the +). While it grows it's drawn
+ * from the +'s box, its place already the one it rests in: that place, its layout box (as
+ * keyboard-late.spec.ts).
  */
 const recordFrames = (page: Page) =>
   page.evaluate(() => {
-    const w = window as unknown as { kbFrames_: number[][]; kbStop_?: boolean };
-    w.kbFrames_ = [];
-    w.kbStop_ = false;
+    const w = window as unknown as { kbFrames_?: Frame[] };
+    const frames: Frame[] = (w.kbFrames_ = []);
     const t0 = performance.now();
     const loop = () => {
-      const r = document.querySelector('[data-testid=new-task-card]')?.getBoundingClientRect();
-      if (r)
-        w.kbFrames_.push([Math.round(performance.now() - t0), innerHeight, Math.round(r.bottom)]);
-      if (!w.kbStop_) requestAnimationFrame(loop);
+      if (w.kbFrames_ !== frames) return;
+      const el = document.querySelector<HTMLElement>('[data-testid=new-task-card]');
+      const bottom =
+        !el || el.style.visibility === 'hidden'
+          ? null
+          : document.querySelector('[data-plus-ghost]')
+            ? el.offsetTop + el.offsetHeight
+            : el.getBoundingClientRect().bottom;
+      frames.push([
+        Math.round(performance.now() - t0),
+        innerHeight,
+        bottom === null ? null : Math.round(bottom),
+      ]);
+      requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
   });
 
-/** The frames `recordFrames` saw: [ms since it started, window height, card bottom] */
+/** The frames `recordFrames` saw; it stops */
 const recordedFrames = (page: Page) =>
   page.evaluate(() => {
-    const w = window as unknown as { kbFrames_: number[][]; kbStop_?: boolean };
-    w.kbStop_ = true;
-    return w.kbFrames_ as [number, number, number][];
+    const w = window as unknown as { kbFrames_?: Frame[] };
+    const frames = w.kbFrames_ ?? [];
+    w.kbFrames_ = undefined;
+    return frames;
   });
 
 /** What the page knows about the keyboard, for failure messages */
@@ -226,23 +264,20 @@ async function keyboardDown(page: Page, full: number) {
 }
 
 /**
- * + tapped (`after` runs right after each tap), until the keyboard really shows. The emulator's
- * Android now and then drops the show: `mInputShown=true`, but the keyboard's window never gets
- * a surface (ImeTracker: show `setFinished … STATUS_TIMEOUT`), and the page never resizes; then
- * the card is dropped and + tapped once more (LSwyUVvL, 3 of ~60 runs on a 1.5 GB emulator).
+ * + tapped, until the keyboard really shows; every frame from before the tap is recorded
+ * (`recordFrames`). The emulator's Android now and then drops the show: `mInputShown=true`, but
+ * the keyboard's window never gets a surface (ImeTracker: show `setFinished … STATUS_TIMEOUT`),
+ * and the page never resizes; then the card is dropped and + tapped once more (LSwyUVvL, 3 of ~60
+ * runs on a 1.5 GB emulator).
  * Or Android never takes the show at all (`mInputShown=false`): what has the focus is logged
  * first (`noShowSeen`, zm7bSIdc).
  */
-async function tapUntilKeyboard(
-  page: Page,
-  stage: Stage,
-  full: number,
-  after: () => Promise<void>,
-) {
+async function tapUntilKeyboard(page: Page, stage: Stage, full: number) {
   for (let i = 0; ; i++) {
+    // (From before the tap: once the title is written, the page has long resized.)
+    await recordFrames(page);
     await tapNew(page, stage);
     await expect(page.getByTestId('new-task-card')).toHaveAttribute('data-floating');
-    await after();
     const drawn = await expect
       .poll(() => keyboardDrawn(), { timeout: 8000 })
       .toBe(true)
@@ -292,7 +327,7 @@ test('phone, real keyboard: the floating new task sits right above it', async ()
       );
 
     // + taps: the card floats; the keyboard comes and the page resizes for it.
-    await tapUntilKeyboard(page, stage, full, async () => {});
+    await tapUntilKeyboard(page, stage, full);
     expect(keyboardShown()).toBe(true);
     await expect
       .poll(async () => (await look(page)).h, { timeout: 10_000 })
@@ -308,12 +343,15 @@ test('phone, real keyboard: the floating new task sits right above it', async ()
         { timeout: 10_000 },
       )
       .toBe(true);
-    const up = (await look(page)).h;
     await page.waitForTimeout(800);
     shot('first');
+    // Where the keyboard ended, and the card on it: read once both have come to rest.
     const first = await look(page);
-    expect(first.bottom!).toBeLessThanOrEqual(up);
-    expect(first.bottom!).toBeGreaterThan(up - 32);
+    const up = first.h;
+    const firstFrames = await recordedFrames(page);
+    const toldFirst = JSON.stringify({ full, first, firstFrames });
+    expect(first.bottom!, toldFirst).toBeLessThanOrEqual(up);
+    expect(first.bottom!, toldFirst).toBeGreaterThan(up - 32);
 
     // Added; the keyboard goes.
     await enterAdds(page);
@@ -325,18 +363,11 @@ test('phone, real keyboard: the floating new task sits right above it', async ()
     // Next time: right where the keyboard ended, before the page has resized; nothing moves
     // once it has. Every frame is judged, not one look: Brave's resize events come at its own
     // pace (one with nothing changed sent the card behind the keyboard and back, LSwyUVvL).
-    let early!: Awaited<ReturnType<typeof look>>;
-    await tapUntilKeyboard(page, stage, full, async () => {
-      await recordFrames(page);
-      early = await look(page);
-      const told = `next time, before the resize: ${JSON.stringify({ up, full, early })}`;
-      expect(early.bottom!, told).toBeLessThanOrEqual(up);
-      expect(early.bottom!, told).toBeGreaterThan(up - 32);
-    });
+    await tapUntilKeyboard(page, stage, full);
     expect(keyboardShown()).toBe(true);
     await expect
       .poll(async () => (await look(page)).h, { timeout: 10_000 })
-      .toBe(up)
+      .toBeLessThan(full - 150)
       .catch(async (e: Error) => {
         throw new Error(`next time, the page didn't resize: ${await why(page)}\n${e.message}`);
       });
@@ -344,14 +375,19 @@ test('phone, real keyboard: the floating new task sits right above it', async ()
     shot('again');
     const again = await look(page);
     const frames = await recordedFrames(page);
+    const told = `next time: ${JSON.stringify({ full, up, first, again })}, frames [ms, window, bottom] ${JSON.stringify(frames)}, the first time's ${JSON.stringify(firstFrames)}`;
+    // The page resizes once, to where it did before. (Seen in the frames without the card too: on
+    // a slow phone the keyboard can have resized it before the card's first frame.)
+    const heights = frames.map(([, h]) => h);
     expect(
-      Math.abs(again.bottom! - early.bottom!),
-      `next time, moved: ${JSON.stringify({ up, early, again, frames })}`,
-    ).toBeLessThan(3);
-    const off = frames.filter(([, , b]) => b > up + 1 || b <= up - 32);
+      heights.filter((h, i) => h !== heights[i - 1]),
+      told,
+    ).toEqual([full, up]);
+    // The card is where it was the first time, in every frame, before the resize and after.
+    expect(Math.abs(again.bottom! - first.bottom!), `moved; ${told}`).toBeLessThan(3);
     expect(
-      off,
-      `next time, frames [ms, window, bottom] off the keyboard: ${JSON.stringify(frames)}`,
+      frames.filter(([, , b]) => b !== null && Math.abs(b - first.bottom!) >= 3),
+      `off the keyboard; ${told}`,
     ).toEqual([]);
     // Escape: it's dropped, the keyboard goes.
     await page.keyboard.press('Escape');
@@ -359,5 +395,24 @@ test('phone, real keyboard: the floating new task sits right above it', async ()
     await keyboardDown(page, full);
   } finally {
     await done();
+  }
+});
+
+// The browser's own bar for it took 21 px off the page some 11 s after the network went, so the
+// page above the keyboard was shorter than the time before (PHONE_ARGS, AGvzrtMO).
+test('phone: the page keeps its height when the phone goes offline', async () => {
+  const { page, done } = await phonePage();
+  try {
+    await openStage(page, 'phone-new-floating-keyboard', { rest: 1000 });
+    const full = (await look(page)).h;
+    await recordFrames(page);
+    await network(false);
+    await page.waitForTimeout(25_000);
+    const heights = (await recordedFrames(page)).map(([, h]) => h);
+    expect([...new Set(heights)]).toEqual([full]);
+  } finally {
+    await done();
+    // (Logged only: a dead emulator's adb error mustn't replace the test's own.)
+    await network(true).catch((e: unknown) => console.log(`no network again: ${String(e)}`));
   }
 });
