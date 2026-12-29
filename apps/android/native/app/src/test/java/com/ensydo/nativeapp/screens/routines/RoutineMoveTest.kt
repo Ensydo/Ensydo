@@ -30,7 +30,7 @@ class RoutineMoveTest {
         assertEquals(listOf(true, false), mine.lists.map { it.others })
         assertEquals(MovePick(null, "together"), mine.pick)
         assertEquals(MoveAction.None, mine.action)
-        val home = "c0313260-388a-4928-b303-b7e22c7f1065"
+        val home = sample.getJSONArray("calls").getJSONObject(0).getString("list")
         val toHome = RoutineMoveModel.parse(sheets.getJSONObject(1))
         assertEquals(MoveAction.MoveTo(home, "Home"), toHome.action)
         assertEquals(listOf(true, false), toHome.lists.map { it.picked })
@@ -84,13 +84,17 @@ class RoutineMoveTest {
     fun aMoveOpensTheNewRoutineAndToastsUnlessOnlyItsModeChanged() {
         val calls = sample.getJSONArray("calls")
         val ends = List(calls.length()) { CheckinEnd.parse(calls.getJSONObject(it).toString()) }
-        assertEquals(CheckinEnd.Moved("h", "eb1e7aa8-6bd2-4d79-84cd-62464855c2bb", "Read", "Home", true), ends[0])
+        // The IDs are the sample's own: they change when it's written anew.
+        val (there, same, back) = List(3) { calls.getJSONObject(it).getString("moved") }
+        assertEquals(3, setOf("h", there, back).size)
+        assertEquals(there, same)
+        assertEquals(CheckinEnd.Moved("h", there, "Read", "Home", true), ends[0])
         assertEquals(
-            CheckinEnd.Moved("eb1e7aa8-6bd2-4d79-84cd-62464855c2bb", "eb1e7aa8-6bd2-4d79-84cd-62464855c2bb", "Read", "Home", false),
+            CheckinEnd.Moved(there, there, "Read", "Home", false),
             ends[1],
         )
         assertEquals(
-            CheckinEnd.Moved("eb1e7aa8-6bd2-4d79-84cd-62464855c2bb", "4a01075f-e004-45a3-ae94-88d00d4133db", "Read", null, true),
+            CheckinEnd.Moved(there, back, "Read", null, true),
             ends[2],
         )
         // A move the core refused says so.
