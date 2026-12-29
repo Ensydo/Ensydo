@@ -333,6 +333,8 @@ pub(crate) struct State {
     pub refused: BTreeMap<String, (u64, i64)>,
     /// What went out in pushes without an answer, by ID, oldest first: the server may have stored
     /// it. Where it did, that's what the text here was written on ([`SyncEngine::sent_base`]).
+    /// Texts and sets are also kept with their record, for the next start (`LocalRecord::sent`),
+    /// but there before they go out: only what's here did.
     pub unanswered: BTreeMap<String, Vec<Obj>>,
     /// Purges the server refused by themselves, by ID: when (ms). They stay queued, and are sent
     /// again after `REFUSED_MS`.

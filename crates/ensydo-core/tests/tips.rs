@@ -402,6 +402,7 @@ fn with_tasks(tasks: &[(&str, Value)]) -> World {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         };
         w.records.insert((*id).into(), record);
     }

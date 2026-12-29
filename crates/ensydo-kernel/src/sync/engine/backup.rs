@@ -969,6 +969,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             rev: cur.as_ref().map_or(0, |c| c.rev) + 1,
                             synced: cur.as_ref().and_then(|c| c.synced.clone()),
                             pending: cur.and_then(|c| c.pending),
+                            sent: Vec::new(),
                         }));
                     }
                     let Some(next) = ready.get(id) else {

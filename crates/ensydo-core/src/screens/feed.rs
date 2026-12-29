@@ -861,6 +861,7 @@ pub(super) fn history_record(
         rev,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

@@ -1176,6 +1176,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     dirty: c.dirty || writes,
                     rev: c.rev + u64::from(writes),
                     pending: None,
+                    sent: Vec::new(),
                     ..c.clone()
                 },
                 false,
@@ -1201,6 +1202,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         rev: 0,
                         synced: None,
                         pending: Some(r.clone()),
+                        sent: Vec::new(),
                     },
                     false,
                 ),
@@ -1239,6 +1241,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         dirty: c.dirty || writes,
                         rev: c.rev + u64::from(writes),
                         pending: None,
+                        sent: Vec::new(),
                         ..c.clone()
                     },
                     false,
@@ -1294,7 +1297,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     Some(c) if !c.dirty && kind(cp) == "settings" => Some(merge_base(cp)?),
                     _ => None,
                 };
-                let sent = self.sent_base(&r.id, payload)?;
+                let sent = self.sent_base(&r.id, cur, payload)?;
                 let base = own
                     .as_ref()
                     .or(sent.as_ref())
@@ -1345,6 +1348,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 rev: cur.map_or(0, |c| c.rev) + u64::from(dirty),
                 synced: Some(merge_base(payload)?),
                 pending: waiting,
+                sent: Vec::new(),
             },
             fresh,
         )))

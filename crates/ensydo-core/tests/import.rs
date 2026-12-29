@@ -66,6 +66,7 @@ impl World {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         };
         for r in records {
             let is_list = r.payload.as_ref().is_some_and(|p| p["type"] == "list");
@@ -344,6 +345,7 @@ fn record(id: &str, space: &str, kind: &str, fields: &Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

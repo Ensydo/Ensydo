@@ -276,12 +276,7 @@ impl World {
             StorageOp::PutIfUnchanged { rows } => {
                 let conflicts: Vec<String> = rows
                     .iter()
-                    .filter(|row| {
-                        let stored = self.records.get(&row.record.id);
-                        stored.map_or((0, 0, None), |s| {
-                            (s.rev, s.seq, s.pending.as_ref().map(|p| p.seq))
-                        }) != (row.base_rev, row.base_seq, row.base_pending_seq)
-                    })
+                    .filter(|row| !row.unmoved(self.records.get(&row.record.id)))
                     .map(|row| row.record.id.clone())
                     .collect();
                 if conflicts.is_empty() {
@@ -535,6 +530,7 @@ fn a_write_sets_a_lists_description() {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     };
     w.records.insert("list-1".into(), list);
     w.event(SyncEvent::Write {
@@ -707,6 +703,40 @@ fn a_compare_and_set_against_a_pending_copy_stored_meanwhile() {
     assert_eq!(w.title("a"), Some("A2"));
 }
 
+/// A push notes what it sends with the record (`LocalRecord::sent`), which moves neither `rev` nor
+/// `seq`. A line typed at that moment read the record before the note: its put is refused too, or
+/// it would write the note away (Zyx6h8Tk).
+#[test]
+fn a_compare_and_set_against_what_a_push_noted_meanwhile() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    let typed = |was: &str, text: &str| SyncEvent::WriteText {
+        now: T0,
+        record: at("a"),
+        field: "body".into(),
+        text: text.into(),
+        was: was.into(),
+    };
+    w.event(typed("", "one"));
+    w.settle();
+    let is_put = |r: &Request| matches!(op_of(r), Some(StorageOp::PutIfUnchanged { .. }));
+    w.event(SyncEvent::Sync { now: T0 });
+    w.answer_while(|_, r| !is_put(r));
+    let note = w.open[0].id.unwrap();
+    w.event(typed("one", "one two"));
+    w.answer_while(|_, r| !is_put(r));
+    let put = w.open.iter().filter_map(|r| r.id).find(|id| *id != note);
+    w.answer(note);
+    let sent = w.records["a"].sent.clone();
+    assert_eq!(sent.len(), 1);
+    w.answer(put.unwrap());
+    w.settle_until_push();
+    let a = &w.records["a"];
+    assert_eq!(a.payload.as_ref().unwrap()["fields"]["body"], "one two");
+    assert_eq!(a.sent, sent);
+}
+
 /// A device's record as the server would hand it over, encrypted with the master key.
 fn incoming(id: &str, title: &str, stamp: &str, seq: u64) -> ServerRecord {
     struct Counter(u8);
@@ -794,6 +824,7 @@ fn modify_in_steps_keeps_its_steps() {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     };
     w.records.insert("r220".into(), r220);
     let put = w
@@ -1382,6 +1413,7 @@ fn a_write_without_a_key_takes_the_lists_key_else_the_stored_one() {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         };
         w.records.insert(id, key);
     }

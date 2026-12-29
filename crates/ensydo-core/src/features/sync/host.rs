@@ -342,15 +342,9 @@ impl HostStorage {
             let read = self.get_many(ids).await?;
             let mut rows = Vec::new();
             for (id, cur) in ids.iter().zip(read) {
-                let (base_rev, base_seq) = cur.as_ref().map_or((0, 0), |c| (c.rev, c.seq));
-                let base_pending_seq = pending_seq(cur.as_ref());
+                let over = PutRow::over(cur.as_ref());
                 match f(cur, id) {
-                    Ok(Some(record)) => rows.push(PutRow {
-                        base_rev,
-                        base_seq,
-                        base_pending_seq,
-                        record,
-                    }),
+                    Ok(Some(record)) => rows.push(over(record)),
                     Ok(None) => {}
                     Err(Abort) => return Err(StorageError::aborted()),
                 }
@@ -367,11 +361,6 @@ impl HostStorage {
         }
         Err(StorageError("records kept changing".to_owned()))
     }
-}
-
-/// The `seq` of a stored record's pending copy, for [`PutRow::base_pending_seq`].
-fn pending_seq(cur: Option<&LocalRecord>) -> Option<u64> {
-    cur.and_then(|c| c.pending.as_ref()).map(|p| p.seq)
 }
 
 impl StorageAdapter for HostStorage {

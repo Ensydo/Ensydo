@@ -1039,6 +1039,7 @@ fn what_an_old_build_wrote_in_another_tab_still_gets_to_the_server() {
         dirty: true,
         rev: 1,
         synced: None,
+        sent: Vec::new(),
         pending: None,
     };
     a.storage.r.borrow_mut().insert(old.clone(), written);

@@ -25,6 +25,7 @@ fn record(id: &str, space: &str, kind: &str, fields: &Value, rev: u64) -> LocalR
         rev,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

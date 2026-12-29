@@ -694,6 +694,7 @@ impl CutMove {
                 .iter()
                 .map(|r| LocalRecord {
                     pending: None,
+                    sent: Vec::new(),
                     ..r.clone()
                 })
                 .collect(),

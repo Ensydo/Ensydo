@@ -17,11 +17,11 @@ use super::{
     parse_key_id,
 };
 use crate::js::stringify_fields;
-use crate::merge::{Obj, merge_base};
+use crate::merge::{Obj, merge_base, time_of};
 use crate::moved::changed_since;
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::sync::shell::{Shell, ShellRandom};
-use crate::sync::storage::{LocalRecord, StorageAdapter};
+use crate::sync::storage::{LocalRecord, Sent, StorageAdapter};
 use crate::sync::transport::{Transport, TransportError};
 use crate::sync::trash_mark::{in_trash, trash_mark, trash_parent_id, trashed_anew};
 
@@ -29,6 +29,11 @@ use crate::sync::trash_mark::{in_trash, trash_mark, trash_parent_id, trashed_ane
 pub(super) const MAX_REFUSED: usize = 10;
 /// How many versions sent without an answer are kept of a record ([`SyncEngine::sent_base`]).
 const MAX_UNANSWERED: usize = 32;
+/// How many of them are kept with the record for the next start (`LocalRecord::sent`), and how
+/// long they are together at most. A pull goes before each push and empties them if the server has
+/// anything newer, so there's rarely more than one.
+const MAX_SENT: usize = 8;
+const MAX_SENT_BYTES: usize = 256 * 1024;
 /// How long a refused record waits before it's sent again as it is.
 pub(super) const REFUSED_MS: i64 = 60 * 60 * 1000;
 
@@ -77,6 +82,39 @@ impl PushTargets {
 
 fn type_of(p: Option<&Obj>) -> Option<&str> {
     p.and_then(|p| p.get("type")).and_then(Value::as_str)
+}
+
+/// Whether a text or set in `base` isn't the one last synced. One only written again the same has
+/// the last synced version for its base either way.
+fn texts_changed(base: &Obj, synced: Option<&Obj>) -> bool {
+    let field = |k: &str| synced.and_then(|s| s.get("fields")?.get(k));
+    let empty = |v: &Value| match v {
+        Value::Null => true,
+        Value::String(s) => s.is_empty(),
+        Value::Array(a) => a.is_empty(),
+        _ => false,
+    };
+    let fields = base.get("fields").and_then(Value::as_object);
+    fields.is_some_and(|f| {
+        f.iter()
+            .any(|(k, v)| field(k).map_or_else(|| !empty(v), |was| was != v))
+    })
+}
+
+/// What a push noted of the records it sends ([`SyncEngine::keep_sent`]).
+struct Noted {
+    /// Its ID, made here and only for the note.
+    push: String,
+    /// The records it's noted with.
+    ids: BTreeSet<String>,
+}
+
+/// `sent` without what `push` sent, `None` if it isn't in there.
+fn without(sent: &[Sent], push: &str) -> Option<Vec<Sent>> {
+    let at = sent.iter().rposition(|s| s.push == push)?;
+    let mut sent = sent.to_vec();
+    sent.remove(at);
+    Some(sent)
 }
 
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
@@ -530,27 +568,114 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(())
     }
 
-    /// The version a push without an answer sent that the server has now, if it does: what the
-    /// one here was written on, so it's the merge base. Against the older one a line typed on
-    /// since would be there twice, half and whole.
-    pub(crate) fn sent_base(&self, id: &str, payload: &Obj) -> Result<Option<Obj>> {
-        let st = self.st();
-        let Some(sent) = st.unanswered.get(id) else {
+    /// Keeps the texts and sets about to go out with their records (`LocalRecord::sent`), for a
+    /// push whose answer never comes. Returns the push's ID and which records it's noted with, where
+    /// there are any. A store that can't take it doesn't stop the push: what's written here has to
+    /// get off a device that's full.
+    async fn keep_sent(&self, batch: &[(PushRecord, LocalRecord)]) -> Result<Option<Noted>> {
+        let mut going: BTreeMap<&str, (u64, Obj)> = BTreeMap::new();
+        for (record, local) in batch {
+            let Some(payload) = &local.payload else {
+                continue;
+            };
+            if matches!(type_of(Some(payload)), Some("key" | "log")) {
+                continue;
+            }
+            let base = merge_base(payload)?;
+            if texts_changed(&base, local.synced.as_ref()) {
+                going.insert(&local.id, (record.base_seq, base));
+            }
+        }
+        if going.is_empty() {
             return Ok(None);
-        };
-        let now = merge_base(payload)?;
-        Ok(sent
-            .iter()
-            .find(|s| s.get("type") == now.get("type") && s.get("fields") == now.get("fields"))
-            .cloned())
+        }
+        let push = crate::ids::new_id(&mut ShellRandom(&self.shell));
+        let ids: Vec<String> = going.keys().map(|id| (*id).to_owned()).collect();
+        let mut added: BTreeSet<String> = BTreeSet::new();
+        let stored = self
+            .storage
+            .modify(&ids, &mut |cur: Option<LocalRecord>, id: &str| {
+                // Called again when the transaction is: the last call counts.
+                added.remove(id);
+                let (Some(cur), Some((base_seq, base))) = (cur, going.get(id)) else {
+                    return Ok(None);
+                };
+                // Another tab merged a newer version meanwhile: this isn't what that's built on.
+                let size = |s: &Obj| stringify_fields(s).len();
+                if cur.seq != *base_seq || size(base) > MAX_SENT_BYTES {
+                    return Ok(None);
+                }
+                let mut sent = cur.sent.clone();
+                sent.push(Sent {
+                    push: push.clone(),
+                    version: base.clone(),
+                });
+                let mut total: usize = sent.iter().map(|s| size(&s.version)).sum();
+                while sent.len() > MAX_SENT || total > MAX_SENT_BYTES {
+                    total -= size(&sent.remove(0).version);
+                }
+                added.insert(id.to_owned());
+                Ok(Some(LocalRecord { sent, ..cur }))
+            })
+            .await;
+        if stored.is_err() {
+            self.shell
+                .warn("couldn't note what this push sends, sending it all the same");
+            return Ok(None);
+        }
+        Ok((!added.is_empty()).then_some(Noted { push, ids: added }))
     }
 
-    /// What the last push without an answer sent of a record the server turned out to have, where
+    /// Takes out what a push the server refused had added ([`Self::keep_sent`]): it never had it.
+    /// Where that fails they stay, which does no harm: no version of the server's is one of them.
+    async fn forget_sent(&self, noted: &Noted) {
+        let ids: Vec<String> = noted.ids.iter().cloned().collect();
+        let _ = self
+            .storage
+            .modify(&ids, &mut |cur: Option<LocalRecord>, _: &str| {
+                Ok(cur.and_then(|cur| {
+                    let sent = without(&cur.sent, &noted.push)?;
+                    Some(LocalRecord { sent, ..cur })
+                }))
+            })
+            .await;
+    }
+
+    /// The version a push without an answer sent that the server has now, if it does: what the
+    /// one here (`cur`) was written on, so it's the merge base. Against the older one a line typed
+    /// on since would be there twice, half and whole. The very same write, so its times too: the
+    /// same text written by somebody else, where the push never arrived, is theirs to keep.
+    pub(crate) fn sent_base(
+        &self,
+        id: &str,
+        cur: Option<&LocalRecord>,
+        payload: &Obj,
+    ) -> Result<Option<Obj>> {
+        let st = self.st();
+        let stored = cur.into_iter().flat_map(|c| &c.sent).map(|s| &s.version);
+        let sent = st.unanswered.get(id).map_or(&[][..], Vec::as_slice);
+        if sent.is_empty() && cur.is_none_or(|c| c.sent.is_empty()) {
+            return Ok(None);
+        }
+        let now = merge_base(payload)?;
+        let fields = now.get("fields").and_then(Value::as_object);
+        let same_write = |s: &&Obj| {
+            s.get("type") == now.get("type")
+                && s.get("fields") == now.get("fields")
+                && fields.is_none_or(|f| f.keys().all(|k| time_of(s, k) == time_of(&now, k)))
+        };
+        Ok(sent.iter().chain(stored).find(same_write).cloned())
+    }
+
+    /// What the only push without an answer sent of a record the server turned out to have, where
     /// this device knows no synced version: what's here and the version elsewhere were both written
-    /// on it. The last of several: a pull goes before each push, and would have brought an earlier
-    /// one that got there.
+    /// on it. With several nobody can say which got there: none then, and the draft shows more
+    /// rather than less. (`LocalRecord::sent` isn't asked: what's there may never have gone out.)
     pub(crate) fn last_sent(&self, id: &str) -> Option<Obj> {
-        self.st().unanswered.get(id)?.last().cloned()
+        match self.st().unanswered.get(id)?.as_slice() {
+            [only] => Some(only.clone()),
+            _ => None,
+        }
     }
 
     /// `pushBatch`: sends one request and takes the server's answer in: seqs, conflicts, spaces
@@ -559,6 +684,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if batch.is_empty() {
             return Ok(());
         }
+        let noted = self.keep_sent(batch).await?;
         let request = PushRequest {
             protocol: None,
             records: batch.iter().map(|(record, _)| record.clone()).collect(),
@@ -575,7 +701,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         ..
                     }
                 );
-                if !refused {
+                if refused {
+                    if let Some(noted) = &noted {
+                        self.forget_sent(noted).await;
+                    }
+                } else {
                     self.keep_unanswered(batch)?;
                 }
                 return Err(err.into());
@@ -605,9 +735,20 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 bases.insert(id, base);
             }
         }
-        let ids: Vec<String> = seqs.keys().cloned().collect();
+        // Also those it didn't take (paused, full, a conflict): what this push noted goes, before
+        // the conflicts are merged.
+        let left = (noted.iter())
+            .flat_map(|n| &n.ids)
+            .filter(|id| !seqs.contains_key(*id));
+        let ids: Vec<String> = seqs.keys().chain(left).cloned().collect();
         self.storage
             .modify(&ids, &mut |cur: Option<LocalRecord>, id: &str| {
+                if !seqs.contains_key(id) {
+                    return Ok(cur.and_then(|cur| {
+                        let sent = without(&cur.sent, &noted.as_ref()?.push)?;
+                        Some(LocalRecord { sent, ..cur })
+                    }));
+                }
                 let (Some((record, pushed)), Some(cur), Some(seq)) =
                     (sent.get(id), cur, seqs.get(id).copied())
                 else {
@@ -620,6 +761,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     seq,
                     synced: bases.get(id).cloned().flatten(),
                     dirty: if unchanged { false } else { cur.dirty },
+                    sent: Vec::new(),
                     ..cur
                 }))
             })

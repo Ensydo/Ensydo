@@ -1566,6 +1566,7 @@ mod tests {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         };
         let find = |there: &[LocalRecord], body: &str, written: &str| {
             comment_copy(&comment(body, written, "old", written), &["copy"], there)

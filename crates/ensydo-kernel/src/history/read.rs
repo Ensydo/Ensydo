@@ -645,6 +645,7 @@ mod tests {
             rev: 1,
             synced: None,
             pending: None,
+            sent: Vec::new(),
         }
     }
     fn item(id: &str, space: &str, f: Value, at: f64) -> LocalRecord {

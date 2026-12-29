@@ -159,6 +159,7 @@ fn merged(here: &LocalRecord, there: &LocalRecord, rules: Rules<'_>) -> Result<J
         payload: Some(now),
         dirty,
         rev: here.rev.max(there.rev).saturating_add(1),
+        sent: Vec::new(),
         ..there.clone()
     };
     Ok(Joined {

@@ -32,6 +32,21 @@ pub struct LocalRecord {
     pub synced: Option<Obj>,
     /// A server version that couldn't be merged yet, retried on every sync.
     pub pending: Option<ServerRecord>,
+    /// What went out of its texts and sets since the last server version merged in, without an
+    /// answer (`mergeBase` of each, oldest first): the server may have stored it, and then that's
+    /// what the text here was written on (`SyncEngine::sent_base`). Written before the push, so it
+    /// outlives the app; whatever sets `seq` or `synced` empties it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sent: Vec<Sent>,
+}
+
+/// A version of a record that went out in a push ([`LocalRecord::sent`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Sent {
+    /// The push: an ID made for it, which tells two of the same version apart.
+    pub push: String,
+    /// `mergeBase` of what it sent.
+    pub version: Obj,
 }
 
 /// What a storage call failed with (an exception from the shell's storage).

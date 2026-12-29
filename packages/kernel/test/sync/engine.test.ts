@@ -5668,6 +5668,247 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       });
   });
 
+  describe('what a push sent is known at the next start too (Zyx6h8Tk)', () => {
+    /** Two devices of a user with a task, synced. `reopened` starts A's app again on its storage. */
+    async function closing(fields: { body?: string }, storage?: MemoryStorage) {
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      const start = (on: MemoryStorage) =>
+        SyncEngine.create({ storage: on, transport: server.transport(), userId, masterKey });
+      const a = await start(storage ?? new MemoryStorage());
+      const b = await start(new MemoryStorage());
+      const list = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+      const id = await createItem(a, list, { title: 'x', order: 'a0', ...fields });
+      await a.sync();
+      await b.sync();
+      return { server, a, b, id, reopened: () => start(a.storage as MemoryStorage) };
+    }
+    /** A sync whose push fails with `error`, once the server took it if `arrives` */
+    async function unanswered(
+      server: FakeServer,
+      e: SyncEngine,
+      arrives: boolean,
+      error: Error = new Error('offline'),
+    ) {
+      const at = e as unknown as { transport: Transport };
+      const net = at.transport;
+      let pushed = 0;
+      at.transport = {
+        ...net,
+        push: async (...args: Parameters<Transport['push']>) => {
+          pushed++;
+          if (arrives) await server.transport().push(...args);
+          throw error;
+        },
+      };
+      await e.sync().catch(() => undefined);
+      at.transport = net;
+      expect(pushed).toBeGreaterThan(0);
+    }
+    const of = async (e: SyncEngine, id: string) =>
+      ((await e.storage.get(id))?.payload as ItemPayload).fields;
+    const sentOf = async (e: SyncEngine, id: string) =>
+      ((await e.storage.get(id))?.sent ?? []).map((s) => (s.version as ItemPayload).fields.body);
+
+    it('a line typed on, and one taken out, after the app closed before the answer', async () => {
+      const { server, a, b, id, reopened } = await closing({ body: 'one' });
+      await updateItem(a, id, { body: 'one\nso\ntwo' });
+      await unanswered(server, a, true);
+      const again = await reopened();
+      await updateItem(again, id, { body: 'one\nsoil' });
+      for (const e of [again, b, again]) await e.sync();
+      for (const e of [again, b]) expect((await of(e, id)).body).toBe('one\nsoil');
+      expect(await sentOf(again, id)).toEqual([]);
+    });
+
+    it('a list shown in the calendar again after the app closed before the answer stays shown', async () => {
+      const { server, a, b, reopened } = await closing({});
+      const hidden = async (e: SyncEngine) => (await settingsFields(e))?.calendarHidden;
+      await updateSettings(a, { calendarHidden: ['list:a'] });
+      for (const e of [a, b]) await e.sync();
+      await updateSettings(a, { calendarHidden: ['list:a', 'list:b'] });
+      await unanswered(server, a, true);
+      const again = await reopened();
+      await updateSettings(again, { calendarHidden: ['list:a', 'list:c'] });
+      for (const e of [again, b, again]) await e.sync();
+      for (const e of [again, b]) expect(await hidden(e)).toEqual(['list:a', 'list:c']);
+    });
+
+    it("never arrived: another device's lines stay, beside the ones here", async () => {
+      const { server, a, b, id, reopened } = await closing({ body: 'one' });
+      await updateItem(a, id, { body: 'one\ntwo' });
+      await unanswered(server, a, false);
+      await updateItem(b, id, { body: 'zero\none' });
+      await b.sync();
+      const again = await reopened();
+      await updateItem(again, id, { body: 'one\ntwo\nthree' });
+      for (const e of [again, b, again]) await e.sync();
+      for (const e of [again, b]) expect((await of(e, id)).body).toBe('zero\none\ntwo\nthree');
+    });
+
+    it.each(['the app open', 'the app closed'])(
+      'never arrived, taken out again, and another device wrote the very same text: that stays (%s)',
+      async (how) => {
+        const { server, a, b, id, reopened } = await closing({ body: 'one' });
+        await updateItem(a, id, { body: 'one\ntwo' });
+        await unanswered(server, a, false);
+        await new Promise((r) => setTimeout(r, 5));
+        await updateItem(b, id, { body: 'one\ntwo' });
+        await b.sync();
+        const now = how === 'the app closed' ? await reopened() : a;
+        await updateItem(now, id, { body: 'one' });
+        for (const e of [now, b, now]) await e.sync();
+        for (const e of [now, b]) expect((await of(e, id)).body).toBe('one\ntwo');
+      },
+    );
+
+    it('one that never went out is no base for a draft', async () => {
+      const { server, a, b, id: other, reopened } = await closing({ body: 'one' });
+      const list = (await a.storage.get(other))!.spaceId;
+      const id = await createItem(a, list, { title: 'new', body: 'first', order: 'a1' });
+      await unanswered(server, a, true);
+      await b.sync();
+      const again = await reopened();
+      await updateItem(again, id, { body: 'first\nsecond' });
+      // Written down to be sent, and the app closes before it is.
+      const { pull } = server.transport();
+      const cut = again as unknown as { transport: Transport };
+      cut.transport = {
+        ...cut.transport,
+        pull: async (...args) => ({ ...(await pull(...args)), records: [], purged: [] }),
+      };
+      await unanswered(server, again, false);
+      expect(await sentOf(again, id)).toEqual(['first', 'first\nsecond']);
+      await purgeItems(b, [id]);
+      await b.sync();
+      const last = await reopened();
+      await last.sync();
+      expect(await last.storage.get(id)).toBeUndefined();
+      const [d] = drafts(await last.rescued(), await last.storage.all());
+      expect(d).toMatchObject({ id, title: 'new' });
+      expect(JSON.stringify(d)).toContain('second');
+    });
+
+    it('a refused push takes out only what it added, an accepted one all of it', async () => {
+      const { server, a, id } = await closing({ body: 'one' });
+      const refused = new HttpError(400, 'invalid push');
+      await updateItem(a, id, { body: 'zero' });
+      await unanswered(server, a, false, refused);
+      expect(await sentOf(a, id)).toEqual([]);
+      await updateItem(a, id, { body: 'two' });
+      await unanswered(server, a, false);
+      expect(await sentOf(a, id)).toEqual(['two']);
+      // The same version again, refused this time: the first one may have got there.
+      await unanswered(server, a, false, refused);
+      expect(await sentOf(a, id)).toEqual(['two']);
+      await updateItem(a, id, { body: 'three' });
+      await unanswered(server, a, false, refused);
+      expect(await sentOf(a, id)).toEqual(['two']);
+      await updateItem(a, id, { body: 'four' });
+      await a.sync();
+      expect((await a.storage.get(id))!.dirty).toBe(false);
+      expect(await a.storage.get(id)).not.toHaveProperty('sent');
+    });
+
+    it("one the server didn't take (its list is paused or full) is taken out, and goes out later", async () => {
+      for (const why of ['paused', 'full'] as const) {
+        const { server, a, b, id } = await closing({ body: 'one' });
+        const { spaceId } = (await a.storage.get(id))!;
+        await updateItem(a, id, { body: 'one\ntwo' });
+        server[why].add(spaceId);
+        await a.sync();
+        expect((await a.storage.get(id))!.dirty, why).toBe(true);
+        expect(await sentOf(a, id), why).toEqual([]);
+        server[why].delete(spaceId);
+        await a.sync();
+        await b.sync();
+        expect((await of(b, id)).body, why).toBe('one\ntwo');
+      }
+    });
+
+    it("a version of another device's empties it", async () => {
+      const { server, a, b, id } = await closing({ body: 'one' });
+      await updateItem(a, id, { body: 'one\ntwo' });
+      await unanswered(server, a, false);
+      await updateItem(b, id, { priority: 2 });
+      await b.sync();
+      expect(await sentOf(a, id)).toEqual(['one\ntwo']);
+      const at = a as unknown as { transport: Transport };
+      at.transport = { ...at.transport, push: () => Promise.reject(new HttpError(400)) };
+      await a.sync().catch(() => undefined);
+      expect((await a.storage.get(id))!.dirty).toBe(true);
+      expect(await sentOf(a, id)).toEqual([]);
+    });
+
+    it("a storage that can't take it doesn't stop the push", async () => {
+      class Full extends MemoryStorage {
+        on = false;
+        override modify(...[ids, change]: Parameters<MemoryStorage['modify']>) {
+          return super.modify(ids, (cur, id) => {
+            const next = change(cur, id);
+            if (this.on && next && 'sent' in next) {
+              this.on = false;
+              throw new Error('QuotaExceededError');
+            }
+            return next;
+          });
+        }
+      }
+      const storage = new Full();
+      const { server, a, b, id } = await closing({ body: 'one' }, storage);
+      await updateItem(a, id, { body: 'one\ntwo' });
+      const before = server.pushes.length;
+      storage.on = true;
+      await a.sync();
+      expect(storage.on).toBe(false);
+      expect(server.pushes.length).toBe(before + 1);
+      await b.sync();
+      expect((await of(b, id)).body).toBe('one\ntwo');
+    });
+
+    it('two tabs: nothing is noted on a version the other one merged meanwhile', async () => {
+      const { server, a, b, id, reopened } = await closing({ body: 'one' });
+      const tab = await reopened();
+      await updateItem(a, id, { body: 'one\ntwo' });
+      await updateItem(b, id, { body: 'zero\none' });
+      const storage = a.storage as MemoryStorage;
+      const modify = storage.modify.bind(storage);
+      const at = a as unknown as { transport: Transport };
+      const net = at.transport;
+      // Between A's reading what to push and its noting it, the other tab syncs.
+      let raced = false;
+      storage.modify = async (ids, change) => {
+        const cur = ids.includes(id) ? await storage.get(id) : undefined;
+        if (!raced && cur && change(cur, id)?.sent?.length) {
+          raced = true;
+          await b.sync();
+          await tab.sync();
+        }
+        return modify(ids, change);
+      };
+      at.transport = { ...net, push: () => Promise.reject(new Error('offline')) };
+      await a.sync().catch(() => undefined);
+      storage.modify = modify;
+      expect(raced).toBe(true);
+      expect(await sentOf(a, id)).toEqual([]);
+      at.transport = net;
+      for (const e of [a, b, a]) await e.sync();
+      for (const e of [a, b]) expect((await of(e, id)).body).toBe('zero\none\ntwo');
+      expect(server.pushes.length).toBeGreaterThan(0);
+    });
+
+    it('is in no backup', async () => {
+      const { server, a, id } = await closing({ body: 'one' });
+      await updateItem(a, id, { body: 'taken out again' });
+      await unanswered(server, a, false);
+      await updateItem(a, id, { body: 'one' });
+      expect(await sentOf(a, id)).toEqual(['taken out again']);
+      const { records } = await a.backupRecords();
+      expect(records.length).toBeGreaterThan(0);
+      expect(JSON.stringify(records)).not.toContain('taken out again');
+    });
+  });
+
   /** Storage whose writes stop for good after `left` more: the app closed */
   class Cut extends MemoryStorage {
     left = Infinity;

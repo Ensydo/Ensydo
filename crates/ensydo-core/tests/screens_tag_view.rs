@@ -33,6 +33,7 @@ fn record(id: &str, space: &str, payload: serde_json::Value, rev: u64) -> LocalR
         rev,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

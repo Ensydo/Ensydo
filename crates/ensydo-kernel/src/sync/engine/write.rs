@@ -358,6 +358,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 dirty: true,
                 rev: cur.as_ref().map_or(0, |c| c.rev) + 1,
                 synced: cur.as_ref().and_then(|c| c.synced.clone()),
+                sent: cur.as_ref().map(|c| c.sent.clone()).unwrap_or_default(),
                 pending: cur.and_then(|c| c.pending),
             }))
         };
@@ -486,6 +487,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     })
                     .map(|c| LocalRecord {
                         synced: Some(from.clone()),
+                        sent: Vec::new(),
                         ..c
                     }))
             })
@@ -655,6 +657,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         rev: cur.as_ref().map_or(0, |c| c.rev) + 1,
                         synced: None,
                         pending: None,
+                        sent: Vec::new(),
                     }))
                 })
                 .await?;

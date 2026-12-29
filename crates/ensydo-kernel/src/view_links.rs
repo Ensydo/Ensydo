@@ -397,6 +397,7 @@ pub fn open_view_records(
                 rev: 0,
                 synced: None,
                 pending: None,
+                sent: Vec::new(),
             })
         })
         .collect()
