@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,7 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.calendar.CalendarRange
 import com.ensydo.nativeapp.screens.calendar.CalendarScreen
 import com.ensydo.nativeapp.screens.calendar.CalendarViewModel
+import com.ensydo.nativeapp.screens.calendar.HeadKept
 import com.ensydo.nativeapp.screens.calendar.ViewSwitcher
 import com.ensydo.nativeapp.screens.calendar.ViewsFold
 import com.ensydo.nativeapp.screens.calendar.Unfolding
@@ -85,6 +87,8 @@ fun UpcomingPlace(
     // The switch's pill, and its row as put away in Month, go on from one page's to the next's.
     val glide = remember { TabGlide() }
     val fold = remember(calendar) { ViewsFold({ calendar.viewsHidden }, calendar::keepViewsHidden) }
+    // The header's title and Today, which the calendar keeps until it has its days.
+    val kept = remember { HeadKept() }
     // The view the bar's tap went to, for a screen reader (the switch says a tap on itself).
     var said by remember { mutableStateOf<Int?>(null) }
     val again = rememberPlaceAgain(ui) {
@@ -110,10 +114,14 @@ fun UpcomingPlace(
     // Not read yet (a moment): neither, rather than the wrong one.
     CompositionLocalProvider(LocalTapAgain provides again) { when (parts.part.collectAsState().value) {
         null -> Box(Modifier.fillMaxSize().testTag(Route.Upcoming.tag))
-        UpcomingPart.Tasks -> UpcomingScreen(vm, ui, onOpenTask, onCheck, onDropDay, listState, switcher = { Unfolding(fold) { ViewSwitch(null, glide) { if (it != null) open(it) } } }, strip = strip, onDropColumn = onDropColumn, again = again)
+        UpcomingPart.Tasks -> {
+            val title = stringResource(R.string.view_upcoming)
+            SideEffect { kept.show(title) { (vm.state.value as? ScreenState.Ready)?.model?.today } }
+            UpcomingScreen(vm, ui, onOpenTask, onCheck, onDropDay, listState, switcher = { Unfolding(fold) { ViewSwitch(null, glide) { if (it != null) open(it) } } }, strip = strip, onDropColumn = onDropColumn, again = again)
+        }
         UpcomingPart.Calendar -> Box(Modifier.fillMaxSize().testTag(Route.Upcoming.tag)) {
             val switcher = remember(calendar, parts) {
-                ViewSwitcher(VIEWS, fold) { shown, onPick ->
+                ViewSwitcher(VIEWS, fold, kept) { shown, onPick ->
                     // (Day is one opened from the month: the month's tab, which goes back to it.)
                     ViewSwitch(shown.takeIf { it in VIEWS } ?: CalendarRange.Month, glide) { view ->
                         when (view) {
