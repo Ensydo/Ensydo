@@ -165,9 +165,14 @@ public struct RoutinesPage: Hashable, Sendable, Decodable {
     public struct Kind: Hashable, Sendable, Decodable {
       /// `none`, `category`, `shared`, `mine`, `list` or `people`.
       public let type: String
+      /// A category's or a list's.
+      public let id: String?
       public let name: String?
       public let icon: String?
       public let color: String?
+      /// A category that has another one above it, or below it.
+      public let up: Bool?
+      public let down: Bool?
     }
     public let key: String
     public let kind: Kind
@@ -227,7 +232,38 @@ public struct RoutineDetails: Hashable, Sendable, Decodable {
   /// `day`, `week` or `month`: what `period` counts.
   public let per: String?
   public let owner: String?
+  /// Someone else's that the user does too. One they only watch can always be left.
   public let canLeave: Bool
+  /// The user's own category it's in.
+  public let category: String?
+  /// Those it can be put in.
+  public let fileIn: [Category]?
+  /// Without a category it's under "Shared with me".
+  public let shared: Bool?
+
+  public struct Category: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let name: String
+  }
+}
+
+/// What the user does with their categories (the core's `CategoryAct`).
+public enum RoutineCategory: Hashable, Sendable {
+  case add(String)
+  case rename(String, to: String)
+  case move(String, up: Bool)
+  /// Its routines stay.
+  case delete(String)
+
+  var json: JSON {
+    switch self {
+    case .add(let name): ["act": "add", "name": .string(name)]
+    case .rename(let id, let name):
+      ["act": "rename", "id": .string(id), "name": .string(name)]
+    case .move(let id, let up): ["act": "move", "id": .string(id), "up": .bool(up)]
+    case .delete(let id): ["act": "deleted", "id": .string(id), "deleted": true]
+    }
+  }
 }
 
 public struct RoutinePerson: Hashable, Sendable, Decodable, Identifiable {
@@ -422,6 +458,8 @@ public enum RoutineUndo: Hashable, Sendable {
   case day(id: String, date: String, change: JSON)
   /// Archived or deleted.
   case set(id: String, JSON)
+  /// A category deleted.
+  case category(JSON)
 
   func event(now: JSON) -> JSON {
     switch self {
@@ -432,6 +470,8 @@ public enum RoutineUndo: Hashable, Sendable {
       ]
     case .set(let id, let set):
       ["feature": "routine", "event": "set", "id": .string(id), "now": now, "set": set]
+    case .category(let act):
+      ["feature": "routine", "event": "category", "act": act, "now": now]
     }
   }
 }
