@@ -1096,7 +1096,7 @@ async fn app_codes() {
         "insert into app_codes (code_hash, token_sealed, challenge, expires_at)
          values ($1, $2, 'ch', now() + interval '1 minute')",
         &[
-            &auth::hash_token("code-1"),
+            &hash_token("code-1"),
             &unhex("030303030303030303030303cf5e96bb0388f2cef8ee2516d7fa132b790f6e6c2d66bbc880"),
         ],
     )
@@ -1247,34 +1247,49 @@ async fn passkeys_and_their_challenges() {
 async fn two_first_sign_ups_at_once_make_one_admin() {
     let Some(base) = base_url() else { return };
     let db = TestDb::create(&base).await;
-    let sign_up = async |email: &str, start: u64, hold: u64| {
-        let mut client = db.pool.get().await.unwrap();
-        tokio::time::sleep(std::time::Duration::from_millis(start)).await;
-        let tx = tokio_postgres::Client::transaction(&mut client)
-            .await
-            .unwrap();
-        create_password_user(&tx, &key(), email, "hash", None, true, None)
+    let mut clients = [db.pool.get().await.unwrap(), db.pool.get().await.unwrap()];
+    let [first, second] = &mut clients;
+    let sign_up = async |tx: &tokio_postgres::Transaction<'_>, email: &str| {
+        create_password_user(tx, &key(), email, "hash", None, true, None)
             .await
             .unwrap()
             .unwrap();
-        tokio::time::sleep(std::time::Duration::from_millis(hold)).await;
-        tx.commit().await.unwrap();
     };
-    // The second starts while the first hasn't committed.
-    tokio::join!(
-        sign_up("a@example.test", 0, 500),
-        sign_up("b@example.test", 200, 0)
-    );
-    let admins: i64 = db
-        .pool
-        .get()
-        .await
-        .unwrap()
-        .query_one("select count(*) from users where role = 'admin'", &[])
-        .await
-        .unwrap()
-        .get(0);
-    assert_eq!(admins, 1);
+    let one = tokio_postgres::Client::transaction(first).await.unwrap();
+    sign_up(&one, "a@example.test").await;
+    // The second starts while the first hasn't committed, and waits for it.
+    let other = async {
+        let two = tokio_postgres::Client::transaction(second).await.unwrap();
+        sign_up(&two, "b@example.test").await;
+        two.commit().await.unwrap();
+    };
+    let commit = async {
+        let watch = db.pool.get().await.unwrap();
+        let waiting = "select exists (select 1 from pg_stat_activity
+                       where datname = current_database() and wait_event_type = 'Lock')";
+        let waits = async {
+            while !watch
+                .query_one(waiting, &[])
+                .await
+                .unwrap()
+                .get::<_, bool>(0)
+            {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(20), waits)
+            .await
+            .expect("the second waits for the first");
+        one.commit().await.unwrap();
+    };
+    tokio::join!(other, commit);
+    let count = "select count(*) filter (where role = 'admin'), count(*) from users
+                 where id::text not like 'b0b0b0b0%'";
+    let client = db.pool.get().await.unwrap();
+    let row = client.query_one(count, &[]).await.unwrap();
+    let (admins, all): (i64, i64) = (row.get(0), row.get(1));
+    assert_eq!((admins, all), (1, 2));
+    drop((client, clients));
     db.finish().await;
 }
 

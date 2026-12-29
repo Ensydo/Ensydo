@@ -264,7 +264,9 @@ async fn answers_the_well_known_asset_links_as_the_api_does() {
     let well_known = get(&app, "/.well-known/assetlinks.json", &[]).await;
     assert_eq!(well_known.status(), StatusCode::OK);
     assert_eq!(h(&well_known, "content-type"), Some("application/json"));
-    assert_eq!(bytes(well_known).await, bytes(api).await);
+    let well_known = bytes(well_known).await;
+    assert!(String::from_utf8_lossy(&well_known).contains("AA:BB:CC"));
+    assert_eq!(well_known, bytes(api).await);
 }
 
 #[tokio::test]
