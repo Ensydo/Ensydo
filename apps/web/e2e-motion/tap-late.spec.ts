@@ -46,3 +46,40 @@ test('a tap whose lift is sent late opens the task it pressed, though the page m
   );
   await expect(row).toHaveCount(1);
 });
+
+// What that must not touch: the heading's own tap, and a finger that went somewhere.
+test('a tap on the day’s heading whose lift is sent late folds the day', async ({ page }) => {
+  const stage = await openStage(page, 'phone-upcoming-up', { init: touchOnlyPhone });
+  const heading = page.getByRole('button', { name: 'Show or hide Tomorrow' });
+  await expect(heading).toHaveAttribute('aria-expanded', 'true');
+  const box = (await heading.boundingBox())!;
+  await tap(page, { x: box.x + 30, y: box.y + box.height / 2 }, 700);
+  await expect(heading).toHaveAttribute('aria-expanded', 'false');
+  await stage.settled();
+  await expect(page.locator('[data-float-card]')).toHaveCount(0);
+});
+
+for (const [how, late] of [
+  ['at once', 0],
+  ['late', 700],
+] as const)
+  test(`a finger that moved, its lift sent ${how}, opens and folds nothing`, async ({ page }) => {
+    const stage = await openStage(page, 'phone-upcoming-up', { init: touchOnlyPhone });
+    const row = page.locator('main [data-testid=task]', { hasText: 'Send the invoice' });
+    const box = (await row.boundingBox())!;
+    const from = { x: box.x + 60, y: box.y + 6 };
+    await page.evaluate(() => {
+      const w = window as unknown as { lifts_: number };
+      w.lifts_ = 0;
+      for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => w.lifts_++, true);
+    });
+    await tap(page, from, late, { x: from.x, y: from.y - 40 });
+    // (The touch was heard to its end, and the click a tap would get is past.)
+    await page.waitForFunction(() => (window as unknown as { lifts_: number }).lifts_ > 0);
+    await stage.settled();
+    await expect(page.locator('[data-float-card]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Show or hide Tomorrow' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
