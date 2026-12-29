@@ -377,6 +377,9 @@ enum Words {
       } else {
         String(localized: "“\(listName(done))” is only yours again")
       }
+    case "categoryDeleted": String(localized: "Category deleted; its routines stay")
+    case "routineUnwatched": String(localized: "You stopped watching “\(listName(done))”")
+    case "routineLeft": String(localized: "You left “\(listName(done))”")
     case "crashed": String(localized: "Something went wrong. Nothing was lost.")
     case "doneByYou": String(localized: "Done by you")
     case "slipLogged": String(localized: "Slip logged")
