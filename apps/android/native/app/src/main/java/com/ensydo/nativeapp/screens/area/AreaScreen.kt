@@ -201,7 +201,7 @@ fun AreaBoardPage(
                     columnWidth = view?.columnWidth,
                     routineTaps = routineTaps,
                     pager = pager,
-                    modifier = underHeader(insetPx),
+                    modifier = underHeader(insetPx, listState),
                 )
             }
         }

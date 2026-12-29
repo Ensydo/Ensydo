@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToIndex
@@ -211,6 +212,30 @@ class BoardComposeTest : NotesComposeTest() {
         pull(0.38f)
         val second = rule.onNodeWithTag("column-${threeColumns.columns[1].key}").getBoundsInRoot()
         assertEquals(middle(), (second.left + second.right).value / 2, 2f)
+    }
+
+    // A swipe turns one column, however fast; the next swipe the next one (XGaGiSrD).
+    // @feature:board.phone-swipe-columns
+    @Test
+    fun aFastSwipeTurnsOneColumn() {
+        val keys = List(8) { "sec:p$it" }
+        page(threeColumns.copy(columns = keys.map { threeColumns.columns[1].copy(key = it) }))
+        rule.waitForIdle()
+        fun swipe(from: Float, to: Float) {
+            rule.onNodeWithTag("board").performTouchInput { swipe(Offset(width * from, height * 0.9f), Offset(width * to, height * 0.9f), 80) }
+            rule.waitForIdle()
+        }
+        fun assertInTheMiddle(key: String) {
+            val board = rule.onNodeWithTag("board").getBoundsInRoot()
+            val column = rule.onNodeWithTag("column-$key").getBoundsInRoot()
+            assertEquals(((board.left + board.right) / 2).value, ((column.left + column.right) / 2).value, 2f)
+        }
+        swipe(0.9f, 0.1f)
+        assertInTheMiddle(keys[1])
+        swipe(0.8f, 0.2f)
+        assertInTheMiddle(keys[2])
+        swipe(0.1f, 0.9f)
+        assertInTheMiddle(keys[1])
     }
 
     // Browse slid left offers the board's columns, as a list's sections (B7IuJ8sg).
