@@ -1252,8 +1252,24 @@ after each change and after each sync that reached the server, as the invitation
 `Share` and `Unshare` are the share sheet's groups (`share.groups`): `shareWithGroup` (sync, link,
 invite the group's people whose key is taken) and `DELETE /spaces/:id/groups/:group`; the sheet
 draws `ScreenKey::ShareGroups { list }` from the same answers. The sharing housekeeping
-(`Refresh`) ends with the groups' part of the web's `syncGroups`: `completePendingGroupInvites` and
-`keepGroupsInStep`, so someone who joins a group later is invited to what's shared with it.
+(`Refresh`) ends with the groups' part of the web's `syncGroups`: it joins the groups the user has
+already said yes to (`expectedGroupInvitation`, `joinExpectedGroup`; a first group too, so before
+the user's own groups are looked at), then `completePendingGroupInvites` and `keepGroupsInStep`, so
+someone who joins a group later is invited to what's shared with it. A join that fails stops
+nothing else and is tried again after the next sync.
+
+Answering (rNpPj5zm, `share.groups`): invitations and requests to join a group come with the
+invitations screen's `ReceiveShares` (`Received`'s `groups`, a `Waiting`; none when the server
+couldn't say, then what was there stays), and the screen shows them as `groups` and
+`groupRequests`. `AcceptInvitation { invite, group, expectedFingerprint, keyChanged }` (the row as
+shown) reads the invitations again and refuses, joining nothing, unless it's for that group with
+keys of exactly the fingerprint shown; a changed key is trusted only when the warning and its code
+were shown (`keyChanged`). It then joins the group and what's shared with it
+(`acceptGroupInvitation`) and syncs. `DeclineInvitation { invite }` declines; one that's already
+gone counts as declined. `AcceptRequest { request, group, from, email, expectedFingerprint,
+keyChanged }` and `DeclineRequest { request }` are sharing's of the same names, for a group: once
+accepted, its invitation is joined by the housekeeping. They end with `Done`, `Gone` (withdrawn,
+answered elsewhere) or `Failed` (`key_changed`, `unreadable`, or the server's).
 
 ### View link flows
 
