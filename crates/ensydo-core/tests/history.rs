@@ -831,6 +831,44 @@ fn a_kept_task_shows_with_what_happened_to_it_and_comes_back() {
     assert!(w.records.contains_key(task), "a task again");
 }
 
+/// A comment that a move left behind: no draft while the task is in the other list, one once it
+/// was deleted there (Kw8dzUlF).
+// @feature:history.drafts
+#[test]
+fn a_task_kept_for_a_comment_is_a_draft_only_once_it_is_gone() {
+    let mut w = world();
+    let kept = json!([{
+        "id": "t9", "spaceId": "l1", "keyId": "k1", "context": true,
+        "payload": { "type": "item", "schema": 4, "t": "00000000100aadev2",
+            "fields": { "title": "Call Ana", "listId": "l1", "order": "a5" }, "ts": {} },
+        "at": NOON - 60_000,
+    }]);
+    w.meta.insert("rescued".into(), kept.to_string());
+    let comment = json!({ "item": "t9", "body": "ask her" });
+    let copy = json!({ "title": "Call Ana", "order": "a5", "formerIds": ["t9"] });
+    for r in [
+        record("c9", "l1", "comment", &comment),
+        record("t10", "l1", "item", &copy),
+    ] {
+        w.records.insert(r.id.clone(), r);
+    }
+    let changed = |w: &mut World, ids: &[&str]| {
+        w.event(Event::Screens(ScreensEvent::Changed {
+            ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+        }));
+        w.settle();
+    };
+    changed(&mut w, &["c9", "t10"]);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Drafts,
+    }));
+    w.settle();
+    assert_eq!(w.screen(&ScreenKey::Drafts)["drafts"], json!([]));
+    w.records.remove("t10");
+    changed(&mut w, &["t10"]);
+    assert_eq!(w.screen(&ScreenKey::Drafts)["drafts"][0]["id"], "t9");
+}
+
 /// Its row is there until the restore is through: a second tap doesn't make a second task, and a
 /// late one is no failure.
 // @feature:history.drafts
