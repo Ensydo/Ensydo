@@ -15,7 +15,7 @@ use crate::keys::{
     open_api_key_name, record_ids,
 };
 use crate::merge::{Obj, set_fields};
-use crate::nesting::{NestedList, RemoveError, Sharer, remove_from_list};
+use crate::nesting::{NestedList, RemoveError, Sharer, remove_from_list, take_waiting};
 use crate::pq::derive_kem_identity;
 use crate::random::Random;
 use crate::repo::{Result, fail, fields_of, iso_string, str_field, truthy, type_of};
@@ -369,8 +369,9 @@ pub async fn connect_agent<St: StorageAdapter, T: Transport, Sh: Shell>(
 }
 
 /// `removeAgent(s, api, lists, agentId)`: removes an agent: out of every list it's in first
-/// (each this user owns gets a new key, as after removing a member), then its account, then its
-/// record here. `lists`: this user's lists (only its owner adds an agent). `now`: `currentDate()`.
+/// (each this user owns gets a new key, as after removing a member; those the agent owns become
+/// this user's), then its account, then its record here. `lists`: this user's lists (only its
+/// owner adds an agent). `now`: `currentDate()`.
 ///
 /// # Errors
 /// [`RemoveError`]: nesting.ts' `removeFromList`'s, the API's and the engine's.
@@ -383,7 +384,17 @@ pub async fn remove_agent<S: Sharer>(
 ) -> Result<(), RemoveError> {
     let spaces = s.engine().spaces().await.map_err(SharingError::from)?;
     for space in spaces {
-        if space.kind != SpaceKind::List || space.role == SpaceRole::Viewer || space.members < 2 {
+        if space.kind != SpaceKind::List || space.members < 2 {
+            continue;
+        }
+        // The agent's own list: an owner can't be taken out. The server hands it to this user, with
+        // a mark for a new key, when the account goes. Keys the agent sent go with the account:
+        // taken first.
+        if space.owner.as_deref() == Some(agent_id) && space.role != SpaceRole::Owner {
+            take_waiting(s, &space.id).await?;
+            continue;
+        }
+        if space.role == SpaceRole::Viewer {
             continue;
         }
         remove_from_list(s, lists, &space.id, agent_id).await?;

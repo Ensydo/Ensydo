@@ -1011,7 +1011,7 @@ async fn clear_rekey<S: Sharer>(s: &S, id: &str) -> Result<()> {
 /// server itself: the last pull may be older than the share. Must come before the list is noted
 /// as this user's ([`owns_keys`]), since from then on nobody else's keys are taken. Whether there
 /// was one.
-async fn take_waiting<S: Sharer>(s: &S, id: &str) -> Result<bool> {
+pub(crate) async fn take_waiting<S: Sharer>(s: &S, id: &str) -> Result<bool> {
     let mut taken = Vec::new();
     for share in s.shares().await? {
         if share.kind != account::ShareKind::Key || share.space_id != id {

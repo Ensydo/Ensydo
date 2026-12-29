@@ -311,7 +311,8 @@ pub(super) async fn create(
 
 /// DELETE /api/agents/:id: the agent, its sessions, memberships and spaces; lists it owns pass
 /// to its owner when they're a member, else go as an owner deletes a list: `deleteAgent`. The
-/// owner's client rotates the keys of the lists it was in first.
+/// owner's client takes it out of the lists it's in first; those it's still in then, or invited to,
+/// are marked for a new key.
 pub(super) async fn delete(
     State(state): State<AppRef>,
     caller: Caller,
@@ -321,9 +322,11 @@ pub(super) async fn delete(
     let owner = caller.session.user.id;
     let mut db = state.pool.get().await?;
     let tx = db.transaction().await?;
+    // No key update: someone sharing with the agent locks their list first and this row after (its
+    // foreign key), so they'd wait for each other.
     if tx
         .query_opt(
-            "select 1 from users where id = $1 and owner_id = $2 for update",
+            "select 1 from users where id = $1 and owner_id = $2 for no key update",
             &[&agent, &owner],
         )
         .await?
@@ -383,6 +386,16 @@ pub(super) async fn delete(
                 .await?;
         }
     }
+    // Lists it's still in or invited to, those just passed on included: whoever owns each makes a
+    // new key.
+    tx.execute(
+        "update spaces set rekey_at = now()
+         where kind = 'list' and deleted_at is null and id in (
+           select space_id from space_members where user_id = $1
+           union select space_id from space_shares where to_user = $1 and kind = 'invite')",
+        &[&agent],
+    )
+    .await?;
     tx.execute("delete from users where id = $1", &[&agent])
         .await?;
     tx.commit().await?;
