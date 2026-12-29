@@ -24,6 +24,7 @@ struct BrowseView: View {
   @State private var made: Browse.Place?
   @State private var arranging = false
   @State private var editing: Browse.Place?
+  @State private var sharing: Browse.Place?
   /// Whether an area's lists go along: asked before it's archived or deleted.
   @State private var asked: AreaAsk?
   @State private var asking = false
@@ -155,6 +156,14 @@ struct BrowseView: View {
       ListForm(new: nil, area: true) { made = $0 }.says()
     }
     .sheet(item: $editing) { ListForm(area: $0).says() }
+    .onChange(of: session.browse.shown.model?.areas.count, initial: true) {
+      guard let name = Launch.areaShare, sharing == nil else { return }
+      sharing = session.browse.shown.model?.areas.compactMap(\.place).first { $0.name == name }
+    }
+    .sheet(item: $sharing) {
+      ShareSheet(list: $0.id, name: $0.name, area: true, session: session) {}.says()
+        .tint(Tone.primaryText)
+    }
     .sheet(isPresented: $arranging) { ArrangeSheet().says().tint(Tone.primaryText) }
     .alert(
       asked?.delete == true
@@ -405,6 +414,12 @@ struct BrowseView: View {
 
   @ViewBuilder private func items(_ area: Browse.Area, _ place: Browse.Place) -> some View {
     Button { editing = place } label: { Label { Text(area.legacy ? "Edit list" : "Edit area") } icon: { Icon.edit.image() } }
+    // Without an account there's nobody to share it with.
+    // @feature:share.area
+    if session.server != nil {
+      Button { sharing = place } label: { Label { Text("Share") } icon: { Icon.share.image() } }
+        .accessibilityIdentifier("share area")
+    }
     FavouriteButton(value: place.id)
     if let at = area.movable {
       if at.at > 0 {
