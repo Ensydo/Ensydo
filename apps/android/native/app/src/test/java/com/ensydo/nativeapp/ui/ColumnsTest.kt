@@ -63,9 +63,10 @@ class ColumnsTest {
     // @feature:tasks.add-drag-plus
     @Test
     fun thePlusAimsOnlyInItsList() {
-        val ui = Chrome().apply { columns = 3 }
+        val ui = Chrome().apply { columns = 3; listColumn = 300f..800f }
         ui.plus.left = 300f
         ui.plus.width = 500f
+        ui.plus.px = 1f
         ui.plus.home = androidx.compose.ui.geometry.Rect(700f, 900f, 780f, 980f)
         ui.plusBounds["a"] = androidx.compose.ui.geometry.Rect(300f, 200f, 800f, 260f)
         fun aim(x: Float) { ui.plus.at = androidx.compose.ui.geometry.Offset(x, 400f); ui.plusAim() }
@@ -77,6 +78,14 @@ class ColumnsTest {
         assertTrue(ui.plus.drop != null)
         aim(200f)
         assertNull(ui.plus.drop)
+        // By the list's edge it scrolls, by the open task's not; let go there it's no tap either.
+        ui.plus.top = 390f
+        ui.plus.at = androidx.compose.ui.geometry.Offset(500f, 400f)
+        assertTrue(ui.plusScroll() < 0f)
+        aim(900f)
+        assertEquals(0f, ui.plusScroll(), 0f)
+        assertTrue(ui.plusLetGo())
+        assertNull(ui.card)
     }
 
     @Test

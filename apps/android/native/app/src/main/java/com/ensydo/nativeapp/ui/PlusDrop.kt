@@ -258,6 +258,9 @@ internal fun Chrome.plusTo(follow: Offset, home: Rect, from: Offset, px: Float) 
     plusAim()
 }
 
+/** The finger is beside the list, over the open task or Browse's column: there + adds nothing. */
+private fun Chrome.plusBeside(finger: Offset): Boolean = listColumn?.contains(finger.x) == false
+
 /** What letting go would do with the finger where it is (again while the list scrolls under it). */
 internal fun Chrome.plusAim() {
     val d = plus
@@ -271,9 +274,7 @@ internal fun Chrome.plusAim() {
         else -> null
     }
     // (On its way along the bar to the Inbox, the rows stay put.)
-    // (Beside its list, over the open task or Browse's column, it adds nothing.)
-    val beside = columns > 1 && (p.x < d.left || p.x > d.left + d.width)
-    if (home || d.over != null || !d.inList || beside) {
+    if (home || d.over != null || !d.inList || plusBeside(p)) {
         d.drop = null
         plusSlot(null)
         return
@@ -317,7 +318,7 @@ private fun Chrome.plusSlot(finger: Offset?) {
 internal fun Chrome.plusScroll(): Float {
     val d = plus
     val p = d.at ?: return 0f
-    if (d.over != null || !d.inList) return 0f
+    if (d.over != null || !d.inList || plusBeside(p)) return 0f
     val edge = EDGE * d.px
     if (p.y < d.top + edge) return -((d.top + edge - p.y) / edge).coerceAtMost(1f)
     val from = d.home.bottom - edge
@@ -331,12 +332,13 @@ internal fun Chrome.plusScroll(): Float {
  * a drag never does nothing.
  */
 internal fun Chrome.plusLetGo(): Boolean {
-    val dragged = plus.at != null
+    val at = plus.at
+    val dragged = at != null
     val drop = plus.drop
     val slot = plus.slot
     val over = plus.over
-    // (Over the calendar's header it's still a drag: past its days a drop adds nothing.)
-    val outside = plusSlots.isNotEmpty() && plus.inList
+    // (Over the calendar's header, or beside the list, it's still a drag: there a drop adds nothing.)
+    val outside = plusSlots.isNotEmpty() && plus.inList || at != null && plus.away && plusBeside(at)
     // (Before the drag ends: the gap stays open.)
     if (dragged && drop != null && over == null && slot == null) place = PlusPlace(this, drop, plus.lifted(), plus.home)
     plusEnd()
