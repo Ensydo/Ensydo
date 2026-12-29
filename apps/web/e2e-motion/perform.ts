@@ -224,8 +224,9 @@ const TAP_MS = 50;
  * when the browser gets each, up to 124 ms apart on a loaded emulator, and from 250 ms on the app
  * rightly takes it for a hold, which opens nothing (phone-card-bar's step 3, 5Pc6Ajlu).
  * `late`: the lift is sent that much later, as on a machine that stalls between the two.
+ * `to`: the finger goes there before it lifts, so it's no tap.
  */
-export async function tap(page: Page, at: Point, late = 0) {
+export async function tap(page: Page, at: Point, late = 0, to?: Point) {
   const cdp = await session(page);
   let clock = clocks.get(page);
   if (clock === undefined) {
@@ -242,6 +243,15 @@ export async function tap(page: Page, at: Point, late = 0) {
   if (late) await new Promise((r) => setTimeout(r, late));
   await Promise.all([
     down,
+    ...(to
+      ? [
+          cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ x: to.x, y: to.y }],
+            timestamp: (made + TAP_MS / 2) / 1000,
+          }),
+        ]
+      : []),
     cdp.send('Input.dispatchTouchEvent', {
       type: 'touchEnd',
       touchPoints: [],
