@@ -2,16 +2,6 @@ import { type ChecklistEntry, type ItemFields, type ItemPayload } from '../schem
 import type { SyncEngine } from '../sync/engine';
 import type { Task } from '../view';
 export type ItemValues = Required<ItemFields>;
-/**
- * A `repeat` given with its end (until, left, paused: a RepeatRule) is stored as the two fields,
- * unless `repeatEnd` is given too.
- */
-export declare function splitEnd<T extends Partial<ItemValues>>(values: T): T;
-/**
- * Who made a new item, who assigns it and who completed it (activity.ts): this user, unless the
- * values say (a moved copy keeps its own).
- */
-export declare const authored: <T extends Partial<ItemValues>>(engine: SyncEngine, values: T) => T;
 export declare function createItem(
   engine: SyncEngine,
   listId: string,
@@ -173,12 +163,6 @@ export declare function changeItem(
   id: string,
   changes: Partial<ItemValues>,
 ): Promise<void>;
-/**
- * What a copy of a task takes along: what it says and when, not its life so far (completion,
- * files, comments, who made or assigned it, former IDs, a snooze, a pin). Removed checklist lines
- * stay behind.
- */
-export declare function copiedFields(f: ItemFields): ItemFields;
 /**
  * Duplicates a task with its subtasks, right below it (in its section, under its parent). The
  * copies are open, without comments; files come along when they can be copied on the server

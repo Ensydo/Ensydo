@@ -4,7 +4,7 @@ use ensydo_kernel::repo::{habits, write};
 use serde_json::json;
 use wasm_bindgen::prelude::*;
 
-use super::repo::{changes_in, obj_in, obj_out, on, opt_strings, run, strings_out};
+use super::repo::{changes_in, obj_in, obj_out, on, run};
 use super::repo_comments::now_iso;
 use super::sync::{SyncEngineJs, records_from_js};
 use crate::convert::json_in;
@@ -149,23 +149,6 @@ pub fn move_habit(
             .map_err(on(&e))?;
         Ok(copy.into())
     })
-}
-
-/// `habitRecordsOf(engine, ids, records?)`
-#[wasm_bindgen(js_name = "repo_habits__habitRecordsOf")]
-pub fn habit_records_of(
-    engine: &SyncEngineJs,
-    ids: &JsValue,
-    records: &JsValue,
-) -> Result<js_sys::Promise, JsValue> {
-    let ids = opt_strings(ids).unwrap_or_default();
-    let records = records_from_js(records)?;
-    Ok(run(engine, |e| async move {
-        let found = habits::habit_records_of(&e, &ids, records.as_deref())
-            .await
-            .map_err(on(&e))?;
-        Ok(strings_out(&found))
-    }))
 }
 
 /// `createHabitCategory(engine, values)`

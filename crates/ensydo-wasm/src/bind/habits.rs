@@ -4,7 +4,7 @@ use ensydo_kernel::habits::{self, Goal, HabitData, HabitError, HabitParts, Habit
 use serde_json::{Map, Value};
 use wasm_bindgen::prelude::*;
 
-use crate::convert::{get, int, json_in, json_out, object};
+use crate::convert::{get, int, json_in, json_out};
 
 type Obj = Map<String, Value>;
 
@@ -66,25 +66,12 @@ pub fn is_due(goal: &JsValue, date: &str) -> Result<bool, JsValue> {
     habits::is_due(&goal, date).map_err(|e| error(&e))
 }
 
-/// `habits.ts` `dayTarget`
-#[wasm_bindgen(js_name = "habits__dayTarget")]
-pub fn day_target(goal: &JsValue) -> Result<f64, JsValue> {
-    Ok(habits::day_target(&Goal::from_json(Some(&json_in(goal)?))))
-}
-
 /// `habits.ts` `dayState`
 #[wasm_bindgen(js_name = "habits__dayState")]
 pub fn day_state(h: &JsValue, date: &str, today: &str) -> Result<String, JsValue> {
     habits::day_state(&data(h)?, date, today)
         .map(str::to_owned)
         .map_err(|e| error(&e))
-}
-
-/// `habits.ts` `weekProgress`: `{ count, target }`.
-#[wasm_bindgen(js_name = "habits__weekProgress")]
-pub fn week_progress(h: &JsValue, first: &str) -> Result<JsValue, JsValue> {
-    let (count, target) = habits::week_progress(&data(h)?, first).map_err(|e| error(&e))?;
-    object(&[("count", count.into()), ("target", target.into())])
 }
 
 /// `habits.ts` `habitStats`
@@ -103,18 +90,6 @@ pub fn merge_days(maps: &js_sys::Array) -> Result<JsValue, JsValue> {
         .collect::<Result<Vec<_>, _>>()?;
     let refs: Vec<Option<&Obj>> = maps.iter().map(Option::as_ref).collect();
     json_out(&habits::days_json(&habits::merge_days(&refs)))
-}
-
-/// `habits.ts` `sumDays`
-#[wasm_bindgen(js_name = "habits__sumDays")]
-pub fn sum_days(people: &js_sys::Array) -> Result<JsValue, JsValue> {
-    let people = people
-        .iter()
-        .map(|d| Ok(habits::days_from_json(Some(&json_in(&d)?))))
-        .collect::<Result<Vec<_>, JsValue>>()?;
-    json_out(&habits::days_json(&habits::sum_days(
-        &people.iter().collect::<Vec<_>>(),
-    )))
 }
 
 /// `habits.ts` `resolveHabit`

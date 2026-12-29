@@ -156,8 +156,6 @@ export const checklistItems: typeof types.checklistItems = /* @__PURE__ */ port(
   'view.ts',
   'checklistItems',
 );
-export const chunkOpen: typeof types.chunkOpen = /* @__PURE__ */ port('history.ts', 'chunkOpen');
-export const chunkRipe: typeof types.chunkRipe = /* @__PURE__ */ port('history.ts', 'chunkRipe');
 export const cleanTagName: typeof types.cleanTagName = /* @__PURE__ */ port(
   'tags.ts',
   'cleanTagName',
@@ -217,10 +215,6 @@ export const connectAgent: typeof types.connectAgent = /* @__PURE__ */ port(
 export const contactRecordId: typeof types.contactRecordId = /* @__PURE__ */ port(
   'keys.ts',
   'contactRecordId',
-);
-export const copiedFields: typeof types.copiedFields = /* @__PURE__ */ port(
-  'repo/items.ts',
-  'copiedFields',
 );
 export const countMatches: typeof types.countMatches = /* @__PURE__ */ port(
   'tasks.ts',
@@ -287,7 +281,6 @@ export const dayProgress: typeof types.dayProgress = /* @__PURE__ */ port(
   'dayProgress',
 );
 export const dayState: typeof types.dayState = /* @__PURE__ */ port('habits.ts', 'dayState');
-export const dayTarget: typeof types.dayTarget = /* @__PURE__ */ port('habits.ts', 'dayTarget');
 export const daysBetween: typeof types.daysBetween = /* @__PURE__ */ port(
   'routines.ts',
   'daysBetween',
@@ -636,10 +629,6 @@ export const isOldKeyedId: typeof types.isOldKeyedId = /* @__PURE__ */ port(
   'isOldKeyedId',
 );
 export const isOverdue: typeof types.isOverdue = /* @__PURE__ */ port('dates.ts', 'isOverdue');
-export const isPersonalOnly: typeof types.isPersonalOnly = /* @__PURE__ */ port(
-  'schema.ts',
-  'isPersonalOnly',
-);
 export const isSealedRow: typeof types.isSealedRow = /* @__PURE__ */ port(
   'local-crypto.ts',
   'isSealedRow',
@@ -652,10 +641,6 @@ export const isStreakReminder: typeof types.isStreakReminder = /* @__PURE__ */ p
 export const itemChanges: typeof types.itemChanges = /* @__PURE__ */ port(
   'repo/items.ts',
   'itemChanges',
-);
-export const itemEntries: typeof types.itemEntries = /* @__PURE__ */ port(
-  'history.ts',
-  'itemEntries',
 );
 export const itemPayload: typeof types.itemPayload = /* @__PURE__ */ port(
   'repo/items.ts',
@@ -670,7 +655,6 @@ export const joinHabit: typeof types.joinHabit = /* @__PURE__ */ port(
   'joinHabit',
 );
 export const joinList: typeof types.joinList = /* @__PURE__ */ port('account.ts', 'joinList');
-export const joinRepeat: typeof types.joinRepeat = /* @__PURE__ */ port('repeat.ts', 'joinRepeat');
 export const kdfFallbacks: typeof types.kdfFallbacks = /* @__PURE__ */ port(
   'keys.ts',
   'kdfFallbacks',
@@ -682,7 +666,6 @@ export const keepMovedOn: typeof types.keepMovedOn = /* @__PURE__ */ port(
 export const keyBlob: typeof types.keyBlob = /* @__PURE__ */ port('keys.ts', 'keyBlob');
 export const keyRecordId: typeof types.keyRecordId = /* @__PURE__ */ port('keys.ts', 'keyRecordId');
 export const lastBy: typeof types.lastBy = /* @__PURE__ */ port('routines.ts', 'lastBy');
-export const lastDone: typeof types.lastDone = /* @__PURE__ */ port('routines.ts', 'lastDone');
 export const leaveList: typeof types.leaveList = /* @__PURE__ */ port('nesting.ts', 'leaveList');
 export const legacyRecordIds: typeof types.legacyRecordIds = /* @__PURE__ */ port(
   'legacy-labels.ts',
@@ -700,10 +683,6 @@ export const listContacts: typeof types.listContacts = /* @__PURE__ */ port(
 export const listContent: typeof types.listContent = /* @__PURE__ */ port(
   'repo/templates.ts',
   'listContent',
-);
-export const listEntries: typeof types.listEntries = /* @__PURE__ */ port(
-  'history.ts',
-  'listEntries',
 );
 export const listIdKeyFor: typeof types.listIdKeyFor = /* @__PURE__ */ port(
   'keys.ts',
@@ -778,7 +757,6 @@ export const memberRecordId: typeof types.memberRecordId = /* @__PURE__ */ port(
 );
 export const mergeBase: typeof types.mergeBase = /* @__PURE__ */ port('merge.ts', 'mergeBase');
 export const mergeDays: typeof types.mergeDays = /* @__PURE__ */ port('habits.ts', 'mergeDays');
-export const mergeEntry: typeof types.mergeEntry = /* @__PURE__ */ port('merge.ts', 'mergeEntry');
 export const mergePayloads: typeof types.mergePayloads = /* @__PURE__ */ port(
   'merge.ts',
   'mergePayloads',
@@ -885,10 +863,6 @@ export const occurrenceRecordId: typeof types.occurrenceRecordId = /* @__PURE__ 
 export const occurrences: typeof types.occurrences = /* @__PURE__ */ port(
   'reminders.ts',
   'occurrences',
-);
-export const oftenOfGoal: typeof types.oftenOfGoal = /* @__PURE__ */ port(
-  'routines.ts',
-  'oftenOfGoal',
 );
 export const oldDerivedIds: typeof types.oldDerivedIds = /* @__PURE__ */ port(
   'legacy-labels.ts',
@@ -1164,10 +1138,6 @@ export const remindersSeen: typeof types.remindersSeen = /* @__PURE__ */ port(
   'reminders.ts',
   'remindersSeen',
 );
-export const remindsEveryOccurrence: typeof types.remindsEveryOccurrence = /* @__PURE__ */ port(
-  'reminders.ts',
-  'remindsEveryOccurrence',
-);
 export const removeAgent: typeof types.removeAgent = /* @__PURE__ */ port(
   'agents.ts',
   'removeAgent',
@@ -1321,7 +1291,6 @@ export const setContactProfile: typeof types.setContactProfile = /* @__PURE__ */
   'sharing.ts',
   'setContactProfile',
 );
-export const setEntry: typeof types.setEntry = /* @__PURE__ */ port('merge.ts', 'setEntry');
 export const setFields: typeof types.setFields = /* @__PURE__ */ port('merge.ts', 'setFields');
 export const setFollow: typeof types.setFollow = /* @__PURE__ */ port('repo/marks.ts', 'setFollow');
 export const setHabitDay: typeof types.setHabitDay = /* @__PURE__ */ port(
@@ -1446,9 +1415,7 @@ export const subtasksWith: typeof types.subtasksWith = /* @__PURE__ */ port(
   'tasks.ts',
   'subtasksWith',
 );
-export const sumDays: typeof types.sumDays = /* @__PURE__ */ port('habits.ts', 'sumDays');
 export const tagKey: typeof types.tagKey = /* @__PURE__ */ port('tasks.ts', 'tagKey');
-export const tagLabel: typeof types.tagLabel = /* @__PURE__ */ port('tags.ts', 'tagLabel');
 export const tagWithin: typeof types.tagWithin = /* @__PURE__ */ port('tags.ts', 'tagWithin');
 export const taggedFireTimes: typeof types.taggedFireTimes = /* @__PURE__ */ port(
   'reminders.ts',
@@ -1636,10 +1603,6 @@ export const watchedLists: typeof types.watchedLists = /* @__PURE__ */ port(
   'watchedLists',
 );
 export const weekOf: typeof types.weekOf = /* @__PURE__ */ port('habits.ts', 'weekOf');
-export const weekProgress: typeof types.weekProgress = /* @__PURE__ */ port(
-  'habits.ts',
-  'weekProgress',
-);
 export const weekdayOf: typeof types.weekdayOf = /* @__PURE__ */ port('habits.ts', 'weekdayOf');
 export const whenOf: typeof types.whenOf = /* @__PURE__ */ port('tasks.ts', 'whenOf');
 export const withDefaultReminder: typeof types.withDefaultReminder = /* @__PURE__ */ port(

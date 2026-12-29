@@ -39,7 +39,6 @@ export {
   moveTree,
   itemChanges,
   changeItem,
-  copiedFields,
   duplicateItem,
 } from './repo/items';
 export {

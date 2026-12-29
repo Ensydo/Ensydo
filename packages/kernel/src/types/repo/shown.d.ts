@@ -3,8 +3,8 @@ import type { LocalRecord } from '../sync/storage';
 /** One part of what an edit stores */
 export type ShownChange =
   /**
-   * Field changes of a stored record (an item, list, section, ...), as `updateItem` and
-   * `updateFields` write them; `spaceId`: it goes to that list (a move: the copy that's stored
+   * Field changes of a stored record (an item, list, section, ...), as `updateItem`
+   * writes them; `spaceId`: it goes to that list (a move: the copy that's stored
    * gets a new ID, which comes with the read-back). Worked out from its fields as they show when
    * `fields` is a function (core's completeChanges, skipChanges).
    */

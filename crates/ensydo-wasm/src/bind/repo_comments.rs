@@ -1,4 +1,4 @@
-//! `repo/comments.ts` on `ensydo-kernel`'s `repo::comments` (`commentsOf` is in `repo.rs`).
+//! `repo/comments.ts` on `ensydo-kernel`'s `repo::comments`.
 //! A comment's files are uploaded through the engine's JS `files`.
 
 use std::rc::Rc;
