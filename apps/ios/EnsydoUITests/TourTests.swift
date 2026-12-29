@@ -24,6 +24,7 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:tasks.undo
   // @feature:tasks.add
   // @feature:tasks.quick-add-parsing
+  // @feature:tasks.quick-add-keep-text
   // @feature:tasks.open-details
   // @feature:tasks.due-date
   // @feature:views.today
@@ -45,19 +46,24 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["undo"].tap()
     look(1.2)
 
-    // A task typed with its day and tag lands on Today.
+    // A task typed with a day and a tag. A tap on the day keeps it as a word, so it's on Today.
     app.buttons["add"].firstMatch.tap()
     let field = app.field("new task")
     see(field, "quick add")
-    field.enter("Water the tomatoes tonight #garden")
+    field.enter("Water the tomatoes tomorrow #garden")
+    let day = app.buttons["Keep “tomorrow” as text"]
+    see(day, "the day's mark")
+    look(1.2)
+    day.tap()
+    XCTAssert(day.waitForNonExistence(timeout: 15), "the day still marked")
     look(1.2)
     app.buttons["add it"].tap()
     XCTAssert(field.waitForNonExistence(timeout: 15), "quick add still open")
-    see(app.buttons["check Water the tomatoes"], "the new task on Today")
+    see(app.buttons["check Water the tomatoes tomorrow"], "the new task on Today")
     look(1.5)
 
     // Its card: a new day, then closed.
-    app.descendants(matching: .any)["open Water the tomatoes"].firstMatch.tap()
+    app.descendants(matching: .any)["open Water the tomatoes tomorrow"].firstMatch.tap()
     see(app.buttons["when"], "the card")
     look(1.2)
     app.buttons["when"].tap()
@@ -72,7 +78,7 @@ nonisolated final class TourTests: XCTestCase {
 
     // Moved to tomorrow, so it's on Upcoming.
     app.tabBars.buttons["Upcoming"].tap()
-    see(app.buttons["check Water the tomatoes"], "the task on Upcoming")
+    see(app.buttons["check Water the tomatoes tomorrow"], "the task on Upcoming")
     // The week over it: today is the day it's at, until another is tapped.
     let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'day '"))
     see(days.firstMatch, "the week")
