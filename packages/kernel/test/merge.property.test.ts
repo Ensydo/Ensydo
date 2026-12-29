@@ -153,6 +153,22 @@ describe('merging two edits of a text', () => {
     );
   });
 
+  it('never loses a line all three have once, wherever each moved it', () => {
+    const times = (text: string, line: string) => text.split('\n').filter((l) => l === line).length;
+    fc.assert(
+      fc.property(texts, ([older, base, newer]) => {
+        const merged = mergeText(older, base, newer);
+        for (const line of LINES)
+          if (line && [older, base, newer].every((side) => times(side, line) === 1))
+            expect(
+              times(merged, line),
+              JSON.stringify({ line, older, base, newer }),
+            ).toBeGreaterThan(0);
+      }),
+      fuzz(),
+    );
+  });
+
   it('keeps every line either side added', () => {
     fc.assert(
       fc.property(texts, ([older, base, newer]) => {
