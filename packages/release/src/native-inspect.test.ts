@@ -71,6 +71,8 @@ describe('the inspection steps', () => {
     'pinch 50%,50% 20 200',
     'talkback loud',
     "act ''",
+    'keys',
+    'keys some',
     'fly',
   ])('refuses %s', (step) => {
     expect(python('words.py', file(step)).status).toBe(1);
