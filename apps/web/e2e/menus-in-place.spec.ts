@@ -111,6 +111,17 @@ test("phone menus in place: a button's under it, a task's ⋯ a sheet with Tags 
   await ctx.close();
 });
 
+// Its button isn't the header's last: lined up with it, the menu hung over the screen's left edge.
+test('View opens with all of it on a narrow phone (AGvzrtMO)', async ({ browser }) => {
+  const { ctx, a } = await phone(browser);
+  await a.setViewportSize({ width: 360, height: 800 });
+  await a.getByTestId('view-options').tap();
+  const view = a.getByTestId('view-sheet');
+  await expect(view).toHaveAttribute('data-in-place', '');
+  await expect(view).toBeInViewport({ ratio: 1 });
+  await ctx.close();
+});
+
 // New is a row of Browse's card, which closes as New opens: the row then stands below the screen,
 // and a menu that measured again (the browser's bar coming in) went there with it (AGvzrtMO).
 test("Browse's New stays in sight once Browse has closed under it", async ({ browser }) => {
