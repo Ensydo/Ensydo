@@ -522,8 +522,10 @@ class CardCommentsTest {
         var comments by mutableStateOf(before)
         var edits by mutableStateOf(mapOf("c2" to CommentEdit("Booked", "Booked them.", "t1", "2026-12-16T11:00:00.000Z")))
         val actions = CommentActions({}, {}, { _, _, _ -> }, {}, {}, onEditing = { id, it -> edits = if (it == null) edits - id else edits + (id to it) })
+        // One core, as in the app: a new one with each recomposition opens the note anew, without a field until it has.
+        val notes = FakeNotesCore()
         compose.setContent {
-            EnsydoTheme { CardCommentsSection(task, comments, "", actions, FakeNotesCore(), edits = edits) }
+            EnsydoTheme { CardCommentsSection(task, comments, "", actions, notes, edits = edits) }
         }
         compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
         task = "t2"
@@ -548,9 +550,10 @@ class CardCommentsTest {
         val edit = CommentEdit("Booked all.", "Booked them.", "t1", "2026-12-16T11:00:00.000Z")
         var edits by mutableStateOf(mapOf("c2" to edit))
         val actions = CommentActions({}, {}, { _, _, _ -> }, {}, {}, onEditing = { id, it -> edits = if (it == null) edits - id else edits + (id to it) })
+        val notes = FakeNotesCore()
         val restore = StateRestorationTester(compose)
         restore.setContent {
-            EnsydoTheme { CardCommentsSection(task, comments, "", actions, FakeNotesCore(), edits = edits) }
+            EnsydoTheme { CardCommentsSection(task, comments, "", actions, notes, edits = edits) }
         }
         compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
         // The app's own memory of it is gone with its process; the screen's saved state isn't.
