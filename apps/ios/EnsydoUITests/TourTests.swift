@@ -790,6 +790,7 @@ nonisolated final class TourTests: XCTestCase {
   }
 
   // @feature:tasks.add-hold-menu
+  // @feature:views.kind-filter
   @MainActor func testHoldingAdd() {
     let app = launch("-demo", "YES", "-list", "Groceries")
     // Today has a plus too, and shows first.
@@ -800,6 +801,24 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["Note"].tap()
     see(app.field("title"), "the new note's card")
     XCTAssertFalse(app.buttons["Complete"].exists, "a note can't be ticked")
+
+    // With a note in it the list has two kinds: only its notes, then all again.
+    app.field("title").tap()
+    app.field("title").enter("Opening hours")
+    app.buttons["close card"].tap()
+    let kinds = app.buttons["kind filter"]
+    see(kinds, "the kinds to choose from")
+    kinds.tap()
+    see(app.buttons["only note"], "the kinds")
+    app.buttons["only note"].tap()
+    look(1)
+    app.staticTexts["sheet title"].firstMatch.swipeDown(velocity: .fast)
+    let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    XCTAssertTrue(milk.waitForNonExistence(timeout: 15), "a task still shows")
+    XCTAssertEqual(kinds.label, "Notes only")
+    look(1)
+    app.buttons["reset filter"].tap()
+    see(milk, "the tasks again")
   }
 
   // @feature:board.columns

@@ -291,6 +291,16 @@
         }
       }
     },
+    "%@ only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur %@"
+          }
+        }
+      }
+    },
     "%@ owns the group: only they invite and remove people.": {
       "localizations": {
         "de": {
@@ -3749,6 +3759,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zugewiesen"
+          }
+        }
+      }
+    },
+    "Assigned to": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugewiesen an"
           }
         }
       }
@@ -7879,6 +7899,16 @@
         }
       }
     },
+    "Hide %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ausblenden"
+          }
+        }
+      }
+    },
     "Hide all": {
       "localizations": {
         "de": {
@@ -10891,6 +10921,16 @@
         }
       }
     },
+    "Not you": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht dir"
+          }
+        }
+      }
+    },
     "Note": {
       "localizations": {
         "de": {
@@ -11087,6 +11127,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nichts geplant."
+          }
+        }
+      }
+    },
+    "Nothing shown": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts gezeigt"
           }
         }
       }
@@ -13687,6 +13737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entwürfe zeigen"
+          }
+        }
+      }
+    },
+    "Show %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zeigen"
           }
         }
       }
@@ -16677,6 +16737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gib einen der Ersatzcodes ein, die du beim Einrichten aufbewahrt hast. Jeder funktioniert einmal."
+          }
+        }
+      }
+    },
+    "Types": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arten"
           }
         }
       }
