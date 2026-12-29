@@ -561,6 +561,9 @@ struct SessionTests {
     await until { offers?.kinds.count == 3 }
     #expect(offers?.kinds.map(\.kind) == ["task", "note", "habit"])
     #expect(offers?.kinds.map(\.count) == [1, 1, 1])
+    // @feature:board.habits-column
+    let board = try await screen(s, .board(home), as: Board.self) { !$0.routines.isEmpty }
+    #expect(board.routines.map(\.name) == ["Water the plants"])
     #expect(offers?.kindsChip == nil)
     let kinds = offers?.kinds.map(\.kind) ?? []
 
@@ -577,6 +580,8 @@ struct SessionTests {
     await until { offers?.kindsChip != nil }
     #expect(offers?.kindsChip == .not(["habit"]))
     #expect(titles.count == 2 && page.shown.model?.routines.isEmpty == true)
+    #expect(
+      try await screen(s, .board(home, page.look), as: Board.self).routines.isEmpty)
     filter {
       $0.toggle(kind: "task")
       $0.toggle(kind: "note")

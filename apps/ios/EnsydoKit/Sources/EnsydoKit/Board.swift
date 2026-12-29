@@ -55,6 +55,8 @@ public struct Board: Hashable, Sendable, Decodable, Identifiable {
   public let options: ListOptions
   let sections: [Section]
   public let columns: [Column]
+  /// The list's, for a column before the others.
+  public let routines: [RoutineRow]
   /// The finished tasks, for a column at the end.
   public let done: [TaskRow]
 
