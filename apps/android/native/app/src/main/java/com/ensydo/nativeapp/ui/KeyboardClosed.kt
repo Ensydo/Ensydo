@@ -11,15 +11,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -104,24 +103,27 @@ internal fun OnKeyboardClosed(enabled: () -> Boolean, then: () -> Unit) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val counts by rememberUpdatedState(enabled)
     val run by rememberUpdatedState(then)
-    var board by remember { mutableStateOf(context.keyboardApp()) }
-    DisposableEffect(context) {
+    LaunchedEffect(view) {
+        // (After the tap's first frames: nothing here is needed before the keyboard is up.)
+        repeat(2) { withFrameNanos {} }
+        var board by mutableStateOf(context.keyboardApp())
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
                 board = context.keyboardApp()
             }
         }
         context.contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, observer)
-        onDispose { context.contentResolver.unregisterContentObserver(observer) }
-    }
-    LaunchedEffect(view) {
         val watch = KeyboardWatch({ context.keyboardApp() }) { run() }
-        snapshotFlow {
-            val shown = keyboardShown(target.getBottom(density), visible) {
-                ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-            }
-            shown to KeyboardAround(window.containerSize, window.isWindowFocused, lifecycle.isAtLeast(Lifecycle.State.RESUMED), hardware, board)
-        }.collectLatest { (shown, around) -> watch.see(shown, around) { counts() } }
+        try {
+            snapshotFlow {
+                val shown = keyboardShown(target.getBottom(density), visible) {
+                    ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                }
+                shown to KeyboardAround(window.containerSize, window.isWindowFocused, lifecycle.isAtLeast(Lifecycle.State.RESUMED), hardware, board)
+            }.collectLatest { (shown, around) -> watch.see(shown, around) { counts() } }
+        } finally {
+            context.contentResolver.unregisterContentObserver(observer)
+        }
     }
 }
 
