@@ -10,7 +10,8 @@
 # artifact of this run and checked against its checksum (apps/ios/scripts/products.sh), so there's
 # one build for all of them and none starts for an app that doesn't build. Then, side by side:
 # - the pictures and each third of the UI tests. No more than that: with the inspection it's the five
-#   macOS jobs that run at once. A newer push to the same branch stops the run before.
+#   macOS jobs that run at once. A newer push to the same branch, main aside, stops the run
+#   before.
 # - the inspection, when it's asked for (`what`): the app with an account (apps/ios/inspect), beside
 #   a server and the CLI as the account's other device. ios-inspect.yml is this one with only that.
 name: iOS app
@@ -36,9 +37,11 @@ on:
     paths: ['apps/ios/**', '.github/workflows/ios.yml']
 
 # A push stops the pictures and tests of the one before, never an inspection somebody asked for.
+# On main a run that has started finishes, or a busy day never says whether main's app is green: at
+# most one runs and one waits there (GitHub drops a waiting one when a newer one comes).
 concurrency:
   group: ios-${{ inputs.what || 'app' }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
