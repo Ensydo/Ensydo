@@ -887,9 +887,9 @@ nonisolated final class TourTests: XCTestCase {
       let row = app.descendants(matching: .any)["open \(title)"].firstMatch
       let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
       let end = start.withOffset(CGVector(dx: 0, dy: y - row.frame.midY))
-      // Held longer first, its menu opens instead. Long at the end: on a busy Mac the lifted row
-      // stands still for two seconds or more until iOS lets it follow the finger.
-      start.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 6)
+      // Held longer first, its menu opens instead. Long at the end: on a busy Mac the row was
+      // lifted only six seconds after the touch, and iOS lets it follow the finger up to two later.
+      start.press(forDuration: 0.5, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 12)
       look(2.5)
     }
     drag("Oat milk", to: basil.frame.maxY + 14)
