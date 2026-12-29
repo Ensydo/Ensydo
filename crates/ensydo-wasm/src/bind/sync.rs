@@ -1123,6 +1123,8 @@ impl SyncEngineJs {
             });
             *inner.shell.engine.borrow_mut() =
                 Some(js_sys::WeakRef::new(js.unchecked_ref::<js_sys::Object>()));
+            // (Opening finishes moves and deletions a closed app cut off.)
+            store_history(&inner);
             Ok(js)
         })
     }
