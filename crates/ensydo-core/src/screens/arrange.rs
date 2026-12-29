@@ -991,13 +991,16 @@ mod tests {
 
     #[test]
     fn long_titles_are_read_in_linear_time() {
-        for title in [
-            "[".repeat(400_000),
-            format!("{}](x:{})", "[".repeat(50_000), "a".repeat(50_000)),
-        ] {
-            crate::ahead::assert_quick(title, |t| {
-                let _ = plain_title(t);
-            });
-        }
+        let read = |t: &str| {
+            let _ = plain_title(t);
+        };
+        crate::ahead::assert_linear(|part| "[".repeat(400_000 / part), read);
+        crate::ahead::assert_linear(
+            |part| {
+                let n = 50_000 / part;
+                format!("{}](x:{})", "[".repeat(n), "a".repeat(n))
+            },
+            read,
+        );
     }
 }
