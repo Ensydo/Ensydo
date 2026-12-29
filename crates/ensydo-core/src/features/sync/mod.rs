@@ -594,6 +594,29 @@ impl Host {
         }));
     }
 
+    /// Puts this device on the user's list of their devices, so their other devices can tell its
+    /// edits from someone else's (`screens::notices`; the web's 'device record' step). Asked for
+    /// after every sync that worked; written only when it isn't there yet, and once it is this
+    /// engine doesn't look again. A failure is tried again after the next sync.
+    #[cfg(feature = "screens")]
+    pub(crate) fn list_device(&mut self) {
+        let bridge = self.bridge();
+        if bridge.device_listed.replace(true) {
+            return;
+        }
+        self.spawn_with_engine(|engine| async move {
+            let written = match &engine {
+                Some(e) => register_device(e, DEVICE_KIND).await.ok(),
+                None => None,
+            };
+            match written {
+                Some(true) => bridge.tell(Effect::Sync(SyncOp::PushSoon)),
+                Some(false) => {}
+                None => bridge.device_listed.set(false),
+            }
+        });
+    }
+
     /// Runs the tasks as far as they go and hands their requests to the shell.
     pub(crate) fn run_tasks(&mut self, fx: &mut Effects<'_>) {
         self.run(fx);
@@ -887,8 +910,6 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
                             code: code.to_owned(),
                         }));
                     }
-                    #[cfg(feature = "screens")]
-                    list_device(&bridge, &e).await;
                 }
                 synced
             });
@@ -915,23 +936,6 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
         }
     }
     host.run(fx);
-}
-
-/// Puts this device on the user's list of their devices after the engine's first sync that worked,
-/// so their other devices can tell its edits from someone else's (`screens::notices`; the web's
-/// 'device record' step). Written only when it isn't there yet; a failure is tried again after the
-/// next sync.
-#[cfg(feature = "screens")]
-async fn list_device(bridge: &Bridge, engine: &Engine) {
-    if bridge.device_listed.get() {
-        return;
-    }
-    if let Ok(written) = register_device(engine, DEVICE_KIND).await {
-        bridge.device_listed.set(true);
-        if written {
-            bridge.tell(Effect::Sync(SyncOp::PushSoon));
-        }
-    }
 }
 
 /// A text typed over another ([`Event::WriteText`]).
