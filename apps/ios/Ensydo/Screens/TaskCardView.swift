@@ -323,7 +323,7 @@ struct TaskCardView: View {
     VStack(alignment: .leading, spacing: 0) {
       if card.trashed == true, !leaving {
         TrashedNote(isNote: card.row.isNote, restore: card.viewOnly == true ? nil : {
-          session.restore(task: card.id)
+          session.restore(task: card.id, in: card.row.listId)
         })
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 8)
       }

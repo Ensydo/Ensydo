@@ -391,6 +391,42 @@ struct SessionTests {
     #expect(try await screen(s, .task(id), as: TaskCard.self).trashed != true)
   }
 
+  /// Its list's "Delete forever" would take it along.
+  // @feature:history.trash
+  // @feature:history.trash-note
+  // @feature:lists.delete
+  @Test func aTaskRestoredBeforeItsListIsDeletedForGoodStays() async throws {
+    let s = try await started()
+    let list = try #require(await s.createList("Old plans"))
+    let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    await s.add("Call the vet", from: .other)
+    func only(_ list: String) async throws -> String {
+      try #require(
+        try await screen(s, .list(list), as: ListScreen.self) { !$0.parts.flatMap(\.rows).isEmpty }
+          .parts.flatMap(\.rows).first?.task.id)
+    }
+    s.move([try await only(inbox.id)], to: list)
+    // Moved, it's another record.
+    let id = try await only(list)
+    s.trash([id])
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.trashed == true }
+    s.trashList(list)
+    _ = try await screen(s, .trash, as: Bin.self) { $0.lists.count == 1 }
+    s.purge(list: list)
+    let undo = try #require(s.undoable)
+    #expect(s.purging == [list])
+    let card = try await screen(s, .task(id), as: TaskCard.self)
+    s.restore(task: id, in: card.row.listId)
+    #expect(s.undoable?.purge == nil)
+    s.forget(undo)
+    await until { s.purging.isEmpty }
+    try await Task.sleep(for: .milliseconds(300))
+    // The list stays in the trash, with the task in it.
+    #expect(try await screen(s, .trash, as: Bin.self).lists.map(\.id) == [list])
+    s.restore(list: list)
+    #expect(try await only(list) == id)
+  }
+
   // @feature:history.trash
   // @feature:lists.delete
   @Test func theTrashGivesBackAndDeletesForGood() async throws {
