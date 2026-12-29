@@ -461,6 +461,11 @@ with_db!(
                 );
             }
         }
+        // Bob has invited the first agent to his list.
+        sql += &format!(
+            "insert into space_shares (space_id, from_user, to_user, kind, sealed)
+               values ('{theirs}', '{bob}', '{bot}', 'invite', 'x');"
+        );
         db.batch_execute(&sql).await.unwrap();
 
         let lines = async || {
@@ -579,13 +584,14 @@ with_db!(
         );
 
         // Removed: Ann keeps the list she shares with it, the one she isn't in goes as if its
-        // owner had deleted it, and it's out of the others'.
+        // owner had deleted it, and it's out of the others'. Each it had the key of gets a new one.
         let path = format!("/api/agents/{bot}");
         assert_eq!(
             changes("DELETE", path, None, &token, done).await,
             [
                 "- ann has agent bot reading feedback",
                 "- anns has bot editor",
+                "- anns list key 3 records 1",
                 "- bot has 1 keys",
                 "- bot has a code",
                 "- bot has bot owner",
@@ -597,9 +603,12 @@ with_db!(
                 "- shared has ann editor",
                 "- shared has bot owner",
                 "- shared list key 3 records 1",
+                "- theirs list key 3 records 1",
+                "+ anns list key 3 records 1 wants a new key",
                 "+ lone list deleted key 3 records 0",
                 "+ shared has ann owner",
-                "+ shared list key records 1",
+                "+ shared list key records 1 wants a new key",
+                "+ theirs list key 3 records 1 wants a new key",
             ]
         );
     }

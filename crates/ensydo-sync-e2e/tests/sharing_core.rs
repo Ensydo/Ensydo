@@ -3562,3 +3562,91 @@ fn taken_out_since(step: usize, sent: usize) -> Option<(bool, bool)> {
     assert_eq!([&area, &one, &two].map(|l| invited(l)), expected);
     Some((cut, true))
 }
+
+/// Bob removes `agent`, who owns `list`: the account is gone and the list his.
+fn remove_agent(server: &Server, bob: &mut Phone, agent: &Phone, list: &str) {
+    server.exec(&format!(
+        "update users set owner_id = '{}', role = 'user' where id = '{}'",
+        bob.user_id, agent.user_id
+    ));
+    let event = ensydo_core::Event::Access(ensydo_core::features::access::Event::RemoveAgent {
+        now: bob.now(),
+        agent: agent.user_id.clone(),
+    });
+    drive(server, bob, event, |_, _, _| {});
+    let gone = format!("select count(*) from users where id = '{}'", agent.user_id);
+    assert_eq!(server.count(&gone), 0, "the agent is still there");
+    assert_eq!(role_on_server(server, &bob.user_id, list), "owner");
+}
+
+/// An agent made a list and shares it with its person, who removes the agent: the list is the
+/// person's now, with a key the agent never had.
+#[test]
+fn removing_an_agent_leaves_its_person_the_list_it_owned() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    // (Alice plays the agent: the server knows one by its owner.)
+    let (mut agent, mut bob, list) = shared(&server);
+    let mut carol = joined(&server, &mut agent, &list, "carol");
+    assert_eq!(agent.sync(&server), None);
+    assert_eq!(bob.sync(&server), None);
+    refreshed(&mut bob);
+    let version = key_version(&bob, &list);
+    remove_agent(&server, &mut bob, &agent, &list);
+
+    // What's written from now on is under a key the agent never had, which Carol gets.
+    for _ in 0..2 {
+        assert_eq!(bob.sync(&server), None);
+        let now = bob.now();
+        bob.sharing(&server, &SharingEvent::Refresh { now });
+    }
+    assert!(key_version(&bob, &list) > version);
+    write_title(&server, &mut bob, &list, "Oat milk");
+    assert_eq!(bob.sync(&server), None);
+    for _ in 0..2 {
+        assert_eq!(carol.sync(&server), None);
+    }
+    assert_eq!(carol.title(&task(2)), Some(json!("Oat milk")));
+}
+
+/// The agent gave its list a new key and wrote under it, and Bob's app hasn't fetched either when
+/// he removes the agent: what it wrote is still his to read, also when he could only read there.
+#[test]
+fn removing_an_agent_keeps_what_it_wrote_under_a_key_not_fetched_yet() {
+    for role in ["editor", "viewer"] {
+        let Some(server) = Server::start_discoverable() else {
+            return;
+        };
+        removed_with_a_key_waiting(&server, role);
+    }
+}
+
+fn removed_with_a_key_waiting(server: &Server, role: &str) {
+    let (mut agent, mut bob, list) = shared(server);
+    let mut carol = joined(server, &mut agent, &list, "carol");
+    server.exec(&format!(
+        "update space_members set role = '{role}' where space_id = '{list}' and user_id = '{}'",
+        bob.user_id
+    ));
+    assert_eq!(agent.sync(server), None);
+    assert_eq!(bob.sync(server), None);
+    let now = carol.now();
+    let leave = SharingEvent::Leave {
+        now,
+        list: list.clone(),
+    };
+    assert_eq!(carol.sharing(server, &leave), Outcome::Left);
+    assert_eq!(agent.sync(server), None);
+    assert_eq!(key_version(&agent, &list), 2, "the agent made no new key");
+    write_title(server, &mut agent, &list, "Oat milk");
+    assert_eq!(agent.sync(server), None);
+    assert_eq!(key_version(&bob, &list), 1);
+
+    remove_agent(server, &mut bob, &agent, &list);
+    for _ in 0..2 {
+        assert_eq!(bob.sync(server), None);
+    }
+    assert_eq!(bob.title(&task(2)), Some(json!("Oat milk")), "{role}");
+    assert_eq!(key_version(&bob, &list), 3);
+}
