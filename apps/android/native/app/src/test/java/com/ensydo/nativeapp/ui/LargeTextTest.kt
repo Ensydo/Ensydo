@@ -41,7 +41,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.RecoveryKey
+import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.backup.BackupActions
 import com.ensydo.nativeapp.backup.BackupSection
 import com.ensydo.nativeapp.backup.BackupUi
@@ -442,5 +444,31 @@ class LargeTextTest : NotesComposeTest() {
         val key = KeyRow("k1", "Nightly backup script", Ago(3, Ago.Unit.Day), true, Ago(1, Ago.Unit.Hour))
         show { Column(Modifier.verticalScroll(rememberScrollState())) { KeysGroup(AccessPart.Keys, AccessState(keys = listOf(key)), agentName = null, onAdd = {}, onRevoke = {}) } }
         assertWhole("api-key")
+    }
+
+    // @feature:history.trash-note
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
+    fun `a deleted task's note is whole with its Restore`() {
+        show {
+            TaskCardOverlay(
+                req = CardRequest(TaskRow("t1", "Alte Idee", done = false, listId = "inbox"), CardOrigin.None),
+                listName = "Inbox",
+                inInbox = true,
+                rowRect = { null },
+                onSave = {},
+                onRename = { _, _ -> },
+                facts = CardFacts(trashed = true),
+                onRestore = {},
+                onDone = {},
+                onCheckOff = {},
+                onUncheck = {},
+            )
+        }
+        assertWholeText("Diese Aufgabe ist im Papierkorb")
+        assertWholeText("Wiederherstellen")
+        // The words have the row to themselves: beside the button they'd be a narrow column of four lines.
+        val words = rule.onAllNodesWithText("Diese Aufgabe ist im Papierkorb", useUnmergedTree = true).fetchSemanticsNodes().single().boundsInRoot
+        assertTrue("$words over the button", words.bottom <= bounds("trash-restore").top + 1f)
     }
 }

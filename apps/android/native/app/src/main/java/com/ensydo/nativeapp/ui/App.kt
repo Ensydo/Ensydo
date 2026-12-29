@@ -997,6 +997,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     ),
                     onPin = { task, _ -> vm.togglePin(task.id) },
                     onDelete = { task -> vm.trash(task.id) },
+                    // @feature:history.trash-note
+                    onRestore = { task: TaskRow -> vm.restoreTask(task.id) }.takeUnless { card?.viewOnly == true },
                     onPriority = { task, p -> BatchEvents.priority(vm.screens, listOf(task.id), p) },
                     onDraftPriority = picks?.let { it::priority },
                     // (A note in a notebook stays one: notes.notebook.)
