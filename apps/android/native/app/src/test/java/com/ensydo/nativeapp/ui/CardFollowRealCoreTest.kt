@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.PickedFile
 import com.ensydo.nativeapp.TaskRow
@@ -242,5 +243,51 @@ class CardFollowRealCoreTest {
         // Sent: it doesn't come back from under an earlier ID, moved again neither.
         vm.addComment(back, "Oat or cow?")
         assertNull(kept(vm, moved(back, errands(vm)!!)))
+    }
+
+    /** The id of the one task in [list], once it's there. */
+    private fun onlyTaskIn(vm: AppViewModel, list: String): String {
+        val key = Route.List(list).coreKey
+        val rows = { vm.screens.read(key)?.let { JSONObject(it).optJSONArray("rows") } }
+        return vm.screens.watch(key) {}.use {
+            until("the task in its list") { rows()?.length() == 1 }
+            rows()!!.getJSONObject(0).getJSONObject("task").getString("id")
+        }
+    }
+
+    /** The ids task [id]'s card says it had before. */
+    private fun former(vm: AppViewModel, id: String): List<String> {
+        val key = Route.Card(id).coreKey
+        val card = { vm.screens.read(key)?.let { JSONObject(it) }?.takeIf { it.optJSONObject("row")?.optString("id") == id } }
+        return vm.screens.watch(key) {}.use {
+            until("the card") { card() != null }
+            CardComments.parse(card()!!).former
+        }
+    }
+
+    // @feature:comments.add
+    // @feature:tasks.move
+    @Test
+    fun aCardMovedByItsListOrAnUndoSaysWhereItsPickedFilesAre() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, id) = started()
+        assertEquals(emptyList<String>(), former(vm, id))
+        val file = PickedFile("content://slow.test/a", "Tickets.pdf", 2_000, "application/pdf")
+        vm.commentFiles.add(id, listOf(file))
+        // From its list, not its card: nothing here takes the files along.
+        vm.moveTask(id, errands(vm)!!)
+        until("the move") { vm.undoToast.value.let { it != null && it.to == errands(vm) && it.task.isNotEmpty() } }
+        val there = vm.undoToast.value!!.task
+        assertNotEquals(id, there)
+        assertEquals(listOf(id), former(vm, there))
+
+        // Undone: one more id.
+        vm.undoLatest()
+        val back = onlyTaskIn(vm, vm.states.value.inboxId!!)
+        assertNotEquals(there, back)
+        val had = former(vm, back)
+        assertEquals(there, had.first())
+        had.forEach { vm.commentFiles.moved(it, back) }
+        assertEquals(mapOf(back to listOf(file)), vm.commentFiles.pending.value.mapValues { it.value.files })
     }
 }
