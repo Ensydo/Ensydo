@@ -1025,7 +1025,9 @@ pub fn update(
     #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
     let at_ms = now as f64;
     let (undos, last) = (Rc::clone(&batches.undos), Rc::clone(&batches.last));
-    host.run_task(now, fx, move |engine| async move {
+    // A Delete forever asked for after it reads what's still in the trash (history.rs).
+    let restores = matches!(event, Event::Restore { .. });
+    let write = move |engine: Option<Rc<Engine>>| async move {
         let _held = held;
         let mut wrote = Vec::new();
         let people = People(&kept, &bridge);
@@ -1099,7 +1101,12 @@ pub fn update(
             out.push(Effect::Sync(SyncOp::PushSoon));
         }
         out
-    });
+    };
+    if restores {
+        host.run_edit(now, fx, write);
+    } else {
+        host.run_task(now, fx, write);
+    }
 }
 
 /// A task's fields as stored, when it is one and not in the trash.

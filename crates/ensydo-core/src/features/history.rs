@@ -15,7 +15,7 @@ use std::rc::Rc;
 use ensydo_kernel::repo::attachments::delete_removed_files;
 use ensydo_kernel::repo::drafts::{is_draft, let_go_draft, restore_draft};
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::trash::{purge_expired, purge_items, purge_list};
+use ensydo_kernel::repo::trash::{purge_expired, purge_items, purge_list, trashed_of};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use serde::{Deserialize, Serialize};
 
@@ -102,7 +102,9 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
         | Event::LetGoDraft { now, .. }
         | Event::CleanUp { now } => *now,
     };
-    host.run_task(now, fx, move |engine| async move {
+    // After a Restore asked for before it: that one's still in the trash until it's written.
+    let purges = matches!(event, Event::PurgeItems { .. } | Event::PurgeList { .. });
+    let write = move |engine: Option<Rc<Engine>>| async move {
         let done = match engine {
             Some(engine) => run(&engine, &event).await,
             None => Err("the engine isn't open".to_owned()),
@@ -131,7 +133,12 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
             out.push(Effect::Sync(SyncOp::PushSoon));
         }
         out
-    });
+    };
+    if purges {
+        host.run_edit(now, fx, write);
+    } else {
+        host.run_task(now, fx, write);
+    }
 }
 
 /// The records a purge names (none for a draft's Restore or Let go).
@@ -143,36 +150,21 @@ fn named(event: &Event) -> &[String] {
     }
 }
 
-/// Record `id` is in the trash (its `deletedAt` set), of type `kind`.
-async fn trashed(engine: &Engine, id: &str, kind: &str) -> Result<bool, String> {
-    let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
-    Ok(record.and_then(|r| r.payload).is_some_and(|p| {
-        p.get("type").and_then(|t| t.as_str()) == Some(kind)
-            && p.get("fields")
-                .and_then(|f| f.get("deletedAt"))
-                .is_some_and(|d| !d.is_null())
-    }))
-}
-
 /// The engine task: the records it wrote or deleted.
 async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> {
     let engine = engine.as_ref();
     let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
     match event {
         Event::PurgeItems { ids, .. } => {
-            let mut purged = Vec::new();
-            for id in ids {
-                if trashed(engine, id, "item").await? {
-                    purged.push(id.clone());
-                }
-            }
+            let purged = trashed_of(engine, "item", ids).await.map_err(err)?;
             if !purged.is_empty() {
                 purge_items(engine, &purged).await.map_err(err)?;
             }
             Ok(purged)
         }
         Event::PurgeList { id, .. } => {
-            if !trashed(engine, id, "list").await? {
+            let there = trashed_of(engine, "list", std::slice::from_ref(id)).await;
+            if there.map_err(err)?.is_empty() {
                 return Ok(Vec::new());
             }
             // What goes with it, for the screens to read again.

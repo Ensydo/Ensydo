@@ -734,8 +734,9 @@ impl Host {
     }
 
     /// [`Host::run_task`] for a change worked out from what's stored (a date's time kept, a
-    /// checklist's next place): after the one before it, so each starts from what the last one
-    /// wrote. Only for changes that never wait for a server: the next edit would wait too.
+    /// checklist's next place, a Delete forever of what's still in the trash): after the one before
+    /// it, so each starts from what the last one wrote. Only for changes that never wait for a
+    /// server: the next edit would wait too.
     #[cfg(feature = "screens")]
     pub(crate) fn run_edit<F, Fut>(&mut self, now: i64, fx: &mut Effects<'_>, edit: F)
     where

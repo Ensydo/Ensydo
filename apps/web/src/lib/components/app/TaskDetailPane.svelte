@@ -33,7 +33,7 @@
   } = $props();
   const asPanel = $derived(!!float?.panel);
 
-  const { data, nav, model, sel, shell, act } = getWorkspace();
+  const { data, nav, model, sel, shell, act, lists } = getWorkspace();
 </script>
 
 <TaskDetail
@@ -43,7 +43,7 @@
   onchange={(id, c, was) => act.change(id, c, was)}
   ontoggle={(d) => act.toggle(task, d)}
   ondelete={() => act.remove(task)}
-  onrestore={() => data.updateItem(task.id, { deletedAt: null })}
+  onrestore={() => lists.restoreTask(task.id)}
   onmove={(listId, section) => act.move(task, listId, section)}
   ondone={inSheet ? () => (sel.selectedId = null) : undefined}
   subtasks={data.view.subtasks.get(task.id) ?? []}

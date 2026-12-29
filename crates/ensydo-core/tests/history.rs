@@ -11,8 +11,10 @@
 
 use std::collections::BTreeMap;
 
+use ensydo_core::features::batch::Event as BatchEvent;
 use ensydo_core::features::files::Event as FilesEvent;
 use ensydo_core::features::history::Event as HistoryEvent;
+use ensydo_core::features::lists::Event as ListsEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
@@ -462,6 +464,37 @@ fn a_trashed_list_is_deleted_for_good_with_its_tasks() {
     assert!(!w.records.contains_key("l2"));
     assert!(!w.records.contains_key("t3"));
     assert_eq!(trash(&w), (vec![], vec!["t1".to_owned()]));
+}
+
+// The card's Restore while a Delete forever waits for its Undo to go: both can be asked for in one
+// go, the purge before the restore is stored.
+// @feature:history.trash
+#[test]
+fn what_was_restored_right_before_a_delete_forever_stays() {
+    for last_first in [false, true] {
+        let mut w = world();
+        w.event(Event::Batch(BatchEvent::Restore {
+            now: NOON,
+            ids: vec!["t1".into()],
+        }));
+        w.event(Event::Lists(ListsEvent::Restore {
+            now: NOON,
+            id: "l2".into(),
+        }));
+        w.event(Event::History(HistoryEvent::PurgeItems {
+            now: NOON,
+            ids: vec!["t1".into()],
+        }));
+        w.event(Event::History(HistoryEvent::PurgeList {
+            now: NOON,
+            id: "l2".into(),
+        }));
+        w.settle_from(last_first);
+        for id in ["t1", "c1", "l2", "t3"] {
+            assert!(w.records.contains_key(id), "{id}, last first: {last_first}");
+        }
+        assert_eq!(trash(&w), (vec![], vec![]));
+    }
 }
 
 /// A day and the thirty of the trash, in ms.

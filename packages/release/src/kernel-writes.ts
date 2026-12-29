@@ -56,6 +56,7 @@ export const READS = new Set([
   'readAttachment',
   'sealSpaceKey',
   'settingsFields',
+  'trashedOf',
 ]);
 
 /** The engine's methods that write records, keyed `SyncEngine.<method>` in KERNEL_WRITES. */
