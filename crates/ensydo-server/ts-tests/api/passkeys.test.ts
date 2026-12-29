@@ -2,7 +2,7 @@
 import type { PasskeyInfo, PasskeyLoginResponse } from '@ensydo/kernel/protocol';
 import { describe, expect, it } from 'vitest';
 import { TestAuthenticator } from '../authenticator';
-import { BASE, Client, loggedIn, SESSION_COOKIE } from './client';
+import { BASE, Client, loggedIn, SESSION_COOKIE, waitForMail } from './client';
 
 const slot = { nonce: 'bm9uY2U=', ciphertext: 'Y2lwaGVydGV4dA==' };
 
@@ -42,6 +42,13 @@ describe('passkeys', () => {
     expect(info).toMatchObject({ id: auth.id, key: slot, backedUp: true, lastUsedAt: null });
     const list = (await (await user.request('/api/passkeys')).json()) as PasskeyInfo[];
     expect(list.map((p) => p.id)).toEqual([auth.id]);
+    // The owner hears of a new way in, so one that isn't theirs doesn't go unnoticed.
+    await waitForMail(user.email, /passkey was added/i);
+    // The browser is told which there are: the same one isn't added twice.
+    const again = (await (await user.json('/api/passkeys/options', 'POST', {})).json()) as {
+      options: { excludeCredentials: { id: string }[] };
+    };
+    expect(again.options.excludeCredentials.map((c) => c.id)).toEqual([auth.id]);
 
     const device = new Client();
     const res = await signIn(device, auth);
