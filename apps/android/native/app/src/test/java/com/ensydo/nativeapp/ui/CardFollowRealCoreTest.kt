@@ -448,10 +448,56 @@ class CardFollowRealCoreTest {
             vm.restoreTask(id, list)
             assertNull("nothing left to undo", vm.undoToast.value)
             vm.undoGone(toast)
+            until("the task in the Inbox") { vm.undoToast.value?.kind == "restoredToInbox" }
+            val there = vm.undoToast.value!!.task
             settled(vm)
             assertEquals("the list in the trash", true, vm.screens.read(Route.Trash.coreKey)?.contains(list))
-            vm.restoreList(Route.Trash, list)
-            assertEquals(id, onlyTaskIn(vm, list))
+            assertEquals("not in the trash", false, vm.screens.read(Route.Trash.coreKey)?.contains(there))
+            assertEquals(listOf(id), former(vm, there))
+        }
+    }
+
+    /** Its list is deleted: restored from its card, the task goes to the Inbox, the toast says so and the card goes on with it (Y4PC6e3H). */
+    // @feature:history.trash
+    // @feature:history.trash-note
+    @Test
+    fun aTaskRestoredFromADeletedListGoesToTheInboxAndItsCardWithIt() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, _) = started()
+        val list = errands(vm)!!
+        val inbox = vm.states.value.inboxId!!
+        vm.open(list)
+        val before = vm.addEnds.newest
+        vm.addTask("Eggs")
+        until("the list's task") { vm.addEnds.newest != before }
+        val id = vm.addEnds.newest!!
+        vm.createList("Other", board = false, color = null, icon = null)
+        val other = { vm.states.value.browse?.areas.orEmpty().flatMap { it.lists }.firstOrNull { it.name == "Other" }?.id }
+        until("the other list") { other() != null }
+        vm.screens.watch(Route.Trash.coreKey) {}.use {
+            deleted(vm, id) { vm.trash(id) }
+            // Two lists' Undos: as many as the restore's is the tasks' second.
+            other()!!.let { deleted(vm, it) { vm.trashList(it) } }
+            deleted(vm, list) { vm.trashList(list) }
+            val ui = Chrome()
+            val req = CardRequest(TaskRow(id = id, title = "Eggs", done = false, listId = list), CardOrigin.None)
+            ui.card = req
+            val follow = CardFollow(vm, ui, req.nonce)
+            ended(scope.launch { follow.restore(list) })
+
+            val toast = vm.undoToast.value!!
+            assertEquals("restoredToInbox", toast.kind)
+            assertEquals(id to inbox, toast.from to toast.to)
+            val now = ui.card!!
+            assertEquals("the same card", req.nonce, now.nonce)
+            assertEquals(toast.task to inbox, now.task!!.id to now.task!!.listId)
+            assertNotEquals(id, now.task!!.id)
+            assertFalse(follow.moving)
+            assertEquals("the list in the trash", true, vm.screens.read(Route.Trash.coreKey)?.contains(list))
+
+            // Undo: into the trash again, the Inbox's.
+            vm.undo(toast)
+            until("in the trash again") { vm.screens.read(Route.Trash.coreKey)?.contains(toast.task) == true }
         }
     }
 

@@ -103,6 +103,8 @@ final class Ways {
   var tipCame = false
   /// The draft to scroll to, once its page is open.
   var draft: String?
+  /// The task whose card opens, over the Inbox.
+  var task: String?
 
   /// A tab, a list or a filter, as Search offers it again.
   enum Seen: Hashable {
@@ -132,6 +134,13 @@ final class Ways {
     draft = id
     pages[.browse] = [.drafts]
     tab = .browse
+  }
+
+  /// A task restored to the Inbox: its card, over the list it's in now.
+  func openInInbox(_ id: String) {
+    pages[.inbox] = []
+    tab = .inbox
+    task = id
   }
 
   /// Back from it, while it's still in front.
@@ -262,6 +271,11 @@ private struct Tabs: View {
       guard let id = session.sharedIn else { return }
       session.sharedIn = nil
       if !covered, stack.open.count <= 1 { card.task = .init(id: id) }
+    }
+    .onChange(of: ways.task) {
+      guard let id = ways.task else { return }
+      ways.task = nil
+      card.task = .init(id: id)
     }
     .onChange(of: ways.pages[ways.tab]?.last) { _, place in
       if place == .calendar { session.guide.went() }
@@ -518,7 +532,9 @@ private struct UndoToast: View {
         layout {
           Text(words).foregroundStyle(Tone.stateForeground)
             // A crash's words are ours and end with what matters: nothing was lost.
-            .lineLimit(done.kind == "crashed" ? nil : done.draft == nil ? 2 : 3)
+            // A restore to the Inbox ends with why it went there.
+            .lineLimit(
+              done.kind == "crashed" ? nil : done.draft == nil && done.kind != "restoredToInbox" ? 2 : 3)
           if done.kind == "doneByYou", case .day(let id, let date, _) = done.routine {
             Button("Change") {
               session.forget(done)
@@ -544,6 +560,16 @@ private struct UndoToast: View {
             .fontWeight(.semibold)
             .foregroundStyle(Tone.stateLink)
             .accessibilityIdentifier("show draft")
+          }
+          // Its card closed as the task left its list, or it was restored in a list.
+          if let task = done.restored, let ways {
+            Button("Show") {
+              session.forget(done)
+              ways.openInInbox(task)
+            }
+            .fontWeight(.semibold)
+            .foregroundStyle(Tone.stateLink)
+            .accessibilityIdentifier("show restored")
           }
           if done.kind == "crashed", let report = session.crashReport {
             Button("Send report") {

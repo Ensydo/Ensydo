@@ -233,6 +233,14 @@ jobs:
           SYNC_SIM_SKEW: '5'
         run: pnpm --filter @ensydo/kernel exec vitest run test/sync/simulation.test.ts
 
+      - name: 500 seeds, lists deleted and brought back too
+        timeout-minutes: 15
+        if: ${{ !cancelled() }}
+        env:
+          SYNC_SIM_RUNS: '500'
+          SYNC_SIM_LISTS: '1'
+        run: pnpm --filter @ensydo/kernel exec vitest run test/sync/simulation.test.ts
+
   core-sync:
     runs-on: ubuntu-latest
     timeout-minutes: 80

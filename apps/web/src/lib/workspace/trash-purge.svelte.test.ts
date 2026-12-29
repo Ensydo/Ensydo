@@ -4,10 +4,13 @@ import { expect, it, vi } from 'vitest';
 const toast = vi.hoisted(() => ({
   gone: undefined as (() => unknown) | undefined,
   undo: undefined as (() => unknown) | undefined,
+  /** What was said with an Undo: where Show leads, and the Undo */
+  said: [] as { message: string; undo: () => unknown; to?: object }[],
 }));
 // (The real ones reach SvelteKit's runtime.)
 vi.mock('#lib/undo.js', () => ({
-  undoable: () => {},
+  undoable: (message: string, undo: () => unknown, opts: { to?: object } = {}) =>
+    toast.said.push({ message, undo, to: opts.to }),
   deferred: (_said: string, commit: () => unknown, cancel: () => unknown) => {
     toast.gone = commit;
     toast.undo = cancel;
@@ -56,7 +59,7 @@ async function setUp() {
     lists: [],
     templates: [],
     trashedTasks: [],
-    trashedLists: [],
+    trashedLists: [] as { id: string }[],
     tasks: new Map<string, { id: string; listId: string }>(),
   };
   const edit = (write: () => unknown) => write();
@@ -67,7 +70,9 @@ async function setUp() {
     updateItem: (id: string, c: object) => updateItem(engine, id, c),
     updateList: (id: string, c: object) => updateList(engine, id, c),
   };
-  const act = new ListActions({ data } as unknown as Workspace);
+  const sel = { alongMove: (_id: string, move: () => Promise<string | undefined>) => move() };
+  const act = new ListActions({ data, sel } as unknown as Workspace);
+  toast.said.length = 0;
   act.purge('', tasks, lists);
   const here = async () =>
     (await storage.getMany([...tasks, ...lists])).flatMap((r) => (r ? [r.id] : []));
@@ -114,21 +119,70 @@ it('Undo after a restore changes nothing', async () => {
   expect(await here()).toEqual([...tasks, ...lists]);
 });
 
-// @feature:history.trash
-it('keeps the list of a task restored while the list was about to go', async () => {
-  const { engine, storage, lists, here, act, deletedAt, view } = await setUp();
+/** `setUp` with the Inbox, and a trashed task in the first trashed list */
+async function withListsTask() {
+  const world = await setUp();
+  const { engine, lists, deletedAt, view } = world;
+  const inbox = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
   const task = await createItem(engine, lists[0]!, { title: 'Pack', order: 'a0' });
   await updateItem(engine, task, { deletedAt });
   view.tasks.set(task, { id: task, listId: lists[0]! });
+  view.trashedLists.push({ id: lists[0]! });
+  return { ...world, inbox, task };
+}
+
+/** The tasks of a list as stored: their titles and whether they're in the trash */
+async function stored(storage: MemoryStorage, list: string) {
+  const items = (await storage.bySpace(list)).filter((r) => r.payload?.type === 'item');
+  return items.map((r) => {
+    const { title, deletedAt } = r.payload!.fields as { title: string; deletedAt?: string | null };
+    return { id: r.id, title, trashed: !!deletedAt };
+  });
+}
+
+// @feature:history.trash
+it('restores a task whose list is deleted to the Inbox, says so, and Undo trashes it there', async () => {
+  const { storage, lists, act, inbox, task } = await withListsTask();
+  await act.restoreTask(task);
+  const [there, ...more] = await stored(storage, inbox);
+  expect(more).toEqual([]);
+  expect(there).toMatchObject({ title: 'Pack', trashed: false });
+  expect(there!.id).not.toBe(task);
+  expect(await stored(storage, lists[0]!)).toEqual([]);
+  expect((await storage.get(lists[0]!))?.payload?.fields).toHaveProperty(
+    'deletedAt',
+    expect.any(String),
+  );
+  expect(toast.said).toMatchObject([
+    {
+      message: 'Restored to your Inbox, because its list is deleted',
+      to: { listId: inbox, taskId: there!.id },
+    },
+  ]);
+
+  await toast.said[0]!.undo();
+  expect(await stored(storage, inbox)).toEqual([{ ...there, trashed: true }]);
+});
+
+// @feature:history.trash
+it('restores a task in place without a word when its list is there', async () => {
+  const { storage, tasks, act } = await setUp();
+  await act.restoreTask(tasks[0]!);
+  expect((await storage.get(tasks[0]!))?.payload?.fields).toMatchObject({ deletedAt: null });
+  expect(toast.said).toEqual([]);
+});
+
+// @feature:history.trash
+it('a task restored while its list was about to go stays, and so does the list', async () => {
+  const { storage, lists, here, act, inbox, task } = await withListsTask();
   await act.restoreTask(task);
   await toast.gone!();
   expect(await here()).toEqual([lists[0]]);
-  expect((await storage.get(task))?.payload).toBeTruthy();
 
   act.purge('', [], [lists[0]!]);
   await toast.gone!();
   expect(await here()).toEqual([]);
-  expect((await storage.get(task))?.payload).toBeFalsy();
+  expect(await stored(storage, inbox)).toMatchObject([{ title: 'Pack', trashed: false }]);
 });
 
 // @feature:history.trash

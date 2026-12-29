@@ -86,6 +86,8 @@ public struct Undoable: Hashable, Sendable {
   public private(set) var draft: String?
   /// Where the guide stood when it was skipped.
   var guide: JSON?
+  /// The task restored to the Inbox, as its list is deleted: Show opens it there.
+  public private(set) var restored: String?
 
   enum Lost: Hashable, Sendable {
     case comment(String)
@@ -198,6 +200,7 @@ public struct Undoable: Hashable, Sendable {
     into = toast["into"]?.string
     routine = nil
     purge = nil
+    if kind == "restoredToInbox" { restored = toast["task"]?.string }
   }
 }
 

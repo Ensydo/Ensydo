@@ -1214,6 +1214,10 @@ export const restoreFiles: typeof types.restoreFiles = /* @__PURE__ */ port(
   'repo/attachments.ts',
   'restoreFiles',
 );
+export const restoreItem: typeof types.restoreItem = /* @__PURE__ */ port(
+  'repo/items.ts',
+  'restoreItem',
+);
 export const rotateListKey: typeof types.rotateListKey = /* @__PURE__ */ port(
   'nesting.ts',
   'rotateListKey',

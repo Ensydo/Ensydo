@@ -13,6 +13,7 @@ import {
   createTemplate,
   DEFAULT_AREA,
   reorder,
+  restoreItem,
   SHARED_WITH_YOU,
   duplicateList as duplicateListIn,
   listContent,
@@ -32,6 +33,7 @@ import {
   sectionPayload,
   tagWithin,
   updateFilter,
+  updateItem,
   updateItems,
   updateList,
 } from '@ensydo/kernel';
@@ -794,13 +796,38 @@ export class ListActions {
   /**
    * Takes a task out of the trash, and back from a Delete forever still waiting for its Undo, its
    * own or its list's (which would take it along): it stays, also when it's put in the trash again
-   * before that toast goes.
+   * before that toast goes. One whose list is in the trash too goes to the Inbox, says so and offers
+   * to show it there (Y4PC6e3H); open, its card goes along. Undo puts it in the trash again.
    */
-  restoreTask = (id: string) => {
+  restoreTask = async (id: string) => {
+    const engine = this.#engine;
     this.#purging.delete(id);
-    const list = this.#view.tasks.get(id)?.listId;
+    const view = this.#view;
+    const list = view.tasks.get(id)?.listId;
     if (list) this.#purging.delete(list);
-    return this.#ws.data.updateItem(id, { deletedAt: null });
+    let inbox: string | null = null;
+    // In place, it shows at once. A move shows with its read-back: only the kernel knows the copy.
+    const moves = view.trashedLists.some((l) => l.id === list);
+    const at = await this.#ws.sel.alongMove(id, () =>
+      this.#edit(
+        async () => {
+          const restored = await restoreItem(engine(), id);
+          inbox = restored?.inbox ?? null;
+          return restored?.id;
+        },
+        moves ? {} : { shows: [{ id, fields: { deletedAt: null } }] },
+      ),
+    );
+    if (!at || !inbox) return;
+    undoable(
+      m.toast_restored_to_inbox(),
+      () => this.#edit(() => updateItem(engine(), at, { deletedAt: new Date().toISOString() })),
+      {
+        short: m.undo_restored_to_inbox(),
+        line: m.undo_list_deleted(),
+        to: { listId: inbox, taskId: at },
+      },
+    );
   };
   /** `restoreTask`, for a list. */
   restoreList = (id: string) => {
