@@ -361,6 +361,16 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
 
   // ZybIBs80: the Rust server's API suite fails its job; the e2e on the image (the kernel's
   // build) restarts the servers once to check the data survives (rNnIhgCz).
+  // Vitest ignores the flag for a project that sets its own `exclude` (the web app's `node`): the
+  // nightly's fuzz job ran the slow backup tests it meant to leave out, until its time was up.
+  it('no Vitest run leaves files out with --exclude, which projects ignore', () => {
+    const runs = files
+      .flatMap((f) => read(f).split('\n'))
+      .filter((l) => !/^\s*#/.test(l) && /\bvitest\b/.test(l));
+    expect(runs.length).toBeGreaterThan(0);
+    expect(runs.filter((l) => /--exclude\b/.test(l))).toEqual([]);
+  });
+
   it('the API suite fails its job, and e2e checks the data across a restart', () => {
     const job = (code: string, name: string) =>
       jobsOf(code.replace(/^\s*#.*$/gm, '')).find((j) => j.startsWith(`  ${name}:`)) ?? '';
