@@ -121,14 +121,18 @@ test('a task restored while its Delete forever waits for the Undo to go stays', 
   await expect(trashed).toHaveCount(0);
 });
 
-/** A deleted list Trip with a deleted task Pack; gives back Pack's link */
-async function packInDeletedTrip(a: Page, name: string) {
+/**
+ * A deleted list Trip with a deleted task Pack; gives back Pack's link over a view, Today or the
+ * Inbox (over none, its own list isn't there to show, and the details close again).
+ */
+async function packInDeletedTrip(a: Page, name: string, over: 'today' | 'inbox') {
   let link = '';
   await setUp(a, `${name}-${Date.now()}`, async (s) => {
     const deletedAt = new Date().toISOString();
     const trip = await s.list('Trip', { tasks: [{ title: 'Pack', deletedAt }] });
     await updateList(s.engine, trip.id, { deletedAt });
-    link = `/t/${linkCode(trip.tasks['Pack']!)}`;
+    const view = over === 'today' ? '/today' : `/l/${linkCode(s.inbox.id)}`;
+    link = `${view}/t/${linkCode(trip.tasks['Pack']!)}`;
   });
   return link;
 }
@@ -149,8 +153,7 @@ const restoredToInbox = 'Restored to your Inbox, because its list is deleted';
 test('a task restored from a deleted list goes to the Inbox, which is said and shown from another view (Y4PC6e3H)', async ({
   page: a,
 }) => {
-  // Open over Today.
-  await a.goto(`/today${await packInDeletedTrip(a, 'e2e-restored-inbox')}`);
+  await a.goto(await packInDeletedTrip(a, 'e2e-restored-inbox', 'today'));
   const banner = a.getByTestId('trash-banner');
   await banner.getByRole('button', { name: 'Restore' }).click();
   await expect(toast(a, restoredToInbox)).toBeVisible();
@@ -165,7 +168,7 @@ test('a task restored from a deleted list goes to the Inbox, which is said and s
 test('open, a task restored from a deleted list stays open where it is now (Y4PC6e3H)', async ({
   page: a,
 }) => {
-  await a.goto(await packInDeletedTrip(a, 'e2e-restored-open'));
+  await a.goto(await packInDeletedTrip(a, 'e2e-restored-open', 'inbox'));
   const banner = a.getByTestId('trash-banner');
   await banner.getByRole('button', { name: 'Restore' }).click();
   await expect(toast(a, restoredToInbox)).toBeVisible();
@@ -192,7 +195,7 @@ test('on a phone, a restore to the Inbox is said at once over the open task (Y4P
     viewport: { width: 390, height: 844 },
   });
   const a = await ctx.newPage();
-  await a.goto(await packInDeletedTrip(a, 'e2e-restored-phone'));
+  await a.goto(await packInDeletedTrip(a, 'e2e-restored-phone', 'inbox'));
   const banner = a.getByTestId('trash-banner');
   await banner.getByRole('button', { name: 'Restore' }).click();
   await expect(toast(a, restoredToInbox)).toBeVisible();
