@@ -470,8 +470,6 @@ object Ease {
     val GlideB: Easing = CubicBezierEasing(0f, 0f, 0.2f, 1f)
     val LateFade: Easing = CubicBezierEasing(0.55f, 0f, 0.85f, 0.35f)
     val Wash: Easing = CubicBezierEasing(0.3f, 0f, 0.2f, 1f)
-    val RowFade: Easing = CubicBezierEasing(0.5f, 0f, 0.6f, 1f)
-    val SearchFade: Easing = CubicBezierEasing(0.42f, 0f, 1f, 1f)
     val SpringBack: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 }
 

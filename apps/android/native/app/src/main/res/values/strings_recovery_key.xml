@@ -25,7 +25,6 @@
     <string name="rk_file_title">Ensydo recovery key</string>
     <string name="rk_file_account">Account: %1$s</string>
     <string name="rk_file_created">Created: %1$s</string>
-    <string name="rk_file_only_way">If you forget your passphrase or password, this key is the only way to get your data back. Nobody else can, not even the server\'s admin.</string>
     <string name="rk_file_only_way_password">If you forget your password, this key is the only way to get your data back. Nobody else can, not even the server\'s admin.</string>
     <string name="rk_file_keep">Keep it somewhere safe, e.g. in a password manager.</string>
     <string name="rk_check_offer_title">Still have your recovery key?</string>

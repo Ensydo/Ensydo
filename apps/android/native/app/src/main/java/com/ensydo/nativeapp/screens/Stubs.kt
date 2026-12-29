@@ -7,55 +7,27 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.CardAttachment
-import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.LinkedTask
-import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.NotYet
-import com.ensydo.nativeapp.ui.Page
-import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.lucide.CalendarRange
-import com.ensydo.nativeapp.ui.lucide.List
-import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import org.json.JSONObject
-
-/**
- * A top-level screen that isn't built yet: its page and [NotYet]. A screen's worker replaces its
- * branch in [com.ensydo.nativeapp.ui.Destination] with the real screen (AGENTS.md, "How to build
- * a screen").
- */
-@Composable
-fun StubScreen(route: Route, ui: Chrome) {
-    val c = LocalColors.current
-    val head = when (route) {
-        Route.Routines -> PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.foreground)
-        else -> PageHead("", LucidePaths.List, c.foreground)
-    }
-    Page(head, ui, rememberLazyListState(), Modifier.testTag(route.tag), more = false) {
-        item(key = "not-yet") { NotYet() }
-    }
-}
 
 /** What the card stub shows of the core's task card (crates/ensydo-core/src/screens/task.rs `TaskCard`). */
 @Immutable

@@ -5,7 +5,6 @@
     <string name="calendars_link">Kalender-Link (ICS)</string>
     <string name="calendars_link_hint">Google: Einstellungen › dein Kalender › Privatadresse im iCal-Format. Outlook: Einstellungen › Kalender › Freigegebene Kalender › Veröffentlichen, ICS-Link. iCloud: Kalenderinformationen › Öffentlicher Kalender.</string>
     <string name="calendars_name">Name</string>
-    <string name="calendars_color">Farbe</string>
     <string name="calendars_checking">Wird geprüft …</string>
     <string name="calendars_none">Noch keine Kalender.</string>
     <string name="calendars_show">Anzeigen</string>
