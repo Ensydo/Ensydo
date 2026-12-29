@@ -862,10 +862,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             comments.extend(self.commented_here(records, going).await?);
         }
         // A draft of the task from before (its changes were too large for it) shows the comment, and
-        // keeps its ID, by which it follows the task (`add_rescued`).
+        // keeps its ID, by which it follows the task (`add_rescued`). So does what others changed in a
+        // task moved here (a partial), which the comment's task would take the place of before it got
+        // to the copy; one with changes made here (`local`) is kept beside it.
+        let others = |k: &Rescued| k.partial == Some(true) && k.local != Some(true);
         let drafts: BTreeSet<&str> = before
             .iter()
-            .filter(|k| changed_here(k))
+            .filter(|k| changed_here(k) || others(k))
             .map(|k| k.id.as_str())
             .collect_set();
         for item in comments {
