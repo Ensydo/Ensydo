@@ -650,23 +650,19 @@ async fn merge_kept<St: StorageAdapter, T: Transport, Sh: Shell>(
         key_id,
     };
     engine
-        .write_many(
-            std::slice::from_ref(&r),
-            |cur, _| {
-                let Some(cur) = cur.filter(|c| type_of(c) == kind) else {
-                    return Err(fail(format!("No {kind} {}", to.id)));
-                };
-                let merged = merge_into_moved(cur, &ready, kept.synced.as_ref(), &mut next)?
-                    .unwrap_or_else(|| cur.clone());
-                let theirs = with_mode(&ready, kept.synced.as_ref());
-                let merged = engine.late_lines(merged, cur, &theirs)?;
-                // The time computed for it may be ahead of the clock here (`brought_at`): an edit
-                // made next would get one older than the copy's, and be taken for synced.
-                engine.hlc_receive(&max_t(&merged)?)?;
-                Ok(merged)
-            },
-            true,
-        )
+        .write_brought(&r, |cur| {
+            let Some(cur) = cur.filter(|c| type_of(c) == kind) else {
+                return Err(fail(format!("No {kind} {}", to.id)));
+            };
+            let merged = merge_into_moved(cur, &ready, kept.synced.as_ref(), &mut next)?
+                .unwrap_or_else(|| cur.clone());
+            let theirs = with_mode(&ready, kept.synced.as_ref());
+            let merged = engine.late_lines(merged, cur, &theirs)?;
+            // The time computed for it may be ahead of the clock here (`brought_at`): an edit
+            // made next would get one older than the copy's, and be taken for synced.
+            engine.hlc_receive(&max_t(&merged)?)?;
+            Ok(merged)
+        })
         .await
 }
 

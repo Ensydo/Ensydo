@@ -32,6 +32,16 @@ fn kind_of(p: &Obj) -> &str {
     p.get("type").and_then(Value::as_str).unwrap_or("")
 }
 
+/// What a write puts into the activity history.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Log {
+    None,
+    /// What was done here.
+    Own,
+    /// What was changed elsewhere ([`HistoryChange::brought`]).
+    Brought,
+}
+
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `SyncEngine.create`: opens the engine on local storage.
     ///
@@ -221,7 +231,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         r: &RecordRef,
         mut f: impl FnMut(Option<&Obj>) -> Result<Obj>,
     ) -> Result<()> {
-        self.write_each(std::slice::from_ref(r), &mut |cur, _| f(cur), true)
+        self.write_each(std::slice::from_ref(r), &mut |cur, _| f(cur), Log::Own)
+            .await
+    }
+
+    /// `write` for what was changed elsewhere, such as in a task's old list after it was moved
+    /// here: in the activity history too, but never as part of what was just written here (LJ3R4UAp).
+    ///
+    /// # Errors
+    /// As [`SyncEngine::write`].
+    pub(crate) async fn write_brought(
+        &self,
+        r: &RecordRef,
+        mut f: impl FnMut(Option<&Obj>) -> Result<Obj>,
+    ) -> Result<()> {
+        self.write_each(std::slice::from_ref(r), &mut |cur, _| f(cur), Log::Brought)
             .await
     }
 
@@ -237,7 +261,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         mut f: impl FnMut(Option<&Obj>, &RecordRef) -> Result<Obj>,
         history: bool,
     ) -> Result<()> {
-        self.write_each(refs, &mut f, history).await
+        let log = if history { Log::Own } else { Log::None };
+        self.write_each(refs, &mut f, log).await
     }
 
     /// [`SyncEngine::write_many`], compiled once: as a generic, the core held a copy for each of
@@ -246,7 +271,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         &self,
         refs: &[RecordRef],
         f: &mut dyn FnMut(Option<&Obj>, &RecordRef) -> Result<Obj>,
-        history: bool,
+        log: Log,
     ) -> Result<()> {
         let by_id: IndexMap<&str, &RecordRef> = refs.iter().map(|r| (r.id.as_str(), r)).collect();
         let ids: Vec<String> = by_id.keys().map(|id| (*id).to_owned()).collect();
@@ -311,7 +336,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             } else {
                 flipped.shift_remove(id);
             }
-            if !history {
+            if log == Log::None {
                 // Not in the history.
             } else if kind == "item" {
                 let entries = with_via(item_entries(id, before, &payload, at), via);
@@ -333,6 +358,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             space_id: space_id.clone(),
                             entries,
                             moved_from,
+                            brought: log == Log::Brought,
                         },
                     );
                 }
@@ -345,6 +371,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             space_id: space_id.clone(),
                             entries,
                             moved_from: None,
+                            brought: log == Log::Brought,
                         },
                     );
                 }
@@ -552,6 +579,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     async fn log_changes(&self, changes: &[HistoryChange]) -> Result<()> {
         let mut by_space: IndexMap<String, Vec<Value>> = IndexMap::new();
+        // (All of one write.)
+        let brought = changes.iter().any(|c| c.brought);
         for c in changes {
             // A moved task is a new record with the old ID in formerIds: "moved" here, "moved
             // out" there (the old record is still here: it's purged after the copy is made).
@@ -590,14 +619,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // In steps, so a big change (an import) fills several chunks, none too big to push.
         for (space_id, entries) in &by_space {
             for step in entries.chunks(LOG_STEP) {
-                self.append_log(space_id, step).await?;
+                self.append_log(space_id, step, brought).await?;
             }
         }
         Ok(())
     }
 
-    /// `appendLog`: appends entries to the open log chunk of a list (or starts one).
-    async fn append_log(&self, space_id: &str, entries: &[Value]) -> Result<()> {
+    /// `appendLog`: appends entries to the open log chunk of a list (or starts one). `brought`: none
+    /// becomes part of one that's there ([`HistoryChange::brought`]).
+    async fn append_log(&self, space_id: &str, entries: &[Value], brought: bool) -> Result<()> {
         let Some(key_id) = self.current_key_id(space_id).await? else {
             return Ok(());
         };
@@ -643,7 +673,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         .get("entries")
                         .and_then(Value::as_array)
                         .map_or(&[][..], Vec::as_slice);
-                    let appended = append_entries(kept, entries);
+                    let appended = if brought {
+                        [kept, entries].concat()
+                    } else {
+                        append_entries(kept, entries)
+                    };
                     if appended.is_empty() {
                         empty = true;
                         return Ok(None);
