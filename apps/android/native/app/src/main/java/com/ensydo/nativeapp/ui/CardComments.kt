@@ -92,12 +92,14 @@ data class CommentEdit(val body: String, val was: String, val task: String = "",
 
 /**
  * The [edits] begun on comments of this task while it had one of its former ids: moved to another list (by another device,
- * say, which closes its card), its comments are new ones there. By the comment each is of now, the comment it was of (8nq2R9Xq).
+ * say, which closes its card), its comments are new ones there. Or typed on in as the user moved it here, when the card is
+ * [task] already and shows the old comments until that's read. By the comment each is of now, the comment it was of (8nq2R9Xq).
  */
 // @feature:comments.reply-edit-delete
-internal fun movedEdits(edits: Map<String, CommentEdit>, comments: CardComments): Map<String, String> {
+internal fun movedEdits(edits: Map<String, CommentEdit>, comments: CardComments, task: String): Map<String, String> {
     val here = comments.comments.filter { it.own && it.id !in edits }
-    return edits.entries.filter { it.value.at != null && it.value.task in comments.former }.mapNotNull { (id, edit) ->
+    val shown = comments.comments.mapTo(mutableSetOf()) { it.id }
+    return edits.entries.filter { it.key !in shown && it.value.at != null && (it.value.task == task || it.value.task in comments.former) }.mapNotNull { (id, edit) ->
         // (Several of one moment, an import's: the one that says what this one did.)
         val same = here.filter { it.at == edit.at }
         (same.singleOrNull() ?: same.firstOrNull { it.body == edit.was })?.let { it.id to id }
@@ -235,7 +237,7 @@ fun CardCommentsSection(
             Modifier.semantics { heading() }.testTag("comments-heading"),
         )
         val first = comments.comments.firstOrNull { it.id in fresh }?.id
-        val movedHere = remember(edits, comments) { movedEdits(edits, comments) }
+        val movedHere = remember(edits, comments, taskId) { movedEdits(edits, comments, taskId) }
         LaunchedEffect(movedHere) {
             movedHere.forEach { (id, before) ->
                 edits[before]?.let { actions.onEditing(id, it.copy(task = taskId)) }
