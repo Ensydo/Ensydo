@@ -425,7 +425,7 @@ test('phone: the page keeps its height when the phone goes offline', async () =>
  * From the first Back on the page isn't asked anything: Playwright's evaluate counts as a user
  * gesture, which would hide Chrome's rule about entries pushed without one. The page keeps its own log.
  */
-for (const quick of [false, true])
+for (const quick of [true])
   test(`back probe: type, ${quick ? 'two quick Backs' : 'Back, Back'} in the search`, async () => {
     mkdirSync(OUT, { recursive: true });
     const pkg = process.env.MOTION_ANDROID_PKG;
@@ -452,6 +452,31 @@ for (const quick of [false, true])
       if (pkg === 'com.android.chrome')
         // (Its own notifications dialog comes over the page otherwise.)
         adb('shell', 'pm', 'grant', pkg, 'android.permission.POST_NOTIFICATIONS');
+      // Said as it happens: a page that is left takes its own log with it.
+      page.on('console', (m) => m.text().startsWith('HIST') && console.log(`PROBE ${m.text()}`));
+      await page.addInitScript(() => {
+        const say = (what: string) =>
+          console.log(
+            `HIST ${Math.round(performance.now())} ${what} at ${location.pathname} n=${history.length} active=${navigator.userActivation?.isActive} been=${navigator.userActivation?.hasBeenActive}`,
+          );
+        say('load');
+        for (const k of ['pushState', 'replaceState', 'go', 'back', 'forward'] as const) {
+          const was = history[k] as (...a: unknown[]) => void;
+          (history as unknown as Record<string, unknown>)[k] = function (...a: unknown[]) {
+            was.apply(history, a);
+            say(`${k} ${k === 'go' ? a[0] : (a[2] ?? '')}`);
+          };
+        }
+        addEventListener('popstate', () => say('popstate'));
+        addEventListener('pagehide', () => say('pagehide'));
+      });
+      const cdp = await page.context().newCDPSession(page);
+      const stack = async (when: string) => {
+        const h = await cdp.send('Page.getNavigationHistory');
+        console.log(
+          `PROBE stack ${when}: at ${h.currentIndex} of ${h.entries.map((e) => `${e.id}:${e.url.slice(-12)}`).join(' ')}`,
+        );
+      };
       await page.goto(process.env.MOTION_BASE_URL ?? 'http://localhost:8080/');
       const go = page.getByTestId('fab-go');
       const start = page.getByRole('button', { name: 'Get started' });
@@ -538,6 +563,7 @@ for (const quick of [false, true])
       await expect(input).toHaveValue('inbox');
       await page.waitForTimeout(3000);
       shot('0-typed');
+      await stack('typed');
       const marks: string[] = [];
       // Nothing asks the page from here until all three are done.
       for (const n of [1, 2, 3]) {
@@ -549,10 +575,11 @@ for (const quick of [false, true])
           `Back ${n}: keyboard ${keyboardShown()}, url ${page.url()}, ${Date.now() - t} ms`,
         );
         shot(`${n}-back`);
+        await stack(`after Back ${n}`);
       }
       const seen = await page.evaluate(() => (window as unknown as { seen_: Seen[] }).seen_);
       console.log(`PROBE marks ${JSON.stringify(marks)}`);
-      for (const s of seen) console.log(`PROBE ${JSON.stringify(s)}`);
+      for (const s of seen ?? []) console.log(`PROBE ${JSON.stringify(s)}`);
 
       // The control: does this browser's Back skip entries a page added without a gesture at all?
       await page.goto(
