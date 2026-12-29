@@ -262,6 +262,13 @@ export class RandomHand {
     // (The empty line made first, then written in: nobody else's line is ever changed.)
     if (top) await key('Control+Home');
     await this.page.waitForTimeout(60);
+    // (In a list of checkboxes the keys may end up in the line below it, and a person looks.)
+    const inEmpty = await field.evaluate(() => {
+      const at = getSelection()?.anchorNode;
+      const el = at instanceof Element ? at : at?.parentElement;
+      return !(el?.closest('p, h1, h2, h3, h4, h5, h6, pre') ?? el)?.textContent?.trim();
+    });
+    if (!inEmpty) throw new Missed('an empty line');
     await this.#type(field, this.#ledger.word(), top ? 'line on top' : 'line', task);
     // The cursor stays in it more often than not: what comes in then waits until it's left.
     await this.#pause();
