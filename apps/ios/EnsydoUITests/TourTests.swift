@@ -668,6 +668,8 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["Edit title"].firstMatch.tap()
     XCTAssert(
       title.wait(for: \.isWritten, toEqual: true, timeout: 10), "it isn't edited as written: \(title.label)")
+    // The card grows when the keyboard comes, and its button moves with it.
+    see(app.keyboards.firstMatch, "the keyboard")
     look(1.5)
     app.buttons["close card"].tap()
     XCTAssert(title.waitForNonExistence(timeout: 10), "the card is still open")
@@ -1692,21 +1694,35 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["list Groceries"].tap()
     see(app.buttons["list menu"], "the list")
     // As a file: the system asks where it goes, by the list's name.
-    app.buttons["list menu"].tap()
-    app.buttons["Export"].tap()
-    app.buttons["Export as CSV"].tap()
     let file = app.descendants(matching: .any).matching(
       NSPredicate(format: "label CONTAINS 'Groceries-' OR value CONTAINS 'Groceries-'"))
     // Files takes its time to open in a simulator, and has no Cancel once it's in a folder.
     let save = app.buttons["Save"].firstMatch
-    XCTAssertTrue(save.waitForExistence(timeout: 40), "nothing asks where the file goes")
+    func export() {
+      app.buttons["list menu"].tap()
+      app.buttons["Export"].tap()
+      app.buttons["Export as CSV"].tap()
+      XCTAssertTrue(save.waitForExistence(timeout: 40), "nothing asks where the file goes")
+    }
+    func saveIt() {
+      save.tap()
+      let both = app.buttons["Keep Both"].firstMatch
+      if both.waitForExistence(timeout: 3) { both.tap() }
+      XCTAssertTrue(save.waitForNonExistence(timeout: 30), "it still asks")
+      // While it saves, Files is there without that button.
+      XCTAssertTrue(
+        app.buttons["list menu"].wait(for: \.isHittable, toEqual: true, timeout: 30), "Files stays")
+    }
+    export()
+    // Files opened once without its "Save as" bar: the name is then on the file, seen in its
+    // folder the next time.
+    if !file.firstMatch.waitForExistence(timeout: 15) {
+      saveIt()
+      export()
+    }
     see(file.firstMatch, "the list's name on the file")
     look(1)
-    save.tap()
-    XCTAssertTrue(save.waitForNonExistence(timeout: 30), "it still asks")
-    // While it saves, Files is there without that button.
-    XCTAssertTrue(
-      app.buttons["list menu"].wait(for: \.isHittable, toEqual: true, timeout: 30), "Files stays")
+    saveIt()
     app.buttons["list menu"].tap()
     app.buttons["Save as template"].tap()
     let saved = app.staticTexts["Saved Groceries as a template"]
