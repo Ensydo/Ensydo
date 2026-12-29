@@ -42,7 +42,7 @@ nonisolated extension TourTests {
         Screen(name: "settings \(page)", title: title, arguments: arguments, further: further))
     }
     var found: [String] = []
-    for screen in screens {
+    for screen in screens where screen.name == "settings calendars" {
       let app = XCUIApplication()
       app.launchArguments = screen.arguments
       app.launch()
@@ -54,7 +54,7 @@ nonisolated extension TourTests {
       let settled = places(app, screen.title)
       XCTAssertFalse(first.isEmpty || settled.isEmpty, "\(screen.name) has no title to measure from")
       found += moved(first, settled, screen.name)
-      for _ in 0..<screen.further {
+      for _ in 0..<0 {
         app.swipeUp()
         Thread.sleep(forTimeInterval: 1)
         found += audit(app, "\(screen.name), further down")
@@ -117,6 +117,8 @@ nonisolated extension TourTests {
           let kind = issue.element?.elementType
           let field = kind == .textField || kind == .secureTextField
           if field, issue.auditType == .hitRegion { return true }
+          print("FOUND \(Date()) \(issue.detailedDescription) | \(issue)")
+          print("TREE\n\(app.debugDescription)\nTREE END")
           if let it = issue.element {
             let what = "\(it.elementType.rawValue) “\(it.label)” \(it.frame)"
             named.append("\(name): \(issue.compactDescription) | \(what)")

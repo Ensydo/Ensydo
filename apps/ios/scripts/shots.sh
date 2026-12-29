@@ -198,6 +198,10 @@ case $part in
 tests-[123]) tests=$(third "${part#tests-}") ;;
 esac
 
+# This trial only: one page, over and over; without videos, on a Mac kept busy.
+tests="access testAccessibleSettings"
+for _ in {1..4}; do yes >/dev/null & done
+trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
 recorder=
 stop_recording() {
   [ -n "$recorder" ] || return 0
@@ -241,7 +245,7 @@ if [ "$part" != pictures ]; then
   # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
   if ! xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-    "${only[@]}" -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
+    "${only[@]}" -test-iterations 45 -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
     status=1
     grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
   fi
