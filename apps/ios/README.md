@@ -116,7 +116,8 @@ aren't part of the merge gate, so look at them yourself.
 - **iOS app** (`ios.yml`): builds the app once, then takes the pictures and runs each third of the UI
   tests on a Mac of its own. The artifacts `ios-pictures` and `ios-tests-1` to `ios-tests-3` hold the
   pictures, videos and logs, `ios-build` the build's log and `ios-app` the app for another simulator. It also runs by itself when `apps/ios`
-  changes on `main` or `next`.
+  changes on `main` or `next`; on `next` not for a commit whose run by hand was green in every job at
+  the first attempt (`packages/release/src/same-tree.ts`).
 - **iOS app inspection** (`ios-inspect.yml`): the same app logged in to a seeded account beside a real
   server, and a picture of each screen in `inspect/screens.txt`, as the artifact `ios-inspect`.
 
