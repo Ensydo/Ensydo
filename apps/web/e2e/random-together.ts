@@ -41,6 +41,13 @@ export class Ledger {
   readonly movers = new Map<string, string>();
   /** The done copies of the repeating task that were two for that reason: they stay */
   readonly doneTwice = new Set<string>();
+  /**
+   * Who turned which task's checklist into text or back until the next check. Where two did, each
+   * made lines of their own of the same boxes, which are then there twice: known, and nothing is
+   * lost by it. Only those boxes and lines may be: `boxesTwice` has them from then on.
+   */
+  readonly turned = new Map<string, Set<string>>();
+  readonly boxesTwice = new Set<string>();
   readonly did: string[] = [];
   #n = 0;
 
@@ -57,6 +64,9 @@ export class Ledger {
     const line = `${new Date().toISOString().slice(14, 23)} ${by}: ${what}`;
     this.did.push(line);
     console.log(`  ${line}`);
+  }
+  turns(task: string, by: string) {
+    this.turned.set(task, (this.turned.get(task) ?? new Set()).add(by));
   }
   wrote(word: string, by: string, what: string, task: string) {
     this.words.set(word, { by, what, task, at: new Date().toISOString().slice(14, 23) });
@@ -280,13 +290,17 @@ export class RandomHand {
     const toggle = this.#detail.getByTestId('checklist-toggle');
     const was = await toggle.getAttribute('aria-pressed', { timeout: PRESS });
     this.#told(`checklist ${was === 'true' ? 'off' : 'on'} (${task})`);
+    this.#ledger.turns(task, this.name);
     await this.#press(toggle);
   };
 
   item = async () => {
     const task = await this.#asTask();
     const add = this.#detail.getByTestId('checklist-add');
-    if (!(await add.count())) await this.#press(this.#detail.getByTestId('checklist-toggle'));
+    if (!(await add.count())) {
+      this.#ledger.turns(task, this.name);
+      await this.#press(this.#detail.getByTestId('checklist-toggle'));
+    }
     await add.focus({ timeout: PRESS });
     await this.#type(add, this.#ledger.word(), 'item', task);
     if (this.#chance(0.7)) await add.press('Enter', { timeout: PRESS });
@@ -557,6 +571,11 @@ export class RandomHand {
 
 type HeldBy = Awaited<ReturnType<RandomHand['held']>>;
 
+interface LogEntry {
+  f?: string;
+  title?: string;
+}
+
 /** The task that repeats: ticked, it leaves a done copy a day */
 export const DAILY = 'Water';
 
@@ -647,6 +666,16 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
     if (payload?.type === 'item' && missing.has(String(f.title ?? '').split(' ')[0]!))
       out.push(`  ${id} in ${spaceId}: ${JSON.stringify(f)}`);
   }
+  // And what each device's history says of titles: a title that lost is only there.
+  if (missing.size)
+    for (const h of all)
+      for (const { payload } of h.records) {
+        if (payload?.type !== 'log') continue;
+        const { by, entries } = payload as unknown as { by: string; entries: LogEntry[] };
+        for (const e of entries)
+          if (e.f === 'title' || e.title)
+            out.push(`  ${h.by}'s history, by ${by}: ${JSON.stringify(e)}`);
+      }
 
   // Nothing twice, on the first device: the others hold the same.
   const live = all[0]!.records.flatMap((r) => {
@@ -663,11 +692,17 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
     const lines = Object.values((f.checklist ?? {}) as Record<string, Line>)
       .filter((l) => !l.deletedAt)
       .map((l) => l.text ?? '');
-    for (const [w, n] of count([String(f.title ?? ''), String(f.body ?? ''), ...lines]))
-      if (n > 1)
+    const notes = String(f.body ?? '').split('\n');
+    const box = /^\s*[-*+]\s+\[[ xX]\]/;
+    const plain = count([String(f.title ?? ''), ...notes.filter((l) => !box.test(l))]);
+    const turned = ledger.turned.get(String(f.title ?? '').split(' ')[0]!)?.size ?? 0;
+    for (const [w, n] of count([String(f.title ?? ''), ...notes, ...lines])) {
+      if (n > 1 && turned > 1 && !plain.has(w)) ledger.boxesTwice.add(w);
+      if (n > 1 && !(ledger.boxesTwice.has(w) && !plain.has(w)))
         out.push(
           `TWICE: ${w} is ${n} times in the task ${id} (${String(f.title)}):\n    ${JSON.stringify(f.body)}\n    ${JSON.stringify(f.checklist)}`,
         );
+    }
   }
   // The tasks themselves: one, its copies made on purpose, and one done a day.
   const byKey = new Map<string, typeof items>();
