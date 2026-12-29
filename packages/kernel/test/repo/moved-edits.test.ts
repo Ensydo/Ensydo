@@ -651,7 +651,17 @@ describe('a description typed over an older one', () => {
 /** Storage that lets a sync run at the very moment a write of `at` starts */
 class Between extends MemoryStorage {
   at: string | null = null;
+  /** Runs right after the next look at this record instead. */
+  looked: string | null = null;
   run: () => Promise<unknown> = async () => undefined;
+  override async get(id: string) {
+    const record = await super.get(id);
+    if (this.looked === id) {
+      this.looked = null;
+      await this.run();
+    }
+    return record;
+  }
   override async modify(...args: Parameters<MemoryStorage['modify']>) {
     if (this.at !== null && args[0].includes(this.at)) {
       this.at = null;
@@ -664,14 +674,19 @@ class Between extends MemoryStorage {
 // The details show the task where it went as soon as that's stored, a moment before the old record
 // is dropped; what was typed is written right then (the checklist's new line, as its field goes).
 describe('an edit whose task goes between its look at it and its write', () => {
-  async function going(values: Partial<Parameters<typeof createItem>[2]> = {}) {
+  /** `before`: what the other device does to the task before it moves it */
+  async function going(
+    values: Partial<Parameters<typeof createItem>[2]> = {},
+    before: (b: SyncEngine, x: string) => Promise<unknown> = async () => undefined,
+    files?: FileTransport,
+  ) {
     const server = new FakeServer();
     const masterKey = await generateKey();
     const storage = new Between();
     const device = (storage: MemoryStorage) =>
       SyncEngine.create({
         storage,
-        transport: server.transport(),
+        transport: { ...server.transport(), ...(files && { files }) },
         userId: FAKE_USER_ID,
         masterKey,
         historyHoldMs: 0,
@@ -682,6 +697,7 @@ describe('an edit whose task goes between its look at it and its write', () => {
     const x = await createItem(a, from, { title: 'x', order: 'a0', ...values });
     await a.sync();
     await b.sync();
+    await before(b, x);
     await moveTree(b, x, to);
     await b.sync();
     storage.at = x;
@@ -697,6 +713,8 @@ describe('an edit whose task goes between its look at it and its write', () => {
     start: { date: '2026-01-01', time: null },
     repeat: { freq: 'daily', interval: 1 },
   } as const;
+
+  const noon = new Date('2026-01-01T12:00:00Z');
 
   it('adds a checklist line where the task is now', async () => {
     const { a, x, to, items, storage } = await going({ checklistMode: true });
@@ -733,16 +751,75 @@ describe('an edit whose task goes between its look at it and its write', () => {
 
   it('moves a repeating one on, once', async () => {
     const { a, x, items } = await going(daily);
-    const copy = await completeItem(a, x, new Date('2026-01-01T12:00:00Z'));
+    const copy = await completeItem(a, x, noon);
     const all = await items();
     expect(all).toHaveLength(2);
     expect(all.find((i) => i.id === copy)).toMatchObject({ start: { date: '2026-01-01' } });
     expect(all.find((i) => i.id !== copy)).toMatchObject({ start: { date: '2026-01-02' } });
   });
 
+  it('ticks an occurrence once that the other device ticked before the move', async () => {
+    const deadline = { date: '2026-01-03', time: null };
+    let theirs: string | null = null;
+    const { a, x, to, items, storage } = await going({ ...daily, deadline }, async (b, x) => {
+      theirs = await completeItem(b, x, noon);
+    });
+    expect(await completeItem(a, x, noon)).toBe(theirs);
+    expect(storage.at).toBeNull();
+    const all = await items();
+    expect(all).toHaveLength(2);
+    expect(all.find((i) => i.id !== theirs)).toMatchObject({
+      spaceId: to,
+      start: { date: '2026-01-02' },
+      deadline: { date: '2026-01-04' },
+      occurrence: 1,
+    });
+  });
+
+  it('skips an occurrence once that the other device skipped before the move', async () => {
+    const { a, x, to, items, storage } = await going(daily, (b, x) => skipItem(b, x, noon));
+    expect(await skipItem(a, x, noon)).toBe(true);
+    expect(storage.at).toBeNull();
+    expect(await items()).toMatchObject([
+      { spaceId: to, start: { date: '2026-01-02' }, occurrence: 1 },
+    ]);
+  });
+
+  it('opens no done task again for a section it no longer gets', async () => {
+    const completedAt = '2026-01-01T12:00:00.000Z';
+    const { a, x, to, items, storage } = await going({ completedAt });
+    await changeItem(a, x, { section: 'old', title: 'typed' });
+    expect(storage.at).toBeNull();
+    expect(await items()).toMatchObject([{ spaceId: to, title: 'typed', completedAt }]);
+  });
+
+  it.each([
+    ['at the write', (s: Between, x: string) => void (s.at = x)],
+    ['at the look before it', (s: Between, x: string) => void (s.looked = x)],
+  ])('takes a file along that was just attached: gone %s', async (_, goes) => {
+    const stored = new Map<string, Uint8Array>();
+    const files: FileTransport = {
+      put: async (space, id, _, data) => {
+        stored.set(`${space}/${id}`, data);
+        goes(storage, x);
+      },
+      get: async (space, id) => stored.get(`${space}/${id}`)!,
+      delete: async (space, id) => void stored.delete(`${space}/${id}`),
+      copy: async (from, { space, id }) =>
+        void stored.set(`${space}/${id ?? from.id}`, stored.get(`${from.space}/${from.id}`)!),
+    };
+    const { a, x, to, items, storage } = await going({}, undefined, files);
+    storage.at = null;
+    const data = new TextEncoder().encode('scan');
+    const id = await addAttachment(a, x, { name: 'scan.txt', type: '', data });
+    expect([storage.at, storage.looked]).toEqual([null, null]);
+    expect(await items()).toMatchObject([{ spaceId: to, attachments: { [id]: {} } }]);
+    expect(stored.get(`${to}/${id}`)).toBeDefined();
+  });
+
   it('skips an occurrence', async () => {
     const { a, x, to, items, storage } = await going(daily);
-    expect(await skipItem(a, x, new Date('2026-01-01T12:00:00Z'))).toBe(true);
+    expect(await skipItem(a, x, noon)).toBe(true);
     expect(storage.at).toBeNull();
     expect(await items()).toMatchObject([{ spaceId: to, start: { date: '2026-01-02' } }]);
   });
@@ -752,7 +829,7 @@ describe('an edit whose task goes between its look at it and its write', () => {
     const at = storage.at;
     storage.at = null;
     const before = (await a.storage.get(x))!.payload!.fields;
-    const copy = await completeItem(a, x, new Date('2026-01-01T12:00:00Z'));
+    const copy = await completeItem(a, x, noon);
     storage.at = at;
     await undoComplete(a, x, before as Parameters<typeof undoComplete>[2], copy!);
     expect(storage.at).toBeNull();
