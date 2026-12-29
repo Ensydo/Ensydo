@@ -11,7 +11,7 @@
  * StatusIndicator), and the page is 21 px shorter until it goes: a machine whose network hiccuped
  * moved the card on the keyboard (AGvzrtMO).
  */
-export const PHONE_ARGS = ['--force-online-connection-state-for-indicator'];
+export const PHONE_ARGS: string[] = [];
 
 /** No answer before the deadline */
 class Late extends Error {}
