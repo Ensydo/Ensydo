@@ -45,7 +45,7 @@ function mark() {
 const PHONE = '(max-width: 639px)';
 
 /**
- * `history.back()`, for every Back the app does itself. Until its popstate has landed, SvelteKit
+ * `history.back()`, for every Back the app does itself (`steps` -1: one forward). Until its popstate has landed, SvelteKit
  * still counts the entry being left: a `pushState` or `goto` meanwhile gets that entry's index,
  * and the push after it deletes the entry the browser is really on, so the next navigation fails
  * ("Cannot set properties of undefined (setting 'scroll')"). So those wait: `backPending` (in an
@@ -135,7 +135,9 @@ export const landed = (): Promise<void> => backing ?? Promise.resolve();
  * the newest last), so that Back closes it: `close` runs when Back has taken the entry away.
  * Returns `leave`, for when it closes in the app: the entry is left again, unless a navigation
  * from inside it (a link in a menu) already took its place. `close` gets true when `closeLayers`
- * closes it, not Back.
+ * closes it, not Back. Returning 'stay' for a Back that wasn't meant for it (the keyboard's) keeps
+ * it open, by going forward to its entry again. Not by a new one: a page that adds an entry without
+ * a tap or key has all its entries skipped by Chrome's Back, so the next one left the app (tC557qOX).
  *
  * `late`: pushed once the layer's first frame is drawn, not in the moment it opens. SvelteKit's
  * `pushState` reads the page's scroll position, which makes the browser work out the styles of
@@ -143,15 +145,19 @@ export const landed = (): Promise<void> => backing ?? Promise.resolve();
  * bar's cards (yuIfXSys). `data-pushing` on <html> until it's pushed (tests' Back waits for it).
  */
 export function backEntry(
-  close: (outside: boolean) => void,
+  close: (outside: boolean) => unknown,
   late = false,
   layer = true,
 ): () => void {
   const id = ++count;
   /** Our entry is in the history, or about to be */
-  let entry = true;
+  let entry = false;
   let pushed = false;
-  opened.add(id);
+  const hold = () => {
+    entry = true;
+    opened.add(id);
+    if (layer) layers.add(dismiss);
+  };
   const drop = () => {
     entry = false;
     opened.delete(id);
@@ -164,17 +170,25 @@ export function backEntry(
     drop();
     close(true);
   };
-  if (layer) {
-    layers.add(dismiss);
-  }
+  hold();
 
+  /** Going forward to our entry again (`close` returned 'stay') */
+  let returning = false;
+  const gone = () => entry && !page.state.layers?.includes(id);
   // Back: our entry is gone. Only then (by popstate): the app rewriting the URL isn't Back.
   const popped = () =>
     setTimeout(() => {
-      if (entry && !page.state.layers?.includes(id)) {
-        drop();
-        close(false);
-      }
+      if (returning || !gone()) return;
+      drop();
+      if (close(false) !== 'stay') return;
+      hold();
+      addEventListener('popstate', popped);
+      returning = true;
+      void goBack(true, -1).then(() => {
+        returning = false;
+        // Not there any more (another Back meanwhile): closed after all.
+        if (gone()) dismiss();
+      });
     });
   let waits = false;
   /** `data-pushing` while it waits for something else to land */
