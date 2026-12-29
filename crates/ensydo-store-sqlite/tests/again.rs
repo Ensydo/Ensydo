@@ -848,6 +848,8 @@ fn what_was_deleted_on_the_server_goes_and_isnt_sent_again() {
             members_tag: None,
             owner: None,
             rekey: None,
+            old_key: None,
+            old_key_ready: None,
             deleted: None,
             pending_ready: None,
             resend: None,

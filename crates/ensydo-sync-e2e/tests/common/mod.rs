@@ -1260,11 +1260,15 @@ pub struct Phone {
     pub kill_after_writes: Option<usize>,
     /// It was: the run ended there, and the phone needs [`Phone::reopen`].
     pub killed: bool,
+    /// How many requests that change something the last run had answered.
+    pub written: usize,
     /// An event that comes in once this many requests of the next run were answered: the user
     /// taps while a sync runs.
     pub meanwhile: Option<(usize, Event)>,
     /// What another device does just before this one's next request whose path contains the string.
     pub before: Option<(String, Meanwhile)>,
+    /// How many such requests come first.
+    pub before_skip: usize,
 }
 
 /// Something that happens on the server while a [`Phone`] is in the middle of a run.
@@ -1348,8 +1352,10 @@ impl Phone {
             kill_after: None,
             kill_after_writes: None,
             killed: false,
+            written: 0,
             meanwhile: None,
             before: None,
+            before_skip: 0,
         }
     }
 
@@ -1413,6 +1419,7 @@ impl Phone {
         self.take(first, &mut open, &mut account);
         let (mut answered, mut written) = (0, 0);
         loop {
+            self.written = written;
             let due = self
                 .meanwhile
                 .as_ref()
@@ -1503,12 +1510,13 @@ impl Phone {
         {
             headers.push(("authorization".into(), format!("Bearer {token}")));
         }
-        if self
+        let due = self
             .before
             .as_ref()
-            .is_some_and(|(p, _)| path.contains(p.as_str()))
-            && let Some((_, other)) = self.before.take()
-        {
+            .is_some_and(|(p, _)| path.contains(p.as_str()));
+        if due && self.before_skip > 0 {
+            self.before_skip -= 1;
+        } else if due && let Some((_, other)) = self.before.take() {
             other(server);
         }
         let fault = self

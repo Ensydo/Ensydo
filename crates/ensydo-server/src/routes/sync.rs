@@ -15,7 +15,7 @@ use axum::response::{IntoResponse, Response};
 use ensydo_kernel::record_crypto::RECORD_FORMAT_VERSION;
 use ensydo_types::protocol::{
     ForgetRequest, IDENTITY_EPOCH, MAX_CIPHERTEXT_BYTES, MAX_PULL_PUSHED, MAX_PUSH_BYTES,
-    MAX_PUSH_RECORDS, MAX_PUSH_SPACE_DELETES, PullRequest, PushRequest, SYNC_PROTOCOL,
+    MAX_PUSH_RECORDS, MAX_PUSH_SPACE_DELETES, MIN_SYNC_PROTOCOL, PullRequest, PushRequest,
 };
 use ensydo_types::wire::{WIRE_TYPE, decode_wire, encode_wire};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -112,9 +112,9 @@ fn wire<T: Serialize>(body: &T) -> Response {
     }
 }
 
-/// `outdated`: an app from before the current sync protocol syncs nothing until it's updated.
+/// `outdated`: an app from before the oldest sync protocol still taken syncs nothing until it's updated.
 fn outdated(protocol: Option<u32>) -> Option<Response> {
-    (protocol.unwrap_or(0) < SYNC_PROTOCOL)
+    (protocol.unwrap_or(0) < MIN_SYNC_PROTOCOL)
         .then(|| json_error(StatusCode::UPGRADE_REQUIRED, "update"))
 }
 
@@ -627,6 +627,7 @@ async fn events(State(state): State<AppRef>, caller: Caller) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ensydo_types::protocol::SYNC_PROTOCOL;
 
     #[test]
     fn key_ids() {

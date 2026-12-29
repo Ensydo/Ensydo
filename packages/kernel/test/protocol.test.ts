@@ -3,7 +3,7 @@ import { cwd } from 'node:process';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KDF, kdfFallbacks, LOGIN_KDF, unwrapMasterKey } from '@ensydo/kernel';
-import { isFeedbackEmail, KdfParamsSchema, SYNC_PROTOCOL } from '@ensydo/kernel';
+import { isFeedbackEmail, KdfParamsSchema, MIN_SYNC_PROTOCOL, SYNC_PROTOCOL } from '@ensydo/kernel';
 import type { KeyBlob } from '../src/types/protocol';
 
 const GiB = 1024 * 1024 * 1024;
@@ -75,4 +75,7 @@ it('speaks the same sync protocol as the Rust kernel and server (ensydo-types)',
     readFileSync(`${cwd()}/../../crates/ensydo-types/src/protocol.rs`),
   );
   expect(rust.match(/pub const SYNC_PROTOCOL: u32 = (\d+);/)?.[1]).toBe(String(SYNC_PROTOCOL));
+  expect(rust.match(/pub const MIN_SYNC_PROTOCOL: u32 = (\d+);/)?.[1]).toBe(
+    String(MIN_SYNC_PROTOCOL),
+  );
 });

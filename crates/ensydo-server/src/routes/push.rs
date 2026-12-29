@@ -27,8 +27,8 @@ pub(super) fn add(api: Api) -> Result<Api, BuildError> {
         .route_with_limit("PUT /api/reminders", 512 * 1024, put_reminders)
 }
 
-/// protocol.ts `SYNC_PROTOCOL` (`ensydo_types`'): reminders from an app before it are refused.
-const SYNC_PROTOCOL: f64 = ensydo_types::protocol::SYNC_PROTOCOL as f64;
+/// `ensydo_types`' `MIN_SYNC_PROTOCOL`: reminders from an app before it are refused.
+const MIN_SYNC_PROTOCOL: f64 = ensydo_types::protocol::MIN_SYNC_PROTOCOL as f64;
 
 /// push.ts `NEAR_REMINDER_MS`: a new reminder this soon wakes the user's phones at high
 /// priority, so a phone that hasn't synced yet arms its alarm in time.
@@ -373,7 +373,7 @@ async fn put_reminders(
             .ok_or_else(|| ApiError::Invalid("protocol: not a whole number".to_owned()))?,
     };
     // An app from before the current protocol schedules reminders from old-label data.
-    if protocol < SYNC_PROTOCOL {
+    if protocol < MIN_SYNC_PROTOCOL {
         return Err(ApiError::refused(StatusCode::UPGRADE_REQUIRED, "update"));
     }
     let user = caller.session.user.id;

@@ -4825,3 +4825,175 @@ with_db!(
         assert_eq!(counted, [3; 3]);
     }
 );
+
+/// `n` as 43 base64 digits and "=".
+fn key32(n: char) -> String {
+    format!("{}=", n.to_string().repeat(43))
+}
+
+impl World {
+    /// A pull that says `protocol`; the list's mark in it, and whether everyone is ready.
+    async fn mark_of(&self, user: &User, protocol: u32, list: Uuid) -> (Option<u8>, bool) {
+        let body = encode_wire(&json!({ "protocol": protocol, "cursors": {} }));
+        let page: PullResponse = sync(self, user, "/api/sync/pull", body.unwrap()).await;
+        let id = list.to_string();
+        let space = page.spaces.into_iter().find(|s| s.id == id).unwrap();
+        (space.old_key, space.old_key_ready.is_some())
+    }
+
+    /// The same person on another device: `path` signs in with `auth` and answers a token.
+    async fn elsewhere(&self, path: &str, auth: &str) -> User {
+        let nobody = User {
+            id: Uuid::nil(),
+            sid: String::new(),
+            email: String::new(),
+            token: String::new(),
+            public_key: String::new(),
+        };
+        let a = self
+            .call(&nobody, "POST", path, Some(json!({ "auth": auth })))
+            .await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        let token = a.json()["token"].as_str().unwrap().to_owned();
+        User { token, ..nobody }
+    }
+}
+
+with_db!(
+    a_list_waits_for_its_new_key_until_everyone_can_follow,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let list = w.list(&ann).await;
+        w.invite(&ann, list, &bob, None).await;
+        w.join(&bob, list).await;
+        let exec = async |sql: &str| {
+            let db = w.pool.get().await.unwrap();
+            db.batch_execute(sql).await.unwrap();
+        };
+        let sessions = |set: &str, who: &User| {
+            format!(
+                "update sessions set {set} where token_hash = sha256('{}')",
+                who.token
+            )
+        };
+        let mark = format!("update spaces set old_key = 2 where id = '{list}'");
+        let new = SYNC_PROTOCOL;
+        let ready = (Some(2), true);
+        let waits = (Some(2), false);
+        // Clears the mark if the server agrees; always marked again after.
+        let clear = async |who: &User, seen: &str| {
+            let path = format!("/api/spaces/{list}/old-key?seen={seen}");
+            let a = w.call(who, "DELETE", &path, None).await;
+            exec(&mark).await;
+            a.status
+        };
+        // Both answers at once: what the owner's app is told, and what the server takes from it.
+        let ann_sees = async |want: (Option<u8>, bool), why: &str| {
+            assert_eq!(w.mark_of(&ann, new, list).await, want, "{why}");
+            let status = match want.1 {
+                true => StatusCode::NO_CONTENT,
+                false => StatusCode::NOT_FOUND,
+            };
+            assert_eq!(clear(&ann, "2").await, status, "{why}");
+        };
+
+        // No list made here has a mark.
+        assert_eq!(w.mark_of(&ann, new, list).await, (None, false));
+        exec(&mark).await;
+        ann_sees(waits, "Bob's app hasn't pulled since he signed in").await;
+        assert_eq!(w.mark_of(&bob, 6, list).await, (None, false));
+        ann_sees(waits, "Bob's app is the release before").await;
+        // Only the owner is told.
+        assert_eq!(w.mark_of(&bob, new, list).await, (None, false));
+        ann_sees(ready, "everyone's app is new").await;
+
+        // Only the owner, only the mark seen, and nothing else changes.
+        exec(&format!(
+            "update spaces set rekey_at = now() where id = '{list}'"
+        ))
+        .await;
+        assert_eq!(clear(&bob, "2").await, StatusCode::NOT_FOUND);
+        assert_eq!(clear(&ann, "1").await, StatusCode::NOT_FOUND);
+        assert_eq!(clear(&ann, "x").await, StatusCode::BAD_REQUEST);
+        let eve = w.user("eve").await;
+        assert_eq!(clear(&eve, "2").await, StatusCode::NOT_FOUND);
+        assert_eq!(w.mark_of(&ann, new, list).await, ready);
+        assert_eq!(clear(&ann, "2").await, StatusCode::NO_CONTENT);
+        assert!(w.rekey_at(list).await.is_some());
+
+        // A device he hasn't used for a month doesn't count, nor one that's signed out by time;
+        // nobody there for a month does.
+        exec(&sessions("sync_protocol = 6", &bob)).await;
+        ann_sees(waits, "older again").await;
+        let month = "last_seen_at = now() - interval '31 days'";
+        exec(&sessions(month, &bob)).await;
+        ann_sees(waits, "Bob wasn't there for a month").await;
+        let db = w.pool.get().await.unwrap();
+        let token = create_session(&**db, bob.id, None, false, None, true)
+            .await
+            .unwrap();
+        drop(db);
+        let phone = User {
+            token,
+            ..w.user("x").await
+        };
+        ann_sees(waits, "his new phone hasn't pulled").await;
+        w.mark_of(&phone, new, list).await;
+        ann_sees(ready, "the old one was last used a month ago").await;
+        exec(&sessions("last_seen_at = now()", &bob)).await;
+        ann_sees(waits, "the old one is used again").await;
+        exec(&sessions("expires_at = now()", &bob)).await;
+        ann_sees(ready, "the old one has expired").await;
+
+        // An API key's and an agent's sign-ins count as any other device's.
+        let sealed = json!({ "nonce": "AAAA", "ciphertext": "AAAAAA==" });
+        let key = json!({
+            "id": new_id().to_string(), "auth": key32('k'), "sealed": sealed, "name": sealed,
+        });
+        let a = w.call(&phone, "POST", "/api/api-keys", Some(key)).await;
+        assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
+        let script = w.elsewhere("/api/auth/key", &key32('k')).await;
+        ann_sees(waits, "the script hasn't pulled").await;
+        w.mark_of(&script, 6, list).await;
+        ann_sees(waits, "the script is older").await;
+        w.mark_of(&script, new, list).await;
+        ann_sees(ready, "the script is new").await;
+
+        let bot = json!({ "publicKey": key32('a'), "kemPublicKey": kem(&ann) });
+        let a = w.call(&ann, "POST", "/api/agents", Some(bot)).await;
+        assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
+        let id = a.json()["id"].as_str().unwrap().to_owned();
+        let pairing = json!({ "auth": key32('p'), "sealed": sealed });
+        let path = format!("/api/agents/{id}/pairing");
+        let a = w.call(&ann, "POST", &path, Some(pairing)).await;
+        assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
+        ann_sees(ready, "the agent isn't in the list").await;
+        exec(&format!(
+            "insert into space_members (space_id, user_id, role) values ('{list}', '{id}', 'editor')"
+        ))
+        .await;
+        ann_sees(waits, "the agent never signed in").await;
+        let bot = w.elsewhere("/api/auth/agent", &key32('p')).await;
+        w.mark_of(&bot, 6, list).await;
+        ann_sees(waits, "the agent is older").await;
+        w.mark_of(&bot, new, list).await;
+        ann_sees(ready, "the agent is new").await;
+
+        // Ann's own other device counts too.
+        let db = w.pool.get().await.unwrap();
+        let token = create_session(&**db, ann.id, None, false, None, true)
+            .await
+            .unwrap();
+        drop(db);
+        let tablet = User {
+            token,
+            ..w.user("y").await
+        };
+        ann_sees(waits, "Ann's tablet hasn't pulled").await;
+        assert_eq!(w.mark_of(&tablet, 6, list).await, waits);
+        ann_sees(waits, "Ann's tablet is older").await;
+        w.mark_of(&tablet, new, list).await;
+        ann_sees(ready, "Ann's tablet is new").await;
+    }
+);

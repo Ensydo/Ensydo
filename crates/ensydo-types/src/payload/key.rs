@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::PAYLOAD_SCHEMA;
-use crate::js::{Hlc, Num};
+use crate::js::{Hlc, Num, True};
 
 /// `KeyPayloadSchema.from`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -32,4 +32,7 @@ pub struct KeyPayload {
         deserialize_with = "crate::js::present::deserialize"
     )]
     pub from: Option<KeyFrom>,
+    /// This user's app made it, as a new version of a list's key. Not in what apps before wrote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<True>,
 }

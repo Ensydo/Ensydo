@@ -31,11 +31,12 @@ use crate::limits::SharedLimiter;
 use crate::mail::sharing::{
     InviteWhat, JoinWhat, send_invitation, send_share_join, send_share_notice,
 };
+use crate::sync::OLD_KEY_READY;
 use lists::ShareRequest;
 use pending::{Account, Target, Via};
 
-/// core's `SYNC_PROTOCOL` (`ensydo_types`'), as the number a JSON body carries
-pub const SYNC_PROTOCOL: f64 = ensydo_types::protocol::SYNC_PROTOCOL as f64;
+/// `ensydo_types`' `MIN_SYNC_PROTOCOL`, as the number a JSON body carries
+pub const MIN_SYNC_PROTOCOL: f64 = ensydo_types::protocol::MIN_SYNC_PROTOCOL as f64;
 /// core's `MAX_SHARE_SEALED`: the longest sealed share (base64).
 pub const MAX_SHARE_SEALED: usize = 32 * 1024;
 /// The body limit of `POST /spaces/:id/shares`: `MAX_SHARE_SEALED + 1024`.
@@ -272,7 +273,7 @@ pub(super) async fn put_identity(
         return Err(ApiError::Invalid("kemPublicKey: Invalid format".into()));
     }
     let protocol = checks::protocol(body.protocol)?;
-    if protocol.unwrap_or(0.0) < SYNC_PROTOCOL {
+    if protocol.unwrap_or(0.0) < MIN_SYNC_PROTOCOL {
         return Err(refused(StatusCode::UPGRADE_REQUIRED, "update"));
     }
     let user = caller.session.user.id;
@@ -599,7 +600,7 @@ pub(super) async fn make_owner(
     let to = checks::body_uuid(&body.to, "to")?;
     let version = checks::key_version(body.version)?;
     let space = path_id(&id)?;
-    if protocol.unwrap_or(0.0) < SYNC_PROTOCOL {
+    if protocol.unwrap_or(0.0) < MIN_SYNC_PROTOCOL {
         return Err(refused(StatusCode::UPGRADE_REQUIRED, "update"));
     }
     let users = {
@@ -660,6 +661,36 @@ pub(super) async fn rekeyed(
     } else {
         Err(refused(StatusCode::NOT_FOUND, "not_found"))
     }
+}
+
+/// DELETE /api/spaces/:id/old-key?seen=: the owner's app is done with the new key the list waited
+/// for (`SpaceInfo::old_key`, the value seen); clears that mark and nothing else.
+async fn old_key_done(
+    State(state): State<AppRef>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Result<Response, ApiError> {
+    let space = path_id(&id)?;
+    let Some(seen) = query.get("seen").and_then(|s| s.parse::<i16>().ok()) else {
+        return Err(ApiError::Invalid("seen: Invalid integer".into()));
+    };
+    let db = state.pool.get().await?;
+    let cleared = db
+        .execute(
+            &format!(
+                "update spaces s set old_key = null
+                 where s.id = $1 and s.old_key = $3 and {OLD_KEY_READY} and exists (
+                   select 1 from space_members m
+                   where m.space_id = s.id and m.user_id = $2 and m.role = 'owner')"
+            ),
+            &[&space, &caller.session.user.id, &seen],
+        )
+        .await?;
+    if cleared == 0 {
+        return Err(refused(StatusCode::NOT_FOUND, "not_found"));
+    }
+    Ok(no_content())
 }
 
 /// GET /api/shares: what other users sent this user; without user discovery also the
@@ -776,6 +807,7 @@ pub(crate) fn add(api: Api) -> Result<Api, BuildError> {
         .route("GET /api/spaces/:id/owner", check_owner)?
         .route_with_limit("POST /api/spaces/:id/owner", 1024, make_owner)?
         .route("DELETE /api/spaces/:id/rekey", rekeyed)?
+        .route("DELETE /api/spaces/:id/old-key", old_key_done)?
         .route("GET /api/shares", shares)?
         .route(
             "POST /api/shares/requests/:id/:answer",

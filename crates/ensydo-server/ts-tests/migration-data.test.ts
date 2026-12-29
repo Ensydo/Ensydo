@@ -454,7 +454,7 @@ const SEED: [table: string, rows: Row[]][] = [
       { id: U1, kind: 'personal' },
       { id: U2, kind: 'personal' },
       { id: U3, kind: 'personal' },
-      { id: L1, kind: 'list', rekey_at: at },
+      { id: L1, kind: 'list', rekey_at: at, old_key: 1 },
       { id: L2, kind: 'list', deleted_at: at, reset_seq: 7 },
       { id: P1, kind: 'profile', _since: 9 },
       { id: L3, kind: 'list', key_version: 3, _since: 68 },
@@ -1227,6 +1227,47 @@ describe('035 counts seqs per space', () => {
     const text = readFileSync(new URL(`../migrations/${files[at35]}`, import.meta.url), 'utf8');
     await sql.unsafe(text);
     expect(await sql`select id, seq::int from spaces`).toEqual([{ id: L1, seq: 9 }]);
+    await admin.unsafe(`drop schema ${schema} cascade`);
+  });
+});
+
+describe('070 marks the lists from before 061', () => {
+  const at70 = files.findIndex((f) => version(f) === 70);
+
+  it('by when they were made, and nothing else', async () => {
+    const { sql, schema } = await schemaAt(at70);
+    // As on a server that has run for a while: its migrations came one release after the other.
+    await sql`update schema_migrations set applied_at = '2026-11-15T10:00:00Z' where version = 37`;
+    await sql`update schema_migrations set applied_at = '2026-12-04T10:00:00Z' where version = 61`;
+    const [before37, before61, at61, later] = [R(1), R(2), R(3), R(4)];
+    const made = [
+      [before37, 'list', '2026-11-15T09:59:59Z'],
+      [before61, 'list', '2026-11-15T10:00:00Z'],
+      [at61, 'list', '2026-12-04T10:00:00Z'],
+      [later, 'list', '2026-12-20T10:00:00Z'],
+      [U1, 'personal', '2026-11-01T10:00:00Z'],
+      [P1, 'profile', '2026-11-01T10:00:00Z'],
+    ] as const;
+    for (const [id, kind, created_at] of made)
+      await sql`insert into spaces (id, kind, created_at, key_version)
+        values (${id}, ${kind}, ${created_at}, 2)`;
+    const rows = async () =>
+      sorted(await sql`select id, kind, created_at, key_version from spaces`);
+    const before = await rows();
+    await migrate(sql as never, migrationsUpTo(at70 + 1), () => {});
+    expect(await rows()).toEqual(before);
+    const marks = await sql`select id, old_key from spaces where old_key is not null order by id`;
+    expect([...marks]).toEqual([
+      { id: before37, old_key: 1 },
+      { id: before61, old_key: 2 },
+    ]);
+    await admin.unsafe(`drop schema ${schema} cascade`);
+  });
+
+  it('marks nothing on a new server', async () => {
+    const { sql, schema } = await schemaAt(files.length);
+    await sql`insert into spaces (id, kind) values (${L1}, 'list')`;
+    expect([...(await sql`select old_key from spaces`)]).toEqual([{ old_key: null }]);
     await admin.unsafe(`drop schema ${schema} cascade`);
   });
 });

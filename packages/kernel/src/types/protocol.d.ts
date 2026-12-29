@@ -61,6 +61,7 @@ import {
   ScheduledReminderSchema,
   RoleRequestSchema,
   SIGNUP_REF,
+  MIN_SYNC_PROTOCOL,
   SYNC_PROTOCOL,
   SandboxEventSchema,
   SandboxRefSchema,
@@ -141,6 +142,7 @@ export {
   ScheduledReminderSchema,
   RoleRequestSchema,
   SIGNUP_REF,
+  MIN_SYNC_PROTOCOL,
   SYNC_PROTOCOL,
   SandboxEventSchema,
   SandboxRefSchema,
@@ -265,6 +267,14 @@ export interface SpaceInfo {
    * owner's app makes a new key version, then clears the mark with `DELETE /api/spaces/:id/rekey`
    */
   rekey?: string;
+  /**
+   * Owners only: the list waits for one new key (1: whoever is in it, 2: only if someone else was
+   * ever in it, which its member records say). The owner's app makes it once `oldKeyReady`, and
+   * clears the mark with `DELETE /api/spaces/:id/old-key` when nothing is left under older ones
+   */
+  oldKey?: number;
+  /** With `oldKey`: the apps of everyone in the list are ready for it (SYNC_PROTOCOL 7) */
+  oldKeyReady?: true;
   /**
    * Members who deleted their account, until the owner made a new key (the server forgets them
    * then, HS7FANsw): their comments and history show "Deleted user", later "Former member"

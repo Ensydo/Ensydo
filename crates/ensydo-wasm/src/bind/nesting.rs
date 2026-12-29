@@ -312,6 +312,12 @@ impl Sharer for JsSharer {
         Ok(())
     }
 
+    async fn old_key_done(&self, space_id: &str, seen: u8) -> Result<(), EngineError> {
+        self.api("oldKeyDone", &[&space_id.into(), &seen.into()])
+            .await?;
+        Ok(())
+    }
+
     async fn shares(&self) -> Result<Vec<IncomingShare>, EngineError> {
         let r = self.api("getShares", &[]).await?;
         items(&r)

@@ -13,6 +13,10 @@
 //! [`Run::wide`] is the hard case of the same: three devices each, offline for long at a time, the
 //! app killed three times as often, and more moves and lists trashed and deleted for good.
 //!
+//! [`Run::renewed`] is the same with lists that wait for one new key
+//! ([`ensydo_types::protocol::SpaceInfo::old_key`]; FzAguOUx): any list, at any moment. The marks
+//! come from a randomness of their own, so a seed does the same without them.
+//!
 //! What may be missing: a change that hadn't left the device when its user lost the right to
 //! write in the list, and one to a task somebody else deleted for good. A change to a task
 //! somebody else moved out of the user's reach may be kept on the device instead (`rescued`).
@@ -116,6 +120,10 @@ pub struct Run {
     wide: bool,
     /// Whether devices get full ([`Run::full`]).
     fills: bool,
+    /// Which lists get a mark when ([`Run::renewed`]).
+    marks: Option<Rng>,
+    /// The lists marked.
+    marked: BTreeSet<String>,
     tasks: BTreeMap<String, Task>,
     /// Who could write where at the last look (user, space).
     writers: BTreeSet<(String, String)>,
@@ -444,6 +452,48 @@ impl Run {
         Some(run)
     }
 
+    /// Lists that wait for one new key, now and then more of them.
+    pub fn renewed(seed: u64, wide: bool) -> Option<Self> {
+        let mut run = Self::start(seed, wide)?;
+        run.marks = Some(Rng(seed ^ 0x0f0d_4e57));
+        run.share_one();
+        run.writers = run.members();
+        Some(run)
+    }
+
+    /// Ana's first list, with everyone in it from the start.
+    fn share_one(&mut self) {
+        let lists = self.devices[0].lists();
+        let (list, _) = lists.into_iter().find(|(_, inbox)| !inbox).unwrap();
+        for other in 1..self.accounts.len() {
+            let invite = Sharing::Invite {
+                now: self.devices[0].phone.now(),
+                list: list.clone(),
+                email: self.accounts[other].email.clone(),
+                role: Some(Role::Editor),
+                trusted_fingerprint: None,
+            };
+            let out = self.devices[0].sharing(&self.server, &invite);
+            assert!(matches!(out, Some(Outcome::Invited { .. })), "{out:?}");
+            let d = self.devices.iter().position(|d| d.person == other).unwrap();
+            let now = self.devices[d].phone.now();
+            let receive = Sharing::ReceiveShares { now, ask: None };
+            let out = self.devices[d].sharing(&self.server, &receive);
+            let Some(Outcome::Received { invitations, .. }) = out else {
+                panic!("{out:?}");
+            };
+            let accept = Sharing::Accept {
+                now: self.devices[d].phone.now(),
+                share_id: invitations[0].share_id.clone(),
+                verified: false,
+                expected_fingerprint: None,
+                space_id: None,
+            };
+            let out = self.devices[d].sharing(&self.server, &accept);
+            assert!(matches!(out, Some(Outcome::Joined { .. })), "{out:?}");
+        }
+    }
+
     fn start(seed: u64, wide: bool) -> Option<Self> {
         let server = Server::start_discoverable()?;
         replay_randomness(seed);
@@ -501,6 +551,8 @@ impl Run {
             devices,
             wide,
             fills: false,
+            marks: None,
+            marked: BTreeSet::new(),
             tasks: BTreeMap::new(),
             writers: BTreeSet::new(),
             shut_out: BTreeSet::new(),
@@ -898,9 +950,96 @@ impl Run {
         })
     }
 
+    /// A list gets its mark, time passes (an app looks for such lists every ten minutes) and an
+    /// app does what it does after a sync, which makes the keys, cut off now and then.
+    fn mark(&mut self) {
+        let Some(mut rng) = self.marks.take() else {
+            return;
+        };
+        if rng.chance(12) {
+            let lists = self.server.text(
+                "select coalesce(string_agg(id::text, ',' order by id), '') from spaces \
+                 where kind = 'list' and deleted_at is null and old_key is null",
+            );
+            let lists: Vec<&str> = lists.split(',').filter(|l| !l.is_empty()).collect();
+            if !lists.is_empty() {
+                let list = lists[rng.below(lists.len())];
+                let old_key = 1 + rng.below(2);
+                self.server.exec(&format!(
+                    "update spaces set old_key = {old_key} where id = '{list}'"
+                ));
+                self.marked.insert(list.to_owned());
+                self.log
+                    .push(format!("{}: {} waits for a key", self.step, short_id(list)));
+                self.count("marked");
+            }
+        }
+        if rng.chance(25) {
+            self.clock.advance(11 * 60_000);
+        }
+        if rng.chance(30) {
+            let d = rng.below(self.devices.len());
+            if rng.chance(25) {
+                self.devices[d].phone.kill_after = Some(rng.below(60));
+            }
+            let now = self.devices[d].phone.now();
+            let out = self.devices[d].sharing(&self.server, &Sharing::Refresh { now });
+            self.revive(d);
+            self.say(d, &format!("looks after its lists: {out:?}"));
+            self.sweep();
+        }
+        self.marks = Some(rng);
+    }
+
+    /// What became of the lists marked: one whose mark is gone has nothing under a key from
+    /// before the one its owner's app made; one that still waits has a reason to.
+    fn check_marked(&mut self, problems: &mut Vec<String>) {
+        for list in self.marked.clone() {
+            let waits = self.server.count(&format!(
+                "select count(*) from spaces where id = '{list}' and old_key is not null"
+            )) > 0;
+            let made = self
+                .devices
+                .iter()
+                .flat_map(|d| d.records().into_values())
+                .filter_map(|r| {
+                    let p = r.payload.filter(|p| is(p, "key"))?;
+                    (p.get("spaceId") == Some(&json!(list)) && p.get("made") == Some(&json!(true)))
+                        .then(|| p.get("version")?.as_u64())?
+                })
+                .min();
+            let Some(made) = made.filter(|_| !waits) else {
+                let why = self.server.text(&format!(
+                    "select case \
+                       when not exists (select 1 from spaces where id = '{list}' and deleted_at is null) then 'deleted' \
+                       when old_key is null then 'never shared' \
+                       when exists (select 1 from space_members where space_id = '{list}' and role = 'viewer') then 'a viewer' \
+                       when exists (select 1 from space_shares where space_id = '{list}') then 'something sent' \
+                       else 'other' end from (select max(old_key) old_key from spaces where id = '{list}') s"
+                ));
+                self.count(&format!("no new key: {why}"));
+                self.log.push(format!("{list}: no new key: {why}"));
+                if ["other", "a viewer"].contains(&why.as_str()) {
+                    problems.push(format!("{list} still waits for its new key, for no reason"));
+                }
+                continue;
+            };
+            self.count("new key");
+            let older = self.server.text(&format!(
+                "select coalesce(string_agg(id || ' ' || key_id, ', '), '') from records \
+                 where space_id = '{list}' and ciphertext is not null \
+                 and split_part(key_id, ':', 2)::bigint < {made}"
+            ));
+            if !older.is_empty() {
+                problems.push(format!("{list} has things from before key {made}: {older}"));
+            }
+        }
+    }
+
     pub fn step(&mut self, i: usize) {
         self.step = i;
         self.look_at_going();
+        self.mark();
         self.clock
             .advance(1 + i64::try_from(self.rng.below(3000)).unwrap());
         let d = self.rng.below(self.devices.len());
@@ -1523,8 +1662,25 @@ impl Run {
         }
     }
 
-    /// Everyone online, syncing until a whole round changes nothing.
+    /// Everyone's apps are open until nothing changes any more; and on some days after that, for the
+    /// lists that wait for a key while someone in them may not have another list's yet.
     pub fn settle(&mut self) {
+        self.settle_today();
+        for _ in 0..self.marked.len() {
+            let waiting = self.server.count(
+                "select count(*) from spaces s where old_key is not null and deleted_at is null \
+                 and not exists (select 1 from space_shares x where x.space_id = s.id)",
+            );
+            if waiting == 0 {
+                break;
+            }
+            self.clock.advance(25 * 3_600_000);
+            self.settle_today();
+        }
+    }
+
+    /// Everyone online, syncing until a whole round changes nothing.
+    fn settle_today(&mut self) {
         for d in &mut self.devices {
             d.phone.offline = false;
             d.phone.full = 0;
@@ -1612,6 +1768,7 @@ impl Run {
             self.devices.push(fresh);
         }
         let held: Vec<_> = self.devices.iter().map(Device::records).collect();
+        self.check_marked(&mut problems);
         // What someone wrote in a list before they heard they may only view it stays theirs, on
         // that device.
         let watched: Vec<_> = self.devices.iter().map(Device::watched).collect();

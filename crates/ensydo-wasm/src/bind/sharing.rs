@@ -260,7 +260,7 @@ pub fn store_profile_key(
 #[wasm_bindgen(js_name = "sharing__rotateSpaceKey")]
 pub fn rotate_space_key(engine: &SyncEngineJs, space_id: String) -> js_sys::Promise {
     run(engine, |e| async move {
-        let v = sharing::rotate_space_key(&e, &space_id)
+        let v = sharing::rotate_space_key(&e, &space_id, None)
             .await
             .map_err(on(&e))?;
         Ok(version_out(v))

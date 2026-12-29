@@ -76,6 +76,8 @@ export const protocolFixtures: Fixture[] = [
           role: 'viewer',
           members: 2,
           rekey: '2026-12-01T10:00:00.000Z',
+          oldKey: 2,
+          oldKeyReady: true,
         },
       ],
       records: [record(1), record(2, true)],

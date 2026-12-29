@@ -39,7 +39,8 @@
           "version": 3,
           "key": "a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2U=",
           "t": "0000000010000dev1",
-          "from": "profile"
+          "from": "profile",
+          "made": true
         },
         "seq": 1,
         "dirty": false,
@@ -48,7 +49,7 @@
         "pending": null
       },
       "withStart": {
-        "payload": "{\"type\":\"key\",\"schema\":4,\"spaceId\":\"00000000-0000-4000-8000-000000000002\",\"version\":3,\"key\":\"a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2U=\",\"t\":\"0000000010000dev1\",\"from\":\"profile\"}"
+        "payload": "{\"type\":\"key\",\"schema\":4,\"spaceId\":\"00000000-0000-4000-8000-000000000002\",\"version\":3,\"key\":\"a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2U=\",\"t\":\"0000000010000dev1\",\"from\":\"profile\",\"made\":true}"
       },
       "completedAtOf": null,
       "isCold": [false, false, false, false],

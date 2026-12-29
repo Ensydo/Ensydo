@@ -44,6 +44,8 @@ export const KeyPayloadSchema = v.object({
    * one (they read keyRecordId only).
    */
   from: v.optional(v.literal('profile')),
+  /** This user's app made it, as a new version of a list's key. Not in what apps before wrote. */
+  made: v.optional(v.literal(true)),
 });
 
 /**

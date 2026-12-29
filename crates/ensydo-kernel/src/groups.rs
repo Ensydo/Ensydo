@@ -513,6 +513,9 @@ impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
     async fn rekeyed(&self, space_id: &str, seen: &str) -> Result<()> {
         self.s.rekeyed(space_id, seen).await
     }
+    async fn old_key_done(&self, space_id: &str, seen: u8) -> Result<()> {
+        self.s.old_key_done(space_id, seen).await
+    }
     async fn shares(&self) -> Result<Vec<IncomingShare>> {
         self.s.shares().await
     }

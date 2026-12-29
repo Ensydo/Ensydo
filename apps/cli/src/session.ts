@@ -320,6 +320,18 @@ export class Api {
     if (!res.ok && status !== 404)
       throw new ApiError(`DELETE /spaces/${spaceId}/rekey: HTTP ${status}`);
   }
+
+  async oldKeyDone(spaceId: string, seen: number): Promise<void> {
+    const res = await call(
+      this.client.api.spaces[':id']['old-key'].$delete({
+        param: { id: spaceId },
+        query: { seen: String(seen) },
+      }),
+    );
+    const status: number = res.status;
+    if (!res.ok && status !== 404)
+      throw new ApiError(`DELETE /spaces/${spaceId}/old-key: HTTP ${status}`);
+  }
 }
 
 /**

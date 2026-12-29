@@ -5,13 +5,13 @@
 import { randomUUID } from 'node:crypto';
 import {
   PULL_PAGE_SIZE,
-  SYNC_PROTOCOL,
+  MIN_SYNC_PROTOCOL,
   type PullResponse,
   type SessionInfo,
 } from '@ensydo/kernel/protocol';
 import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/kernel/wire';
 import { describe, expect, it } from 'vitest';
-import { Client } from './client';
+import { Client, TAKEN_PROTOCOLS } from './client';
 import {
   addMember,
   pullRecords,
@@ -655,7 +655,7 @@ describe('old builds', () => {
     const c = await loggedIn();
     const list = randomUUID();
     // No protocol (from before it was sent), or an older one.
-    for (const protocol of [undefined, 1, 2, SYNC_PROTOCOL - 1]) {
+    for (const protocol of [undefined, 1, 2, MIN_SYNC_PROTOCOL - 1]) {
       const pulled = await raw(c, '/api/sync/pull', { cursors: {}, protocol });
       expect(pulled.status).toBe(426);
       expect(await pulled.json()).toEqual({ error: 'update' });
@@ -668,20 +668,24 @@ describe('old builds', () => {
       expect(pushed.status).toBe(426);
     }
     expect((await pullRecords(c)).spaces.map((s) => s.id)).toEqual([c.userId]);
-    // This build's goes through, in MessagePack both ways.
-    const ok = await raw(c, '/api/sync/pull', { cursors: {}, protocol: SYNC_PROTOCOL });
-    expect(ok.status).toBe(200);
-    expect(ok.headers.get('content-type')).toBe(WIRE_TYPE);
-    expect(
-      (decodeWire(new Uint8Array(await ok.arrayBuffer())) as { spaces: unknown[] }).spaces,
-    ).toHaveLength(1);
+    // The others go through, in MessagePack both ways.
+    for (const protocol of TAKEN_PROTOCOLS) {
+      const ok = await raw(c, '/api/sync/pull', { cursors: {}, protocol });
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get('content-type')).toBe(WIRE_TYPE);
+      expect(
+        (decodeWire(new Uint8Array(await ok.arrayBuffer())) as { spaces: unknown[] }).spaces,
+      ).toHaveLength(1);
+      const pushed = await raw(c, '/api/sync/push', { records: [], protocol });
+      expect(pushed.status).toBe(200);
+    }
   });
 
   it('are told to update when they register keys without the protocol', async () => {
     const c = await loggedIn();
     const old = await c.json('/api/identity', 'PUT', {
       publicKey: c.publicKey,
-      protocol: SYNC_PROTOCOL - 1,
+      protocol: MIN_SYNC_PROTOCOL - 1,
     });
     expect(old.status).toBe(426);
   });

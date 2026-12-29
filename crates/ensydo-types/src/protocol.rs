@@ -9,9 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::js::{Record, True};
 
-/// `SYNC_PROTOCOL`: sent with every sync request; the server answers 426 to one it no longer
-/// speaks.
-pub const SYNC_PROTOCOL: u32 = 6;
+/// `SYNC_PROTOCOL`: sent with every sync request; the server answers 426 to one before
+/// [`MIN_SYNC_PROTOCOL`].
+pub const SYNC_PROTOCOL: u32 = 7;
+/// `MIN_SYNC_PROTOCOL`: the oldest one the server still syncs with.
+pub const MIN_SYNC_PROTOCOL: u32 = 6;
 /// `IDENTITY_EPOCH`: the generation of identity keys this build makes.
 pub const IDENTITY_EPOCH: u32 = 2;
 /// `MAX_CIPHERTEXT_BYTES`: upper bound for one encrypted record.
@@ -72,6 +74,11 @@ pub enum SpaceRole {
     Viewer,
 }
 
+/// `SpaceInfo::old_key`: whoever is in the list.
+pub const OLD_KEY: u8 = 1;
+/// `SpaceInfo::old_key`: only if someone else was ever in it, which its member records say.
+pub const OLD_KEY_IF_SHARED: u8 = 2;
+
 /// `SpaceInfo`, in the order `spacesOf` (server `sync.ts`) builds it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpaceInfo {
@@ -96,6 +103,16 @@ pub struct SpaceInfo {
     /// Owners only: a former member still holds the list's key (ISO timestamp).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rekey: Option<String>,
+    /// Owners only: the list waits for one new key ([`OLD_KEY`], [`OLD_KEY_IF_SHARED`]).
+    #[serde(default, rename = "oldKey", skip_serializing_if = "Option::is_none")]
+    pub old_key: Option<u8>,
+    /// With `old_key`: the apps of everyone in the list are ready for it.
+    #[serde(
+        default,
+        rename = "oldKeyReady",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub old_key_ready: Option<True>,
     /// Members who deleted their account, until the owner made a new key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deleted: Option<Vec<String>>,

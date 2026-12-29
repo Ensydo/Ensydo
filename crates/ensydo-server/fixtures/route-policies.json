@@ -177,6 +177,10 @@
     "access": "signedIn",
     "scope": "owner"
   },
+  "DELETE /api/spaces/:id/old-key": {
+    "access": "signedIn",
+    "scope": "owner"
+  },
   "GET /api/shares": {
     "access": "signedIn"
   },

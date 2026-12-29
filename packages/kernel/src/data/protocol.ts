@@ -18,9 +18,15 @@ export const UuidSchema = v.pipe(v.string(), v.uuid(), v.toLowerCase());
  * and devices in share box v2 and device link v2 (post-quantum, oy3ABmLw), and builds that would
  * still seal v1 boxes can't sync or register; 6: every client runs the Rust kernel (wiHwodtg), and
  * builds on the TS kernel are told to update, so what the two kernels do differently, such as a
- * text merge's hunks, doesn't meet on one record for long).
+ * text merge's hunks, doesn't meet on one record for long). The server says itself which it still
+ * takes (MIN_SYNC_PROTOCOL); a newer one alone refuses nobody: 7 only says that the app takes new
+ * list keys in its background sync where it has one, so an owner's app waits with a list's new key
+ * until everyone's apps send it (FzAguOUx).
  */
-export const SYNC_PROTOCOL = 6;
+export const SYNC_PROTOCOL = 7;
+
+/** The oldest sync protocol the server still takes; it answers 426 to one before. */
+export const MIN_SYNC_PROTOCOL = 6;
 
 /**
  * Which generation of identity keys (keys.ts `deriveIdentity`) this build makes, and the newest a

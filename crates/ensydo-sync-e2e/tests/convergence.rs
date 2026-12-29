@@ -339,6 +339,11 @@ fn run_full(seed: u64, steps: usize) {
     run_apps!(lists::Run::full, seed, steps);
 }
 
+fn run_renewed(seed: u64, steps: usize) {
+    let start = |seed| lists::Run::renewed(seed, seed.is_multiple_of(2));
+    run_apps!(start, seed, steps);
+}
+
 fn run_routines(seed: u64, steps: usize) {
     run_apps!(routines::Run::new, seed, steps);
 }
@@ -355,6 +360,22 @@ fn random_use_of_shared_lists_loses_nothing() {
     let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
     for seed in base..base + seeds {
         run_lists(seed, steps);
+    }
+}
+
+/// The same while lists wait for one new key ([`lists::Run::renewed`]), every other seed with
+/// three devices each.
+#[test]
+fn lists_that_get_a_new_key_lose_nothing() {
+    let steps = env_number("ENSYDO_E2E_STEPS").map_or(100, |n| usize::try_from(n).unwrap());
+    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
+        run_renewed(seed, steps);
+        return;
+    }
+    let seeds = env_number("ENSYDO_E2E_LIST_SEEDS").unwrap_or(2);
+    let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
+    for seed in base..base + seeds {
+        run_renewed(seed, steps);
     }
 }
 

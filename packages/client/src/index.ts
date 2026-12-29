@@ -233,6 +233,17 @@ export function sharingApi(client: Client): SharingApi {
       const status: number = res.status;
       if (!res.ok && status !== 404) throw new ApiError(`rekeyed: HTTP ${status}`);
     },
+    async oldKeyDone(spaceId, seen) {
+      const res = await call(
+        client.api.spaces[':id']['old-key'].$delete({
+          param: { id: spaceId },
+          query: { seen: String(seen) },
+        }),
+      );
+      // 404: cleared already (another device).
+      const status: number = res.status;
+      if (!res.ok && status !== 404) throw new ApiError(`old key done: HTTP ${status}`);
+    },
     async linkGroup(spaceId, group) {
       const res = await call(
         client.api.spaces[':id'].groups.$post({ param: { id: spaceId }, json: { group } }),

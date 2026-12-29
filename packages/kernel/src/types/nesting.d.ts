@@ -46,6 +46,8 @@ export interface SharingApi {
   makeOwner(spaceId: string, userId: string, version?: number): Promise<void>;
   /** Clears a list's rekey mark (`SpaceInfo.rekey`, the value seen) after a new key version. */
   rekeyed(spaceId: string, seen: string): Promise<void>;
+  /** Clears a list's `SpaceInfo.oldKey` (the value seen) once nothing is left under an old key. */
+  oldKeyDone(spaceId: string, seen: number): Promise<void>;
   /**
    * The shares waiting for this user (as `AccountApi`'s): before a list's owner makes a new key
    * version, the ones the owner before them sent are taken (2UISYvKQ).

@@ -21,7 +21,7 @@ use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::StorageAdapter;
 use crate::sync::transport::Transport;
 use ensydo_types::payload::PAYLOAD_SCHEMA;
-use ensydo_types::protocol::SpaceRole;
+use ensydo_types::protocol::{SpaceInfo, SpaceRole};
 
 /// `MAX_SHARE_SEALED` (protocol.ts): the longest sealed share the server takes.
 pub const MAX_SHARE_SEALED: usize = 32 * 1024;
@@ -148,7 +148,7 @@ async fn contact_id<St: StorageAdapter, T: Transport, Sh: Shell>(
 }
 
 /// `keyRecordId(engine, spaceId, version)`
-async fn key_id<St: StorageAdapter, T: Transport, Sh: Shell>(
+pub(crate) async fn key_id<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     space_id: &str,
     version: u64,
@@ -908,13 +908,18 @@ pub async fn store_profile_key<St: StorageAdapter, T: Transport, Sh: Shell>(
 
 /// `rotateSpaceKey(engine, spaceId)`: a new key version for a list, once the server holds this
 /// device's key for it (another device's key for the version: rotates again, up to 5 times).
+/// `from`: the key the list waits for ([`SpaceInfo::old_key`](ensydo_types::protocol::SpaceInfo)),
+/// only as the version after this one, and only while the server says that everyone's apps are
+/// ready. The record says that this user's app made it ([`KeyPayload::made`](ensydo_types::payload::KeyPayload)).
 ///
 /// # Errors
-/// "List … belongs to someone else now", "The new key for list … didn't reach the server",
+/// "List … belongs to someone else now", "List … doesn't get a new key now", "The new key for list
+/// … didn't reach the server",
 /// "Couldn't rotate the key of list …", the engine's.
 pub async fn rotate_space_key<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     space_id: &str,
+    from: Option<u64>,
 ) -> Result<u64> {
     for _ in 0..5 {
         engine.sync().await?;
@@ -934,13 +939,26 @@ pub async fn rotate_space_key<St: StorageAdapter, T: Transport, Sh: Shell>(
             .await?
             .and_then(|k| parse_key_id(&k))
             .map_or(0, |(_, v)| v);
+        let ready = |s: &SpaceInfo| s.id == space_id && s.old_key_ready.is_some();
+        if from.is_some_and(|v| v != current || !spaces.iter().any(ready)) {
+            return Err(fail(format!("List {space_id} doesn't get a new key now")));
+        }
         let version = current.saturating_add(1);
         let key = Zeroizing::new(to_base64(
             generate_key(&mut ShellRandom(&engine.shell)).as_slice(),
         ));
-        store_space_key(engine, space_id, version, &key, &[]).await?;
-        engine.sync().await?;
         let id = key_id(engine, space_id, version).await?;
+        let t = engine.now();
+        if !has_key(engine, &id).await? {
+            engine
+                .write(&personal_ref(engine, id.clone()), |_| {
+                    let mut p = key_payload(space_id, version, &key, &t, false);
+                    p.insert("made".into(), json!(true));
+                    Ok(p)
+                })
+                .await?;
+        }
+        engine.sync().await?;
         let Some(r) = engine.personal_record(&id).await? else {
             continue;
         };

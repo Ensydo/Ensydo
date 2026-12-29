@@ -261,6 +261,20 @@ impl Sharer for CoreSharer {
         }
     }
 
+    async fn old_key_done(&self, space_id: &str, seen: u8) -> Result<(), EngineError> {
+        let path = format!("/spaces/{}/old-key?seen={seen}", enc(space_id));
+        let (status, json) = self
+            .api
+            .fetch(Method::Delete, &path, None)
+            .await
+            .map_err(Failure::into_engine)?;
+        match status {
+            // Cleared already (another device).
+            200..300 | 404 => Ok(()),
+            _ => Err(Failure::of(status, &json).into_engine()),
+        }
+    }
+
     async fn shares(&self) -> Result<Vec<IncomingShare>, EngineError> {
         Ok(self.api.get_shares().await?.shares)
     }

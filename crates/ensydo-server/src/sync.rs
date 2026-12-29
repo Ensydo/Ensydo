@@ -231,6 +231,17 @@ const STALE_INVITES: &str = "exists (
       and kt.kem_at is not null
       and (greatest(kt.kem_at, kf.created_at) > sh.created_at or sh.sealed = ''))";
 
+/// Whether the apps of everyone in the list `s`, its owner's too, are ready for the new key it
+/// waits for (`SpaceInfo::old_key`): someone's are when they synced in the last 30 days and each
+/// device they used since then last sent sync protocol 7 or newer. Not known (a device that hasn't
+/// pulled yet, or nobody there for longer): not ready.
+pub const OLD_KEY_READY: &str = "not exists (
+    select 1 from space_members x
+    where x.space_id = s.id and not coalesce((
+      select bool_and(coalesce(se.sync_protocol, 0) >= 7) from sessions se
+      where se.user_id = x.user_id and se.expires_at > now()
+        and se.last_seen_at > now() - interval '30 days'), false))";
+
 fn kind(text: &str) -> SpaceKind {
     match text {
         "personal" => SpaceKind::Personal,
@@ -263,6 +274,8 @@ pub async fn spaces_of(
           (select x.user_id::text from space_members x where x.space_id = s.id and x.role = 'owner'
             and s.kind = 'list') as owner_id,
           case when m.role = 'owner' then {rekey} end as rekey_at,
+          case when m.role = 'owner' then s.old_key end as old_key,
+          s.old_key is not null and m.role = 'owner' and {OLD_KEY_READY} as old_key_ready,
           (select array_agg(d.user_id::text order by d.deleted_at, d.user_id)
             from deleted_members d where d.space_id = s.id) as gone,
           (select left(md5(string_agg(
@@ -307,6 +320,13 @@ pub async fn spaces_of(
                 },
                 owner: owner.filter(|_| shared),
                 rekey: r.try_get("rekey_at")?,
+                old_key: r
+                    .try_get::<_, Option<i16>>("old_key")?
+                    .and_then(|k| u8::try_from(k).ok()),
+                old_key_ready: r
+                    .try_get::<_, Option<bool>>("old_key_ready")?
+                    .unwrap_or(false)
+                    .then_some(True),
                 deleted: r.try_get("gone")?,
                 pending_ready: r
                     .try_get::<_, Option<bool>>("ready")?

@@ -22,6 +22,7 @@ use indexmap::IndexMap;
 
 use serde_json::{Value, json};
 
+use crate::hlc::parse_hlc;
 use crate::invite_times::{
     clock_ms, end_invitation_at, invitation_done, invited_since, note_gone_at, note_invited_now,
     note_out, out_since,
@@ -43,7 +44,7 @@ use crate::repo::{
     type_of,
 };
 use crate::sharing::{
-    KeyStatus, SharingError, UserInfo, can_seal, check_key, get_contact, rotate_space_key,
+    KeyStatus, SharingError, UserInfo, can_seal, check_key, get_contact, key_id, rotate_space_key,
     seal_space_key, set_placement, trust_contact,
 };
 use crate::sync::engine::{EngineError, REENCRYPT_STEP, RecordRef, SyncEngine};
@@ -54,7 +55,7 @@ use crate::sync::transport::Transport;
 use crate::view::{Record, ViewData, ViewOptions, project};
 use crate::view_links::{view_link_handed_over, view_link_of};
 use ensydo_types::payload::PAYLOAD_SCHEMA;
-use ensydo_types::protocol::{SpaceInfo, SpaceKind, SpaceRole};
+use ensydo_types::protocol::{OLD_KEY_IF_SHARED, SpaceInfo, SpaceKind, SpaceRole};
 
 /// What the flows here return.
 type Result<T, E = SharingError> = core::result::Result<T, E>;
@@ -198,6 +199,8 @@ pub trait Sharer {
     ) -> Result<(), EngineError>;
     /// `api.rekeyed`
     async fn rekeyed(&self, space_id: &str, seen: &str) -> Result<(), EngineError>;
+    /// `api.oldKeyDone`: clears a list's [`SpaceInfo::old_key`], the value seen.
+    async fn old_key_done(&self, space_id: &str, seen: u8) -> Result<(), EngineError>;
     /// Whether `api.linkGroup` is there (a client without groups has none).
     fn has_link_group(&self) -> bool;
     /// `api.getShares`: the shares waiting on the server for this user.
@@ -928,7 +931,7 @@ async fn rotate_for<S: Sharer>(
     }
     mark_gone(s, space_id, &gone, at).await?;
     // Syncs before and after, and returns once the server has the new key.
-    let version = rotate_space_key(engine, space_id).await?;
+    let version = rotate_space_key(engine, space_id, None).await?;
     // Again: those syncs may have brought other copies of these records. Only the same people:
     // someone invited meanwhile, by an editor or on another device, isn't in `listed` but is in
     // the list. (Whoever was gone stays gone, whatever the server lists by now.)
@@ -1715,7 +1718,192 @@ pub async fn rekey_lists<S: Sharer>(s: &S) -> Result<u32> {
             done += 1;
         }
     }
+    // An error: next time.
+    if renew_old_keys(s).await.unwrap_or(false) {
+        done += 1;
+    }
     Ok(done)
+}
+
+/// How often [`renew_old_keys`] looks, noted in [`PARTED`] under [`OLD_KEYS`].
+const OLD_KEYS_MS: i64 = 10 * 60 * 1000;
+
+/// The place in [`PARTED`] of the last look; no list has this ID.
+const OLD_KEYS: &str = "";
+
+/// The lists of this user that wait for one new key ([`SpaceInfo::old_key`]): clears the mark of
+/// those that have it and nothing left under an older one, and makes it for one more, if
+/// everything speaks for it ([`new_old_key`]). One at a time for each person: not for a list with
+/// someone in it who still waits for such a key of another list ([`waits_for`]). The key goes to
+/// the members, and what's in the list under it, as after any rotation ([`reencrypt_lists`]). The
+/// caller holds the lock. Whether it made one.
+async fn renew_old_keys<S: Sharer>(s: &S) -> Result<bool> {
+    let engine = s.engine();
+    let mut waiting = engine.spaces().await?;
+    waiting.retain(|x| x.old_key.is_some() && x.role == SpaceRole::Owner);
+    let now = engine.shell.wall();
+    if waiting.is_empty() || lately(s, OLD_KEYS, now, OLD_KEYS_MS).await? {
+        return Ok(false);
+    }
+    note_parted(s, OLD_KEYS, Some(now)).await?;
+    let mut away = BTreeSet::new();
+    let mut next = Vec::new();
+    for space in &waiting {
+        let id = &space.id;
+        let Some(mut waits) = waits_for(s, id).await? else {
+            // The last pull already says that it can't have one: not a sync for each such list.
+            if space.old_key_ready.is_some() && space.rekey.is_none() {
+                next.push(id);
+            }
+            continue;
+        };
+        let all = waits.is_empty();
+        away.append(&mut waits);
+        if all
+            && space.old_key_ready.is_some()
+            && engine.stale_key_count(id).await? == 0
+            && at_rest(s, id).await?
+        {
+            old_key_done(s, space).await?;
+        }
+    }
+    for id in next {
+        // An error: the next list, this one another time.
+        if new_old_key(s, id, &away).await.unwrap_or(false) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Who in a list may not have the key yet that this user's app made for it ([`made_key`]): whoever
+/// doesn't say that they hold it; a viewer, who can't say it, until a day after it was made.
+/// `None`: there's no such key.
+async fn waits_for<S: Sharer>(s: &S, id: &str) -> Result<Option<BTreeSet<String>>> {
+    let engine = s.engine();
+    let Some((version, made)) = made_key(s, id).await? else {
+        return Ok(None);
+    };
+    let day = engine.shell.wall().saturating_sub(made) >= PARTED_MS;
+    let mut waits = BTreeSet::new();
+    for p in s.members(id).await?.members {
+        let holds = match p.role {
+            Some(SpaceRole::Owner) => true,
+            Some(SpaceRole::Viewer) => day,
+            _ => held_version(engine, id, &p.user.id).await? >= version,
+        };
+        if !holds {
+            waits.insert(p.user.id);
+        }
+    }
+    Ok(Some(waits))
+}
+
+/// [`Sharer::old_key_done`] for a list as the last pull showed it.
+async fn old_key_done<S: Sharer>(s: &S, space: &SpaceInfo) -> Result<()> {
+    Ok(s.old_key_done(&space.id, space.old_key.unwrap_or(0))
+        .await?)
+}
+
+/// The newest version of a list's key that an app of this user made
+/// ([`KeyPayload::made`](ensydo_types::payload::KeyPayload)), and when.
+async fn made_key<S: Sharer>(s: &S, id: &str) -> Result<Option<(u64, i64)>> {
+    let engine = s.engine();
+    for version in (1..=held_key_version(engine, id).await?).rev() {
+        let key = key_id(engine, id, version).await?;
+        if let Some(p) = engine.personal_record(&key).await?.and_then(|r| r.payload)
+            && truthy(&p, "made")
+        {
+            return Ok(Some((
+                version,
+                parse_hlc(str_field(&p, "t").unwrap_or_default())
+                    .map_or(0, |t| i64::try_from(t.wall).unwrap_or(0)),
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether this device has nothing of a list that the server doesn't have, and could read all of it.
+/// (An entry of the activity log waits a while before it's sent, and gets the key of then.)
+async fn at_rest<S: Sharer>(s: &S, id: &str) -> Result<bool> {
+    let all = s.engine().storage.by_space(id).await;
+    Ok(!all
+        .map_err(EngineError::from)?
+        .iter()
+        .any(|r| r.pending.is_some() || r.dirty && !r.payload.as_ref().is_some_and(is_log)))
+}
+
+fn is_log(p: &Obj) -> bool {
+    type_of(p) == "log"
+}
+
+/// The one new key of a list that waits for it ([`renew_old_keys`]). Only if the server, asked
+/// now, and the list itself name the same people, all with the key they have now and none of them
+/// `away`, with no invitation or handover open; else it waits. It never says of anyone that
+/// they're gone, and makes no second one when another device was faster. Whether it made one.
+async fn new_old_key<S: Sharer>(s: &S, id: &str, away: &BTreeSet<String>) -> Result<bool> {
+    let engine = s.engine();
+    take_waiting(s, id).await?;
+    engine.sync().await?;
+    let Some(space) = space_of(engine, id).await? else {
+        return Ok(false);
+    };
+    if space.old_key == Some(OLD_KEY_IF_SHARED)
+        && space.old_key_ready.is_some()
+        && space.members <= 1
+        && !ever_shared(engine, id).await?
+    {
+        old_key_done(s, &space).await?;
+        return Ok(false);
+    }
+    let version = held_key_version(engine, id).await?;
+    if space.old_key.is_none()
+        || space.old_key_ready.is_none()
+        || space.rekey.is_some()
+        || version == 0
+        || made_key(s, id).await?.is_some()
+        || !at_rest(s, id).await?
+        || !owns_keys(s, id).await?
+        || list_owner(engine, id)
+            .await?
+            .is_some_and(|o| o.next.is_some())
+    {
+        return Ok(false);
+    }
+    let mut named = member_words(s, id).await?;
+    named.retain(|user, word| !word.removed && user != s.me());
+    let people = s.members(id).await?;
+    if !people.invited.is_empty() || !people.pending.is_empty() {
+        return Ok(false);
+    }
+    for p in people.members.iter().filter(|p| p.user.id != s.me()) {
+        if named.remove(&p.user.id).is_none()
+            || away.contains(&p.user.id)
+            || !sealable(&p.user)
+            || !vouched(engine, id, &p.user).await?
+            || (p.role != Some(SpaceRole::Viewer)
+                && held_version(engine, id, &p.user.id).await? < version)
+        {
+            return Ok(false);
+        }
+    }
+    if !named.is_empty() {
+        return Ok(false);
+    }
+    // Again, for a list that got its key since `away` was put together: from another device, or
+    // from this one, cut off while sending it.
+    for other in engine.spaces().await? {
+        if other.old_key.is_some()
+            && other.role == SpaceRole::Owner
+            && let Some(waits) = waits_for(s, &other.id).await?
+            && people.members.iter().any(|p| waits.contains(&p.user.id))
+        {
+            return Ok(false);
+        }
+    }
+    rotate_space_key(engine, id, Some(version)).await?;
+    Ok(true)
 }
 
 /// Meta: when this device last made a new key for a list because of two keys of one version
@@ -1736,14 +1924,7 @@ async fn rekey_parted<S: Sharer>(s: &S, id: &str, version: u64) -> Result<bool> 
         return Ok(false);
     }
     let now = engine.shell.wall();
-    let saved = engine
-        .storage
-        .get_meta(PARTED)
-        .await
-        .map_err(EngineError::from)?;
-    let last = meta_map(saved.as_deref())?.get(id).and_then(Value::as_i64);
-    // (A time ahead of the clock doesn't count: the clock was wrong then.)
-    if last.is_some_and(|t| t <= now && now.saturating_sub(t) < PARTED_MS)
+    if lately(s, id, now, PARTED_MS).await?
         || !owns(engine, id).await?
         || !ever_shared(engine, id).await?
     {
@@ -1760,6 +1941,19 @@ async fn rekey_parted<S: Sharer>(s: &S, id: &str, version: u64) -> Result<bool> 
         note_parted(s, id, None).await?;
     }
     made.map(|()| true)
+}
+
+/// Whether a list's time in [`PARTED`] is less than `ms` ago. (A time ahead of the clock doesn't
+/// count: the clock was wrong then.)
+async fn lately<S: Sharer>(s: &S, id: &str, now: i64, ms: i64) -> Result<bool> {
+    let saved = s
+        .engine()
+        .storage
+        .get_meta(PARTED)
+        .await
+        .map_err(EngineError::from)?;
+    let last = meta_map(saved.as_deref())?.get(id).and_then(Value::as_i64);
+    Ok(last.is_some_and(|t| t <= now && now.saturating_sub(t) < ms))
 }
 
 /// Writes, or takes back, a list's time in [`PARTED`].

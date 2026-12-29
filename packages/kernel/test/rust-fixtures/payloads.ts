@@ -18,6 +18,7 @@ export const payloadFixtures: Fixture[] = [
     key: 'a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2V5a2U=',
     t: hlc(1),
     from: 'profile',
+    made: true,
     // Dropped: key payloads keep no unknown keys.
     later: 1,
   }),

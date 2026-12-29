@@ -3,9 +3,9 @@
  * routes/push.ts).
  */
 import { randomBytes } from 'node:crypto';
-import { SYNC_PROTOCOL } from '@ensydo/kernel/protocol';
+import { MIN_SYNC_PROTOCOL, SYNC_PROTOCOL } from '@ensydo/kernel/protocol';
 import { describe, expect, it } from 'vitest';
-import { Client } from './client';
+import { Client, TAKEN_PROTOCOLS } from './client';
 import { user } from './spaces';
 
 const keys = () => ({
@@ -156,11 +156,16 @@ describe('upcoming reminders', () => {
   it('are refused from an app on an older protocol', async () => {
     const ann = await user();
     const r = { token: tok(), fire_at: at(30) };
-    for (const protocol of [undefined, SYNC_PROTOCOL - 1]) {
+    for (const protocol of [undefined, MIN_SYNC_PROTOCOL - 1]) {
       const res = await put(ann, { reminders: [r], protocol });
       expect([res.status, await res.json()]).toEqual([426, { error: 'update' }]);
     }
     expect(await listed(ann)).toEqual([]);
+    for (const protocol of TAKEN_PROTOCOLS) {
+      const next = { token: tok(), fire_at: at(30) };
+      expect((await put(ann, { reminders: [next], protocol })).status).toBe(204);
+      expect(await listed(ann)).toEqual([next]);
+    }
   });
 
   it('refuse malformed uploads', async () => {

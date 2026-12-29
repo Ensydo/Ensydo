@@ -9,7 +9,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { connect as netConnect } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 import { join } from 'node:path';
-import { SYNC_PROTOCOL } from '@ensydo/kernel/protocol';
+import { MIN_SYNC_PROTOCOL, SYNC_PROTOCOL } from '@ensydo/kernel/protocol';
 import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/kernel/wire';
 import { expect, vi } from 'vitest';
 
@@ -29,6 +29,9 @@ export const BILLING_URL = process.env.API_BILLING_URL?.replace(/\/$/, '');
 /** The same server with BILLING=creem and CREEM_WEBHOOK_SECRET=API_CREEM_SECRET (optional) */
 export const CREEM_URL = process.env.API_CREEM_URL?.replace(/\/$/, '');
 export const CREEM_SECRET = process.env.API_CREEM_SECRET ?? '';
+
+/** Apps the server takes: the oldest, this release's, and one newer than the server. */
+export const TAKEN_PROTOCOLS = [MIN_SYNC_PROTOCOL, SYNC_PROTOCOL, SYNC_PROTOCOL + 1];
 
 /** The session cookie on a plain-HTTP server (`__Host-` on HTTPS ones) */
 export const SESSION_COOKIE = 'ensydo_session';

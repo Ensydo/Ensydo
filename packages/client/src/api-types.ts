@@ -2940,6 +2940,56 @@ export type AppType = HonoBase<
               };
         };
       } & {
+        '/spaces/:id/old-key': {
+          $delete:
+            | {
+                input: {
+                  param: {
+                    id: string;
+                  };
+                } & {
+                  query: {
+                    seen: string;
+                  };
+                };
+                output: null;
+                outputFormat: 'body';
+                status: 204;
+              }
+            | {
+                input: {
+                  param: {
+                    id: string;
+                  };
+                } & {
+                  query: {
+                    seen: string;
+                  };
+                };
+                output: {
+                  error: 'not_found';
+                };
+                outputFormat: 'json';
+                status: 404;
+              }
+            | {
+                input: {
+                  param: {
+                    id: string;
+                  };
+                } & {
+                  query: {
+                    seen: string;
+                  };
+                };
+                output: {
+                  error: string;
+                };
+                outputFormat: 'json';
+                status: 404;
+              };
+        };
+      } & {
         '/shares': {
           $get: {
             input: {};

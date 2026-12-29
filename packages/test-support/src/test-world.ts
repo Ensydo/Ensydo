@@ -44,6 +44,9 @@ export class World {
   /** Members of each list (space ID → user ID → role) */
   spaces = new Map<string, Map<string, SpaceRole>>();
   rekey = new Map<string, string>();
+  /** Lists that wait for one new key (`SpaceInfo.oldKey`), and whose people's apps aren't ready */
+  oldKey = new Map<string, number>();
+  notReady = new Set<string>();
   /** The newest key version each list's owner said they sent (the server's `spaces.key_version`) */
   keyVersions = new Map<string, number>();
   /** Spaces the server lists as something else than a list (a profile) */
@@ -110,6 +113,12 @@ export class World {
               members: this.spaces.get(id)!.size,
               ...(this.rekey.has(id) && this.roleOf(id, me) === 'owner'
                 ? { rekey: this.rekey.get(id)! }
+                : {}),
+              ...(this.oldKey.has(id) && this.roleOf(id, me) === 'owner'
+                ? {
+                    oldKey: this.oldKey.get(id)!,
+                    ...(this.notReady.has(id) ? {} : { oldKeyReady: true as const }),
+                  }
                 : {}),
               ...(this.deleted.has(id) ? { deleted: this.deleted.get(id)! } : {}),
               ...(this.spaces.get(id)!.size > 1
@@ -352,6 +361,9 @@ export class World {
         if ((this.rekey.get(space) ?? '') > seen) return;
         this.rekey.delete(space);
         this.deleted.delete(space);
+      },
+      oldKeyDone: async (space, seen) => {
+        if (this.oldKey.get(space) === seen) this.oldKey.delete(space);
       },
     };
   }

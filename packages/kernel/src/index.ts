@@ -1793,6 +1793,7 @@ export {
   MAX_SCHEDULED_REMINDERS,
   MAX_SHARE_SEALED,
   MAX_VIEW_LINK_SEALED,
+  MIN_SYNC_PROTOCOL,
   NewFeedbackSchema,
   OwnerRequestSchema,
   PULL_PAGE_SIZE,

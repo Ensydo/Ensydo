@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   MAX_SHARE_SEALED,
+  MIN_SYNC_PROTOCOL,
   SYNC_PROTOCOL,
   type IncomingShare,
   type MembersResponse,
@@ -12,7 +13,7 @@ import {
   type PushResponse,
 } from '@ensydo/kernel/protocol';
 import { describe, expect, it } from 'vitest';
-import { Client, kemKeyFor } from './client';
+import { Client, TAKEN_PROTOCOLS, kemKeyFor } from './client';
 import { user as newUser } from './spaces';
 
 const user = () => newUser();
@@ -198,10 +199,15 @@ describe('sharing lists', () => {
     expect((await ann.json(`/api/spaces/${list}/owner`, 'POST', { to: 'x' })).status).toBe(400);
     // An app that doesn't say its protocol (one from before owner records hands a list over
     // without telling the members first) is told to update, and nothing changes (uzCAxe9z).
-    for (const body of [{ to: bob.id }, { protocol: SYNC_PROTOCOL - 1, to: bob.id }]) {
+    for (const body of [{ to: bob.id }, { protocol: MIN_SYNC_PROTOCOL - 1, to: bob.id }]) {
       const old = await ann.json(`/api/spaces/${list}/owner`, 'POST', body);
       expect([old.status, await old.json()]).toEqual([426, { error: 'update' }]);
     }
+    // The others are asked who it goes to (Dee isn't in it).
+    for (const protocol of TAKEN_PROTOCOLS)
+      expect(
+        (await ann.json(`/api/spaces/${list}/owner`, 'POST', { protocol, to: dee.id })).status,
+      ).toBe(409);
     expect((await pull(ann)).spaces.find((s) => s.id === list)?.role).toBe('owner');
 
     expect((await owner(ann, bob.id)).status).toBe(204);
@@ -676,12 +682,15 @@ describe('roles and invitations (xqd1w7ju, 9aexvhIh)', () => {
 describe('the identity reset (M51bVT2d)', () => {
   it('an app from before it can’t register its old key; one that says the protocol can', async () => {
     const ann = await user();
-    for (const protocol of [undefined, SYNC_PROTOCOL - 1]) {
+    for (const protocol of [undefined, MIN_SYNC_PROTOCOL - 1]) {
       const res = await ann.json('/api/identity', 'PUT', { publicKey: ann.publicKey, protocol });
       expect(res.status).toBe(426);
       expect(await res.json()).toEqual({ error: 'update' });
     }
-    expect((await ann.json('/api/identity', 'PUT', { publicKey: ann.publicKey })).status).toBe(204);
+    for (const protocol of TAKEN_PROTOCOLS) {
+      const key = { publicKey: ann.publicKey, protocol };
+      expect((await ann.json('/api/identity', 'PUT', key)).status).toBe(204);
+    }
   });
 
   it('pulls say which keys the server holds', async () => {

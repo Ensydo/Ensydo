@@ -13,6 +13,8 @@
 )]
 
 mod common;
+#[path = "sharing_core/old_keys.rs"]
+mod old_keys;
 
 use std::cell::RefCell;
 use std::sync::LazyLock;
