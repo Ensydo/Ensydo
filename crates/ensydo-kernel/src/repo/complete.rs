@@ -6,9 +6,9 @@ use std::cell::Cell;
 
 use serde_json::{Value, json};
 
+use super::comments::comments_of;
 use super::gone::item_here;
 use super::items::{authored_by, split_end, update_item};
-use super::trash::purge_items;
 use super::write::{changed_by, fresh, key_id_for};
 use super::{DAY_MS, Result, fail, fields_of, iso_string, parse_date, strict_ne, truthy, type_of};
 use crate::keys::occurrence_record_id;
@@ -379,6 +379,8 @@ pub async fn undo_complete<St: StorageAdapter, T: Transport, Sh: Shell>(
     let record = item_here(engine, id).await?;
     let id = record.id.as_str();
     let next = engine.edit_clock();
+    // As the task's own values are written: whose tick or undo is the last decides both.
+    let undone = next("");
     let me = engine.personal_space().to_owned();
     let r = RecordRef {
         key_id: key_id_for(engine, &record.space_id).await?,
@@ -435,7 +437,10 @@ pub async fn undo_complete<St: StorageAdapter, T: Transport, Sh: Shell>(
             )?)
         })
         .await?;
-    purge_items(engine, &[copy.to_owned()]).await
+    let comments = comments_of(engine, &[copy.to_owned()], None).await?;
+    let comments: Vec<String> = comments.into_iter().map(|c| c.id).collect();
+    engine.purge(&comments, &[], &[]).await?;
+    engine.purge_undone(copy, &undone).await
 }
 
 /// `skipItem`: skips this occurrence of a repeating task: the due date moves to the next one

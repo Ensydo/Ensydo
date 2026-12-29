@@ -197,6 +197,10 @@ pub struct QueuedPurge {
     /// Queued before the server was restored from a dump (`restart`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub restored: bool,
+    /// When a tick was undone, for the finished copy it made: another device's tick of the same
+    /// date since keeps the copy, as both have it under the same ID (`leave_ticked`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undone: Option<String>,
 }
 
 /// The server has records in `space` that this device leaves out, as `held` here has their IDs: a

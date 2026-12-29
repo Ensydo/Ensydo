@@ -3633,6 +3633,127 @@ describe('SyncEngine', () => {
       expect(await a.storage.get(copy!)).toBeUndefined();
     });
 
+    /** A ticks a daily task and undoes it, B ticks the same date: `later` is whose word is the last. */
+    async function undoneAndTicked(later: 'tick' | 'undo', how: 'offline' | 'lost' | 'synced') {
+      const { server, a, b, list } = await twoDevices();
+      const tick = () => new Promise((r) => setTimeout(r, 5));
+      const id = await createItem(a, list, {
+        title: 'water plants',
+        order: 'a0',
+        start: { date: '2026-10-11', time: null },
+        repeat: { freq: 'daily', interval: 1 },
+      });
+      for (const e of [a, b]) await e.sync();
+      const now = new Date(2026, 9, 11, 12, 0);
+      const before = ((await a.storage.get(id))!.payload as ItemPayload).fields;
+      const copy = (await completeItem(a, id, now))!;
+      if (how === 'lost') await answerLost(server, a);
+      if (how === 'synced') await a.sync();
+      const ticked = async () => {
+        await tick();
+        expect(await completeItem(b, id, now)).toBe(copy);
+        await tick();
+      };
+      if (later === 'undo') await ticked();
+      await undoComplete(a, id, before, copy);
+      if (later === 'tick') await ticked();
+      const state = async (e: SyncEngine) => {
+        const fields = async (i: string) =>
+          ((await e.storage.get(i))?.payload as ItemPayload | undefined)?.fields;
+        return { start: (await fields(id))?.start?.date, copy: (await fields(copy))?.title };
+      };
+      return { server, a, b, id, copy, state };
+    }
+
+    it.each([
+      ['offline', 'b'],
+      ['offline', 'a'],
+      ['lost', 'b'],
+      ['synced', 'b'],
+    ] as const)(
+      "undoing a tick leaves the finished copy of another device's later tick (%s, %s first; DKxzZ0jS)",
+      async (how, first) => {
+        const { a, b, state } = await undoneAndTicked('tick', how);
+        for (const e of first === 'a' ? [a, b, a, b] : [b, a, b, a]) await e.sync();
+        for (const e of [a, b])
+          expect(await state(e)).toEqual({ start: '2026-10-12', copy: 'water plants' });
+        expect(await a.hasChangesToPush()).toBe(false);
+      },
+    );
+
+    it.each(['offline', 'lost', 'synced'] as const)(
+      'undoing a tick last takes the finished copies of both devices: the date is open again (%s; DKxzZ0jS)',
+      async (how) => {
+        const { a, b, state } = await undoneAndTicked('undo', how);
+        for (const e of [b, a, b, a]) await e.sync();
+        for (const e of [a, b])
+          expect(await state(e)).toEqual({ start: '2026-10-11', copy: undefined });
+        expect(await a.hasChangesToPush()).toBe(false);
+      },
+    );
+
+    // Not solved, but not lost without a word: the record's ID is used up on the server by then.
+    it("a later tick whose finished copy's ID was deleted on the server already is kept aside (DKxzZ0jS)", async () => {
+      const { a, b, copy, state } = await undoneAndTicked('tick', 'synced');
+      for (const e of [a, b, a]) await e.sync();
+      for (const e of [a, b])
+        expect(await state(e)).toEqual({ start: '2026-10-12', copy: undefined });
+      expect((await b.rescued()).map((r) => r.id)).toEqual([copy]);
+    });
+
+    it("a server restored from a dump doesn't take another device's later tick for the undone one (DKxzZ0jS)", async () => {
+      // The undo's purge went out before the other tick came: it found nothing.
+      const early = await undoneAndTicked('tick', 'offline');
+      early.server.epoch = 'e1';
+      for (const e of [early.a, early.b, early.a]) await e.sync();
+      early.server.epoch = 'e2';
+      for (const e of [early.b, early.a, early.b, early.a]) await e.sync();
+      for (const e of [early.a, early.b])
+        expect(await early.state(e)).toEqual({ start: '2026-10-12', copy: 'water plants' });
+      // The purge still waits, of a version whose number the other copy may get after the restore.
+      const late = await undoneAndTicked('tick', 'synced');
+      late.server.epoch = 'e1';
+      const real = late.server.transport();
+      (late.a as unknown as { transport: Transport }).transport = {
+        ...real,
+        push: () => Promise.reject(new Error('offline')),
+      };
+      const bases = async () =>
+        (
+          JSON.parse((await late.a.storage.getMeta('purges')) ?? '[]') as { base_seq?: number }[]
+        ).map((q) => q.base_seq);
+      const known = [...late.server.records.values()].find((r) => r.id === late.copy)!.seq;
+      expect(await bases()).toEqual([known]);
+      late.server.records.delete([...late.server.records].find(([, r]) => r.id === late.copy)![0]);
+      await late.a.storage.setMeta('syncEpoch', 'e0');
+      await late.a.sync().catch(() => undefined);
+      expect(await bases()).toEqual([1]);
+    });
+
+    it("undoing a tick leaves another device's later one that comes in between the pull and the purge (DKxzZ0jS)", async () => {
+      const { server, a, b, state } = await undoneAndTicked('tick', 'offline');
+      const at = a as unknown as { transport: Transport };
+      const net = at.transport;
+      const real = server.transport();
+      let raced = false;
+      at.transport = {
+        ...real,
+        push: async (...args: Parameters<Transport['push']>) => {
+          if (!raced) {
+            raced = true;
+            await b.sync();
+          }
+          return real.push(...args);
+        },
+      };
+      await a.sync();
+      at.transport = net;
+      expect(raced).toBe(true);
+      for (const e of [b, a, b]) await e.sync();
+      for (const e of [a, b])
+        expect(await state(e)).toEqual({ start: '2026-10-12', copy: 'water plants' });
+    });
+
     it("won't do: closed but not done; a repeating task leaves a won't-do copy; reopening clears it", async () => {
       const { a, list } = await twoDevices();
       const fields = async (i: string) => {
