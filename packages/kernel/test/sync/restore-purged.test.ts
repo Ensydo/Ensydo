@@ -1978,6 +1978,36 @@ describe('an older backup restored over a task changed since', () => {
       });
   });
 
+  it.each(['', 'one\n'])(
+    "keeps the other device's line when that device's backup is restored over an edit (%j)",
+    async (was) => {
+      const { server, devices, list } = await setup(2);
+      const [a, b] = devices as [SyncEngine, SyncEngine];
+      const task = await createItem(a, list, { title: 'Pack', body: `${was}last`, order: 'a0' });
+      await settle(server, devices);
+      const body = async (e: SyncEngine) => fields((await e.storage.get(task))!).body as string;
+      const pause = () => new Promise((r) => setTimeout(r, 3));
+      await pause();
+      await updateItem(a, task, { body: `${was}last\nfrom a` });
+      await pause();
+      await updateItem(b, task, { body: `${was}last\nfrom b` });
+      await b.sync();
+      // It hasn't heard of the other's line, and both together have the time of its own.
+      const { records } = await b.backupRecords();
+      await settle(server, devices);
+      expect((await body(a)).split('\n').sort()).toEqual(
+        `${was}last\nfrom a\nfrom b`.split('\n').sort(),
+      );
+      await pause();
+      const edited = `${(await body(a)).replace('last\n', '')}\nnew`;
+      await updateItem(a, task, { body: edited });
+      await a.restoreBackup(records, manifest);
+      await settle(server, devices);
+      // What was taken out since stays out, too.
+      for (const e of devices) expect(await body(e)).toBe(edited);
+    },
+  );
+
   it('keeps what was taken out since taken out', async () => {
     const { server, devices, list } = await setup(1);
     const [a] = devices as [SyncEngine];

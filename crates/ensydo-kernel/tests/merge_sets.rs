@@ -156,6 +156,17 @@ fn a_restore_keeps_what_was_merged_since_the_backup() {
     }
 }
 
+/// …and it was changed here again since: what the backup hadn't heard of stays, and what was taken
+/// out since stays out.
+#[test]
+fn a_restore_keeps_what_was_merged_since_the_backup_and_changed_here() {
+    let both = settings(&json!(["z", "x", "y"]), "3");
+    let backup = settings(&json!(["z", "y"]), "3");
+    let here = settings(&json!(["x", "y", "new"]), "4");
+    let merged = merge_restored(&here, &backup, Some(&both)).unwrap();
+    assert_eq!(hidden(&merged), &json!(["x", "y", "new"]));
+}
+
 #[test]
 fn a_restore_keeps_the_lines_merged_since_the_backup() {
     let item = |body: &str, time: &str| {
