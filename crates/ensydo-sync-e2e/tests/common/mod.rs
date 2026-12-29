@@ -23,6 +23,9 @@ use std::sync::{Arc, Mutex};
 
 use ensydo_core::features::account::{AccountOp, Event as AccountEvent, Outcome as AccountOutcome};
 use ensydo_core::features::files::FilesOp;
+use ensydo_core::features::groups::{
+    CallKind, Event as GroupsEvent, GroupsOp, Outcome as GroupsOutcome,
+};
 use ensydo_core::features::sharing::{Event as SharingEvent, Outcome as SharingOutcome, SharingOp};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::features::view_links::ViewLinksOp;
@@ -1230,6 +1233,8 @@ pub struct Phone {
     pub warnings: Vec<String>,
     /// The sharing flows' notifications, until [`Phone::sharing`] takes them.
     pub sharing_ops: Vec<SharingOp>,
+    /// The group flows' notifications, until [`Phone::groups`] takes them.
+    pub groups_ops: Vec<GroupsOp>,
     /// The view links' notifications, until the test takes them.
     pub view_link_ops: Vec<ViewLinksOp>,
     /// The files flows' notifications, until the test takes them.
@@ -1265,7 +1270,12 @@ pub struct Phone {
     pub meanwhile: Option<(usize, Event)>,
     /// What another device does just before this one's next request whose path contains the string.
     pub before: Option<(String, Meanwhile)>,
+    /// What a server that lies makes of its JSON answers to the paths that end with the string.
+    pub lies: Option<(String, Lie)>,
 }
+
+/// How a server that lies changes an answer.
+pub type Lie = Box<dyn Fn(&mut Value)>;
 
 /// Something that happens on the server while a [`Phone`] is in the middle of a run.
 pub type Meanwhile = Box<dyn FnOnce(&Server)>;
@@ -1335,6 +1345,7 @@ impl Phone {
             done: Vec::new(),
             warnings: Vec::new(),
             sharing_ops: Vec::new(),
+            groups_ops: Vec::new(),
             view_link_ops: Vec::new(),
             files_ops: Vec::new(),
             waits: Vec::new(),
@@ -1350,6 +1361,7 @@ impl Phone {
             killed: false,
             meanwhile: None,
             before: None,
+            lies: None,
         }
     }
 
@@ -1471,6 +1483,7 @@ impl Phone {
                     self.warnings.push(message.clone());
                 }
                 (None, Effect::Sharing(op)) => self.sharing_ops.push(op.clone()),
+                (None, Effect::Groups(op)) => self.groups_ops.push(op.clone()),
                 (None, Effect::ViewLinks(op)) => self.view_link_ops.push(op.clone()),
                 (None, Effect::Files(op)) => self.files_ops.push(op.clone()),
                 (None, _) => {}
@@ -1547,7 +1560,16 @@ impl Phone {
         };
         match sent {
             Ok(_) if fault == Some(Fault::LoseAnswer) => lost(),
-            Ok((status, body)) => Answer::Response { status, body },
+            Ok((status, mut body)) => {
+                if let Some((p, lie)) = &self.lies
+                    && path.ends_with(p.as_str())
+                    && let Ok(mut json) = serde_json::from_slice(&body)
+                {
+                    lie(&mut json);
+                    body = serde_json::to_vec(&json).unwrap();
+                }
+                Answer::Response { status, body }
+            }
             Err(message) => Answer::Failed { message },
         }
     }
@@ -1791,6 +1813,21 @@ impl Phone {
             "exactly one Done for {event:?}: {results:?}"
         );
         results.remove(0).1
+    }
+
+    /// A groups event other than `Load`; its outcome (the one `Done` that isn't the screen's
+    /// own `Load`).
+    pub fn groups(&mut self, server: &Server, event: GroupsEvent) -> GroupsOutcome {
+        self.groups_ops.clear();
+        self.run(server, Event::Groups(event));
+        let mut results: Vec<GroupsOutcome> = std::mem::take(&mut self.groups_ops)
+            .into_iter()
+            .filter_map(|GroupsOp::Done { call, result }| {
+                (call.call != CallKind::Load).then_some(result)
+            })
+            .collect();
+        assert_eq!(results.len(), 1, "exactly one Done: {results:?}");
+        results.remove(0)
     }
 
     /// Two sharing events sent back to back, before any request of the first is answered; then
