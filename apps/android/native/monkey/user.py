@@ -816,7 +816,7 @@ class User:
         self.told("leave the app and come back")
 
         def do():
-            self.phone.leave()
+            self.phone.to_launcher()
             time.sleep(self.random.choice([0.2, 1, 3]))
             self.phone.open()
         self.kept(do, "leaving and coming back")
