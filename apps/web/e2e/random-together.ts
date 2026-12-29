@@ -25,8 +25,10 @@ interface Written {
   what: string;
   task: string;
   at: string;
-  /** Taken away on purpose: a line deleted */
-  letGo?: string;
+  /** Taken away on purpose: who deleted its line, and didn't take that back */
+  letGo: Set<string>;
+  /** Written at the end of a line that was there, which starts with this word */
+  onto?: string;
 }
 
 /** What everybody did, together: words are looked for on all devices */
@@ -53,6 +55,16 @@ export class Ledger {
    */
   readonly turned = new Map<string, Set<string>>();
   readonly boxesTwice = new Set<string>();
+  /**
+   * Lines whose deletion was taken back. Where the checklist was made text and one again meanwhile
+   * on another device, its line there is one of its own: there twice then, rather than not at all.
+   */
+  readonly takenBack = new Set<string>();
+  /**
+   * Who wrote on in a line that was there until the next check, by its first word. Of two who did,
+   * the last one's text stays, as with a title.
+   */
+  readonly wroteOn = new Map<string, Set<string>>();
   readonly did: string[] = [];
   #n = 0;
 
@@ -74,7 +86,15 @@ export class Ledger {
     this.turned.set(task, (this.turned.get(task) ?? new Set()).add(by));
   }
   wrote(word: string, by: string, what: string, task: string) {
-    this.words.set(word, { by, what, task, at: new Date().toISOString().slice(14, 23) });
+    const at = new Date().toISOString().slice(14, 23);
+    this.words.set(word, { by, what, task, at, letGo: new Set() });
+  }
+  /** Whether a word may be gone: its line deleted, or written on in by another one as well */
+  mayBeGone(word: string): boolean {
+    const w = this.words.get(word);
+    if (!w || w.letGo.size) return !!w;
+    if (!w.onto) return false;
+    return (this.wroteOn.get(w.onto)?.size ?? 0) > 1 || this.mayBeGone(w.onto);
   }
 }
 
@@ -108,6 +128,8 @@ export interface Hand {
 export class RandomHand {
   readonly name: string;
   readonly page: Page;
+  /** What was in the line this one deleted last: what its Undo brings back */
+  #removed: string[] = [];
   readonly #ctx: BrowserContext;
   readonly #ledger: Ledger;
   readonly #tasks: string[];
@@ -337,6 +359,24 @@ export class RandomHand {
     await this.#press(item.getByRole('checkbox'));
   };
 
+  /** Writes on in a line that's there, its text not selected or replaced */
+  editItem = async () => {
+    const task = await this.#asTask();
+    const { words, item } = await this.#anItem();
+    const field = item.locator('textarea').first();
+    await field.focus({ timeout: PRESS });
+    await field.press('Control+End', { timeout: PRESS });
+    // (Another line may have come in above it meanwhile.)
+    if (!(await field.inputValue({ timeout: PRESS })).includes(words[0]!)) throw new Missed('it');
+    const word = this.#ledger.word();
+    const by = this.#ledger.wroteOn.get(words[0]!) ?? new Set();
+    this.#ledger.wroteOn.set(words[0]!, by.add(this.name));
+    await this.#type(field, word, `on in the item ${words[0]!}`, task, ' ');
+    this.#ledger.words.get(word)!.onto = words[0]!;
+    await this.#pause();
+    if (this.#chance(0.3)) await this.home();
+  };
+
   removeItem = async () => {
     const task = await this.#asTask();
     const { item } = await this.#anItem();
@@ -353,7 +393,8 @@ export class RandomHand {
       undefined,
       { timeout: PRESS },
     );
-    for (const w of wordsIn(text)) this.#ledger.words.get(w)!.letGo ??= `${this.name} deleted it`;
+    this.#removed = wordsIn(text);
+    for (const w of this.#removed) this.#ledger.words.get(w)?.letGo.add(this.name);
     this.#told(`delete the item ${text} (${task})`);
     if (this.#chance(0.5)) await this.undo();
   };
@@ -440,6 +481,12 @@ export class RandomHand {
       throw new Missed('its move is another one');
     this.#told(`undo (${what.replace(/\s+/g, ' ').trim()})`);
     await this.#press(button);
+    if (!/^\s*Checklist item deleted/.test(what)) return;
+    for (const w of this.#removed) {
+      this.#ledger.words.get(w)?.letGo.delete(this.name);
+      this.#ledger.takenBack.add(w);
+    }
+    this.#removed = [];
   };
 
   tick = async () => {
@@ -520,6 +567,7 @@ export class RandomHand {
     ['checklist', 14],
     ['item', 12],
     ['tickItem', 5],
+    ['editItem', 6],
     ['removeItem', 3],
     ['title', 7],
     ['subtask', 5],
@@ -692,15 +740,21 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
     }
   }
   for (const [word, w] of ledger.words)
-    if (!places.has(word) && !w.letGo)
+    if (!places.has(word) && !ledger.mayBeGone(word))
       out.push(
         `LOST: ${word}, the ${w.what} ${w.by} wrote at ${w.at} in ${w.task}` +
           (deleted.has(word) ? ` (only in a deleted line of ${deleted.get(word)})` : ''),
       );
 
+  // (`wroteOn` is only this round's: what went by it stays gone.)
+  for (const [word, w] of ledger.words)
+    if (!places.has(word) && ledger.mayBeGone(word)) w.letGo.add('another line');
+
   // What the tasks something is missing from look like, on the first device.
   const missing = new Set(
-    [...ledger.words].flatMap(([word, w]) => (places.has(word) || w.letGo ? [] : [w.task])),
+    [...ledger.words].flatMap(([word, w]) =>
+      places.has(word) || ledger.mayBeGone(word) ? [] : [w.task],
+    ),
   );
   for (const { id, spaceId, payload } of missing.size ? all[0]!.records : []) {
     const f = (payload as unknown as { fields?: Fields } | null)?.fields ?? {};
@@ -738,7 +792,8 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
     const plain = count([String(f.title ?? ''), ...notes.filter((l) => !box.test(l))]);
     const turned = ledger.turned.get(String(f.title ?? '').split(' ')[0]!)?.size ?? 0;
     for (const [w, n] of count([String(f.title ?? ''), ...notes, ...lines])) {
-      if (n > 1 && turned > 1 && !plain.has(w)) ledger.boxesTwice.add(w);
+      if (n > 1 && (turned > 1 || ledger.takenBack.has(w)) && !plain.has(w))
+        ledger.boxesTwice.add(w);
       if (n > 1 && !(ledger.boxesTwice.has(w) && !plain.has(w)))
         out.push(
           `TWICE: ${w} is ${n} times in the task ${id} (${String(f.title)}):\n    ${JSON.stringify(f.body)}\n    ${JSON.stringify(f.checklist)}`,
@@ -750,7 +805,7 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
     if (f.checklistMode) continue;
     for (const l of linesIn(f.checklist).filter((l) => !l.deletedAt))
       for (const w of wordsIn(l.text ?? ''))
-        if (!ledger.words.get(w)?.letGo)
+        if (!ledger.mayBeGone(w))
           out.push(
             `HIDDEN: ${w}, in the checklist of ${id} (${String(f.title)}), which is text:\n    ${JSON.stringify(f.body)}\n    ${JSON.stringify(f.checklist)}`,
           );
