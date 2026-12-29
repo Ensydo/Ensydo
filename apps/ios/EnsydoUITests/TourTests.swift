@@ -94,6 +94,7 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:onboarding.local-mode
   // @feature:tasks.instant-edits
   // @feature:tasks.open-details
+  // @feature:views.reopen-last
   /// Without an account: Get started, a first task, and it's still there after a restart. The
   /// profile's key goes through the real Keychain.
   @MainActor func testLocalProfileSurvivesARestart() {
@@ -101,6 +102,9 @@ nonisolated final class TourTests: XCTestCase {
     let start = app.buttons["get started"]
     if start.waitForExistence(timeout: 10) { start.tap() }
     let title = "Kept \(Int.random(in: 1000...9999))"
+    // A run before this one may have left it elsewhere.
+    see(app.tabBars.buttons["Today"], "the tabs")
+    app.tabBars.buttons["Today"].tap()
     see(app.buttons["add"].firstMatch, "Today")
     app.buttons["add"].firstMatch.tap()
     see(app.field("new task"), "quick add")
@@ -128,6 +132,28 @@ nonisolated final class TourTests: XCTestCase {
     app.descendants(matching: .any)["open \(title)"].firstMatch.tap()
     see(app.field("add subtask"), "the half-typed subtask's field")
     XCTAssertEqual(app.field("add subtask").stringValue, "Half a sub")
+    app.buttons["close card"].tap()
+
+    // It starts on the view that was open last: a list, then a tab's own.
+    app.tabBars.buttons["Browse"].tap()
+    see(app.buttons["new list"], "Browse")
+    app.buttons["new list"].tap()
+    see(app.textFields["list name"], "the new list")
+    app.textFields["list name"].tap()
+    app.textFields["list name"].enter("Garden")
+    app.buttons["save list"].tap()
+    see(app.buttons["list menu"], "the list made")
+    look(1)
+    app.terminate()
+    app = launch()
+    see(app.buttons["list menu"], "the list again")
+    app.tabBars.buttons["Upcoming"].tap()
+    look(1)
+    app.terminate()
+    app = launch()
+    let upcoming = app.tabBars.buttons["Upcoming"]
+    see(upcoming, "the tabs again")
+    XCTAssert(upcoming.wait(for: \.isSelected, toEqual: true, timeout: 10), "not on Upcoming")
   }
 
   // @feature:reminders.notifications
