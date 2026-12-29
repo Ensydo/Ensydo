@@ -2024,21 +2024,36 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
-  /// Asked for as rows; picked as a board on another device it's still shown, without its lists.
-  @Test func anAreaLaidOutAsABoardIsShown() async throws {
+  // @feature:areas.board
+  @Test func anAreaIsABoardOfItsLists() async throws {
     let s = try await started()
-    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
     let area = try #require(await s.createArea("Family", icon: nil, color: nil, personal: "Mine"))
+    let home = try #require(await s.createList("Home", into: area))
+    let trips = try #require(await s.createList("Trips", color: "teal", into: area))
+    await s.add("Loose", from: .list(home))
+    s.addSection(to: home, name: "Doing")
+    let list = try await screen(s, .list(home), as: ListScreen.self) {
+      $0.parts.contains { $0.head != nil }
+    }
+    let doing = try #require(list.parts.compactMap(\.head?.id).first)
+    await s.add("Paint", from: .section(doing, list: home))
+    await s.add("Tickets", from: .list(trips))
     s.setLayout(area, to: "board")
-    _ = try await screen(s, .list(area), as: ListScreen.self) { $0.layout == "board" }
-    let page = Listing(area, s.hub, kept: kept)
-    var run = Task { await page.run() }
-    await until { page.look.asRows }
-    run.cancel()
-    run = Task { await page.run() }
-    await until { page.shown.model != nil }
-    #expect(page.shown.model?.isBoard == false)
-    run.cancel()
+    let page = try await screen(s, .list(area), as: ListScreen.self) { $0.isBoard }
+    #expect(page.area == true)
+
+    let board = try await screen(s, .areaBoard(area), as: AreaBoard.self) {
+      $0.columns.map(\.open) == [2, 1]
+    }
+    #expect(board.columns.map(\.name) == ["Home", "Trips"])
+    #expect(board.columns.map(\.color) == [nil, "teal"] && board.columns.allSatisfy { $0.more == 0 })
+    func cards(_ column: AreaBoard.Column) -> [[String]] {
+      column.parts.map { $0.cards.map(\.rows[0].task.title) }
+    }
+    #expect(board.columns.map(cards) == [[["Loose"], ["Paint"]], [["Tickets"]]])
+    #expect(board.columns[0].parts.map(\.name) == [nil, "Doing"])
+    #expect(board.columns.map { $0.parts.map(\.hasHeading) } == [[true, true], [false]])
+    #expect(s.problem == nil)
   }
 
   // @feature:settings.templates
@@ -2124,7 +2139,7 @@ struct SessionTests {
     await until { page.shown.model != nil }
     #expect(!at.options.cards)
     page.choose("cards", .bool(true))
-    let model = BoardModel(home, s.hub)
+    let model = BoardModel(list: home, s.hub)
     let showing = Task { await model.run(page.look) }
     defer { showing.cancel() }
     await until { model.shown?.options.cards == true }
