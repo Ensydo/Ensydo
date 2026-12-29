@@ -234,25 +234,38 @@ test(
     await setUp(a, `e2e-calpass-anim-${Date.now()}`);
     await a.getByTestId('tool-calendar').click();
     await shows(a, 'Month');
-    const track = calendar(a).getByTestId('calendar-pager').locator(':scope > div');
+    // Watched in the page, every frame from before the key on: asked from here, the slide (240 ms)
+    // was over between two questions on a busy machine (AGvzrtMO).
+    await a.evaluate(() => {
+      const w = window as unknown as { slide_: { title: string; mini: string }[]; over_: boolean };
+      w.slide_ = [];
+      w.over_ = false;
+      const text = (id: string) =>
+        document.querySelector(`[data-testid=${id}]`)?.textContent ?? '(gone)';
+      const look = () => {
+        const moving = document
+          .querySelector('[data-testid=calendar-page] [data-testid=calendar-pager] > div')
+          ?.getAnimations().length;
+        if (moving) w.slide_.push({ title: text('calendar-title'), mini: text('calendar-mini') });
+        else if (w.slide_.length) return void (w.over_ = true);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
     await a.keyboard.press('ArrowRight');
-    await expect
-      .poll(() => track.evaluate((el) => el.getAnimations().length), { timeout: 2000 })
-      .toBeGreaterThan(0);
+    await a.waitForFunction(() => (window as unknown as { over_: boolean }).over_);
     // The title and the column's small month show the next month while it slides, not after
+    const seen = await a.evaluate(
+      () => (window as unknown as { slide_: { title: string; mini: string }[] }).slide_,
+    );
     const d = new Date(`${localDay(0)}T12:00`);
-    const nextMonth = new Date(d.getFullYear(), d.getMonth() + 1, 15);
-    const seen = await a.evaluate(() => ({
-      moving: document
-        .querySelector('[data-testid=calendar-page] [data-testid=calendar-pager] > div')!
-        .getAnimations().length,
-      title: document.querySelector('[data-testid=calendar-title]')?.textContent ?? '',
-      mini: document.querySelector('[data-testid=calendar-mini]')?.textContent ?? '',
-    }));
-    expect(seen.moving).toBeGreaterThan(0);
-    expect(seen.title).toContain(nextMonth.toLocaleDateString('en-US', { month: 'long' }));
-    expect(seen.mini).toContain(nextMonth.toLocaleDateString('en-US', { month: 'long' }));
-    await expect.poll(() => track.evaluate((el) => el.getAnimations().length)).toBe(0);
+    const nextMonth = new Date(d.getFullYear(), d.getMonth() + 1, 15).toLocaleDateString('en-US', {
+      month: 'long',
+    });
+    for (const frame of seen) {
+      expect(frame.title).toContain(nextMonth);
+      expect(frame.mini).toContain(nextMonth);
+    }
   },
 );
 
