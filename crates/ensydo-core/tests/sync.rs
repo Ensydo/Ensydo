@@ -1842,3 +1842,90 @@ fn a_description_typed_over_an_older_one_keeps_what_came_in_since() {
     );
     assert_eq!(w.title("a"), Some("A"));
 }
+
+/// A sync that drops the task between a write's look at it and its storing (another device moved
+/// it to another list) loses nothing: the write goes to the task where it is now, whichever
+/// answer the move comes before, and never makes a task under the old ID.
+#[test]
+fn a_write_whose_task_moves_away_meanwhile_goes_where_it_went() {
+    // Without a key it's looked up, as for the native apps.
+    for (text, key) in [(true, ""), (true, "master"), (false, ""), (false, "master")] {
+        let mut landed = 0;
+        for before in 0.. {
+            let mut w = World::new(SEED);
+            w.write("a", "A");
+            w.settle();
+            let mut record = at("a");
+            record.key_id = key.into();
+            w.event(if text {
+                SyncEvent::WriteText {
+                    now: T0,
+                    record,
+                    field: "body".into(),
+                    text: "milk".into(),
+                    was: String::new(),
+                }
+            } else {
+                SyncEvent::Write {
+                    now: T0,
+                    record,
+                    fields: obj(json!({ "body": "milk", "section": "old" })),
+                }
+            });
+            for _ in 0..before {
+                let next = w.open.iter().find_map(|r| r.id);
+                next.into_iter().for_each(|id| w.answer(id));
+            }
+            if w.open.iter().all(|r| r.id.is_none()) {
+                break;
+            }
+            // Stored already: the move takes the words along itself.
+            let mut moved = w.records.remove("a").unwrap();
+            moved.id = "b".into();
+            let fields = moved.payload.as_mut().unwrap()["fields"].as_object_mut();
+            fields.unwrap().insert("formerIds".into(), json!(["a"]));
+            w.records.insert("b".into(), moved);
+            w.settle();
+            assert!(
+                !w.records.contains_key("a"),
+                "text: {text}, key: {key:?}, step {before}"
+            );
+            let fields = &w.records["b"].payload.as_ref().unwrap()["fields"];
+            assert_eq!(
+                fields["body"], "milk",
+                "text: {text}, key: {key:?}, step {before}"
+            );
+            if w.done().last() == Some(&write_ok("b")) {
+                landed += 1;
+                assert_eq!(fields.get("section"), None, "step {before}");
+            } else {
+                assert_eq!(w.done().last(), Some(&write_ok("a")), "step {before}");
+            }
+        }
+        assert!(landed > 1, "text: {text}, key: {key:?}, {landed}");
+    }
+}
+
+/// A write whose task is deleted for good meanwhile fails and stores nothing.
+#[test]
+fn a_write_whose_task_is_purged_meanwhile_makes_no_new_one() {
+    let mut w = World::new(SEED);
+    w.write("a", "A");
+    w.settle();
+    w.event(SyncEvent::Write {
+        now: T0,
+        record: at("a"),
+        // Enough for a whole task, were it made anew.
+        fields: obj(json!({ "title": "A2", "order": "a1" })),
+    });
+    let look = w.open.iter().find_map(|r| r.id).unwrap();
+    w.answer(look);
+    w.records.remove("a");
+    w.settle();
+    assert!(w.records.is_empty(), "{:?}", w.records);
+    assert!(
+        matches!(w.done().last(), Some((_, Some(_)))),
+        "{:?}",
+        w.done()
+    );
+}
