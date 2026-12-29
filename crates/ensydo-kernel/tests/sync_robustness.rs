@@ -5,7 +5,7 @@
 #![cfg(test)]
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
 use std::pin::pin;
 use std::rc::Rc;
@@ -70,6 +70,8 @@ struct Mem {
     refuses: RefCell<Option<String>>,
     /// What the user writes while something is being kept.
     meanwhile: RefCell<Option<LocalRecord>>,
+    /// What another tab leaves in the settings as soon as the record of this ID is written.
+    settings: RefCell<Option<(String, BTreeMap<String, String>)>>,
     /// What the user writes as soon as the record of this ID is written.
     typed: RefCell<Option<(String, LocalRecord)>>,
     /// Fails to write this setting.
@@ -136,6 +138,9 @@ impl StorageAdapter for Mem {
         for (id, r) in next {
             if let Some(r) = r {
                 self.r.borrow_mut().insert(id.clone(), r);
+                if let Some((_, m)) = self.settings.borrow_mut().take_if(|(on, _)| *on == id) {
+                    *self.m.borrow_mut() = m;
+                }
                 if let Some((_, typed)) = self.typed.borrow_mut().take_if(|(on, _)| *on == id) {
                     self.r.borrow_mut().insert(typed.id.clone(), typed);
                 }
@@ -236,8 +241,9 @@ struct Srv {
     always_more: bool,
     /// Every purge finds a version newer than the one it names.
     always_newer: bool,
-    /// What another member writes (list, ID, key, record) just before the next purge comes in.
-    before_purge: Option<(String, String, Vec<u8>, Obj)>,
+    /// What another member writes (list, ID, key, record) just before the next purges come in, one
+    /// before each.
+    before_purge: VecDeque<(String, String, Vec<u8>, Obj)>,
     /// Copies no files.
     copies_none: bool,
     /// Copies this many more, then none.
@@ -382,7 +388,7 @@ impl Transport for Net {
             return Err(TransportError::Other("5000 pushes in one test".into()));
         }
         if !q.purges.is_empty()
-            && let Some((space, id, key, p)) = s.before_purge.take()
+            && let Some((space, id, key, p)) = s.before_purge.pop_front()
         {
             let data = seal(&space, &id, &key, &p);
             s.put(&space, &id, &key_id(&space), Some(data));
@@ -1732,7 +1738,7 @@ fn a_change_to_a_task_moved_here_gets_to_the_copy_though_a_comment_stayed_on_the
         // Another member writes a line before the move is on the server, after this one's pull.
         let mut p = was.payload.unwrap();
         change(&a, &mut p, "body", "their line");
-        srv.borrow_mut().before_purge = Some((l, t, k, p));
+        srv.borrow_mut().before_purge = [(l, t, k, p)].into();
         sync(&a);
         assert_eq!(value(&a, &copy, "body"), "their line", "sent: {sent}");
         let brought = moved_record_id(&c, &copy).unwrap();
@@ -1740,6 +1746,84 @@ fn a_change_to_a_task_moved_here_gets_to_the_copy_though_a_comment_stayed_on_the
         assert!(shown(&a).is_empty(), "sent: {sent}");
         settle_first(&srv, &a);
     }
+}
+
+/// The second comes before the first got to where the task went.
+#[test]
+fn two_changes_to_a_task_moved_here_both_get_to_the_copy() {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    let (l2, _) = list(&a, "L2");
+    sync(&a);
+    let mut p = payload(&a, &t).unwrap();
+    let copy = run(move_item(&a, &t, &l2, None)).unwrap();
+    change(&a, &mut p, "body", "their line");
+    let first = (l.clone(), t.clone(), k.clone(), p.clone());
+    change(&a, &mut p, "title", "v2");
+    srv.borrow_mut().before_purge = [first, (l, t, k, p)].into();
+    sync(&a);
+    assert_eq!(value(&a, &copy, "body"), "their line");
+    assert_eq!(value(&a, &copy, "title"), "v2");
+    settle_first(&srv, &a);
+}
+
+#[test]
+fn a_line_taken_out_of_a_moved_task_stays_out_when_the_old_one_changes_again() {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    let (l2, _) = list(&a, "L2");
+    sync(&a);
+    let mut p = payload(&a, &t).unwrap();
+    let copy = run(move_item(&a, &t, &l2, None)).unwrap();
+    change(&a, &mut p, "body", "their line");
+    put(&srv, &l, &t, &k, &p);
+    // The old task isn't gone from the server yet after this.
+    srv.borrow_mut().always_newer = true;
+    sync(&a);
+    srv.borrow_mut().always_newer = false;
+    assert_eq!(value(&a, &copy, "body"), "their line");
+    edit(&a, &copy, json!({"body": "mine"}));
+    change(&a, &mut p, "title", "v2");
+    put(&srv, &l, &t, &k, &p);
+    sync(&a);
+    assert_eq!(value(&a, &copy, "title"), "v2");
+    assert_eq!(value(&a, &copy, "body"), "mine");
+    settle_first(&srv, &a);
+}
+
+/// The other tab's move is noted only once this tab's sync has written the task again, and the user
+/// is still typing in it here.
+#[test]
+fn what_is_typed_in_a_task_as_another_tab_moves_it_gets_to_the_copy() {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    let (l2, _) = list(&a, "L2");
+    sync(&a);
+    let mut p = payload(&a, &t).unwrap();
+    let before = (a.storage.r.borrow().clone(), a.storage.m.borrow().clone());
+    let copy = run(move_item(&a, &t, &l2, None)).unwrap();
+    // This tab, with the storage they share.
+    let b = device(&srv);
+    let mut records = before.0.clone();
+    records.insert(copy.clone(), local(&a, &copy));
+    *b.storage.r.borrow_mut() = records;
+    *b.storage.m.borrow_mut() = before.1;
+    let mut typed = before.0[&t].clone();
+    let mut mine = typed.payload.take().unwrap();
+    change(&b, &mut mine, "body", "typed here");
+    change(&a, &mut p, "title", "v2");
+    put(&srv, &l, &t, &k, &p);
+    typed.payload = Some(mine);
+    typed.dirty = true;
+    typed.rev += 2;
+    typed.seq = srv.borrow().rows[&(l, t.clone())].seq;
+    *b.storage.settings.borrow_mut() = Some((t.clone(), a.storage.m.borrow().clone()));
+    *b.storage.typed.borrow_mut() = Some((t.clone(), typed));
+    sync(&b);
+    assert_eq!(value(&b, &copy, "body"), "typed here");
+    assert_eq!(value(&b, &copy, "title"), "v2");
+    assert!(payload(&b, &t).is_none() && shown(&b).is_empty());
+    settle_first(&srv, &b);
 }
 
 #[test]
