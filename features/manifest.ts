@@ -520,6 +520,7 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   registerIdentity: { bookkeeping: 'publishes this account\'s public keys once' },
   restoreDraft: { core: ['history::RestoreDraft'] },
   restoreFiles: { bookkeeping: 'after a restored backup: uploads the files the server lacks' },
+  restoreItem: { core: ['batch::Restore'] },
   saveAgent: { core: ['access::RenameAgent'] },
   setAttachmentDeleted: { pending: 'm6z6i52m', feature: 'attachments.remove' },
   setAttachmentText: { bookkeeping: 'the text found in a file, kept for search' },

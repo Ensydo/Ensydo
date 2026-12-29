@@ -19,7 +19,9 @@
  * ones nightly, with and without skew.
  * More: `SYNC_SIM_RUNS=200 pnpm --filter @ensydo/kernel exec vitest run
  * src/sync/simulation.test.ts` (random seeds; a failure prints its seed); one seed again:
- * `SYNC_SIM_SEED=<seed>`, which replays exactly.
+ * `SYNC_SIM_SEED=<seed>`, which replays exactly. `SYNC_SIM_LISTS=1` with either: lists are deleted
+ * and brought back too, and tasks restored from deleted ones to the Inbox (Y4PC6e3H), as for
+ * LIST_SEEDS.
  */
 import { describe, expect, it } from 'vitest';
 import { canonicalJson } from '@ensydo/kernel';
@@ -35,9 +37,11 @@ import {
   editComment,
   moveTree,
   purgeItems,
+  restoreItem,
   trashTree,
   updateChecklist,
   updateItem,
+  updateList,
 } from '@ensydo/kernel';
 import type { CommentPayload, ItemPayload } from '../../src/types/schema';
 import { setHost } from '../../src/shell/host';
@@ -93,10 +97,17 @@ const SKEWED_SEEDS = [
   // of them ran, so the move had nothing left to delete (BN754RI5).
   145506218,
 ];
+/**
+ * Seeds every CI run plays with lists deleted and brought back too: a switch, as the others would
+ * play something else with it.
+ */
+const LIST_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const STEPS = 160;
 const DEVICES = 3;
 /** How far devices' clocks are off at most (SYNC_SIM_SKEW) */
 const SKEW_MINUTES = Number(env.SYNC_SIM_SKEW ?? 0);
+/** Whether seeds given by hand delete lists (SYNC_SIM_LISTS) */
+const DELETE_LISTS = env.SYNC_SIM_LISTS === '1';
 
 /** mulberry32: small, seedable, good enough to pick operations */
 function random(seed: number) {
@@ -170,6 +181,8 @@ class Simulation {
   readonly trace: string[] = [];
   /** Tasks that ended up with two copies (moved to different lists at once) */
   readonly duplicates: string[] = [];
+  /** How many tasks were restored to the Inbox, their list being deleted */
+  toInbox = 0;
   /** Of these, the ones in one list that nothing could join (`whyTwice`) */
   readonly inOneList: string[] = [];
   /**
@@ -184,6 +197,7 @@ class Simulation {
   constructor(
     readonly seed: number,
     readonly skewMinutes: number,
+    readonly deleteLists: boolean,
     readonly commentEdits = !WITHOUT_COMMENT_EDITS.has(seed),
   ) {
     this.rand = random(seed);
@@ -329,11 +343,60 @@ class Simulation {
     }
   }
 
+  /** Notes the tasks a move takes along, and says which in `moved` */
+  private follow(d: Device, to: string, moved: string[]) {
+    return (from: string, copy: string) => {
+      // Read synchronously: an await here would make every seed play differently.
+      const { records } = d.storage as unknown as { records: Map<string, LocalRecord> };
+      const there = [...records.values()].filter(
+        (r) => r.id !== copy && r.spaceId === to && item(r)?.fields.formerIds?.at(-1) === from,
+      );
+      this.besides.set(copy, new Set(there.map((r) => r.id)));
+      const origin = this.alias.get(from);
+      if (!origin) return;
+      this.alias.set(copy, origin);
+      const t = this.tasks.find((t) => t.origin === origin)!;
+      t.moved = true;
+      t.list = to;
+      moved.push(`${origin.slice(0, 6)}@${from.slice(0, 6)}->${copy.slice(0, 6)}`);
+    };
+  }
+
+  /** Deletes a list or brings it back, or restores a task of a deleted one, now and then */
+  private async actOnLists(d: Device, trashed: Awaited<ReturnType<Simulation['local']>>) {
+    if (!this.rand.chance(0.1)) return false;
+    const deleted = new Set<string>();
+    for (const r of await d.storage.all())
+      if (r.payload?.type === 'list' && r.payload.fields.deletedAt) deleted.add(r.spaceId);
+    const x = this.rand.pick(trashed.filter((x) => deleted.has(x.record.spaceId)));
+    if (x && this.rand.chance(0.6)) {
+      await this.restore(d, x);
+      return true;
+    }
+    const list = this.rand.pick(this.lists.slice(1))!;
+    const deletedAt = deleted.has(list) ? null : new Date(this.now).toISOString();
+    await updateList(d.engine, list, { deletedAt });
+    this.log(d, `${deletedAt ? 'delete' : 'bring back'} list ${this.lists.indexOf(list)}`);
+    return true;
+  }
+
+  private async restore(d: Device, x: { task: Task; record: LocalRecord }) {
+    const moved: string[] = [];
+    const inbox = this.lists[0]!;
+    const res = await restoreItem(d.engine, x.record.id, this.follow(d, inbox, moved));
+    if (res?.inbox) {
+      expect(res.inbox).toBe(inbox);
+      this.toInbox++;
+    }
+    this.log(d, `restore ${at(x)}${moved.length ? ` to the Inbox: ${moved.join(',')}` : ''}`);
+  }
+
   private async act(d: Device) {
     const local = await this.local(d);
     const open = local.filter((x) => !x.payload.fields.deletedAt);
     const trashed = local.filter((x) => x.payload.fields.deletedAt);
     const pickOpen = () => this.rand.pick(open);
+    if (this.deleteLists && (await this.actOnLists(d, trashed))) return;
     const roll = this.rand.int(100);
 
     if (roll < 14) {
@@ -419,6 +482,7 @@ class Simulation {
     } else if (roll < 60) {
       const x = this.rand.pick(trashed);
       if (!x) return;
+      if (this.deleteLists) return this.restore(d, x);
       await updateItem(d.engine, x.record.id, { deletedAt: null });
       this.log(d, `restore ${at(x)}`);
     } else if (roll < 62) {
@@ -435,21 +499,7 @@ class Simulation {
       const to = this.rand.pick(this.lists.filter((l) => l !== x?.record.spaceId));
       if (!x || !to) return;
       const moved: string[] = [];
-      await moveTree(d.engine, x.record.id, to, null, (from, copy) => {
-        // Read synchronously: an await here would make every seed play differently.
-        const { records } = d.storage as unknown as { records: Map<string, LocalRecord> };
-        const there = [...records.values()].filter(
-          (r) => r.id !== copy && r.spaceId === to && item(r)?.fields.formerIds?.at(-1) === from,
-        );
-        this.besides.set(copy, new Set(there.map((r) => r.id)));
-        const origin = this.alias.get(from);
-        if (!origin) return;
-        this.alias.set(copy, origin);
-        const t = this.tasks.find((t) => t.origin === origin)!;
-        t.moved = true;
-        t.list = to;
-        moved.push(`${origin.slice(0, 6)}@${from.slice(0, 6)}->${copy.slice(0, 6)}`);
-      });
+      await moveTree(d.engine, x.record.id, to, null, this.follow(d, to, moved));
       this.log(d, `move ${moved.join(',')} to ${this.lists.indexOf(to)}`);
     } else if (roll < 71) {
       // Make it a subtask of another task in its list (not of its own subtasks), or top-level again
@@ -666,12 +716,12 @@ async function check(sim: Simulation): Promise<string[]> {
 /** How coarse the kernel's clock is, so that some things get the same time (as an import's do) */
 const SAME_TIME_MS = 20_000;
 
-async function run(seed: number, skew: number) {
+async function run(seed: number, skew: number, lists: boolean) {
   // IDs, device IDs and nonces from the seed too, and the time from the simulation's, so a seed
   // replays exactly: which ID is smaller decides between copies and ties. The kernel draws both
   // from its host.
   const bytes = random(seed ^ 0x5eed);
-  const sim = new Simulation(seed, skew);
+  const sim = new Simulation(seed, skew, lists);
   const restore = setHost({
     randomBytes: (n) => Uint8Array.from({ length: n }, () => bytes.int(256)),
     now: () => Math.floor(sim.now / SAME_TIME_MS) * SAME_TIME_MS,
@@ -764,23 +814,33 @@ function report(seed: number, sim: Simulation, problems: string[], places: strin
   ].join('\n');
 }
 
-const runs: { seed: number; skew: number }[] = env.SYNC_SIM_SEED
-  ? [{ seed: Number(env.SYNC_SIM_SEED), skew: SKEW_MINUTES }]
+const runs: { seed: number; skew: number; lists: boolean }[] = env.SYNC_SIM_SEED
+  ? [{ seed: Number(env.SYNC_SIM_SEED), skew: SKEW_MINUTES, lists: DELETE_LISTS }]
   : env.SYNC_SIM_RUNS
     ? Array.from({ length: Number(env.SYNC_SIM_RUNS) }, () => ({
         seed: Math.floor(Math.random() * 2 ** 31),
         skew: SKEW_MINUTES,
+        lists: DELETE_LISTS,
       }))
     : [
-        ...SEEDS.map((seed) => ({ seed, skew: SKEW_MINUTES })),
-        ...SKEWED_SEEDS.map((seed) => ({ seed, skew: 5 })),
+        ...SEEDS.map((seed) => ({ seed, skew: SKEW_MINUTES, lists: false })),
+        ...SKEWED_SEEDS.map((seed) => ({ seed, skew: 5, lists: false })),
+        ...LIST_SEEDS.map((seed) => ({ seed, skew: SKEW_MINUTES, lists: true })),
       ];
 
 describe('sync simulation: devices converge and lose nothing', () => {
-  it.each(runs)('seed $seed, clocks off by up to $skew min', { timeout: 120_000 }, async (r) => {
-    const { sim, problems } = await run(r.seed, r.skew);
+  let toInbox = 0;
+  const title = 'seed $seed, clocks off by up to $skew min, lists deleted: $lists';
+  it.each(runs)(title, { timeout: 120_000 }, async (r) => {
+    const { sim, problems } = await run(r.seed, r.skew, r.lists);
+    toInbox += sim.toInbox;
     const first = problems.join(' ').match(/task ([0-9a-f]{6})/)?.[1];
     const places = first ? ['--- where it is now:', ...(await whereIs(sim, first))] : [];
     expect(problems, report(r.seed, sim, problems, places)).toEqual([]);
   });
+
+  it.runIf(runs.filter((r) => r.lists).length >= LIST_SEEDS.length)(
+    'restored tasks of deleted lists to the Inbox on the way',
+    () => expect(toInbox).toBeGreaterThan(0),
+  );
 });
