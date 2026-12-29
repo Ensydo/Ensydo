@@ -74,8 +74,8 @@ every screen is a core screen (`ScreenKey`: Today, List, Task, Search, …), sho
   What the bar and Browse light is `stack.shown()`, the topmost view of its own. `WithRouteOwners` scopes `viewModel { … }` to the route's place on the stack:
   leaving it clears the view model, and with it the screen's watch.
 - `screens/`: one package per screen: its model, view model, composable. `ScreenViewModel` is
-  the base; `today/` is the reference; `Stubs.kt` holds the stubs (a top-level screen not built
-  yet, and the task card's route).
+  the base; `today/` is the reference; `Stubs.kt` holds the task card's model and the stub
+  of its full-screen route.
 - `ui/`: shared composables and the theme. `Page` is a top-level screen's frame (large title,
   header pill, scroller); `TaskRow` a task's row; `Destination` (in `App.kt`) draws each route's
   screen from the registrations of `screens/<feature>/<Feature>Routes.kt` (`RouteScope`), one line

@@ -7,7 +7,6 @@
     <string name="local_backup_android_key_desc">Letzter Schritt: Das ist dein Wiederherstellungsschlüssel. Bewahre ihn sicher auf, nicht auf diesem Handy: Ohne ihn lassen sich die Sicherungen nicht öffnen, und niemand kann ihn zurücksetzen.</string>
     <string name="local_backup_key_saved">Ich habe ihn gespeichert</string>
     <string name="backup_row">Verschlüsselte Sicherungsdatei</string>
-    <string name="backup_download">Verschlüsselte Sicherung herunterladen</string>
     <string name="backup_download_go">Herunterladen</string>
     <string name="backup_running">Wird gesichert …</string>
     <string name="backup_failed">Die Sicherung hat nicht geklappt.</string>
