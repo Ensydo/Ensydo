@@ -7273,6 +7273,26 @@
         }
       }
     },
+    "Export as CSV": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als CSV exportieren"
+          }
+        }
+      }
+    },
+    "Export as JSON": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als JSON exportieren"
+          }
+        }
+      }
+    },
     "Family and friends: share areas and lists with everyone in a group at once.": {
       "localizations": {
         "de": {

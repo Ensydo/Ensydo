@@ -227,7 +227,7 @@ export const FEATURES: Feature[] = [
   { id: 'lists.delete', title: 'Delete a list to the trash, and restore it', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'lists.duplicate', title: 'Duplicate a list', web: 'done', android: 'done', ios: 'done' },
   { id: 'lists.edit', title: 'Rename a list and change its icon, colour and description', web: 'done', android: 'done', ios: 'done' },
-  { id: 'lists.export', title: 'Export one list as JSON or CSV', web: 'done', android: 'done' },
+  { id: 'lists.export', title: 'Export one list as JSON or CSV', web: 'done', android: 'done', ios: 'done' },
   { id: 'lists.inbox', title: 'Inbox list for tasks without a list', web: 'done', android: 'done', ios: 'done' },
   { id: 'lists.loading', title: 'A list, Today, Upcoming or a view still waiting for its first data shows it is loading, never an empty page', web: 'n/a:the web reads its lists from the local database in the page, with no core frame to wait for', android: 'done' },
   { id: 'lists.menu', title: 'List menu: edit, description, filter, share, copy link, move to area, duplicate, archive, delete', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
