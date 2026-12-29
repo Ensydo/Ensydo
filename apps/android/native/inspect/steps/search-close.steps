@@ -1,0 +1,91 @@
+# The search with nothing typed and with a result; what closes it (a swipe down, one Back with
+# nothing typed) and what doesn't (let go early, words typed, scrolling, the phone turned, the app
+# left and opened again).
+tap page-search
+wait 1500
+shot search-empty
+record start swipe-let-go
+finger down "Recent tasks"
+finger move +0%,+7% 700
+shot search-held
+wait 500
+finger up
+wait 900
+record stop
+shot search-sprung-back
+record start swipe-closes
+finger down "Recent tasks"
+finger move +0%,+30% 700
+finger up
+wait 1200
+record stop
+shot swiped-closed
+tap page-search
+wait 1500
+record start back-empty
+back
+wait 1500
+record stop
+shot back-empty-closed
+tap page-search
+wait 1500
+record start back-gesture-empty
+back-start left 45
+wait 500
+shot back-gesture-held
+back-end cancel
+wait 900
+shot back-gesture-taken-back
+back-start left 60
+back-end release
+wait 1500
+record stop
+shot back-gesture-closed
+tap page-search
+wait 1500
+fill search-input "dentist"
+wait 1200
+shot search-result
+record start back-typed
+back
+wait 1500
+shot back-typed-stays
+back
+wait 1500
+record stop
+shot back-typed-closed
+# With words typed, a swipe closes it too.
+tap page-search
+wait 1500
+fill search-input "dentist"
+wait 1200
+record start swipe-typed
+swipe search-input +0%,+25% 200
+wait 1200
+record stop
+shot swipe-typed-closed
+# The app left by a slow swipe home, and by the home button; then opened again.
+tap page-search
+wait 1500
+finger down 50%,99%
+finger move +0%,-40% 900
+finger up
+wait 1500
+app start
+wait 2500
+see "Recent tasks"
+shot left-by-gesture
+app home
+wait 1500
+app start
+wait 2500
+see "Recent tasks"
+shot left-by-button
+turn side
+wait 2500
+see "Recent tasks"
+shot turned
+turn upright
+wait 2500
+see "Recent tasks"
+shot upright-again
