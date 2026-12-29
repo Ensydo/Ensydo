@@ -701,6 +701,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .collect_set();
         let mut kept: Vec<Rescued> = Vec::new();
         let mut seen: BTreeMap<String, Obj> = BTreeMap::new();
+        let mut built_on: BTreeMap<String, Obj> = BTreeMap::new();
         for (r, payload) in newer.iter().zip(payloads) {
             // Not readable here yet (written under a key version this device doesn't have yet):
             // its purge waits until it is (heldPurges), or what was changed there would be lost.
@@ -721,7 +722,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     let from_base = merge_base(from)?;
                     crate::moved::changed_since(&payload, from, Some(&from_base))?
                 }
-                None => crate::moved::changed_since(&payload, &base.payload, base.synced.as_ref())?,
+                // This device's own push, whose answer it never got: what was copied was written on
+                // it, so what the copy no longer has of it was changed here (Zyx6h8Tk).
+                None => {
+                    let sent = self.sent_base(&r.id, &base.sent, &payload)?;
+                    let synced = sent.as_ref().or(base.synced.as_ref());
+                    let changed = crate::moved::changed_since(&payload, &base.payload, synced)?;
+                    built_on.extend(sent.map(|sent| (r.id.clone(), sent)));
+                    changed
+                }
             };
             seen.insert(r.id.clone(), payload);
             if let Some(changed) = changed {
@@ -754,6 +763,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     Some(&seq) => MoveBase {
                         seq,
                         seen: seen.get(&b.id).cloned().or(b.seen.clone()),
+                        synced: built_on.get(&b.id).cloned().or(b.synced.clone()),
+                        // What's there now is newer than any of them.
+                        sent: Vec::new(),
                         ..b
                     },
                     None => b,
@@ -1297,7 +1309,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     Some(c) if !c.dirty && kind(cp) == "settings" => Some(merge_base(cp)?),
                     _ => None,
                 };
-                let sent = self.sent_base(&r.id, cur, payload)?;
+                let sent = self.sent_base(&r.id, cur.map_or(&[][..], |c| &c.sent), payload)?;
                 let base = own
                     .as_ref()
                     .or(sent.as_ref())

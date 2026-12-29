@@ -53,7 +53,7 @@ use crate::merge::{MergeError, Obj};
 use crate::sodium::Key;
 use crate::sync::gate::{Gate, Lock};
 use crate::sync::shell::Shell;
-use crate::sync::storage::{StorageAdapter, StorageError};
+use crate::sync::storage::{Sent, StorageAdapter, StorageError};
 use crate::sync::transport::{FileRef, Transport, TransportError};
 
 /// `RecordTooLargeError`, `LockedError`, `NewerDataError` and what else a call fails with.
@@ -227,6 +227,10 @@ pub struct MoveBase {
     pub payload: Obj,
     /// Its last synced version.
     pub synced: Option<Obj>,
+    /// What had gone out of it then without an answer ([`LocalRecord::sent`]): should the server
+    /// have one of these, the copy was written on it, not on `synced` (Zyx6h8Tk).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sent: Vec<Sent>,
     /// The newest server version whose changes went to the copy already.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<Obj>,
