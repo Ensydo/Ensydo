@@ -124,6 +124,8 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.barGrown
 import com.ensydo.nativeapp.ui.dateFormat
 import com.ensydo.nativeapp.ui.HeldSheet
+import com.ensydo.nativeapp.ui.LocalBesideTask
+import com.ensydo.nativeapp.ui.LocalColumns
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.SheetGroup
 import com.ensydo.nativeapp.ui.SheetGroups
@@ -217,6 +219,10 @@ fun CalendarScreen(
     // Plan mode: a task picked in Schedule or Month waits for an hour in Day, for this visit.
     var placingIn by rememberSaveable { mutableStateOf(false) }
     val range = if (placingIn || peeking && chosen == CalendarRange.Month) CalendarRange.Day else chosen
+    // In a wide window a week shows the days that fit, and the ones in view stay as that changes.
+    val count = range.fit(LocalColumns.current)
+    val fit = remember { DaysFit(range, count) }
+    if (fit.turn(range, count, LocalBesideTask.current) { anchor = it }) SideEffect { pager.requestScrollToPage(CENTRE) }
     val scope = rememberCoroutineScope()
     val motion = LocalMotion.current
     // @feature:calendar.plan-mode
@@ -243,6 +249,7 @@ fun CalendarScreen(
     // D W M X A (1 to 5) its views, P Plan, J K and the arrows a page later or earlier, L what
     // shows, T a new task on the page's day (the web's).
     val asks = remember(range, anchor) { CalendarAsks() }
+    SideEffect { fit.shown = { asks.runs[pager.currentPage] } }
     val addDay = {
         asks.days["${range.tag}:$anchor:${pager.currentPage}"]?.let { (days, today) -> dayToAdd(days, today) }?.let { onAdd(CalendarSpot(it, null)) }
     }
@@ -280,7 +287,8 @@ fun CalendarScreen(
             anchor = day
             peeking = true
         },
-        daysOf = { from -> heldDays(vm, from, range.count) },
+        daysOf = { from -> heldDays(vm, from, count) },
+        count = count,
         onMove = vm::move,
         onMoveDay = vm::moveToDay,
         onResize = vm::resize,
@@ -372,6 +380,8 @@ fun CalendarContent(
     onRange: (CalendarRange) -> Unit = {},
     onAnchor: (String?) -> Unit = {},
     daysOf: @Composable (String?) -> ScreenState<CalendarDaysModel> = { ScreenState.Loading },
+    /** How many days a page has ([fit]). */
+    count: Int = range.count,
     /** The time of day now (where Day and 3 days open on today); fixed in tests. */
     now: () -> java.time.LocalTime = { java.time.LocalTime.now() },
     /** A task's block dropped: its id, day and top in minutes (unsnapped; the core snaps). */
@@ -427,7 +437,7 @@ fun CalendarContent(
     if (asks != null) LaunchedEffect(asks.layers) { if (asks.layers > 0) menu.go(MenuPage.Layers) }
     CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }, LocalCheckTask provides onCheck, LocalRoutineTap provides onRoutine, LocalPlan provides plan, LocalMoveToDay provides onMoveDay) {
         Box(Modifier.fillMaxSize()) {
-            CalendarPages(pager, monthOf, range, anchor, pick, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, switcher, statusInset, asks, scroll) { menu.go(MenuPage.Main) }
+            CalendarPages(pager, monthOf, range, count, anchor, pick, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, switcher, statusInset, asks, scroll) { menu.go(MenuPage.Main) }
             if (plan != null) {
                 // @feature:calendar.plan-mode
                 val barUp by rememberUpdatedState(onPlanBar)
@@ -481,6 +491,7 @@ private fun CalendarPages(
     pager: PagerState,
     monthOf: @Composable (String?) -> ScreenState<CalendarModel>,
     range: CalendarRange,
+    count: Int,
     anchor: String?,
     pick: (CalendarRange) -> Unit,
     onAnchor: (String?) -> Unit,
@@ -507,7 +518,7 @@ private fun CalendarPages(
     val centre = if (month) (monthOf(centreKey) as? ScreenState.Ready)?.model else null
     val centreDays = if (month) null else (daysOf(centreKey) as? ScreenState.Ready)?.model
     // The other pages' months or first days, as the core names them: each shown page's prev and next.
-    val keys = remember(range, anchor) { mutableStateMapOf<Int, String>() }
+    val keys = remember(range, count, anchor) { mutableStateMapOf<Int, String>() }
     val keyAt = { page: Int -> if (page == CENTRE) centreKey else keys[page] }
     val named = { page: Int, prev: String, next: String ->
         keys.putIfAbsent(page - 1, prev)
@@ -526,7 +537,7 @@ private fun CalendarPages(
         first == null -> kept.title
         // (The plain header names the month for days too.)
         month || look == null -> monthName(first.take(7))
-        else -> daysName(first, range.count)
+        else -> daysName(first, count)
     }
     SideEffect { kept.show(title) { today } }
     val whole = headBack()
@@ -573,7 +584,7 @@ private fun CalendarPages(
                     val state = daysOf(key)
                     if (state is ScreenState.Ready) {
                         LaunchedEffect(state.model.prev, state.model.next) { named(page, state.model.prev, state.model.next) }
-                        if (asks != null) SideEffect { asks.days["${range.tag}:$anchor:$page"] = state.model.days.map { it.date } to state.model.today }
+                        if (asks != null) SideEffect { asks.days["${range.tag}:$anchor:$page"] = state.model.days.map { it.date } to state.model.today; asks.runs[page] = state.model }
                         if (range == CalendarRange.Schedule) {
                             Schedule(state.model, nav + barRoom())
                         } else {
@@ -1006,7 +1017,7 @@ internal fun Bar(bar: MonthBar, modifier: Modifier) {
         look,
         false,
         RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end),
-        modifier.testTag("calendar-span"),
+        modifier.besideRing(bar.taskId, 2.dp).testTag("calendar-span"),
     )
 }
 
@@ -1123,6 +1134,9 @@ internal const val CALENDAR_PAGES = PAGES
 class CalendarAsks {
     var layers by mutableIntStateOf(0)
     val days = HashMap<String, Pair<List<String>, String>>()
+
+    /** The runs of days by page. */
+    val runs = HashMap<Int, CalendarDaysModel>()
 }
 
 /** The day T adds a task on (the web's `addOnDay`): today if the page shows it, else its first day. */
