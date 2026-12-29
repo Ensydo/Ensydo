@@ -554,5 +554,8 @@ class CardCommentsTest {
         assertEquals(none, found(mine.copy(id = "n2", own = false)))
         // Still there itself: its edit is no other's.
         assertEquals(none, found(mine, twin))
+        // Never moved, and the comment deleted elsewhere: its edit isn't its twin's either.
+        val onHere = mapOf("c2" to CommentEdit("New", "Booked them.", "t2", at))
+        assertEquals(none, movedEdits(onHere, CardComments(listOf(twin), former = emptyList()), "t2"))
     }
 }
