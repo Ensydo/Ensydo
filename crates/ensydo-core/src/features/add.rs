@@ -35,6 +35,7 @@ use ensydo_kernel::order::{order_between, orders_between};
 use ensydo_kernel::quickadd::{
     self, Due, ListName, Reading, parse_marks, parse_note_marks, parse_quick_add,
 };
+use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{create_item, new_checklist};
 use ensydo_kernel::repo::settings::default_reminder;
@@ -148,7 +149,8 @@ pub enum Event {
     /// as the web reads it (`parseQuickAdd` with `silentReading`: its dates, repeat, deadline,
     /// tags and priority, no lists), becomes a new task under `parent`, after its open subtasks,
     /// in its list and section. Several in a row go in the order they came in (each after the
-    /// one before, though the view hasn't read it yet). Done tells [`SyncOp::Done`] with
+    /// one before, though the view hasn't read it yet). Moved to another list meanwhile, it goes
+    /// along. Done tells [`SyncOp::Done`] with
     /// [`Call::Batch`] (the new subtask's id; none when nothing was added: blank, or the parent
     /// gone), then [`SyncOp::PushSoon`].
     Subtask {
@@ -415,8 +417,6 @@ pub struct Beside {
 #[derive(Default)]
 pub struct Adds {
     ends: Rc<RefCell<BTreeMap<String, String>>>,
-    /// The same for subtasks: the last order a new subtask got, by its parent.
-    subtask_ends: Rc<RefCell<BTreeMap<String, String>>>,
     /// The queue `data.edit` keeps: adds pick their order and write first in first out.
     turns: sync::turns::Turns,
 }
@@ -425,7 +425,6 @@ impl std::fmt::Debug for Adds {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Adds")
             .field("ends", &self.ends)
-            .field("subtask_ends", &self.subtask_ends)
             .field("turns", &self.turns)
             .finish()
     }
@@ -1402,7 +1401,7 @@ pub fn update(
                 text: &text,
                 as_written,
             };
-            return subtask(adds, screens, host, now, &parent, line, fx);
+            return subtask(adds, screens, host, now, parent, line, fx);
         }
         Event::LinkTitles { now, id, titles } => return link_titles(host, now, id, titles, fx),
     };
@@ -1453,20 +1452,6 @@ pub fn update(
     });
 }
 
-/// What [`plan_subtask`] works out of [`Event::Subtask`]: the new subtask's values (without its
-/// order) and where it goes.
-#[derive(Debug, Clone, PartialEq)]
-struct SubtaskPlan {
-    /// The task it goes under.
-    parent: String,
-    /// The parent's list.
-    list_id: String,
-    /// The last order among the parent's open subtasks in the view; none: it has none.
-    last: Option<String>,
-    /// `addSubtask`'s values, in its key order (`order` given its place, filled in later).
-    values: Obj,
-}
-
 /// A new subtask's line: typed ([`Event::Subtask`]'s `text`), or its title word for word.
 #[derive(Clone, Copy)]
 struct Line<'a> {
@@ -1474,20 +1459,10 @@ struct Line<'a> {
     as_written: bool,
 }
 
-/// `TaskActions.addSubtask` up to its `createItem`, from the screens' view (the web's): the
-/// parent as it is now (gone or a note: nothing), what's typed read silently in `cx`'s zone and
-/// language, and its open subtasks' last order. None when nothing is to be added.
-fn plan_subtask(
-    view: &ViewData,
-    cx: &Cx,
-    now: i64,
-    parent: &str,
-    line: Line<'_>,
-) -> Option<SubtaskPlan> {
-    let task = view.tasks.get(parent).filter(|t| {
-        !truthy(t.get("deletedAt")) && t.get("kind").and_then(Value::as_str) != Some("note")
-    })?;
-    let list_id = task.get("listId").and_then(Value::as_str)?.to_owned();
+/// What `TaskActions.addSubtask` reads from a line: the new subtask's values in its key order,
+/// without what its parent gives it ([`add_subtask`]; `order` keeps its place). What's typed is
+/// read silently in `cx`'s zone and language. None when it's blank.
+fn subtask_values(cx: &Cx, now: i64, line: Line<'_>) -> Option<Obj> {
     let zone = quickadd::Zone::new(cx.tz.clone());
     // `silentReading()`: what's often not a date stays text, as nothing shows what was read.
     let reading = Reading {
@@ -1511,17 +1486,6 @@ fn plan_subtask(
     if q.text.is_empty() {
         return None;
     }
-    // `descendantsDirect(parent.id).filter((k) => !k.completedAt)`, their orders sorted, the last.
-    let last = view
-        .subtasks
-        .get(parent)
-        .into_iter()
-        .flatten()
-        .filter_map(|id| view.tasks.get(id))
-        .filter(|k| !truthy(k.get("completedAt")) && !truthy(k.get("deletedAt")))
-        .filter_map(|k| k.get("order").and_then(Value::as_str))
-        .max_by(|a, b| cmp_utf16(a, b))
-        .map(str::to_owned);
     let mut values = Obj::new();
     values.insert("title".into(), json!(q.text));
     values.insert("order".into(), Value::Null);
@@ -1539,58 +1503,68 @@ fn plan_subtask(
     }
     values.insert("tags".into(), json!(q.tags));
     values.insert("priority".into(), json!(q.priority));
-    values.insert(
-        "section".into(),
-        task.get("section").cloned().unwrap_or(Value::Null),
-    );
-    values.insert("parent".into(), json!(parent));
-    Some(SubtaskPlan {
-        parent: parent.to_owned(),
-        list_id,
-        last,
-        values,
-    })
+    Some(values)
 }
 
-/// The engine task of [`Event::Subtask`]: the automatic reminder, the order after the parent's
-/// open subtasks (and after the last one added under it here, which the view may not have read
-/// yet), `createItem`.
+/// The engine task of [`Event::Subtask`]: the parent as it's stored now, `createItem` in its list
+/// and section, after its open subtasks, with the automatic reminder. The screens' view may be
+/// behind: another device's move to another list closes the card, and what was still being typed
+/// goes to where the task went (8nq2R9Xq). None when the parent is gone, in the trash or a note.
 async fn add_subtask(
-    engine: Rc<Engine>,
-    plan: SubtaskPlan,
-    ends: Rc<RefCell<BTreeMap<String, String>>>,
-) -> Result<String, String> {
-    let reminder = default_reminder(engine.as_ref())
-        .await
-        .map_err(|e| e.to_string())?;
-    let end = order_between(plan.last.as_deref(), None).map_err(|e| e.to_string())?;
-    let order = {
-        let mut ends = ends.borrow_mut();
-        let order = match ends.get(&plan.parent) {
-            Some(given) if !cmp_utf16(given, &end).is_lt() => {
-                order_between(Some(given), None).map_err(|e| e.to_string())?
-            }
-            _ => end,
-        };
-        ends.insert(plan.parent.clone(), order.clone());
-        order
+    engine: &Engine,
+    parent: &str,
+    mut values: Obj,
+) -> Result<Option<String>, String> {
+    let fields = |r: &LocalRecord| {
+        let p = r.payload.as_ref()?;
+        let item = p.get("type").and_then(Value::as_str) == Some("item");
+        let fields = p
+            .get("fields")
+            .and_then(Value::as_object)
+            .filter(|_| item)?;
+        (!truthy(fields.get("deletedAt"))).then(|| fields.clone())
     };
-    let mut values = plan.values;
-    values.insert("order".into(), json!(order));
-    let values = with_reminder(values, &reminder);
-    create_item(engine.as_ref(), &plan.list_id, &values, None)
+    let id = id_here(engine, parent).await.map_err(|e| e.to_string())?;
+    let stored = engine.storage.get(&id).await.map_err(|e| e.to_string())?;
+    let Some((list_id, task)) = stored
+        .and_then(|r| Some((r.space_id.clone(), fields(&r)?)))
+        .filter(|(_, f)| f.get("kind").and_then(Value::as_str) != Some("note"))
+    else {
+        return Ok(None);
+    };
+    // `descendantsDirect(parent.id).filter((k) => !k.completedAt)`, their orders sorted, the last.
+    // (An add before this one is among them: they're written in turn.)
+    let last = engine
+        .storage
+        .children_of(std::slice::from_ref(&id))
         .await
+        .map_err(|e| e.to_string())?
+        .iter()
+        .filter_map(fields)
+        .filter(|k| !truthy(k.get("completedAt")))
+        .filter_map(|k| k.get("order").and_then(Value::as_str).map(str::to_owned))
+        .max_by(|a, b| cmp_utf16(a, b));
+    let order = order_between(last.as_deref(), None).map_err(|e| e.to_string())?;
+    values.insert("order".into(), json!(order));
+    let section = task.get("section").cloned().unwrap_or(Value::Null);
+    values.insert("section".into(), section);
+    values.insert("parent".into(), json!(id));
+    let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
+    let values = with_reminder(values, &reminder);
+    create_item(engine, &list_id, &values, None)
+        .await
+        .map(Some)
         .map_err(|e| e.to_string())
 }
 
-/// Handles [`Event::Subtask`]: reads the parent and what's typed from the screens' view, and
-/// starts the add on the engine, in the adds' queue.
+/// Handles [`Event::Subtask`]: reads what's typed, and starts the add on the engine, in the adds'
+/// queue.
 fn subtask(
     adds: &Adds,
     screens: &Screens,
     host: &mut sync::Host,
     now: i64,
-    parent: &str,
+    parent: String,
     line: Line<'_>,
     fx: &mut Effects<'_>,
 ) {
@@ -1605,20 +1579,20 @@ fn subtask(
         })
     };
     let cx = screens.cx_at(now).into_owned();
-    let Some(plan) = plan_subtask(screens.view(), &cx, now, parent, line) else {
+    let Some(values) = subtask_values(&cx, now, line) else {
         fx.tell(done(Vec::new(), None));
         return;
     };
-    let ends = Rc::clone(&adds.subtask_ends);
     let turn = adds.turns.turn();
     host.run_task(now, fx, move |engine| async move {
         turn.wait().await;
         let added = match engine {
-            Some(engine) => add_subtask(engine, plan, ends).await,
+            Some(engine) => add_subtask(&engine, &parent, values).await,
             None => Err("the engine isn't open".to_owned()),
         };
         match added {
-            Ok(id) => vec![done(vec![id], None), Effect::Sync(SyncOp::PushSoon)],
+            Ok(Some(id)) => vec![done(vec![id], None), Effect::Sync(SyncOp::PushSoon)],
+            Ok(None) => vec![done(Vec::new(), None)],
             Err(error) => vec![done(Vec::new(), Some(error))],
         }
     });
