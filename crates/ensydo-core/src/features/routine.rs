@@ -30,7 +30,7 @@ use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::habits::{
     checkin_log_id, create_habit, habit_of, habit_records_of, move_habit, set_checkin,
-    set_habit_day, update_habit,
+    set_habit_day, update_habit, update_habit_typed,
 };
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::lists::{create_list, delete_list};
@@ -191,6 +191,10 @@ pub enum Event {
         id: String,
         /// The description as typed ("": none).
         description: String,
+        /// The description it was typed over, as the screen had it: what came into it since stays,
+        /// and the same text writes nothing. Missing, the new one replaces what's stored.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<String>,
         /// The time (ms): the engine's clock.
         now: i64,
     },
@@ -668,8 +672,12 @@ pub fn update(
         Event::Describe {
             id,
             description,
+            was,
             now,
-        } => return describe(checkins, screens, host, id, &description, now, fx),
+        } => {
+            let typed = (description, was);
+            return describe(checkins, screens, host, id, typed, now, fx);
+        }
     };
     let cx = screens.cx_at(now);
     let view = screens.view();
@@ -1303,12 +1311,13 @@ fn file(
 
 /// Handles [`Event::Describe`]: the description made one line and cut to its length, written
 /// through the kernel's `updateHabit` after the writes before it; the same text writes nothing.
+/// `typed`: the text, and the one it was typed over.
 fn describe(
     checkins: &Checkins,
     screens: &Screens,
     host: &mut sync::Host,
     id: String,
-    description: &str,
+    (description, was): (String, Option<String>),
     now: i64,
     fx: &mut Effects<'_>,
 ) {
@@ -1320,7 +1329,7 @@ fn describe(
         .find(|h| h.get("id").and_then(Value::as_str) == Some(id.as_str()));
     // Not cut to the field's length: the apps only stop typing past it (`maxlength`), and a
     // longer one from elsewhere stays as it is.
-    let text: String = routine_editor::one_line(description);
+    let text: String = routine_editor::one_line(&description);
     let call = |id: String, written: Vec<String>| Call::RoutineSaved {
         id: Some(id),
         created: false,
@@ -1340,7 +1349,7 @@ fn describe(
         turn.wait().await;
         let done = match engine {
             None => Err("the engine isn't open".to_owned()),
-            Some(engine) => write_description(&engine, &id, text).await,
+            Some(engine) => write_description(&engine, &id, text, was.as_deref()).await,
         };
         match done {
             Ok(written) if written.is_empty() => vec![Effect::Sync(SyncOp::Done {
@@ -1364,7 +1373,12 @@ fn describe(
 
 /// Writes habit `id`'s description `text`, unless it's what's stored once the writes before it
 /// are (a second edit typed before the first one's write isn't compared with the old text).
-async fn write_description(engine: &Engine, id: &str, text: String) -> Result<Vec<String>, String> {
+async fn write_description(
+    engine: &Engine,
+    id: &str,
+    text: String,
+    was: Option<&str>,
+) -> Result<Vec<String>, String> {
     let stored = engine.storage.get(id).await.map_err(|e| e.to_string())?;
     let now = stored
         .as_ref()
@@ -1373,12 +1387,12 @@ async fn write_description(engine: &Engine, id: &str, text: String) -> Result<Ve
         .and_then(|f| f.get("description"))
         .and_then(Value::as_str)
         .unwrap_or_default();
-    if now == text {
+    if now == text || was.is_some_and(|w| routine_editor::one_line(w) == text) {
         return Ok(Vec::new());
     }
     let mut changes = Obj::new();
     changes.insert("description".into(), json!(text));
-    update_habit(engine, id, &changes)
+    save_habit(engine, id, &changes, was)
         .await
         .map(|()| vec![id.to_owned()])
         .map_err(|e| e.to_string())
@@ -1574,12 +1588,23 @@ fn save_routine(
         changes.insert("startDate".into(), cx.today.clone().into());
     }
     let id = draft.id.clone();
+    // The description as the editor opened: what came into it since stays.
+    let was = draft.opened.as_deref().map(|o| o.description.clone());
     let created = id.is_none();
     let turn = checkins.turn();
     host.run_task(now, fx, move |engine| async move {
         turn.wait().await;
         let done = match engine {
-            Some(engine) => write_save(&engine, id.as_deref(), list.as_deref(), &changes).await,
+            Some(engine) => {
+                write_save(
+                    &engine,
+                    id.as_deref(),
+                    list.as_deref(),
+                    &changes,
+                    was.as_deref(),
+                )
+                .await
+            }
             None => Err("the engine isn't open".to_owned()),
         };
         match done {
@@ -2307,6 +2332,19 @@ async fn write_new(
     Ok((list, moved, written))
 }
 
+/// `updateHabit`, a description in `changes` over `was` when it's known.
+async fn save_habit(
+    engine: &Engine,
+    id: &str,
+    changes: &Obj,
+    was: Option<&str>,
+) -> ensydo_kernel::repo::Result<()> {
+    match was {
+        Some(was) => update_habit_typed(engine, id, changes, was).await,
+        None => update_habit(engine, id, changes).await,
+    }
+}
+
 /// Writes [`Event::Save`]: creates the routine (in `list`, else the user's own) or changes
 /// routine `id`; returns its id and the records it wrote (the habit and the user's habitPrefs).
 async fn write_save(
@@ -2314,10 +2352,11 @@ async fn write_save(
     id: Option<&str>,
     list: Option<&str>,
     changes: &Obj,
+    was: Option<&str>,
 ) -> Result<(String, Vec<String>), String> {
     let id = match id {
         Some(id) => {
-            update_habit(engine, id, changes)
+            save_habit(engine, id, changes, was)
                 .await
                 .map_err(|e| e.to_string())?;
             id.to_owned()

@@ -76,6 +76,10 @@ pub struct Draft {
     pub deadline: Vec<String>,
     /// The status: `open`, `done`, `wontdo` or `all`.
     pub status: String,
+    /// An edit's draft as the editor opened (the shell sends it back as it came): only what
+    /// changed since is saved, so another device's change meanwhile stays.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opened: Option<Box<Draft>>,
 }
 
 impl Default for Draft {
@@ -92,6 +96,7 @@ impl Default for Draft {
             start: Vec::new(),
             deadline: Vec::new(),
             status: OPEN.into(),
+            opened: None,
         }
     }
 }
@@ -262,7 +267,7 @@ fn draft_of(view: &ViewData, id: &str) -> Option<Draft> {
             .filter_map(|v| v.as_str().map(str::to_owned))
             .collect()
     };
-    Some(Draft {
+    let draft = Draft {
         id: Some(id.to_owned()),
         name: f
             .get("name")
@@ -289,6 +294,11 @@ fn draft_of(view: &ViewData, id: &str) -> Option<Draft> {
             .and_then(Value::as_str)
             .unwrap_or(OPEN)
             .to_owned(),
+        opened: None,
+    };
+    Some(Draft {
+        opened: Some(Box::new(draft.clone())),
+        ..draft
     })
 }
 
@@ -404,6 +414,16 @@ pub fn editor(view: &ViewData, known: &[TagRow], input: FilterInput) -> Option<E
         assignees,
         draft,
     })
+}
+
+/// What saving `draft` writes: its name (trimmed), icon and [`rules`].
+#[must_use]
+pub fn values(draft: &Draft, stored: Option<&Obj>) -> Obj {
+    let mut out = Obj::new();
+    out.insert("name".into(), draft.name.trim().into());
+    out.insert("icon".into(), draft.icon.clone().into());
+    out.insert("rules".into(), Value::Object(rules(draft, stored)));
+    out
 }
 
 /// The rules `draft` writes over `stored` ones (`save`): only the rows with something chosen, and

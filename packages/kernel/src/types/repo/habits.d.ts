@@ -40,11 +40,12 @@ export declare function createHabit(
   } & Partial<HabitValues & HabitPrefsValues>,
   listId?: string | null,
 ): Promise<string>;
-/** Changes a habit: its own parts for everyone, reminders, order, category and archived for this user. */
+/** Changes a habit: its own parts for everyone, reminders, order, category and archived for this user. `was`: the text its `description` was typed over; what came into it since stays. */
 export declare function updateHabit(
   engine: SyncEngine,
   id: string,
   changes: Partial<HabitValues & HabitPrefsValues>,
+  was?: string,
 ): Promise<void>;
 /** A change to a day's check-ins: how much, skipped, whom it's for (null: oneself). */
 export type CheckinChange = {

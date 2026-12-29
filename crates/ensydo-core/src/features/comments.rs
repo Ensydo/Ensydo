@@ -56,6 +56,10 @@ pub enum Event {
         id: String,
         /// What it says now (Markdown).
         body: String,
+        /// What it said as the edit began: what came into it since stays, and the same text writes
+        /// nothing. Missing, `body` replaces what's stored.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        was: Option<String>,
     },
     /// Delete comment `id` (the user's own). The shell shows the web's toast
     /// (`toast_comment_deleted`), whose Undo sends [`Event::Restore`].
@@ -180,15 +184,18 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<Vec<String>, String> 
                 .map_err(err)?;
             Ok(vec![id])
         }
-        Event::Edit { now, id, body } => {
+        Event::Edit { now, id, body, was } => {
             let body = body.trim();
+            if was.as_deref().is_some_and(|w| w.trim() == body) {
+                return Ok(Vec::new());
+            }
             let Some(old) = own(engine, id).await? else {
                 return Ok(Vec::new());
             };
             if body.is_empty() || old.get("body").and_then(Value::as_str) == Some(body) {
                 return Ok(Vec::new());
             }
-            edit_comment(engine, id, json!(body), json!(stamp(*now)?))
+            edit_comment(engine, id, json!(body), json!(stamp(*now)?), was.as_deref())
                 .await
                 .map_err(err)?;
             Ok(vec![id.clone()])
