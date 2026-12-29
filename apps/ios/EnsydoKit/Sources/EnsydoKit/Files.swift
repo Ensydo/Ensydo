@@ -13,6 +13,8 @@ public struct Attachment: Hashable, Sendable, Decodable, Identifiable {
     public let unit: String
     public let n: String
   }
+  /// What's still to be read of it for search: its own text, or only the words in its pictures.
+  public enum Unread: String, Sendable, Decodable { case text, ocr }
   public let id: String
   public let name: String
   public let type: String
@@ -22,6 +24,7 @@ public struct Attachment: Hashable, Sendable, Decodable, Identifiable {
   /// Its badge: "PDF".
   public let label: String
   public let sizeWord: Size?
+  public let unread: Unread?
 }
 
 /// A file the user picked: the app's own copy, there until it's attached or let go.
@@ -94,6 +97,7 @@ public struct CommentFiles: Hashable, Sendable {
   /// Sends a `files` event; false when no core takes it.
   @ObservationIgnored private let send: @MainActor ([String: JSON]) -> Bool
   @ObservationIgnored private let clock: () -> Date
+  @ObservationIgnored let texts: FileTexts
   /// The temporaries: the picked copies, the core's, and those opened.
   nonisolated let folder: URL
   /// What waits to be attached, each with a note of what it's for (`Taken`): the photos and scans
@@ -101,7 +105,11 @@ public struct CommentFiles: Hashable, Sendable {
   /// they're attached or let go.
   nonisolated let taken: URL
 
-  init(folder: URL, taken: URL, clock: @escaping () -> Date, send: @escaping @MainActor ([String: JSON]) -> Bool) {
+  init(
+    folder: URL, taken: URL, clock: @escaping () -> Date, texts: FileTexts = FileTexts(),
+    send: @escaping @MainActor ([String: JSON]) -> Bool
+  ) {
+    self.texts = texts
     self.folder = folder
     self.taken = taken
     self.clock = clock
@@ -341,6 +349,17 @@ public struct CommentFiles: Hashable, Sendable {
       problems[item] = nil
     }
     defer { if !quietly { opening.remove(file.id) } }
+    switch await fetch(file, of: item) {
+    case .opened(let opened): return opened
+    case .failed(let code):
+      if !quietly, code != "cancelled" { problems[item] = code }
+      return nil
+    }
+  }
+
+  enum Fetched { case opened(OpenedFile), failed(String) }
+
+  func fetch(_ file: Attachment, of item: String) async -> Fetched {
     let transfer = UUID().uuidString
     let end: JSON = await withTaskCancellationHandler {
       await withCheckedContinuation { waiter in
@@ -355,8 +374,7 @@ public struct CommentFiles: Hashable, Sendable {
       Task { @MainActor in _ = self.send(["event": "cancel", "transfer": .string(transfer)]) }
     }
     guard end["outcome"] == "opened", let plain = end["file"]?.string else {
-      if !quietly, end["code"] != "cancelled" { problems[item] = end["code"]?.string ?? "failed" }
-      return nil
+      return .failed(end["code"]?.string ?? "failed")
     }
     let from = folder.appendingPathComponent(plain)
     let to = folder.appendingPathComponent(transfer).appendingPathComponent(Self.bare(file.name))
@@ -369,14 +387,33 @@ public struct CommentFiles: Hashable, Sendable {
       // Too late to be stopped, but nobody is there to close it.
       if Task.isCancelled {
         close(opened)
-        return nil
+        return .failed("cancelled")
       }
-      return opened
+      return .opened(opened)
     } catch {
       try? FileManager.default.removeItem(at: from)
-      if !quietly { problems[item] = "file_io" }
-      return nil
+      return .failed("file_io")
     }
+  }
+
+  // MARK: Their words
+
+  /// Reads what's in a shown card's files, and its comments', so that search finds it. Cheap to call
+  /// again. `sparing`: the network costs by the byte.
+  // @feature:attachments.text-search
+  public func read(_ card: TaskCard, by reader: any FileReader, sparing: Bool) {
+    texts.read(card.attachments, of: card.id, by: reader, sparing: sparing, self)
+    for comment in card.comments {
+      texts.read(comment.files, of: comment.id, by: reader, sparing: sparing, self)
+    }
+  }
+
+  /// `whole`: with the words in its pictures (the core's `textV`).
+  func note(_ text: String, whole: Bool, of id: String, on item: String) {
+    _ = send([
+      "event": "setText", "item": .string(item), "id": .string(id), "text": .string(text),
+      "textV": .int(whole ? 2 : 1),
+    ])
   }
 
   /// Deletes the plaintext.
@@ -532,6 +569,7 @@ public struct CommentFiles: Hashable, Sendable {
 
   /// The core is gone (signed out): nothing under way will end.
   func forget() {
+    texts.forget()
     let left = waiting
     waiting = [:]
     uploads = []
