@@ -270,6 +270,36 @@ extension SessionTests {
     #expect(try await screen(s, .routines(), as: RoutinesPage.self) { $0.any }.any)
   }
 
+  @Test func anEditorKeepsWhatChangedElsewhereWhileItWasOpen() async throws {
+    let s = try await started()
+    let id = try await made(s, "Run", [.color("orange")])
+    _ = try await screen(s, .routine(id), as: RoutineDetails.self) { $0.card.name == "Run" }
+    let open = RoutineEditor(s)
+    open.start(id)
+    // Another device's save.
+    let other = RoutineEditor(s)
+    other.start(id)
+    other.change(.color("sky"))
+    other.change(.addReminder("07:00"))
+    other.details = "Slowly"
+    #expect(await other.save() == id)
+    _ = try await screen(s, .routine(id), as: RoutineDetails.self) { $0.description == "Slowly" }
+
+    // The draft goes through the core and back before it's saved.
+    open.change(.preset("week-3"))
+    open.name = "Run in the park"
+    #expect(await open.save() == id)
+    let details = try await screen(s, .routine(id), as: RoutineDetails.self) {
+      $0.card.name == "Run in the park"
+    }
+    #expect(details.per == "week")
+    #expect(details.description == "Slowly")
+    #expect(details.card.color == "sky")
+    let after = RoutineEditor(s)
+    after.start(id)
+    #expect(after.page?.draft.reminders == ["07:00"])
+  }
+
   @Test func anEditorSaysWhatClosingItWouldLose() async throws {
     let editor = RoutineEditor(try await started())
     editor.start()
