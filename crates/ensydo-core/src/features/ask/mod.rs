@@ -1039,9 +1039,11 @@ async fn answer(
     mut asked: question::Asked,
 ) -> Result<Option<Outcome>, String> {
     let engine = engine.ok_or_else(not_open)?;
+    // (As `reply`: not held while the model answers.)
+    let open = Rc::downgrade(&engine);
     let sent = send(
         ask,
-        Rc::clone(&engine),
+        engine,
         bridge,
         running,
         now,
@@ -1052,6 +1054,7 @@ async fn answer(
     .await?;
     Ok(match sent {
         Sent::Answer(answer) => {
+            let engine = open.upgrade().ok_or_else(not_open)?;
             let spaces = engine.spaces().await.map_err(|e| e.to_string())?;
             asked.refs.mark(|list| is_shared(&spaces, list));
             asked.known.mark(&spaces);
