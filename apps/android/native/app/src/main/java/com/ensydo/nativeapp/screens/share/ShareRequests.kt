@@ -59,7 +59,7 @@ fun ShareRequestContent(row: ShareRequestRow, busy: Boolean, failed: Boolean, on
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp).testTag("share-request")) {
         SheetHead(
-            stringResource(R.string.share_request_title, row.name.ifEmpty { "?" }),
+            stringResource(if (row.toGroup) R.string.groups_request_title else R.string.share_request_title, row.name.ifEmpty { "?" }),
             tag = "share-request-title",
             icon = { PersonAvatar(row.avatar, 40.dp, Type.label) },
             lines = Int.MAX_VALUE,
@@ -94,7 +94,7 @@ fun JoiningBannersContent(waiting: List<ShareRequestRow>, modifier: Modifier = M
         for (r in waiting) {
             val name = r.name.ifEmpty { "?" }
             Banner(
-                stringResource(R.string.share_request_joining, name),
+                stringResource(if (r.toGroup) R.string.groups_request_joining else R.string.share_request_joining, name),
                 stringResource(R.string.share_request_joining_desc, name),
                 onClose = null,
                 modifier = Modifier.testTag("share-request-joining"),

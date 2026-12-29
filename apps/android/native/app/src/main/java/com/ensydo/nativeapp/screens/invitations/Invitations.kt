@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.BrowseModel
+import com.ensydo.nativeapp.screens.share.SecurityCode
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Button
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -167,17 +169,20 @@ fun InvitationBannerContent(state: InvitationsState, actions: InvitationActions,
                     val words = when (one.kind) {
                         InviteKind.Watch -> R.string.invite_banner_watch
                         InviteKind.Routine -> R.string.invite_banner_routine
-                        InviteKind.List -> R.string.invite_banner
+                        InviteKind.List, InviteKind.Group -> R.string.invite_banner
                     }
-                    stringResource(words, one.name.ifEmpty { "?" }, one.list ?: "…")
+                    val who = one.name.ifEmpty { "?" }
+                    if (one.kind == InviteKind.Group) groupWords(one, who) else stringResource(words, who, one.list ?: "…")
                 } else {
-                    stringResource(R.string.invite_banner_many, rows.size)
+                    stringResource(if (rows.any { it.kind == InviteKind.Group }) R.string.invite_banner_many_any else R.string.invite_banner_many, rows.size)
                 }
                 Txt(title, Type.rowSemibold, c.foreground, Modifier.testTag("invitation-banner-text"), maxLines = 3)
                 if (one != null) {
                     one.shownEmail?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
                     Warning(one)
+                    Code(one)
                 }
+                if (state.keyChanged) Txt(stringResource(R.string.share_request_changed), Type.xs, c.destructive, Modifier.announced(), maxLines = 4)
                 if (state.failed) Txt(stringResource(R.string.invite_unreadable), Type.xs, c.destructive, Modifier.announced(), maxLines = 3)
             }
         }
@@ -201,6 +206,21 @@ private fun Warning(row: InvitationRow) {
         row.keyChanged -> Txt(stringResource(R.string.invite_key_changed), Type.xs, c.destructive, maxLines = 3)
         !row.canAccept -> Txt(stringResource(R.string.invite_unreadable), Type.xs, c.destructive, Modifier.announced(), maxLines = 3)
     }
+}
+
+/** "Ann invited you to the group Family and 2 lists" (GroupInvitations.svelte). */
+// @feature:share.groups
+@Composable
+private fun groupWords(row: InvitationRow, who: String): String {
+    val group = row.list ?: stringResource(R.string.groups_unnamed)
+    return if (row.lists == 0) stringResource(R.string.groups_invitation, who, group)
+    else pluralStringResource(R.plurals.groups_invitation_lists, row.lists, who, group, row.lists)
+}
+
+/** The security code of a group's changed key: Accept trusts it, so it's on screen to compare. */
+@Composable
+private fun Code(row: InvitationRow) {
+    if (row.kind == InviteKind.Group && row.keyChanged && row.fingerprint.isNotEmpty()) SecurityCode(row.fingerprint, "group-invitation-code")
 }
 
 /** Decline and Accept (destructive after a key change; off for one that can't be opened). */
@@ -240,10 +260,12 @@ fun InvitationList(state: InvitationsState, actions: InvitationActions, modifier
                 val words = when (row.kind) {
                     InviteKind.Watch -> R.string.invite_from_watch
                     InviteKind.Routine -> R.string.invite_from_routine
-                    InviteKind.List -> R.string.invite_from
+                    InviteKind.List, InviteKind.Group -> R.string.invite_from
                 }
-                Txt(stringResource(words, row.email ?: "?", row.list ?: "…"), Type.body, c.foreground, maxLines = 3)
+                val who = row.email ?: "?"
+                Txt(if (row.kind == InviteKind.Group) groupWords(row, who) else stringResource(words, who, row.list ?: "…"), Type.body, c.foreground, maxLines = 3)
                 Warning(row)
+                Code(row)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     Answers(row, state.answering == row.shareId, actions, "invitation")
                 }

@@ -27,6 +27,8 @@ data class InvitationsState(
     val sheet: Boolean = false,
     /** The last answer failed (InvitationBanner.svelte's warning). */
     val failed: Boolean = false,
+    /** Who invites to the group, or their key, isn't what was shown any more: look again. */
+    val keyChanged: Boolean = false,
 )
 
 /** Where an accepted invitation goes: the Routines page, or the list. */
@@ -39,6 +41,8 @@ data class Opened(val spaceId: String, val routines: Boolean)
  * answers through the core's sharing events (`accept` with the fingerprint shown, `decline`,
  * and `updateProfile` for the name asked first). An accepted list asks for a sync ([onSync]) and
  * waits in [opened] until it's opened ([OpenAccepted], once it's here) and [openedDone] says so.
+ * A group's go through the core's groups events (`acceptInvitation`, `declineInvitation`): the
+ * core syncs, and its lists just come, as there's no single one to open.
  */
 class InvitationsViewModel(private val screens: ScreenSource, private val onSync: () -> Unit) : ViewModel() {
     private val _state = MutableStateFlow(InvitationsState())
@@ -73,6 +77,9 @@ class InvitationsViewModel(private val screens: ScreenSource, private val onSync
         }
         viewModelScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
             screens.checkins.collect { json -> InvitationDone.parse(json)?.let(::after) }
+        }
+        viewModelScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            screens.groupsDone.collect { json -> InvitationDone.parse(json)?.let(::after) }
         }
     }
 
@@ -134,7 +141,7 @@ class InvitationsViewModel(private val screens: ScreenSource, private val onSync
 
     fun showAll(on: Boolean) = _state.update { it.copy(sheet = on && it.model.invitations.size > 1) }
 
-    fun dismissFailed() = _state.update { it.copy(failed = false) }
+    fun dismissFailed() = _state.update { it.copy(failed = false, keyChanged = false) }
 
     /** The accepted list was opened (or left): [opened] is cleared. */
     fun openedDone() {
@@ -144,7 +151,11 @@ class InvitationsViewModel(private val screens: ScreenSource, private val onSync
     private fun send(row: InvitationRow, yes: Boolean) {
         val now = System.currentTimeMillis()
         if (yes) accepting = row
-        _state.update { it.copy(answering = row.shareId, failed = false) }
+        _state.update { it.copy(answering = row.shareId, failed = false, keyChanged = false) }
+        if (row.kind == InviteKind.Group) {
+            sendGroup(row, yes, now)
+            return
+        }
         screens.send {
             JSONObject().put("feature", "sharing").put("event", if (yes) "accept" else "decline").put("now", now)
                 .put("shareId", row.shareId)
@@ -153,6 +164,16 @@ class InvitationsViewModel(private val screens: ScreenSource, private val onSync
                 // And the list joined is the one shown (else share_gone).
                 .apply { if (yes && row.spaceId.isNotEmpty()) put("spaceId", row.spaceId) }
         }
+    }
+
+    // @feature:share.groups
+    private fun sendGroup(row: InvitationRow, yes: Boolean, now: Long) = screens.send {
+        JSONObject().put("feature", "groups").put("event", if (yes) "acceptInvitation" else "declineInvitation").put("now", now)
+            .put("invite", row.shareId)
+            // The group and the keys joined are the ones shown; a changed key only with its warning.
+            .apply {
+                if (yes) put("group", row.spaceId).put("expectedFingerprint", row.fingerprint).put("keyChanged", row.keyChanged)
+            }
     }
 
     private fun after(done: InvitationDone) {
@@ -172,8 +193,8 @@ class InvitationsViewModel(private val screens: ScreenSource, private val onSync
                 _opened.value = Opened(done.spaceId, row?.opensRoutines == true)
                 viewModelScope.launch(Dispatchers.Main) { onSync() }
             }
-            is InvitationDone.Declined -> _state.update { it.copy(answering = null) }
-            is InvitationDone.Failed -> _state.update { it.copy(answering = null, failed = true) }
+            is InvitationDone.Answered -> _state.update { it.copy(answering = null) }
+            is InvitationDone.Failed -> _state.update { it.copy(answering = null, failed = !done.keyChanged, keyChanged = done.keyChanged) }
         }
     }
 
