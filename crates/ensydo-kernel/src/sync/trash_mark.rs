@@ -50,6 +50,12 @@ pub fn in_trash(id: &str, space_id: &str, payload: Option<&Obj>) -> bool {
     OWN_TRASH.contains(&kind(p)) && deleted(Some(p))
 }
 
+/// Whether a record of this type can be in the trash on its own (a list aside).
+#[must_use]
+pub(crate) fn has_own_trash(p: &Obj) -> bool {
+    OWN_TRASH.contains(&kind(p))
+}
+
 /// `trashParentId`: the record whose trash this one follows.
 #[must_use]
 pub fn trash_parent_id(payload: Option<&Obj>) -> Option<&str> {

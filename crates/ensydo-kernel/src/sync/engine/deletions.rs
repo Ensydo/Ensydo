@@ -26,6 +26,7 @@ use crate::repo::{fields_of, str_field, type_of};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{Transport, TransportError};
+use crate::sync::trash_mark::has_own_trash;
 
 /// A deletion log entry: what `T` says and when this device logged it (`T & { at: number }`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -225,6 +226,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         joined: Vec::new(),
                         restored: false,
                         undone: undone.map(str::to_owned),
+                        trashed: r
+                            .payload
+                            .as_ref()
+                            .filter(|p| has_own_trash(p))
+                            .map(|p| time_of(p, "deletedAt"))
+                            .filter(|t| !t.is_empty()),
                     });
                 }
             }
