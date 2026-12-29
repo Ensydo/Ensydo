@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   BackupFormatError,
   BackupTooNewError,
+  decryptJson,
   openBackupKey,
   readBackup,
   writeBackup,
@@ -417,6 +418,29 @@ describe('backup', () => {
     },
   );
 
+  // Their key is kept apart from the lists' keys (tD53bfvE).
+  it('has the names and pictures of the people one shares with, and says nothing is missing', async () => {
+    const mk = await generateKey();
+    const a = await engine(alice, mk);
+    const key = await generateKey();
+    const profile = '00000000-0000-4000-8000-0000000000d0';
+    await storeProfileKey(a, { spaceId: profile, key: await toBase64(key) });
+    await a.storage.modify([profile], () => ({
+      id: profile,
+      spaceId: profile,
+      keyId: `${profile}:1`,
+      payload: { type: 'profile', schema: 4, t: '', fields: { name: 'Bo' } } as never,
+      seq: 7,
+      dirty: false,
+      rev: 1,
+    }));
+    const { records, skipped } = await a.backupRecords();
+    expect(skipped).toBe(0);
+    const its = records.find((r) => r.id === profile)!;
+    const at = { spaceId: profile, id: profile, keyId: `${profile}:1` };
+    expect(await decryptJson(at, key, its.ciphertext)).toMatchObject({ fields: { name: 'Bo' } });
+  });
+
   it('says how much of a damaged backup it left out, and restores the rest', async () => {
     const mk = await generateKey();
     const a = await engine(alice, mk);
@@ -774,6 +798,30 @@ describe('backup', () => {
       });
       for (const id of [local.inboxTask, local.section])
         expect(await b.storage.get(id)).toMatchObject({ spaceId: inbox, keyId: `${inbox!}:2` });
+    });
+
+    // The key has the account Inbox's ID and the next version: taken over, the app would write
+    // with it from then on, and the account's other devices couldn't read what's new.
+    it("the account's Inbox keeps its key when the profile's Inbox had a newer one", async () => {
+      const mk = await generateKey();
+      const a = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: new FakeServer(500, alice).transport(),
+        userId: alice,
+        masterKey: mk,
+      });
+      const localInbox = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+      await a.sync();
+      expect(await rotateSpaceKey(a, localInbox)).toBe(2);
+      const task = await createItem(a, localInbox, { title: 'Water the ferns', order: 'a0' });
+      const { records } = await a.backupRecords();
+      const { b, inbox } = await accountDevice(new FakeServer(500, account), await generateKey());
+      const manifest = { userId: alice, spaces: [] };
+      const res = await b.restoreBackup(records, manifest, { masterKey: mk, join: true });
+      expect(res.skipped).toBe(0);
+      expect(await b.storage.get(task)).toMatchObject({ spaceId: inbox, keyId: `${inbox!}:1` });
+      expect(await b.currentKeyId(inbox!)).toBe(`${inbox!}:1`);
+      expect(await b.spaceKey(inbox!, 2)).toBeUndefined();
     });
 
     it('a profile key that names the Inbox doesn’t bring a second Inbox', async () => {
