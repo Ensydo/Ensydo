@@ -823,9 +823,13 @@ export const layers = (page: Page) =>
  * just before leaves its entry with `history.back()` a task later (back.svelte.ts); landing just
  * after the reload started, that Back cancelled it (`page.reload: net::ERR_ABORTED`, PBdv0nRX).
  * An edit still being written is lost (a drop, a new task, a comment draft: A2UeaoMz).
+ * The entries waited for here too, not only in `afterBack`: a page of a context made without these
+ * fixtures (the screenshots') came back to the phone's task closed just before, open again.
  */
 export async function reload(page: Page) {
   await expect.poll(() => layers(page)).toBe(0);
+  await entriesLanded(page);
+  await cardLeft(page);
   await saved(page);
   await page.reload();
 }
