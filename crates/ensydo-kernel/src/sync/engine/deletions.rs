@@ -1459,7 +1459,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let moved_on: BTreeMap<String, Vec<String>> = dropped
                 .into_iter()
                 .filter_map(|p| Some((p.purge.id, p.copies?)))
-                .collect();
+                .collect_map();
             // (All purges of one move name the same copies.)
             let mut done: BTreeMap<Vec<String>, Vec<String>> = BTreeMap::new();
             for copies in left.iter_mut().filter_map(|p| p.copies.as_mut()) {
