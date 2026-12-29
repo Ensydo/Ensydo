@@ -71,6 +71,13 @@ class Cases(User):
         self.pluses += 1
         self.phone.tap("new-task")
 
+    def hint_over(self):
+        """Once, after its third tap, + shows that it can be dragged (0.7 s after the page is calm, for 2 s): the rows
+        part for it, and a tap on one that moved only ends it."""
+        if self.pluses >= 3:
+            self.pluses = float("-inf")
+            time.sleep(4)
+
     def new_task_here(self):
         title = f"{self.word()} {self.word()}"
         self.go_home()
@@ -80,6 +87,7 @@ class Cases(User):
         self.phone.tap("new-task-save")
         self.phone.wait(lambda s: not self.new_card(s))
         self.make(title)
+        self.hint_over()
         return title
 
     def in_task(self):
@@ -89,11 +97,7 @@ class Cases(User):
         return title
 
     def tap_row(self, title):
-        # Once, after its third tap, + shows that it can be dragged (0.7 s after the page is calm, for 2 s): the rows
-        # part for it, and a tap on one that moved only ends it.
-        if self.pluses >= 3:
-            self.pluses = float("-inf")
-            time.sleep(4)
+        self.hint_over()
         self.phone.tap(self.row(title), 0.5, 0.35)
         self.phone.need("card-title")
 
