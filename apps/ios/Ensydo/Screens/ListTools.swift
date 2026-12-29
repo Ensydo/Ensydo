@@ -20,6 +20,9 @@ struct ListTools: View {
   @State private var adding = false
   @State private var routine = false
   @State private var section = ""
+  @State private var exported: Export?
+  @State private var saving = false
+  @State private var exportFailed = false
 
   private var name: String { list.name.isEmpty ? String(localized: "Untitled") : list.name }
 
@@ -43,6 +46,13 @@ struct ListTools: View {
     .sheet(isPresented: $routine) {
       RoutineEditorSheet(session: session, list: list.id).says().tint(Tone.primaryText)
     }
+    .fileMover(isPresented: $saving, file: exported?.url) { result in
+      exportFailed = (try? result.get()) == nil
+      forget()
+    } onCancellation: {
+      forget()
+    }
+    .alert("The export didn’t work.", isPresented: $exportFailed) {}
     .unsaved(adding)
     .alert("New section", isPresented: $adding) {
       TextField("Section name", text: $section)
@@ -75,6 +85,21 @@ struct ListTools: View {
         Text("Everyone in \(area(to.name)) will see “\(name)” and its tasks.")
       }
     }
+  }
+
+  /// Makes the file, then asks where it goes.
+  private func save(as kind: String) {
+    Task {
+      forget()
+      exported = await session.exportList(list.id, as: kind)
+      saving = exported != nil
+      exportFailed = exported == nil
+    }
+  }
+
+  private func forget() {
+    if let exported { session.drop(exported) }
+    exported = nil
   }
 
   private func area(_ name: String?) -> String {
@@ -139,6 +164,13 @@ struct ListTools: View {
     // @feature:settings.templates
     Button { session.saveTemplate(list, name: name, look: page.look) } label: {
       label("Save as template", .template)
+    }
+    // @feature:lists.export
+    Menu {
+      Button("Export as JSON") { save(as: "json") }
+      Button("Export as CSV") { save(as: "csv") }
+    } label: {
+      label("Export", .imports)
     }
     if !list.inbox, list.member != true {
       Button {
