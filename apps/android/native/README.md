@@ -201,18 +201,23 @@ The Android app Ensydo releases, as `com.ensydo.app`: the update in place of the
   Off stops ours (`LocalMotion`) and Compose's own: the window's recomposer takes
   `AppMotionScale`, the system's animator duration scale, or 0 while Off.
 - **Search** (`screens/search/`, `ui/Search.kt`): the core's search, one screen per text typed
-  (the results stay until the next text's are in). The bar's card shows the recently changed tasks
-  and the tags; the lifted field the tags, lists and tasks found, each task with its marked words
-  and where else they are (description, checklist, tag, file). Filters are chips above the field
-  (M3 `FilterChip`, a tap takes one off), with the kinds to add (Tag `#`, List `in:`, Person `@`,
-  Status `is:`): a filter being typed shows what can follow it, from the core, and a pick (or a
-  tag tapped) becomes a chip. The chips go to the core as words before what's typed. A search
-  run (a result picked, Search on the keyboard) is kept on this device (`RecentSearches.kt`, five,
-  as the web keeps them) and shows on the card as a chip that runs it again. A word found in a
-  comment says who wrote it and how long ago (the core's name and `ago`, worded by ICU's
-  `RelativeDateTimeFormatter`). Older completed tasks are found from the first letter: the core
-  reads every record at start, so there's nothing left to load as on the web. Not yet: backspace
-  taking the last chip off, the `?` tips, the commenter's avatar, events and the related tasks.
+  (the results stay until the next text's are in). With nothing typed it shows the recent tasks,
+  the recent lists and the tags, each under its heading; the lifted field the tags, lists and
+  tasks found, each task with its marked words and where else they are (description, checklist,
+  tag, file). Filters are chips above the field (M3 `FilterChip`, a tap takes one off), with the
+  kinds to add (Tag `#`, List `in:`, Person `@`, Status `is:`): a filter being typed shows what
+  can follow it, from the core, and a pick (or a tag tapped) becomes a chip. The chips go to the
+  core as words before what's typed. A search run (a result picked, Search on the keyboard) is
+  kept on this device (`RecentSearches.kt`, five, as the web keeps them) and shows under Recent
+  searches after Show more, where a tap runs it again. A word found in a comment says who wrote it
+  and how long ago (the core's name and `ago`, worded by ICU's `RelativeDateTimeFormatter`). Older
+  completed tasks are found from the first letter: the core reads every record at start, so
+  there's nothing left to load as on the web. Not yet: backspace taking the last chip off, the `?`
+  tips, the commenter's avatar, events and the related tasks. A swipe down closes the lifted
+  search from anywhere its content is at the top (`ui/SwipeDown.kt`). With nothing typed and no
+  filter, closing the keyboard closes it too (`ui/KeyboardClosed.kt`). Android only says that the
+  keyboard is gone, never why, so what else takes it away is ruled out: the window's size or focus
+  changing, the app leaving, another keyboard app, keys of its own.
 - The navigation and look of the spike (`spike/rust-android`).
 
 ## How it looks
