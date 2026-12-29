@@ -13091,6 +13091,16 @@
         }
       }
     },
+    "Routines: %lld of %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routinen: %lld von %lld"
+          }
+        }
+      }
+    },
     "Run this on the agent’s machine:": {
       "localizations": {
         "de": {
