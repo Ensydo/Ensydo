@@ -423,6 +423,32 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["check Dentist"], "the list")
   }
 
+  // @feature:calendar.pinch-zoom
+  @MainActor func testCalendarPinch() {
+    let app = launch("-demo", "YES", "-tab", "upcoming")
+    see(app.segment("3 days"), "the views")
+    app.segment("3 days").tap()
+    let task = app.buttons["Update the client on the timeline"].firstMatch
+    see(task, "the task at two")
+    let before = task.frame.height
+    let hours = app.scrollViews["hours"]
+    hours.pinch(withScale: 1.8, velocity: 1)
+    look(1)
+    let taller = task.frame.height
+    XCTAssertGreaterThan(taller, before * 1.2, "the hours aren't taller")
+    look(2)
+    hours.pinch(withScale: 0.3, velocity: -1)
+    look(1)
+    XCTAssertLessThan(task.frame.height, taller, "the hours aren't lower again")
+    // It's as it was left on the other days too.
+    let low = task.frame.height
+    app.segment("Week").tap()
+    look(2)
+    app.segment("3 days").tap()
+    see(task, "the task again")
+    XCTAssertEqual(task.frame.height, low, accuracy: 1, "the zoom isn't kept")
+  }
+
   // @feature:calendar.drag-move
   @MainActor func testCalendarDragging() {
     let app = launch("-demo", "YES", "-tab", "upcoming")
