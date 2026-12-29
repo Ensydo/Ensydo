@@ -71,6 +71,10 @@ class BackgroundSyncTest {
 
         override val ended get() = ranToItsEnd
 
+        override fun keys() {
+            asked += "keys"
+        }
+
         override fun upload() {
             asked += "upload"
         }
@@ -317,7 +321,7 @@ class BackgroundSyncTest {
         assertTrue(asked.isEmpty())
         BackgroundSync.session = { account }
         assertEquals(ListenableWorker.Result.success(), work())
-        assertEquals(listOf("open", "sync", "upload", "alarms", "close"), asked)
+        assertEquals(listOf("open", "sync", "keys", "upload", "alarms", "close"), asked)
         assertTrue(kept.contentEquals(keys.localMoveFile.readBytes()))
         assertEquals(false, offMain { moves.read() }!!.added)
         offMain { moves.delete() }
@@ -350,7 +354,7 @@ class BackgroundSyncTest {
         assertEquals(mapOf(WorkInfo.State.ENQUEUED to 1), nowRuns())
         // The run it starts, through WorkManager: syncs, sets the alarms, keeps the wake subscription up.
         runWaiting()
-        assertEquals(listOf("open", "sync", "upload", "alarms", "close"), asked)
+        assertEquals(listOf("open", "sync", "keys", "upload", "alarms", "close"), asked)
         assertEquals(listOf("u1"), wakes)
         assertEquals(mapOf(WorkInfo.State.SUCCEEDED to 1), nowRuns())
         com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null)
@@ -399,7 +403,7 @@ class BackgroundSyncTest {
         com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null)
         assertEquals(0, nowRuns()[WorkInfo.State.BLOCKED] ?: 0)
         runWaiting()
-        assertEquals(listOf("open", "sync", "close", "open", "sync", "upload", "alarms", "close"), asked)
+        assertEquals(listOf("open", "sync", "close", "open", "sync", "keys", "upload", "alarms", "close"), asked)
     }
 
     // @feature:reminders.push-choice
@@ -476,7 +480,7 @@ class BackgroundSyncTest {
         alarmsAfter = alarms(now + hour)
         assertEquals(BackgroundSync.Outcome.Synced, offMain { BackgroundSync.run(c) { false } })
         // Synced, the schedule sent after it, then the alarms read and armed.
-        assertEquals(listOf("open", "sync", "upload", "alarms", "close"), asked)
+        assertEquals(listOf("open", "sync", "keys", "upload", "alarms", "close"), asked)
         assertEquals(now + hour, AlarmBook.prefs(c).getLong("nextAlarm", 0))
     }
 
@@ -505,6 +509,25 @@ class BackgroundSyncTest {
         synced = false
         assertEquals(BackgroundSync.Outcome.Skipped, offMain { BackgroundSync.run(c) { "sync" in asked } })
         assertEquals(listOf("open", "sync", "close"), asked)
+    }
+
+    // The lists' new keys come before the schedule, the alarms and the news, which then have what they brought.
+    // @feature:share.live
+    @Test
+    fun theAppOpeningWhileTheKeysAreTakenEndsTheRun() {
+        assertEquals(BackgroundSync.Outcome.Skipped, offMain { BackgroundSync.run(c) { "keys" in asked } })
+        assertEquals(listOf("open", "sync", "keys", "close"), asked)
+    }
+
+    // @feature:share.live
+    @Test
+    fun anAnswerThatTheKeysWereTakenReachesTheRun() {
+        val notes = ReminderActions.Notes(System.nanoTime() + 5_000_000_000L)
+        // Another flow's end isn't it. The JSON is the core's (features/sharing `the_end_of_taking_keys_as_the_apps_read_it`).
+        notes.onSharing("""{"effect":"sharing","op":"done","call":{"call":"refresh"},"result":{"outcome":"refreshed"}}""")
+        notes.onSharing("""{"effect":"sharing","op":"done","call":{"call":"takeKeys"},"result":{"outcome":"keysTaken","lists":1}}""")
+        val end = notes.await(1_000) { BackgroundSync.keysResult(it) }
+        assertEquals(1, end?.getInt("lists"))
     }
 
     /** Steps whose sync waits for a note that never comes, on the core's own [ReminderActions.Notes] (its stop included). */
