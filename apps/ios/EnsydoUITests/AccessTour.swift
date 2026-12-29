@@ -48,9 +48,12 @@ nonisolated extension TourTests {
       app.launch()
       let title = app.descendants(matching: .any)[screen.title].firstMatch
       XCTAssert(title.waitForExistence(timeout: 20), "\(screen.name) isn't there")
-      if screen.name == "settings calendars" { try hoursStay(app) }
+      let first = places(app, screen.title)
       Thread.sleep(forTimeInterval: 1)
       found += audit(app, screen.name)
+      let settled = places(app, screen.title)
+      XCTAssertFalse(first.isEmpty || settled.isEmpty, "\(screen.name) has no title to measure from")
+      found += moved(first, settled, screen.name)
       for _ in 0..<screen.further {
         app.swipeUp()
         Thread.sleep(forTimeInterval: 1)
@@ -60,22 +63,34 @@ nonisolated extension TourTests {
     XCTAssert(found.isEmpty, "\(found.count) found:\n\(found.joined(separator: "\n"))")
   }
 
-  /// The calendars came in above the planning hours once those were there, and pushed them down.
-  /// Main's audit was at it just then, and named a row that was gone (29 Dec).
-  @MainActor private func hoursStay(_ app: XCUIApplication) throws {
-    var ids: Set<String> = []
+  /// How far below the page's title each thing is that a snapshot can tell from all others. Not
+  /// where on the screen: a sheet that's still coming up takes all of it along.
+  @MainActor private func places(_ app: XCUIApplication, _ title: String) -> [String: CGFloat] {
+    guard let root = try? app.snapshot() else { return [:] }
+    var found: [String: [CGFloat]] = [:]
     func collect(_ element: any XCUIElementSnapshot) {
-      ids.insert(element.identifier)
+      let name = element.identifier.isEmpty ? element.label : element.identifier
+      if !name.isEmpty, element.frame.height > 0 {
+        found["\(element.elementType.rawValue) \(name)", default: []].append(element.frame.minY)
+      }
       element.children.forEach(collect)
     }
-    for _ in 0..<40 {
-      ids = []
-      collect(try app.snapshot())
-      if ids.contains("add calendar") { return }
-      XCTAssertFalse(ids.contains("plan 1"), "the planning hours are there before the calendars")
-      Thread.sleep(forTimeInterval: 0.25)
-    }
-    XCTFail("the calendars didn't come")
+    collect(root)
+    // The first pages have words of their own instead, a button's on one.
+    let names = found.filter { $0.key.hasSuffix(" page title") || $0.key.hasSuffix(" \(title)") }
+    guard let top = names.values.joined().min() else { return [:] }
+    return found.compactMapValues { $0.count == 1 ? $0[0] - top : nil }
+  }
+
+  /// What went up or down on a page nobody touched: something came in above it. The audit alone
+  /// can miss it, as it looks again when what it found has gone (Settings > Calendars, 29 Dec).
+  private func moved(
+    _ before: [String: CGFloat], _ after: [String: CGFloat], _ name: String
+  ) -> [String] {
+    before.compactMap { key, y in
+      guard let now = after[key], abs(now - y) > 2 else { return nil }
+      return "\(name): “\(key)” moved by \(Int(now - y)) as the page came"
+    }.sorted()
   }
 
   @MainActor private func audit(_ app: XCUIApplication, _ name: String) -> [String] {
