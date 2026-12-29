@@ -13,23 +13,19 @@ struct TodayView: View {
   init(hub: ScreenHub) { _model = State(initialValue: Listing(today: hub, kept: Launch.looks)) }
 
   var body: some View {
-    List {
-      PageEdge(Jump.top)
-      GetStarted()
-      if let today = model.shown.model {
-        content(today)
-        PageEdge(Jump.bottom)
-      }
+    // One header for both, as on a list's page.
+    ZStack {
+      if model.isBoard { SmartBoardView(page: model, nothing: nothing) } else { rows }
     }
-    .page()
-    .animation(.snappy, value: model.shown.model)
     .header(
       String(localized: "Today"),
       about: model.shown.model.map {
         Words.date($0.today).formatted(.dateTime.weekday(.wide).day().month(.wide))
       },
       root: true,
-      heading: !session.first.shows && model.shown.model.map(startsWithHeading) ?? false,
+      heading: !model.isBoard && !session.first.shows
+        && model.shown.model.map(startsWithHeading) ?? false,
+      fixed: model.isBoard,
       tools: PageMenu(
         page: model, finding: $finding, selects: (model.shown.model?.open ?? 0) > 0,
         viewing: Launch.view && Launch.list == nil),
@@ -37,7 +33,7 @@ struct TodayView: View {
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { Glyph(.calendarCheck, 30).foregroundStyle(Tints.color("amber")) }
     .addButton(from: .today) { model.filter.keep($0) }
-    .jumps(model.shown.model.map(headings), finding: finding)
+    .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
@@ -76,6 +72,23 @@ struct TodayView: View {
     .task(id: model.shown.model?.events.nextChangeAt) {
       await session.tick(at: model.shown.model?.events.nextChangeAt)
     }
+  }
+
+  private var nothing: LocalizedStringResource {
+    model.narrowed ? "No tasks match this filter." : "Nothing planned for today."
+  }
+
+  private var rows: some View {
+    List {
+      PageEdge(Jump.top)
+      GetStarted()
+      if let today = model.shown.model {
+        content(today)
+        PageEdge(Jump.bottom)
+      }
+    }
+    .page()
+    .animation(.snappy, value: model.shown.model)
   }
 
   /// The page's headings, from top to bottom.

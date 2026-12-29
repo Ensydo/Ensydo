@@ -19,7 +19,7 @@ struct ListRoutines: View {
 }
 
 /// Today's check, the name and how far it is; a tap opens its details.
-private struct ListRoutineRow: View {
+struct ListRoutineRow: View {
   let routine: RoutineRow
   let today: String
   @Environment(Session.self) private var session

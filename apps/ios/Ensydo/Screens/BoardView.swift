@@ -9,7 +9,6 @@ struct BoardView: View {
   /// The section in view: + adds to it.
   @Binding var section: String?
   @Environment(Session.self) private var session
-  @Environment(Picking.self) private var picking: Picking?
   @State private var model: BoardModel
   @State private var at: String?
   /// The card a dragged one would land above; a column's name: at its end.
@@ -29,18 +28,18 @@ struct BoardView: View {
       HStack(alignment: .top, spacing: 12) {
         if let board = model.shown {
           ForEach(board.columns) { column in
-            self.column(Self.name(column.key)) {
+            BoardColumn(id: Self.name(column.key), framed: board.options.cards) {
               heading(column, board)
             } cards: {
               cards(column, board)
             }
           }
           if page.showsDone, !board.done.isEmpty {
-            column("done") {
+            BoardColumn(id: "done", framed: board.options.cards) {
               Heading(String(localized: "Completed"), hint: "\(board.done.count)")
             } cards: {
               ForEach(board.done) { task in
-                ground(board) {
+                BoardCard(framed: board.options.cards) {
                   TaskRowView(task: task, showList: false, lines: board.options.lines)
                 }
               }
@@ -86,29 +85,6 @@ struct BoardView: View {
     section = column?.key.kind == "section" ? column?.key.id : nil
   }
 
-  private func column(
-    _ id: String, @ViewBuilder heading: () -> some View, @ViewBuilder cards: () -> some View
-  ) -> some View {
-    let framed = model.shown?.options.cards == true
-    return VStack(spacing: 0) {
-      // A heading on a page has room above it that it doesn't need here.
-      heading().padding(.top, -32)
-      ScrollView {
-        LazyVStack(spacing: framed ? 6 : 0) { cards() }
-          .padding(.horizontal, framed ? 9 : 0)
-          .padding(.bottom, 96)
-      }
-      .scrollIndicators(.hidden)
-    }
-    .containerRelativeFrame(.horizontal) { width, _ in width * 0.85 }
-    .background(
-      framed ? Tone.cardsColumn : .clear, in: .rect(cornerRadius: 12, style: .continuous)
-    )
-    .id(id)
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("column \(id)")
-  }
-
   @ViewBuilder private func heading(_ column: Board.Column, _ board: Board) -> some View {
     if let head = board.head(column) {
       Heading(title: Words.name(head.name ?? ""), hint: "\(column.count)", mark: { EmptyView() }) {
@@ -123,67 +99,14 @@ struct BoardView: View {
     }
   }
 
-  @ViewBuilder private func cards(_ column: Board.Column, _ board: Board) -> some View {
-    let end = Self.name(column.key)
-    ForEach(column.cards) { card in
-      ground(board) {
-        VStack(spacing: 0) {
-          ForEach(card.rows) { row in
-            TaskRowView(
-              task: row.task, depth: row.depth, description: row.description,
-              lines: board.options.lines, fold: row.fold,
-              // Its own, not the card's: that's about the task it's under.
-              menu: row.depth > 0
-            ) { page.foldSubtasks(row.task.id) }
-          }
-        }
-      }
-      .overlay(alignment: .top) { if over == card.id { Self.mark } }
-      .contentShape(.dragPreview, .rect(cornerRadius: 8, style: .continuous))
-      .modifier(Holding(task: picking?.on == true ? nil : card.rows.first?.task))
-      .modifier(Dragged(id: picking?.on == true || column.key.kind == "group" ? nil : card.id))
-      .dropDestination(for: String.self) { ids, _ in
-        drop(ids, column, board, before: card.id)
-      } isTargeted: {
-        target(card.id, $0)
-      }
-    }
-    // The room under the last card, also of a column without any.
-    Color.clear.frame(minHeight: 240)
-      .overlay(alignment: .top) { if over == end { Self.mark } }
-      .contentShape(.rect)
-      .dropDestination(for: String.self) { ids, _ in
-        drop(ids, column, board, before: nil)
-      } isTargeted: {
-        target(end, $0)
-      }
-      .accessibilityHidden(true)
-  }
-
-  /// Where a dragged card would land.
-  private static var mark: some View {
-    Capsule().fill(Tone.primary).frame(height: 3).padding(.horizontal, 12)
-  }
-
-  private func target(_ id: String, _ on: Bool) {
-    if on { over = id } else if over == id { over = nil }
-  }
-
-  private func drop(_ ids: [String], _ column: Board.Column, _ board: Board, before: String?) -> Bool {
-    over = nil
-    guard let id = ids.first, let drop = board.dropping(id, in: column, before: before) else {
-      return false
-    }
-    session.drop(drop, in: list.id)
-    return true
-  }
-
-  @ViewBuilder private func ground(_ board: Board, @ViewBuilder _ card: () -> some View) -> some View {
-    if board.options.cards {
-      card().padding(.horizontal, -4)
-        .background(Tone.cardsCard, in: .rect(cornerRadius: 8, style: .continuous))
-    } else {
-      card()
+  private func cards(_ column: Board.Column, _ board: Board) -> some View {
+    BoardCards(
+      cards: column.cards, options: board.options, end: Self.name(column.key), over: $over,
+      drags: column.key.kind != "group", fold: page.foldSubtasks
+    ) { id, before in
+      guard let drop = board.dropping(id, in: column, before: before) else { return false }
+      session.drop(drop, in: list.id)
+      return true
     }
   }
 
@@ -206,6 +129,117 @@ struct BoardView: View {
     .containerRelativeFrame(.horizontal) { width, _ in width * 0.85 }
     .id("add")
     .accessibilityIdentifier("add column")
+  }
+}
+
+/// One of a board's columns, which scrolls on its own.
+struct BoardColumn<Head: View, Cards: View>: View {
+  let id: String
+  /// Its tasks are cards on a ground of its own.
+  let framed: Bool
+  @ViewBuilder let heading: Head
+  @ViewBuilder let cards: Cards
+
+  var body: some View {
+    VStack(spacing: 0) {
+      // A heading on a page has room above it that it doesn't need here.
+      heading.padding(.top, -32)
+      ScrollView {
+        LazyVStack(spacing: framed ? 6 : 0) { cards }
+          .padding(.horizontal, framed ? 9 : 0)
+          .padding(.bottom, 96)
+      }
+      .scrollIndicators(.hidden)
+    }
+    .containerRelativeFrame(.horizontal) { width, _ in width * 0.85 }
+    .background(
+      framed ? Tone.cardsColumn : .clear, in: .rect(cornerRadius: 12, style: .continuous)
+    )
+    .id(id)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("column \(id)")
+  }
+}
+
+/// What a task is on in a column.
+struct BoardCard<Rows: View>: View {
+  let framed: Bool
+  @ViewBuilder let rows: Rows
+
+  var body: some View {
+    if framed {
+      rows.padding(.horizontal, -4)
+        .background(Tone.cardsCard, in: .rect(cornerRadius: 8, style: .continuous))
+    } else {
+      rows
+    }
+  }
+}
+
+/// A column's tasks, each with its subtasks, and the room under them.
+struct BoardCards: View {
+  let cards: [Board.Card]
+  let options: ListOptions
+  var showList = false
+  /// Its column.
+  let end: String
+  /// The card a dragged one would land above; a column's name: at its end.
+  @Binding var over: String?
+  /// They can be dragged.
+  let drags: Bool
+  let fold: (String) -> Void
+  /// The card let go, above another one; whether it goes there.
+  let drop: (String, String?) -> Bool
+  @Environment(Picking.self) private var picking: Picking?
+
+  var body: some View {
+    ForEach(cards) { card in
+      BoardCard(framed: options.cards) {
+        VStack(spacing: 0) {
+          ForEach(card.rows) { row in
+            TaskRowView(
+              task: row.task, showList: showList && row.depth == 0, depth: row.depth,
+              description: row.description, lines: options.lines, fold: row.fold,
+              // Its own, not the card's: that's about the task it's under.
+              menu: row.depth > 0
+            ) { fold(row.task.id) }
+          }
+        }
+      }
+      .overlay(alignment: .top) { if over == card.id { Self.mark } }
+      .contentShape(.dragPreview, .rect(cornerRadius: 8, style: .continuous))
+      .modifier(Holding(task: picking?.on == true ? nil : card.rows.first?.task))
+      .modifier(Dragged(id: picking?.on == true || !drags ? nil : card.id))
+      .dropDestination(for: String.self) { ids, _ in
+        letGo(ids, before: card.id)
+      } isTargeted: {
+        target(card.id, $0)
+      }
+    }
+    // The room under the last card, also of a column without any.
+    Color.clear.frame(minHeight: 240)
+      .overlay(alignment: .top) { if over == end { Self.mark } }
+      .contentShape(.rect)
+      .dropDestination(for: String.self) { ids, _ in
+        letGo(ids, before: nil)
+      } isTargeted: {
+        target(end, $0)
+      }
+      .accessibilityHidden(true)
+  }
+
+  /// Where a dragged card would land.
+  private static var mark: some View {
+    Capsule().fill(Tone.primary).frame(height: 3).padding(.horizontal, 12)
+  }
+
+  private func target(_ id: String, _ on: Bool) {
+    if on { over = id } else if over == id { over = nil }
+  }
+
+  private func letGo(_ ids: [String], before: String?) -> Bool {
+    over = nil
+    return ids.first.map { drop($0, before) } ?? false
   }
 
   /// Held, it can be dragged; nil: it can't.

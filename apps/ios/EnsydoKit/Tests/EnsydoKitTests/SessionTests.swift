@@ -2080,6 +2080,68 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:views.smart-board
+  @Test func aPageOfEveryListIsABoardWhoseCardsTakeAnothersTag() async throws {
+    let s = try await started()
+    await s.add("Call the plumber today #home", from: .other)
+    await s.add("Send the invoice today #work", from: .other)
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let page = Listing(today: s.hub, kept: kept)
+    #expect(!page.isBoard && page.boards == .today)
+    page.isBoard = true
+    page.choose("group", .string("tag"))
+    var running = Task { await page.run() }
+    await until { page.board != nil && page.shown.model != nil }
+    // As the page does: a new choice is a new run.
+    running.cancel()
+    page.choose("group", .string("tag"))
+    running = Task { await page.run() }
+    defer { running.cancel() }
+    func titles() -> [[String]] {
+      page.board?.columns.map { $0.cards.map(\.rows[0].task.title) } ?? []
+    }
+    await until { page.board?.options.group == "tag" && titles().count == 2 }
+    #expect(titles() == [["Call the plumber"], ["Send the invoice"]])
+    let board = try #require(page.board)
+    #expect(board.columns.map { $0.group?.tag } == ["home", "work"])
+    #expect(page.options?.group == "tag")
+    let card = board.columns[0].cards[0].id
+    #expect(board.dropping(card, in: board.columns[0]) == nil)
+    #expect(board.columns[1].takes)
+
+    s.drop(try #require(board.dropping(card, in: board.columns[1])), on: .today)
+    await until { titles().first?.count == 2 }
+    #expect(titles().map(Set.init) == [["Call the plumber", "Send the invoice"]])
+    #expect(s.problem == nil)
+
+    // Kept on this device; notes have none.
+    #expect(Listing(today: s.hub, kept: kept).isBoard)
+    let notes = Listing(.notes, s.hub, kept: kept)
+    notes.isBoard = true
+    #expect(notes.boards == nil && !notes.isBoard)
+  }
+
+  @Test func upcomingAndATagAreBoards() async throws {
+    let s = try await started()
+    await s.add("Call the plumber tomorrow #home", from: .other)
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let upcoming = Listing(upcoming: s.hub, kept: kept)
+    let tag = Listing(.tag("home"), s.hub, kept: kept)
+    upcoming.isBoard = true
+    tag.isBoard = true
+    let first = Task { await upcoming.run() }
+    let second = Task { await tag.run() }
+    defer {
+      first.cancel()
+      second.cancel()
+    }
+    await until { upcoming.board != nil && tag.board != nil }
+    for board in [upcoming.board, tag.board] {
+      #expect(board?.columns.flatMap(\.cards).map(\.rows[0].task.title) == ["Call the plumber"])
+    }
+    #expect(s.problem == nil)
+  }
+
   @Test func remindersComeUpAndAreDealtWith() async throws {
     let time = Clock(Self.now)
     let s = Session(
