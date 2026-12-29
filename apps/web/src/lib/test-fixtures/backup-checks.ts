@@ -529,16 +529,28 @@ export async function expectSame(
   into: Person,
   o?: { join?: boolean; played?: boolean },
 ) {
-  const before = (await all(into.engine)).map(whole);
+  const here = await all(into.engine);
+  const before = here.map(whole);
   const { out } = await restore(b, a, into, o);
   const after = (await all(into.engine)).map(whole);
   expectEqual(after, before);
-  // (Two count that change nothing: a routine's log comes in under its old ID and joins the one
-  // here; and what was in the trash and is gone since comes back only until the next sync.
-  // After more changes also what was moved: it comes in under its old ID and joins what it became.)
+  // (Three count that change nothing: a routine's log comes in under its old ID and joins the one
+  // here; what was in the trash and is gone since comes back only until the next sync; and a
+  // subtask left behind that moved over to its parent's list comes in under its old ID, with its
+  // comments, and joins what it became. After more changes that goes for more than those.)
   if (o?.played) return;
-  const counted = b.records.filter((r) => typeOf(r) === 'habitLog').length;
-  expect(out.restored).toBeLessThanOrEqual(counted + trashed(b.records).length);
+  const ids = new Set(here.map((r) => r.id));
+  const former = here.flatMap((r) => (fieldsOf(r).formerIds as string[] | undefined) ?? []);
+  const moved = new Set(former.filter((id) => !ids.has(id)));
+  const counted = new Set(trashed(b.records));
+  for (const r of b.records)
+    if (
+      typeOf(r) === 'habitLog' ||
+      moved.has(r.id) ||
+      (typeOf(r) === 'comment' && moved.has(fieldsOf(r).item as string))
+    )
+      counted.add(r);
+  expect(out.restored).toBeLessThanOrEqual(counted.size);
 }
 
 /** `ACCOUNT=<seed>` (a failure's counterexample) plays that one instead, and no other. */
