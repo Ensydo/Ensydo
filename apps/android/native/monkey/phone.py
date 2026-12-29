@@ -241,7 +241,7 @@ class Phone:
     def clear(self, node, y=0.5):
         """[node], with the keyboard away when it's over it: a finger there would type instead."""
         s = self.last
-        if not s or s.keys is None or node.top + (node.bottom - node.top - 1) * y < s.keys or s.windows[node.window][0] == 2:
+        if not s or s.keys is None or node.top + (node.bottom - node.top - 1) * y < s.keys:
             return node
         self.hide_keyboard()
         self.settle()
