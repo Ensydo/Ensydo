@@ -1161,6 +1161,14 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     };
     let mut waits: Option<TransportError> = None;
     let mut done: Vec<Rescued> = Vec::new();
+    // The tasks with a comment, here or kept: what a task is kept for that wasn't changed here.
+    let commented: BTreeSet<String> = all
+        .iter()
+        .filter_map(|r| r.payload.as_ref())
+        .chain(rescued.iter().map(|k| &k.payload))
+        .filter(|p| type_of(p) == "comment")
+        .filter_map(|p| str_field(fields_of(p), "item").map(str::to_owned))
+        .collect_set();
     for kept in rescued {
         let p = &kept.payload;
         // Of several copies, one that can be written.
@@ -1233,7 +1241,9 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
                 // Check-ins are no draft: their routine was deleted for good, unless the one it
                 // was moved to is still to come.
                 let old = type_of(p) == "habitLog" && now - kept.at > TRASH_DAYS * DAY_MS;
-                if kept.partial == Some(true) || old {
+                // Its comment went too since: deleted for good a moment after it.
+                let bare = kept.context == Some(true) && !commented.contains(&kept.id);
+                if kept.partial == Some(true) || old || bare {
                     done.push(kept.clone());
                 }
             }
