@@ -451,6 +451,30 @@ describe('a routine moved while another device checked in', () => {
     expect(await counts(a, moved)).toEqual({ [FAKE_USER_ID]: { '2026-12-01': 2 } });
   });
 
+  it.each(['a list', 'Only me'])(
+    'check-ins of a year the move from %s did not know follow the routine once it gets here',
+    async (where) => {
+      const { server, a, b, device, home, flat } = await world();
+      const id = await routine(a, where === 'a list' ? home : null);
+      await a.sync();
+      await b.sync();
+      const moved = await moveHabit(a, id, flat);
+      await a.sync();
+      await setCheckin(b, id, '2025-12-02', { count: 1 });
+      // B can't get at the other list yet: only that the old routine is gone gets there.
+      server.roles.set(flat, 'gone');
+      for (let i = 0; i < 2; i++) await b.sync();
+      const days = { [FAKE_USER_ID]: { '2025-12-02': 1 } };
+      expect(await counts(b, id)).toEqual(days);
+      server.roles.delete(flat);
+      // (A still hasn't synced, so it's B that brings them.)
+      await b.sync();
+      expect(await counts(b, moved)).toEqual(days);
+      expect(await counts(b, id)).toEqual({});
+      await settled([b, a], device);
+    },
+  );
+
   it.each([
     ['a list', 'before the move'],
     ['a list', "while the move's purge is on its way"],
