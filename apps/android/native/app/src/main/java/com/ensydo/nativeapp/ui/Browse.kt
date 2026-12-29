@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -123,6 +124,8 @@ fun BrowseCard(
     areas: AreaMenus? = null,
     /** The user's favourite places, a row above the lists (the new navigation's); null: none. */
     favourites: BrowseFavourites? = null,
+    /** In a column of its own, always there: no sheet to drag, and as high as it's given room. */
+    column: Boolean = false,
     /** The search field: search lifts over the screen. */
     onOpenSearch: () -> Unit = {},
 ) {
@@ -174,9 +177,9 @@ fun BrowseCard(
     }
 
     Column(
-        Modifier
-            .fillMaxWidth()
+        (if (column) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .layout { m, cons ->
+                if (column) return@layout m.measure(cons).let { layout(it.width, it.height) { it.place(0, 0) } }
                 val h = cards.browseH.roundToInt().coerceAtLeast(0)
                 val p = m.measure(cons.copy(minHeight = h, maxHeight = h))
                 layout(p.width, h) { p.place(0, 0) }
@@ -192,7 +195,7 @@ fun BrowseCard(
         Column(
             Modifier
                 .fillMaxWidth()
-                .draggable(drag, Orientation.Vertical, onDragStopped = { v ->
+                .draggable(drag, Orientation.Vertical, enabled = !column, onDragStopped = { v ->
                     if (v >= 0f) return@draggable cards.release(v / 1000f)
                     val left = cards.throwUp(v, decay)
                     if (left < 0f) lists.scroll { with(fling) { performFling(-left) } }
@@ -201,7 +204,7 @@ fun BrowseCard(
                 .testTag("browse-head"),
         ) {
             val tall by remember(cards) { derivedStateOf { cards.tall } }
-            Box(
+            if (!column) Box(
                 Modifier.fillMaxWidth().height(EnsydoTokens.size.sheetHandle)
                     .gripActions(stringResource(R.string.sheet_grip), tall) { cards.stand(it) }.testTag("browse-grip"),
                 contentAlignment = Alignment.Center,
@@ -237,7 +240,7 @@ fun BrowseCard(
         val from = if (page != null) 24.dp else (-24).dp
         val bar = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
         val around = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp + bar)
-        val box = Modifier.fillMaxWidth().nestedScroll(connection).edgeScroll(ui.picks, lists).graphicsLayer {
+        val box = Modifier.fillMaxWidth().then(if (column) Modifier else Modifier.nestedScroll(connection)).edgeScroll(ui.picks, lists).graphicsLayer {
             alpha = turn.value
             translationX = from.toPx() * (1f - turn.value)
         }
