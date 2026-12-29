@@ -815,7 +815,7 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift, move
         }
     }
     // Over the other blocks while held (they're its siblings across the run's days).
-    BoxWithConstraints(modifier.zIndex(if (lifted) 1f else 0f)) {
+    BoxWithConstraints(modifier.zIndex(if (lifted) 1f else if (isBeside(b.item.taskId)) 0.5f else 0f)) {
         val w = maxWidth / b.columns.coerceAtLeast(1)
         Box(
             Modifier
@@ -897,6 +897,7 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift, move
                 )
                 // After the gesture's own, so the finger's travel isn't read from where it moved to.
                 .offset { IntOffset(travel.x.roundToInt(), travel.y.roundToInt()) }
+                .besideRing(b.item.taskId, 3.dp, gap = 2.dp)
                 .testTag("calendar-block"),
         ) {
             Pill(
@@ -926,7 +927,7 @@ private fun Item(item: MonthItem, modifier: Modifier) {
         lookOf(c, item),
         item.done,
         RoundedCornerShape(2.dp),
-        modifier.then(doneWord(item)?.let { Modifier.semantics { stateDescription = it } } ?: Modifier).testTag("calendar-month-item"),
+        modifier.besideRing(item.taskId, 2.dp).then(doneWord(item)?.let { Modifier.semantics { stateDescription = it } } ?: Modifier).testTag("calendar-month-item"),
     )
 }
 

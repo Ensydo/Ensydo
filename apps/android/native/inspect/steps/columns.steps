@@ -63,6 +63,34 @@ wait 800
 tap browse-calendar
 wait 1500
 shot calendar-620
+tap calendar-view
+wait 800
+tap calendar-view-week
+wait 1500
+shot calendar-620-week
+screen 840x1100
+wait 2500
+shot calendar-840
+tap calendar-block
+wait 1500
+shot calendar-840-open
 screen 1280x800
 wait 2500
+shot calendar-1280-open
+back
+wait 1000
 shot calendar-1280
+tap browse-inbox
+wait 1500
+shot w1280-inbox
+tap "~Website relaunch"
+wait 3000
+shot w1280-none
+tap plus
+wait 1200
+type "Typed on the way"
+wait 500
+shot w1280-new
+screen 411x915
+wait 2500
+shot phone-from-1280

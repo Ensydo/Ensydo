@@ -84,6 +84,9 @@ fun columnsOf(width: Dp, height: Dp, fontScale: Float, taskOpen: Boolean): Colum
 /** The list's column as its pages see it. */
 internal val LocalColumns = compositionLocalOf { Columns(1, 0.dp, 0.dp) }
 
+/** The task open beside the list, in a wide window; null: none. */
+internal val LocalBesideTask = compositionLocalOf<String?> { null }
+
 /** How far a page's content, and its header's, stands in from its column's sides. */
 @Immutable
 internal data class PageSides(val list: Dp = 0.dp, val head: Dp = 0.dp)
@@ -115,5 +118,5 @@ internal fun WindowColumns(ui: Chrome, modifier: Modifier, content: @Composable 
     val columns = columnsOf(maxWidth, maxHeight, LocalDensity.current.fontScale, taskOpen = ui.openTask != null)
     if (ui.columns != columns.count) ui.columns = columns.count
     val bar = LocalBarShape.current
-    CompositionLocalProvider(LocalColumns provides columns, LocalBarShape provides if (columns.browse > 0.dp) bar.copy(height = 0.dp, pill = false) else bar) { content(columns) }
+    CompositionLocalProvider(LocalColumns provides columns, LocalBesideTask provides ui.openTask?.id.takeIf { columns.count > 1 }, LocalBarShape provides if (columns.browse > 0.dp) bar.copy(height = 0.dp, pill = false) else bar) { content(columns) }
 }
