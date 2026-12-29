@@ -2108,6 +2108,35 @@ struct SessionTests {
     _ = try await screen(s, .templates, as: Templates.self) { $0.templates.count == 1 }
   }
 
+  // @feature:views.completed-toggle
+  @Test func finishedTasksStayInTheirPlaces() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    let first = try #require(await s.add("One", from: .list(home)))
+    await s.add("Two", from: .list(home))
+    s.complete([first])
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let page = Listing<ListScreen>(home, s.hub, kept: kept)
+    func titles() -> [String] {
+      page.shown.model?.parts.flatMap(\.rows).map(\.task.title) ?? []
+    }
+    func completed() -> Bool {
+      page.shown.model?.parts.contains { $0.head?.kind == "completed" } == true
+    }
+    page.showsDone = true
+    var run = Task { await page.run() }
+    await until { completed() }
+    #expect(completed())
+    run.cancel()
+    page.placesDone = true
+    run = Task { await page.run() }
+    defer { run.cancel() }
+    await until { !completed() && titles().count == 2 }
+    #expect(!completed())
+    #expect(titles().sorted() == ["One", "Two"])
+    #expect(Listing<ListScreen>(home, s.hub, kept: kept).placesDone)
+  }
+
   // @feature:notes.notebook
   @Test func aNotebookHoldsNotesTheLastChangedFirst() async throws {
     // Notes sort by when they were changed, so the time goes on.
