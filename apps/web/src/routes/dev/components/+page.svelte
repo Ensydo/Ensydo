@@ -52,7 +52,7 @@
   import { MenuRow } from '#lib/components/ui/menu-row/index.js';
   import { ChoiceCard } from '#lib/components/ui/choice-card/index.js';
   import { Segment } from '#lib/components/ui/segment/index.js';
-  import { ToolSegment, toolTrack } from '#lib/components/ui/tool-segment/index.js';
+  import { ToolFolded, ToolSegment, toolTrack } from '#lib/components/ui/tool-segment/index.js';
   // The files themselves, not the sidebar's index: that would split the whole sidebar off the app's start
   import SidebarFoldButton from '#lib/components/ui/sidebar/sidebar-fold-button.svelte';
   import SidebarGroupButton from '#lib/components/ui/sidebar/sidebar-group-button.svelte';
@@ -316,6 +316,7 @@
         {/each}
       </div>
     {/each}
+    <ToolFolded class="h-10" aria-label="ToolFolded"><Search /></ToolFolded>
     {#each ['mode', 'plan', 'person'] as const as look (look)}
       <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="ChoiceCard {look}">
         {#each ['day', 'week'] as s (s)}
