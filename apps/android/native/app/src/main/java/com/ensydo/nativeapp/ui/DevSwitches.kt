@@ -153,6 +153,16 @@ object DevSwitches {
         listed = { sunk(it.pick(ListHeader)) },
     )
 
+    /** Off: no shadow round the buttons, tabs and chips of D to F, at the top or in the island ([sunkTones]). */
+    val HeaderButtonShadow = DevSwitch(
+        "list-header-button-shadow",
+        "List header: button shadow",
+        "D, E and F. The soft shadow the buttons get on a light or strongly coloured header. Off: none, at the top and in the island.",
+        "nmQasenk",
+        defaultOn = true,
+        listed = { sunk(it.pick(ListHeader)) },
+    )
+
     /** The largest title in D to F, in sp ([HeadSize]); the header's height goes with it. */
     val HeaderTitle = DevSwitch(
         "list-header-title",
@@ -163,6 +173,17 @@ object DevSwitches {
         usual = 30,
         unit = " sp",
         listed = { sunk(it.pick(ListHeader)) },
+    )
+
+    /** From the screen's edge to what's in a list's rows, in dp ([listMargin]). */
+    val ListMargin = DevSwitch(
+        "list-margin",
+        "Task lists: side margin",
+        "The room between the rows and the left and right screen edge, on every page with a list and in the search. The header and boards stay as they are.",
+        "nmQasenk",
+        range = 16..32,
+        usual = 16,
+        unit = " dp",
     )
 
     /** What shows of the list behind the header that stays ([ThroughLook]), or its lower edge straight. */
@@ -370,8 +391,8 @@ object DevSwitches {
 
     /** How lists, islands and glass look: a group of its own in Settings, with [LookPreset]s and one reset. */
     val looks: List<DevSwitch> = listOf(
-        ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint, HeaderButtonDay, HeaderButtonNight, HeaderTitle,
-        ListGroups, ItemDay, ItemDayTint, ItemNight, ItemNightTint,
+        ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint, HeaderButtonDay, HeaderButtonNight, HeaderButtonShadow, HeaderTitle,
+        ListMargin, ListGroups, ItemDay, ItemDayTint, ItemNight, ItemNightTint,
         Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
     )
 

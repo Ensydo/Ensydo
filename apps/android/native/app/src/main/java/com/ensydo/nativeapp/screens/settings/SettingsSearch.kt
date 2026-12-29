@@ -91,7 +91,7 @@ internal fun SearchedPage(
     SettingsFrame {
         CompositionLocalProvider(LocalHeadSearch provides field) {
             val searching = search != null && field != null && query.isNotBlank()
-            Page(head, ui, if (searching) hits else list, Modifier.testTag(tag), more = false) {
+            Page(head, ui, if (searching) hits else list, Modifier.testTag(tag), more = false, margin = false) {
                 if (!searching) return@Page content()
                 // A hit's title is its label in the app's words: back to the message name, then its item.
                 val items = labels.entries.associate { (name, text) -> text to settingItem(name) }

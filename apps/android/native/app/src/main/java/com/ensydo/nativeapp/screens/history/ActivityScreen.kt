@@ -54,6 +54,8 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.toEdges
+import com.ensydo.nativeapp.ui.LocalListMargin
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.screens.list.EndsOnly
 import com.ensydo.nativeapp.ui.Page
@@ -140,13 +142,15 @@ fun ActivityContent(state: ScreenState<ActivityModel>, query: String, ui: Chrome
 /** The search field and the chips (`history-filters`). */
 @Composable
 private fun Filters(model: ActivityModel, query: String, actions: ActivityActions) {
+    val margin = LocalListMargin.current
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp).testTag("history-filters")) {
         SearchField(query, actions.onQuery, stringResource(R.string.history_search), "history-search", Modifier.padding(horizontal = 16.dp))
         Row(
             Modifier
+                .toEdges(margin)
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp + margin, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

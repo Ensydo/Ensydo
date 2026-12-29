@@ -101,6 +101,7 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalListMargin
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
@@ -451,7 +452,7 @@ private fun DropLine(y: () -> Float) {
         Modifier
             .fillMaxWidth()
             .graphicsLayer { translationY = y() - 1.dp.toPx() }
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 16.dp + LocalListMargin.current)
             .height(2.dp)
             .background(c.primary, RoundedCornerShape(1.dp))
             .testTag("drop-line"),

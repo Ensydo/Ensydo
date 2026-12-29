@@ -237,6 +237,9 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
 
     internal val width get() = ui.plus.width
 
+    /** How much further in than usual the page's rows stand (px, [listMargin]). */
+    internal val side get() = ui.plus.side
+
     /** The card is through: the + [grows] in its corner, or is just there again, where the card went. */
     internal fun back(grows: Boolean) {
         ui.plusGrows = grows

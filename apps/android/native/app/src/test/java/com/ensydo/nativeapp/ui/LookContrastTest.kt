@@ -192,6 +192,19 @@ class LookContrastTest {
         }
     }
 
+    /** Turned off (nmQasenk), nothing on the header has a shadow, however light it is; else its colours are the same. */
+    @Test
+    fun `without the button shadow there is none`() = each { theme, c, name, tone ->
+        for (darker in listOf(0, 5, 20, 50)) for (tint in listOf(0, 20)) for (strength in listOf(0, 50, 100, 200)) {
+            val usual = sunkTones(tone, c, darker, tint, strength, straight = false)
+            val off = sunkTones(tone, c, darker, tint, strength, straight = false, shadow = false)
+            val at = "$darker $tint $strength $theme $name"
+            assertEquals(at, listOf(0f, 0f), listOf(off.lift, off.chosenLift))
+            assertEquals(at, listOf(usual.surface, usual.ink, usual.button, usual.action, usual.chosen), listOf(off.surface, off.ink, off.button, off.action, off.chosen))
+            assertEquals(0f, switchTones(off, c).lift)
+        }
+    }
+
     @Test
     fun `the switcher shows on the page`() = each { theme, c, name, _ ->
         val s = switchTones(null, c)

@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
@@ -204,9 +205,9 @@ fun Modifier.sticks(section: String): Modifier {
     return graphicsLayer { alpha = if (stuck.at(section) != null) 0f else 1f }
 }
 
-/** The titles that stay, over the list and under the header; [above]: how far up under it the page's ground goes. */
+/** The titles that stay, over the list and under the header; [margin]: the rows' ([LocalListMargin]); [above]: how far up under it the page's ground goes. */
 @Composable
-internal fun StuckTitles(stuck: StuckHead, above: Dp) {
+internal fun StuckTitles(stuck: StuckHead, margin: Dp, above: Dp) {
     val heads = stuck.heads ?: return
     val page = LocalColors.current.background
     for (section in stuck.there) key(section) {
@@ -223,7 +224,7 @@ internal fun StuckTitles(stuck: StuckHead, above: Dp) {
                     .drawWithCache {
                         val most = SOFT.toPx()
                         val edge = fade(sheet ?: page, 0f, most)
-                        val side = if (sheet == null) 0f else GROUP_MARGIN.toPx()
+                        val side = if (sheet == null) 0f else (GROUP_MARGIN + margin).toPx()
                         onDrawBehind {
                             val y = stuck.at(section) ?: return@onDrawBehind
                             val top = (stuck.line - y) - above.toPx()
@@ -240,7 +241,9 @@ internal fun StuckTitles(stuck: StuckHead, above: Dp) {
                         }
                     }
                     .pointerInput(Unit) { detectTapGestures { } }
-                    .testTag("stuck-head"),
+                    .testTag("stuck-head")
+                    // (Its ground goes on to the edges, over what scrolls under it.)
+                    .padding(horizontal = margin),
             ) { heads.title(section, places) }
         }) { found, k ->
             val p = found.single().measure(k.copy(minHeight = 0))
