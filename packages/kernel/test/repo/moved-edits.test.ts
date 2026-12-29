@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   addAttachment,
   attachmentRefs,
+  changeChecklist,
   changeItem,
   completeItem,
   createComment,
@@ -15,8 +16,10 @@ import {
   moveTree,
   purgeItems,
   readAttachment,
+  skipItem,
   SyncEngine,
   trashTree,
+  undoComplete,
   updateItem,
   updateItems,
   updateList,
@@ -642,5 +645,125 @@ describe('a description typed over an older one', () => {
     expect((await a.storage.get(there))?.payload).toMatchObject({
       fields: { body: 'bread\n\nmilk\n\neggs' },
     });
+  });
+});
+
+/** Storage that lets a sync run at the very moment a write of `at` starts */
+class Between extends MemoryStorage {
+  at: string | null = null;
+  run: () => Promise<unknown> = async () => undefined;
+  override async modify(...args: Parameters<MemoryStorage['modify']>) {
+    if (this.at !== null && args[0].includes(this.at)) {
+      this.at = null;
+      await this.run();
+    }
+    return super.modify(...args);
+  }
+}
+
+// The details show the task where it went as soon as that's stored, a moment before the old record
+// is dropped; what was typed is written right then (the checklist's new line, as its field goes).
+describe('an edit whose task goes between its look at it and its write', () => {
+  async function going(values: Partial<Parameters<typeof createItem>[2]> = {}) {
+    const server = new FakeServer();
+    const masterKey = await generateKey();
+    const storage = new Between();
+    const device = (storage: MemoryStorage) =>
+      SyncEngine.create({
+        storage,
+        transport: server.transport(),
+        userId: FAKE_USER_ID,
+        masterKey,
+        historyHoldMs: 0,
+      });
+    const [a, b] = [await device(storage), await device(new MemoryStorage())];
+    const from = await createList(a, { name: 'From', order: 'a0' });
+    const to = await createList(a, { name: 'To', order: 'a1' });
+    const x = await createItem(a, from, { title: 'x', order: 'a0', ...values });
+    await a.sync();
+    await b.sync();
+    await moveTree(b, x, to);
+    await b.sync();
+    storage.at = x;
+    storage.run = () => a.sync();
+    const items = async () =>
+      (await a.storage.all()).flatMap((r) =>
+        r.payload?.type === 'item' ? [{ id: r.id, spaceId: r.spaceId, ...r.payload.fields }] : [],
+      );
+    return { a, x, to, items, storage };
+  }
+
+  const daily = {
+    start: { date: '2026-01-01', time: null },
+    repeat: { freq: 'daily', interval: 1 },
+  } as const;
+
+  it('adds a checklist line where the task is now', async () => {
+    const { a, x, to, items, storage } = await going({ checklistMode: true });
+    expect(await changeChecklist(a, x, { op: 'add', text: 'milk', line: 'm1' })).toBe('m1');
+    expect(storage.at).toBeNull();
+    expect(await items()).toMatchObject([
+      { spaceId: to, checklist: { m1: { fields: { text: 'milk' } } } },
+    ]);
+  });
+
+  it('keeps what was typed, alone and among others', async () => {
+    const { a, x, to, items, storage } = await going();
+    const y = await createItem(a, to, { title: 'y', order: 'a1' });
+    storage.at = x;
+    await updateItems(a, [
+      { id: x, changes: { title: 'typed', section: 'old' } },
+      { id: y, changes: { priority: 2 } },
+    ]);
+    expect(storage.at).toBeNull();
+    const all = await items();
+    expect(all).toHaveLength(2);
+    expect(all.find((i) => i.id === y)).toMatchObject({ priority: 2 });
+    const there = all.find((i) => i.id !== y)!;
+    expect(there).toMatchObject({ spaceId: to, title: 'typed' });
+    expect(there.section ?? null).toBeNull();
+  });
+
+  it('ticks it', async () => {
+    const { a, x, to, items, storage } = await going();
+    await completeItem(a, x);
+    expect(storage.at).toBeNull();
+    expect(await items()).toMatchObject([{ spaceId: to, completedAt: expect.any(String) }]);
+  });
+
+  it('moves a repeating one on, once', async () => {
+    const { a, x, items } = await going(daily);
+    const copy = await completeItem(a, x, new Date('2026-01-01T12:00:00Z'));
+    const all = await items();
+    expect(all).toHaveLength(2);
+    expect(all.find((i) => i.id === copy)).toMatchObject({ start: { date: '2026-01-01' } });
+    expect(all.find((i) => i.id !== copy)).toMatchObject({ start: { date: '2026-01-02' } });
+  });
+
+  it('skips an occurrence', async () => {
+    const { a, x, to, items, storage } = await going(daily);
+    expect(await skipItem(a, x, new Date('2026-01-01T12:00:00Z'))).toBe(true);
+    expect(storage.at).toBeNull();
+    expect(await items()).toMatchObject([{ spaceId: to, start: { date: '2026-01-02' } }]);
+  });
+
+  it('takes a completion back', async () => {
+    const { a, x, to, items, storage } = await going(daily);
+    const at = storage.at;
+    storage.at = null;
+    const before = (await a.storage.get(x))!.payload!.fields;
+    const copy = await completeItem(a, x, new Date('2026-01-01T12:00:00Z'));
+    storage.at = at;
+    await undoComplete(a, x, before as Parameters<typeof undoComplete>[2], copy!);
+    expect(storage.at).toBeNull();
+    const there = (await items()).filter((i) => i.id !== copy);
+    expect(there).toMatchObject([{ spaceId: to, start: { date: '2026-01-01' } }]);
+  });
+
+  it('puts it in the trash', async () => {
+    const { a, x, items, storage } = await going();
+    await trashTree(a, x);
+    expect(storage.at).toBeNull();
+    expect(await items()).toMatchObject([{ deletedAt: expect.any(String) }]);
   });
 });
