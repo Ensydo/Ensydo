@@ -745,6 +745,16 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
         );
     }
   }
+  // A line in a checklist that's off is there, but nobody sees it (kzi5E7I1).
+  for (const { id, f } of items) {
+    if (f.checklistMode) continue;
+    for (const l of linesIn(f.checklist).filter((l) => !l.deletedAt))
+      for (const w of wordsIn(l.text ?? ''))
+        if (!ledger.words.get(w)?.letGo)
+          out.push(
+            `HIDDEN: ${w}, in the checklist of ${id} (${String(f.title)}), which is text:\n    ${JSON.stringify(f.body)}\n    ${JSON.stringify(f.checklist)}`,
+          );
+  }
   // The tasks themselves: one, its copies made on purpose, and one done a day.
   const byKey = new Map<string, typeof items>();
   for (const i of items) {
