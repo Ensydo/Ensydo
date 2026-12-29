@@ -13,11 +13,16 @@ const key = (taskId: string) => `comment:${taskId}`;
 
 /** The comment kept for a task, or '' */
 export async function commentDraft(db: EnsydoDb | null, taskId: string): Promise<string> {
-  const row = db
-    ? await sealed(db)
-        .drafts.get(key(taskId))
-        .catch(() => undefined)
-    : undefined;
+  if (!db) return '';
+  let row: { draft: unknown } | undefined;
+  let since: number;
+  do {
+    // (Not from before it was sent while this was read.)
+    since = writes;
+    row = await sealed(db)
+      .drafts.get(key(taskId))
+      .catch(() => undefined);
+  } while (since !== writes);
   return typeof row?.draft === 'string' ? row.draft : '';
 }
 
@@ -29,6 +34,31 @@ export function keepCommentDraft(db: EnsydoDb | null, taskId: string, text: stri
   return store(db, key(taskId), text.trim() ? text : null);
 }
 
+/** Told of a comment sent from a field that may be closed by now, its draft gone */
+type Sent = (taskId: string, body: string) => void;
+const sentListeners = new Set<Sent>();
+export function onCommentSent(listener: Sent): () => void {
+  sentListeners.add(listener);
+  return () => sentListeners.delete(listener);
+}
+
+/**
+ * The comment written for a task was sent, its files uploaded: its draft goes, unless something
+ * else was written since. Also from a field that opened with it meanwhile (`onCommentSent`): the
+ * sent text stayed there, to be sent twice.
+ */
+export async function dropSentDraft(
+  db: EnsydoDb | null,
+  taskId: string,
+  body: string,
+): Promise<void> {
+  if (!body) return; // (Files alone: no draft is kept of them.)
+  if ((await commentDraft(db, taskId)).trim() === body) await keepCommentDraft(db, taskId, '');
+  for (const tell of sentListeners) tell(taskId, body);
+}
+
+/** How many writes were begun: whether one was while something was read */
+let writes = 0;
 /** When each row was last written here (`dropSavedEdit`) */
 const written = new Map<string, number>();
 
@@ -38,6 +68,7 @@ function store(db: EnsydoDb | null, k: string, draft: unknown): Promise<void> {
   if (!db || db.hasBeenClosed()) return Promise.resolve();
   const at = Date.now();
   written.set(k, at);
+  writes++;
   const write: Promise<unknown> =
     draft === null
       ? sealed(db).drafts.delete(k)

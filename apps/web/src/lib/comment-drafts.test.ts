@@ -5,9 +5,11 @@ import {
   commentEdits,
   dropCommentEdit,
   dropSavedEdit,
+  dropSentDraft,
   editedComment,
   keepCommentDraft,
   keepCommentEdit,
+  onCommentSent,
 } from './comment-drafts';
 import { keptEdits } from './kept-edits';
 import { sealed } from './sealed-store';
@@ -27,6 +29,40 @@ describe('comment drafts', () => {
     expect(await db.drafts.get('comment:a')).toBeUndefined();
     // The given-up new task's draft isn't touched.
     expect(await db.drafts.count()).toBe(1);
+    db.close();
+  });
+
+  it('once sent it goes, and every field is told after that (wfgdxuBA)', async () => {
+    const db = new EnsydoDb(`comment-drafts-${Math.random()}`);
+    const told: unknown[] = [];
+    const stop = onCommentSent((id, body) => told.push([id, body]));
+    await keepCommentDraft(db, 'a', 'With a file');
+    const sent = dropSentDraft(db, 'a', 'With a file');
+    expect(told).toEqual([]);
+    await sent;
+    expect(await commentDraft(db, 'a')).toBe('');
+    expect(told).toEqual([['a', 'With a file']]);
+    // What was written since stays.
+    await keepCommentDraft(db, 'a', 'And another thing');
+    await dropSentDraft(db, 'a', 'With a file');
+    expect(await commentDraft(db, 'a')).toBe('And another thing');
+    stop();
+    db.close();
+  });
+
+  it('emptied while it is read, it is read as empty (wfgdxuBA)', async () => {
+    const db = new EnsydoDb(`comment-drafts-${Math.random()}`);
+    await keepCommentDraft(db, 'a', 'With a file');
+    const { drafts } = sealed(db);
+    const get = drafts.get.bind(drafts);
+    let emptied: Promise<void> | undefined;
+    vi.spyOn(db.drafts, 'get').mockImplementationOnce(((k: string) =>
+      get(k).then((row) => {
+        emptied = keepCommentDraft(db, 'a', '');
+        return emptied.then(() => row);
+      })) as unknown as typeof db.drafts.get);
+    expect(await commentDraft(db, 'a')).toBe('');
+    expect(emptied).toBeDefined();
     db.close();
   });
 

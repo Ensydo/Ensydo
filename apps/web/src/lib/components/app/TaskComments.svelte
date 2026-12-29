@@ -64,10 +64,12 @@
     commentEdits,
     dropCommentEdit,
     dropSavedEdit,
+    dropSentDraft,
     editedComment,
     editKey,
     keepCommentDraft,
     keepCommentEdit,
+    onCommentSent,
     type CommentEdit,
   } from '#lib/comment-drafts.js';
   import { keptEdits } from '#lib/kept-edits.js';
@@ -326,9 +328,13 @@
    * Empties the field (its editor keeps its own text while it has the focus). Without an update
    * event, which would save the empty field as the draft of whatever task is shown by then.
    */
-  function clearField() {
+  function emptyField() {
     draft = '';
     fieldEditor?.commands.clearContent(false);
+  }
+  /** Its kept draft goes too */
+  function clearField() {
+    emptyField();
     void keepCommentDraft(app.db, task.id, '');
   }
   /** Typed: kept on this device until it's sent or emptied (#lib/comment-drafts). */
@@ -336,6 +342,16 @@
     draft = md;
     void keepCommentDraft(app.db, task.id, md);
   }
+  /** The details are closed: there's no field any more */
+  let closed = false;
+  onDestroy(() => (closed = true));
+  // Sent, its files up only now, and opened again meanwhile with its text. (Only the field: the
+  // kept draft may be more by now, written in another tab.)
+  onDestroy(
+    onCommentSent((id, body) => {
+      if (id === task.id && draft.trim() === body) emptyField();
+    }),
+  );
   // Another task: its own unsent comment, if one was kept (the field shows with it).
   let draftFor = '';
   $effect(() => {
@@ -632,11 +648,12 @@
       if (sent) {
         // Only what was sent goes: more may be written by now, or another task be open.
         pending = pending.filter((f) => !files.includes(f));
-        if (draftFor === taskId) {
-          if (draft.trim() === body) clearField();
+        if (!closed && draftFor === taskId) {
+          if (draft.trim() === body) emptyField();
           void showSent(before, from, top);
-        } else if ((await commentDraft(app.db, taskId)).trim() === body)
-          void keepCommentDraft(app.db, taskId, '');
+        }
+        // Its draft too, where the task was closed or just opened again.
+        void dropSentDraft(app.db, taskId, body);
       }
     } catch (err) {
       problem = fileErrorMessage(err);
