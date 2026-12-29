@@ -1013,6 +1013,17 @@ nonisolated final class TourTests: XCTestCase {
     see(field, "the search field")
     // With nothing typed: where one was last, to go back to.
     see(app.buttons["recent Groceries"], "the list opened last")
+    // @feature:search.recent
+    see(app.staticTexts["Recent tasks"], "the heading of the tasks")
+    see(app.staticTexts["Recent lists"], "the heading of the lists")
+    look(1)
+    // (The keyboard is over the tags.)
+    app.swipeUp()
+    see(app.staticTexts["Tags"], "the heading of the tags")
+    look(1)
+    app.swipeDown()
+    see(field, "the search field again")
+    field.tap()
     field.enter("family")
     let tag = app.buttons["tag family"]
     see(tag, "the tag found")
