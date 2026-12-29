@@ -5,7 +5,7 @@ import { deleteFromDetail, reload, saved, setUp, tasks, test, withMotion } from 
 // task's (wfgdxuBA): they say it's in the trash, with the trash's Restore.
 
 for (const phone of [false, true]) {
-  // @feature:history.trash @feature:tasks.delete
+  // @feature:history.trash @feature:tasks.delete @feature:tasks.checklist
   test(`a deleted task opened again says it's in the trash and can be restored, ${phone ? 'phone' : 'desktop'} (wfgdxuBA)`, async ({
     browser,
   }) => {
@@ -53,9 +53,21 @@ for (const phone of [false, true]) {
     await expect(title).toHaveValue('Call the vet');
     await expect(banner).toBeVisible();
 
+    // What's typed into its checklist meanwhile stays with it: it was gone without a word.
+    await detail.getByTestId('checklist-toggle').click();
+    const add = detail.getByTestId('checklist-add');
+    await add.fill('Bring the papers');
+    await add.press('Enter');
+    const line = detail.getByTestId('checklist-item').locator('textarea');
+    await expect(line).toHaveValue('Bring the papers');
+    await saved(a);
+    await reload(a);
+    await expect(line).toHaveValue('Bring the papers');
+
     await banner.getByRole('button', { name: 'Restore' }).click();
     await expect(banner).toHaveCount(0);
     await expect(title).toHaveValue('Call the vet');
+    await expect(line).toHaveValue('Bring the papers');
     await saved(a);
     await a.goto('/');
     await expect(row).toHaveCount(1);
