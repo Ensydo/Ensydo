@@ -524,6 +524,9 @@ for (const quick of [false, true])
         console.log(
           `PROBE no keyboard by itself: ${dumpsys('input_method', /mCurClient|mServedView|mInputShown|mShowRequested/)} | ${dumpsys('window', /mCurrentFocus/)}`,
         );
+        // (Chrome's notifications dialog in a fresh browser: No thanks.)
+        if (pkg === 'com.android.chrome') adb('shell', 'input', 'tap', '564', '1757');
+        await page.waitForTimeout(2000);
         await input.tap();
         const now = await comes();
         shot('tapped');
