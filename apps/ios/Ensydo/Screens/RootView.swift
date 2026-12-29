@@ -382,7 +382,7 @@ private struct Tabs: View {
     .environment(routine)
     .environment(favourites)
     .sheet(item: $card.task) {
-      TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72)
+      TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72, news: true)
         .tint(Tone.primaryText)
     }
     .sheet(item: $card.held) {
@@ -403,7 +403,8 @@ private struct Tabs: View {
       case .task(let inbox): AddSheet(from: .list(inbox), session: session) { _ in }
       }
     }
-    .says(above: 72, besidePlus: true, ways: ways)
+    .says(above: 72, besidePlus: true, news: true, ways: ways)
+    .onChange(of: session.news.goal, initial: true) { openNews() }
     .environment(stack)
     .environment(\.openURL, OpenURLAction { opened($0) })
     // @feature:feedback.crash-report
@@ -469,6 +470,24 @@ private struct Tabs: View {
     return .handled
   }
 
+  /// What was tapped on the card of news, or on its notification.
+  // @feature:updates.shared-notices
+  private func openNews() {
+    guard let goal = session.news.goal else { return }
+    session.news.goal = nil
+    // A notification can be tapped with another sheet open: that one stays, with what's typed in it.
+    guard card.day == nil, card.event == nil, card.held == nil, routine.routine == nil,
+      ways.start == nil
+    else { return }
+    switch goal {
+    case .task(let id): card.task = .init(id: id)
+    case .list(let id):
+      guard let list = session.browse.shown.model?.anyPlace(id) else { return }
+      card.task = nil
+      ways.open(.list(list))
+    }
+  }
+
   /// There's a crash to say, and nothing else is being said.
   private var tellsCrash: Bool {
     session.crash != nil && !session.saying && session.settings.shown.model != nil
@@ -513,8 +532,12 @@ extension View {
   /// Says a write that failed, and what was just done with its Undo. On the pages and on every
   /// sheet that writes: only the one in front does, for iOS shows neither from under a sheet.
   /// `ways`: what it says can lead to another page.
-  func says(above bottom: CGFloat = 20, besidePlus: Bool = false, ways: Ways? = nil) -> some View {
-    modifier(Says(bottom: bottom, besidePlus: besidePlus, ways: ways))
+  /// `news`: a card of news may come here. It leads to a task or list, so not over a sheet that
+  /// would have to close for it: there it waits.
+  func says(
+    above bottom: CGFloat = 20, besidePlus: Bool = false, news: Bool = false, ways: Ways? = nil
+  ) -> some View {
+    modifier(Says(bottom: bottom, besidePlus: besidePlus, news: news, ways: ways))
   }
 }
 
@@ -530,6 +553,7 @@ private struct Says: ViewModifier {
   let bottom: CGFloat
   /// Left of a page's plus, else in the middle.
   let besidePlus: Bool
+  let news: Bool
   let ways: Ways?
   @State private var id = UUID()
   /// What a tap on a routine asks, while its sheet is open: that sheet is then the one in front.
@@ -557,6 +581,7 @@ private struct Says: ViewModifier {
           .padding(.trailing, besidePlus ? 96 : 16)
       }
     }
+    .overlay(alignment: .top) { if here, news { NewsHost() } }
     // Again after a page above it in the same sheet went: the place in the stack stays.
     .onAppear { if !stack.open.contains(id) { stack.open.append(id) } }
     .onDisappear { stack.open.removeAll { $0 == id } }
