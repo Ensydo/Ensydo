@@ -12,7 +12,7 @@ final class Notices: NSObject, NoticeCenter {
   override init() {
     super.init()
     center.delegate = self
-    center.setNotificationCategories(Set(NoticeRequest.Kind.allCases.map(Self.category)))
+    center.setNotificationCategories(Set(NoticeRequest.Kind.allCases.map(Self.category) + [Self.news]))
   }
 
   func allowed(asking: Bool) async -> Bool {
@@ -112,6 +112,32 @@ final class Notices: NSObject, NoticeCenter {
     }
   }
 
+  /// What others just did in shared lists, with the app out of view.
+  // @feature:updates.shared-notices
+  func tell(_ news: NewsRequest) async {
+    let words = Words.news(news)
+    let content = UNMutableNotificationContent()
+    content.title = words.title
+    content.body = words.body
+    // What was missed comes quietly.
+    if news.missed == nil { content.sound = .default } else { content.interruptionLevel = .passive }
+    content.categoryIdentifier = Self.news.identifier
+    content.threadIdentifier = Self.news.identifier
+    if let json = try? JSONEncoder().encode(news.target) {
+      content.userInfo = ["news": String(decoding: json, as: UTF8.self)]
+    }
+    let made = UNNotificationRequest(identifier: news.id, content: content, trigger: nil)
+    await withCheckedContinuation { c in
+      center.add(made) { @Sendable _ in c.resume() }
+    }
+  }
+
+  private static var news: UNNotificationCategory {
+    UNNotificationCategory(
+      identifier: "news", actions: [], intentIdentifiers: [],
+      hiddenPreviewsBodyPlaceholder: String(localized: "New activity"), options: .customDismissAction)
+  }
+
   func removePending(_ ids: [String]) { center.removePendingNotificationRequests(withIdentifiers: ids) }
 
   func delivered() async -> [String: [String]] {
@@ -177,12 +203,17 @@ extension Notices: UNUserNotificationCenterDelegate {
     let action =
       tapped == UNNotificationDismissActionIdentifier ? NoticeAction.seen : NoticeAction(rawValue: tapped)
     let info = response.notification.request.content.userInfo["target"] as? String
+    let news = response.notification.request.content.userInfo["news"] as? String
     let finished = Finished(call: completionHandler)
     Task { @MainActor in
       if let action, let info,
         let target = try? JSONDecoder().decode(NoticeTarget.self, from: Data(info.utf8))
       {
         await self.session?.act(action, on: target)
+      } else if let news,
+        let target = try? JSONDecoder().decode(NewsRequest.Target.self, from: Data(news.utf8))
+      {
+        await self.session?.saw(target, open: tapped == UNNotificationDefaultActionIdentifier)
       }
       // iOS may stop the app from here on.
       finished.call()
