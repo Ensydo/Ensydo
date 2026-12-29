@@ -55,6 +55,7 @@ vi.mock('./native/platform', () => ({ isNative: false, isBackground: false }));
 /** Sequences that failed once, with what each was about */
 const SEEDS: number[] = [
   724, // Two wrote in the same note at once: restoring the one's took out the other's lines
+  592861755, // A task duplicated, then moved to a list deleted for good: it's back beside its copy
 ];
 
 /** …those about one that was cut off */
@@ -483,13 +484,18 @@ async function expectRestored(
   for (const d of h.devices)
     for (const r of await all(d.person.engine)) if (!here.has(r.id)) unheard.add(r.id);
   h.cuts.delete(to);
-  await expectNewer(b, h, () => to.person.engine.sync(), to.person, undefined, {
-    gone: heard ? new Set() : await h.takenOut(),
+  const others = {
+    gone: heard ? new Set<string>() : await h.takenOut(),
     twice,
     mayLack: h.mayLack,
     // (Another device's copy: not taken for one's own once it's shared, or before it's heard of.)
-    lists: (r) => apart || unheard.has(r.id) || !!h.world.roleOf(r.spaceId, h.friend.id),
-  });
+    lists: (r: LocalRecord) =>
+      apart || unheard.has(r.id) || !!h.world.roleOf(r.spaceId, h.friend.id),
+  };
+  const sync = () => to.person.engine.sync();
+  const players = h.everyone.map((d) => d.player);
+  // (With the tasks that came back beside their duplicate)
+  const known = await expectNewer(b, h, sync, to.person, undefined, others, players);
   if (rand.chance(0.5)) {
     say('…AGAIN');
     if (heard) await expectSame(b, h, to.person, { played: true });
@@ -511,7 +517,7 @@ async function expectRestored(
   }
   await h.see(to);
   const end = await expectSettled(h, await all(to.person.engine), apart, heard);
-  if (!apart) expect([...doubles(end)].filter((t) => !twice.has(t))).toEqual([]);
+  if (!apart) expect([...doubles(end)].filter((t) => !known.twice.has(t))).toEqual([]);
 }
 
 describe('a backup in the middle of things', () => {
