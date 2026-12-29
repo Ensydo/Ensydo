@@ -54,6 +54,7 @@ public struct Undoable: Hashable, Sendable {
     ![
       "startDone", "startLater", "guideDone", "guideDoneAway", "usageThanks", "usageClosed",
       "draftMoved", "draftDeleted", "crashed", "routineMoved",
+      "routineLeft", "routineUnwatched",
     ].contains(kind)
   }
   /// Of one task, its card shows the change: nothing is said.
@@ -186,6 +187,20 @@ public struct Undoable: Hashable, Sendable {
     guard call["call"] == "routineMoved", call["toast"]?.bool == true else { return nil }
     return Self(
       kind: "routineMoved", name: call["name"]?.string, list: call["listName"]?.string)
+  }
+
+  /// A category deleted.
+  static func routineCategory(_ call: JSON) -> Self? {
+    guard call["call"] == "routineCategory", let act = call["undo"]?.present else { return nil }
+    return Self(routine: .category(act), kind: "categoryDeleted")
+  }
+
+  /// Someone else's routine that's gone from the user's.
+  static func routineLeft(_ call: JSON) -> Self? {
+    guard call["call"] == "routineLeft", call["left"]?.bool == true else { return nil }
+    return Self(
+      kind: call["watched"]?.bool == true ? "routineUnwatched" : "routineLeft",
+      name: call["name"]?.string)
   }
 
   init?(call: JSON) {
@@ -1313,6 +1328,13 @@ public final class Session {
   public var server: URL? { kept?.server }
   /// A task's address on the web, for an account's.
   public func link(to code: String) -> URL? { server?.appending(path: "t/\(code)") }
+  /// A list's, for the people who have it; nil in local mode.
+  public func link(toList id: String) async -> URL? {
+    guard let driver, let server else { return nil }
+    let input: JSON = ["list": .string(id), "server": .string(server.absoluteString)]
+    let link = await Task.detached(priority: .userInitiated) { driver.shareLink(input) }.value
+    return link.flatMap { try? JSON(text: $0) }?["url"]?.string.flatMap(URL.init)
+  }
   /// What it was signed in with; nil in local mode, and for a sign-in from before it was kept.
   public var email: String? { kept?.email }
 
@@ -2342,6 +2364,18 @@ public final class Session {
     send("routine", "move", fields)
   }
 
+  /// In one of the user's own categories; nil: in none.
+  public func file(routine id: String, in category: String?) {
+    send("routine", "file", ["id": .string(id), "category": category.map(JSON.string) ?? .null])
+  }
+
+  /// Someone else's goes from the user's routines; its owner can invite them again.
+  public func leaveRoutine(_ id: String) { send("routine", "leave", ["id": .string(id)]) }
+
+  public func change(_ category: RoutineCategory) {
+    send("routine", "category", ["act": category.json])
+  }
+
   /// The core's editor, of its last screens: nothing is waited for.
   func routineEditor(_ input: JSON) -> String? { driver?.routineEditor(input) }
 
@@ -2447,6 +2481,7 @@ public final class Session {
         case .says(let done): undoable = done
         }
       } else if let done = Undoable.routineSet(call) ?? Undoable.routineMoved(call)
+        ?? Undoable.routineCategory(call) ?? Undoable.routineLeft(call)
         ?? Undoable(call: call)
       {
         undoable = done

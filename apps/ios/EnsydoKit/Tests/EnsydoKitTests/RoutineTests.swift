@@ -127,6 +127,50 @@ extension SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:habits.categories
+  @Test func categoriesAreNamedMovedAndDeleted() async throws {
+    let s = try await started()
+    let id = try await made(s, "Read")
+    func groups(_ is: ([RoutinesPage.Group]) -> Bool) async throws -> [RoutinesPage.Group] {
+      try await screen(s, .routines(), as: RoutinesPage.self) { `is`($0.groups) }.groups
+        .filter { $0.kind.type == "category" }
+    }
+    s.change(.add("Health"))
+    _ = try await groups { $0.contains { $0.kind.name == "Health" } }
+    s.change(.add("Home"))
+    let two = try await groups { $0.contains { $0.kind.name == "Home" } }
+    #expect(two.map(\.kind.name) == ["Health", "Home"])
+    #expect(two.map(\.kind.up) == [false, true] && two.map(\.kind.down) == [true, false])
+    let home = try #require(two.last?.kind.id)
+
+    s.file(routine: id, in: home)
+    let filed = try await screen(s, .routine(id), as: RoutineDetails.self) { $0.category != nil }
+    #expect(filed.category == home)
+    #expect(filed.fileIn?.map(\.name) == ["Health", "Home"])
+    #expect(!filed.canLeave)
+
+    s.change(.move(home, up: true))
+    s.change(.rename(home, to: "House"))
+    let moved = try await groups { $0.contains { $0.kind.name == "House" } }
+    #expect(moved.map(\.kind.name) == ["House", "Health"])
+    #expect(moved.first?.routines.map(\.name) == ["Read"])
+    #expect(s.undoable == nil)
+
+    // Its routine stays, and the Undo puts it back.
+    s.change(.delete(home))
+    await until { s.undoable != nil }
+    let deleted = try #require(s.undoable)
+    #expect(deleted.kind == "categoryDeleted" && deleted.canUndo)
+    let left = try await screen(s, .routines(), as: RoutinesPage.self) {
+      !$0.groups.contains { $0.kind.name == "House" }
+    }
+    #expect(left.groups.flatMap(\.routines).map(\.name) == ["Read"])
+    s.undo(deleted)
+    let back = try await groups { $0.contains { $0.kind.name == "House" } }
+    #expect(back.first { $0.kind.name == "House" }?.routines.map(\.name) == ["Read"])
+    #expect(s.problem == nil)
+  }
+
   // @feature:habits.past-days
   @Test func aDayOfTheMonthIsCheckedOff() async throws {
     let s = try await started()
