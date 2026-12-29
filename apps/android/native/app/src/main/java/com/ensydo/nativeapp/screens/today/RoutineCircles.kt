@@ -69,6 +69,8 @@ import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.toEdges
+import com.ensydo.nativeapp.ui.LocalListMargin
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
@@ -139,16 +141,19 @@ internal fun RoutineCircles(
             return@Column
         }
         val order = steadyOrder(routines)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // (The row scrolls under the screen's edges, starting where the page's rows do.)
+        val margin = LocalListMargin.current
+        val inset = INSET + margin
+        BoxWithConstraints(Modifier.toEdges(margin).fillMaxWidth()) {
             val grow = if (large) 1.2f else 1f
             val untitled = stringResource(R.string.untitled)
             val said = order.map { it.name.ifEmpty { untitled } }
             // (Further apart when a long word needs it: "Zähneputzen" stays whole.)
             val least = (rememberWidestWord(said, WIDE_PITCH * grow - GAP) + GAP).coerceAtLeast(PITCH * grow)
-            val width = circlePitch(maxWidth, order.size + if (taps.add != null) 1 else 0, least, WIDE_PITCH * grow) - GAP
+            val width = circlePitch(maxWidth, order.size + if (taps.add != null) 1 else 0, least, WIDE_PITCH * grow, inset) - GAP
             val names = rememberNameRoom(said, width)
             LazyRow(
-                contentPadding = PaddingValues(horizontal = INSET),
+                contentPadding = PaddingValues(horizontal = inset),
                 horizontalArrangement = Arrangement.spacedBy(GAP),
                 modifier = (if (tuck) Modifier.tucked(names.spare) else Modifier).testTag("routine-row"),
             ) {
@@ -164,11 +169,11 @@ internal fun RoutineCircles(
 /**
  * How far apart the circles stand: [count] that fit in [width] share it, from [least] up to [most];
  * more than fit stand wide enough that the last one on screen is cut in half, which says that there
- * are more.
+ * are more. [inset]: the row's, at either end.
  */
-internal fun circlePitch(width: Dp, count: Int, least: Dp, most: Dp): Dp {
-    val room = width - INSET
-    if (least * count - GAP + INSET <= room) return ((room - INSET + GAP) / count.coerceAtLeast(1)).coerceIn(least, most)
+internal fun circlePitch(width: Dp, count: Int, least: Dp, most: Dp, inset: Dp = INSET): Dp {
+    val room = width - inset
+    if (least * count - GAP + inset <= room) return ((room - inset + GAP) / count.coerceAtLeast(1)).coerceIn(least, most)
     val whole = (room / least - 0.5f).toInt().coerceAtLeast(1)
     return room / (whole + 0.5f)
 }

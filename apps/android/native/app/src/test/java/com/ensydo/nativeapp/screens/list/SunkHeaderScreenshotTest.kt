@@ -237,6 +237,15 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     @Config(qualifiers = PHONE)
     fun buttonsWhiteHeader() = shots("buttons-white-header", "D", "half" to 45, dev = ONE) { Work(it) }
 
+    /** The same without the buttons' shadow, and the rows further in (nmQasenk); as the island, and at the top. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun noButtonShadow() = shots("no-button-shadow", "D", SCROLLED, dev = ONE + "list-header-button-shadow=off") { Work(it) }
+
+    @Test
+    @Config(qualifiers = NIGHT)
+    fun sideMargin() = shots("side-margin", "F", SCROLLED, groups = "D", dev = setOf("list-margin=28")) { Work(it) }
+
     /** Nothing but how dark it is set (XZb9lxV5): the header lighter, its buttons as they were. */
     @Test
     @Config(qualifiers = PHONE)

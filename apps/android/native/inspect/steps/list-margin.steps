@@ -1,0 +1,59 @@
+# The lists' side margin and the header without its buttons' shadow (nmQasenk), set in Settings › Developer: a list
+# at the top and scrolled, + dragged into it, a swipe and a card from a row, Today, Upcoming, the search, in the dark.
+include looks-setup x
+reach dev-list-header-button-shadow
+swipe 50%,75% 50%,55%
+wait 700
+tap dev-list-header-button-shadow
+wait 700
+reach dev-list-margin
+swipe 50%,75% 50%,55%
+wait 700
+tap dev-list-margin@75%,50%
+wait 700
+shot developer
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+# (The pull-to-search hint goes first.)
+wait 4000
+shot top
+swipe 50%,80% 50%,35% 700
+wait 1500
+shot stuck
+finger down new-task
+finger move 40%,55% 900
+wait 700
+shot plus
+finger up
+wait 1500
+shot plus-card
+back
+wait 900
+back
+wait 1500
+finger down "row:Page 12: proofread"
+finger move +25%,+0% 500
+wait 400
+shot swipe
+finger move -25%,+0% 500
+finger up
+wait 900
+tap "row:Page 12: proofread"
+wait 1500
+shot card
+back
+wait 1500
+theme dark
+wait 2500
+shot dark
+tap nav-today
+wait 2500
+shot dark-today
+theme light
+wait 2500
+tap nav-upcoming
+wait 2500
+shot upcoming

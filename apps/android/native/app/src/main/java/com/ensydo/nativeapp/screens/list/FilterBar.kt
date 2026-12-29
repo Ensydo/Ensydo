@@ -53,6 +53,8 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.Dot
 import com.ensydo.nativeapp.ui.DotSize
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.toEdges
+import com.ensydo.nativeapp.ui.LocalListMargin
 import com.ensydo.nativeapp.ui.LocalFilterGround
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
@@ -108,12 +110,14 @@ internal fun FilterBar(
     val filter = taps.filter
     val onFilter = taps.onFilter
     var sheet by rememberSaveable { mutableStateOf<FilterSheet?>(null) }
+    val margin = LocalListMargin.current
     Row(
         Modifier
+            .toEdges(margin)
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             // A chip's icon under the headings, its shape out to the rows' highlight.
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 8.dp + margin, vertical = 4.dp)
             .testTag("filter-bar"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
