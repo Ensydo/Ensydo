@@ -185,11 +185,11 @@ nonisolated final class MailedCodeTests: XCTestCase {
     digits.typeText("\n")
     try keepRecoveryKey(in: app)
     app.tabBars.buttons["Browse"].tap()
-    let add = app.buttons["new list"]
-    _ = add.waitForExistence(timeout: 15)
-    for _ in 0..<4 where !(add.exists && add.isHittable) { app.swipeUp() }
-    see(add, "New list")
-    add.tap()
+    let newList = app.buttons["new list"]
+    _ = newList.waitForExistence(timeout: 15)
+    for _ in 0..<4 where !(newList.exists && newList.isHittable) { app.swipeUp() }
+    see(newList, "New list")
+    newList.tap()
     fill(app.textFields["list name"], list, "its name")
     app.buttons["save list"].tap()
     see(app.buttons["list menu"], "the new list")
