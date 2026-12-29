@@ -208,7 +208,7 @@
               ? null
               : dueLabel({ date: start, time: null }, ws.nav.today),
         set: (d) =>
-          all.ondue({
+          void all.ondue({
             start: { date: dayDate(d), time: null },
             someday: false,
             evening: d === 'evening',
@@ -325,11 +325,13 @@
     start={null}
     reminders={[]}
     repeat={null}
-    onchange={({ deadline, deadlineReminders, ...rest }) => {
-      if (deadline !== undefined || deadlineReminders !== undefined)
-        ws.batch.actions.ondeadline({ date: deadline, reminders: deadlineReminders });
-      if (Object.keys(rest).length) ws.batch.actions.ondue(rest);
-    }}
+    onchange={({ deadline, deadlineReminders, ...rest }) =>
+      Promise.all([
+        ...(deadline !== undefined || deadlineReminders !== undefined
+          ? [ws.batch.actions.ondeadline({ date: deadline, reminders: deadlineReminders })]
+          : []),
+        ...(Object.keys(rest).length ? [ws.batch.actions.ondue(rest)] : []),
+      ])}
     onclear={ws.batch.actions.oncleardates}
   />
 {/if}

@@ -14,9 +14,10 @@ import { app } from '#lib/app.svelte.js';
 import { m } from '#lib/i18n.js';
 import { tagKey, withTag, type Task } from '#lib/tasks.js';
 import { markLeaving, markMoving, markRegrouping, QUICK_MARK_MS } from '#lib/motion.svelte.js';
+import { feedback } from '#lib/feedback.svelte.js';
 import { undoable } from '#lib/undo.js';
 import { restore, type Place } from './actions.svelte.js';
-import { putBack } from './put-back.js';
+import { putBack, undoItems } from './put-back.js';
 import type { Workspace } from './workspace.svelte.js';
 
 /** What the batch bar does to the tasks selected. */
@@ -36,21 +37,39 @@ export class BatchActions {
 
   /**
    * Changes every selected task (`changes`) in one write, shown at once, with one Undo that puts
-   * back what they had (`back`).
+   * back what they had (`back`): given back too, for the date menu's Cancel.
    */
   async #run(
     message: string,
     changes: (t: Task) => Partial<ItemValues>,
     back: (t: Task) => Partial<ItemValues>,
+    tasks = this.#ws.sel.pickedTasks,
   ) {
-    const { data, sel } = this.#ws;
-    const tasks = sel.pickedTasks;
+    const { data } = this.#ws;
     await data.updateItems(tasks.map((t) => ({ id: t.id, changes: changes(t) })));
     const undo = await putBack(
       this.#engine(),
       tasks.map((t) => ({ id: t.id, changes: back(t) })),
     );
-    undoable(message, async () => data.updateItems(await undo()));
+    const shown = undoable(message, () => undoItems(data, undo));
+    // (Its button goes with it: used later, it would bring back what was cancelled.)
+    return () => {
+      feedback.dismiss(shown);
+      return undoItems(data, undo);
+    };
+  }
+
+  /**
+   * The same for their dates. Not a note's: it shows none, but keeps those it had as a task for
+   * when it's one again, and neither the change nor its Undo would know them.
+   */
+  async #runDates(
+    message: string,
+    changes: (t: Task) => Partial<ItemValues>,
+    back: (t: Task) => Partial<ItemValues>,
+  ) {
+    const tasks = this.#ws.sel.pickedTasks.filter((t) => t.kind !== 'note');
+    return tasks.length ? this.#run(message, changes, back, tasks) : async () => {};
   }
 
   /** Those of `tasks` no other one of them is above (the rest go along with those) */
@@ -127,8 +146,8 @@ export class BatchActions {
       repeat?: RepeatRule | null;
       someday?: boolean;
       evening?: boolean;
-    }) => {
-      void this.#run(
+    }) =>
+      this.#runDates(
         m.batch_date(),
         (t) =>
           withDefaultReminder(
@@ -151,10 +170,9 @@ export class BatchActions {
           someday: t.someday,
           evening: t.evening,
         }),
-      );
-    },
-    ondeadline: (c: { date?: Due | null; reminders?: number[] }) => {
-      void this.#run(
+      ),
+    ondeadline: (c: { date?: Due | null; reminders?: number[] }) =>
+      this.#runDates(
         m.deadline(),
         (t) => ({
           ...(c.date !== undefined
@@ -163,15 +181,14 @@ export class BatchActions {
           ...(c.reminders !== undefined ? { deadlineReminders: c.reminders } : {}),
         }),
         (t) => ({ deadline: t.deadline, deadlineReminders: t.deadlineReminders }),
-      );
-    },
+      ),
     /** When's Clear: no start, reminders, repeat or deadline left, one Undo for all (GpdwexsS) */
     oncleardates: () => {
       // Nothing to take away: no write, no Undo for nothing
       const dated = (t: Task) =>
         t.start || t.someday || t.repeat || t.deadline || t.reminders.length;
       if (!this.#ws.sel.pickedTasks.some(dated)) return;
-      void this.#run(
+      void this.#runDates(
         m.remove_dates(),
         () => ({
           start: null,
@@ -222,11 +239,15 @@ export class BatchActions {
       const tasks = this.convertible(this.#ws.sel.pickedTasks, kind);
       if (!tasks.length) return;
       await data.updateItems(tasks.map((t) => ({ id: t.id, changes: { kind } })));
+      const back = await putBack(
+        this.#engine(),
+        tasks.map((t) => ({ id: t.id, changes: { kind: t.kind } })),
+      );
       undoable(
         (kind === 'note' ? m.toast_batch_to_notes : m.toast_batch_to_tasks)({
           count: tasks.length,
         }),
-        () => data.updateItems(tasks.map((t) => ({ id: t.id, changes: { kind: t.kind } }))),
+        () => undoItems(data, back),
       );
     },
     onmove: async (listId: string, section: string | null = null) => {
