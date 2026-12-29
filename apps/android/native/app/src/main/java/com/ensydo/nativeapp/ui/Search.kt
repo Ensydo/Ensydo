@@ -1008,7 +1008,7 @@ data class FilterPage(val kind: FilterKind?) {
 @Composable
 internal fun FilterPages(page: FilterPage, options: List<FilterOption>?, onTurn: (FilterPage?) -> Unit, onPick: (FilterOption) -> Unit, modifier: Modifier = Modifier) {
     val c = LocalColors.current
-    Column(modifier.padding(6.dp).testTag("search-filter-page")) {
+    Column(modifier.padding(horizontal = 6.dp + listMargin(), vertical = 6.dp).testTag("search-filter-page")) {
         // (The arrow over the rows' icons, the title over their words.)
         Row(Modifier.offset(x = (-2).dp), verticalAlignment = Alignment.CenterVertically) {
             val back = stringResource(R.string.action_back)
