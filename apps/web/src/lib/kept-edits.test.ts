@@ -425,6 +425,26 @@ describe('acts the page went away with', () => {
     expect((await fields()).body).toBe('For Sunday\n\n- [ ] Eggs');
   });
 
+  it('make a checklist text once, and leave one turned on or off since alone (eSh4AABt)', async () => {
+    await changeChecklist(engine, id, { op: 'add', text: 'Eggs' });
+    const off = async (page: KeptEdits) => {
+      const since = stampsOf(await now(), ['checklistMode']);
+      const mode = { on: false, body: 'Milk', was: 'Milk' };
+      page.noteAct(DB, { id, op: 'mode', mode, since }, never);
+    };
+    const page = new KeptEdits();
+    await off(page);
+    await twice(page);
+    expect(await fields()).toMatchObject({ body: 'Milk\n\n- [ ] Eggs', checklistMode: false });
+    await updateItem(engine, id, { checklistMode: true });
+    const other = new KeptEdits();
+    await off(other);
+    await updateItem(engine, id, { checklistMode: false });
+    await updateItem(engine, id, { checklistMode: true });
+    await twice(other);
+    expect((await fields()).checklistMode).toBe(true);
+  });
+
   it('add a new task once, at the end of its list, with what was done to it next', async () => {
     const list = (await engine.storage.get(id))!.spaceId;
     const NEW = '00000000-0000-4000-8000-0000000000bb';

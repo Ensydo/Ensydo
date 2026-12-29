@@ -522,6 +522,7 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   saveAgent: { core: ['access::RenameAgent'] },
   setAttachmentDeleted: { pending: 'm6z6i52m', feature: 'attachments.remove' },
   setAttachmentText: { bookkeeping: 'the text found in a file, kept for search' },
+  setChecklistMode: { core: ['checklist::Mode'] },
   setCheckin: { pending: 'cF33YnGC', feature: 'habits.check-in' },
   setFollow: { core: ['comments::Follow'] },
   setHabitDay: { pending: 'cF33YnGC', feature: 'habits.past-days' },

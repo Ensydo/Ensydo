@@ -1,4 +1,10 @@
-import type { ChecklistChange, ChecklistValues, Due, RepeatRule } from '@ensydo/kernel';
+import type {
+  ChecklistChange,
+  ChecklistMode,
+  ChecklistValues,
+  Due,
+  RepeatRule,
+} from '@ensydo/kernel';
 import type { Span } from '#lib/quickadd.js';
 import type { List, Task } from '#lib/tasks.js';
 
@@ -40,6 +46,11 @@ export type TaskDetailProps = {
    * none: the lines change through `onchecklist` (a draft's).
    */
   onchecklistchange?: (id: string, change: ChecklistChange) => void;
+  /**
+   * A saved task's notes made a checklist, or its checklist notes, as the core's `Mode` Event
+   * (DR-2); `text`: what the notes become. None: through `onchange` and `onchecklist` (a draft's).
+   */
+  onchecklistmode?: (id: string, mode: ChecklistMode, text: string) => void;
   ontoggle: (done: boolean) => void;
   ondelete: () => void;
   /** Out of the trash again, as the Trash's Restore */

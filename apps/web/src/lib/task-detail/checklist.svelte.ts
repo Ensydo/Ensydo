@@ -67,8 +67,13 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a value to write, not state
       const now = new Date().toISOString();
       ask(text);
-      editLines(id, Object.fromEntries(lines.map((i) => [i.id, { deletedAt: now }])));
-      p.onchange(id, { body: text, checklistMode: false }, was);
+      setMode(
+        id,
+        false,
+        was,
+        text,
+        Object.fromEntries(lines.map((i) => [i.id, { deletedAt: now }])),
+      );
       edit.wrote(text);
       return;
     }
@@ -81,8 +86,7 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
     const changes: Record<string, Partial<ChecklistValues>> = {};
     for (const [i, item] of split.items.entries())
       changes[await newId()] = { text: item.text, done: item.done ? now : null, order: orders[i]! };
-    if (split.items.length) editLines(id, changes);
-    p.onchange(id, { body: split.body, checklistMode: true }, was);
+    setMode(id, true, was, split.body, changes);
     // (Another task shown by now, its own description stays.)
     if (p.task.id === id) edit.wrote(split.body);
     // Straight to writing the next line.
@@ -153,6 +157,27 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
     if (!p.onchecklistchange) return editLines(id, lines);
     note(id, lines);
     p.onchecklistchange(id, change);
+  }
+  /**
+   * The mode set, with the notes that go with it and what becomes of the lines: the core's Event for
+   * a saved task, which goes by the lines that are stored. One that another device just added or
+   * changed may not be in the view yet: made from the view, it was left out of the notes (eSh4AABt).
+   */
+  function setMode(
+    id: string,
+    on: boolean,
+    was: string,
+    text: string,
+    lines: Record<string, Partial<ChecklistValues>>,
+  ) {
+    if (!p.onchecklistmode) {
+      if (Object.keys(lines).length) editLines(id, lines);
+      p.onchange(id, { body: text, checklistMode: on }, was);
+      return;
+    }
+    note(id, lines);
+    const picked = Object.entries(lines).map(([line, c]) => ({ id: line, text: c.text ?? '' }));
+    p.onchecklistmode(id, { on, body: was, was, ...(on ? { lines: picked } : {}) }, text);
   }
   // What the view shows is the view's again (its newer remote edits win).
   $effect(() => {

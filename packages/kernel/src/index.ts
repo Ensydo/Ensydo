@@ -1313,6 +1313,10 @@ export const setCheckin: typeof types.setCheckin = /* @__PURE__ */ port(
   'repo/habits.ts',
   'setCheckin',
 );
+export const setChecklistMode: typeof types.setChecklistMode = /* @__PURE__ */ port(
+  'repo/checklist.ts',
+  'setChecklistMode',
+);
 export const setContactProfile: typeof types.setContactProfile = /* @__PURE__ */ port(
   'sharing.ts',
   'setContactProfile',
