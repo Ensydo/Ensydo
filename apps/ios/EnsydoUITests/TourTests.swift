@@ -821,6 +821,27 @@ nonisolated final class TourTests: XCTestCase {
     see(milk, "the tasks again")
   }
 
+  // @feature:views.smart-board
+  @MainActor func testTodayAsABoard() {
+    let app = launch("-demo", "YES")
+    see(app.buttons["page menu"], "Today")
+    app.buttons["page menu"].tap()
+    app.buttons["view options"].tap()
+    let board = app.buttons["Board"].firstMatch
+    see(board, "the layouts")
+    board.tap()
+    see(app.switches["Cards"].firstMatch, "that it can have cards")
+    app.switches["Cards"].firstMatch.switches.firstMatch.tap()
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+    let columns = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH 'column '"))
+    see(columns.firstMatch, "the columns")
+    look(1)
+    app.swipeLeft()
+    look(1)
+    XCTAssert(columns.count > 1, "there's one column only")
+  }
+
   // @feature:board.columns
   // @feature:board.phone-swipe-columns
   // @feature:board.add-card

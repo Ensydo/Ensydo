@@ -238,7 +238,7 @@ private struct ViewCard<Model: Viewed>: View {
   }
 
   var body: some View {
-    if let o = page.shown.model?.options {
+    if let o = page.options {
       // Scrolls where large text or a phone on its side leaves no room for it all.
       ScrollView { card(o) }.scrollBounceBehavior(.basedOnSize).frame(width: 320)
     }
@@ -258,8 +258,16 @@ private struct ViewCard<Model: Viewed>: View {
           }
           .pickerStyle(.segmented)
         }
+      } else if page.boards != nil {
+        field("Layout") {
+          Picker("Layout", selection: Bindable(page).isBoard) {
+            Text("List").tag(false)
+            Text("Board").tag(true)
+          }
+          .pickerStyle(.segmented)
+        }
       }
-      if list?.isBoard == true {
+      if page.isBoard || list?.isBoard == true {
         Toggle(
           "Cards", isOn: .init(get: { o.cards }, set: { page.choose("cards", .bool($0)) })
         )
@@ -279,7 +287,7 @@ private struct ViewCard<Model: Viewed>: View {
           }
         }
       }
-      if Model.self == Today.self {
+      if Model.self == Today.self, !page.isBoard {
         field("Overdue") {
           choice(
             "Overdue", OverduePlace.allCases.map(\.rawValue), o.overdue.rawValue, Self.overdue,
