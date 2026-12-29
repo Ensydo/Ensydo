@@ -416,6 +416,8 @@ class OpenCardTest : NotesComposeTest() {
         handle = SavedStateHandle()
         kept = OpenCard(handle)
         ended(restore)
+        // (Read while the page is drawn already: before that, no task has a line.)
+        await { lines.value.value.isNotEmpty() }
         assertNull(ui.card)
         open(CardRequest(task.copy(id = "t2"), CardOrigin.None))
         assertEquals("", typedIn("checklist-add"))
