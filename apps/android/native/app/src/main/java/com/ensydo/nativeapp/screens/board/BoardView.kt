@@ -38,6 +38,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -154,6 +155,8 @@ fun BoardColumns(
     tone: Color? = null,
     /** The row of columns' scroll: given, a [BoardJumpMenu] beside the board moves it. */
     state: LazyListState = rememberLazyListState(),
+    /** The page the board is on: its header folds before the cards scroll ([headerFirst]) and before a card behind the bar is shown. */
+    page: LazyListState? = null,
 ) {
     // Who checked in to the board's routines today: its list's people, watched once.
     val faces = rememberRoutineFaces(board.routines, routineTaps.screens)
@@ -211,7 +214,11 @@ fun BoardColumns(
         delay(DROP_ANSWER_MS)
         drag.settle()
     }
-    RevealCard(ui, board, state, drag)
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    // Where the bar begins, however far down the board goes on under it or, its page's header not folded, off the screen.
+    var screen by remember { mutableIntStateOf(0) }
+    var bottom by remember { mutableFloatStateOf(0f) }
+    RevealCard(ui, board, state, drag, page) { (bottom - screen).coerceAtLeast(0f) }
     val fling = rememberColumnFling(state)
     // A drag's edge scroll leaves the board between columns: once it's dropped, it snaps to the nearest.
     var dragged by remember { mutableStateOf(false) }
@@ -219,9 +226,6 @@ fun BoardColumns(
         if (drag.card != null) dragged = true
         else if (dragged) state.scroll { with(fling) { performFling(0f) } }
     }
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    // Where the bar begins, however far down the board goes on under it or, its page's header not folded, off the screen.
-    var screen by remember { mutableIntStateOf(0) }
     val under = with(LocalDensity.current) { bottomRoom().toPx() }
     val clear by rememberUpdatedState { screen - under }
     val haptics = rememberHaptics()
@@ -267,9 +271,11 @@ fun BoardColumns(
     Box(
         modifier
             .fillMaxWidth()
+            .then(if (page != null) Modifier.headerFirst(page) else Modifier)
             .onGloballyPositioned {
                 origin = it.positionInRoot()
                 screen = it.findRootCoordinates().size.height
+                bottom = origin.y + it.size.height
             }
             .then(if (onDrop != null) Modifier.boardDrag(drag, { origin }, haptics::press, onDrop, hold = { hold }, listDrop = LocalListDrop.current) else Modifier),
     ) {
@@ -282,7 +288,7 @@ fun BoardColumns(
         ) {
             items(shown, key = { it.key }, contentType = { if (it is Shown.Tasks) "column" else it.key }) { col ->
                 when (col) {
-                    Shown.Routines -> RoutinesColumn(board.routines, routineAddLabel(board.id, board.name), routineTaps, faces, Modifier.width(width))
+                    Shown.Routines -> RoutinesColumn(board.routines, routineAddLabel(board.id, board.name), routineTaps, faces, ui, Modifier.width(width))
                     is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, board.options.view, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone)
                     is Shown.End -> Column(Modifier.width(width).fillMaxHeight().testTag("board-end")) {
                         if (col.add && onAddSection != null) AddSection(onAddSection)
@@ -402,13 +408,9 @@ private class ColumnSnap(
  * A board's item in its page: the page's height less [insetPx] (the header's room, what stays over
  * it once it scrolled up), the board at its top. (A height under the item's own, `fillParentMaxHeight`'s,
  * was centred in it: room above and below the columns, 6zRmgfRH.)
- *
- * A drag or a fling up scrolls the [page]'s header away before the column's cards, as on a list's
- * page; back down the cards go first, then the header comes (XGaGiSrD).
  */
 @Composable
-internal fun LazyItemScope.underHeader(insetPx: Int, page: LazyListState): Modifier = Modifier
-    .nestedScroll(remember(page) { HeaderFirst(page) })
+internal fun LazyItemScope.underHeader(insetPx: Int): Modifier = Modifier
     .layout { m, k ->
         val p = m.measure(k)
         val h = (p.height - insetPx).coerceAtLeast(0)
@@ -420,6 +422,14 @@ internal fun LazyItemScope.underHeader(insetPx: Int, page: LazyListState): Modif
         val p = m.measure(k.copy(minHeight = h, maxHeight = h))
         layout(p.width, k.maxHeight) { p.place(0, 0) }
     }
+
+/**
+ * Columns on a [page] whose header folds first: a drag or a fling up scrolls it away before the
+ * cards, as on a list's page; back down the cards go first, then the header comes (XGaGiSrD). Not
+ * for the events' box over a smart view's columns, which scrolls on its own.
+ */
+@Composable
+internal fun Modifier.headerFirst(page: LazyListState): Modifier = nestedScroll(remember(page) { HeaderFirst(page) })
 
 private class HeaderFirst(private val page: LazyListState) : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
@@ -515,8 +525,10 @@ internal fun routineAddLabel(id: String, name: String): String =
  */
 // @feature:board.habits-column @feature:areas.board
 @Composable
-internal fun RoutinesColumn(routines: List<ListRoutine>, addLabel: String, taps: RoutineTaps, faces: RoutineFaces, modifier: Modifier) {
+internal fun RoutinesColumn(routines: List<ListRoutine>, addLabel: String, taps: RoutineTaps, faces: RoutineFaces, ui: Chrome, modifier: Modifier) {
     val c = LocalColors.current
+    val list = rememberLazyListState()
+    FingerScrolls(list) { ui.listDragging = it }
     Column(modifier.fillMaxHeight().testTag("habits-column")) {
         Column {
             val add = taps.add
@@ -529,7 +541,7 @@ internal fun RoutinesColumn(routines: List<ListRoutine>, addLabel: String, taps:
                 iconColor = c.mutedForeground,
                 end = add?.let { a -> { HeadingIconButton(LucidePaths.Plus, addLabel, "list-habits-add", c.mutedForeground, a) } },
             )
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = columnRoom())) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), list, contentPadding = PaddingValues(bottom = columnRoom())) {
                 items(routines, key = { it.id }, contentType = { "routine" }) { r ->
                     ListRoutineRow(r, taps, faces[r.listId].orEmpty())
                 }
@@ -615,9 +627,11 @@ private fun AddSection(onAdd: (name: String) -> Unit) {
 @Composable
 private fun DoneColumn(tasks: List<TaskRow>, ui: Chrome, onOpenTask: (TaskRow) -> Unit, onCheck: (TaskRow, Boolean) -> Unit, modifier: Modifier) {
     val c = LocalColors.current
+    val list = rememberLazyListState()
+    FingerScrolls(list) { ui.listDragging = it }
     Column(modifier.fillMaxHeight().testTag("column-done")) {
         PartHeadingRow(PartHead.Completed, folded = false, onTap = null, background = c.background)
-        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = columnRoom())) {
+        LazyColumn(Modifier.fillMaxWidth(), list, contentPadding = PaddingValues(bottom = columnRoom())) {
             items(tasks, key = { it.id }, contentType = { "done" }) { t ->
                 TaskRowView(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)
             }

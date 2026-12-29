@@ -28,6 +28,7 @@ import com.ensydo.nativeapp.screens.LeaveWhenGone
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.board.isPhone
 import com.ensydo.nativeapp.screens.board.jumpSpot
+import com.ensydo.nativeapp.screens.board.headerFirst
 import com.ensydo.nativeapp.screens.board.underHeader
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.ListPageScreen
@@ -200,7 +201,7 @@ fun AreaBoardPage(
                     columnWidth = view?.columnWidth,
                     routineTaps = routineTaps,
                     pager = pager,
-                    modifier = underHeader(insetPx, listState),
+                    modifier = underHeader(insetPx).headerFirst(listState),
                 )
             }
         }
