@@ -62,3 +62,54 @@ test('a task moved on one device keeps what another wrote in it offline meanwhil
     await expect(card.getByTestId('comment')).toHaveText([/Seats booked/]);
   }
 });
+
+// (wfgdxuBA) The details close as the task goes to the other list. What was being typed for it was
+// dropped with them.
+// @feature:tasks.subtasks
+// @feature:tasks.checklist
+for (const kind of ['subtask', 'checklist line'] as const)
+  test(`a ${kind} being typed while another device moves the task goes along with it`, async ({
+    browser,
+  }) => {
+    const user = `e2e-move-typed-${kind.length}-${Date.now()}`;
+    const a = await (await browser.newContext()).newPage();
+    await setUp(a, user, async (s) => {
+      const home = await s.list('Home', { tasks: ['Plan trip'] });
+      await s.list('Holidays');
+      s.open(home);
+    });
+    const b = await (await browser.newContext()).newPage();
+    await anotherDevice(b, user);
+    await b.getByTestId('list').filter({ hasText: 'Home' }).click();
+    await tasks(b).filter({ hasText: 'Plan trip' }).getByTestId('task-title').click();
+    const detail = b.getByTestId('task-detail');
+    if (kind === 'subtask') {
+      await detail.getByTestId('detail-more').click();
+      await b.getByTestId('menu-subtask').click();
+      await detail.getByLabel('Add a subtask').fill('Book seats');
+    } else {
+      await detail.getByTestId('checklist-toggle').click();
+      await detail.getByTestId('checklist-add').fill('Book seats');
+      await saved(b);
+      await syncNow(b);
+      await syncNow(a);
+    }
+
+    await tasks(a).filter({ hasText: 'Plan trip' }).click({ button: 'right' });
+    await a.getByRole('menuitem', { name: 'Move to', exact: true }).click();
+    await a.getByRole('menuitem', { name: 'Holidays', exact: true }).click();
+    await saved(a);
+    await syncNow(a);
+
+    await expect(tasks(b).filter({ hasText: 'Plan trip' })).toHaveCount(0);
+    await b.getByTestId('list').filter({ hasText: 'Holidays' }).click();
+    await tasks(b).filter({ hasText: 'Plan trip' }).getByTestId('task-title').first().click();
+    if (kind === 'subtask')
+      await expect(detail.getByTestId('detail-subtasks').getByRole('listitem')).toHaveText([
+        'Book seats',
+      ]);
+    else
+      await expect(detail.getByTestId('checklist-item').getByRole('textbox')).toHaveValue(
+        'Book seats',
+      );
+  });
