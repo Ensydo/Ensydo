@@ -249,6 +249,25 @@ describe('setChecklistMode', () => {
     expect(await texts()).toEqual([]);
   });
 
+  // The Android app sends them with the switch alone.
+  it("keeps what was typed in the notes when there's nothing to switch (eSh4AABt)", async () => {
+    const storage = new Late();
+    const { e, task } = await setUp(storage);
+    const on = (was: string, body: string) => setChecklistMode(e, task, { on: true, body, was });
+    await updateItem(e, task, { checklistMode: false });
+    await e.historyWritten();
+    storage.first = () => updateItem(e, task, { checklistMode: true });
+    expect(await on('', 'For Sunday')).toBe(true);
+    expect(await fieldsOf(e, task)).toMatchObject({ body: 'For Sunday', checklistMode: true });
+    expect(await on('For Sunday', 'For Sunday')).toBe(false);
+    // A note has no checklist.
+    await updateItem(e, task, { checklistMode: false, kind: 'note' });
+    expect(await on('For Sunday', 'For Sunday\n- [ ] milk')).toBe(true);
+    const { body, checklistMode } = await fieldsOf(e, task);
+    expect(body).toBe('For Sunday\n- [ ] milk');
+    expect(checklistMode).toBe(false);
+  });
+
   it('makes lines of the notes with the IDs picked, and of a box that came in since (eSh4AABt)', async () => {
     const { e, task, lines, texts } = await setUp();
     const body = 'For Sunday\n- [ ] milk\n- [x] eggs';
