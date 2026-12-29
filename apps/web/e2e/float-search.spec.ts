@@ -169,6 +169,12 @@ test('phone float search: closing the keyboard keeps what was typed (tC557qOX)',
     // On the keyboard.
     await expect.poll(bottom).toBeLessThanOrEqual(500);
   };
+  /** The browser's id of the history entry shown */
+  const cdp = await ctx.newCDPSession(a);
+  const shown = async () => {
+    const { currentIndex, entries } = await cdp.send('Page.getNavigationHistory');
+    return entries[currentIndex]!.id;
+  };
   const above = (await bar.boundingBox())!.y;
 
   await test.step('nothing typed: it goes with the keyboard', async () => {
@@ -197,11 +203,16 @@ test('phone float search: closing the keyboard keeps what was typed (tC557qOX)',
     await input.tap();
     await keyboard(true);
     await expect.poll(bottom).toBeLessThanOrEqual(500);
+    await entry();
+    const own = await shown();
     // Android sends the page the keyboard's Back too, before the keyboard goes...
     await back();
     await keyboard(false);
     await a.waitForTimeout(700);
     await expect(result).toBeVisible();
+    // (Its own entry again, not a new one: the browser's next Back skipped the whole app then.)
+    await entry();
+    expect(await shown()).toBe(own);
     // ...or right after.
     await input.tap();
     await keyboard(true);
@@ -211,6 +222,8 @@ test('phone float search: closing the keyboard keeps what was typed (tC557qOX)',
     await keyboard(false);
     await a.waitForTimeout(700);
     await expect(result).toBeVisible();
+    await entry();
+    expect(await shown()).toBe(own);
   });
 
   await test.step('Back once more closes it, on the same page', async () => {
