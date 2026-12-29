@@ -424,6 +424,7 @@ struct DaySheet: View {
         .accessibilityAddTraits(.isHeader)
         Spacer(minLength: 8)
         if let shown {
+          if let day { DayRingView(day: day, routines: shown.routines) }
           step(.chevronLeft, "Previous day") { from = shown.prev }
           step(.chevronRight, "Next day") { from = shown.next }
         }
