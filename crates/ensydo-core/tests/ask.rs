@@ -1346,7 +1346,11 @@ fn a_list_shared_since_the_answer_is_told_before_a_task_is_made_in_it() {
 #[test]
 fn a_task_that_cannot_be_made_ends_the_making_there() {
     let mut w = World::with_inbox();
-    let before = w.records.len();
+    let tasks = |w: &World| {
+        let task = |r: &&LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == "item");
+        w.records.values().filter(task).count()
+    };
+    let before = tasks(&w);
     let make = |tasks: Vec<MadeTask>| AskEvent::Make {
         now: NOON,
         call: 9,
@@ -1363,7 +1367,7 @@ fn a_task_that_cannot_be_made_ends_the_making_there() {
         matches!(&outcome, Outcome::Made { ids } if ids.len() == 1),
         "{outcome:?}"
     );
-    assert_eq!(w.records.len(), before + 1);
+    assert_eq!(tasks(&w), before + 1);
 
     let ended = w.ask(make(vec![made(" ", trip)]));
     assert!(
