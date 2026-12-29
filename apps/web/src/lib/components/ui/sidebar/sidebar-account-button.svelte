@@ -14,7 +14,7 @@
 <button
   type="button"
   class={cn(
-    'hover:bg-sidebar-hover focus-ring data-[state=open]:bg-sidebar-accent flex h-[36px] min-w-0 items-center gap-2 rounded-lg ps-1 pe-1.5',
+    'hover:bg-sidebar-hover focus-ring data-[state=open]:bg-sidebar-accent flex h-[36px] min-w-0 items-center gap-2 rounded-lg ps-0.5 pe-1.5',
     className,
   )}
   {...rest}

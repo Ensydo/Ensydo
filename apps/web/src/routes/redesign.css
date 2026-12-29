@@ -187,14 +187,11 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
       [data-testid='sidebar-account-name'],
       [data-testid='sidebar-account'] > svg,
       [data-testid='filters-fold'],
-      [data-testid='sidebar-search'],
-      [data-testid='sidebar-search-field'],
       [data-testid='sidebar-updates'],
       [data-testid='sidebar-calendar-configure'],
       [data-testid='sidebar-history'],
       [data-testid='sidebar-support'],
-      [data-testid='calendar-sidebar'],
-      [data-testid='tools-strip']
+      [data-testid='calendar-sidebar']
     ) {
     transition: opacity var(--motion-panel) var(--ease-in-out);
   }
@@ -218,8 +215,6 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
       [data-testid='sidebar-account-name'],
       [data-testid='sidebar-account'] > svg,
       [data-testid='filters-fold'],
-      [data-testid='sidebar-search'],
-      [data-testid='sidebar-search-field'],
       [data-testid='sidebar-updates'],
       [data-testid='sidebar-calendar-configure'],
       [data-testid='sidebar-history'],
@@ -258,7 +253,18 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
     [data-testid='sidebar-support'] {
     box-shadow: var(--rd-sheet-ring);
   }
-  /* …and the switcher's place shows the current tool alone (SidebarHead, FOuGMSLj) */
+  /* …and the switcher's place shows the current tool alone (SidebarHead, FOuGMSLj). Out again, that
+     icon stays on top, unseen, a moment longer than the sidebar takes: the pointer on its way to it
+     is what brought the sidebar out, and the switcher's Lists is under it (pozF2KcF). */
+  [data-testid='tools-strip'] {
+    opacity: 0;
+    visibility: hidden;
+  }
+  html[data-islands]:not([data-glass-phone]) [data-testid='tools-strip'] {
+    transition:
+      opacity var(--motion-panel) var(--ease-in-out),
+      visibility 0s linear 620ms;
+  }
   html[data-islands]:not([data-glass-phone])
     :is(
       [data-slot='sidebar'][data-state='collapsed']
@@ -270,7 +276,56 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
         ):where(html[data-redesign-under] *)
     )
     [data-testid='tools-strip'] {
-    opacity: 1 !important;
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--motion-panel) var(--ease-in-out);
+  }
+  /* (Not with a board slid under: there the focus coming to the switcher is what brings it out) */
+  html[data-islands]:not([data-glass-phone])
+    [data-slot='sidebar'][data-state='collapsed']
+    [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek])
+    [data-testid='tools'] {
+    visibility: hidden;
+    transition:
+      opacity var(--motion-panel) var(--ease-in-out),
+      visibility 0s linear var(--motion-panel);
+  }
+  /* Search in the strip (pozF2KcF): its well cut to its icon, the button in it as wide (its focus
+     ring whole); out, the cut opens with the sidebar's edge. The icon never moves. */
+  html[data-islands]:not([data-glass-phone])
+    [data-slot='sidebar-container'][data-probe='sidebar']
+    [data-search-well] {
+    --head-icon: 26px;
+    clip-path: inset(-2px -2px -2px -2px round var(--radius-control));
+    transition: clip-path var(--motion-panel) var(--ease-in-out);
+    /* (Not none: the switch below only waits between two lengths) */
+    & > * {
+      max-width: 100%;
+    }
+  }
+  html[data-islands]:not([data-glass-phone])
+    :is(
+      [data-slot='sidebar'][data-state='collapsed']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]),
+      [data-slot='sidebar'][data-state='expanded']
+        [data-slot='sidebar-container'][data-probe='sidebar']:not(
+          [data-hover],
+          [data-held][data-held]
+        ):where(html[data-redesign-under] *)
+    )
+    [data-search-well] {
+    clip-path: inset(0 calc(100% - var(--head-icon) - 6px) 0 0 round var(--radius-control));
+    & > * {
+      max-width: var(--head-icon);
+      /* motion-exception: no motion, a switch once the cut is there (at once, the name vanished in the open) */
+      transition: max-width 0s var(--motion-panel);
+    }
+    /* The bot at its end, cut away: no stop for the keyboard */
+    & > :not(:first-child) {
+      visibility: hidden;
+      /* motion-exception: no motion, a switch once the cut is there */
+      transition: visibility 0s linear var(--motion-panel);
+    }
   }
   /* The open list in the strip (folded and not peeking, or a board slid under it): its icon on a
      chip of its colour (the row's own pill would be cut at the strip's edge), and a dot in its
@@ -834,7 +889,10 @@ html.dark [data-testid='sidebar-head'] :is([data-tool-track], [data-search-well]
   --rd-tool-chip: oklab(from var(--background) calc(l + 0.022) a b);
   background: oklab(from var(--rd-tool-chip) calc(l - 0.034) a b) !important;
 }
-html.dark [data-testid='sidebar-head'] [data-tool-track] > [aria-current='page'] {
+html.dark
+  [data-testid='sidebar-head']
+  [data-tool-track]
+  > :is([aria-current='page'], [data-current]) {
   background: var(--rd-tool-chip) !important;
 }
 

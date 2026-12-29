@@ -49,7 +49,8 @@
     };
     const place = () => {
       pending = null;
-      if (!el.isConnected) return;
+      // (Its tip may be gone by now: the sidebar coming out shows the name itself, pozF2KcF)
+      if (!el.isConnected || !el.dataset.tip) return;
       anchor = el;
       label = el.dataset.tip ?? '';
       keys = el.dataset.tipKeys?.split(' ') ?? [];
