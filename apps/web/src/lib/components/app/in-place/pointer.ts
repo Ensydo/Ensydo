@@ -4,11 +4,14 @@
  */
 let downOn: Element | null = null;
 let at = 0;
+/** Where on the screen (null: a key's click, which has no place) */
+let point: { x: number; y: number } | null = null;
 
 if (typeof window !== 'undefined') {
-  const note = (e: Event) => {
+  const note = (e: MouseEvent) => {
     downOn = e.target as Element | null;
     at = performance.now();
+    point = e.type === 'click' && !e.detail ? null : { x: e.clientX, y: e.clientY };
   };
   window.addEventListener('pointerdown', note, { capture: true });
   // The click itself too: a press can be lost (a scroller's), the button clicked is the one
@@ -21,6 +24,15 @@ const BUTTON = 'button, [role=button], [role=combobox], a';
 
 /** Not on the page: InPlaceMenu puts a menu anchored to it in the middle of the screen */
 const NOWHERE = typeof document !== 'undefined' ? document.createElement('span') : null;
+
+/** Where the buttons that opened a menu were pressed (pressedAt) */
+const presses = new WeakMap<HTMLElement, { x: number; y: number }>();
+
+/**
+ * Where `el` was pressed when it opened its menu, if a finger or a mouse did: where the menu
+ * belongs once `el` has left the screen (New in Browse's card, which closes as New opens).
+ */
+export const pressedAt = (el: HTMLElement) => presses.get(el) ?? null;
 
 /**
  * Where a menu opening now goes: under the button just pressed (or focused, by keys), or, when
@@ -35,5 +47,9 @@ export function anchorNow(): HTMLElement | null {
       : null;
   const el = pressed?.isConnected ? pressed : focused;
   if (el?.closest('[data-sheet]')) return null;
+  if (el) {
+    if (el === pressed && point) presses.set(el, point);
+    else presses.delete(el);
+  }
   return el ?? NOWHERE;
 }
