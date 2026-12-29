@@ -72,17 +72,20 @@ nonisolated extension TourTests {
   ) -> [String: CGFloat] {
     guard let root else { return [:] }
     var found: [String: [CGFloat]] = [:]
+    // The first pages have words of their own instead of a title, a button's on one.
+    var titles: [CGFloat] = []
     func collect(_ element: any XCUIElementSnapshot) {
       let name = element.identifier.isEmpty ? element.label : element.identifier
       if !name.isEmpty, element.frame.height > 0 {
         found["\(element.elementType.rawValue) \(name)", default: []].append(element.frame.minY)
       }
+      if element.identifier == "page title" || element.label == title, element.frame.height > 0 {
+        titles.append(element.frame.minY)
+      }
       element.children.forEach(collect)
     }
     collect(root)
-    // The first pages have words of their own instead, a button's on one.
-    let names = found.filter { $0.key.hasSuffix(" page title") || $0.key.hasSuffix(" \(title)") }
-    guard let top = names.values.joined().min() else { return [:] }
+    guard let top = titles.min() else { return [:] }
     return found.compactMapValues { $0.count == 1 ? $0[0] - top : nil }
   }
 
