@@ -51,6 +51,13 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
         private val month = javaClass.getResource("/calendar-month.json")!!.readText()
         private val days = javaClass.getResource("/calendar-days.json")!!.readText()
 
+        private val board = JSONObject(javaClass.getResource("/smart-board-today.json")!!.readText())
+            .put("today", JSONObject(days).getString("today")).toString()
+
+        /** Upcoming is a board: its list was never read. */
+        @Volatile
+        var asBoard = false
+
         @Volatile
         var slow = CountDownLatch(0)
 
@@ -60,8 +67,9 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
         }
 
         override fun read(key: String): String? {
-            if (key == Route.Upcoming.coreKey) return upcoming
+            if (key == Route.Upcoming.coreKey) return upcoming.takeIf { !asBoard }
             val asked = JSONObject(key)
+            if (asked.getString("screen") == "smartBoard") return board
             slow.await()
             return when (asked.getString("screen")) {
                 "calendar" -> month
@@ -82,8 +90,10 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
     private lateinit var root: View
     private val prefs = ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("upcoming-header-test", Context.MODE_PRIVATE)
 
-    private fun place(look: String) {
+    private fun place(look: String, board: Boolean = false) {
+        core.asBoard = board
         val vm = UpcomingViewModel(core)
+        if (board) vm.setLayout("board")
         val calendar = CalendarViewModel(core, object : CalendarRangeStore {
             override fun range() = CalendarRange.Month
             override fun save(range: CalendarRange) = Unit
@@ -95,7 +105,7 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
                 EnsydoTheme { UpcomingPlace(UpcomingPartStore { prefs }, vm, calendar, ui, {}, { _, _ -> }, onRoutine = { _, _, _ -> }) }
             }
         }
-        await { count("upcoming-part-list") == 1 && count("section-schedule") + count("tasks") > 0 }
+        await { if (board) count("board") == 1 && vm.today != null else count("upcoming-part-list") == 1 && count("section-schedule") + count("tasks") > 0 }
         rule.waitForIdle()
     }
 
@@ -103,12 +113,17 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
     private fun shown(): Map<String, Part> {
         val all = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
         rule.runOnUiThread { root.draw(Canvas(all)) }
-        return PARTS.flatMap { tag -> rule.onAllNodesWithTag(tag).fetchSemanticsNodes().map { tag to it } }.associate { (tag, node) ->
-            val at = node.boundsInRoot
+        fun part(at: Rect, text: String = ""): Part {
             val pixels = IntArray(at.width.toInt() * at.height.toInt())
             if (pixels.isNotEmpty()) all.getPixels(pixels, 0, at.width.toInt(), at.left.toInt(), at.top.toInt(), at.width.toInt(), at.height.toInt())
-            tag to Part(at, node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty(), pixels.contentHashCode())
+            return Part(at, text, pixels.contentHashCode())
         }
+        val parts = TAGS.flatMap { (tag, name) -> rule.onAllNodesWithTag(tag).fetchSemanticsNodes().map { name to it } }.associate { (name, node) ->
+            name to part(node.boundsInRoot, node.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty())
+        }
+        // The icon has no tag: it's what is left of the title.
+        val title = parts[TITLE]?.at?.takeIf { !it.isEmpty } ?: return parts
+        return parts + (ICON to part(Rect(0f, title.top, title.left, title.bottom)))
     }
 
     /**
@@ -126,32 +141,41 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
             rule.mainClock.advanceTimeByFrame()
             frames += shown()
         }
-        go()
-        repeat(12) { frame() }
-        core.slow.countDown()
-        repeat(40) {
+        fun answered() = frames.last()[TITLE]?.text.let { !it.isNullOrEmpty() && it != before[TITLE]?.text }
+        try {
+            go()
+            repeat(12) { frame() }
+        } finally {
+            core.slow.countDown()
+        }
+        // The core answers on its own thread, when it gets to it; then the frames of what moves.
+        val until = System.nanoTime() + 20_000_000_000
+        while (!answered() && System.nanoTime() < until) {
             Thread.sleep(5)
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             frame()
         }
+        repeat(30) { frame() }
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         val after = shown()
-        assertTrue("$name: a title", after["list-title"]?.text.orEmpty().isNotEmpty())
-        assertNotEquals("$name: another view", before["list-title"]?.text, after["list-title"]?.text)
+        assertTrue("$name: a title", after[TITLE]?.text.orEmpty().isNotEmpty())
+        assertNotEquals("$name: another view", before[TITLE]?.text, after[TITLE]?.text)
         if (moves) {
-            val titles = setOf(before["list-title"]?.text, after["list-title"]?.text)
-            val gone = frames.withIndex().filter { (_, f) -> f["list-title"]?.text !in titles || (before.keys intersect after.keys).any { f[it]?.at?.isEmpty != false } }
+            val titles = setOf(before[TITLE]?.text, after[TITLE]?.text)
+            val gone = frames.withIndex().filter { (_, f) -> f[TITLE]?.text !in titles || (before.keys intersect after.keys).any { f[it]?.at?.isEmpty != false } }
             assertTrue("$name: parts missing\n" + gone.joinToString("\n"), gone.isEmpty())
             return
         }
-        val wrong = PARTS.mapNotNull { tag ->
+        val wrong = (before.keys + after.keys).mapNotNull { tag ->
             val steps = (listOf(before) + frames + after).map { it[tag] }.fold(emptyList<Part?>()) { all, s -> if (all.isNotEmpty() && all.last() == s) all else all + s }
             "$tag: $steps".takeIf { steps != listOf(before[tag], after[tag]).distinct() }
         }
         assertTrue("$name:\n" + wrong.joinToString("\n"), wrong.isEmpty())
-        assertEquals("$name: the title's place", before["list-title"]?.at?.topLeft, after["list-title"]?.at?.topLeft)
-        assertEquals("$name: search's place", before["page-search"]?.at, after["page-search"]?.at)
+        assertEquals("$name: the title's place", before[TITLE]?.at?.topLeft, after[TITLE]?.at?.topLeft)
+        for (part in listOf(ICON, "page-search", MENU)) assertEquals("$name: $part stays", before[part]?.at, after[part]?.at)
+        assertEquals("$name: the same icon", before[ICON], after[ICON])
+        assertTrue("$name: the icon, search and the menu are there", after.keys.containsAll(listOf(ICON, "page-search", MENU)))
     }
 
     private fun tapAgain() = rule.runOnUiThread { ui.placeAgain!!.tap() }
@@ -188,6 +212,16 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
     @Config(qualifiers = "w412dp-h800dp-xxhdpi")
     fun the_header_that_scrolls_away_keeps_them_too() = goesRound("E")
 
+    /** Upcoming as a board, whose list was never read: Today's day is the board's. */
+    // @feature:views.smart-board
+    @Test
+    @Config(qualifiers = "w412dp-h800dp-xxhdpi")
+    fun a_board_keeps_them_too() {
+        place("F", board = true)
+        // (The board has no switch: by the bar's Upcoming, through them all and back.)
+        for (view in listOf("3day", "week", "month", "list", "3day")) watch("board, tapped again to $view") { tapAgain() }
+    }
+
     /** The list scrolled a little first (further, the switch is out of sight and the bar's tap goes to the top), then the calendar turned to another page. */
     private fun scrolled(look: String) {
         place(look)
@@ -215,6 +249,11 @@ class UpcomingHeaderStaysTest : NotesComposeTest() {
     fun and_where_it_became_the_island() = scrolled("D")
 
     private companion object {
-        val PARTS = listOf("list-title", "page-search", "view-options", "more", "calendar-today", "calendar-view")
+        const val TITLE = "title"
+        const val ICON = "icon"
+        const val MENU = "menu"
+
+        /** The header's parts by their tags; the ⋮ is the list's or the calendar's. */
+        val TAGS = listOf("list-title" to TITLE, "page-search" to "page-search", "view-options" to "view-options", "calendar-today" to "calendar-today", "more" to MENU, "calendar-view" to MENU)
     }
 }
