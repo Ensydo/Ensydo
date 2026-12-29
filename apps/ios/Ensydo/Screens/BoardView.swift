@@ -59,6 +59,7 @@ struct BoardView: View {
     .scrollTargetBehavior(.viewAligned)
     .scrollPosition(id: $at)
     .background(Tone.background)
+    .jumps(columns: jumps, to: $at)
     .animation(.snappy, value: model.shown)
     .task(id: page.look) { await model.run(page.look) }
     .onChange(of: at) { place() }
@@ -80,6 +81,21 @@ struct BoardView: View {
       parts += [group.kind, group.date, group.tag, group.priority.map(String.init)]
     }
     return parts.compactMap(\.self).joined(separator: " ")
+  }
+
+  private var jumps: [Jump] {
+    guard let board = model.shown else { return [] }
+    return board.columns.map { column in
+      let name =
+        if let head = board.head(column) {
+          Words.name(head.name ?? "")
+        } else if let key = column.key.group {
+          GroupHeading(key).title ?? String(localized: "Others")
+        } else {
+          board.hasSections ? String(localized: "No section") : Words.name(board.name)
+        }
+      return Jump(id: Self.name(column.key), name: name, count: column.count)
+    }
   }
 
   /// Until it's swiped, the first column is the one in view.
