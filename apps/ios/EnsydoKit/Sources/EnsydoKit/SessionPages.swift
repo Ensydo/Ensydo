@@ -29,8 +29,11 @@ extension Session {
 // MARK: Comments
 
 extension Session {
-  public func edit(_ comment: TaskCard.Comment, _ body: String) {
-    send("comments", "edit", ["id": .string(comment.id), "body": .string(body)])
+  /// `was`: its text as the edit began; what came into it since stays.
+  public func edit(_ comment: TaskCard.Comment, _ body: String, over was: String) {
+    send(
+      "comments", "edit",
+      ["id": .string(comment.id), "body": .string(body), "was": .string(was)])
   }
 
   public func deleteComment(_ id: String) {
