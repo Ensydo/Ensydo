@@ -2186,6 +2186,12 @@ public final class Session {
     send("settings", "update", ["changes": .object(changes)])
   }
 
+  // @feature:tasks.detail-actions
+  /// One of `Settings.detailOptions` as a button in a task's details, or only under ⋯.
+  public func show(detailAction id: String, _ on: Bool) {
+    send("settings", "detailAction", ["id": .string(id), "on": .bool(on)])
+  }
+
   /// On every task that has it, with the tags inside it; onto one that exists, they merge.
   public func renameTag(_ tag: String, to name: String) {
     send("batch", "renameTag", ["from": .string(tag), "to": .string(name)])

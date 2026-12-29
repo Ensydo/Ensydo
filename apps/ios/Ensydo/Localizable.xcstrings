@@ -1667,6 +1667,16 @@
         }
       }
     },
+    "%lld shown": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sichtbar"
+          }
+        }
+      }
+    },
     "%lld subtasks": {
       "localizations": {
         "de": {
@@ -4433,6 +4443,16 @@
         }
       }
     },
+    "Buttons in task details": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buttons in den Aufgabendetails"
+          }
+        }
+      }
+    },
     "Buy milk #shopping": {
       "localizations": {
         "de": {
@@ -4839,6 +4859,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sicherungsdatei wählen"
+          }
+        }
+      }
+    },
+    "Choose buttons": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buttons wählen"
           }
         }
       }
@@ -13927,6 +13957,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eingeblendet"
+          }
+        }
+      }
+    },
+    "Shown as icons next to ⋯ at the bottom of a task’s details. The rest stay in ⋯. On all your devices.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werden als Symbole neben ⋯ unten in den Aufgabendetails gezeigt. Der Rest bleibt in ⋯. Auf allen deinen Geräten."
           }
         }
       }

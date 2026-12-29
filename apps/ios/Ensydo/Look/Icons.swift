@@ -17,6 +17,8 @@ enum Icon: String, CaseIterable {
   case attachment = "paperclip"
   case ban = "ban"
   case bell = "bell"
+  case bellOff = "bell-off"
+  case subtask = "list-tree"
   case calendar = "calendar-days"
   case calendarBlank = "calendar"
   case calendarCheck = "calendar-check"

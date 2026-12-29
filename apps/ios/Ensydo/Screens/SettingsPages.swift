@@ -49,6 +49,7 @@ struct AppearancePage: View {
         Toggle("Notes view", isOn: $notes).tint(Tone.primary)
           .accessibilityIdentifier("notes view")
       }
+      DetailActionsGroup(settings: settings)
       // @feature:settings.swipe-actions
       SettingsGroup("Gestures", hint: "What swiping a task all the way does.") {
         swipe("Swipe right", settings.prefs.swipeRight, "swipeRight", settings.swipeOptions)
