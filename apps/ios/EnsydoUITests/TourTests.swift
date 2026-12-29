@@ -777,6 +777,37 @@ nonisolated final class TourTests: XCTestCase {
     }
   }
 
+  /// A picture copied in another app goes onto the task from the paperclip's menu; copied words
+  /// don't offer it.
+  // @feature:attachments.add
+  @MainActor func testPasteAPicture() throws {
+    let sheet = CGRect(x: 0, y: 0, width: 200, height: 200)
+    let picture = UIGraphicsImageRenderer(bounds: sheet).image { on in
+      UIColor.systemTeal.setFill()
+      on.fill(sheet)
+    }
+    UIPasteboard.general.string = "Only words"
+    var app = launch("-demo", "YES", "-card", "Water the plants")
+    see(app.buttons["attach"], "the paperclip")
+    app.buttons["attach"].tap()
+    see(app.buttons["Files"], "where files come from")
+    XCTAssertFalse(app.buttons["Paste"].exists, "words aren't a file")
+
+    UIPasteboard.general.image = picture
+    app = launch("-demo", "YES", "-card", "Water the plants")
+    see(app.buttons["attach"], "the paperclip")
+    app.buttons["attach"].tap()
+    see(app.buttons["Paste"], "Paste")
+    app.buttons["Paste"].tap()
+    // iOS asks whether the app may read what another one copied.
+    let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"]
+    if allow.waitForExistence(timeout: 5) { allow.tap() }
+    let file = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'file '")
+    ).firstMatch
+    see(file, "the picture on its task")
+  }
+
   @MainActor private func tile(of file: URL) -> XCUIElement {
     let app = launch(
       "-demo", "YES", "-card", "Water the plants", "-attach", file.path, "-owntiles", "YES")
