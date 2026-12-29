@@ -51,6 +51,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.findRootCoordinates
@@ -353,19 +356,22 @@ private const val TURN = 0.25f
 /**
  * The board's fling: it snaps a column to the middle. A quick swipe goes on to the next one (stock);
  * let go slowly, the column turns once it was pulled past a quarter ([TURN]), not only past half.
+ * On a phone it turns one column however fast the swipe was; a tablet's, with several in sight, runs on.
  */
 @Composable
 private fun rememberColumnFling(state: LazyListState): FlingBehavior {
     val quick = with(LocalDensity.current) { 400.dp.toPx() }
-    val provider = remember(state, quick) { ColumnSnap(state, quick) }
+    val phone = isPhone()
+    val provider = remember(state, quick, phone) { ColumnSnap(state, quick, one = phone) }
     LaunchedEffect(provider) { snapshotFlow { state.isScrollInProgress }.collect { if (!it) provider.rested() } }
     return rememberSnapFlingBehavior(provider)
 }
 
-/** Below [quick] (px/s) a fling is a slow let-go: Compose's own limit for a snap. */
+/** Below [quick] (px/s) a fling is a slow let-go: Compose's own limit for a snap. With [one] a fling goes no further than the next column. */
 private class ColumnSnap(
     private val state: LazyListState,
     private val quick: Float,
+    private val one: Boolean,
     private val stock: SnapLayoutInfoProvider = SnapLayoutInfoProvider(state, SnapPosition.Center),
 ) : SnapLayoutInfoProvider by stock {
     /** The column in the middle when the board last stood still, and how far from the middle it was. */
@@ -378,6 +384,10 @@ private class ColumnSnap(
     fun rested() {
         from = state.layoutInfo.visibleItemsInfo.minByOrNull { abs(away(it)) }?.let { it.index to away(it) }
     }
+
+    /** How far a fling runs before it snaps: past other columns, where it may. */
+    override fun calculateApproachOffset(velocity: Float, decayOffset: Float): Float =
+        if (one) 0f else stock.calculateApproachOffset(velocity, decayOffset)
 
     override fun calculateSnapOffset(velocity: Float): Float {
         val (index, was) = from ?: return stock.calculateSnapOffset(velocity)
@@ -395,9 +405,13 @@ private class ColumnSnap(
  * A board's item in its page: the page's height less [insetPx] (the header's room, what stays over
  * it once it scrolled up), the board at its top. (A height under the item's own, `fillParentMaxHeight`'s,
  * was centred in it: room above and below the columns, 6zRmgfRH.)
+ *
+ * A drag or a fling up scrolls the [page]'s header away before the column's cards, as on a list's
+ * page; back down the cards go first, then the header comes (XGaGiSrD).
  */
 @Composable
-internal fun LazyItemScope.underHeader(insetPx: Int): Modifier = Modifier
+internal fun LazyItemScope.underHeader(insetPx: Int, page: LazyListState): Modifier = Modifier
+    .nestedScroll(remember(page) { HeaderFirst(page) })
     .layout { m, k ->
         val p = m.measure(k)
         val h = (p.height - insetPx).coerceAtLeast(0)
@@ -409,6 +423,11 @@ internal fun LazyItemScope.underHeader(insetPx: Int): Modifier = Modifier
         val p = m.measure(k.copy(minHeight = h, maxHeight = h))
         layout(p.width, k.maxHeight) { p.place(0, 0) }
     }
+
+private class HeaderFirst(private val page: LazyListState) : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+        if (available.y < 0f) Offset(0f, -page.dispatchRawDelta(-available.y)) else Offset.Zero
+}
 
 /** A phone's width (the web's `shell.phone`), not a tablet's: the window's, so a board stays as it is when a task opens beside it. */
 @Composable
