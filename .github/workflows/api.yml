@@ -26,6 +26,7 @@ on:
       - 'Dockerfile'
       - 'dev/compose.e2e.yaml'
       - 'dev/stack-logs.sh'
+      - 'dev/stack-pull.sh'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'patches/**'
@@ -40,6 +41,7 @@ on:
       - 'Dockerfile'
       - 'dev/compose.e2e.yaml'
       - 'dev/stack-logs.sh'
+      - 'dev/stack-pull.sh'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'patches/**'
@@ -85,6 +87,8 @@ jobs:
       - name: Start the stack
         run: |
           # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
+          dev/stack-pull.sh $COMPOSE
+          # shellcheck disable=SC2086
           $COMPOSE up -d --wait ensydo ensydo-billing ensydo-creem mailpit ||
             { dev/stack-logs.sh $COMPOSE; exit 1; }
 
