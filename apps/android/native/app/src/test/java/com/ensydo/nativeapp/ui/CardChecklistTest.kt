@@ -253,7 +253,7 @@ class CardChecklistTest {
         // The toggle waits for the notes' editor, which answers off the main thread.
         compose.await { heard.any { "Mode" in it } }
         compose.waitForIdle()
-        assertEquals(listOf("t1:Mode(on=true, body=)"), heard)
+        assertEquals(listOf("t1:Mode(on=true, body=, was=)"), heard)
     }
 
     // TalkBack says whether it's on, and what a double tap does.
@@ -370,7 +370,7 @@ class CardChecklistTest {
         // The toggle waits for the notes' editor, which answers off the main thread.
         compose.await { heard.any { "Mode" in it } }
         compose.waitForIdle()
-        assertEquals(listOf("t1:Add(text=Butter)", "t1:Mode(on=false, body=)"), heard)
+        assertEquals(listOf("t1:Add(text=Butter)", "t1:Mode(on=false, body=, was=)"), heard)
     }
 
     // @feature:tasks.checklist-mode
