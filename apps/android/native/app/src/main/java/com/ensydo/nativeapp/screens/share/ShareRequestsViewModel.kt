@@ -38,7 +38,8 @@ data class ShareRequestsState(
 /**
  * Share requests (ShareRequests.svelte; servers without user discovery): the core's invitations
  * screen's `requests` while [active] (signed in), answered through the core's sharing events
- * `acceptRequest` (with the security code shown) and `declineRequest`.
+ * `acceptRequest` (with the security code shown) and `declineRequest`; those to join a group
+ * (`groupRequests`) through its groups events of the same names.
  */
 class ShareRequestsViewModel(private val screens: ScreenSource) : ViewModel() {
     private val _state = MutableStateFlow(ShareRequestsState())
@@ -62,11 +63,16 @@ class ShareRequestsViewModel(private val screens: ScreenSource) : ViewModel() {
             }
         }
         viewModelScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-            screens.checkins.collect { json ->
-                val done = ShareRequestDone.parse(json) ?: return@collect
-                if (shown) _state.update { it.copy(answering = null, failed = !done.ok && !done.keyChanged, keyChanged = done.keyChanged) }
-            }
+            screens.checkins.collect(::ended)
         }
+        viewModelScope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
+            screens.groupsDone.collect(::ended)
+        }
+    }
+
+    private fun ended(json: String) {
+        val done = ShareRequestDone.parse(json) ?: return
+        if (shown) _state.update { it.copy(answering = null, failed = !done.ok && !done.keyChanged, keyChanged = done.keyChanged) }
     }
 
     /** Signed in with an account: the requests are shown; else none, and nothing of the last account's stays. */
@@ -100,12 +106,13 @@ class ShareRequestsViewModel(private val screens: ScreenSource) : ViewModel() {
         val now = System.currentTimeMillis()
         _state.update { it.copy(answering = row.requestId, failed = false, keyChanged = false) }
         screens.send {
-            JSONObject().put("feature", "sharing").put("event", if (yes) "acceptRequest" else "declineRequest").put("now", now)
-                .put("requestId", row.requestId)
+            JSONObject().put("feature", if (row.toGroup) "groups" else "sharing")
+                .put("event", if (yes) "acceptRequest" else "declineRequest").put("now", now)
+                .put(if (row.toGroup) "request" else "requestId", row.requestId)
                 // What's trusted and noted is what was shown: the core refuses anything else.
                 .apply {
                     if (yes) {
-                        put("expectedFingerprint", row.fingerprint).put("from", row.fromId).put("spaceId", row.spaceId)
+                        put("expectedFingerprint", row.fingerprint).put("from", row.fromId).put(if (row.toGroup) "group" else "spaceId", row.spaceId)
                             .put("keyChanged", row.keyChanged)
                         row.email?.let { put("email", it) }
                     }
