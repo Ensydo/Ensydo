@@ -82,6 +82,25 @@ class ListDropTest {
         assertEquals(0, opened)
     }
 
+    /** From an option of Quick edit straight into Browse's column: it only moves. */
+    // @feature:tasks.move
+    @Test
+    fun overBrowsesColumnQuickEditLetsGo() {
+        drop.browseSlot = Rect.Zero
+        drop.columnEnd = 300f
+        drop.quick.bounds = Rect(400f, 200f, 600f, 300f)
+        drop.quick.options["done"] = Rect(400f, 200f, 600f, 300f)
+        drop.start("t1")
+        drop.move(Offset(500f, 220f))
+        drop.quick.open()
+        drop.move(Offset(500f, 220f))
+        assertEquals("done", drop.quick.target)
+        drop.move(Offset(150f, 220f))
+        assertNull(drop.quick.target)
+        assertTrue(drop.end(dropped = true))
+        assertEquals(listOf("t1" to "home"), moves)
+    }
+
     // @feature:tasks.move
     @Test
     fun droppedOnAListInBrowseItMovesThere() {
