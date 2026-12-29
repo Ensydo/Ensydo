@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::comments::comments_of;
-use super::gone::{changes_here, id_here, item_here};
+use super::gone::{changes_here, find_item, id_here, item_here};
 use super::write::{
     fresh, key_id_for, list_there, pruned, update_entries_and, update_fields, update_fields_many,
     update_fields_typed,
@@ -1238,8 +1238,8 @@ impl Moved for NoMoved {
 /// copies are purged instead. Returns the task's new ID.
 ///
 /// A task another device has just moved is moved on from where it is now, and `moved` is told of it
-/// there. Not with derived IDs ([`CopyIds::RANDOM`]): that's a sync making a move another device
-/// may have made already.
+/// there; `parent` is found the same way. Not with derived IDs ([`CopyIds::RANDOM`]): that's a sync
+/// making a move another device may have made already.
 ///
 /// # Errors
 /// As [`move_item`]; what `moved` or `ids` fail with.
@@ -1252,11 +1252,18 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     members: Option<&[String]>,
     ids: &mut impl CopyIds,
 ) -> Result<String> {
-    let here = if noted(ids) {
-        id_here(engine, id).await?
-    } else {
-        id.to_owned()
-    };
+    let mut here = id.to_owned();
+    let mut parent = parent.map(str::to_owned);
+    if noted(ids) {
+        here = id_here(engine, id).await?;
+        // The parent may have moved too (an Undo puts it back first): the one in this list now.
+        if let Some(under) = parent.as_mut().filter(|p| !p.is_empty())
+            && let Some(there) = find_item(engine, under).await?
+            && there.space_id == list_id
+        {
+            *under = there.id;
+        }
+    }
     let id = here.as_str();
     let kids = tree_of(engine, id).await?.kids;
     let mut copies = Copies {
@@ -1266,7 +1273,7 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     // Each task's ID before and after, the task's own first.
     let mut pairs: Vec<(String, String)> = Vec::new();
     // `move`, depth first as TS recurses: a task, then each of its subtasks with theirs.
-    let mut stack: Vec<(String, Option<String>)> = vec![(id.to_owned(), parent.map(str::to_owned))];
+    let mut stack: Vec<(String, Option<String>)> = vec![(id.to_owned(), parent)];
     while let Some((from, under)) = stack.pop() {
         let copy = ids
             .copy_id(&from, under.as_deref().unwrap_or(list_id))

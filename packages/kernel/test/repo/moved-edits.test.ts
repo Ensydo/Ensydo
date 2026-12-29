@@ -148,6 +148,27 @@ describe('an edit of a task another device has just moved', () => {
     }
   });
 
+  it('goes back under its parent, which went back before it', async () => {
+    const { a } = await two(new FakeServer());
+    const from = await createList(a, { name: 'From', order: 'a0' });
+    const to = await createList(a, { name: 'To', order: 'a1' });
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    const sub = await createItem(a, from, { title: 'sub', order: 'a0', parent: x });
+    const subsub = await createItem(a, from, { title: 'subsub', order: 'a0', parent: sub });
+    // Picked with x, but not sub: x takes both along, then subsub is where it goes already.
+    const there = [await moveTree(a, x, to), await moveTree(a, subsub, to)];
+    await moveTree(a, there[0]!, from);
+    await moveTree(a, there[1]!, from, sub);
+    const items = (await a.storage.all()).flatMap((r) =>
+      r.payload?.type === 'item' ? [{ id: r.id, spaceId: r.spaceId, ...r.payload.fields }] : [],
+    );
+    const by = Object.fromEntries(items.map((i) => [i.title, i]));
+    expect(items).toHaveLength(3);
+    expect(items.every((i) => i.spaceId === from)).toBe(true);
+    expect(by.sub!.parent).toBe(by.x!.id);
+    expect(by.subsub!.parent).toBe(by.sub!.id);
+  });
+
   it('stays, once, where it was moved to on both devices', async () => {
     const { a, x, to, items } = await moved();
     const before = await items();
