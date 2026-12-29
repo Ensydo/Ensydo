@@ -86,6 +86,20 @@ describe('routineOf', () => {
     });
   });
 
+  it('a period or a person it can’t read leaves the goal and anyone, not a routine that’s never due', () => {
+    const goal: HabitGoal = { per: 'week', count: 2 };
+    const often = (o: unknown) => routineOf({ goal, often: o as HabitOften }).often;
+    const byGoal = { type: 'times', per: 'week', count: 2 };
+    expect(often({ type: 'times', per: 'season', count: 3 })).toEqual(byGoal);
+    expect(often({ type: 'every', n: 2, unit: 'season', from: 'done' })).toEqual(byGoal);
+    expect(often({ type: 'on-weekends', per: 'day', count: 3 })).toEqual(byGoal);
+    expect(often({ type: 'after-rain', unit: 'day', n: 3 })).toEqual(byGoal);
+    // One person's chore without the person: anyone may do it.
+    expect(routineOf({ goal, kind: 'chore', who: { mode: 'one' } }).who).toEqual({
+      mode: 'anyone',
+    });
+  });
+
   it('puts right what a kind can’t have', () => {
     const goal: HabitGoal = { per: 'day', count: 1 };
     // A chore keeps any how often a Do routine can have (on schedule, on weekdays, N a week);
@@ -371,6 +385,24 @@ describe('skipped days (Do)', () => {
     expect(routineDayState(t, '2026-11-05', '2026-11-08')).toBe('off');
     expect(routineStats(t, '2026-11-08')).toMatchObject({ streak: 2, onTime: { count: 2, of: 2 } });
     expect(nextDueDate(t)).toBe('2026-11-09');
+  });
+
+  it('every N after done: a day ticked and taken back leaves the count and the next day as they were', () => {
+    const often: HabitOften = { type: 'every', n: 3, unit: 'day', from: 'done' };
+    const taken = track({ often }, { '2026-11-01': 1, '2026-11-03': 0, '2026-11-05': 1 });
+    // Due on the 4th, done on the 5th: late, whatever was ticked by mistake on the 3rd.
+    expect(routineStats(taken, '2026-11-06').onTime).toEqual({ count: 1, of: 2 });
+    const open = track({ often }, { '2026-11-01': 1, '2026-11-03': 0 });
+    expect(nextDueDate(open)).toBe('2026-11-04');
+  });
+
+  it('every N after done: a day skipped too late doesn’t make the next time one on time', () => {
+    const t = track(
+      { often: { type: 'every', n: 3, unit: 'day', from: 'done' } },
+      // Due the 4th, skipped only on the 6th, done the 8th.
+      { '2026-11-01': 1, '2026-11-06': 'skip', '2026-11-08': 1 },
+    );
+    expect(routineStats(t, '2026-11-08')).toMatchObject({ onTime: { count: 1, of: 2 } });
   });
 
   it('every N on schedule: one skipped day doesn’t pass a block, skipping all of it does', () => {
