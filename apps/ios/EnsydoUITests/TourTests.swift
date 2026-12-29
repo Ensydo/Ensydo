@@ -894,8 +894,6 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssertFalse(app.buttons["Complete"].exists, "a note can't be ticked")
 
     // With a note in it the list has two kinds: only its notes, then all again.
-    app.field("title").tap()
-    app.field("title").enter("Opening hours")
     app.buttons["close card"].tap()
     let kinds = app.buttons["kind filter"]
     see(kinds, "the kinds to choose from")
@@ -1557,11 +1555,14 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["Export"].tap()
     app.buttons["Export as CSV"].tap()
     let file = app.descendants(matching: .any).matching(
-      NSPredicate(format: "label CONTAINS 'Groceries-'"))
-    see(file.firstMatch, "the file about to be saved")
+      NSPredicate(format: "label CONTAINS 'Groceries-' OR value CONTAINS 'Groceries-'"))
+    // Files takes its time to open in a simulator, and has no Cancel once it's in a folder.
+    let save = app.buttons["Save"].firstMatch
+    XCTAssertTrue(save.waitForExistence(timeout: 40), "nothing asks where the file goes")
+    see(file.firstMatch, "the list's name on the file")
     look(1)
-    app.buttons["Cancel"].firstMatch.tap()
-    XCTAssertTrue(file.firstMatch.waitForNonExistence(timeout: 15), "it still asks")
+    save.tap()
+    XCTAssertTrue(save.waitForNonExistence(timeout: 30), "it still asks")
     app.buttons["list menu"].tap()
     app.buttons["Save as template"].tap()
     let saved = app.staticTexts["Saved Groceries as a template"]
