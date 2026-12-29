@@ -22,6 +22,8 @@ use std::rc::{Rc, Weak};
 use ensydo_kernel::js::stringify;
 use ensydo_kernel::merge::{Obj, set_fields};
 use ensydo_kernel::repo::gone::{changes_here, id_here};
+#[cfg(feature = "screens")]
+use ensydo_kernel::repo::marks::register_device;
 use ensydo_kernel::repo::typed_edits;
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::{EngineError, Options, RecordRef, SyncEngine};
@@ -37,6 +39,8 @@ use self::host::{Bridge, Expects, HostShell, HostStorage, HostTransport, Out, Ti
 use self::random::Stream;
 use crate::boundary::{Answer, Effect, SyncOp};
 use crate::exec::{Executor, TaskId};
+#[cfg(feature = "screens")]
+use crate::feature::DEVICE_KIND;
 use crate::feature::{Effects, WrongAnswer};
 
 /// The engine as the core runs it.
@@ -883,6 +887,8 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
                             code: code.to_owned(),
                         }));
                     }
+                    #[cfg(feature = "screens")]
+                    list_device(&bridge, &e).await;
                 }
                 synced
             });
@@ -909,6 +915,23 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
         }
     }
     host.run(fx);
+}
+
+/// Puts this device on the user's list of their devices after the engine's first sync that worked,
+/// so their other devices can tell its edits from someone else's (`screens::notices`; the web's
+/// 'device record' step). Written only when it isn't there yet; a failure is tried again after the
+/// next sync.
+#[cfg(feature = "screens")]
+async fn list_device(bridge: &Bridge, engine: &Engine) {
+    if bridge.device_listed.get() {
+        return;
+    }
+    if let Ok(written) = register_device(engine, DEVICE_KIND).await {
+        bridge.device_listed.set(true);
+        if written {
+            bridge.tell(Effect::Sync(SyncOp::PushSoon));
+        }
+    }
 }
 
 /// A text typed over another ([`Event::WriteText`]).

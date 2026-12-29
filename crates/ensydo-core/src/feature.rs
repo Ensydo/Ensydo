@@ -16,6 +16,16 @@ pub(crate) const PLATFORM: &str = if cfg!(target_os = "ios") {
     "android"
 };
 
+/// This app on the user's list of their devices, the name the server keeps of its user agent
+/// (`ensydo_kernel::devices::coarse_user_agent`): the iPhone app's reads as a browser without a
+/// name on iOS, which no browser is.
+#[cfg(feature = "screens")]
+pub(crate) const DEVICE_KIND: &str = if cfg!(target_os = "ios") {
+    "Browser · iOS"
+} else {
+    "Android app"
+};
+
 /// The answer didn't fit what the flow waited for, a mistake of the shell's. The feature's
 /// fallback arm returns it after putting an error in the view; the core then refuses the answer
 /// ([`crate::CoreError::WrongAnswer`]) and drops what that call asked for.
