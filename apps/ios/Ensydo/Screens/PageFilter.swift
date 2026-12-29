@@ -57,13 +57,15 @@ struct PageMenu<Model: Viewed>: View {
   @Binding var finding: Bool
   /// Whether it has tasks to select.
   let selects: Bool
+  /// Whether they can be filtered.
+  var finds = true
   @State var viewing = false
   @Environment(Picking.self) private var picking: Picking?
 
   var body: some View {
     Menu {
       ViewItem(open: $viewing)
-      FindButton(finding: $finding)
+      if finds { FindButton(finding: $finding) }
       if let picking, selects { SelectButton(picking: picking) }
     } label: {
       Tool(.more)

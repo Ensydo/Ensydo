@@ -1127,6 +1127,7 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:areas.manage
   // @feature:areas.page
+  // @feature:areas.board
   // @feature:areas.move-list
   // @feature:areas.archive-delete
   // @feature:tags.view
@@ -1174,6 +1175,22 @@ nonisolated final class TourTests: XCTestCase {
     look(0.8)
     back()
     see(app.buttons["check Oat milk"], "the area's page again")
+
+    // As a board: a column per list, whose heading opens it.
+    app.buttons["page menu"].tap()
+    app.buttons["view options"].tap()
+    see(app.buttons["Board"].firstMatch, "the layouts")
+    app.buttons["Board"].firstMatch.tap()
+    see(app.switches["Cards"].firstMatch, "that it can have cards")
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+    let column = app.buttons["open column Groceries"]
+    see(column, "the list's column")
+    see(app.buttons["check Oat milk"], "its tasks")
+    look(1)
+    column.tap()
+    see(app.buttons["list menu"], "the list from its column")
+    back()
+    see(column, "the board again")
     back()
 
     // Deleted without its list, which stays.

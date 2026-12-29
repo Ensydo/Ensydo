@@ -63,6 +63,7 @@ public enum ScreenKey: Hashable, Sendable {
   /// How this device shows it is part of which screen it is.
   case list(String, ListLook = .init())
   case board(String, ListLook = .init())
+  case areaBoard(String, ListLook = .init())
   /// A page of tasks from every list as a board.
   case smartBoard(SmartOf, ListLook = .init())
   /// The tasks' tags, and those there are; what's typed; the ones on when it opened. `many`: they're
@@ -147,6 +148,8 @@ public enum ScreenKey: Hashable, Sendable {
       Self.list("list", id, look)
     case .board(let id, let look):
       Self.list("board", id, look)
+    case .areaBoard(let id, let look):
+      Self.list("areaBoard", id, look)
     case .smartBoard(let of, let look):
       look.json.map { ["screen": "smartBoard", "of": of.json, "look": $0] }
         ?? ["screen": "smartBoard", "of": of.json]

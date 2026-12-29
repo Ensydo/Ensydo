@@ -78,8 +78,8 @@ export const FEATURES: Feature[] = [
   { id: 'app.lost-key', title: 'Tasks whose key the phone has lost stay, and a log-in or the recovery key opens them again', web: 'n/a:only an Android phone has a Keystore that loses its key', android: 'done' },
   { id: 'app.move-in', title: 'The update from the old Android app takes over its data by itself', web: 'n/a:only the Android app is replaced', android: 'partial:s0w7UGSM' },
   { id: 'areas.archive-delete', title: 'Archive or delete an area, choosing what happens to its lists', web: 'done', android: 'done', ios: 'done' },
-  // Android: a column carries its first 60 cards (the core's COLUMN_CARDS), Show n more opens the list.
-  { id: 'areas.board', title: 'Show an area as a board with a column per list', web: 'done', android: 'done' },
+  // Android, iOS: a column carries its first 60 cards (the core's COLUMN_CARDS), Show n more opens the list.
+  { id: 'areas.board', title: 'Show an area as a board with a column per list', web: 'done', android: 'done', ios: 'done' },
   // Android reorders areas with Move up and down in an area's ⋯ (no Arrange sheet); a member's
   // area offers no Archive or Delete there, and no Leave yet.
   { id: 'areas.manage', title: 'Create, rename, recolour and delete areas that hold lists', web: 'done', android: 'done', ios: 'done' },

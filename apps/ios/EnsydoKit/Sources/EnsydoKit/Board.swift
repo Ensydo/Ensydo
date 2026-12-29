@@ -98,6 +98,6 @@ extension ListOptions {
 }
 
 extension ListScreen {
-  /// It's shown as a board. An area is shown by its lists.
-  public var isBoard: Bool { layout == "board" && area != true }
+  /// It's shown as a board; an area as an `AreaBoard`.
+  public var isBoard: Bool { layout == "board" }
 }
