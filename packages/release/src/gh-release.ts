@@ -72,21 +72,33 @@ export const CI_WORKFLOW = '.github/workflows/ci.yml';
  */
 const isOwn = (r: GhRun) =>
   r.event === 'merge_group' || (r.event === 'push' && (r.head_branch ?? 'main') === 'main');
+/**
+ * Workflows whose runs on main a release neither waits for nor stops on, because it carries nothing
+ * they check: the iPhone app isn't in a release, and ios.yml runs only when that app changes. The
+ * log still names a run that isn't green. gh-release.test.ts fails once release.yml builds for iOS:
+ * then its entry goes.
+ */
+export const NOT_IN_RELEASE = new Set(['.github/workflows/ios.yml']);
 /** Conclusions that don't hold a commit back. */
 const PASSED = new Set(['success', 'skipped', 'neutral']);
 
-/**
- * null when every workflow run on the commit for its own push or merge queue passed (the newest
- * run of each workflow and event counts: a rerun replaces it), and CI is among them; else why not.
- */
-export function notPassed(runs: GhRun[]): string | null {
+/** The commit's own runs, the newest of each workflow and event: a rerun replaces the one before. */
+function newestOwn(runs: GhRun[]): GhRun[] {
   const newest = new Map<string, GhRun>();
   for (const r of runs.filter(isOwn)) {
     const k = `${r.path} ${r.event}`;
     const had = newest.get(k);
     if (!had || Date.parse(r.created_at) > Date.parse(had.created_at)) newest.set(k, r);
   }
-  const own = [...newest.values()];
+  return [...newest.values()];
+}
+
+/**
+ * null when every workflow run on the commit for its own push or merge queue passed (newestOwn,
+ * less NOT_IN_RELEASE), and CI is among them; else why not.
+ */
+export function notPassed(runs: GhRun[]): string | null {
+  const own = newestOwn(runs).filter((r) => !NOT_IN_RELEASE.has(r.path));
   if (!own.some((r) => r.path === CI_WORKFLOW)) return 'no CI run of its own';
   const running = own.filter((r) => r.status !== 'completed');
   if (running.length) return running.map((r) => `${r.name} still running`).join(', ');
@@ -94,6 +106,16 @@ export function notPassed(runs: GhRun[]): string | null {
   if (bad.length) return bad.map((r) => `${r.name} ${r.conclusion} (${r.html_url})`).join(', ');
   return null;
 }
+
+/** A line for each NOT_IN_RELEASE run on the commit that isn't green, for the release's log. */
+export const releasedWithout = (runs: GhRun[]): string[] =>
+  newestOwn(runs)
+    .filter((r) => NOT_IN_RELEASE.has(r.path))
+    .filter((r) => r.status !== 'completed' || !PASSED.has(r.conclusion ?? ''))
+    .map(
+      (r) =>
+        `WARNING: ${r.name} ${r.status === 'completed' ? r.conclusion : 'still running'} (${r.html_url}); a release doesn't carry it, so it holds nothing back`,
+    );
 
 /** main's cache warm-up in ci.yml: `warm`, `warm-…`, and the jobs of the workflow `warm-native` calls. */
 const isWarm = (job: GhJob) => /^warm(?:-[\w-]+)?(?: \/ .+)?$/.test(job.name);
@@ -211,13 +233,15 @@ export async function pick(
   );
   for (const sha of shas) {
     const differs = tool && sha !== tool ? toolDiff(git, sha, tool) : [];
+    const runs = await ownRuns(gh, sha);
     const why =
       (differs.length
         ? `its release tool isn't this workflow's (${tool.slice(0, 7)}): ${differs.slice(0, 3).join(', ')}`
         : null) ??
-      notPassed(await ownRuns(gh, sha)) ??
+      notPassed(runs) ??
       heldBy(sha, nights, (a, b) => git.isAncestor(a, b));
     if (!why) {
+      releasedWithout(runs).forEach((line) => log(line));
       log(`${sha.slice(0, 7)} passed everything it ran: releasing it`);
       return sha;
     }
@@ -254,8 +278,12 @@ export const CI_WAIT_MIN = 90;
 async function waitForCi(ctx: GhCtx, sha: string) {
   const short = sha.slice(0, 7);
   for (let i = 1; ; i++) {
-    const why = notPassed(await ownRuns(ctx.gh, sha));
-    if (!why) return ctx.log(`CI on ${short} is green`);
+    const runs = await ownRuns(ctx.gh, sha);
+    const why = notPassed(runs);
+    if (!why) {
+      releasedWithout(runs).forEach((line) => ctx.log(line));
+      return ctx.log(`CI on ${short} is green`);
+    }
     const waiting = /still running$/.test(why) || (why === 'no CI run of its own' && i < 4);
     if (!waiting) throw new Refused(`not releasing ${short}: ${why}`);
     if (i > CI_WAIT_MIN * 2)
