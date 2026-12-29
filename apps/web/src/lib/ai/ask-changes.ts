@@ -124,6 +124,9 @@ async function write(
     const t = findTask(ws, w.id);
     const list = w.fields.find((f) => f.field === 'list');
     if (!t || !list || list.after === t.listId) continue;
+    // An undo takes a task back only from the list its preview showed it in: moved on since, it
+    // may be in a private one, and this one shared.
+    if (back && t.listId !== list.before) continue;
     const was = back?.get(w.id)?.moved;
     // Where it was (another device may have moved it before the screen shows that)
     let place: Place | undefined;
@@ -131,6 +134,8 @@ async function write(
     let first = true;
     const copy = await ws.data.edit(async () => {
       const engine = ws.data.engine();
+      // (Another device's move may be here before the screen shows it.)
+      if (back && !(await engine.storage.get(t.id))) return undefined;
       const to = await ws.act.moveTree(t.id, list.after as string, null, async (from, to, at) => {
         // (The task itself comes first.)
         if (first) place = at;
