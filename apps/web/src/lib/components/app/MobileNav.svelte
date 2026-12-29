@@ -582,10 +582,17 @@
   /** + held (FFDjCKKn): its menu, loaded in Tasks */
   let holdMenu = $state<{ slide(): HoldSlide; keys(e: KeyboardEvent): void; context(): void }>();
   let holdOpen = $state(false);
-  const holdMenuCode = $derived(tool === 'tasks' ? import('./AddHoldMenu.svelte') : null);
-  // (Gone, it's closed: back, it doesn't open at once.)
+  // (Its code in a state, not an {#await}: Svelte now and then made that anew for the same promise
+  // with the menu open, and the new one lay over the +, AGvzrtMO.)
+  let AddHoldMenu = $state.raw<typeof import('./AddHoldMenu.svelte').default>();
   $effect(() => {
-    if (!holdMenuCode) holdOpen = false;
+    // (Gone, it's closed: back, it doesn't open at once.)
+    if (tool !== 'tasks') holdOpen = false;
+    else if (!AddHoldMenu)
+      void import('./AddHoldMenu.svelte').then(
+        (code) => (AddHoldMenu = code.default),
+        () => {}, // (Offline after a release: holding + opens the sheet.)
+      );
   });
 
   /**
@@ -1569,30 +1576,26 @@
   </div>
 </nav>
 
-{#if holdMenuCode}
-  {#await holdMenuCode then { default: AddHoldMenu }}
-    <AddHoldMenu
-      bind:this={holdMenu}
-      bind:open={holdOpen}
-      plus={add.fabEl}
-      mark={kindMark}
-      label={m.header_add()}
-      closeLabel={m.close_details()}
-      kindLabel={(k) =>
-        k === 'task' ? m.add_kind_task() : k === 'note' ? m.add_kind_note() : m.add_kind_habit()}
-      hint={droppable && !tips.seen('add-drag') ? m.add_drag_hint() : null}
-      section={listActions.addsSection ? m.add_kind_section() : null}
-      omit={holdOmits}
-      onpick={(kind, at) => {
-        if (kind === 'task') add.addTask(at);
-        // (As the list's sheet and the header's Add add one: at the list's end, its name to type.)
-        else if (kind === 'section') void listActions.addSection();
-        else if (kind !== 'ask') addKind(kind);
-      }}
-    />
-  {:catch}
-    <!-- (Its code didn't load, offline after a release: holding + opens the sheet.) -->
-  {/await}
+{#if tool === 'tasks' && AddHoldMenu}
+  <AddHoldMenu
+    bind:this={holdMenu}
+    bind:open={holdOpen}
+    plus={add.fabEl}
+    mark={kindMark}
+    label={m.header_add()}
+    closeLabel={m.close_details()}
+    kindLabel={(k) =>
+      k === 'task' ? m.add_kind_task() : k === 'note' ? m.add_kind_note() : m.add_kind_habit()}
+    hint={droppable && !tips.seen('add-drag') ? m.add_drag_hint() : null}
+    section={listActions.addsSection ? m.add_kind_section() : null}
+    omit={holdOmits}
+    onpick={(kind, at) => {
+      if (kind === 'task') add.addTask(at);
+      // (As the list's sheet and the header's Add add one: at the list's end, its name to type.)
+      else if (kind === 'section') void listActions.addSection();
+      else if (kind !== 'ask') addKind(kind);
+    }}
+  />
 {/if}
 
 <!-- A kind's mark as a list row has it: the drop outline's spots, + held's menu (FFDjCKKn) -->
