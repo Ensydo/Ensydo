@@ -777,6 +777,20 @@ struct SessionTests {
     #expect(after.when.chip?.start?.time == "17:30")
   }
 
+  // @feature:tasks.detail-actions
+  @Test func aTasksButtonsAreChosen() async throws {
+    let s = try await started()
+    let first = try await screen(s, .settings, as: Settings.self)
+    #expect(first.detailShown == ["due", "checklist"])
+    #expect(first.detailOptions.count == 14 && Set(first.detailOptions).isSuperset(of: first.detailShown))
+    // In the row's order, not the one they're picked in.
+    s.show(detailAction: "pin", true)
+    s.show(detailAction: "priority", true)
+    s.show(detailAction: "checklist", false)
+    let then = try await screen(s, .settings, as: Settings.self) { !$0.detailShown.contains("checklist") }
+    #expect(then.detailShown == ["due", "priority", "pin"])
+  }
+
   @Test func thePlanningHoursAndTheStreakChange() async throws {
     let s = try await started()
     let first = try await screen(s, .settings, as: Settings.self)
