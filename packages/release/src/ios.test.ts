@@ -197,7 +197,7 @@ test('the parts of the iOS run take every picture and run every test, each once'
   expect(all.pictures.length).toBeGreaterThan(100);
   expect(all.tests.length).toBeGreaterThan(30);
   const parts = ['pictures', 'tests-1', 'tests-2', 'tests-3'].map(shots);
-  expect(parts.map((p) => p.pictures.length)).toEqual([all.pictures.length, 0, 0, 0]);
+  expect(parts.map((p) => p.pictures)).toEqual([all.pictures, [], [], []]);
   expect(parts[0]!.tests).toEqual([]);
   expect(parts.flatMap((p) => p.tests).sort()).toEqual(all.tests.sort());
 

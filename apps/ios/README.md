@@ -126,7 +126,7 @@ Both for the same commit: start only **iOS app**, with `what` set to `both`
 A UI test that takes over a minute gets its seconds in the list in `scripts/shots.sh`: the thirds are
 made about as long as each other by them.
 
-A run takes around half an hour and Macs are few: parse the files and run the tests above first, and
+A run takes around 40 minutes and Macs are few: parse the files and run the tests above first, and
 put several changes into one run.
 
 **Beside Android:** `apps/android/native/inspect/run --script pairs --theme light --ref <branch>

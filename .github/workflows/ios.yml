@@ -35,8 +35,9 @@ on:
     branches: [main, next, 'cloud/K5EMCfye-*']
     paths: ['apps/ios/**', '.github/workflows/ios.yml']
 
+# A push stops the pictures and tests of the one before, never an inspection somebody asked for.
 concurrency:
-  group: ${{ inputs.what == 'inspection' && 'ios-inspect' || 'ios' }}-${{ github.ref }}
+  group: ios-${{ inputs.what || 'app' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -125,28 +126,10 @@ jobs:
           compression-level: 0
           retention-days: 3
 
-      # The app itself, for a simulator elsewhere (one in the browser, too). Zipped here: the upload
-      # doesn't keep what may be run.
-      - name: Zip the app
-        timeout-minutes: 3
-        working-directory: apps/ios/build/dd/Build/Products/Debug-iphonesimulator
-        run: |
-          lipo -archs Ensydo.app/Ensydo
-          codesign --verify --deep Ensydo.app
-          mkdir -p "$RUNNER_TEMP/app"
-          ditto -c -k --keepParent Ensydo.app "$RUNNER_TEMP/app/Ensydo.app.zip"
-
-      - name: Upload the app
-        timeout-minutes: 5
-        uses: ./.github/actions/upload
-        with:
-          name: ios-app
-          path: ${{ runner.temp }}/app/Ensydo.app.zip
-          if-no-files-found: error
-          retention-days: 14
-
+      # The other jobs don't wait for a log that didn't arrive.
       - name: Upload the build's log
         if: always()
+        continue-on-error: true
         timeout-minutes: 5
         uses: ./.github/actions/upload
         with:
@@ -217,6 +200,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The app itself, for a simulator elsewhere (one in the browser, too). Zipped here: the upload
+      # doesn't keep what may be run.
+      - name: Zip the app
+        if: ${{ !cancelled() && matrix.part == 'pictures' }}
+        timeout-minutes: 3
+        working-directory: apps/ios/build/dd/Build/Products/Debug-iphonesimulator
+        run: |
+          lipo -archs Ensydo.app/Ensydo
+          codesign --verify --deep Ensydo.app
+          mkdir -p "$RUNNER_TEMP/app"
+          ditto -c -k --keepParent Ensydo.app "$RUNNER_TEMP/app/Ensydo.app.zip"
+
+      - name: Upload the app
+        if: ${{ !cancelled() && matrix.part == 'pictures' }}
+        timeout-minutes: 5
+        uses: ./.github/actions/upload
+        with:
+          name: ios-app
+          path: ${{ runner.temp }}/app/Ensydo.app.zip
+          if-no-files-found: error
+          retention-days: 14
+
   # JavaScript and WASM: built here, runs on the Mac.
   cli:
     if: inputs.what == 'both' || inputs.what == 'inspection'
@@ -258,11 +263,7 @@ jobs:
     needs: [build, cli]
     # Skipped with `cli` when it isn't asked for.
     runs-on: macos-26
-    timeout-minutes: 75
-    # One per branch, whether of a run with `both` or of one with only the inspection.
-    concurrency:
-      group: ios-inspection-mac-${{ github.ref }}
-      cancel-in-progress: true
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
