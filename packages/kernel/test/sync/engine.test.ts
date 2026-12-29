@@ -2309,6 +2309,47 @@ describe('SyncEngine', () => {
         });
       });
 
+      it.each(['another list', 'the first sync'])(
+        'knows a list may only be viewed when its first page was cut off: %s (AfgZ1ESQ)',
+        async (when) => {
+          const server = new FakeServer();
+          const masterKey = await generateKey();
+          let shared = '';
+          class Killed extends MemoryStorage {
+            kill = false;
+            // The first thing stored after the page's records.
+            override async setMeta(key: string, value: string) {
+              if (this.kill && (await this.bySpace(shared)).length > 0) throw new Error('killed');
+              return super.setMeta(key, value);
+            }
+          }
+          const storage = new Killed();
+          const device = (storage: MemoryStorage) =>
+            SyncEngine.create({ storage, transport: server.transport(), userId, masterKey });
+          const a = await device(new MemoryStorage());
+          const inbox = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+          await a.sync();
+          if (when === 'another list') await (await device(storage)).sync();
+          shared = await createList(a, { name: 'Shared', order: 'a1' });
+          const task = await createItem(a, shared, { title: 'x', order: 'a0' });
+          await a.sync();
+          server.roles.set(shared, 'viewer');
+          // The app's end: the page's records are stored, but not yet the lists it names.
+          storage.kill = true;
+          await expect((await device(storage)).sync()).rejects.toThrow('killed');
+          storage.kill = false;
+          expect(await storage.get(task)).toBeDefined();
+          const spaces = await (await device(storage)).spaces();
+          expect(spaces.map((s) => [s.id, s.role]).sort()).toEqual(
+            [
+              [userId, 'owner'],
+              [inbox, 'owner'],
+              [shared, 'viewer'],
+            ].sort(),
+          );
+        },
+      );
+
       it("keeps a list's keys when its deletion is refused after its first page was cut off (AfgZ1ESQ)", async () => {
         const server = new FakeServer();
         const masterKey = await generateKey();
