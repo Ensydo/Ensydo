@@ -287,6 +287,15 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(ring.wait(for: \.isSelected, toEqual: false, timeout: 10), "still checked off")
     app.segment("Table").tap()
     look(1)
+    // @feature:habits.table-swipe-days
+    let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'Stretch 20'"))
+    let first = days.allElementsBoundByIndex.map(\.identifier).min() ?? ""
+    app.buttons[first].coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+      .press(forDuration: 0.05, thenDragTo: days.element(boundBy: days.count - 1)
+        .coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)))
+    look(1)
+    XCTAssertLessThan(
+      days.allElementsBoundByIndex.map(\.identifier).min() ?? "", first, "no earlier days")
     smoking.tap()
     see(app.descendants(matching: .any)["routine details"].firstMatch, "its details")
     look(1.5)
