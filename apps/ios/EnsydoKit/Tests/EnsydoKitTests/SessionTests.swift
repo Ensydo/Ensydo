@@ -363,6 +363,34 @@ struct SessionTests {
     #expect(back.parts.flatMap(\.rows).map(\.task.id) == [id])
   }
 
+  /// Its card, opened from Activity, still offers Restore while the Undo of "Delete forever" is there.
+  // @feature:history.trash
+  // @feature:history.trash-note
+  @Test func aTaskRestoredBeforeItsDeletedForGoodStays() async throws {
+    let s = try await started()
+    let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    await s.add("Call the vet", from: .other)
+    let id = try #require(
+      try await screen(s, .list(inbox.id), as: ListScreen.self) { !$0.parts.flatMap(\.rows).isEmpty }
+        .parts.flatMap(\.rows).first?.task.id)
+    s.trash([id])
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.trashed == true }
+    s.purge(task: id)
+    let undo = try #require(s.undoable)
+    #expect(s.purging == [id])
+    s.restore(task: id)
+    #expect(s.undoable?.purge == nil)
+    s.forget(undo)
+    await until { s.purging.isEmpty }
+    #expect(s.purging.isEmpty)
+    try await Task.sleep(for: .milliseconds(300))
+    let left = try await screen(s, .list(inbox.id), as: ListScreen.self) {
+      !$0.parts.flatMap(\.rows).isEmpty
+    }
+    #expect(left.parts.flatMap(\.rows).map(\.task.id) == [id])
+    #expect(try await screen(s, .task(id), as: TaskCard.self).trashed != true)
+  }
+
   // @feature:history.trash
   // @feature:lists.delete
   @Test func theTrashGivesBackAndDeletesForGood() async throws {
