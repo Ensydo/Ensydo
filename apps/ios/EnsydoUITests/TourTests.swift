@@ -25,6 +25,8 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:tasks.add
   // @feature:tasks.quick-add-parsing
   // @feature:tasks.quick-add-keep-text
+  // @feature:tasks.date-picker-swipe
+  // @feature:tasks.checklist-swipe
   // @feature:tasks.open-details
   // @feature:tasks.due-date
   // @feature:views.today
@@ -69,10 +71,35 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["when"].tap()
     see(app.buttons["pick tomorrow"], "the When sheet")
     look(1.2)
+    // A swipe over the days: the next month, and back.
+    let month = app.staticTexts["month"]
+    see(month, "the month's name")
+    let was = month.label
+    let left = month.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 40, dy: 170))
+    let right = left.withOffset(.init(dx: 200, dy: 0))
+    right.press(forDuration: 0.05, thenDragTo: left)
+    look(1)
+    XCTAssertNotEqual(month.label, was, "a swipe didn't turn the month")
+    left.press(forDuration: 0.05, thenDragTo: right)
+    XCTAssert(month.wait(for: \.label, toEqual: was, timeout: 10), "not back in this month")
     app.buttons["pick tomorrow"].tap()
     look(1)
     closeSheet(app, "When")
     look(1)
+    // A line of its checklist, swiped away and back with Undo.
+    app.buttons["Make a checklist"].tap()
+    see(app.field("add item"), "the checklist")
+    app.field("add item").tap()
+    app.field("add item").enter("Fill the can")
+    app.field("add item").typeText("\n")
+    let line = app.field("item Fill the can")
+    see(line, "the line")
+    line.swipeLeft()
+    XCTAssert(line.waitForNonExistence(timeout: 10), "a swipe didn't delete the line")
+    see(app.buttons["undo"], "the toast")
+    look(1)
+    app.buttons["undo"].tap()
+    see(line, "the line after Undo")
     app.buttons["close card"].tap()
     look(0.8)
 
