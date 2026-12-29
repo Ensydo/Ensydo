@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { joinList, KeyConflictError, receiveShares } from '@ensydo/kernel';
 import { fromBase64, toBase64 } from '@ensydo/kernel';
 import { newId } from '@ensydo/kernel';
@@ -1827,6 +1827,54 @@ describe('invitations by email go only to addresses this user invited (cyy6scp7)
     // Inviting Bob again opens it again.
     await noteInvited(ann.engine, list, 'bob@example.org');
     expect(await completePendingInvites(ann.s)).toBe(1);
+  });
+});
+
+describe('an invitation to an area, cut off on the way (AfgZ1ESQ)', () => {
+  it('is finished by another tab that looked while it was being sent, unless it never got out', async () => {
+    for (const arrives of [true, false]) {
+      const world = new World();
+      const [ann, bob] = [await world.user('ann'), await world.user('bob')];
+      const home = await createArea(ann.engine, { name: 'Home', order: 'a0' });
+      const trip = await createList(ann.engine, { name: 'Trip', order: 'a0', parent: home });
+      await ann.engine.sync();
+      const tab = { ...ann.s, engine: await ann.device(ann.engine.storage) };
+      const noted = async () =>
+        Object.keys(JSON.parse((await ann.engine.storage.getMeta('inviting')) ?? '{}'));
+      // The other tab looks for invitations to finish just before the server has this one, and
+      // this tab is closed right after it was sent.
+      const sending = {
+        ...ann.s,
+        api: {
+          ...ann.s.api,
+          shareKey: async (...args: Parameters<typeof ann.s.api.shareKey>) => {
+            expect(await completePendingInvites(tab)).toBe(0);
+            if (arrives) await ann.s.api.shareKey(...args);
+            throw new Error('closed');
+          },
+        },
+      };
+      const area = (await ann.lists()).find((l) => l.id === home)!;
+      await expect(inviteToList(sending, await ann.lists(), area, bob.info)).rejects.toThrow();
+      expect(await noted()).toEqual([`${home}:${bob.id}`]);
+
+      vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ['Date'] });
+      try {
+        expect(await completePendingInvites(tab)).toBe(arrives ? 1 : 0);
+      } finally {
+        vi.useRealTimers();
+      }
+      // Not kept for good where nobody was invited.
+      expect(await noted()).toEqual([]);
+      const invited = [home, trip].filter((list) =>
+        world.shares.some((x) => x.kind === 'invite' && x.spaceId === list && x.to === bob.id),
+      );
+      expect(invited).toEqual(arrives ? [home, trip] : []);
+      expect(await bob.accept()).toBe(arrives ? 1 : 0);
+      // The list inside comes along with the area, without asking.
+      expect(await bob.housekeeping()).toMatchObject({ joined: arrives ? 1 : 0, invitations: [] });
+      expect(world.roleOf(trip, bob.id)).toBe(arrives ? 'editor' : undefined);
+    }
   });
 });
 
