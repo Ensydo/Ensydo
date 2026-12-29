@@ -9,7 +9,7 @@ import { inboxIdOf, keyRecordId, project } from '@ensydo/kernel';
 import { createItem, createList } from '@ensydo/kernel';
 import { spaceKeyId, SyncEngine } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
-import { MemoryStorage } from '@ensydo/kernel';
+import { HttpError, MemoryStorage } from '@ensydo/kernel';
 
 const generations: [string, (mk: Uint8Array, input: string) => Promise<string>][] = [
   [
@@ -120,6 +120,58 @@ describe('a device in use and an older app still writing under earlier-generatio
       expect(server.records.get(`${phone.personalSpace}/${id}`)?.ciphertext).toBeTruthy();
     }
   });
+});
+
+it('a list’s key stays on the server under its old ID until it’s there under the new one', async () => {
+  const server = new FakeServer();
+  const masterKey = await generateKey();
+  const plain = server.transport();
+  let refused = '';
+  const device = () =>
+    SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: {
+        ...plain,
+        push: (req) => {
+          if (req.records.some((r) => r.id === refused)) throw new HttpError(400, 'invalid push');
+          return plain.push(req);
+        },
+      },
+      userId: FAKE_USER_ID,
+      masterKey,
+      historyHoldMs: 0,
+    });
+  const old = await device();
+  const list = await createList(old, { name: 'Trip', order: 'a1' });
+  await old.sync();
+  const { personalSpace } = old;
+  const id = await keyRecordId(old, list, 1);
+  const oldId = await generations[0]![1](masterKey, `${list}:1`);
+  const cur = server.records.get(`${personalSpace}/${id}`)!;
+  server.records.delete(`${personalSpace}/${id}`);
+  server.fixed.delete(`${personalSpace}/${id}`);
+  server.records.set(`${personalSpace}/${oldId}`, {
+    ...cur,
+    id: oldId,
+    ciphertext: await encryptJson(
+      { spaceId: personalSpace, id: oldId, keyId: 'master' },
+      masterKey,
+      (await old.storage.get(id))!.payload!,
+    ),
+  });
+
+  // This one moves the key, but the server doesn't take it yet.
+  refused = id;
+  const phone = await device();
+  await phone.sync();
+  await phone.sync();
+  expect(server.records.has(`${personalSpace}/${id}`)).toBe(false);
+  expect(server.records.get(`${personalSpace}/${oldId}`)?.ciphertext).toBeTruthy();
+  // So a device that signs in meanwhile can still read the list.
+  const other = await device();
+  await other.sync();
+  const names = [...project(await other.storage.all()).lists.values()].map((l) => l.name);
+  expect(names).toEqual(['Trip']);
 });
 
 describe('an updated app with no server, its keys still under earlier-generation IDs', () => {

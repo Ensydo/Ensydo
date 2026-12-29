@@ -382,9 +382,12 @@ mod tests {
     #[test]
     fn takes_the_place_the_user_set_over_the_moves_own() {
         let moved = copy(&[("section", json!("m"), MOVED)]);
-        let set = copy(&[("section", json!("s"), LATE)]);
-        for (stays, goes) in [(&moved, &set), (&set, &moved)] {
-            assert_eq!(fields_of(&join(stays, goes))["section"], "s");
+        // (Also by a clock that is behind the one of the move.)
+        for t in [EARLY, LATE] {
+            let set = copy(&[("section", json!("s"), t)]);
+            for (stays, goes) in [(&moved, &set), (&set, &moved)] {
+                assert_eq!(fields_of(&join(stays, goes))["section"], "s");
+            }
         }
         assert_eq!(fields_of(&join(&moved, &moved))["section"], "m");
     }
