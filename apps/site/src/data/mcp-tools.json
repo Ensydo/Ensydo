@@ -286,11 +286,11 @@
           "type": "string"
         },
         "body": {
-          "description": "The description (Markdown); replaces the old one",
+          "description": "The description (Markdown); replaces the one you last read with show_task (what others changed in it since stays)",
           "type": "string"
         },
         "tags": {
-          "description": "Tags without \"#\"; replaces the task's tags ([] removes them)",
+          "description": "Tags without \"#\"; replaces all of the task's tags ([] removes them). To add or remove some, use add_tags and remove_tags",
           "type": "array",
           "items": {
             "type": "string"
@@ -329,6 +329,20 @@
         "assign": {
           "description": "Assign to a member of the (shared) list by email, \"me\", or \"none\"",
           "type": "string"
+        },
+        "add_tags": {
+          "description": "Tags to add, without \"#\"; the others stay (prefer this over tags)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "remove_tags": {
+          "description": "Tags to remove, without \"#\"; the others stay (prefer this over tags)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "deadline_remind": {
           "type": "array",

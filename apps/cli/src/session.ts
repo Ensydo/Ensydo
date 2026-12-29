@@ -85,6 +85,26 @@ import { SqliteStorage } from './storage';
 
 export class CliError extends Error {}
 
+/**
+ * The descriptions and comments last shown to whoever runs the commands, by the task's or
+ * comment's ID: in memory only, the latest SEEN_MAX.
+ */
+export class Seen {
+  #texts = new Map<string, string>();
+
+  get(id: string): string | undefined {
+    return this.#texts.get(id);
+  }
+
+  set(id: string, text: string) {
+    this.#texts.delete(id);
+    this.#texts.set(id, text);
+    if (this.#texts.size > SEEN_MAX) this.#texts.delete(this.#texts.keys().next().value!);
+  }
+}
+
+export const SEEN_MAX = 500;
+
 export interface CliEnv {
   /** Where the session, the local database and the lock live (~/.config/ensydo) */
   home: string;
@@ -99,6 +119,8 @@ export interface CliEnv {
   code?(): Promise<string>;
   /** `ensydo mcp`: its changes and comments are marked as coming through an AI app (Via) */
   via?: Via;
+  /** `ensydo mcp`: the texts its AI app has read, which its edits are merged over */
+  seen?: Seen;
   /** How long a command waits for another one's lock (tests; LOCK_WAIT_MS otherwise) */
   lockWaitMs?: number;
 }

@@ -62,9 +62,11 @@ import {
   LINK_CODE_LENGTH,
   readHot,
   searchTasks,
+  tagKey,
   trustContact,
   typeByName,
   updateItem,
+  withTag,
   type Due,
   type ItemValues,
   type Repeat,
@@ -122,6 +124,8 @@ export const options = {
   series: { type: 'boolean' },
   all: { type: 'boolean' },
   tag: { type: 'string', multiple: true },
+  'add-tag': { type: 'string', multiple: true },
+  'remove-tag': { type: 'string', multiple: true },
   assign: { type: 'string' },
   assignee: { type: 'string' },
   mine: { type: 'boolean' },
@@ -704,6 +708,8 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
       return withEngine(env, async (o) => {
         const view = await load(o);
         const t = await find(o, view, args[0]!);
+        for (const c of t.comments) if (c.author === o.session.userId) env.seen?.set(c.id, c.body);
+        env.seen?.set(t.id, t.body);
         if (flags.json) return out(taskJson(view, t, env.via === 'mcp'));
         // For an AI app, what others wrote between marks it can't fake (view.ts).
         const mark = env.via === 'mcp' ? randomBytes(6).toString('hex') : undefined;
@@ -719,7 +725,9 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
           const c = t.comments.find((x) => base62(x.id) === flags.edit || x.id === flags.edit);
           if (!c) throw new CliError(`No comment "${flags.edit}" on "${oneLine(t.title)}"`);
           if (c.author !== o.session.userId) throw new CliError('Only its author edits a comment');
-          await editComment(o.engine, c.id, args.slice(1).join(' '));
+          const body = args.slice(1).join(' ');
+          await editComment(o.engine, c.id, body, undefined, env.seen?.get(c.id));
+          env.seen?.set(c.id, body);
           return out(
             flags.json ? { id: base62(c.id) } : `Edited a comment on "${oneLine(t.title)}".`,
           );
@@ -829,6 +837,7 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
           target.id,
           flags.note ? values : withDefaultReminder(null, values, await defaultReminder(o.engine)),
         );
+        env.seen?.set(id, values.body ?? '');
         const created = {
           ...project(await readHot(o.engine.storage, coldCutoff()), await o.engine.spaces()),
           members: view.members,
@@ -846,6 +855,7 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
       return withEngine(env, async (o) => {
         const view = await load(o);
         let t = await find(o, view, args[0]!);
+        const read = t.id;
         // Every flag checked before anything is written: a move or a new section can't be undone
         // by a typo in a later flag.
         const to = flags.list
@@ -855,6 +865,8 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
             : null;
         const listId = to?.id ?? t.listId;
         const changes: Partial<ItemValues> = { ...(await fields(flags, t.deadline)) };
+        const tags = editedTags(flags, changes.tags ?? t.tags);
+        if (tags) changes.tags = tags;
         if (flags.title !== undefined) changes.title = flags.title;
         if (flags.append !== undefined)
           changes.body = t.body.trim() ? `${t.body.trimEnd()}\n\n${flags.append}` : flags.append;
@@ -880,6 +892,14 @@ async function dispatch(command: string, args: string[], flags: Flags, env: CliE
           const list = view.lists.find((l) => l.id === t.listId)!;
           changes.section =
             flags.section === 'none' ? null : await sectionId(o, view, list, flags.section);
+        }
+        // A description written over the one last read here: what came into it since stays.
+        const was = flags.append === undefined ? env.seen?.get(read) : undefined;
+        if (changes.body !== undefined && was !== undefined) {
+          const { body } = changes;
+          delete changes.body;
+          await updateItem(o.engine, t.id, { body }, was);
+          env.seen?.set(t.id, body);
         }
         const rec = await o.engine.storage.get(t.id);
         const reminders = rec?.payload?.type === 'item' ? (rec.payload.fields.reminders ?? []) : [];
@@ -1280,6 +1300,16 @@ async function fields(flags: Flags, deadline: Due | null): Promise<Partial<ItemV
   // As in the app: a rule on the month's last day puts the start given with it there.
   if (f.repeat?.last && f.start) f.start = { ...f.start, date: monthEnd(f.start.date) };
   return f;
+}
+
+/** `tags` with --add-tag's and without --remove-tag's, in any spelling; null without either. */
+function editedTags(flags: Flags, tags: string[]): string[] | null {
+  if (!flags['add-tag'] && !flags['remove-tag']) return null;
+  const names = (given: string[] = []) => given.map(cleanTagName).filter(Boolean);
+  const removed = new Set(names(flags['remove-tag']).map(tagKey));
+  return names(flags['add-tag'])
+    .reduce((all, tag) => withTag(all, tag), tags)
+    .filter((tag) => !removed.has(tagKey(tag)));
 }
 
 /** Reminders as minutes before the start time ("0", "10,60"; "none"); like the app's offsets. */
