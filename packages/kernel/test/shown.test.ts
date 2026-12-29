@@ -231,6 +231,36 @@ describe('completing and skipping', () => {
     expect(sameShown(skipped, await get(id))).toBe(true);
   });
 
+  it('the done copy of a repeating task stays where it was and says whose it was', async () => {
+    const { e, list, get } = await setUp();
+    const section = await createSection(e, list, { name: 'Garden', order: 'a0' });
+    const was = {
+      title: 'Water',
+      section,
+      checklistMode: true,
+      assignee: 'ann',
+      assignedBy: 'ben',
+      createdBy: 'ben',
+      snoozedUntil: '2026-11-17T11:00:00.000Z',
+    } as const;
+    const id = await createItem(e, list, {
+      ...was,
+      order: 'a2',
+      start: { date: '2026-11-17', time: null },
+      repeat: { freq: 'daily', interval: 1 } as ItemValues['repeat'],
+    } as ItemValues);
+    const { snoozedUntil: _, ...kept } = was;
+    const copy = await completeItem(e, id, now);
+    expect((await get(copy!)).payload?.fields).toMatchObject({
+      ...kept,
+      completedBy: FAKE_USER_ID,
+    });
+    // The next one reminds again when it's due.
+    const next = (await get(id)).payload?.fields as Partial<ItemValues>;
+    expect(next).toMatchObject(kept);
+    expect(next.snoozedUntil ?? null).toBeNull();
+  });
+
   it('no next occurrence: nothing to skip', async () => {
     const { e, task, get } = await setUp();
     const f = (await get(task)).payload;
