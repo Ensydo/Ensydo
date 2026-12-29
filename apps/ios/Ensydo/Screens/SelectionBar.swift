@@ -32,6 +32,7 @@ private struct Selecting: ViewModifier {
 private struct SelectionBar: View {
   let picking: Picking
   @Environment(Session.self) private var session
+  @Environment(OpenCard.self) private var card
   @State private var dating = false
   @State private var tagging = false
   @State private var assigning = false
@@ -136,7 +137,7 @@ private struct SelectionBar: View {
     if model?.toNote == true {
       Button { session.convert(ids, toNote: true) } label: { label("Turn into a note", .note) }
     }
-    if model?.toTask == true {
+    if model?.toTask == true, card.notebook == nil {
       Button { session.convert(ids, toNote: false) } label: { label("Turn into a task", .task) }
     }
     Section {

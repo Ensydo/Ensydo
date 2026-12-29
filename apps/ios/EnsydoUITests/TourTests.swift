@@ -909,6 +909,51 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:notes.notebook
+  // @feature:views.layout-switch
+  @MainActor func testNotebook() {
+    let app = launch("-demo", "YES", "-tab", "lists")
+    see(app.buttons["new list"], "Browse")
+    app.buttons["new list"].tap()
+    let name = app.textFields["list name"]
+    see(name, "the new list")
+    name.tap()
+    name.enter("Ideas")
+    app.segment("Notebook").tap()
+    look(1)
+    app.buttons["save list"].tap()
+    see(app.staticTexts["No notes yet"], "the empty notebook")
+    look(1)
+
+    // + makes a note at once, which stays one.
+    app.buttons["add note"].tap()
+    let title = app.field("title")
+    see(title, "the new note's card")
+    XCTAssertFalse(app.buttons["Complete"].exists, "a note can't be ticked")
+    app.buttons["close card"].tap()
+    let note = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'open New note'")
+    ).firstMatch
+    see(note, "its row")
+    look(1)
+    note.press(forDuration: 1)
+    see(app.buttons["Duplicate"].firstMatch, "what can be done with it")
+    XCTAssertFalse(app.buttons["Turn into a task"].exists, "a notebook's note can be a task")
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+
+    // As a list it takes tasks again.
+    app.buttons["list menu"].tap()
+    XCTAssertFalse(app.buttons["Add section"].exists, "a notebook can get a section")
+    app.buttons["view options"].tap()
+    see(app.segment("Notebook"), "the layouts")
+    look(1)
+    app.segment("List").tap()
+    look(1)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+    see(app.buttons["add"], "that tasks can be added")
+    look(1)
+  }
+
   // @feature:tasks.add-hold-menu
   // @feature:views.kind-filter
   @MainActor func testHoldingAdd() {

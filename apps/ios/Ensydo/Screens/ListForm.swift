@@ -19,7 +19,7 @@ struct ListForm: View {
   @State private var icon: ListIcon?
   @State private var saving = false
   @State private var template: Browse.Template?
-  @State private var board = false
+  @State private var layout = Layout.list
   /// The area a new one goes in; nil: the first of `areas`.
   @State private var into: String?
   /// Its tasks show its colour; nil: not changed here.
@@ -28,6 +28,30 @@ struct ListForm: View {
   /// The colour it started with.
   private let fresh: String?
   @FocusState private var focused: Bool
+
+  // @feature:notes.notebook
+  /// How a new one shows; each kind has the icon it starts with.
+  private enum Layout: String {
+    case list, board, notebook
+
+    var icon: ListIcon? {
+      switch self {
+      case .list: nil
+      case .board: .lucide("square-kanban")
+      case .notebook: .lucide("notebook-pen")
+      }
+    }
+    var about: LocalizedStringKey {
+      switch self {
+      case .list:
+        "Tasks in order, in sections if you like. For errands, shopping and everyday to-dos. You can change this any time under View."
+      case .board:
+        "Cards in columns you drag between, like To do → Doing → Done. For projects with stages. You can change this any time under View."
+      case .notebook:
+        "Notes, each a page with its own tasks. For ideas, meeting notes and recipes. You can change this any time under View."
+      }
+    }
+  }
 
   private enum Page: Hashable { case form, look }
 
@@ -186,32 +210,26 @@ struct ListForm: View {
       .accessibilityHidden(true)
   }
 
-  private static let boardIcon = ListIcon.lucide("square-kanban")
-
   private var kind: some View {
     FormCard {
       Picker(
         "Layout",
-        selection: Binding { board } set: { now in
+        selection: Binding { layout } set: { now in
           // It takes the kind's icon, unless another was chosen already.
           let usual = template?.icon.flatMap(ListIcon.init(stored:))
-          if usual == nil, icon == (board ? Self.boardIcon : nil) {
-            icon = now ? Self.boardIcon : nil
+          if usual == nil, icon == layout.icon {
+            icon = now.icon
           }
-          board = now
+          layout = now
         }
       ) {
-        Text("List").tag(false)
-        Text("Board").tag(true)
+        Text("List").tag(Layout.list)
+        Text("Board").tag(Layout.board)
+        Text("Notebook").tag(Layout.notebook)
       }
       .pickerStyle(.segmented)
-      Text(
-        board
-          ? "Cards in columns you drag between, like To do → Doing → Done. For projects with stages. You can change this any time under View."
-          : "Tasks in order, in sections if you like. For errands, shopping and everyday to-dos. You can change this any time under View."
-      )
-      .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
-      .fixedSize(horizontal: false, vertical: true)
+      Text(layout.about).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+        .fixedSize(horizontal: false, vertical: true)
     }
   }
 
@@ -288,7 +306,7 @@ struct ListForm: View {
   private func take(_ id: String?) {
     let next = templates.first { $0.id == id }
     let look = { (one: Browse.Template?) in
-      one?.icon.flatMap(ListIcon.init(stored:)) ?? (board ? Self.boardIcon : nil)
+      one?.icon.flatMap(ListIcon.init(stored:)) ?? layout.icon
     }
     if icon == look(template) { icon = look(next) }
     if color == (template?.color ?? fresh) { color = next?.color ?? fresh }
@@ -310,7 +328,7 @@ struct ListForm: View {
         named, icon: icon?.stored, color: color, personal: String(localized: "Personal"))
     } else {
       await session.createList(
-        named, icon: icon?.stored, color: color, board: board, template: template?.id,
+        named, icon: icon?.stored, color: color, layout: layout.rawValue, template: template?.id,
         into: areas.count > 1 ? into ?? areas[0].id : nil)
     }
   }
