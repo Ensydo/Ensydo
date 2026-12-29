@@ -594,6 +594,23 @@ nonisolated final class TourTests: XCTestCase {
     see(task, "the task of the only list shown")
   }
 
+  // This trial only: the same drag, resting long at the end or moving all the while.
+  @MainActor private func trial(_ speed: XCUIGestureVelocity, _ rest: TimeInterval) {
+    let app = launch("-demo", "YES", "-list", "Groceries")
+    let milk = app.buttons["check Oat milk"]
+    let basil = app.buttons["check Basil"]
+    see(milk, "the list")
+    look(1)
+    let row = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+    let end = start.withOffset(CGVector(dx: 0, dy: basil.frame.maxY + 14 - row.frame.midY))
+    start.press(forDuration: 0.5, thenDragTo: end, withVelocity: speed, thenHoldForDuration: rest)
+    look(2.5)
+    XCTAssertGreaterThan(milk.frame.minY, basil.frame.minY, "it isn't below the last")
+  }
+  @MainActor func testDragResting() { trial(.slow, 6) }
+  @MainActor func testDragMoving() { trial(XCUIGestureVelocity(rawValue: 30), 2) }
+
   // @feature:tasks.drag-reorder
   // @feature:sections.manage
   @MainActor func testDragging() {

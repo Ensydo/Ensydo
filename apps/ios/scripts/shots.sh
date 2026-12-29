@@ -198,6 +198,11 @@ case $part in
 tests-[123]) tests=$(third "${part#tests-}") ;;
 esac
 
+# This trial only: two ways to drag, over and over, on a Mac kept busy.
+tests="resting testDragResting
+moving testDragMoving"
+for _ in {1..4}; do yes >/dev/null & done
+trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
 recorder=
 stop_recording() {
   [ -n "$recorder" ] || return 0
@@ -217,12 +222,13 @@ record_each() {
   local line test name
   while IFS= read -r line; do
     case $line in
-    *"Test Case "*" started."*)
+    *"Test Case "*" started"*)
       stop_recording
       test=${line#*TourTests }
       test=${test%%]*}
       name=$(awk -v test="$test" '$2 == test { print $1 }' <<<"$tests")
-      xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>/dev/null &
+      round=$((${round:-0} + 1))
+      xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name-$round.mp4" </dev/null 2>/dev/null &
       recorder=$!
       ;;
     *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
@@ -241,7 +247,7 @@ if [ "$part" != pictures ]; then
   # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
   if ! xcodebuild test-without-building -xctestrun "$(scripts/products.sh tests)" \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-    "${only[@]}" -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
+    "${only[@]}" -test-iterations 18 -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
     status=1
     grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
   fi
