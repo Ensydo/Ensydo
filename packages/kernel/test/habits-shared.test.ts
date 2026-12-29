@@ -267,6 +267,37 @@ describe('shared habits', () => {
     expect(h?.byPerson[anna]?.['2026-10-28']?.count).toBe(1);
   });
 
+  it('Together: a day one of them skips is skipped for all, and what the others did is kept', async () => {
+    const { engine, list } = await setup();
+    const day = '2026-10-28';
+    const own = await createHabit(engine, {
+      name: 'Walk Bruno',
+      order: 'a0',
+      startDate: '2026-10-01',
+      goal: { per: 'day', count: 2 },
+    });
+    const id = await moveHabit(engine, own, list, 'together');
+    await annaChecksIn(engine, id, day, 1);
+    await setCheckin(engine, id, day, { skipped: true });
+    expect((await view(engine))[0]?.data.checkins[day]).toEqual({ count: 1, skipped: true });
+  });
+
+  it('a chore Anna did is done for everyone, even with Each of us set', async () => {
+    const { engine, list } = await setup();
+    const day = '2026-10-28';
+    const own = await createHabit(engine, {
+      name: 'Bins out',
+      kind: 'chore',
+      order: 'a0',
+      startDate: '2026-10-01',
+    });
+    const id = await moveHabit(engine, own, list, 'each');
+    await annaChecksIn(engine, id, day, 1);
+    const [h] = await view(engine);
+    expect(h).toMatchObject({ mode: 'together', takesPart: true });
+    expect(h?.data.checkins[day]).toEqual({ count: 1, skipped: false });
+  });
+
   it('Together: setting a day’s count changes the user’s part, never someone else’s', async () => {
     const { engine, list } = await setup();
     const day = '2026-10-28';
