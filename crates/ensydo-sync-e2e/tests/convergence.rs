@@ -27,6 +27,7 @@ mod routines;
 mod typing;
 
 use std::collections::BTreeMap;
+use std::io::Write;
 
 use common::{Account, Clock, Device, Fault, Server, assert_converged, task};
 use serde_json::{Value, json};
@@ -290,6 +291,7 @@ macro_rules! run_apps {
             r.check()
         }));
         report($seed, outcome, &r.counts, &r.log);
+        r.counts
     }};
 }
 
@@ -460,7 +462,20 @@ fn typing_together_for_long_loses_no_line() {
     }
     let seeds = env_number("ENSYDO_E2E_LIST_SEEDS").unwrap_or(4);
     let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
+    let mut total = BTreeMap::<String, usize>::new();
     for seed in base..base + seeds {
-        run_apps!(typing::Run::long, seed, steps);
+        for (what, n) in run_apps!(typing::Run::long, seed, steps) {
+            *total.entry(what).or_default() += n;
+        }
     }
+    let of = |what: &str| total.get(what).copied().unwrap_or_default();
+    // Straight to stderr: a passing test's `eprintln!` isn't shown, and how many lines were let
+    // go has to be seen (Zyx6h8Tk makes it 0).
+    let mut err = std::io::stderr().lock();
+    let _ = writeln!(
+        err,
+        "typing, {seeds} seeds of {steps} steps from {base}: {} lines there twice or back, after {} lost answers",
+        of("twice"),
+        of("answers lost"),
+    );
 }
