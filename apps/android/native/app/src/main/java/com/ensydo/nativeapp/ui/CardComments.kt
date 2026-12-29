@@ -41,6 +41,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -579,6 +580,21 @@ fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLauncher
     onOpen = { comment, file, among, own -> vm.viewer.open(comment, file, removable = false, among = among, editable = own && editable) },
     ended = vm.files.ended,
 )
+
+/**
+ * The files picked for [task]'s next comment while it had one of the [former] ids go along with it, however it was
+ * moved: undone, from its list, or on another device. Also one a camera or picker opened before the move brings only now.
+ */
+// @feature:comments.add
+// @feature:tasks.move
+@Composable
+internal fun FollowCommentFiles(files: CommentFiles, task: String, former: List<String>) {
+    val pending by files.pending.collectAsState()
+    LaunchedEffect(files, task, former, pending) {
+        // (The newest first in the end: each one's go before those here.)
+        former.forEach { files.moved(it, task) }
+    }
+}
 
 /** The author's avatar (the web's size-7). */
 private const val AVATAR = 28

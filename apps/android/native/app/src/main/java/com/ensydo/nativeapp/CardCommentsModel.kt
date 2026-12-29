@@ -46,7 +46,8 @@ data class CardComment(
 /**
  * A task's comments, oldest first, up to when they're read once shown (the card's `readUpTo`), and
  * the comment written on it and not sent, kept on this device (the card's `draft`). [loaded]: from
- * the core's card (not the empty stand-in while it's read).
+ * the core's card (not the empty stand-in while it's read). [former]: the ids the task had before
+ * it was moved to another list, newest first.
  */
 @Immutable
 data class CardComments(
@@ -54,6 +55,7 @@ data class CardComments(
     val readUpTo: String? = null,
     val draft: String = "",
     val loaded: Boolean = false,
+    val former: List<String> = emptyList(),
 ) {
     companion object {
         fun parse(card: JSONObject) = CardComments(
@@ -61,6 +63,7 @@ data class CardComments(
             card.text("readUpTo"),
             card.optString("draft"),
             loaded = true,
+            former = card.optJSONArray("former")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList(),
         )
     }
 }
