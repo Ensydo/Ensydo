@@ -148,6 +148,67 @@ describe('an edit of a task another device has just moved', () => {
     }
   });
 
+  it('moves it on when the other move comes while this one is under way', async () => {
+    const { a, b } = await two(new FakeServer());
+    const [from, to, other] = await Promise.all(
+      ['a0', 'a1', 'a2'].map((order) => createList(a, { name: order, order })),
+    );
+    const x = await createItem(a, from!, { title: 'x', order: 'a0' });
+    await createItem(a, from!, { title: 'sub', order: 'a0', parent: x });
+    await a.sync();
+    await b.sync();
+    await moveTree(b, x, to!);
+    await b.sync();
+    // It has been found and its subtasks are asked for: the sync comes just then.
+    const childrenOf = a.storage.childrenOf.bind(a.storage);
+    const asked = vi.spyOn(a.storage, 'childrenOf').mockImplementationOnce(async (ids) => {
+      await a.sync();
+      return childrenOf(ids);
+    });
+    const copy = await moveTree(a, x, other!);
+    expect(asked.mock.calls.length).toBeGreaterThan(1);
+    await a.sync();
+    await b.sync();
+    for (const e of [a, b]) {
+      const items = (await e.storage.all()).filter((r) => r.payload?.type === 'item');
+      expect(items.map((r) => r.spaceId)).toEqual([other, other]);
+      expect(items.find((r) => r.id !== copy)?.payload?.fields).toMatchObject({
+        title: 'sub',
+        parent: copy,
+      });
+    }
+  });
+
+  it('fails for one deleted for good while its move is under way', async () => {
+    const { a, b } = await two(new FakeServer());
+    const from = await createList(a, { name: 'From', order: 'a0' });
+    const to = await createList(a, { name: 'To', order: 'a1' });
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    await purgeItems(b, [x]);
+    await b.sync();
+    const childrenOf = a.storage.childrenOf.bind(a.storage);
+    vi.spyOn(a.storage, 'childrenOf').mockImplementationOnce(async (ids) => {
+      await a.sync();
+      return childrenOf(ids);
+    });
+    await expect(moveTree(a, x, to)).rejects.toThrow(`No item ${x}`);
+  });
+
+  it('never goes under itself, when it and its parent have become one task', async () => {
+    const { a, to } = await moved();
+    const one = await createItem(a, to, { title: 'one', order: 'a0', formerIds: ['p', 'q'] });
+    const other = await createList(a, { name: 'Other', order: 'a2' });
+    const there = await moveTree(a, one, other);
+    // In the list it's in, and back in another
+    for (const list of [other, to]) {
+      const back = await moveTree(a, there, list, 'p');
+      const f = (await a.storage.get(back))?.payload;
+      expect(f?.type === 'item' && (f.fields.parent ?? null)).toBeNull();
+    }
+  });
+
   it('goes back under its parent, which went back before it', async () => {
     const { a } = await two(new FakeServer());
     const from = await createList(a, { name: 'From', order: 'a0' });
