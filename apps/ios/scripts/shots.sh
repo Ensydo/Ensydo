@@ -194,7 +194,7 @@ record_each() {
       test=${line#*TourTests }
       test=${test%%]*}
       name=$(awk -v test="$test" '$2 == test { print $1 }' <<<"$tests")
-      xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>/dev/null &
+      xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name-${line//[^0-9]/}.mp4" </dev/null 2>/dev/null &
       recorder=$!
       ;;
     *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
@@ -212,7 +212,7 @@ if [ "$part" != pictures ]; then
   # All in one xcodebuild: starting it takes about 20 s, as long as many a test.
   if ! xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
     -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-    "${only[@]}" -test-iterations 15 -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
+    "${only[@]}" -test-iterations 60 -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
     status=1
     grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
   fi

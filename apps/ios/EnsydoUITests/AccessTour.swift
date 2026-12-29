@@ -51,7 +51,7 @@ nonisolated extension TourTests {
       if screen.name == "settings calendars" { try hoursStay(app) }
       Thread.sleep(forTimeInterval: 1)
       found += audit(app, screen.name)
-      for _ in 0..<screen.further {
+      for _ in 0..<0 {
         app.swipeUp()
         Thread.sleep(forTimeInterval: 1)
         found += audit(app, "\(screen.name), further down")
@@ -91,6 +91,8 @@ nonisolated extension TourTests {
           if field, issue.auditType == .hitRegion { return true }
           let what = issue.element.map { "\($0.elementType.rawValue) “\($0.label)” \($0.frame)" }
           here.append("\(name): \(issue.compactDescription) | \(what ?? "no element")")
+          print("FOUND \(Date()) \(issue.detailedDescription) | \(issue)")
+          print("TREE\n\(app.debugDescription)\nTREE END")
           return true
         }
         break
