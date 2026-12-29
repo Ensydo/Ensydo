@@ -486,6 +486,23 @@ describe('acts the page went away with', () => {
       expect(Object.keys(storage)).toEqual([]);
     });
 
+    it("has them once when it's stored after all and off again since", async () => {
+      await typed();
+      await updateItem(engine, id, { body: boxed });
+      await setChecklistMode(engine, id, mode);
+      await setChecklistMode(engine, id, { on: false });
+      await updateItem(engine, id, { body: 'Milk\n\n- [ ] Six eggs' });
+      await new KeptEdits().restore(DB, engine);
+      expect((await fields()).body).toBe('Milk\n\n- [ ] Six eggs');
+    });
+
+    it('has them in the notes when the task became a note since', async () => {
+      await typed();
+      await updateItem(engine, id, { kind: 'note' });
+      await new KeptEdits().restore(DB, engine);
+      expect((await fields()).body).toBe(boxed);
+    });
+
     it('has them in the notes when another device turned it on and off since', async () => {
       await typed('Milk now');
       await updateItem(engine, id, { checklistMode: true });

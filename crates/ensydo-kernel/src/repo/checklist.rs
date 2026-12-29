@@ -422,8 +422,9 @@ pub struct Picked {
 /// Turns task `id`'s notes into a checklist or its checklist into notes, at `now` (ms). It goes by
 /// what's stored, not by what the card shows: a line that came in just before isn't on the screen
 /// yet, and made from the screen it stayed in a checklist nobody sees, or lost its new words
-/// (eSh4AABt). Returns the ID of the task it wrote (where the task is now), or none when there was
-/// nothing to do: the task is gone, it's that already, or a note, which has no checklist.
+/// (eSh4AABt). A task that is that already, or a note, which has no checklist, still gets what was
+/// typed in its notes. Returns the ID of the task it wrote (where the task is now), or none when
+/// there was nothing to do.
 ///
 /// # Errors
 /// An order key that can't be worked with; the engine's.
@@ -446,8 +447,27 @@ pub async fn set_mode<St: StorageAdapter, T: Transport, Sh: Shell>(
         }) else {
             return Ok(None);
         };
-        if truthy(stored.get("checklistMode")) == mode.on || (mode.on && is_note(&stored)) {
-            return Ok(None);
+        let already = truthy(stored.get("checklistMode")) == mode.on;
+        if already || (mode.on && is_note(&stored)) {
+            // Its lines are there: this very change is stored, and what was typed with it.
+            let is_line = |id: &str| stored.get("checklist").is_some_and(|c| c.get(id).is_some());
+            let itself = already && mode.lines.iter().any(|l| is_line(&l.id));
+            let Some(typed) = typed.as_ref().filter(|_| !itself) else {
+                return Ok(None);
+            };
+            // Nothing to switch, but what was typed comes with this alone.
+            let whole = |notes: &str| engine.typed_over(typed, &id, Some(&json!(notes)));
+            let notes = stored.get("body").and_then(Value::as_str).unwrap_or("");
+            if whole(notes) == notes {
+                return Ok(None);
+            }
+            let (none, also) = (IndexMap::new(), Obj::new());
+            if !update_checklist_from(engine, &id, &stored, &none, &also, Some(&whole), now).await?
+            {
+                continue;
+            }
+            engine.typed_stored(typed);
+            return Ok(Some(id));
         }
         let stamp = iso_string(now)?;
         let lines = checklist_items(stored.get("checklist").and_then(Value::as_object));
