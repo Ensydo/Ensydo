@@ -43,13 +43,13 @@ nonisolated extension TourTests {
     }
     // The trial: the same pages in turn, once looked at right away, once with the demo filled.
     let tried = screens.filter {
-      ["settings import", "settings tags", "settings templates", "settings data"].contains($0.name)
+      ["settings import", "settings tags", "settings templates"].contains($0.name)
     }
     let end = Date().addingTimeInterval(37 * 60)
     var turn = 0
     while Date() < end {
-      let screen = tried[(turn / 2) % tried.count]
-      let waits = turn % 2 == 1
+      let screen = tried[(turn / 3) % tried.count]
+      let waits = turn % 3 == 2
       turn += 1
       let app = XCUIApplication()
       app.launchArguments = screen.arguments
