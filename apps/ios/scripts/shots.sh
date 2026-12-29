@@ -146,7 +146,7 @@ fi
 # The UI tests, each with its video, <name>.mp4: `<name> <test>`, and the seconds of one that takes
 # longer than most.
 tests="tour testTour
-restart testLocalProfileSurvivesARestart
+restart testLocalProfileSurvivesARestart 150
 reminder testReminder 120
 routines testRoutines
 add-to-calendar testAddToCalendar

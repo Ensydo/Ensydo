@@ -405,6 +405,10 @@ private struct Tabs: View {
     }
     .says(above: 72, besidePlus: true, news: true, ways: ways)
     .onChange(of: session.news.goal, initial: true) { openNews() }
+    // After a cold start the Inbox is there a moment after the pages.
+    .task(id: HomeAsk(action: HomeActions.shared.wanted, inbox: session.browse.shown.model?.inbox?.id)) {
+      await openHomeAction()
+    }
     .environment(stack)
     .environment(\.openURL, OpenURLAction { opened($0) })
     // @feature:feedback.crash-report
@@ -472,6 +476,31 @@ private struct Tabs: View {
 
   /// What was tapped on the card of news, or on its notification.
   // @feature:updates.shared-notices
+  private struct HomeAsk: Equatable {
+    let action: HomeActions.Action?
+    let inbox: String?
+  }
+
+  /// Asked for by name, so what's open goes; a task being written stays, it's what is asked for.
+  private func openHomeAction() async {
+    guard let action = HomeActions.shared.wanted else { return }
+    let inbox = session.browse.shown.model?.inbox?.id
+    if action == .newTask, inbox == nil { return }
+    let wasCovered = covered || card.event != nil
+    (card.task, card.held, card.day, card.event) = (nil, nil, nil, nil)
+    (routine.routine, ways.start) = (nil, nil)
+    // One sheet has to be gone before the next can come.
+    if wasCovered { try? await Task.sleep(for: .milliseconds(600)) }
+    if Task.isCancelled { return }
+    HomeActions.shared.wanted = nil
+    switch action {
+    case .newTask: if let inbox { ways.start = .task(inbox) }
+    case .today:
+      ways.tab = .today
+      ways.pages[.today] = []
+    }
+  }
+
   private func openNews() {
     guard let goal = session.news.goal else { return }
     session.news.goal = nil
