@@ -213,7 +213,13 @@ test('logging out right after unlocking a new device goes straight out: nothing 
   await signedInOnly(b, user);
   await unlock(b);
   await expect(b.getByTestId('list')).toHaveText([/Inbox/]);
+  // Straight out: the logout is sent (after its last sync, which waits for the slow housekeeping),
+  // and the page starts again. A question would hold both back.
+  const sent = b.waitForResponse('**/api/auth/logout');
+  const again = b.waitForEvent('load');
   await account(b, 'Log out');
+  await sent;
+  await again;
   await expect(loginScreen(b)).toBeVisible();
   expect(slowed, 'the housekeeping still asks for /api/groups').toBe(true);
   await ctxA.close();
