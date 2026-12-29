@@ -19,7 +19,7 @@ shot w840-other
 tap "check:Call the dentist"
 wait 1500
 shot w840-ticked
-tap plus
+tap new-task
 wait 1200
 shot w840-new
 type "Typed on the way"
@@ -60,7 +60,7 @@ swipe 50%,60% 50%,45%
 wait 800
 tap nav-browse
 wait 800
-tap browse-calendar
+tap "~Calendar"
 wait 1500
 shot calendar-620
 tap calendar-view
@@ -80,13 +80,13 @@ shot calendar-1280-open
 back
 wait 1000
 shot calendar-1280
-tap browse-inbox
+tap "~Inbox"
 wait 1500
 shot w1280-inbox
 tap "~Website relaunch"
 wait 3000
 shot w1280-none
-tap plus
+tap new-task
 wait 1200
 type "Typed on the way"
 wait 500
