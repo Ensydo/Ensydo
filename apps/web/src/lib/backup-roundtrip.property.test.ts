@@ -68,6 +68,7 @@ const SEEDS: number[] = [
   1539858410, // A note moved and then renamed: the new name stays
   5, // A comment changed, trashed and then deleted for good, which hadn't gone out: it stayed away
   1267242848, // A task duplicated, and the first deleted for good: it comes back beside it
+  23, // Restored while the history of the last change was still being written
   1915674098, // A routine each of us does, moved to one's own list: who joined came back into it
 ];
 
