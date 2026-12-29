@@ -24,7 +24,7 @@ use ensydo_kernel::merge::{Obj, set_fields};
 use ensydo_kernel::repo::gone::{changes_here, id_here};
 use ensydo_kernel::repo::typed_edits;
 use ensydo_kernel::sodium::Key;
-use ensydo_kernel::sync::engine::{EngineError, Options, RecordRef, SyncEngine};
+use ensydo_kernel::sync::engine::{EngineError, Options, RecordRef, Save, SyncEngine};
 use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_types::payload::{PAYLOAD_SCHEMA, parse_payload};
@@ -929,38 +929,86 @@ fn write(host: &mut Host, now: i64, record: RecordRef, fields: Obj, over: Option
     // `setFields`).
     host.spawn_as(call, move |e| async move {
         let save = over.map(|o| (e.typing(&record.id, &o.field, &o.was, &o.text), o.field));
-        let (record, fields) = match here(&e, record, fields).await {
-            Ok(here) => here,
-            Err(err) => return (None, Err(err)),
-        };
-        // Where it went is what the screens read again.
-        let wrote = Call::Write {
-            id: record.id.clone(),
-        };
-        let done = async {
-            let mut changes: Vec<(String, Option<Value>)> =
-                fields.into_iter().map(|(k, v)| (k, Some(v))).collect();
-            let record = with_key(&e, record).await?;
-            e.write(&record, |cur| {
-                let clock = e.edit_clock();
-                let base = cur.cloned().unwrap_or_else(new_task);
-                if let Some((save, field)) = &save {
-                    let stored = base.get("fields").and_then(|f| f.get(field));
-                    let text = e.typed_over(save, &record.id, stored);
-                    changes = vec![(field.clone(), Some(Value::String(text)))];
-                }
-                let next = set_fields(&base, &changes, &mut |previous| clock(previous))?;
-                readable(&next, now)?;
-                Ok(next)
-            })
-            .await?;
-            if let Some((save, _)) = &save {
-                e.typed_stored(save);
+        let mut known = false;
+        let mut looks = 0;
+        loop {
+            looks += 1;
+            let mut went = false;
+            let done = write_once(
+                &e,
+                now,
+                &record,
+                &fields,
+                save.as_ref(),
+                &mut known,
+                &mut went,
+            );
+            let done = done.await;
+            if !went || looks == LOOKS {
+                return done;
             }
-            Ok(())
-        };
-        (Some(wrote), done.await)
+        }
     });
+}
+
+/// How often a write looks for its record when that went just before it was stored.
+const LOOKS: usize = 5;
+
+/// [`write`], once: what it wrote to (`None` when it didn't get that far) and how it ended. A
+/// record that was there at a look (`known`, kept for the next one) and isn't when the write is
+/// stored `went`: a sync dropped it (another device moved it, or deleted it for good), and nothing
+/// was written.
+async fn write_once(
+    e: &Engine,
+    now: i64,
+    record: &RecordRef,
+    fields: &Obj,
+    save: Option<&(Save, String)>,
+    known: &mut bool,
+    went: &mut bool,
+) -> (Option<Call>, Result<(), EngineError>) {
+    let (record, fields) = match here(e, record.clone(), fields.clone(), known).await {
+        Ok(here) => here,
+        Err(err) => return (None, Err(err)),
+    };
+    // Where it went is what the screens read again.
+    let wrote = Call::Write {
+        id: record.id.clone(),
+    };
+    let done = async {
+        let mut changes: Vec<(String, Option<Value>)> =
+            fields.into_iter().map(|(k, v)| (k, Some(v))).collect();
+        let space_id = record.space_id.clone();
+        let record = with_key(e, record).await?;
+        let Some(record) = record else {
+            // Its key was the stored one's.
+            *went = *known;
+            return Err(EngineError::Other(format!("No key for list {space_id}")));
+        };
+        e.write(&record, |cur| {
+            *went = cur.is_none() && *known;
+            if *went {
+                return Err(EngineError::Other(format!("No record {}", record.id)));
+            }
+            let clock = e.edit_clock();
+            let base = cur.cloned().unwrap_or_else(new_task);
+            if let Some((save, field)) = save {
+                let stored = base.get("fields").and_then(|f| f.get(field));
+                let text = e.typed_over(save, &record.id, stored);
+                changes = vec![(field.clone(), Some(Value::String(text)))];
+            }
+            let next = set_fields(&base, &changes, &mut |previous| clock(previous))?;
+            readable(&next, now)?;
+            Ok(next)
+        })
+        .await?;
+        if let Some((save, _)) = save {
+            e.typed_stored(save);
+        }
+        Ok(())
+    };
+    let done = done.await;
+    (Some(wrote), done)
 }
 
 /// Which limit left `full` out (the web's `storageFullNotice`): the user's own account when one
@@ -983,11 +1031,21 @@ async fn left_out(e: &Engine, full: &[String]) -> &'static str {
 
 /// Where [`Event::Write`] goes: the task as named, or where another device has just moved it, with
 /// what the move doesn't set. (Written as named it would be a second task with nothing else in it.)
-async fn here(e: &Engine, record: RecordRef, fields: Obj) -> Result<(RecordRef, Obj), EngineError> {
+/// `known` is set when it's there under either ID.
+async fn here(
+    e: &Engine,
+    record: RecordRef,
+    fields: Obj,
+    known: &mut bool,
+) -> Result<(RecordRef, Obj), EngineError> {
+    let stored = e.storage.get(&record.id).await?;
+    // Another list's record under this ID is the engine's to judge.
+    *known |= stored.is_some_and(|r| r.space_id == record.space_id && r.payload.is_some());
     let id = id_here(e, &record.id).await?;
     if id == record.id {
         return Ok((record, fields));
     }
+    *known = true;
     let fields = changes_here(&record.id, &id, &fields);
     let space_id = match e.storage.get(&id).await? {
         Some(r) => r.space_id,
@@ -1006,22 +1064,25 @@ async fn here(e: &Engine, record: RecordRef, fields: Obj) -> Result<(RecordRef, 
 
 /// The record with its key: the one given, else its list's current key (a rotated key takes over
 /// on the next edit), else the key it's stored under (the personal space has no list key), as the
-/// web's `keyIdFor` and `updateFieldsMany` pick it. None of them: the write fails, as on the web.
-async fn with_key(e: &Engine, mut record: RecordRef) -> Result<RecordRef, EngineError> {
+/// web's `keyIdFor` and `updateFieldsMany` pick it. `None` without any of them: the write fails, as
+/// on the web.
+async fn with_key(e: &Engine, mut record: RecordRef) -> Result<Option<RecordRef>, EngineError> {
     if !record.key_id.is_empty() {
-        return Ok(record);
+        return Ok(Some(record));
     }
-    record.key_id = match e.current_key_id(&record.space_id).await? {
-        Some(key_id) => key_id,
-        None => e
-            .storage
-            .get(&record.id)
-            .await?
-            .filter(|r| r.space_id == record.space_id)
-            .map(|r| r.key_id)
-            .ok_or_else(|| EngineError::Other(format!("No key for list {}", record.space_id)))?,
+    let key_id = match e.current_key_id(&record.space_id).await? {
+        Some(key_id) => Some(key_id),
+        None => {
+            let stored = e.storage.get(&record.id).await?;
+            stored
+                .filter(|r| r.space_id == record.space_id)
+                .map(|r| r.key_id)
+        }
     };
-    Ok(record)
+    Ok(key_id.map(|key_id| {
+        record.key_id = key_id;
+        record
+    }))
 }
 
 /// Hands an answer to the task that asked and runs the tasks as far as they go.
