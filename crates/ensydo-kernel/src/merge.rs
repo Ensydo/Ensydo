@@ -1008,6 +1008,35 @@ pub fn merge_restored(here: &Obj, backup: &Obj, base: Option<&Obj>) -> Result<Ob
             }
             continue;
         }
+        // Changed here since `base`, which has the backup's change and another of the same time in
+        // one: what only `base` has wasn't taken out in the backup, which hadn't heard of it.
+        let of_base = base
+            .filter(|base| gt(&a, &b) && time_of(base, name) == b)
+            .and_then(|base| base.get("fields")?.get(name));
+        if let Some(was) = of_base.filter(|was| *was != y) {
+            let kept = match (strategy, x, was, y) {
+                (
+                    Strategy::Text,
+                    Value::String(here),
+                    Value::String(was),
+                    Value::String(backup),
+                ) => {
+                    let (w, b): (Vec<&str>, Vec<&str>) =
+                        (was.split('\n').collect(), backup.split('\n').collect());
+                    Value::String(merge_text(backup, &common_lines(&w, &b).join("\n"), here))
+                }
+                (Strategy::Set, Value::Array(here), Value::Array(was), Value::Array(backup)) => {
+                    let shared: Vec<Value> =
+                        was.iter().filter(|v| backup.contains(v)).cloned().collect();
+                    Value::Array(merge_set(backup, &shared, here))
+                }
+                _ => continue,
+            };
+            if let Some(Value::Object(fields)) = merged.get_mut("fields") {
+                fields.insert((*name).to_owned(), kept);
+            }
+            continue;
+        }
         if a != b {
             continue;
         }
