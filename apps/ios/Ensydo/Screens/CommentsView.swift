@@ -40,7 +40,7 @@ private struct CommentRow: View {
   let new: Bool
   @Environment(Session.self) private var session
   /// Its text while it's being edited.
-  @State private var edited: String?
+  @State private var edited: Typed?
   @FocusState private var typing: Bool
 
   private var who: String {
@@ -84,7 +84,7 @@ private struct CommentRow: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("comment \(comment.body)")
-    .unsaved(edited.map { $0 != comment.body } ?? false)
+    .unsaved(edited?.changed ?? false)
   }
 
   // @feature:comments.reply-edit-delete
@@ -97,7 +97,7 @@ private struct CommentRow: View {
       }
       if comment.own {
         Button {
-          edited = comment.body
+          edited = Typed(comment.body)
           // Its field is there from the next frame on.
           Task { typing = true }
         } label: {
@@ -121,7 +121,8 @@ private struct CommentRow: View {
   private var editor: some View {
     VStack(alignment: .trailing, spacing: 0) {
       TextField(
-        "Edit comment", text: .init(get: { edited ?? "" }, set: { edited = $0 }), axis: .vertical
+        "Edit comment", text: .init(get: { edited?.text ?? "" }, set: { edited?.text = $0 }),
+        axis: .vertical
       )
       .type(Typography.body)
       .focused($typing)
@@ -132,8 +133,9 @@ private struct CommentRow: View {
         Button("Cancel") { edited = nil }.foregroundStyle(Tone.mutedForeground)
           .frame(minWidth: 44, minHeight: 44).padding(.horizontal, 8)
         Button("Save") {
-          let text = (edited ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-          if text != comment.body { session.edit(comment, text) }
+          if let was = edited?.over, let text = edited?.take(cleaned: Typed.trimmed) {
+            session.edit(comment, text, over: was)
+          }
           edited = nil
         }
         .foregroundStyle(Tone.primaryText)
@@ -146,7 +148,7 @@ private struct CommentRow: View {
     }
   }
 
-  private var blank: Bool { (edited ?? "").allSatisfy(\.isWhitespace) }
+  private var blank: Bool { (edited?.text ?? "").allSatisfy(\.isWhitespace) }
 }
 
 /// The next comment: its words, kept on this device until they're sent, and its files.

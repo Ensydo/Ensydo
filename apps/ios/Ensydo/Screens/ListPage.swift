@@ -278,12 +278,12 @@ struct SectionMenu: View {
   var sideways = false
   @Environment(Session.self) private var session
   @State private var renaming = false
-  @State private var name = ""
+  @State private var name = Typed()
 
   var body: some View {
     Menu {
       Button {
-        name = head.name ?? ""
+        name = Typed(head.name ?? "")
         renaming = true
       } label: {
         Label { Text("Rename") } icon: { Icon.edit.image() }
@@ -311,8 +311,10 @@ struct SectionMenu: View {
     .accessibilityIdentifier("section \(head.name ?? "")")
     .unsaved(renaming)
     .alert("Rename section", isPresented: $renaming) {
-      TextField("Section name", text: $name)
-      Button("Save") { session.renameSection(id, to: name) }
+      TextField("Section name", text: $name.text)
+      Button("Save") {
+        if let new = name.take(cleaned: Typed.trimmed) { session.renameSection(id, to: new) }
+      }
       Button("Cancel", role: .cancel) {}
     }
   }

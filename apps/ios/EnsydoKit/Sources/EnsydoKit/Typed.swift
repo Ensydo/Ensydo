@@ -48,4 +48,16 @@ public struct Typed: Hashable, Sendable {
     sent = text
     return text
   }
+
+  /// The same for a name, which is stored `cleaned`: what that leaves as it was isn't written.
+  public mutating func take(cleaned clean: (String) -> String) -> String? {
+    guard changed else { return nil }
+    text = clean(text)
+    return take()
+  }
+
+  /// Without the space around it, as names are stored.
+  public static func trimmed(_ text: String) -> String {
+    text.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
 }

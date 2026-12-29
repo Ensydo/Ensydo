@@ -1437,7 +1437,7 @@ struct SessionTests {
     card = try await screen(s, .task(id), as: TaskCard.self) { !$0.comments.isEmpty }
     let comment = try #require(card.comments.first)
     #expect(comment.own && !comment.unread)
-    s.edit(comment, "The front one")
+    s.edit(comment, "The front one", over: comment.body)
     card = try await screen(s, .task(id), as: TaskCard.self) { $0.comments.first?.editedAt != nil }
     #expect(card.comments.map(\.body) == ["The front one"])
     s.deleteComment(comment.id)
@@ -1447,6 +1447,24 @@ struct SessionTests {
     s.undo(done)
     card = try await screen(s, .task(id), as: TaskCard.self) { !$0.comments.isEmpty }
     #expect(card.comments.map(\.body) == ["The front one"])
+  }
+
+  @Test func aCommentsEditKeepsWhatCameIntoItMeanwhile() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Fix the bike", from: .today))
+    s.comment(on: id, "Tyre\nBell\nLamp")
+    var card = try await screen(s, .task(id), as: TaskCard.self) { !$0.comments.isEmpty }
+    let opened = try #require(card.comments.first)
+    // Another device adds a line while this one's edit is open.
+    s.edit(opened, "Tyre\nBell\nLamp\nLock", over: opened.body)
+    card = try await screen(s, .task(id), as: TaskCard.self) {
+      $0.comments.first?.body.hasSuffix("Lock") == true
+    }
+    s.edit(opened, "Front tyre\nBell\nLamp", over: opened.body)
+    card = try await screen(s, .task(id), as: TaskCard.self) {
+      $0.comments.first?.body.hasPrefix("Front") == true
+    }
+    #expect(card.comments.map(\.body) == ["Front tyre\nBell\nLamp\nLock"])
   }
 
   @Test func aListIsShownAsThisDeviceChose() async throws {
