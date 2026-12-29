@@ -1,0 +1,673 @@
+import {
+  errors as pw,
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  type Request,
+} from '@playwright/test';
+import { localWritten, saved, settled, syncNow, tasks } from './helpers';
+import { Broken, missedBy, Missed, seeded } from './random-user';
+
+/**
+ * Several random hands at once (wfgdxuBA): devices of one account and of a list's other member,
+ * each used at random and at the same time, all in the same few tasks, with a connection or
+ * without. What comes in from the others lands in the middle of what each is doing, which one
+ * random user (random-user.ts) never sees. Nobody can say beforehand what the tasks look like
+ * after that, so what's checked is what must hold whatever the order: once all have synced they
+ * hold the same, every word anyone wrote is still somewhere a person can find it (a task, the
+ * trash, a draft, the history), and none is there twice.
+ */
+
+/** A word somebody typed: each is written once, so where it is says what became of the text */
+interface Written {
+  by: string;
+  what: string;
+  task: string;
+  at: string;
+  /** Taken away on purpose: a line deleted */
+  letGo?: string;
+}
+
+/** What everybody did, together: words are looked for on all devices */
+export class Ledger {
+  readonly words = new Map<string, Written>();
+  /** How often a task was duplicated on purpose, by its first word */
+  readonly copies = new Map<string, number>();
+  /**
+   * Who moves which task until the next check. Two who do so at the same moment are left with two
+   * copies, on purpose (docs/decisions/two-copies-of-a-task-moved-to-one-list-at-once-become-one.md).
+   */
+  readonly movers = new Map<string, string>();
+  readonly did: string[] = [];
+  #n = 0;
+
+  word() {
+    let n = ++this.#n;
+    let letters = '';
+    do {
+      letters += 'bdfgklmnprstvz'[n % 14]! + 'aeiou'[Math.floor(n / 14) % 5]!;
+      n = Math.floor(n / 70);
+    } while (n);
+    return `Qu${letters}x`;
+  }
+  told(by: string, what: string) {
+    const line = `${new Date().toISOString().slice(14, 23)} ${by}: ${what}`;
+    this.did.push(line);
+    console.log(`  ${line}`);
+  }
+  wrote(word: string, by: string, what: string, task: string) {
+    this.words.set(word, { by, what, task, at: new Date().toISOString().slice(14, 23) });
+  }
+}
+
+const WORD = /Qu(?:[bdfgklmnprstvz][aeiou])+x/g;
+const wordsIn = (text: string) => text.match(WORD) ?? [];
+
+/** How long a press may wait for its button: the task may have gone meanwhile */
+const PRESS = 2500;
+const SHOWS = 15_000;
+const OPEN =
+  '[role=dialog]:visible, [role=alertdialog]:visible, [data-slot=popover-content]:visible, [role=menu]:visible, ' +
+  '[role=listbox]:visible, [data-testid=task-detail]:visible, [data-testid=new-task-card]:visible';
+
+type Fields = Record<string, unknown>;
+type Line = { text?: string; deletedAt?: string | null };
+
+export interface Hand {
+  name: string;
+  page: Page;
+  seed: number;
+  ledger: Ledger;
+  /** The tasks all work in, by their first word, which nobody changes */
+  tasks: string[];
+  /** The lists they may be in, all shared with everybody */
+  lists: string[];
+}
+
+export class RandomHand {
+  readonly name: string;
+  readonly page: Page;
+  readonly #ctx: BrowserContext;
+  readonly #ledger: Ledger;
+  readonly #tasks: string[];
+  readonly #lists: string[];
+  readonly #random: () => number;
+  readonly #errors: string[] = [];
+  readonly console: string[] = [];
+  /** The task everybody is in at the moment */
+  hot = '';
+  #offline = false;
+  #pushing = 0;
+  steps = 0;
+  missed = 0;
+
+  constructor({ name, page, seed, ledger, tasks, lists }: Hand) {
+    this.name = name;
+    this.page = page;
+    this.#ctx = page.context();
+    this.#ledger = ledger;
+    this.#tasks = tasks;
+    this.#lists = lists;
+    this.#random = seeded(seed);
+    page.setDefaultTimeout(30_000);
+    page.on('pageerror', (e) => this.#errors.push(`${e.message}\n${e.stack ?? ''}`));
+    page.on('crash', () => this.#errors.push('the tab crashed'));
+    page.on('console', (said) => {
+      if (said.type() === 'error') this.console.push(said.text());
+    });
+    const push = (url: string) => new URL(url).pathname === '/api/sync/push';
+    const gone = (r: Request) => {
+      if (push(r.url())) this.#pushing--;
+    };
+    this.#ctx.on('request', (r) => {
+      if (push(r.url())) this.#pushing++;
+    });
+    this.#ctx.on('requestfinished', gone);
+    this.#ctx.on('requestfailed', gone);
+  }
+
+  #chance = (p: number) => this.#random() < p;
+  #one = <T>(of: readonly T[], what = 'something'): T => {
+    if (!of.length) throw new Missed(what);
+    return of[Math.floor(this.#random() * of.length)]!;
+  };
+  #did = 0;
+  #told = (what: string) => {
+    this.#did++;
+    this.#ledger.told(this.name, what);
+  };
+  #press = (el: Locator) => el.click({ timeout: PRESS });
+
+  // --- where it is
+
+  get #detail() {
+    return this.page.getByTestId('task-detail').filter({ visible: true });
+  }
+
+  /** The first word of the open task's title; null: none is open */
+  async #open() {
+    const title = this.#detail.getByLabel('Title', { exact: true });
+    if (!(await title.count())) return null;
+    const value = await title
+      .first()
+      .inputValue({ timeout: 500 })
+      .catch(() => '');
+    return value.split(' ')[0] ?? null;
+  }
+
+  /** Leaves everything open, as a person does */
+  async home() {
+    for (let i = 0; i < 12; i++) {
+      if (!(await this.page.locator(OPEN).count())) return;
+      await this.page.keyboard.press('Escape');
+      await expect(this.page.locator(OPEN))
+        .toHaveCount(0, { timeout: 500 })
+        .catch(() => undefined);
+    }
+    throw new Broken(`${this.name}: something open doesn't go away with Escape`);
+  }
+
+  async #goTo(list: string) {
+    await this.home();
+    await this.page
+      .locator('[data-sidebar=sidebar]')
+      .getByTestId('list')
+      .filter({ hasText: list })
+      .first()
+      .click({ timeout: PRESS });
+    await expect(this.page.getByRole('heading', { level: 1 }).first()).toHaveText(list, {
+      timeout: PRESS,
+    });
+    await settled(this.page);
+  }
+
+  /** The task worked in, open; mostly the one everybody is in */
+  async #task() {
+    const key = this.#chance(0.85) ? this.hot : this.#one(this.#tasks);
+    if ((await this.#open()) === key) return key;
+    await this.home();
+    const row = tasks(this.page).filter({
+      has: this.page.getByTestId('task-title').filter({ hasText: new RegExp(`^\\s*${key}\\b`) }),
+    });
+    for (const list of [null, ...this.#lists]) {
+      if (list) await this.#goTo(list);
+      const n = await row.count();
+      if (!n) continue;
+      // (A copy has the same first word: one of them.)
+      await this.#press(row.nth(Math.floor(this.#random() * n)).getByTestId('task-title'));
+      await expect(this.#detail).toBeVisible({ timeout: PRESS });
+      if ((await this.#open()) === key) return key;
+      throw new Missed(`${key} opened`);
+    }
+    throw new Missed(`${key} in a list`);
+  }
+
+  /** As `#task`, made a task again when somebody turned it into a note: for what a note has none of */
+  async #asTask() {
+    const task = await this.#task();
+    if (await this.#detail.getByTestId('checklist-toggle').count()) return task;
+    await this.#press(this.#detail.getByTestId('detail-more'));
+    this.#told(`a task again (${task})`);
+    await this.#menu('detail-convert');
+    await expect(this.#detail.getByTestId('checklist-toggle')).toBeVisible({ timeout: PRESS });
+    return task;
+  }
+
+  /** In one go, as a paste: half a word typed as its card goes would say nothing */
+  async #type(field: Locator, word: string, what: string, task: string, before = '') {
+    await this.page.keyboard.insertText(before + word);
+    // Only what was in the field counts as written: the card may have gone just before.
+    const there = await field
+      .evaluate((e) => ('value' in e ? String(e.value) : (e.textContent ?? '')), undefined, {
+        timeout: 1000,
+      })
+      .catch(() => '');
+    if (!there.includes(word)) throw new Missed(`${what} ${word}`);
+    this.#ledger.wrote(word, this.name, what, task);
+    this.#told(`${what} ${word} (${task})`);
+  }
+
+  /** Something else is done meanwhile, or not */
+  async #pause() {
+    if (this.#chance(0.4)) await this.page.waitForTimeout(this.#random() * 700);
+  }
+
+  // --- what a person does; Missed when the screen has nothing for it
+
+  title = async () => {
+    const task = await this.#task();
+    const field = this.#detail.getByLabel('Title', { exact: true });
+    await this.#press(field);
+    await field.press('Control+End', { timeout: PRESS });
+    await this.#type(field, this.#ledger.word(), 'title', task, ' ');
+    if (this.#chance(0.5)) await this.home();
+  };
+
+  line = async () => {
+    const task = await this.#task();
+    const field = this.#detail.getByRole('textbox', { name: /^(Description|Note)$/ });
+    await field.focus({ timeout: PRESS });
+    const empty = !(await field.innerText({ timeout: PRESS })).trim();
+    const top = !empty && this.#chance(0.3);
+    await field.press(top ? 'Control+Home' : 'Control+End', { timeout: PRESS });
+    if (!empty && !top) await field.press('Enter', { timeout: PRESS });
+    await this.#type(field, this.#ledger.word(), top ? 'line on top' : 'line', task);
+    if (top) await field.press('Enter', { timeout: PRESS });
+    // The cursor stays in it more often than not: what comes in then waits until it's left.
+    await this.#pause();
+    if (this.#chance(0.25)) await this.home();
+  };
+
+  checklist = async () => {
+    const task = await this.#asTask();
+    const toggle = this.#detail.getByTestId('checklist-toggle');
+    const was = await toggle.getAttribute('aria-pressed', { timeout: PRESS });
+    this.#told(`checklist ${was === 'true' ? 'off' : 'on'} (${task})`);
+    await this.#press(toggle);
+  };
+
+  item = async () => {
+    const task = await this.#asTask();
+    const add = this.#detail.getByTestId('checklist-add');
+    if (!(await add.count())) await this.#press(this.#detail.getByTestId('checklist-toggle'));
+    await add.focus({ timeout: PRESS });
+    await this.#type(add, this.#ledger.word(), 'item', task);
+    if (this.#chance(0.7)) await add.press('Enter', { timeout: PRESS });
+  };
+
+  async #anItem() {
+    const items = this.#detail.getByTestId('checklist-item');
+    const all = await items.evaluateAll((all) =>
+      all.map(
+        (e) => e.textContent + [...e.querySelectorAll('textarea')].map((f) => f.value).join(' '),
+      ),
+    );
+    const words = this.#one(
+      all.map(wordsIn).filter((w) => w.length),
+      'a line',
+    );
+    const at = all.findIndex((t) => t.includes(words[0]!));
+    return { words, item: items.nth(at) };
+  }
+
+  tickItem = async () => {
+    const task = await this.#asTask();
+    const { words, item } = await this.#anItem();
+    this.#told(`tick the item ${words.join(' ')} (${task})`);
+    await this.#press(item.getByRole('checkbox'));
+  };
+
+  removeItem = async () => {
+    const task = await this.#asTask();
+    const { item } = await this.#anItem();
+    await item.hover({ timeout: PRESS });
+    const gone = item.getByTestId('checklist-delete');
+    // Which line it was is read as it's pressed: others come and go above it.
+    const text = await gone.evaluate(
+      (button) => {
+        const li = button.closest('[data-testid=checklist-item]')!;
+        const text = [...li.querySelectorAll('textarea')].map((f) => f.value).join(' ');
+        (button as HTMLElement).click();
+        return text;
+      },
+      undefined,
+      { timeout: PRESS },
+    );
+    for (const w of wordsIn(text)) this.#ledger.words.get(w)!.letGo ??= `${this.name} deleted it`;
+    this.#told(`delete the item ${text} (${task})`);
+    if (this.#chance(0.5)) await this.undo();
+  };
+
+  subtask = async () => {
+    const task = await this.#asTask();
+    const add = this.#detail.getByLabel('Add a subtask');
+    if (!(await add.count())) {
+      await this.#press(this.#detail.getByTestId('detail-more'));
+      await this.#press(this.page.getByTestId('menu-subtask'));
+    }
+    await add.focus({ timeout: PRESS });
+    await this.#type(add, this.#ledger.word(), 'subtask', task);
+    await add.press('Enter', { timeout: PRESS });
+  };
+
+  comment = async () => {
+    const task = await this.#task();
+    const bar = this.#detail.getByTestId('comment-bar');
+    const field = bar.getByRole('textbox', { name: 'Add a comment' });
+    if (!(await field.count())) {
+      const small = bar.getByTestId('comment-open');
+      if (await small.count()) await this.#press(small);
+      else {
+        await this.#press(this.#detail.getByTestId('detail-more'));
+        await this.#press(this.page.getByTestId('add-comment'));
+      }
+    }
+    await field.focus({ timeout: PRESS });
+    await field.press('Control+End', { timeout: PRESS });
+    await this.#type(field, this.#ledger.word(), 'comment', task, ' ');
+    // (Else it's begun and left: a draft.)
+    if (this.#chance(0.75)) await field.press('Enter', { timeout: PRESS });
+  };
+
+  file = async () => {
+    if (this.#offline) throw new Missed('a connection for a file');
+    const task = await this.#task();
+    const word = this.#ledger.word();
+    await this.#detail
+      .getByTestId('attach-input')
+      .setInputFiles(
+        { name: `${word}.txt`, mimeType: 'text/plain', buffer: Buffer.from(word) },
+        { timeout: PRESS },
+      );
+    this.#told(`file ${word} (${task})`);
+    // Written once it's up; a card closed before that may give up the upload.
+    await expect(this.#detail.getByText(`${word}.txt`).first()).toBeVisible({ timeout: PRESS });
+    await saved(this.page);
+    this.#ledger.wrote(word, this.name, 'file', task);
+  };
+
+  move = async () => {
+    const task = await this.#task();
+    const { movers } = this.#ledger;
+    if ((movers.get(task) ?? this.name) !== this.name) throw new Missed('its move is another one');
+    movers.set(task, this.name);
+    const here = await this.page.getByRole('heading', { level: 1 }).first().innerText();
+    const to = this.#one(this.#lists.filter((l) => l !== here.trim()));
+    await this.#press(this.#detail.getByTestId('detail-more'));
+    await this.#press(this.page.getByTestId('more-move'));
+    const target = this.page.getByTestId('move-target').filter({ hasText: to });
+    const sections = this.page.getByTestId('move-list').filter({ hasText: to });
+    const areas = this.page.getByTestId('move-area');
+    await expect(target.or(sections).or(areas).first()).toBeVisible({ timeout: PRESS });
+    for (let i = 0; i < (await areas.count()) && !(await target.or(sections).count()); i++) {
+      await this.#press(areas.nth(i));
+      await settled(this.page);
+    }
+    if (await sections.count()) await this.#press(sections.first());
+    this.#told(`move to ${to} (${task})`);
+    await this.#press(target.first());
+    if (this.#chance(0.3)) await this.undo();
+  };
+
+  /** Whatever Undo is offered; a person presses it a moment later, not at once */
+  undo = async () => {
+    const button = this.page.getByTestId('undo').filter({ visible: true }).last();
+    await expect(button).toBeVisible({ timeout: 1000 });
+    await this.#pause();
+    const what = await this.page.getByTestId('undo-dock').last().innerText({ timeout: 1000 });
+    // (Taking a move back is a move.)
+    if (/^\s*Moved to/.test(what) && ![...this.#ledger.movers.values()].includes(this.name))
+      throw new Missed('its move is another one');
+    this.#told(`undo (${what.replace(/\s+/g, ' ').trim()})`);
+    await this.#press(button);
+  };
+
+  tick = async () => {
+    const task = await this.#asTask();
+    await this.#press(this.#detail.getByTestId('detail-more'));
+    this.#told(`tick (${task})`);
+    await this.#press(this.page.getByTestId('menu-done'));
+    // Open subtasks: it asks what to do with them.
+    const ask = this.page.getByRole('alertdialog');
+    await settled(this.page);
+    if (await ask.count()) await this.#press(ask.getByRole('button').last());
+    if (task !== DAILY && this.#chance(0.8)) await this.undo();
+  };
+
+  convert = async () => {
+    const task = await this.#task();
+    await this.#press(this.#detail.getByTestId('detail-more'));
+    await this.#menu('detail-convert');
+    this.#told(`task to note or back (${task})`);
+  };
+
+  duplicate = async () => {
+    // (Its copies are in the way of telling a repeating task's done ones apart.)
+    const task = await this.#task();
+    if (task === DAILY || (this.#ledger.copies.get(task) ?? 0) >= 2) throw new Missed('a copy');
+    await this.#press(this.#detail.getByTestId('detail-more'));
+    this.#ledger.copies.set(task, (this.#ledger.copies.get(task) ?? 0) + 1);
+    await this.#menu('duplicate');
+    this.#told(`duplicate (${task})`);
+  };
+
+  remove = async () => {
+    const task = await this.#task();
+    await this.#press(this.#detail.getByTestId('detail-more'));
+    this.#told(`delete (${task})`);
+    await this.#press(this.page.getByTestId('detail-delete'));
+    await this.undo();
+  };
+
+  /** An entry of ⋯, or of its submenu for the rarer ones */
+  async #menu(id: string) {
+    const entry = this.page.getByTestId(id);
+    if (!(await entry.count())) await this.#press(this.page.getByTestId('more-expand'));
+    await this.#press(entry.first());
+  }
+
+  network = async (on = this.#offline) => {
+    if (on !== this.#offline) return;
+    if (!on) {
+      // (The app's copy for a reload is there a moment after the first start.)
+      await this.page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {
+        timeout: 60_000,
+      });
+      // Not in the middle of a push: one that arrived and whose answer didn't can put a line in
+      // twice, which is known (Zyx6h8Tk).
+      await expect.poll(() => this.#pushing, { timeout: SHOWS }).toBe(0);
+    }
+    await this.#ctx.setOffline(!on);
+    this.#offline = !on;
+    this.#told(on ? 'the connection is back' : 'no connection');
+  };
+
+  reload = async () => {
+    this.#told('reload');
+    await saved(this.page);
+    await expect.poll(() => this.#pushing, { timeout: SHOWS }).toBe(0);
+    await this.page.evaluate(() => ((window as unknown as { __was: boolean }).__was = true));
+    this.page.reload({ timeout: 60_000 }).catch(() => undefined);
+    await this.page.waitForFunction(
+      () => !('__was' in window) && !!document.querySelector('main'),
+      undefined,
+      { timeout: 60_000 },
+    );
+  };
+
+  static readonly STEPS = [
+    ['line', 22],
+    ['checklist', 14],
+    ['item', 12],
+    ['tickItem', 5],
+    ['removeItem', 3],
+    ['title', 7],
+    ['subtask', 5],
+    ['comment', 5],
+    ['file', 2],
+    ['move', 4],
+    ['undo', 4],
+    ['tick', 5],
+    ['convert', 2],
+    ['duplicate', 2],
+    ['remove', 2],
+    ['network', 6],
+    ['reload', 2],
+  ] as const;
+
+  async do() {
+    this.steps++;
+    const total = RandomHand.STEPS.reduce((n, [, w]) => n + w, 0);
+    for (let tries = 0; tries < 10; tries++) {
+      let at = this.#random() * total;
+      const [name] = RandomHand.STEPS.find(([, w]) => (at -= w) < 0)!;
+      const did = this.#did;
+      try {
+        await this[name]();
+      } catch (e) {
+        const missed = e instanceof Missed || e instanceof pw.TimeoutError;
+        // (`expect` throws no class of its own.)
+        if (!missed && !(e instanceof Error && /Timeout|toBeVisible|toHaveText/.test(e.message)))
+          throw e;
+        // Nothing there for it: something else is done instead.
+        if (e instanceof Missed && this.#did === did) continue;
+        this.missed++;
+        this.#told(`(${name}: missed: ${missedBy(e.message).slice(0, 200)})`);
+        await this.home();
+      }
+      break;
+    }
+    if (this.#errors.length) throw new Broken(`${this.name}: ${this.#errors.join('\n')}`);
+  }
+
+  /** Everything closed, written and sent, and the others' in */
+  async rest() {
+    if (this.#offline) await this.network(true);
+    await this.home();
+    await saved(this.page);
+  }
+  async sync() {
+    await saved(this.page);
+    await syncNow(this.page);
+    await saved(this.page);
+  }
+
+  async held() {
+    const { records, rescued, drafts } = await localWritten(this.page);
+    return { by: this.name, records, rescued, drafts };
+  }
+}
+
+type HeldBy = Awaited<ReturnType<RandomHand['held']>>;
+
+/** The task that repeats: ticked, it leaves a done copy a day */
+export const DAILY = 'Water';
+
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : x,
+  );
+
+/** What all of them hold of the shared lists: the same on each, once synced */
+const shared = (h: HeldBy, spaces: Set<string>) =>
+  new Map(
+    h.records.flatMap((r) =>
+      spaces.has(r.spaceId) && r.payload && r.payload.type !== 'log'
+        ? [[r.id, canonical(r.payload)] as const]
+        : [],
+    ),
+  );
+
+/** Everybody syncs until nothing changes any more: what one sends can make another answer */
+export async function together(hands: RandomHand[], spaces: Set<string>) {
+  await Promise.all(hands.map((h) => h.rest()));
+  let before = '';
+  for (let round = 0; round < 12; round++) {
+    for (const h of hands) await h.sync();
+    const all = await Promise.all(hands.map((h) => h.held()));
+    const now = canonical(all.map((h) => [...shared(h, spaces)].sort()));
+    if (now === before) return all;
+    before = now;
+  }
+  throw new Broken('the devices still change something after 12 syncs each');
+}
+
+/** What must hold whatever everybody did and in whichever order; each line is something wrong */
+export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): string[] {
+  const out: string[] = [];
+  const [first, ...rest] = all.map((h) => ({ by: h.by, shared: shared(h, spaces) }));
+  for (const other of rest)
+    for (const id of new Set([...first!.shared.keys(), ...other.shared.keys()]))
+      if (first!.shared.get(id) !== other.shared.get(id))
+        out.push(
+          `${first!.by} and ${other.by} differ on ${id}:\n    ${first!.shared.get(id)}\n    ${other.shared.get(id)}`,
+        );
+
+  /** Where each word is: by the place's name, once per time it's there */
+  const places = new Map<string, Set<string>>();
+  const put = (text: unknown, place: string) => {
+    for (const w of wordsIn(typeof text === 'string' ? text : JSON.stringify(text ?? ''))) {
+      if (!places.has(w)) places.set(w, new Set());
+      places.get(w)!.add(place);
+    }
+  };
+  const deleted = new Map<string, string>();
+  for (const h of all) {
+    put(h.rescued, `${h.by}'s kept edits`);
+    put(h.drafts, `${h.by}'s drafts`);
+    for (const r of h.records) {
+      const f = (r.payload as unknown as { fields?: Fields } | null)?.fields ?? {};
+      if (r.payload?.type !== 'item') {
+        put(r.payload, r.payload?.type ?? 'gone');
+        continue;
+      }
+      const { checklist, ...own } = f;
+      put(own, `the task ${r.id}`);
+      const lines = Object.values((checklist ?? {}) as Record<string, Line>);
+      put(
+        lines.filter((l) => !l.deletedAt),
+        `the checklist of ${r.id}`,
+      );
+      for (const l of lines)
+        if (l.deletedAt) for (const w of wordsIn(l.text ?? '')) deleted.set(w, r.id);
+    }
+  }
+  for (const [word, w] of ledger.words)
+    if (!places.has(word) && !w.letGo)
+      out.push(
+        `LOST: ${word}, the ${w.what} ${w.by} wrote at ${w.at} in ${w.task}` +
+          (deleted.has(word) ? ` (only in a deleted line of ${deleted.get(word)})` : ''),
+      );
+
+  // Nothing twice, on the first device: the others hold the same.
+  const live = all[0]!.records.flatMap((r) => {
+    const f = (r.payload as unknown as { fields?: Fields } | null)?.fields ?? {};
+    return r.payload && !f.deletedAt ? [{ id: r.id, type: r.payload.type as string, f }] : [];
+  });
+  const items = live.filter((r) => r.type === 'item');
+  const count = (texts: string[]) => {
+    const n = new Map<string, number>();
+    for (const w of texts.flatMap(wordsIn)) n.set(w, (n.get(w) ?? 0) + 1);
+    return n;
+  };
+  for (const { id, f } of items) {
+    const lines = Object.values((f.checklist ?? {}) as Record<string, Line>)
+      .filter((l) => !l.deletedAt)
+      .map((l) => l.text ?? '');
+    for (const [w, n] of count([String(f.title ?? ''), String(f.body ?? ''), ...lines]))
+      if (n > 1)
+        out.push(
+          `TWICE: ${w} is ${n} times in the task ${id} (${String(f.title)}):\n    ${JSON.stringify(f.body)}\n    ${JSON.stringify(f.checklist)}`,
+        );
+  }
+  // The tasks themselves: one, its copies made on purpose, and one done a day.
+  const byKey = new Map<string, typeof items>();
+  for (const i of items) {
+    const key = String(i.f.title ?? '').split(' ')[0]!;
+    byKey.set(key, [...(byKey.get(key) ?? []), i]);
+  }
+  const listed = (of: typeof items) =>
+    of.map((i) => `${i.id} ${JSON.stringify({ ...i.f, checklist: undefined })}`).join('\n    ');
+  for (const [key, of] of byKey) {
+    const written = ledger.words.get(key);
+    const copies = ledger.copies.get(written?.task ?? key) ?? 0;
+    const open = of.filter((i) => !i.f.occurrence);
+    if (open.length > 1 + copies)
+      out.push(`TWICE: ${open.length} tasks ${key}, ${copies} copies made:\n    ${listed(open)}`);
+    const days = of.flatMap((i) => (i.f.occurrence ? [canonical(i.f.occurrence)] : []));
+    if (key === DAILY && new Set(days).size < days.length)
+      out.push(`TWICE: ${key} done twice for a day:\n    ${listed(of)}`);
+  }
+  const comments = count(
+    live.filter((r) => r.type === 'comment').map((r) => String(r.f.body ?? r.f.text ?? '')),
+  );
+  for (const [w, n] of comments) {
+    const task = ledger.words.get(w)?.task ?? '';
+    if (n > 1 + (ledger.copies.get(task) ?? 0))
+      out.push(`TWICE: the comment ${w} on ${task} is there ${n} times`);
+  }
+  return out;
+}
