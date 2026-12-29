@@ -438,6 +438,15 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     );
     expect(gateSteps[marks[1]!]).toMatch(/name: ci-full-pass-\$\{\{ github\.sha \}\}$/m);
     expect(gateSteps[marks[1]!]).toMatch(/retention-days: 1$/m);
+    // An emulator test picked or repeated by hand runs, whatever the diff reaches (only a dispatch
+    // has these inputs: on a push `android_repeat` is empty, not '1').
+    expect(job('android')).toContain(
+      "    if: needs.plan.outputs.android == 'true' || github.event_name == 'workflow_dispatch' && (inputs.only == 'android' || inputs.android_grep != '' || inputs.android_repeat != '1')\n",
+    );
+    // A branch's run by hand picks its tests by its diff unless asked for everything (ci-mode.ts).
+    expect(read('ci.yml')).toMatch(
+      /^ {6}full:\n {8}description: .*\n {8}type: boolean\n {8}default: false$/m,
+    );
     // A draft runs nothing, so gate is red on it before its verdict could pass it.
     expect(gate).toMatch(/- name: Not a draft\n {8}if: github\.event\.pull_request\.draft\n/);
     expect(gate.indexOf('Not a draft')).toBeLessThan(gate.indexOf('gate-verdict'));
