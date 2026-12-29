@@ -85,6 +85,9 @@ const OPEN =
 
 type Fields = Record<string, unknown>;
 type Line = { text?: string; deletedAt?: string | null };
+/** A stored checklist's lines: entries, each with its own times */
+const linesIn = (checklist: unknown) =>
+  Object.values((checklist ?? {}) as Record<string, { fields?: Line }>).map((e) => e.fields ?? {});
 
 export interface Hand {
   name: string;
@@ -673,7 +676,7 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
       }
       const { checklist, ...own } = f;
       put(own, `the task ${r.id}`);
-      const lines = Object.values((checklist ?? {}) as Record<string, Line>);
+      const lines = linesIn(checklist);
       put(
         lines.filter((l) => !l.deletedAt),
         `the checklist of ${r.id}`,
@@ -721,7 +724,7 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
     return n;
   };
   for (const { id, f } of items) {
-    const lines = Object.values((f.checklist ?? {}) as Record<string, Line>)
+    const lines = linesIn(f.checklist)
       .filter((l) => !l.deletedAt)
       .map((l) => l.text ?? '');
     const notes = String(f.body ?? '').split('\n');
