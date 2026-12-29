@@ -93,6 +93,7 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:onboarding.local-mode
   // @feature:tasks.instant-edits
+  // @feature:tasks.open-details
   /// Without an account: Get started, a first task, and it's still there after a restart. The
   /// profile's key goes through the real Keychain.
   @MainActor func testLocalProfileSurvivesARestart() {
@@ -109,6 +110,24 @@ nonisolated final class TourTests: XCTestCase {
     app.terminate()
     app = launch()
     see(app.buttons["check \(title)"], "the task after a restart")
+    // A subtask half typed as the app ends is there again.
+    app.descendants(matching: .any)["open \(title)"].firstMatch.tap()
+    see(app.buttons["more"], "its card")
+    app.buttons["more"].tap()
+    see(app.buttons["Add a subtask"].firstMatch, "the card's menu")
+    app.buttons["Add a subtask"].firstMatch.tap()
+    let subtask = app.field("add subtask")
+    see(subtask, "the subtask's field")
+    XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 15), "no keyboard")
+    subtask.enter("Half a sub")
+    // It's kept a second after the last key.
+    look(3)
+    app.terminate()
+    app = launch()
+    see(app.buttons["check \(title)"], "the task after another restart")
+    app.descendants(matching: .any)["open \(title)"].firstMatch.tap()
+    see(app.field("add subtask"), "the half-typed subtask's field")
+    XCTAssertEqual(app.field("add subtask").stringValue, "Half a sub")
   }
 
   // @feature:reminders.notifications
