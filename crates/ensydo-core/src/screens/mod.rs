@@ -1620,7 +1620,8 @@ impl Screens {
                 #[cfg(not(feature = "markdown"))]
                 let card = task::build(v, cx, id);
                 card.map_or(Screen::Missing, |mut t| {
-                    let draft = self.comment_drafts.of(&self.draft_ids(id));
+                    let mut ids = self.draft_ids(id);
+                    let draft = self.comment_drafts.of(&ids);
                     t.name_me(self.own_profile(v, cx).as_ref(), cx);
                     t.color_tags(self.settings_fields());
                     t.assignee
@@ -1632,7 +1633,8 @@ impl Screens {
                         t.nothing_unread();
                     }
                     self.note_lists(key, self.unnamed_on_card(v, cx, &t));
-                    Screen::Task(Box::new(task::TaskCard { draft, ..t }))
+                    let former = ids.split_off(1);
+                    Screen::Task(Box::new(task::TaskCard { draft, former, ..t }))
                 })
             }
             ScreenKey::Upcoming { look } => {
