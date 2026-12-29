@@ -150,6 +150,25 @@ export const entriesLanded = (page: Page) =>
     ),
   ).toHaveCount(0);
 /**
+ * The entry of a phone's task closed in the app has really been left. `data-backing` alone doesn't
+ * say so: the app stops waiting for its Back after a second (`goBack`, back.svelte.ts), and on a
+ * busy machine it lands later. A reload in between came back to the task just closed, its card
+ * open over the list.
+ */
+export const cardLeft = (page: Page) =>
+  page.waitForFunction(
+    () => {
+      const raw = history.state?.['sveltekit:metadata']?.state;
+      const flat = raw ? JSON.parse(raw) : null;
+      if (!flat || !flat[flat[0].sheet]) return true;
+      return [...document.querySelectorAll('[data-testid=task-detail]')].some((e) =>
+        (e as HTMLElement).checkVisibility(),
+      );
+    },
+    undefined,
+    { timeout: 5000 },
+  );
+/**
  * A page's `goto`, `reload`, `goBack` and `goForward` wait for the app's own history entries
  * first. Its own Back (`data-backing`, back.svelte.ts): a sheet closed just before leaves its entry
  * with `history.back()` a task later, and landing after the load started, that Back cancelled it
@@ -170,7 +189,7 @@ const afterBack = (page: Page) => {
   const goBack = page.goBack.bind(page);
   const goForward = page.goForward.bind(page);
   page.goto = async (...args) => (await backed(), goto(...args));
-  page.reload = async (...args) => (await backed(), reload(...args));
+  page.reload = async (...args) => (await backed(), await cardLeft(page), reload(...args));
   page.goBack = async (...args) => (await backed(), goBack(...args));
   page.goForward = async (...args) => (await backed(), goForward(...args));
 };
