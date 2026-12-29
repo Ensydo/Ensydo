@@ -17,7 +17,7 @@ use wasm_bindgen::prelude::*;
 
 use super::repeat::JsZone;
 use super::sync::{Engine, SyncEngineJs, carry, error_of, record_js};
-use crate::convert::{get, json_in, json_out, object, plain, promise, resolve};
+use crate::convert::{get, json_in, json_out, object, plain, resolve};
 
 /// A JS object as JSON (`null` or `undefined` throw, as TS reading a field of them does).
 pub(crate) fn obj_in(value: &JsValue) -> Result<Obj, JsValue> {
@@ -159,7 +159,9 @@ where
     Fut: Future<Output = Result<JsValue, (Rc<Engine>, EngineError)>> + 'static,
 {
     let fut = f(engine.engine());
-    promise(async move { fut.await.map_err(|(e, err)| error_of(&e, err)) })
+    super::sync::with_history(engine.engine(), async move {
+        fut.await.map_err(|(e, err)| error_of(&e, err))
+    })
 }
 
 /// Pairs an engine error with its engine, for [`run`].

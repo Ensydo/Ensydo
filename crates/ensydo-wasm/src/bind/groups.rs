@@ -165,7 +165,9 @@ where
     promise(async move {
         let s = s?;
         let api = Rc::new(JsApi::new(api, thrown_of(s.engine())));
-        f(s.clone(), api).await.map_err(|e| s.fail(e))
+        let out = f(s.clone(), api).await;
+        super::sync::store_history(s.engine_rc());
+        out.map_err(|e| s.fail(e))
     })
 }
 

@@ -15,7 +15,7 @@ use wasm_bindgen::prelude::*;
 use ensydo_kernel::sync::storage::LocalRecord;
 
 use super::sync::{Engine, SyncEngineJs, carry, error_of};
-use crate::convert::{bytes, get, object, plain, promise, resolve};
+use crate::convert::{bytes, get, object, plain, resolve};
 
 /// `LocalRecord[]` from JS: `undefined` throws, as TS iterating it does.
 fn records_from_js(v: &JsValue) -> Result<Vec<LocalRecord>, JsValue> {
@@ -30,7 +30,9 @@ where
     Fut: Future<Output = Result<JsValue, (Rc<Engine>, EngineError)>> + 'static,
 {
     let fut = f(engine.engine());
-    promise(async move { fut.await.map_err(|(e, err)| error_of(&e, err)) })
+    super::sync::with_history(engine.engine(), async move {
+        fut.await.map_err(|(e, err)| error_of(&e, err))
+    })
 }
 
 /// Pairs an engine error with its engine, for [`run`].
