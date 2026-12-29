@@ -3444,6 +3444,27 @@ describe('SyncEngine', () => {
       }
     });
 
+    it("a change whose push never got to the server stays, beside another device's", async () => {
+      const { a, b, list } = await twoDevices();
+      const id = await createItem(a, list, { title: 'x', body: 'milk\neggs', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      // Cut off on the way there: A can't tell this from a lost answer.
+      const at = a as unknown as { transport: Transport };
+      const net = at.transport;
+      at.transport = { ...net, push: () => Promise.reject(new Error('offline')) };
+      await updateItem(a, id, { body: 'milk\neggs\nbread' });
+      await expect(a.sync()).rejects.toThrow('offline');
+      at.transport = net;
+      await updateItem(b, id, { body: 'call mum\nmilk\neggs' });
+      await b.sync();
+      for (const e of [a, b, a]) await e.sync();
+      for (const e of [a, b])
+        expect(((await e.storage.get(id))?.payload as ItemPayload).fields.body).toBe(
+          'call mum\nmilk\neggs\nbread',
+        );
+    });
+
     /** Two devices that complete the same occurrence, B later; `write` changes each one's copy */
     async function completedTwice(
       body: string,
