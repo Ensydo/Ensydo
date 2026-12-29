@@ -6,6 +6,7 @@
  */
 import { itemChanges, updateItems, type Due, type ItemValues, type Task } from '@ensydo/kernel';
 import { app } from '../app.svelte';
+import { taskNow } from '../tasks';
 import type { Place } from '../workspace/actions.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
 import { aiStore } from './ask.svelte';
@@ -28,11 +29,7 @@ export interface Write {
 
 /** A task by its ID now, or by one it had before a move (another device moved it since) */
 export function findTask(ws: Workspace, id: string): Task | undefined {
-  const tasks = ws.data.view.tasks;
-  const t = tasks.get(id);
-  if (t) return t;
-  for (const x of tasks.values()) if (x.formerIds.includes(id)) return x;
-  return undefined;
+  return taskNow(ws.data.view.tasks, id);
 }
 
 /**
