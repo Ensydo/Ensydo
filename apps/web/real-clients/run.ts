@@ -7,6 +7,7 @@ import {
   field,
   files,
   isOf,
+  keyOf,
   live,
   Missed,
   PLAIN,
@@ -106,16 +107,14 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
     for (const d of devices) say(`${d.name}'s clock is off by ${Math.round(d.off / 1000)} s`);
     for (const d of devices) await look(d);
 
-    // Each shares a list with the other from the start, so they get in each other's way at once.
+    // Each shares a list with three tasks with the other from the start, so they get in
+    // each other's way at once.
     const [ann, bob] = people.map((p) => devices.find((d) => d.person === p)!) as [Device, Device];
-    for (const [from, to] of [
-      [ann, bob],
-      [bob, ann],
-    ] as const) {
-      await from.act({ do: 'list', name: `L${token()} #${token()} ${PLAIN}` });
-      const { records } = await look(from);
-      const list = records.find(
-        (r) => isOf('list')(r) && /^L\d+ #/.test(String(field(r, 'name'))),
+    const shares = async (from: Device, to: Device) => {
+      const name = `L${token()} #${token()} ${PLAIN}`;
+      await from.act({ do: 'list', name });
+      const list = (await look(from)).records.find(
+        (r) => isOf('list')(r) && field(r, 'name') === name,
       )!.spaceId;
       for (let i = 0; i < 3; i++)
         await from.act({ do: 'add', list, title: `T${token()} #${token()} ${PLAIN}` });
@@ -123,17 +122,22 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
       const share = { do: 'share', list, email: to.person.email, role: 'editor' } as const;
       before(share, from, oracle);
       await from.act(share);
-      for (let tries = 1; ; tries++)
+      // (An older invitation may still be there too, and be the one they say yes to.)
+      for (let tries = 1; !(await look(to)).spaces.some((x) => x.id === list); tries++) {
         try {
           await to.act({ do: 'accept' });
-          break;
+          oracle.accepts(to.person);
         } catch (e) {
           if (!(e instanceof Missed) || tries === 40) throw e;
           await sleep(250);
         }
-      await to.sync();
-      await look(to);
-    }
+        if (tries === 40) throw new Error(`${to.name} never got the list ${name}`);
+        await to.sync();
+      }
+      return list;
+    };
+    await shares(ann, bob);
+    await shares(bob, ann);
     for (const d of devices) await d.sync();
 
     // --- everybody at once
@@ -210,6 +214,56 @@ export async function run(o: Options): Promise<{ problems: string[]; log: string
       l.faults = 0;
       l.offline = false;
     }
+    await settle(devices, look, say, problems);
+
+    // --- the last word: everybody writes in the same few tasks at once and in some of their own,
+    // each time again while what they wrote before may still be on its way, and nobody touches them
+    // after that. (In the work before, a later change of the same task sends along what an app or
+    // the server dropped, and so does somebody else's: their own tasks have neither.)
+    const list = await shares(ann, bob);
+    const own = new Map<Device, string[]>();
+    for (const d of devices) {
+      own.set(d, [`T${token()}`, `T${token()}`]);
+      for (const key of own.get(d)!)
+        await d.act({ do: 'add', list, title: `${key} #${token()} ${PLAIN}` });
+    }
+    // (Twice, so the first ones have the last ones' tasks.)
+    for (const d of [...devices, ...devices]) await d.sync();
+    say('the last word');
+    for (const l of lines) l.late = 2000;
+    const lastWord = async (d: Device, random: Random) => {
+      const others = new Set([...own].flatMap(([o, keys]) => (o === d ? [] : keys)));
+      const tasks = (await look(d)).records.filter(
+        (r) => isOf('item')(r) && r.spaceId === list && !others.has(keyOf(r)!),
+      );
+      for (const { id } of tasks) {
+        // (Nothing of an earlier sync still going: the one started below takes the first change.)
+        if (d.startSync) await d.sync();
+        for (const pause of [100 + random.below(600), random.below(400)]) {
+          const item = (await d.view()).records.find((r) => r.id === id)!;
+          const check = d.can.has('check');
+          const word = `${check ? 'line' : 'n'}${token()}. ${PLAIN}`;
+          const act: Act = check
+            ? { do: 'check', item, text: word }
+            : { do: 'line', item, line: word };
+          say(`${d.name}: ${told(act)}`);
+          await d.act(act);
+          d.startSync?.();
+          const has = (await look(d)).records.find((r) => r.id === id);
+          if (!JSON.stringify(has ?? null).includes(word))
+            problems.push(
+              `${d.name}: "${word}" isn't in ${keyOf(item)} right after it was written`,
+            );
+          count('last words');
+          await sleep(pause);
+        }
+      }
+      hear(d);
+    };
+    await Promise.all(
+      devices.map((d) => lastWord(d, random.fork()).catch((e: unknown) => failed(d.name, e))),
+    );
+    for (const l of lines) l.late = 0;
     await settle(devices, look, say, problems);
     const fresh = await Promise.all(
       people.map(async (p) => {

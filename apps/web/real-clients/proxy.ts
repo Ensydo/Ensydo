@@ -40,6 +40,8 @@ export class Line {
   /** 0: a perfect line */
   faults = 0;
   offline = false;
+  /** Up to this long (ms) the answer to a push takes, on a line without faults too */
+  late = 0;
   /** Faults met, by kind */
   readonly met: Partial<Record<Fault, number>> = {};
   /** Requests on their way */
@@ -204,6 +206,7 @@ export class Line {
       if (fault === 'twice') await this.#ask(req, body);
       answer = await this.#ask(req, body);
     }
+    if (this.late && path.startsWith('/api/sync/push')) await sleep(this.random.below(this.late));
     if (fault === 'lostAnswer' || this.offline) return void res.destroy();
     if (fault === 'slow' && !before) await sleep(long);
     const headers = { ...answer.headers };

@@ -124,6 +124,9 @@ export class Phone implements Device {
     this.#syncing ??= this.#sync().finally(() => (this.#syncing = undefined));
     return this.#syncing;
   }
+  startSync() {
+    this.sync().catch(() => undefined);
+  }
   async #sync(): Promise<string | null> {
     const done = await this.#core.call('sync', 'sync');
     if (!done) return this.#closed ? 'closed' : 'the sync never ended';
@@ -188,6 +191,9 @@ export class Phone implements Device {
         break;
       }
       case 'check':
+        // (Its card has a place for a new line once the task is a checklist.)
+        if (!field(a.item, 'checklistMode'))
+          c.event('checklist', 'mode', { id: a.item.id, on: true });
         c.event('checklist', 'add', { id: a.item.id, text: a.text });
         break;
       case 'checkTick':

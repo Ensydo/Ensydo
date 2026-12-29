@@ -93,6 +93,8 @@ export interface Device {
   view(): Promise<View>;
   /** The error, when it fails */
   sync(): Promise<string | null>;
+  /** Starts its sync and doesn't wait for it, where one can go on using it meanwhile */
+  startSync?(): void;
   /** The app is killed where it is, and started again */
   restart(): Promise<void>;
   /** What's wrong with it whatever its data say */

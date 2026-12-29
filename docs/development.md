@@ -181,7 +181,10 @@ native apps' core, without its screens), the CLI and a browser tab, work at rand
 server at the same time: tasks, notes, checklists, routines, comments, attachments, lists, sections,
 areas, sharing, removing, leaving, moving, trashing, restoring. Meanwhile connections are cut,
 answers doubled or lost, devices go offline or are killed, the server restarts, and clocks are up to
-an hour off. Then everybody syncs, and it checks that
+an hour off. Once everybody has synced comes the last word: each writes twice in a few tasks,
+shared ones and its own, while the server's answers are slow, and nobody touches them again (else a
+later change of the same task would bring back what an app had dropped). Then everybody syncs, and it
+checks that
 
 - every device, and a fresh sign-in, holds the same;
 - each value is the newest one any device had stored, and nothing stored is gone;

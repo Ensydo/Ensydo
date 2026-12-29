@@ -350,13 +350,31 @@ export class Web implements Device {
 
   /** A link followed, as from another task */
   async #go(path: string) {
-    await this.#p.evaluate((path) => {
+    const landed = this.#p.evaluate(async (path) => {
       const a = document.createElement('a');
       a.href = path;
       document.body.append(a);
+      // Until it's there: SvelteKit takes the focus out of the field written in as it lands (the
+      // app's own ways to a view don't), and what's typed after that would go nowhere.
+      const landed = new Promise<void>((done) => {
+        const over = (e?: Event) => {
+          if (e && e.target !== document.body) return;
+          removeEventListener('focusin', over);
+          done();
+        };
+        addEventListener('focusin', over);
+        setTimeout(over, 3000);
+      });
       a.click();
       a.remove();
+      await landed;
     }, path);
+    await landed.catch(async (e: unknown) => {
+      // The page loaded itself anew on the way (as in `view`): it opens there.
+      if (!/context was destroyed|because of a navigation/.test(String(e))) throw e;
+      this.log('the page loads itself anew on its way');
+      await this.#p.getByTestId('sidebar-new').first().waitFor({ timeout: 60_000 });
+    });
     if (path.startsWith('/l/'))
       await this.#p.getByRole('main').getByRole('heading', { level: 1 }).first().waitFor();
   }
