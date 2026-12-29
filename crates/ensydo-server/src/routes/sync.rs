@@ -14,8 +14,8 @@ use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use ensydo_kernel::record_crypto::RECORD_FORMAT_VERSION;
 use ensydo_types::protocol::{
-    ForgetRequest, IDENTITY_EPOCH, MAX_CIPHERTEXT_BYTES, MAX_PUSH_BYTES, MAX_PUSH_RECORDS,
-    MAX_PUSH_SPACE_DELETES, PullRequest, PushRequest, SYNC_PROTOCOL,
+    ForgetRequest, IDENTITY_EPOCH, MAX_CIPHERTEXT_BYTES, MAX_PULL_PUSHED, MAX_PUSH_BYTES,
+    MAX_PUSH_RECORDS, MAX_PUSH_SPACE_DELETES, PullRequest, PushRequest, SYNC_PROTOCOL,
 };
 use ensydo_types::wire::{WIRE_TYPE, decode_wire, encode_wire};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -159,6 +159,8 @@ struct PullBody {
     cursors: Cursors,
     #[serde(default)]
     epoch: Option<String>,
+    #[serde(default)]
+    pushed: Vec<String>,
 }
 
 /// The cursors map's entries, as they come; `None` past [`MAX_CURSORS`].
@@ -214,10 +216,15 @@ fn checked_pull(body: PullBody) -> Option<PullRequest> {
     {
         return None;
     }
+    let mut pushed = body.pushed;
+    if pushed.len() > MAX_PULL_PUSHED || !pushed.iter_mut().all(|id| lower_uuid(id)) {
+        return None;
+    }
     Some(PullRequest {
         protocol: body.protocol,
         cursors: ensydo_types::js::Record(cursors),
         epoch,
+        pushed,
     })
 }
 
@@ -241,7 +248,7 @@ fn checked_push(mut req: PushRequest) -> Option<PushRequest> {
             return None;
         }
     }
-    for id in &mut req.delete_spaces {
+    for id in req.delete_spaces.iter_mut().chain(&mut req.push_id) {
         if !lower_uuid(id) {
             return None;
         }
@@ -303,6 +310,7 @@ async fn pull(
     // Every key this server holds is of this generation (migration 037 forgot the others).
     page.identity = Some(IDENTITY_EPOCH);
     page.trash = Some(true);
+    page.pushed = sync::pushed(&**db, &caller.token, &page.spaces, &req.pushed).await?;
     Ok(wire(&page))
 }
 
@@ -382,7 +390,16 @@ async fn push(
             req.records.retain(|r| !paused.contains(&r.space_id));
         }
     }
-    let res = match sync::push(&mut db, user, &req, &sync.quota, limits::LISTS).await {
+    let res = match sync::push(
+        &mut db,
+        user,
+        Some(&caller.token),
+        &req,
+        &sync.quota,
+        limits::LISTS,
+    )
+    .await
+    {
         Ok(mut res) => {
             if !paused.is_empty() {
                 res.paused = Some(paused);
@@ -636,6 +653,7 @@ mod tests {
     fn push_bodies_are_checked_and_lowered() {
         let space = "0190A6F2-7B7C-7CC2-8F6E-3A1B2C3D4E5F";
         let req = PushRequest {
+            push_id: None,
             protocol: Some(SYNC_PROTOCOL),
             records: vec![ensydo_types::protocol::PushRecord {
                 space_id: space.into(),
@@ -680,6 +698,7 @@ mod tests {
                 base_seq: None,
             };
             checked_push(PushRequest {
+                push_id: None,
                 protocol: Some(SYNC_PROTOCOL),
                 records: vec![record; records],
                 purges: vec![purge; purges],
@@ -777,5 +796,22 @@ mod tests {
         let pull = pull_of(&[(upper.into(), 1), (other.into(), 2), (lower.clone(), 3)]).unwrap();
         // BTreeMap sends the upper-case key first.
         assert_eq!(pull.cursors.0, vec![(lower, 3), (other.into(), 2)]);
+    }
+
+    #[test]
+    fn a_pull_asks_about_8_pushes_at_most() {
+        let id = "0190A6F2-7B7C-7CC2-8F6E-3A1B2C3D4E5F";
+        let asking = |pushed: Vec<&str>| {
+            checked_pull(PullBody {
+                protocol: Some(SYNC_PROTOCOL),
+                cursors: Cursors(Some(Vec::new())),
+                epoch: None,
+                pushed: pushed.into_iter().map(str::to_owned).collect(),
+            })
+        };
+        assert_eq!(asking(vec![id]).unwrap().pushed, [id.to_lowercase()]);
+        assert!(asking(vec![id; MAX_PULL_PUSHED]).is_some());
+        assert!(asking(vec![id; MAX_PULL_PUSHED + 1]).is_none());
+        assert!(asking(vec!["nope"]).is_none());
     }
 }

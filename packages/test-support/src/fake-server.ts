@@ -47,12 +47,16 @@ export class FakeServer {
   pushes: PushRequest[] = [];
   /** Lists whose owner's plan doesn't sync: their records are left out (PushResponse.paused) */
   paused = new Set<string>();
+  /** It notes each session's last push into a space that names itself; off: a server from before that */
+  notesPushes = true;
   /** Spaces whose owner is at the record quota: their records are left out (PushResponse.full) */
   full = new Set<string>();
 
   transport(hooks: { beforePush?: () => Promise<void> } = {}): Transport {
+    // A transport is a session.
+    const last = new Map<string, NonNullable<PullResponse['pushed']>[number]>();
     return {
-      pull: async (cursors): Promise<PullResponse> => {
+      pull: async (cursors, _epoch, pushed): Promise<PullResponse> => {
         const spaces = [...this.spaces].filter((id) => this.roles.get(id) !== 'gone').sort();
         const next: Record<string, number> = {};
         const records: ServerRecord[] = [];
@@ -71,6 +75,7 @@ export class FakeServer {
           next[space] = page.at(-1)?.seq ?? since;
           if (page.length < all.length) more = true;
         }
+        const told = [...last.values()].filter((p) => pushed?.includes(p.push_id));
         return {
           spaces: spaces.map((id) => ({
             id,
@@ -84,6 +89,7 @@ export class FakeServer {
           more,
           ...(this.epoch ? { epoch: this.epoch } : {}),
           ...(this.trashMarks ? { trash: true } : {}),
+          ...(told.length ? { pushed: told } : {}),
         };
       },
       push: async (req: PushRequest): Promise<PushResponse> => {
@@ -190,6 +196,12 @@ export class FakeServer {
           const rec = { ...rest, ...(mark ? { trashed: true } : {}), seq: ++this.seq };
           this.records.set(key, rec);
           res.accepted.push({ space_id: r.space_id, id: r.id, seq: rec.seq });
+        }
+        const { push_id } = req;
+        for (const space of new Set(res.accepted.map((a) => a.space_id))) {
+          if (!this.notesPushes || !push_id || last.get(space)?.push_id === push_id) continue;
+          const accepted = res.accepted.filter((a) => a.space_id === space);
+          last.set(space, { push_id, accepted });
         }
         return res;
       },

@@ -78,8 +78,9 @@ impl Transport for Net<'_> {
         &self,
         cursors: &[(String, u64)],
         epoch: Option<&str>,
+        pushed: &[String],
     ) -> Result<PullResponse, TransportError> {
-        self.sync(pull_request(cursors, epoch)).await
+        self.sync(pull_request(cursors, epoch, pushed)).await
     }
     async fn push(&self, request: &PushRequest) -> Result<PushResponse, TransportError> {
         self.sync(push_request(request)).await

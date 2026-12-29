@@ -24,7 +24,7 @@ use ensydo_server::mail::{MailSender, Outbox};
 use ensydo_server::sync::limits;
 use ensydo_server::{db, routes};
 use ensydo_types::protocol::{
-    PullResponse, Purge, PurgedRecord, PushRecord, PushRequest, PushResponse, SYNC_PROTOCOL,
+    PullResponse, Purge, PurgedRecord, PushRecord, PushRequest, PushResponse, Pushed, SYNC_PROTOCOL,
 };
 use ensydo_types::wire::{WIRE_TYPE, decode_wire, encode_wire};
 use http::{Request, StatusCode};
@@ -1347,6 +1347,7 @@ with_db!(
             trashed_anew: None,
         };
         let request = |records: Vec<PushRecord>, purges: &[Uuid]| PushRequest {
+            push_id: None,
             protocol: None,
             records,
             purges: purges
@@ -1360,7 +1361,7 @@ with_db!(
             delete_spaces: vec![],
         };
         let mut sent = async |user: Uuid, req: PushRequest| {
-            push(&mut db, user, &req, &Default::default(), 100)
+            push(&mut db, user, None, &req, &Default::default(), 100)
                 .await
                 .unwrap_or_else(|_| panic!("push"))
         };
@@ -1408,12 +1409,13 @@ with_db!(
                 })
                 .collect();
             let req = PushRequest {
+                push_id: None,
                 protocol: None,
                 records,
                 purges: vec![],
                 delete_spaces: vec![],
             };
-            let res = push(&mut db, user, &req, &Default::default(), 100)
+            let res = push(&mut db, user, None, &req, &Default::default(), 100)
                 .await
                 .unwrap_or_else(|_| panic!("push"));
             let mut days = [0; 2];
@@ -4659,6 +4661,7 @@ with_db!(
         ciphertext.extend_from_slice(&[7; 40]);
         let push = async |records: Vec<PushRecord>, purges: Vec<Purge>| -> PushResponse {
             let body = encode_wire(&PushRequest {
+                push_id: None,
                 protocol: Some(SYNC_PROTOCOL),
                 records,
                 purges,
@@ -4698,5 +4701,127 @@ with_db!(
         assert!(page.purged.iter().any(gone));
         // The app may leave its Trash to this server.
         assert_eq!(page.trash, Some(true));
+    }
+);
+
+with_db!(
+    an_app_that_never_got_its_push_s_answer_asks_what_was_taken,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let list = w.list(&ann).await;
+        w.invite(&ann, list, &bob, None).await;
+        w.join(&bob, list).await;
+        let (task, own_task) = (new_id().to_string(), new_id().to_string());
+        let push = async |who: &User, name: Option<&str>, to: &[(Uuid, u64)]| -> PushResponse {
+            let mut ciphertext = vec![ensydo_kernel::record_crypto::RECORD_FORMAT_VERSION];
+            ciphertext.extend_from_slice(&[7; 40]);
+            let record = |(space, base_seq): &(Uuid, u64)| PushRecord {
+                space_id: space.to_string(),
+                // One of its own in each space.
+                id: if *space == list {
+                    task.clone()
+                } else {
+                    own_task.clone()
+                },
+                key_id: if *space == list {
+                    format!("{list}:1")
+                } else {
+                    "master".into()
+                },
+                ciphertext: ciphertext.clone(),
+                base_seq: *base_seq,
+                create_only: None,
+                trashed: None,
+                trashed_anew: None,
+            };
+            let body = encode_wire(&PushRequest {
+                protocol: Some(SYNC_PROTOCOL),
+                records: to.iter().map(record).collect(),
+                purges: vec![],
+                delete_spaces: vec![],
+                push_id: name.map(str::to_owned),
+            });
+            sync(&w, who, "/api/sync/push", body.unwrap()).await
+        };
+        let asked = async |who: &User, names: &[&str]| {
+            let body = json!({ "protocol": SYNC_PROTOCOL, "cursors": {}, "pushed": names });
+            let body = encode_wire(&body).unwrap();
+            let page: PullResponse = sync(&w, who, "/api/sync/pull", body).await;
+            page.pushed
+        };
+        let names: [String; 4] = std::array::from_fn(|_| new_id().to_string());
+        let [first, second, third, of_bob] = names.each_ref().map(String::as_str);
+
+        assert_eq!(asked(&ann, &[first]).await, []);
+        let taken = push(&ann, Some(&first.to_uppercase()), &[(list, 0)])
+            .await
+            .accepted;
+        assert_eq!(taken.len(), 1);
+        let noted = [Pushed {
+            push_id: first.to_owned(),
+            accepted: taken.clone(),
+        }];
+        assert_eq!(asked(&ann, &[second, first]).await, noted);
+        // Only what's asked about, and only by the session that sent it.
+        assert_eq!(asked(&ann, &[]).await, []);
+        assert_eq!(asked(&ann, &[second]).await, []);
+        assert_eq!(asked(&bob, &[first]).await, []);
+
+        // The request arrived twice: the second time it finds its own version there.
+        let again = push(&ann, Some(first), &[(list, 0)]).await;
+        assert_eq!((again.accepted.len(), again.conflicts.len()), (0, 1));
+        // Nor do another push that wrote nothing, one without a name or somebody else's.
+        assert_eq!(
+            push(&ann, Some(second), &[(list, 0)]).await.accepted.len(),
+            0
+        );
+        let seq = push(&ann, None, &[(list, taken[0].seq)]).await.accepted[0].seq;
+        let seq = push(&bob, Some(of_bob), &[(list, seq)]).await.accepted[0].seq;
+        assert_eq!(asked(&ann, &[first, second]).await, noted);
+        assert_eq!(asked(&bob, &[of_bob]).await[0].push_id, of_bob);
+
+        // The next one takes its place there: the app pulled before it. Not in another space.
+        let own = ann.id;
+        let taken = push(&ann, Some(third), &[(list, seq), (own, 0)])
+            .await
+            .accepted;
+        assert_eq!(taken.len(), 2);
+        assert_eq!(asked(&ann, &[first]).await, []);
+        let fourth = new_id().to_string();
+        let last = push(&ann, Some(&fourth), &[(own, taken[1].seq)]).await;
+        assert_eq!(last.accepted.len(), 1);
+        let mut now = asked(&ann, &[third, &fourth]).await;
+        now.sort_by_key(|p| p.push_id != third);
+        assert_eq!(
+            (now[0].push_id.as_str(), &now[0].accepted[..]),
+            (third, &taken[..1])
+        );
+        assert_eq!(
+            (now[1].push_id.as_str(), &now[1].accepted),
+            (&*fourth, &last.accepted)
+        );
+
+        // What's stored doesn't say whose push it was, nor that two spaces' came from one app.
+        let db = w.pool.get().await.unwrap();
+        let of_a_session = db
+            .query_one(
+                "select count(*) from last_pushes p, sessions s
+                 where p.slot in (s.token_hash, sha256(s.token_hash),
+                   sha256(s.id::text::bytea), sha256(s.user_id::text::bytea))",
+                &[],
+            )
+            .await
+            .unwrap();
+        assert_eq!(of_a_session.get::<_, i64>(0), 0);
+        let rows = db
+            .query_one(
+                "select count(*), count(distinct slot), count(distinct push) from last_pushes",
+                &[],
+            )
+            .await
+            .unwrap();
+        let counted: [i64; 3] = std::array::from_fn(|i| rows.get(i));
+        assert_eq!(counted, [3; 3]);
     }
 );

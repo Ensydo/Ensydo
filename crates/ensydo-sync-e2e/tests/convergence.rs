@@ -27,7 +27,6 @@ mod routines;
 mod typing;
 
 use std::collections::BTreeMap;
-use std::io::Write;
 
 use common::{Account, Clock, Device, Fault, Server, assert_converged, task};
 use serde_json::{Value, json};
@@ -442,62 +441,39 @@ fn a_routines_move_cut_off_anywhere_loses_no_check_in() {
     report(1, outcome, &r.counts, &r.log);
 }
 
-/// Several devices typing in one description at once ([`typing`]). Its seeds and their length are
-/// fixed: in long runs a line can still end up there twice, or one back that was taken out, when a
-/// sent change got no answer, someone built on it, and the device typed on (Zyx6h8Tk). Those are
-/// [`typing_together_for_long_loses_no_line`]'s.
+/// Runs typing seeds: the one asked for, or as many and as long as asked and then those that once
+/// had a line there twice, or one back that was taken out (Zyx6h8Tk).
+macro_rules! run_typing {
+    ($start:path, $once_red:expr) => {
+        let steps = env_number("ENSYDO_E2E_STEPS").map_or(20, |n| usize::try_from(n).unwrap());
+        let (base, seeds) = match env_number("ENSYDO_E2E_SEED") {
+            Some(seed) => (seed, 1),
+            None => (
+                env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1),
+                env_number("ENSYDO_E2E_LIST_SEEDS").unwrap_or(4),
+            ),
+        };
+        for seed in base..base + seeds {
+            run_apps!($start, seed, steps);
+        }
+        if env_number("ENSYDO_E2E_SEED").is_none() {
+            for seed in $once_red {
+                run_apps!($start, seed, 20);
+            }
+        }
+    };
+}
+
+/// Several devices typing in one description at once ([`typing`]), over a network that loses
+/// answers: every device ends up with the same text, and each line is there once, as its writer
+/// left it.
 #[test]
 fn typing_together_keeps_every_line_once() {
-    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
-        let steps = env_number("ENSYDO_E2E_STEPS").map_or(20, |n| usize::try_from(n).unwrap());
-        run_apps!(typing::Run::new, seed, steps);
-        return;
-    }
-    for seed in 1..=2 {
-        run_apps!(typing::Run::new, seed, 20);
-    }
+    run_typing!(typing::Run::new, [740_001, 740_006, 740_088]);
 }
 
-/// The same for as long as asked: no line is ever lost and every device has the same text, and
-/// unless an answer was lost in the run each line is there once ([`typing::Run::long`]).
-#[test]
-fn typing_together_for_long_loses_no_line() {
-    let steps = env_number("ENSYDO_E2E_STEPS").map_or(20, |n| usize::try_from(n).unwrap());
-    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
-        run_apps!(typing::Run::long, seed, steps);
-        return;
-    }
-    let seeds = env_number("ENSYDO_E2E_LIST_SEEDS").unwrap_or(4);
-    let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
-    let mut total = BTreeMap::<String, usize>::new();
-    for seed in base..base + seeds {
-        for (what, n) in run_apps!(typing::Run::long, seed, steps) {
-            *total.entry(what).or_default() += n;
-        }
-    }
-    let of = |what: &str| total.get(what).copied().unwrap_or_default();
-    // Straight to stderr: a passing test's `eprintln!` isn't shown, and how many lines were let
-    // go has to be seen (Zyx6h8Tk makes it 0).
-    let mut err = std::io::stderr().lock();
-    let _ = writeln!(
-        err,
-        "typing, {seeds} seeds of {steps} steps from {base}: {} lines there twice or back, after {} lost answers",
-        of("twice"),
-        of("answers lost"),
-    );
-}
-
-/// [`typing_together_keeps_every_line_once`] with apps closed and started again in between, a push
-/// without an answer included.
+/// The same with apps closed and started again in between, a push without an answer included.
 #[test]
 fn typing_together_cut_off_keeps_every_line_once() {
-    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
-        let steps = env_number("ENSYDO_E2E_STEPS").map_or(20, |n| usize::try_from(n).unwrap());
-        run_apps!(typing::Run::closing, seed, steps);
-        return;
-    }
-    // 293: a line sent before the app closed was there twice, as typed on and as sent (Zyx6h8Tk).
-    for seed in [1, 2, 293] {
-        run_apps!(typing::Run::closing, seed, 20);
-    }
+    run_typing!(typing::Run::closing, [293]);
 }
