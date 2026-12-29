@@ -77,10 +77,11 @@ async function bundle(entry: string, name: string, quality: number) {
 }
 
 // `--quick` (the tests' build): quality 4, ~1 s instead of ~20 for brotli's best, which only the
-// release's file needs. `--seed`: dev/seed.ts and dev/demo.ts too, for the native app's inspection,
-// whose machine has Node but no packages.
+// release's file needs. `--seed`: dev/seed.ts, dev/demo.ts and dev/listed.ts too, for the native apps'
+// inspections, whose machine has Node but no packages.
 await bundle('src/main.ts', 'ensydo', process.argv.includes('--quick') ? 4 : 11);
 if (process.argv.includes('--seed')) {
   await bundle('dev/seed.ts', 'seed', 4);
   await bundle('dev/demo.ts', 'demo', 4);
+  await bundle('dev/listed.ts', 'listed', 4);
 }
