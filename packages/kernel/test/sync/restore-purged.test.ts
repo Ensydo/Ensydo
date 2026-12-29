@@ -1325,6 +1325,41 @@ describe('a backup restored after its tasks were deleted for good', () => {
       expect(await now()).toEqual({ habits: 1, years: [2025, 2026] });
     });
 
+    it.each([1, 2])(
+      'takes its check-ins and reminders out of the trash with it (restored on %i devices)',
+      async (n) => {
+        const { server, devices } = await setup(n);
+        const [a] = devices as [SyncEngine];
+        const habit = await createHabit(a, {
+          name: 'Run',
+          order: 'a0',
+          startDate: '2025-11-01',
+          goal: { per: 'day', count: 1 },
+          reminders: ['08:00'],
+        } as never);
+        await setCheckin(a, habit, '2025-12-01', { value: 1 } as never);
+        await settle(server, devices);
+        const { records } = await a.backupRecords();
+        await updateHabit(a, habit, { deletedAt: '2026-11-03T10:00:00.000Z' });
+        await settle(server, devices);
+        const inTrash = () =>
+          [...server.records.values()].filter((r) => (r as { trashed?: boolean }).trashed).length;
+        expect(inTrash()).toBe(3);
+
+        for (const e of devices) {
+          await purgeItems(e, [habit]);
+          await e.restoreBackup(records, manifest);
+        }
+        await settle(server, devices);
+        for (const e of devices)
+          expect((await ofTypes(e, 'habit')).map((r) => fields(r).deletedAt ?? null)).toEqual([
+            null,
+          ]);
+        // The server empties what it has in the trash 30 days later: nothing of a habit in use.
+        expect(inTrash()).toBe(0);
+      },
+    );
+
     it('keeps the check-ins when the push breaks off before the habit', async () => {
       const { server, a, now } = await withHabit();
       const backup = await backupOf(a);
