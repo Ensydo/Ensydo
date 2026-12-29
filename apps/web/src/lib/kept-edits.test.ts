@@ -8,6 +8,7 @@ import {
   localCrypto,
   MemoryStorage,
   RecordTooLargeError,
+  setChecklistMode,
   SyncEngine,
   updateItem,
   type ChecklistChange,
@@ -443,6 +444,56 @@ describe('acts the page went away with', () => {
     await updateItem(engine, id, { checklistMode: true });
     await twice(other);
     expect((await fields()).checklistMode).toBe(true);
+  });
+
+  describe('with what was typed before the notes became a checklist (eSh4AABt)', () => {
+    const boxed = 'Milk\n- [ ] Eggs';
+    const mode = {
+      on: true,
+      body: boxed,
+      was: boxed,
+      lines: [{ id: LINE, text: 'Eggs' }],
+    };
+    /** Types a box in the notes, makes them a checklist and types on, none of it stored */
+    const typed = async (after?: string) => {
+      await updateItem(engine, id, { checklistMode: false });
+      const page = new KeptEdits();
+      page.note(DB, task(), { body: boxed }, never);
+      const since = stampsOf(await now(), ['checklistMode']);
+      page.noteAct(DB, { id, op: 'mode', mode, since }, never);
+      if (after) page.note(DB, task(), { body: after }, never);
+      page.keep();
+      return { ...storage };
+    };
+    const lines = async () =>
+      Object.values((await fields()).checklist ?? {}).map((l) => l.fields.text);
+
+    it('has its lines, whatever was typed next', async () => {
+      await typed('Milk now');
+      await new KeptEdits().restore(DB, engine);
+      expect(await fields()).toMatchObject({ body: 'Milk now', checklistMode: true });
+      expect(await lines()).toEqual(['Eggs']);
+      expect(Object.keys(storage)).toEqual([]);
+    });
+
+    it("has them once when it's stored after all", async () => {
+      await typed();
+      await updateItem(engine, id, { body: boxed });
+      await setChecklistMode(engine, id, mode);
+      await new KeptEdits().restore(DB, engine);
+      expect(await fields()).toMatchObject({ body: 'Milk', checklistMode: true });
+      expect(await lines()).toEqual(['Eggs']);
+      expect(Object.keys(storage)).toEqual([]);
+    });
+
+    it('has them in the notes when another device turned it on and off since', async () => {
+      await typed('Milk now');
+      await updateItem(engine, id, { checklistMode: true });
+      await updateItem(engine, id, { checklistMode: false });
+      await new KeptEdits().restore(DB, engine);
+      expect((await fields()).body).toBe('Milk now\n- [ ] Eggs');
+      expect(await lines()).toEqual([]);
+    });
   });
 
   it('add a new task once, at the end of its list, with what was done to it next', async () => {

@@ -12,12 +12,14 @@ import {
   updateChecklist,
   updateItem,
   type Due,
+  type ItemValues,
   type Payload,
   type SyncEngine,
 } from '@ensydo/kernel';
 import {
   ACTS,
   DRAFTS,
+  PREFIX,
   leaves,
   stampsOf,
   type Act,
@@ -111,7 +113,10 @@ async function restoreActs(
       const there = async () => !!(await engine.storage.get(act.id));
       // Its files are only in what was saved of it: that opens as the next new task, whole.
       if (saved && act.files && (await drafts?.hasFiles(...saved)) && !(await there())) continue;
-      passed.set(act.id, [...own, ...(await redo(act, engine, own, drafts))]);
+      passed.set(act.id, [
+        ...own,
+        ...(await redo(act, engine, own, () => typedBefore(key, act.id), drafts)),
+      ]);
       // (Not added, its list gone: what was saved is all there is of it.)
       if (saved && !act.files && (await there())) await drafts?.drop(...saved);
     } catch (err) {
@@ -144,6 +149,7 @@ async function redo(
   act: Act,
   engine: SyncEngine,
   own: readonly Left[],
+  typed: () => Typed,
   drafts?: SavedDrafts,
 ): Promise<Left[]> {
   const record = await engine.storage.get(act.id);
@@ -174,6 +180,7 @@ async function redo(
     if (own.some(([f, ...v]) => f === field && (!v.length || same(v[0], value)))) return true;
     return !act.since || stampsOf(payload, [field])[field] === act.since[field];
   };
+  if (act.op === 'mode') return redoMode(act, engine, now, untouched('checklistMode'), typed());
   // In the trash: an Undo that brings it back, and what was typed in its checklist, which stays
   // with it as its title and notes do.
   const kept = act.op === 'set' ? 'deletedAt' in act.to : act.op === 'new' || act.op === 'line';
@@ -203,13 +210,6 @@ async function redo(
     if (changes.length) await updateItem(engine, act.id, Object.fromEntries(changes));
     return left;
   }
-  if (act.op === 'mode') {
-    // That already: stored after all.
-    if (!!now.checklistMode === act.mode.on) return leaves(act);
-    if (!untouched('checklistMode')) return [];
-    await setChecklistMode(engine, act.id, act.mode);
-    return leaves(act);
-  }
   const { change, was } = act;
   const entry = now.checklist?.[change.line!];
   const line = entry?.fields;
@@ -228,6 +228,52 @@ async function redo(
   }
   await changeChecklist(engine, act.id, change);
   return leaves(act);
+}
+
+/** The descriptions kept with the acts under a key, of one task */
+interface Typed {
+  edits: TextEdit[];
+  /** Keeps `next` in place of the first `n` of them */
+  put(n: number, next: TextEdit[]): void;
+}
+
+function typedBefore(actsKey: string, id: string): Typed {
+  const key = PREFIX + actsKey.slice(ACTS.length);
+  const all = JSON.parse(getSealedItem(key) ?? '[]') as TextEdit[];
+  const edits = all.filter((e) => e.id === id && e.field === 'body');
+  const put = (n: number, next: TextEdit[]) => {
+    const gone = new Set(edits.slice(0, n));
+    const rest = all.flatMap((e) => (e === edits[n - 1] ? next : gone.has(e) ? [] : [e]));
+    setSealedItem(key, rest.length ? JSON.stringify(rest) : null);
+  };
+  return { edits, put };
+}
+
+/**
+ * Makes the notes a checklist (or the checklist notes) again, with what was typed in them before:
+ * that isn't stored yet either, and what was typed after it says nothing of the lines it took out.
+ */
+async function redoMode(
+  act: Extract<Act, { op: 'mode' }>,
+  engine: SyncEngine,
+  now: Partial<ItemValues>,
+  untouched: boolean,
+  { edits, put }: Typed,
+): Promise<Left[]> {
+  const { on, body, lines = [] } = act.mode;
+  const n = edits.findLastIndex((e) => e.to === body || e.made === body) + 1;
+  const already = !!now.checklistMode === on;
+  // Stored after all, and with it what was typed before: in the notes again, it was there twice.
+  const itself = already && on && lines.some((l) => now.checklist?.[l.id]);
+  const had = now.body ?? '';
+  const text = n && !itself ? descriptionOf(had, edits.slice(0, n)) : had;
+  // (As in `restoreKey`, for a start cut off here.)
+  if (text !== had) put(n, [{ id: act.id, field: 'body', from: had, to: text, made: body }]);
+  const does = !already && untouched && !now.deletedAt;
+  if (does) await setChecklistMode(engine, act.id, { on, body: text, was: had, lines });
+  else if (text !== had) await updateItem(engine, act.id, { body: text });
+  if (n) put(n, []);
+  return does || already ? leaves(act) : [];
 }
 
 /** `here`: its task has the ID it had, so wasn't moved to another list since */
