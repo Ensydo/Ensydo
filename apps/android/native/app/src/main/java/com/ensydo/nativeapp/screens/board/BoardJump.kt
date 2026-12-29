@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.list.INSET
 import com.ensydo.nativeapp.screens.list.JumpButton
 import com.ensydo.nativeapp.screens.list.JumpEnd
 import com.ensydo.nativeapp.screens.list.JumpEntry
@@ -38,11 +39,13 @@ import com.ensydo.nativeapp.ui.Bar
 import com.ensydo.nativeapp.ui.BarSections
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.BarShape
+import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalBarShape
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.ui.lucide.ArrowLeftToLine
 import com.ensydo.nativeapp.ui.lucide.ArrowRightToLine
 import com.ensydo.nativeapp.ui.lucide.ChevronsLeftRight
@@ -52,14 +55,33 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Where the jump menu's button sits on a phone: 12 dp left of the bar's +, bottoms level (the web's). */
+/**
+ * Where the jump menu's button sits on a phone: 12 dp left of the bar's +, bottoms level (the web's).
+ * With [DevSwitches.JumpAbovePlus] 12 dp above the +, their circles' edges in line.
+ */
 @Composable
 fun jumpSpot(): Modifier {
     val shape = LocalBarShape.current
+    if (devOn(DevSwitches.JumpAbovePlus)) {
+        return Modifier.padding(end = Bar.edge(shape) - INSET, bottom = Bar.bottom() + Bar.top(shape) + 12.dp - INSET)
+    }
     return Modifier.padding(
         end = Bar.edge(shape) + Bar.plus + 12.dp,
         bottom = Bar.bottom() + Bar.height(shape) + Bar.plusLift,
     )
+}
+
+/**
+ * Whether the jump menu's button steps aside: for a message, which takes its place beside the +. Above
+ * the + ([DevSwitches.JumpAbovePlus]) only for one as wide as the page, and while the + is dragged past it.
+ */
+@Composable
+internal fun jumpAside(ui: Chrome?): Boolean {
+    if (ui == null) return false
+    val above = devOn(DevSwitches.JumpAbovePlus)
+    // (Whether, not where: a drag's every move composes nothing.)
+    val aside by remember(ui, above) { derivedStateOf { if (above) (ui.messageUp && !ui.plusHere) || ui.plus.at != null else ui.messageUp } }
+    return aside
 }
 
 /**
@@ -185,7 +207,7 @@ internal fun ColumnsJump(
 ) {
     val shows by remember(scroll) { derivedStateOf { scroll.canScrollBackward || scroll.canScrollForward } }
     val hold = remember { JumpHold() }
-    val seen = animateFloatAsState(if ((shows && chrome?.messageUp != true) || hold.open) 1f else 0f, LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "board-jump")
+    val seen = animateFloatAsState(if ((shows && !jumpAside(chrome)) || hold.open) 1f else 0f, LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "board-jump")
     val there by remember { derivedStateOf { seen.value > 0f } }
     if (!there) return
     var at by remember { mutableStateOf(Rect.Zero) }

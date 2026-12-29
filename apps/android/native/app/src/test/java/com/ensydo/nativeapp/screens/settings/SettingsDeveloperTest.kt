@@ -265,7 +265,7 @@ class SettingsDeveloperTest : NotesComposeTest() {
     @Test
     fun aSliderIsListedOnlyWhereItDoesSomething() {
         fun listed(vararg on: String) = DevState(on = on.toSet()).let { d -> DevSwitches.looks.filter(d::lists).map { it.name }.toSet() }
-        val always = setOf("list-header", "list-margin", "list-groups", "islands", "islands-solid", "glass-islands", "glass-sheets")
+        val always = setOf("list-header", "list-margin", "jump-above-plus", "list-groups", "islands", "islands-solid", "glass-islands", "glass-sheets")
         val header = setOf("list-header-dark-light", "list-header-dark-dark", "list-header-tint", "list-header-button-light", "list-header-button-dark", "list-header-button-shadow", "list-header-title", "list-header-through")
         assertEquals("the usual header F", always + header, listed())
         val off = "list-header=off"
