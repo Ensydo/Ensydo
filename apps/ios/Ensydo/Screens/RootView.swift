@@ -481,11 +481,18 @@ private struct Tabs: View {
     let inbox: String?
   }
 
-  /// Asked for by name, so what's open goes; a task being written stays, it's what is asked for.
+  /// Asked for by name, so what's open goes, unless something in it would be lost. The new task's
+  /// own sheet keeps what was typed.
   private func openHomeAction() async {
     guard let action = HomeActions.shared.wanted else { return }
     let inbox = session.browse.shown.model?.inbox?.id
     if action == .newTask, inbox == nil { return }
+    if session.hasUnsaved {
+      guard case .task = ways.start else {
+        HomeActions.shared.wanted = nil
+        return
+      }
+    }
     let wasCovered = covered || card.event != nil
     (card.task, card.held, card.day, card.event) = (nil, nil, nil, nil)
     (routine.routine, ways.start) = (nil, nil)
