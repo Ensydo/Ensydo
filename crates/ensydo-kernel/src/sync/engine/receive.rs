@@ -21,10 +21,12 @@ use super::{
     RecordRef, Rescued, Result, SyncEngine, meta, parse_key_id, space_key_id,
 };
 use crate::js::{cmp_utf16, stringify_fields};
+use crate::late_lines::late_lines;
 use crate::merge::{
     Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal, set_fields, time_of,
 };
 use crate::record_crypto::DecryptionError;
+use crate::repo::iso_string;
 use crate::repo::items::MAX_FORMER_IDS;
 use crate::repo::lists::list_payload;
 use crate::schema::is_personal_only;
@@ -1303,6 +1305,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     keep_moved_on(merge_payloads(cp, payload, base)?, cp, payload, || {
                         self.edit_clock()
                     })?;
+                #[expect(
+                    clippy::cast_precision_loss,
+                    reason = "ms since 1970 fit an f64 exactly"
+                )]
+                let at = iso_string(self.wall() as f64)?;
+                let merged = late_lines(merged, cp, payload, || (at, self.edit_clock()))?;
                 // One the server has in the trash with its task or habit, waiting here to be sent,
                 // may be so only for that mark (`trashed_anew`), which the payload doesn't show.
                 let marked = r.trashed == Some(true)
