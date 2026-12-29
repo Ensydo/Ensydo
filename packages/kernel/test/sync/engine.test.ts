@@ -29,6 +29,7 @@ import {
   habitOf,
   updateHabit,
   moveHabit,
+  changeChecklist,
   createComment,
   deleteComment,
   editComment,
@@ -5768,7 +5769,30 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     const [a] = engines;
     const from = await createList(a!, { name: 'From', order: 'a0' });
     const to = await createList(a!, { name: 'To', order: 'a1' });
-    return { server, engines, from, to };
+    return { server, engines, from, to, mk };
+  }
+  /** Another device, which does `hooks.push` before its next push goes out and so on */
+  async function hooked(server: FakeServer, mk: Uint8Array) {
+    const hooks: { push?: () => Promise<void>; pull?: () => Promise<void> } = {};
+    const once = async (which: 'push' | 'pull') => {
+      const run = hooks[which];
+      delete hooks[which];
+      await run?.();
+    };
+    const transport = server.transport({ beforePush: () => once('push') });
+    const pull = transport.pull.bind(transport);
+    transport.pull = async (...args) => {
+      await once('pull');
+      return pull(...args);
+    };
+    const engine = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport,
+      userId,
+      masterKey: mk,
+      historyHoldMs: 0,
+    });
+    return { hooks, engine };
   }
   const fieldsOf = async (e: SyncEngine, id: string) => {
     const p = (await e.storage.get(id))?.payload;
@@ -5786,6 +5810,154 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
             : [],
       )
       .sort((x, y) => canonicalJson(x).localeCompare(canonicalJson(y)));
+
+  it('takes along what is done to a moved task between the push that finds it gone and the pull', async () => {
+    const { server, engines, from, to, mk } = await devices(1);
+    const [a] = engines as [SyncEngine];
+    const x = await createItem(a, from, {
+      title: 'Pack',
+      body: 'notes',
+      checklistMode: true,
+      order: 'a0',
+    });
+    await a.sync();
+    const { hooks, engine: b } = await hooked(server, mk);
+    await b.sync();
+
+    await updateItem(b, x, { title: 'Pack bags' });
+    let moved = '';
+    let between = 0;
+    hooks.push = async () => {
+      moved = await moveTree(a, x, to);
+      await a.sync();
+      hooks.pull = async () => {
+        between++;
+        expect(await changeChecklist(b, x, { op: 'add', text: 'socks', line: 'l1' })).toBe('l1');
+        await changeChecklist(b, x, { op: 'tick', line: 'l1', done: true });
+        await updateItem(b, x, { priority: 1 });
+        await createComment(b, x, { body: 'by Friday', author: userId });
+      };
+    };
+    await b.sync();
+    await a.sync();
+    expect(between).toBe(1);
+    for (const e of [a, b]) {
+      expect(await e.storage.get(x)).toBeUndefined();
+      const f = await fieldsOf(e, moved);
+      expect([f.title, f.priority]).toEqual(['Pack bags', 1]);
+      expect(f.checklist?.l1?.fields).toMatchObject({ text: 'socks', done: expect.any(String) });
+      expect(await contents(e)).toContainEqual(['comment', to, 'by Friday', moved]);
+    }
+    expect(await contents(b)).toEqual(await contents(a));
+  });
+
+  it('drops a task deleted for good that a push finds gone, once it has pulled', async () => {
+    const { server, engines, from, mk } = await devices(1);
+    const [a] = engines as [SyncEngine];
+    const x = await createItem(a, from, { title: 'Pack', order: 'a0' });
+    await a.sync();
+    const { hooks, engine: b } = await hooked(server, mk);
+    await b.sync();
+    await updateItem(b, x, { title: 'Pack bags' });
+    hooks.push = async () => {
+      await a.purge([x]);
+      await a.sync();
+      hooks.pull = () => Promise.reject(new TypeError('offline'));
+    };
+    await expect(b.sync()).rejects.toThrow('offline');
+    // Still here, to be read and changed offline.
+    await updateItem(b, x, { priority: 1 });
+    expect(await fieldsOf(b, x)).toMatchObject({ title: 'Pack bags', priority: 1 });
+    await b.sync();
+    expect(await b.storage.get(x)).toBeUndefined();
+    const pushes = server.pushes.length;
+    await b.sync();
+    expect(server.pushes.length).toBe(pushes);
+    // What was changed here is kept as a draft.
+    expect(JSON.stringify(await b.rescued())).toContain('Pack bags');
+  });
+
+  /** A task `b` changed and its push found gone, the pull after it not through yet:
+   *  `then` runs before that pull */
+  async function foundGone(
+    then: (server: FakeServer) => Promise<void>,
+    how: 'moved' | 'deleted' = 'deleted',
+  ) {
+    const { server, engines, from, to, mk } = await devices(1);
+    const [a] = engines as [SyncEngine];
+    server.epoch = '00000000-0000-4000-8000-0000000000e1';
+    await a.sync();
+    const before = { records: new Map(server.records), seq: server.seq };
+    const x = await createItem(a, from, { title: 'Pack', order: 'a0' });
+    await a.sync();
+    const { hooks, engine: b } = await hooked(server, mk);
+    await b.sync();
+    const dump = { records: new Map(server.records), seq: server.seq };
+    const { records } = await b.backupRecords();
+    await updateItem(b, x, { title: 'Pack bags' });
+    hooks.push = async () => {
+      if (how === 'moved') await moveTree(a, x, to);
+      else await a.purge([x]);
+      await a.sync();
+      hooks.pull = () => then(server);
+    };
+    const restoreDump = (withTask = true) => {
+      const { records, seq } = withTask ? dump : before;
+      server.records = new Map(records);
+      server.seq = seq;
+      server.epoch = '00000000-0000-4000-8000-0000000000e2';
+    };
+    return { server, a, b, mk, from, x, records, restoreDump };
+  }
+
+  it('deletes a task again when the server is restored from a dump before the pull', async () => {
+    const s = await foundGone(() => Promise.resolve(s.restoreDump()));
+    await s.b.sync();
+    await s.b.sync();
+    expect(await s.b.storage.get(s.x)).toBeUndefined();
+    expect(s.server.records.get(`${s.from}/${s.x}`)?.ciphertext ?? null).toBeNull();
+  });
+
+  // Another tab hears of it first, whether its push gets through or not; the dump may be from
+  // before the task.
+  it.each(
+    (['moved', 'deleted'] as const).flatMap((how) =>
+      [true, false].flatMap((pushes) => [true, false].map((had) => [how, pushes, had] as const)),
+    ),
+  )(
+    'keeps the changes to a %s task when another tab starts over with a restored server (pushes: %s, server has it: %s)',
+    async (how, pushes, had) => {
+      const s = await foundGone(() => Promise.reject(new TypeError('offline')), how);
+      await expect(s.b.sync()).rejects.toThrow('offline');
+      s.restoreDump(had);
+      const beforePush = () =>
+        pushes ? Promise.resolve() : Promise.reject(new TypeError('offline'));
+      const tab = await SyncEngine.create({
+        storage: s.b.storage,
+        transport: s.server.transport({ beforePush }),
+        userId,
+        masterKey: s.mk,
+        historyHoldMs: 0,
+      });
+      await tab.sync().catch((err: unknown) => expect(String(err)).toContain('offline'));
+      for (const e of [s.b, s.a, s.b, s.a, s.b]) await e.sync();
+      for (const e of [s.a, s.b]) expect(await e.storage.get(s.x)).toBeUndefined();
+      const kept = [await contents(s.b), await s.b.rescued()];
+      expect(JSON.stringify(kept)).toContain('Pack bags');
+      expect(await contents(s.a)).toEqual(await contents(s.b));
+    },
+  );
+
+  it('brings a task back that a backup restored before the pull has', async () => {
+    const s = await foundGone(() => Promise.reject(new TypeError('offline')));
+    await expect(s.b.sync()).rejects.toThrow('offline');
+    await s.b.restoreBackup(s.records, { userId, spaces: [] });
+    await s.b.sync();
+    await s.a.sync();
+    for (const e of [s.a, s.b]) {
+      expect(await contents(e)).toEqual([['item', s.from, 'Pack bags', null]]);
+    }
+  });
 
   it("keeps a device's unsynced edits to a task another one moved: description, checklist, dates, completion", async () => {
     const { engines, from, to } = await devices();

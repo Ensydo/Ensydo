@@ -357,6 +357,9 @@ pub(crate) struct State {
     pub to_revive: BTreeMap<String, PurgedRecord>,
     /// What those came back as since the app started, by their old IDs.
     pub revived: BTreeMap<String, String>,
+    /// Tasks a push found deleted for good, with the seq each had here: still here until the pull after it
+    /// ([`SyncEngine::drop_pushed_away`]), and not pushed.
+    pub pushed_away: Vec<(PurgedRecord, u64)>,
     /// How often giving a file to one of those failed and ended a sync.
     pub file_trouble: u8,
     pub purged_here: BTreeSet<String>,

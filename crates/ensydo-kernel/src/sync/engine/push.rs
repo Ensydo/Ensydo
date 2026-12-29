@@ -283,6 +283,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 if self.st().to_revive.contains_key(&local.id) {
                     continue;
                 }
+                // Deleted for good there, or moved: here until the next pull has said which.
+                if self.st().pushed_away.iter().any(|(p, _)| p.id == local.id) {
+                    continue;
+                }
                 // One rekeyDirty couldn't move: the server would refuse the whole push for it.
                 if local.space_id == self.personal_space() && is_old_derived_id(&local.id) {
                     continue;
@@ -565,7 +569,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             purges: Vec::new(),
             delete_spaces: Vec::new(),
         };
-        let res = match self.transport().push(&request).await {
+        let mut res = match self.transport().push(&request).await {
             Ok(res) => res,
             Err(err) => {
                 let refused = matches!(
@@ -641,6 +645,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.know_spaces(&spaces).await?;
         let sent = batch.iter().map(|(r, _)| (&r.space_id, &r.id));
         self.receive(&asked_for(&res.conflicts, sent)).await?;
+        self.keep_until_pulled(&mut res).await?;
         self.drop_deleted(&res, &[]).await
     }
 

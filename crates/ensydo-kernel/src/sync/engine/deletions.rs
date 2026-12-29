@@ -1524,6 +1524,55 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(())
     }
 
+    /// Takes the tasks out of what a push's answer says was purged: they stay until the pull after
+    /// it ([`Self::drop_pushed_away`]). Most were moved to another list by another device, and only
+    /// a pull brings where they are now: dropped before it, what the user does to one in between
+    /// had no task to go to (wfgdxuBA). In the log at once: a server that goes back in time before
+    /// that pull has them again, and another tab may be the one to hear of it.
+    pub(crate) async fn keep_until_pulled(&self, res: &mut PushResponse) -> Result<()> {
+        let mut away = Vec::new();
+        for p in std::mem::take(&mut res.purged) {
+            let task = self.storage.get(&p.id).await?.filter(|r| {
+                r.space_id == p.space_id
+                    && !res.deleted_spaces.contains(&p.space_id)
+                    && r.payload.as_ref().is_some_and(|p| type_of(p) == "item")
+            });
+            if let Some(r) = task {
+                away.push(Purge {
+                    space_id: p.space_id.clone(),
+                    id: p.id.clone(),
+                    base_seq: None,
+                });
+                let mut st = self.st();
+                st.pushed_away.push((p, r.seq));
+                st.again = true;
+            } else {
+                res.purged.push(p);
+            }
+        }
+        self.log_purges(&away).await
+    }
+
+    /// Drops the tasks a push found deleted for good ([`Self::keep_until_pulled`]), after a whole
+    /// pull: where they were moved to is here now, and what was changed in them goes there. Not
+    /// one the pull brought again.
+    ///
+    /// Without a pull before restoring a backup, which makes them look new here and is to bring
+    /// them back. (`restart` drops them itself.)
+    pub(crate) async fn drop_pushed_away(&self) -> Result<()> {
+        // (One a failure leaves here is pushed again, and found gone again.)
+        let away = std::mem::take(&mut self.st().pushed_away);
+        let mut gone: Vec<PurgedRecord> = Vec::new();
+        for (p, seq) in away {
+            let there = self.storage.get(&p.id).await?;
+            if there.is_some_and(|r| r.seq == seq) {
+                gone.push(p);
+            }
+        }
+        self.drop_purged(&gone).await?;
+        Ok(())
+    }
+
     /// `dropDeleted`: drops the spaces a push says were deleted. `asked`: the deletions this push
     /// sent; any other was deleted elsewhere (records pushed into it), on the server's word: what
     /// was changed in it here is kept (see `drop_space`), and its key and owner records stay
