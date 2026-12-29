@@ -298,6 +298,35 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithTag("undo-toast-show").assertDoesNotExist()
     }
 
+    // Restored where its list is deleted, a task is in the Inbox: the toast says why, and Show opens it there (Y4PC6e3H).
+    // @feature:history.trash
+    @Test
+    fun aTaskRestoredToTheInboxSaysWhyAndIsShownThere() {
+        val t = parse("""{"kind":"restoredToInbox","count":1,"to":"in","task":"t9","from":"t1"}""")
+        assertEquals(UndoToast(7, "restoredToInbox", 1, to = "in", task = "t9", from = "t1"), t)
+        val shown = mutableListOf<String>()
+        val undone = mutableListOf<Long>()
+        rule.setContent {
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = { undone += it.undo }, onGone = {}, onShow = { shown += it.task }) } }
+        }
+        rule.onNodeWithText("Restored to your Inbox, because its list is deleted").assertExists()
+        rule.onNodeWithContentDescription("Show in Inbox").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("t9"), shown)
+        rule.onNodeWithTag("undo-toast-undo").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(7L), undone)
+    }
+
+    // @feature:history.trash
+    @Test
+    @Config(qualifiers = "+de")
+    fun severalRestoredToTheInboxAreCountedInGermanToo() {
+        val t = parse("""{"kind":"restoredToInbox","count":2,"to":"in","task":"t9","from":"t1"}""")
+        rule.setContent { EnsydoTheme { Text(undoText(t).orEmpty()) } }
+        rule.onNodeWithText("2 Aufgaben in deinem Eingang wiederhergestellt, denn ihre Liste ist gelöscht").assertExists()
+    }
+
     private val moved = """{"kind":"moved","count":1,"list":"Work","inbox":false,"to":"l2","task":"t9"}"""
 
     // The web's Follow: a move's Show opens the list it went to at the task; there it's gone, the Undo isn't.

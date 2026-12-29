@@ -27,6 +27,7 @@ use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
 use crate::tags::unique_tags;
 use crate::task_tree::{TreeTask, shown_parent, subtasks_of};
+use crate::view::inbox::inbox_of;
 use ensydo_types::payload::PAYLOAD_SCHEMA;
 use ensydo_types::protocol::SpaceRole;
 
@@ -540,6 +541,8 @@ struct Copies {
     there: BTreeSet<String>,
     /// Whether the move is noted while it runs ([`CutMove`], [`CopyIds::RANDOM`]).
     noted: bool,
+    /// The copy taken out of the trash, its original being in it ([`restore_item`]).
+    restored: Option<String>,
 }
 
 impl Copies {
@@ -609,10 +612,11 @@ impl Copies {
         // A comment or subtask that came since they were copied (another device's, with a sync;
         // another tab's; its files took a while): it goes along now. One stored after this finds
         // its task gone itself (`create_comment`, `SyncEngine::check_moves`). Subtasks in the trash
-        // stay behind on purpose (`descendant_ids`).
+        // stay behind on purpose (`descendant_ids`), but not a restore's.
         // The move is through: nothing here may fail it.
         let left = engine.storage.children_of(&self.originals).await;
-        if !left.is_ok_and(|left| left.iter().all(trashed_item)) {
+        let stays = |r: &LocalRecord| self.restored.is_none() && trashed_item(r);
+        if !left.is_ok_and(|left| left.iter().all(stays)) {
             if let Err(e) = engine.look_at_moves(&self.originals).await {
                 engine
                     .shell
@@ -696,6 +700,9 @@ struct CutMove {
     /// ([`content_of`]). The originals can't go any more, as the copies' purge may be out already.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     undoing: Option<Vec<(String, String)>>,
+    /// The copy that was taken out of the trash with the move ([`restore_item`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    restored: Option<String>,
 }
 
 impl CutMove {
@@ -721,6 +728,7 @@ impl CutMove {
             stay: copies.stay.clone(),
             finishing: false,
             undoing: None,
+            restored: copies.restored.clone(),
         };
         engine
             .update_queue::<Self>(meta::CUT_MOVES, |mut all| {
@@ -786,10 +794,11 @@ impl CutMove {
 
     /// Whether purging the originals now loses nothing and is still what the user wants: every copy
     /// is here, both lists are and may be written to, the copies' isn't in the trash, no task or
-    /// comment was put into the trash or taken out of it since on either side (one of the two, seen
-    /// twice, may have been deleted as the one too many), and no original was given to someone
-    /// else, which a move doesn't bring along. The old list may be in the trash: the copies are
-    /// what stays, and with the originals left there, restoring it would bring them back too.
+    /// comment was put into the trash or taken out of it since on either side, but by the move
+    /// itself (one of the two, seen twice, may have been deleted as the one too many), and no
+    /// original was given to someone else, which a move doesn't bring along. The old list may be in
+    /// the trash: the copies are what stays, and with the originals left there, restoring it would
+    /// bring them back too.
     async fn can_finish<St: StorageAdapter, T: Transport, Sh: Shell>(
         &self,
         engine: &SyncEngine<St, T, Sh>,
@@ -818,9 +827,14 @@ impl CutMove {
                     .as_ref()
                     .and_then(|p| str_field(fields_of(p), "assignee").map(str::to_owned))
             };
-            if trashed(copy) != trashed(was)
+            let restored = self.restored.as_ref() == Some(&copy.id);
+            let copied_as = if restored { Some(false) } else { trashed(was) };
+            // (The original of what was restored may have been restored elsewhere too: one of the
+            // two is to stay, and it's the copy.)
+            if trashed(copy) != copied_as
                 || now.as_ref().is_some_and(|now| {
-                    trashed(now) != trashed(was) || assignee(now) != assignee(was)
+                    (trashed(now) != trashed(was) && !(restored && trashed(now) == Some(false)))
+                        || assignee(now) != assignee(was)
                 })
             {
                 return Ok(false);
@@ -909,8 +923,13 @@ impl CutMove {
                 continue;
             }
             let now = engine.storage.get(&was.id).await?;
-            if now.is_none_or(|now| deleted(&now) != deleted(was))
-                || in_trash(engine, &was.space_id).await?
+            // Restored elsewhere: that's why the restore's copy goes again.
+            let back = |now: &LocalRecord| {
+                self.restored.as_ref() == Some(copy) && deleted(now) == Some(false)
+            };
+            if now.is_none_or(|now| deleted(&now) != deleted(was) && !back(&now))
+                // (What was to be restored was in the trash before, too.)
+                || (self.restored.is_none() && in_trash(engine, &was.space_id).await?)
                 || list_there(engine, &was.space_id).await.is_err()
             {
                 return Ok(false);
@@ -1446,6 +1465,16 @@ async fn moved_to<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok((here, parent))
 }
 
+/// What a move is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MoveFor {
+    /// A move: the subtasks in the trash stay in the old list's.
+    Move,
+    /// [`restore_item`]: the task is out of the trash there, and all its subtasks come along, each
+    /// in the trash or not as it was, as the old list is on its way out.
+    Restore,
+}
+
 /// The copies of a task and its subtasks for a move to `list_id`, nothing written yet, and each
 /// one's ID before and after, the task's own first. `Ok(Err(…))`: what failed as one of them went
 /// meanwhile.
@@ -1456,8 +1485,16 @@ async fn copy_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     parent: Option<String>,
     members: Option<&[String]>,
     ids: &mut impl CopyIds,
+    what: MoveFor,
 ) -> Result<Result<(Copies, Vec<(String, String)>)>> {
-    let kids = tree_of(engine, id).await?.kids;
+    let mut tree = tree_of(engine, id).await?;
+    if what == MoveFor::Restore {
+        for t in tree.tasks.values_mut() {
+            t.deleted = false;
+        }
+        tree.kids = kids_by_id(&tree.tasks);
+    }
+    let kids = tree.kids;
     let mut copies = Copies {
         noted: noted(ids),
         ..Copies::default()
@@ -1483,6 +1520,17 @@ async fn copy_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
         pairs.push((from, copy));
     }
+    if what == MoveFor::Restore
+        && let Some((_, copy)) = pairs.first()
+        && let Some((_, payload)) = copies.records.get_mut(copy)
+    {
+        // Kept as empty with its time, not left out: what others changed in the original then
+        // doesn't bring the old one back (`merge_into_moved`).
+        let next = engine.edit_clock();
+        let out = [("deletedAt".to_owned(), Some(Value::Null))];
+        *payload = set_fields(payload, &out, &mut |p| next(p))?;
+        copies.restored = Some(copy.clone());
+    }
     Ok(Ok((copies, pairs)))
 }
 
@@ -1506,6 +1554,25 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     members: Option<&[String]>,
     ids: &mut impl CopyIds,
 ) -> Result<String> {
+    let what = MoveFor::Move;
+    move_with(engine, id, list_id, parent, moved, members, ids, what)
+        .await?
+        .ok_or_else(|| fail(format!("No item {id}")))
+}
+
+/// [`move_tree`], or a restore's move. `None`, with nothing moved: the restore's task isn't in the
+/// trash of a deleted list any more, as a sync brought.
+#[expect(clippy::too_many_arguments, reason = "`move_tree`'s and one more")]
+async fn move_with<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    list_id: &str,
+    parent: Option<&str>,
+    moved: &mut impl Moved,
+    members: Option<&[String]>,
+    ids: &mut impl CopyIds,
+    what: MoveFor,
+) -> Result<Option<String>> {
     let mut tries = if noted(ids) { MOVE_TRIES } else { 1 };
     let (mut copies, pairs) = loop {
         let (id, under) = if noted(ids) {
@@ -1514,7 +1581,7 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
             (id.to_owned(), parent.map(str::to_owned))
         };
         tries -= 1;
-        match copy_tree(engine, &id, list_id, under, members, ids).await? {
+        match copy_tree(engine, &id, list_id, under, members, ids, what).await? {
             Ok(copied) => break copied,
             // Another device's move of it came with a sync since it was found: on to where it is.
             Err(_) if tries > 0 => {}
@@ -1524,10 +1591,25 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     // Copying files may have taken a while: a sync may have dropped the list meanwhile.
     key_id_for(engine, list_id).await?;
     list_there(engine, list_id).await?;
+    let original = pairs.first().map(|(from, _)| from.as_str());
+    let restores = original.filter(|_| what == MoveFor::Restore);
+    if let Some(id) = restores
+        && !in_a_deleted_list(engine, id).await?
+    {
+        return Ok(None);
+    }
     copies.write(engine).await?;
     if let Err(e) = list_there(engine, list_id).await {
         copies.undo(engine).await?;
         return Err(e);
+    }
+    // One gone by now (deleted for good, or moved) leaves its copy, as any move's.
+    if let Some(id) = restores
+        && engine.storage.get(id).await?.is_some()
+        && !in_a_deleted_list(engine, id).await?
+    {
+        copies.undo(engine).await?;
+        return Ok(None);
     }
     for (from, to) in &pairs {
         if let Err(e) = moved.moved(from, to).await {
@@ -1536,11 +1618,95 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
     }
     copies.finish(engine).await?;
-    pairs
-        .into_iter()
-        .next()
-        .map(|(_, copy)| copy)
-        .ok_or_else(|| fail(format!("No item {id}")))
+    Ok(pairs.into_iter().next().map(|(_, copy)| copy))
+}
+
+/// Whether a task is in the trash itself, and its list too.
+async fn in_a_deleted_list<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+) -> Result<bool> {
+    let Some(task) = engine.storage.get(id).await?.filter(trashed_item) else {
+        return Ok(false);
+    };
+    let list = engine.storage.get(&task.space_id).await?;
+    Ok(list
+        .and_then(|l| l.payload)
+        .is_some_and(|p| truthy(fields_of(&p).get("deletedAt"))))
+}
+
+/// What [`restore_item`] did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Restored {
+    /// The task's ID now.
+    pub id: String,
+    /// The user's Inbox, when it was moved there.
+    pub inbox: Option<String>,
+}
+
+/// Takes a task out of the trash. One whose list is itself in the trash goes to the user's Inbox
+/// ([`move_tree`]), as it would stay hidden with its list; the list stays where it is (Y4PC6e3H).
+/// All its subtasks go along then, also those in the trash, which stay in it: left behind, they'd
+/// go for good with the list. `moved` is told of each task moved. `None`: it isn't in the trash.
+///
+/// Its copy is out of the trash as it's written, so a restore cut off is there or not begun, and is
+/// finished as any other move cut off ([`CutMove`]). Only a task that is itself in the trash goes:
+/// one that's only hidden with its list comes back with that. A list or task that a sync brings
+/// back while the files are copied is looked at again.
+///
+/// # Errors
+/// Nothing is changed when its list is in the trash and the user only looks at it, or no Inbox is
+/// known yet; as [`move_tree`] (its files offline, say) and [`update_item`].
+pub async fn restore_item<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    moved: &mut impl Moved,
+) -> Result<Option<Restored>> {
+    for _ in 0..MOVE_TRIES {
+        let here = id_here(engine, id).await?;
+        let Some(record) = engine.storage.get(&here).await?.filter(trashed_item) else {
+            return Ok(None);
+        };
+        if !in_a_deleted_list(engine, &here).await? {
+            let mut out = Obj::new();
+            out.insert("deletedAt".into(), Value::Null);
+            update_item(engine, &here, out).await?;
+            let inbox = None;
+            return Ok(Some(Restored { id: here, inbox }));
+        }
+        let inbox = inbox_to_restore_to(engine, &record.space_id).await?;
+        let mut ids = RandomIds(&engine.shell);
+        let what = MoveFor::Restore;
+        let copy = move_with(engine, &here, &inbox, None, moved, None, &mut ids, what).await?;
+        if let Some(id) = copy {
+            let inbox = Some(inbox);
+            return Ok(Some(Restored { id, inbox }));
+        }
+    }
+    Err(fail(format!("Item {id} keeps changing")))
+}
+
+/// The Inbox a task of the trashed list `from` is restored to.
+async fn inbox_to_restore_to<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    from: &str,
+) -> Result<String> {
+    // Moving it takes it out of its list, which the server refuses from a viewer: their copy would
+    // be a second one.
+    let spaces = engine.spaces().await?;
+    if spaces
+        .iter()
+        .any(|s| s.id == from && s.role == SpaceRole::Viewer)
+    {
+        return Err(fail(format!("List {from} is view-only")));
+    }
+    // (The owners after the records, as `inbox_id_of` wants them.)
+    let lists = engine.storage.list_records().await?;
+    let owners = engine.list_owners().await?;
+    match inbox_of(&lists, &owners) {
+        Some(inbox) if inbox != from && !in_trash(engine, &inbox).await? => Ok(inbox),
+        _ => Err(fail("No Inbox to restore to".to_owned())),
+    }
 }
 
 /// `evening.ts` `eveningCleared`: moving a task to another day (or taking its date away) ends

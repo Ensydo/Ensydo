@@ -363,6 +363,36 @@ struct SessionTests {
     #expect(back.parts.flatMap(\.rows).map(\.task.id) == [id])
   }
 
+  /// Its list is deleted: it goes to the Inbox, which is said, and Undo puts it in the trash there.
+  // @feature:history.trash
+  @Test func aTaskRestoredFromADeletedListGoesToTheInbox() async throws {
+    let s = try await started()
+    let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    let list = try #require(await s.createList("Old plans"))
+    await s.add("Call the vet", from: .list(list))
+    let id = try #require(
+      try await screen(s, .list(list), as: ListScreen.self) { !$0.parts.flatMap(\.rows).isEmpty }
+        .parts.flatMap(\.rows).first?.task.id)
+    s.trash([id])
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.trashed == true }
+    s.trashList(list)
+    _ = try await screen(s, .trash, as: Bin.self) { $0.lists.count == 1 }
+    s.restore(task: id)
+    await until { s.undoable?.kind == "restoredToInbox" }
+    let said = try #require(s.undoable)
+    let there = try #require(said.restored)
+    #expect(said.canUndo)
+    #expect(there != id)
+    let back = try await screen(s, .list(inbox.id), as: ListScreen.self) {
+      !$0.parts.flatMap(\.rows).isEmpty
+    }
+    #expect(back.parts.flatMap(\.rows).map(\.task.id) == [there])
+    let bin = try await screen(s, .trash, as: Bin.self) { $0.lists.count == 1 }
+    #expect(bin.lists.map(\.id) == [list])
+    s.undo(said)
+    _ = try await screen(s, .task(there), as: TaskCard.self) { $0.trashed == true }
+  }
+
   /// Its card, opened from Activity, still offers Restore while the Undo of "Delete forever" is there.
   // @feature:history.trash
   // @feature:history.trash-note
