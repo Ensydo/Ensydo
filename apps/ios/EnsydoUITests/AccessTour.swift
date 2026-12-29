@@ -48,16 +48,18 @@ nonisolated extension TourTests {
       app.launch()
       let title = app.descendants(matching: .any)[screen.title].firstMatch
       XCTAssert(title.waitForExistence(timeout: 20), "\(screen.name) isn't there")
-      let first = places(app, screen.title)
+      let came = try? app.snapshot()
+      let first = places(came, screen.title)
       Thread.sleep(forTimeInterval: 1)
-      found += audit(app, screen.name)
-      let settled = places(app, screen.title)
+      found += audit(app, screen.name, since: came)
+      let settled = places(try? app.snapshot(), screen.title)
       XCTAssertFalse(first.isEmpty || settled.isEmpty, "\(screen.name) has no title to measure from")
       found += moved(first, settled, screen.name)
       for _ in 0..<screen.further {
         app.swipeUp()
+        let scrolled = try? app.snapshot()
         Thread.sleep(forTimeInterval: 1)
-        found += audit(app, "\(screen.name), further down")
+        found += audit(app, "\(screen.name), further down", since: scrolled)
       }
     }
     XCTAssert(found.isEmpty, "\(found.count) found:\n\(found.joined(separator: "\n"))")
@@ -65,8 +67,10 @@ nonisolated extension TourTests {
 
   /// How far below the page's title each thing is that a snapshot can tell from all others. Not
   /// where on the screen: a sheet that's still coming up takes all of it along.
-  @MainActor private func places(_ app: XCUIApplication, _ title: String) -> [String: CGFloat] {
-    guard let root = try? app.snapshot() else { return [:] }
+  @MainActor private func places(
+    _ root: (any XCUIElementSnapshot)?, _ title: String
+  ) -> [String: CGFloat] {
+    guard let root else { return [:] }
     var found: [String: [CGFloat]] = [:]
     func collect(_ element: any XCUIElementSnapshot) {
       let name = element.identifier.isEmpty ? element.label : element.identifier
@@ -93,12 +97,42 @@ nonisolated extension TourTests {
     }.sorted()
   }
 
-  @MainActor private func audit(_ app: XCUIApplication, _ name: String) -> [String] {
+  /// Everything on the screen and behind a sheet, a line each.
+  @MainActor private func all(_ root: any XCUIElementSnapshot) -> [String] {
+    let name = "\(root.elementType.rawValue) “\(root.label)” \(root.identifier) \(root.frame)"
+    return [name] + root.children.flatMap(all)
+  }
+
+  /// In the log, for a finding that can't say what it's about: what came, went or moved since
+  /// `before`. Nothing here decides whether the test passes.
+  @MainActor private func tell(
+    _ unnamed: [String], _ app: XCUIApplication, since before: (any XCUIElementSnapshot)?
+  ) {
+    guard !unnamed.isEmpty else { return }
+    print("UNNAMED \(unnamed.joined(separator: "; "))")
+    guard let before, let now = try? app.snapshot() else { return print("UNNAMED no snapshot") }
+    let was = all(before)
+    let changes = all(now).difference(from: was)
+    print("UNNAMED \(changes.count) changes, \(was.count) elements before")
+    for change in changes.prefix(80) {
+      switch change {
+      case .insert(_, let element, _): print("UNNAMED + \(element)")
+      case .remove(_, let element, _): print("UNNAMED - \(element)")
+      }
+    }
+  }
+
+  @MainActor private func audit(
+    _ app: XCUIApplication, _ name: String, since before: (any XCUIElementSnapshot)?
+  ) -> [String] {
     // On a busy Mac it can tell of something that went as the page came, without saying what:
     // then it looks once more, and what it finds then counts, as does all it could name before.
     let (named, unnamed) = look(app, name)
     if unnamed.isEmpty { return named }
+    tell(unnamed, app, since: before)
+    let between = try? app.snapshot()
     let again = look(app, name)
+    tell(again.unnamed, app, since: between)
     return named + again.named.filter { !named.contains($0) } + again.unnamed
   }
 
