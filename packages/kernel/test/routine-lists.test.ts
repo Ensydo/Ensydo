@@ -11,7 +11,9 @@ import {
   createList,
   createSection,
   markRoutineLists,
+  updateHabit,
   updateList,
+  updateSection,
 } from '@ensydo/kernel';
 import { SyncEngine } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../test-support/src/fake-server';
@@ -104,17 +106,38 @@ describe('lists made for a routine', () => {
     const two = await routineList(a, 'Stretch');
     await createHabit(a, { name: 'Yoga', order: 'a1', startDate: '2026-11-01' }, two);
     const empty = await createList(a, { name: 'Empty', order: 'a2' });
-    shared(server, other, tasks, sections, notes, two, empty);
+    const area = await routineList(a, 'Health');
+    await updateList(a, area, { kind: 'area' });
+    const outer = await routineList(a, 'Garden');
+    await createList(a, { name: 'Seeds', order: 'a3', parent: outer });
+    const ids = [other, tasks, sections, notes, two, empty, area, outer];
+    shared(server, ...ids);
     // Only a routine's, but shared with nobody: one the user made by hand
     const alone = await routineList(a, 'Reading');
     await a.sync();
     expect(await markRoutineLists(a)).toBe(false);
-    for (const id of [other, tasks, sections, notes, two, empty, alone])
-      expect((await listOf(a, id))?.forRoutine).toBe(false);
+    for (const id of [...ids, alone]) expect((await listOf(a, id))?.forRoutine).toBe(false);
     // Guessed once: the shared ones carry `false` now, and aren't looked at again.
-    for (const id of [other, tasks, sections, notes, two]) expect(await hasMark(a, id)).toBe(true);
+    for (const id of ids) expect(await hasMark(a, id)).toBe(true);
     // Unshared, not yet: Share's invitation may still be on its way.
     expect(await hasMark(a, alone)).toBe(false);
+  });
+
+  it("still finds a routine's list when what else was in it is in the trash", async () => {
+    const { a, server } = await world();
+    const deletedAt = new Date().toISOString();
+    const list = await routineList(a, 'Floss');
+    const section = await createSection(a, list, { name: 'Teeth', order: 'a0' });
+    await updateSection(a, section, { deletedAt });
+    const habit = { name: 'Rinse', order: 'a1', startDate: '2026-11-01' };
+    const rinse = await createHabit(a, habit, list);
+    await updateHabit(a, rinse, { deletedAt });
+    const inside = await createList(a, { name: 'Shopping', order: 'a2', parent: list });
+    await updateList(a, inside, { deletedAt });
+    shared(server, list);
+    await a.sync();
+    expect(await markRoutineLists(a)).toBe(true);
+    expect((await listOf(a, list))?.forRoutine).toBe(true);
   });
 
   it("never guesses for a list that has the field (false too), nor for someone else's", async () => {
