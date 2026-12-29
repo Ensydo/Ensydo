@@ -2050,6 +2050,34 @@ fn duplicate_copies_each_with_its_subtasks_right_below_it_and_undo_purges_the_co
 }
 
 #[test]
+fn undo_of_a_duplicate_keeps_what_was_written_in_it_since() {
+    let mut w = world(
+        &[list("l1"), item("a", "l1", &json!({ "order": "a0" }))],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(BatchEvent::Duplicate {
+        now: NOON,
+        ids: vec!["a".into()],
+    }));
+    let copy = w
+        .records
+        .keys()
+        .find(|k| {
+            !["l1", "a"].contains(&k.as_str()) && w.fields(k).get("title") == Some(&json!("a"))
+        })
+        .unwrap()
+        .clone();
+    done_well(&w.batch(BatchEvent::Priority {
+        now: NOON,
+        ids: vec![copy.clone()],
+        priority: 2,
+    }));
+    done_well(&undo(&mut w, &u));
+    assert!(field(&w, &copy, "deletedAt").is_string(), "in the trash");
+    assert!(field(&w, "a", "deletedAt").is_null());
+}
+
+#[test]
 fn undo_of_a_date_puts_back_the_start_and_the_snooze() {
     let mut w = world(
         &[
