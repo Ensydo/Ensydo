@@ -285,7 +285,7 @@ jobs:
           crates/ensydo-wasm/shim/build.sh --app
           corepack enable
           pnpm install --frozen-lockfile --filter '@ensydo/cli...'
-          pnpm --filter @ensydo/cli build
+          node apps/cli/dev/build.ts --seed
 
       - name: Upload it
         timeout-minutes: 5
