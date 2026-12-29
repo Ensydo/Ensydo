@@ -196,6 +196,14 @@ object DevSwitches {
         unit = " dp",
     )
 
+    /** The jump menu's button over the + instead of beside it ([com.ensydo.nativeapp.screens.board.jumpSpot]). */
+    val JumpAbovePlus = DevSwitch(
+        "jump-above-plus",
+        "Quick scroll above the +",
+        "The round button that scrolls to the top, the bottom or a section stands right above the +, not on its left. Phones only.",
+        "Krb6GrPs",
+    )
+
     /** What shows of the list behind the header that stays ([ThroughLook]), or its lower edge straight. */
     val HeaderThrough = DevSwitch(
         "list-header-through",
@@ -402,7 +410,7 @@ object DevSwitches {
     /** How lists, islands and glass look: a group of its own in Settings, with [LookPreset]s and one reset. */
     val looks: List<DevSwitch> = listOf(
         ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint, HeaderButtonDay, HeaderButtonNight, HeaderButtonShadow, HeaderTitle,
-        ListMargin, ListGroups, ItemDay, ItemDayTint, ItemNight, ItemNightTint,
+        ListMargin, JumpAbovePlus, ListGroups, ItemDay, ItemDayTint, ItemNight, ItemNightTint,
         Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
     )
 
