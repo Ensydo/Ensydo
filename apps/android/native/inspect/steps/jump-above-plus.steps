@@ -26,7 +26,8 @@ swipe 50%,80% 50%,20%
 wait 700
 tap settings-section-developer
 wait 1200
-# (By the slider before it: the switch is further down than `reach` scrolls.)
+# (In two goes: the switch is further down than one `reach` scrolls.)
+reach dev-list-header-button-shadow
 reach dev-list-margin
 swipe 50%,75% 50%,55%
 wait 700
