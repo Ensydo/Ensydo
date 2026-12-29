@@ -1869,6 +1869,29 @@ describe('SyncEngine', () => {
       expect(await b.storage.get(id)).toBeUndefined();
     });
 
+    it('what was deleted offline stays away while the server hasn’t heard of it', async () => {
+      const { server, a, b, list } = await twoDevices();
+      const other = await createList(a, { name: 'Old trip', order: 'a1' });
+      const milk = await createItem(a, list, { title: 'Milk', order: 'a0' });
+      const tent = await createItem(a, other, { title: 'Tent', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      await purgeItems(a, [milk]);
+      await purgeList(a, other);
+      // Another device changes both, and the connection drops before the deletions go out.
+      await updateItem(b, milk, { title: 'Oat milk' });
+      await updateItem(b, tent, { title: 'Big tent' });
+      await b.sync();
+      const { push } = a.transport;
+      a.transport.push = () => Promise.reject(new Error('offline'));
+      await expect(a.sync()).rejects.toThrow('offline');
+      for (const id of [milk, tent, other]) expect(await a.storage.get(id)).toBeUndefined();
+      a.transport.push = push;
+      await a.sync();
+      expect(server.records.get(`${list}/${milk}`)?.ciphertext).toBeNull();
+      expect(server.spaces.has(other)).toBe(false);
+    });
+
     it('keeps a purge queued while the queue is being pushed', async () => {
       const server = new FakeServer();
       // A slow disk: queue reads take a while, so the purge and the push overlap.
@@ -6511,8 +6534,12 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
 
     it('three devices: one task, and every ID it had finds it', async () => {
       for (let run = 0; run < 10; run++) {
-        const { engines, from, to } = await devices(3);
+        const { server, engines, from, to } = await devices(3);
         const x = await createItem(engines[0]!, from, { title: 'x', order: 'a0' });
+        // They can also only look at some other list.
+        const theirs = await createList(engines[0]!, { name: 'Theirs', order: 'a2' });
+        await engines[0]!.sync();
+        server.roles.set(theirs, 'viewer');
         await settle(engines);
         const copies: string[] = [];
         for (const e of engines) copies.push(await moveTree(e, x, to));
