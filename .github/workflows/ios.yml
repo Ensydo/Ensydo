@@ -263,7 +263,7 @@ jobs:
     needs: [build, cli]
     # Skipped with `cli` when it isn't asked for.
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 70
     defaults:
       run:
         shell: bash
@@ -328,7 +328,7 @@ jobs:
         run: apps/ios/scripts/settle.sh
 
       - name: Log in and look
-        timeout-minutes: 35
+        timeout-minutes: 45
         env:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
         run: apps/ios/inspect/inspect.sh "$RUNNER_TEMP/inspect" "$RUNNER_TEMP/server"

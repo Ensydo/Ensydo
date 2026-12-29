@@ -161,6 +161,7 @@ areas testAreas 90
 reminders testRemindersPage 70
 length testLengthAndOwnReminder
 import testGoogleTakeout
+import-from-files testGoogleTakeoutFromFiles 70
 backup-folder testBackupFolderAndRestore 350
 appearance testAppearance
 access testAccessibleSettings 360
