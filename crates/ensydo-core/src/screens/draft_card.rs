@@ -3,6 +3,7 @@
 //! it. No task id: the picks live in the shell's card until ✓ hands them to the add
 //! ([`crate::features::add::Draft`]'s `picks`).
 
+use ensydo_kernel::repo::checklist::{Line, join_checklist, split_checklist};
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
@@ -14,7 +15,6 @@ use super::task::{TaskCard, card_of};
 use super::when_text::read_when;
 use crate::features::add::{AddedFrom, DraftLine, plan};
 use crate::features::batch::tagged;
-use crate::features::checklist::{Line, join_checklist, split_checklist};
 use crate::features::when::{Edit, changes, typed_changes, written};
 use ensydo_kernel::tags::tag_key;
 

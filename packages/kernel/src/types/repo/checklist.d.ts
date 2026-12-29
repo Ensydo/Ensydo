@@ -27,3 +27,22 @@ export declare function changeChecklist(
   change: ChecklistChange,
   now?: number,
 ): Promise<string | null>;
+/** A task's notes becoming a checklist, or its checklist going back to the end of its notes. */
+export type ChecklistMode = {
+  on: boolean;
+  /** The notes as the editor has them, typed over `was` (none: the stored ones). */
+  body?: string;
+  was?: string;
+  /** The IDs picked for the new lines, by what they say (others get new ones). */
+  lines?: { id: string; text: string }[];
+};
+/**
+ * Turns task `id`'s notes into a checklist or back, by what's stored rather than what the screen
+ * shows; false when there was nothing to do (gone, that already, a note).
+ */
+export declare function setChecklistMode(
+  engine: SyncEngine,
+  id: string,
+  mode: ChecklistMode,
+  now?: number,
+): Promise<boolean>;

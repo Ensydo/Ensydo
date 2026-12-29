@@ -58,6 +58,7 @@
   ontogglesubtask={(t, d) => act.toggle(t, d)}
   onchecklist={(id, c) => data.edit(() => updateChecklist(data.engine(), id, c))}
   onchecklistchange={(id, c) => data.changeChecklist(id, c)}
+  onchecklistmode={(id, mode, text) => data.setChecklistMode(id, mode, text)}
   onpin={() => act.pin(task)}
   onskip={() => act.skip(task)}
   onclose={peek

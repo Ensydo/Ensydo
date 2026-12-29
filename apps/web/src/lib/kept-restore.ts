@@ -7,6 +7,7 @@ import {
   mergeTyped,
   orderAtEnd,
   RecordTooLargeError,
+  setChecklistMode,
   trashTree,
   updateChecklist,
   updateItem,
@@ -201,6 +202,13 @@ async function redo(
     const changes = left.filter(([f, to]) => !is(f, to));
     if (changes.length) await updateItem(engine, act.id, Object.fromEntries(changes));
     return left;
+  }
+  if (act.op === 'mode') {
+    // That already: stored after all.
+    if (!!now.checklistMode === act.mode.on) return leaves(act);
+    if (!untouched('checklistMode')) return [];
+    await setChecklistMode(engine, act.id, act.mode);
+    return leaves(act);
   }
   const { change, was } = act;
   const entry = now.checklist?.[change.line!];
