@@ -213,7 +213,9 @@ pub fn remove_agent(
         let s = s?;
         let api = JsApi::new(api, thrown_of(s.engine()));
         let lists = lists?.0;
-        match agents::remove_agent(&*s, &api, &lists, &agent_id, host::now).await {
+        let out = agents::remove_agent(&*s, &api, &lists, &agent_id, host::now).await;
+        super::sync::store_history(s.engine_rc());
+        match out {
             Ok(()) => Ok(JsValue::UNDEFINED),
             Err(err) => Err(remove_error(&s, err)?),
         }

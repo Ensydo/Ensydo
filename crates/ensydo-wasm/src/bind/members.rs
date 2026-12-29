@@ -21,6 +21,7 @@ where
     let fut = f(engine.engine());
     promise(async move {
         let (e, out) = fut.await;
+        super::sync::store_history(&e);
         out.map(Into::into).map_err(|err| error_of(&e, err))
     })
 }

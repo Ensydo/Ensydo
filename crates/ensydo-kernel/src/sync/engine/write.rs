@@ -388,7 +388,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             self.st().trash_unfollowed.extend(flipped);
         }
         // Written behind the edit (the app animates what it did right after): purges, syncs and
-        // flushes wait for it (`history_written`, which the shell starts after each write).
+        // flushes wait for it (`history_written`, which the shell starts after each call that wrote).
         if !changes.is_empty() {
             self.st().history.push(changes.into_values().collect());
         }
@@ -512,6 +512,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             st.open_chunks.clear();
         }
         Ok(held)
+    }
+
+    /// Whether edits left history that isn't stored yet: the shell starts
+    /// [`SyncEngine::history_written`] after a call that did.
+    pub fn history_waits(&self) -> bool {
+        !self.state.borrow().history.is_empty()
     }
 
     /// `historyWritten`: resolves once the history of the edits so far is stored: writes what

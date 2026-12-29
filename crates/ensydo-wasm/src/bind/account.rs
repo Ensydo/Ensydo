@@ -437,8 +437,10 @@ where
 {
     let thrown = thrown_of(&e);
     let api = Rc::new(JsApi::new(api, thrown.clone()));
-    let fut = f(e, api);
-    promise(async move { fut.await.map_err(|err| account_error(&thrown, err)) })
+    let fut = f(e.clone(), api);
+    super::sync::with_history(e, async move {
+        fut.await.map_err(|err| account_error(&thrown, err))
+    })
 }
 
 /// A call without an engine, as a Promise; `thrown` keeps what its JS objects threw.
