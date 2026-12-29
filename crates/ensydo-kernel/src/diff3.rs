@@ -901,6 +901,30 @@ fn has_all(lines: &[&str], part: &[&str]) -> bool {
         && part.iter().all(|p| left.any(|l| l == p))
 }
 
+/// One Markdown checkbox line (`/^\s*[-*+]\s+\[([ xX])\][ \t]?(.*)$/`): (ticked, text).
+#[must_use]
+pub fn checkbox(line: &str) -> Option<(bool, &str)> {
+    // JS's `.` stops at these and `$` has no `m` flag: such a line is no box on the web.
+    if line.contains(['\r', '\u{2028}', '\u{2029}']) {
+        return None;
+    }
+    let rest = line.trim_start();
+    let rest = rest.strip_prefix(['-', '*', '+'])?;
+    let after = rest.trim_start();
+    if after.len() == rest.len() {
+        return None;
+    }
+    let mut chars = after.strip_prefix('[')?.chars();
+    let done = match chars.next()? {
+        ' ' => false,
+        'x' | 'X' => true,
+        _ => return None,
+    };
+    let rest = chars.as_str().strip_prefix(']')?;
+    let rest = rest.strip_prefix([' ', '\t']).unwrap_or(rest);
+    Some((done, rest))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
