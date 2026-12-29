@@ -107,7 +107,7 @@ pub struct RestoreResult {
     pub restored: usize,
     /// Records already here as in the backup.
     pub unchanged: usize,
-    /// Records left out.
+    /// Records left out, profiles aside.
     pub skipped: usize,
     /// The backup's list IDs to the ones they got here (attachments go to those).
     pub spaces: IndexMap<String, String>,
@@ -538,7 +538,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     ///
     /// Left out: lists the user is still in but may only view, profile spaces, what was moved to
     /// another list here and is still there (`moved_away`), and records that can't be read (counted
-    /// in `skipped`). `spaces` maps the backup's list IDs to the ones they got here (attachments
+    /// in `skipped`, all but the profiles). `spaces` maps the backup's list IDs to the ones they got here (attachments
     /// go to those).
     ///
     /// `opts.master_key`: the master key the backup was made with, when it isn't this engine's (a
@@ -776,6 +776,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let mut restored = 0usize;
         let mut unchanged = 0usize;
         let mut skipped = 0usize;
+        // Profiles stay out on purpose, their keys too: nothing the user would miss.
+        let is_profile = |id: &str| {
+            let was = backup.spaces.get(id).map(|s| s.kind);
+            !spaces.contains_key(id) && was == Some(SpaceKind::Profile)
+        };
         let mut written: Vec<String> = Vec::new();
         let mut brought: Vec<String> = Vec::new();
         // Key records first: the others are opened with the keys in them.
@@ -803,7 +808,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         .map(|k| Zeroizing::new(k.to_vec()))
                 };
                 let Some(key) = key.filter(|_| fits && spaces.contains_key(&r.space_id)) else {
-                    skipped += 1;
+                    skipped += usize::from(!is_profile(&r.space_id));
                     continue;
                 };
                 jobs.push((
@@ -837,7 +842,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     let key_space = payload.get("spaceId").and_then(Value::as_str).unwrap_or("");
                     // A key of a list left out goes too.
                     if !spaces.contains_key(key_space) {
-                        skipped += 1;
+                        skipped += usize::from(!is_profile(key_space));
                         continue;
                     }
                     // A profile share's key opens no list's records (keyFor, tD53bfvE); a copy
