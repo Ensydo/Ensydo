@@ -35,6 +35,8 @@ struct World {
     open: Vec<Request>,
     notes: Vec<SyncOp>,
     now: i64,
+    /// The device is full: no write gets there.
+    full: bool,
 }
 
 impl World {
@@ -95,6 +97,7 @@ impl World {
             open: Vec::new(),
             notes: Vec::new(),
             now,
+            full: false,
         };
         w.event(Event::Sync(SyncEvent::Open {
             now,
@@ -191,6 +194,9 @@ impl World {
             }),
             StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
             StorageOp::Pending => records(&|r| r.pending.is_some()),
+            StorageOp::PutIfUnchanged { .. } if self.full => Answer::Failed {
+                message: "full".into(),
+            },
             StorageOp::PutIfUnchanged { rows } => {
                 let conflicts: Vec<String> = rows
                     .iter()
@@ -347,6 +353,7 @@ fn the_notes_become_a_checklist_and_back() {
         id: "t1".into(),
         on: true,
         body: None,
+        was: None,
     };
     assert_eq!(wrote(&w.checklist(on.clone())), vec!["t1".to_owned()]);
     let f = w.fields("t1");
@@ -365,6 +372,7 @@ fn the_notes_become_a_checklist_and_back() {
         id: "t1".into(),
         on: false,
         body: None,
+        was: None,
     };
     assert_eq!(wrote(&w.checklist(off)), vec!["t1".to_owned()]);
     let f = w.fields("t1");
@@ -385,6 +393,7 @@ fn turning_a_checklist_on_or_off_is_one_write() {
                 id: "t1".into(),
                 on,
                 body: None,
+                was: None,
             });
             assert_eq!(w.records["t1"].rev, before + 1, "{body}, on: {on}");
             assert_eq!(w.fields("t1")["checklistMode"], on);
@@ -401,6 +410,7 @@ fn a_box_ticks_its_line_and_unticks_it() {
         id: "t1".into(),
         on: true,
         body: None,
+        was: None,
     });
     let id = w.fields("t1")["checklist"]
         .as_object()
@@ -437,6 +447,7 @@ fn a_note_has_no_checklist() {
         id: "t1".into(),
         on: true,
         body: None,
+        was: None,
     };
     assert!(wrote(&w.checklist(on)).is_empty());
     assert_eq!(w.fields("t1")["body"], "- [ ] milk");
@@ -459,6 +470,7 @@ fn add_puts_a_line_after_the_others() {
         id: "t1".into(),
         on: true,
         body: None,
+        was: None,
     });
     assert_eq!(wrote(&w.checklist(add("  eggs "))), vec!["t1".to_owned()]);
     assert!(wrote(&w.checklist(add("   "))).is_empty());
@@ -477,10 +489,111 @@ fn the_notes_as_typed_are_what_is_split() {
         id: "t1".into(),
         on: true,
         body: Some("Shop\n- [ ] milk".into()),
+        was: None,
     };
     assert_eq!(wrote(&w.checklist(on)), vec!["t1".to_owned()]);
     assert_eq!(w.fields("t1")["body"], "Shop");
     assert_eq!(lines(&w), vec![("milk".into(), false)]);
+}
+
+// Both ways, a line another device wrote since the card's notes were written from is still there,
+// and a box among them becomes a line too (xPVCgqqw).
+// @feature:tasks.checklist-mode
+#[test]
+fn a_line_that_came_in_since_the_card_had_its_notes_stays() {
+    let mut w = world(&json!({ "body": "Shop\nand the bank\n- [ ] eggs" }));
+    let mode = |on, body: &str, was: &str| ChecklistEvent::Mode {
+        now: NOON,
+        id: "t1".into(),
+        on,
+        body: Some(body.into()),
+        was: Some(was.into()),
+    };
+    w.checklist(mode(true, "Shop", "Shop"));
+    assert_eq!(w.fields("t1")["body"], "Shop\nand the bank");
+    assert_eq!(lines(&w), vec![("eggs".into(), false)]);
+    w.checklist(mode(false, "Shop, soon", "Shop"));
+    assert_eq!(
+        w.fields("t1")["body"],
+        "Shop, soon\nand the bank\n\n- [ ] eggs"
+    );
+}
+
+// The save before the button, or the button's own write, didn't get there (the device is full):
+// tapped again, the notes are as the card has them, with what came in since (xPVCgqqw).
+// @feature:tasks.checklist-mode
+#[test]
+fn what_was_typed_and_not_stored_is_there_after_the_button() {
+    let on = |body: &str, was: &str| ChecklistEvent::Mode {
+        now: NOON,
+        id: "t1".into(),
+        on: true,
+        body: Some(body.into()),
+        was: Some(was.into()),
+    };
+    let typed = |text: &str, was: &str| {
+        Event::Sync(SyncEvent::WriteText {
+            now: NOON,
+            record: ensydo_kernel::sync::engine::RecordRef {
+                space_id: "l1".into(),
+                id: "t1".into(),
+                key_id: String::new(),
+            },
+            field: "body".into(),
+            text: text.into(),
+            was: was.into(),
+        })
+    };
+    for (saved, more) in [(true, ""), (true, ", tea"), (false, ""), (false, ", tea")] {
+        let mut w = world(&json!({ "body": "Shop\nand the bank" }));
+        w.full = true;
+        if saved {
+            w.event(typed("Shop, soon", "Shop"));
+            w.settle();
+        } else {
+            w.checklist(on("Shop, soon", "Shop"));
+        }
+        assert_eq!(w.fields("t1")["body"], "Shop\nand the bank");
+        w.full = false;
+        w.checklist(on(&format!("Shop, soon{more}"), "Shop, soon"));
+        assert_eq!(
+            w.fields("t1")["body"],
+            format!("Shop, soon{more}\nand the bank"),
+            "a save before it: {saved}"
+        );
+        assert_eq!(w.fields("t1")["checklistMode"], true);
+    }
+}
+
+// The save before the button is still on its way when the button's write is through: its checkbox
+// line doesn't come back into the notes (xPVCgqqw).
+// @feature:tasks.checklist-mode
+#[test]
+fn a_save_that_comes_after_the_button_changes_nothing() {
+    for last_first in [false, true] {
+        let mut w = world(&json!({ "body": "Shop" }));
+        w.event(Event::Sync(SyncEvent::WriteText {
+            now: NOON,
+            record: ensydo_kernel::sync::engine::RecordRef {
+                space_id: "l1".into(),
+                id: "t1".into(),
+                key_id: String::new(),
+            },
+            field: "body".into(),
+            text: "Shop\n- [ ] eggs".into(),
+            was: "Shop".into(),
+        }));
+        w.event(Event::Checklist(ChecklistEvent::Mode {
+            now: NOON,
+            id: "t1".into(),
+            on: true,
+            body: Some("Shop\n- [ ] eggs".into()),
+            was: Some("Shop\n- [ ] eggs".into()),
+        }));
+        w.settle_from(last_first);
+        assert_eq!(w.fields("t1")["body"], "Shop", "last first: {last_first}");
+        assert_eq!(lines(&w), vec![("eggs".into(), false)]);
+    }
 }
 
 /// A checklist of `texts` (open lines) on task t1, and their IDs in order.
@@ -491,6 +604,7 @@ fn three(texts: &str) -> (World, Vec<String>) {
         id: "t1".into(),
         on: true,
         body: None,
+        was: None,
     });
     let ids = line_ids(&w);
     (w, ids)

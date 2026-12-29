@@ -3,7 +3,7 @@
 //! ticking, editing, moving and deleting a line, with Undo.
 //!
 //! The lines live in the task's `checklist` map, written entry by entry
-//! ([`update_checklist_and`]); the mode is the task's `checklistMode`. A change to one line is the
+//! ([`update_checklist_over`]); the mode is the task's `checklistMode`. A change to one line is the
 //! kernel's [`checklist::change`], which the web's checklist editor calls with the same input
 //! (DR-2, docs/decisions/2026-12-21-every-user-change-is-a-core-event.md).
 
@@ -11,12 +11,13 @@ use std::rc::Rc;
 
 use ensydo_kernel::ids::new_id;
 use ensydo_kernel::js::truthy;
-use ensydo_kernel::merge::Obj;
+use ensydo_kernel::merge::{Obj, merge_typed};
 use ensydo_kernel::order::orders_between;
 use ensydo_kernel::repo::checklist::{self, Change};
 use ensydo_kernel::repo::gone::id_here;
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::items::update_checklist_and;
+use ensydo_kernel::repo::items::update_checklist_over;
+use ensydo_kernel::sync::engine::Save;
 use ensydo_kernel::sync::shell::ShellRandom;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::view::checklist_items;
@@ -45,6 +46,10 @@ pub enum Event {
         /// none: the stored ones.
         #[serde(default)]
         body: Option<String>,
+        /// The notes that `body` was written over, so that lines another device wrote since stay;
+        /// none: what's stored is what they were written over.
+        #[serde(default)]
+        was: Option<String>,
     },
     /// Add an item: a line saying `text` (trimmed; nothing when empty) after the open line
     /// `after`, or after task `id`'s others.
@@ -226,13 +231,25 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
     host.run_edit(now, fx, move |engine| async move {
         let mut id = event.at().1.to_owned();
         let done = match engine {
-            Some(engine) => match id_here(&engine, &id).await {
-                Ok(here) => {
-                    id = here;
-                    run(&engine, &id, &event).await
+            Some(engine) => {
+                // Said first, as for a save of the notes: also after one that failed, or when this
+                // does, what was typed isn't lost.
+                let typed = match &event {
+                    Event::Mode {
+                        body: Some(body),
+                        was: Some(was),
+                        ..
+                    } => Some(engine.typing(&id, "body", was, body)),
+                    _ => None,
+                };
+                match id_here(&engine, &id).await {
+                    Ok(here) => {
+                        id = here;
+                        run(&engine, &id, &event, typed.as_ref()).await
+                    }
+                    Err(e) => Err(e.to_string()),
                 }
-                Err(e) => Err(e.to_string()),
-            },
+            }
             None => Err("the engine isn't open".to_owned()),
         };
         let (wrote, error) = match done {
@@ -256,8 +273,14 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
     });
 }
 
-/// The engine task: true when it wrote the task.
-async fn run(engine: &Rc<Engine>, id: &str, event: &Event) -> Result<bool, String> {
+/// The engine task: true when it wrote the task. `typed`: the notes as the card has them, when it
+/// said what they were written over.
+async fn run(
+    engine: &Rc<Engine>,
+    id: &str,
+    event: &Event,
+    typed: Option<&Save>,
+) -> Result<bool, String> {
     let engine = engine.as_ref();
     let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
     let (now, _) = event.at();
@@ -287,10 +310,15 @@ async fn run(engine: &Rc<Engine>, id: &str, event: &Event) -> Result<bool, Strin
     let at = now as f64;
     let stamp = iso_string(at).map_err(err)?;
     let lines = checklist_items(stored.get("checklist").and_then(Value::as_object));
-    let body = match event {
-        Event::Mode { body: Some(b), .. } => b.as_str(),
-        _ => stored.get("body").and_then(Value::as_str).unwrap_or(""),
+    let notes = stored.get("body").and_then(Value::as_str).unwrap_or("");
+    // What came in since the card's text was written from is split or joined along with it.
+    let whole = |notes: &str| match (typed, event) {
+        (Some(typed), _) => engine.typed_over(typed, id, Some(&json!(notes))),
+        (None, Event::Mode { body: Some(b), .. }) => b.clone(),
+        _ => notes.to_owned(),
     };
+    let body = whole(notes);
+    let body = body.as_str();
     let mode = truthy(stored.get("checklistMode"));
     let last = lines
         .iter()
@@ -299,7 +327,7 @@ async fn run(engine: &Rc<Engine>, id: &str, event: &Event) -> Result<bool, Strin
         .map(str::to_owned);
     let mut changes: IndexMap<String, Obj> = IndexMap::new();
     let mut fields = Obj::new();
-    match event {
+    let made = match event {
         Event::Mode { on: true, .. } => {
             if mode || is_note(&stored) {
                 return Ok(false);
@@ -317,8 +345,8 @@ async fn run(engine: &Rc<Engine>, id: &str, event: &Event) -> Result<bool, Strin
                 c.insert("order".into(), json!(order));
                 changes.insert(new_id(&mut ShellRandom(&engine.shell)), c);
             }
-            fields.insert("body".into(), json!(rest));
             fields.insert("checklistMode".into(), json!(true));
+            rest
         }
         Event::Mode { on: false, .. } => {
             if !mode {
@@ -342,16 +370,22 @@ async fn run(engine: &Rc<Engine>, id: &str, event: &Event) -> Result<bool, Strin
                     changes.insert(lid.to_owned(), c);
                 }
             }
-            fields.insert("body".into(), json!(join_checklist(body, &items)));
             fields.insert("checklistMode".into(), json!(false));
+            join_checklist(body, &items)
         }
         // One line's change: the kernel's, above.
         _ => return Ok(false),
-    }
+    };
     // One write: cut between two, the lines would be in both places or in neither.
-    update_checklist_and(engine, id, &changes, &fields, at)
+    // Made again from the notes as the write finds them: a line that came in meanwhile stays, and
+    // one that came with the save before this one goes where this put it.
+    let made = |notes: &str| merge_typed(&whole(notes), body, &made).0;
+    update_checklist_over(engine, id, &changes, &fields, &made, at)
         .await
         .map_err(err)?;
+    if let Some(typed) = typed {
+        engine.typed_stored(typed);
+    }
     Ok(true)
 }
 
