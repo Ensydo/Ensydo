@@ -27,8 +27,8 @@ use ensydo_kernel::legacy_labels::legacy_record_ids;
 use ensydo_kernel::pq::{Recipient, derive_kem_identity, open_from_user};
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_types::js::Record;
-use ensydo_types::protocol::PullResponse;
-use ensydo_types::wire::encode_wire;
+use ensydo_types::protocol::{Accepted, PullResponse, PushRequest, PushResponse};
+use ensydo_types::wire::{decode_wire, encode_wire};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -114,6 +114,8 @@ struct Shell {
     done: Vec<(Call, Outcome)>,
     /// How often a push soon was asked for.
     pushes: usize,
+    /// The server answers no pull (503).
+    down: bool,
 }
 
 impl Shell {
@@ -140,6 +142,7 @@ impl Shell {
             open: Vec::new(),
             done: Vec::new(),
             pushes: 0,
+            down: false,
         };
         s.event(Event::Sync(SyncEvent::Open {
             now: T0,
@@ -285,7 +288,7 @@ impl Shell {
                 self.removed.push(((*space).to_owned(), (*user).to_owned()));
                 ok(&json!({}))
             }
-            ("post", ["sync", "pull"]) => {
+            ("post", ["sync", "pull"]) if !self.down => {
                 let page = PullResponse {
                     pushed: Vec::new(),
                     spaces: serde_json::from_value(self.pull_spaces.clone()).unwrap(),
@@ -302,6 +305,31 @@ impl Shell {
                 Answer::Response {
                     status: 200,
                     body: encode_wire(&page).unwrap(),
+                }
+            }
+            // This device's entry on the list of devices, after the first sync.
+            ("post", ["sync", "push"]) => {
+                let request: PushRequest = decode_wire(body).unwrap();
+                let response = PushResponse {
+                    accepted: request
+                        .records
+                        .iter()
+                        .map(|r| Accepted {
+                            space_id: r.space_id.clone(),
+                            id: r.id.clone(),
+                            seq: 2,
+                        })
+                        .collect(),
+                    conflicts: vec![],
+                    purged: vec![],
+                    deleted_spaces: vec![],
+                    refused: None,
+                    full: None,
+                    paused: None,
+                };
+                Answer::Response {
+                    status: 200,
+                    body: encode_wire(&response).unwrap(),
                 }
             }
             _ => Answer::Response {
@@ -691,7 +719,7 @@ fn a_sync_makes_the_profile() {
 
 /// A core woken in the background (a reminder, a background sync) starts the screens for the
 /// account but shows none of the app's: its syncs leave the profile alone, as the web runs
-/// `profiles.sync` only in the open app.
+/// `profiles.sync` only in the open app, and the list of devices.
 #[test]
 fn a_background_sync_leaves_the_profile_alone() {
     let mut s = Shell::with(vec![], true);
@@ -704,6 +732,56 @@ fn a_background_sync_leaves_the_profile_alone() {
     );
     assert_eq!(s.made_profile, 0);
     assert!(s.asked.is_empty(), "no list's people asked");
+    assert!(devices(&s).is_empty());
+}
+
+/// The devices listed as the user's: what they say they are.
+fn devices(s: &Shell) -> Vec<Value> {
+    s.records
+        .values()
+        .filter_map(|r| r.payload.clone().map(Value::Object))
+        .filter(|p| p["type"] == "device")
+        .map(|p| p["fields"]["ua"].clone())
+        .collect()
+}
+
+/// The first sync that works while the app is in front puts this device on the user's list of
+/// their devices, so their other devices can tell its edits from someone else's, and asks for a
+/// push of it. One that failed doesn't, and no later sync writes it again, an engine opened again
+/// neither.
+#[test]
+fn the_app_in_front_lists_this_device() {
+    let mut s = Shell::with(vec![], true);
+    s.event(Event::Screens(screens::Event::Show {
+        key: ScreenKey::Invitations,
+    }));
+    s.down = true;
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    assert_eq!(devices(&s), Vec::<Value>::new(), "the sync failed");
+    s.down = false;
+    s.pushes = 0;
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    assert_eq!(devices(&s), [json!("Android app")]);
+    assert_eq!(s.pushes, 1, "a push soon for it");
+    let written = |s: &Shell| {
+        let own = |r: &&LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == "device");
+        let r = s.records.values().find(own).unwrap();
+        (r.rev, r.payload.clone())
+    };
+    // The next one brings it to the server; it is not written again.
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    let before = written(&s);
+    s.pushes = 0;
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    s.event(Event::Sync(SyncEvent::Open {
+        now: T0,
+        user_id: ME.into(),
+        before_merge: false,
+    }));
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    assert_eq!(s.pushes, 0, "nothing new to push");
+    assert_eq!(devices(&s).len(), 1);
+    assert_eq!(written(&s), before);
 }
 
 /// The settings record's fields, if it was written.
