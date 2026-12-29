@@ -203,6 +203,12 @@ stop_recording() {
   [ -n "$recorder" ] || return 0
   # recordVideo writes the file's end on Ctrl-C only.
   kill -INT "$recorder" || true
+  # It once never ended (29 Dec), and the part ran into its time limit.
+  for _ in {1..60}; do
+    kill -0 "$recorder" 2>/dev/null || break
+    sleep 0.5
+  done
+  if kill -9 "$recorder" 2>/dev/null; then echo "a video didn't end in 30 s"; fi
   wait "$recorder" || true
   recorder=
 }
