@@ -1950,7 +1950,8 @@ impl Run {
             for (name, edits) in &t.lines {
                 let has = |v: &Value| {
                     let text = v.as_str().unwrap();
-                    if text.starts_with('n') {
+                    // A line added while the checklist is off is a box in the notes (kzi5E7I1).
+                    if text.starts_with('n') || text.starts_with("- [ ] ") {
                         // A draft has it under the time of the notes' last line.
                         return kept.contains(text)
                             || copies
