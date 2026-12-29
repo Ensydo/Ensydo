@@ -125,6 +125,8 @@ class KeptDrafts(
     private val reopen: (List<DraftFile>) -> String? = { null },
     /** The leave to read files picked earlier ([FileLeave]). */
     private val leave: FileLeave? = null,
+    /** The files something else still reads with that leave ([PickedNotes]); null when it can't say now. */
+    private val neededToo: () -> Set<Uri>? = { emptySet() },
 ) {
     private val file: File? by lazy { fileOf?.invoke() }
 
@@ -156,7 +158,7 @@ class KeptDrafts(
             val read = KeptDraft.read(runCatching { Vault.readSealed(f) }.getOrNull())
             // Only this one still needs its files: the others were attached or dropped since.
             val needed = read?.lasting.orEmpty().map { it.uri }.toSet()
-            leave?.release(had - needed)
+            neededToo()?.let { leave?.release(had - needed - it) }
             val d = read?.let { r -> if (r.lasting.isEmpty()) r else r.copy(files = reopen(r.lasting)) }
             if (d != null && (drops.get() != before || !kept.compareAndSet(null, d))) d.files?.let(dropped)
         }

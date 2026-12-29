@@ -1040,6 +1040,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             // @feature:comments.add
                             // The task's and its comments' (an edited picture of one's own comment, as the web's row shows it).
                             val owners = remember(task.id, card?.comments) { CommentFiles.owners(task.id, card?.comments?.comments.orEmpty()) }
+                            // A kept file's note names the task by the ID it had then: moved to another list since, it's still this one's.
+                            val former = card?.comments?.former.orEmpty()
                             // @feature:attachments.viewer
                             val opening by vm.viewer.opening.collectAsState()
                             val openingIds = remember(opening) { opening.values.mapTo(HashSet()) { it.id } }
@@ -1053,8 +1055,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 errors = errors,
                                 opening = openingIds,
                                 // @feature:attachments.camera-scan
-                                kept = vm.files.kept.collectAsState().value.filter { it.item in owners },
-                                onRetry = { k -> vm.attachments.retry(k.path, System.currentTimeMillis()) },
+                                kept = vm.files.kept.collectAsState().value.filter { it.item in owners || it.item in former },
+                                onRetry = { k -> vm.attachments.retry(k.path, System.currentTimeMillis(), if (k.item in former) task.id else k.item) },
                                 onSave = LocalAttachLaunchers.current?.let { l -> l::save },
                                 onDiscard = { k -> vm.attachments.discard(k.path) },
                                 item = task.id,
