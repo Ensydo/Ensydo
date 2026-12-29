@@ -2774,3 +2774,91 @@ with_db!(
         assert_eq!(code(&bob, change("b@example.com")).await, sent);
     }
 );
+
+/// The key blob of an account whose password opens the data.
+#[rustfmt::skip]
+const BLOB_OF_A_LOGIN: &str = r#"{"v":2,"passphrase":{"login":true,"nonce":"AAAA","ciphertext":"BBBB","labels":2},"recovery":{"nonce":"RAAA","ciphertext":"RBBB"}}"#;
+
+with_db!(
+    a_reset_asks_for_the_second_step_and_takes_no_weak_parameters,
+    async |url: String| {
+        use ensydo_server::two_step::{now_ms, step_of, totp_at};
+        let w = world(&url, &[("ENSYDO_EMAILS_VERIFIED", "true")]);
+        let email = "forgot@example.com";
+        let auth = [("cookie", signed_up(&w, email).await)];
+        let post = |path: &'static str, body: Value| w.call("POST", path, Some(body), &auth);
+        let setup = post("/api/two-step/setup", json!({})).await.json();
+        let secret = unbase32(setup["secret"].as_str().unwrap());
+        let step = step_of(now_ms());
+        let code = json!({ "code": totp_at(&secret, step) });
+        let a = post("/api/two-step/confirm", code).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+
+        // One passkey opens the data, the other only signs in.
+        let me = w.call("GET", "/api/me", None, &auth).await.json();
+        let id: uuid::Uuid = me["id"].as_str().unwrap().parse().unwrap();
+        let db = w.pool.get().await.unwrap();
+        db.execute(
+            "insert into key_blobs (user_id, blob, rev) values ($1, $2::text::jsonb, 1)",
+            &[&id, &BLOB_OF_A_LOGIN],
+        )
+        .await
+        .unwrap();
+        db.execute(
+            "insert into passkeys (id, user_id, public_key, wrapped_key) values
+               ('pk-opens', $1, '\\x01', '{\"nonce\":\"AAAA\",\"ciphertext\":\"BBBB\"}'),
+               ('pk-signs-in', $1, '\\x01', null)",
+            &[&id],
+        )
+        .await
+        .unwrap();
+
+        let mail = json!({ "email": email });
+        let a = w.post("/api/auth/password/forgot", mail).await;
+        assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        // (The first mail said that the second step is on.)
+        let token = reset_token_of(&w.mails_to(email, 2).await.last().unwrap().1);
+        let link = json!({ "token": token, "email": email });
+        let a = w.post("/api/auth/password/reset/check", link).await.json();
+        assert_eq!(a["twoStep"], true, "the page asks for the code");
+        assert_eq!(a["passkeys"], 1, "only the one that opens the data");
+
+        // Parameters that make the password cheap to guess are refused, wherever a password is set.
+        let weak = json!({ "alg": "argon2id13", "opslimit": 1, "memlimit": 8192 });
+        let blob: Value = serde_json::from_str(BLOB_OF_A_LOGIN).unwrap();
+        let keys = |kdf: Option<&Value>| {
+            let mut keys = json!({ "blob": blob, "rev": 1 });
+            if let Some(kdf) = kdf {
+                keys["blob"]["passphrase"]["kdf"] = kdf.clone();
+            }
+            keys
+        };
+        let new = "a new password";
+        let code = totp_at(&secret, step + 1);
+        let mut reset = json!({ "token": token, "email": email, "password": new, "code": code,
+            "keys": keys(Some(&weak)), "kdf": weak });
+        let a = w.post("/api/auth/password/reset", reset.clone()).await;
+        assert_eq!(a.status, StatusCode::BAD_REQUEST, "reset: {}", a.body);
+        assert!(a.body.contains("kdf: Invalid input"), "reset: {}", a.body);
+        for path in ["/api/auth/password/change", "/api/auth/password/strengthen"] {
+            let body = json!({ "current": PASSWORD, "password": new, "kdf": weak,
+                "keys": keys(Some(&weak)) });
+            let a = post(path, body).await;
+            assert_eq!(a.status, StatusCode::BAD_REQUEST, "{path}: {}", a.body);
+            assert!(a.body.contains("kdf: Invalid input"), "{path}: {}", a.body);
+        }
+
+        // Keeping the data and deleting it at once: refused, nothing is deleted.
+        reset.as_object_mut().unwrap().remove("kdf");
+        reset["keys"] = keys(None);
+        let mut both = reset.clone();
+        both["startOver"] = json!(true);
+        let a = w.post("/api/auth/password/reset", both).await;
+        assert_eq!(a.body, r#"{"error":"invalid_request"}"#);
+        let a = w.post("/api/auth/password/reset", reset).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        let fresh = [("cookie", cookie_of(&a.headers))];
+        let me = w.call("GET", "/api/me", None, &fresh).await.json();
+        assert_eq!(me["id"], json!(id.to_string()), "the same account");
+    }
+);
