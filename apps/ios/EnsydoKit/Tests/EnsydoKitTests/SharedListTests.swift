@@ -192,12 +192,20 @@ struct SharedListTests {
     _ = try await screen(ben, .task(task), as: TaskCard.self) { $0.assignee == nil }
 
     // A comment that comes with its file, which the other can read.
+    // @feature:updates.shared-notices
+    // Ann, with the app in view, is told of it.
+    ann.visible(true)
     let words = Data("Two nights, with a boat.".utf8)
     let offer = try #require(await ben.files.take(words, name: "offer.txt", type: "text/plain"))
     ben.files.add([offer], toCommentOn: task)
     ben.draft("What about this one?", on: task)
     _ = try await screen(ben, .task(task), as: TaskCard.self) { $0.draft != nil }
     #expect(await ben.commentWithFiles(on: task, "What about this one?"))
+    func told() -> News.Item? { ann.news.others?.items.first { $0.kind == "comment" } }
+    for _ in 0..<500 where told() == nil { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(told()?.taskId == task)
+    #expect((told()?.by?.name, told()?.subject) == ("Ben", "Book the cabin"))
+    #expect(told()?.line == "What about this one?")
     // Its card, open or not, doesn't have the words again.
     #expect(try await screen(ben, .task(task), as: TaskCard.self) { $0.draft == nil }.draft == nil)
     #expect(ben.files.comments[task] == nil)

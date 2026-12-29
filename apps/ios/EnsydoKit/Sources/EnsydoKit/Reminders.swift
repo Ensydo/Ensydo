@@ -192,6 +192,8 @@ public protocol NoticeCenter: AnyObject {
   func delivered() async -> [String: [String]]
   func removeDelivered(_ ids: [String])
   func words(_ notice: Notice) -> NoticeWords
+  /// Shows it now; one with the same id is replaced.
+  func tell(_ news: NewsRequest) async
   /// The reminders iOS has or has fired, kept across starts: none is shown twice, and one that's
   /// not among them when its time has gone by was missed.
   var told: Set<String> { get set }
