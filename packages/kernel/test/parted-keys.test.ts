@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createItem,
   createList,
@@ -7,6 +7,7 @@ import {
   makeOwner,
   memberRecordId,
   parseKeyId,
+  rekeyLists,
   rotateListKey,
   setFields,
   trustContact,
@@ -21,6 +22,8 @@ import { version, World, type Person } from '../../test-support/src/test-world';
  * read what the other writes. Up-to-date apps mend that by themselves (3ogqgHkQ).
  */
 describe('a list with two keys of one version mends itself (3ogqgHkQ)', () => {
+  afterEach(() => vi.useRealTimers());
+
   /** Ann and Cy hold Ann's version 2, Bob, the owner now, his own. */
   async function parted() {
     const world = new World();
@@ -115,7 +118,8 @@ describe('a list with two keys of one version mends itself (3ogqgHkQ)', () => {
 
   it('the new owner’s app makes the new version by itself, whatever the others can say', async () => {
     const { bob, list } = await parted();
-    await bob.housekeeping();
+    // (It says so: the apps send what's under it at once.)
+    expect([await rekeyLists(bob.s), await rekeyLists(bob.s)]).toEqual([1, 0]);
     expect(await version(bob, list)).toBe(3);
   });
 
@@ -277,6 +281,17 @@ describe('a list with two keys of one version mends itself (3ogqgHkQ)', () => {
     expect(versions(world, list)).toEqual([4]);
   });
 
+  it('a new version that couldn’t be made comes with the next sync, not a day later', async () => {
+    const { bob, list } = await parted();
+    const { members } = bob.s.api;
+    bob.s.api.members = () => Promise.reject(new TypeError('fetch failed'));
+    await bob.housekeeping();
+    expect(await version(bob, list)).toBe(2);
+    bob.s.api.members = members;
+    await bob.housekeeping();
+    expect(await version(bob, list)).toBe(3);
+  });
+
   it('a record nobody can open doesn’t ask for one new version after the other', async () => {
     const { world, ann, bob, cy, list, milk } = await parted();
     await rounds([ann, bob, cy]);
@@ -300,5 +315,14 @@ describe('a list with two keys of one version mends itself (3ogqgHkQ)', () => {
     }
     await rounds([bob, cy, ann]);
     expect(await cy.titles(list)).toEqual(expect.arrayContaining(all));
+
+    // Bob's own device looks again a day after it last did.
+    const newest = (await version(bob, list))!;
+    await spoil();
+    await rounds([bob]);
+    expect(await version(bob, list)).toBe(newest);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 25 * 60 * 60 * 1000 });
+    await rounds([bob]);
+    expect(await version(bob, list)).toBe(newest + 1);
   });
 });
