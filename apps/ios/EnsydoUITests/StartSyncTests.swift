@@ -19,7 +19,7 @@ nonisolated final class StartSyncTests: XCTestCase {
     func tap(_ id: String) {
       let button = app.buttons[id].firstMatch
       _ = button.waitForExistence(timeout: 15)
-      for _ in 0..<4 where !(button.exists && button.isHittable) { app.swipeUp() }
+      for _ in 0..<4 where !app.clear(button) { app.swipeUp() }
       see(button, id)
       button.tap()
     }
@@ -54,7 +54,7 @@ nonisolated final class StartSyncTests: XCTestCase {
     tap("start row")
     let step = app.buttons["start devices"]
     _ = step.waitForExistence(timeout: 15)
-    for _ in 0..<4 where !(step.exists && step.isHittable) { app.swipeUp() }
+    for _ in 0..<4 where !app.clear(step) { app.swipeUp() }
     see(step, "the step about other devices")
     let picture = XCTAttachment(screenshot: app.screenshot())
     picture.name = "devices-step"
