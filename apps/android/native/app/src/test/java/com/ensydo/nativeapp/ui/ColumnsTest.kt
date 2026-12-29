@@ -36,6 +36,30 @@ class ColumnsTest {
     }
 
     @Test
+    fun aVeryWideWindowHasBrowseToo() {
+        for ((window, task) in listOf(1200 to 420.0, 1280 to 430.32, 1600 to 500.0)) {
+            val of = columnsOf(window.dp, 800.dp, 1f, taskOpen = true)
+            assertEquals(3, of.count)
+            assertEquals(302.dp, of.browse)
+            assertEquals(task.toFloat(), of.task.value, 0.01f)
+            assertEquals(window.toFloat(), (of.browse + of.list + of.task).value, 0.01f)
+            // A new task's card and the open one stand after Browse's column.
+            assertEquals(604f + of.headSide.value * 2, of.cardRoom(2f, window * 2f, beside = false)?.left)
+            assertEquals((of.browse + of.list + PANEL_START).value * 2, of.cardRoom(2f, window * 2f, beside = true)?.left)
+        }
+        assertEquals(978.dp, columnsOf(1280.dp, 800.dp, 1f, taskOpen = false).list)
+        assertEquals(2, columnsOf(1199.dp, 800.dp, 1f, taskOpen = true).count)
+        assertEquals(2, columnsOf(1280.dp, 800.dp, 1.3f, taskOpen = true).count)
+    }
+
+    /** Beside Browse's column there's no bar: what stands over it goes down. */
+    @Test
+    fun withoutABarThePlusIsAtTheBottom() {
+        assertEquals(73.dp, Bar.plusRise(BarShape.Five))
+        assertEquals(0.dp, Bar.plusRise(BarShape.Five.copy(height = 0.dp, pill = false)))
+    }
+
+    @Test
     fun largerTextNeedsAWiderWindow() {
         assertEquals(1, columnsOf(700.dp, 900.dp, 1.3f, taskOpen = true).count)
         assertEquals(2, columnsOf(800.dp, 900.dp, 1.3f, taskOpen = true).count)
