@@ -320,7 +320,7 @@ class Phone:
         shell("input keyevent KEYCODE_HOME")
 
     def to_launcher(self):
-        """The launcher in front. Android can handle the Home key after `input` is back, and would then cover an app
+        """Our app no longer in front. Android can handle the Home key after `input` is back, and would then cover an app
         opened in between: the key goes only to an app that's in front, and this waits until it no longer is."""
         pressed = False
         for _ in range(40):
