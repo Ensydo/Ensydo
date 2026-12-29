@@ -203,10 +203,13 @@ fn items(records: &BTreeMap<String, LocalRecord>) -> BTreeMap<String, Item> {
         .collect()
 }
 
-/// The lines of a task's notes.
+/// The lines of a task's notes, a checkbox by its words: a checklist line added while the checklist
+/// is off goes there as one.
 fn notes_of(f: &Obj) -> impl Iterator<Item = &str> {
     let body = f.get("body").and_then(Value::as_str).unwrap_or_default();
-    body.lines().filter(|l| !l.is_empty())
+    body.lines()
+        .filter(|l| !l.is_empty())
+        .map(|l| l.strip_prefix("- [ ] ").unwrap_or(l))
 }
 
 /// A comment's first text, without how often it was edited.
@@ -1947,18 +1950,19 @@ impl Run {
             for (name, edits) in &t.lines {
                 let has = |v: &Value| {
                     let text = v.as_str().unwrap();
-                    if text.starts_with('n') {
-                        // A draft has it under the time of the notes' last line.
-                        return kept.contains(text)
-                            || copies
-                                .iter()
-                                .any(|i| notes_of(&fields(&i.payload)).any(|l| l == text));
+                    // A draft has a line of the notes under the time of their last one.
+                    if text.starts_with('n') && kept.contains(text) {
+                        return true;
                     }
+                    // One deleted from the checklist (which nobody does here) has to be in the notes.
                     copies.iter().any(|i| {
-                        fields(&i.payload)
-                            .get("checklist")
-                            .and_then(Value::as_object)
-                            .is_some_and(|c| c.values().any(|l| l["fields"]["text"] == *v))
+                        let f = fields(&i.payload);
+                        let checklist = f.get("checklist").and_then(Value::as_object);
+                        let live = |l: &Value| {
+                            l["fields"]["text"] == *v && l["fields"]["deletedAt"].is_null()
+                        };
+                        notes_of(&f).any(|l| l == text)
+                            || checklist.is_some_and(|c| c.values().any(live))
                     })
                 };
                 missing(
