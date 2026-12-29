@@ -32,6 +32,11 @@ interface Written {
 /** What everybody did, together: words are looked for on all devices */
 export class Ledger {
   readonly words = new Map<string, Written>();
+  /**
+   * Which task each word was typed for, one that wasn't seen in its field as well: it may have been
+   * taken from there already, and is in the task all the same.
+   */
+  readonly typed = new Map<string, string>();
   /** How often a task was duplicated on purpose, by its first word */
   readonly copies = new Map<string, number>();
   /**
@@ -231,6 +236,7 @@ export class RandomHand {
 
   /** In one go, as a paste: half a word typed as its card goes would say nothing */
   async #type(field: Locator, word: string, what: string, task: string, before = '') {
+    this.#ledger.typed.set(word, task);
     await this.page.keyboard.insertText(before + word);
     // Only what was in the field counts as written: the card may have gone just before.
     const there = await field
@@ -748,8 +754,7 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
   const listed = (of: typeof items) =>
     of.map((i) => `${i.id} ${JSON.stringify({ ...i.f, checklist: undefined })}`).join('\n    ');
   for (const [key, of] of byKey) {
-    const written = ledger.words.get(key);
-    const copies = ledger.copies.get(written?.task ?? key) ?? 0;
+    const copies = ledger.copies.get(ledger.typed.get(key) ?? key) ?? 0;
     // Ticked, the repeating task goes on and leaves a done copy without its repeat.
     const done = (i: (typeof of)[number]) => key === DAILY && !i.f.repeat && !!i.f.completedAt;
     const open = of.filter((i) => !done(i));
@@ -767,7 +772,7 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
     live.filter((r) => r.type === 'comment').map((r) => String(r.f.body ?? r.f.text ?? '')),
   );
   for (const [w, n] of comments) {
-    const task = ledger.words.get(w)?.task ?? '';
+    const task = ledger.typed.get(w) ?? '';
     if (n > 1 + (ledger.copies.get(task) ?? 0))
       out.push(`TWICE: the comment ${w} on ${task} is there ${n} times`);
   }
