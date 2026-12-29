@@ -1,6 +1,7 @@
 """Another device changes a task's notes while they're being typed in here: nobody's words may go, none may come twice,
-and typing goes on where it was. Nor may a checklist line or a subtask go when that device moves its task, a comment both
-edit, or what that device wrote in a copy undone here. The other device is the CLI. run.sh starts it.
+and typing goes on where it was. Nor may what's being typed go when that device moves the task (its notes, a checklist
+line, a subtask, a comment, one being edited), a comment both edit, or what that device wrote in a copy undone here. The
+other device is the CLI. run.sh starts it.
 
     together.py [<case> ...]
 
@@ -33,6 +34,8 @@ def says(row):
 
 
 class Together(Cases):
+    SUBTASKS = staticmethod(lambda task, there: [s["title"] for s in there if s["parent"] == task["id"]])
+
     def __init__(self, phone):
         super().__init__(phone)
         self.id = self.title = None
@@ -313,12 +316,13 @@ class Together(Cases):
                 self.phone.tap("checklist-toggle")
         self.leave_field()
 
-    def moved_away(self, line, typing=False, subtask=False):
-        """The other device takes the open task to another list, where it's a new one: the half-typed [line] is in it.
+    def moves(self, to, line, typing=True):
+        """The other device takes the open task to another list, where it's a new one, and its card here closes.
 
-        It's one of the checklist's, or a [subtask]. With [typing], words are added to it until the card goes: the last of them aren't saved by then.
+        With [typing], words are added to [line] until then. What it says as far as it showed, and every way it may end:
+        of the last word as much counts as was typed before the card went.
         """
-        to, p, last = "Quiet corner", self.phone, ""
+        p, last = self.phone, ""
 
         def gone(s):
             # (The keys are a real keyboard's: the ones after it has gone are shortcuts, and open a new one.)
@@ -338,17 +342,23 @@ class Together(Cases):
         # The phone has the move once the card has gone, or the line would only be added as ever.
         if not p.wait(gone, 40):
             raise Broken("the other device's move never came")
+        p.sound()
+        p.keep(f"moved-{line.split()[0]}")
+        ends = [line + last[:n] for n in range(len(last) + 1)]
+        return line, ends
+
+    def moved_away(self, line, typing=False, of=None):
+        """The task is taken to another list: the half-typed [line] is in it there, one of its checklist's, or [of] what it says."""
+        of = of or (lambda task, there: [c["text"] for c in task["checklist"]])
+        to = "Quiet corner"
+        line, ends = self.moves(to, line, typing)
 
         def lines():
             there = tasks_there()
-            under = lambda t: [s["title"] for s in there if s["parent"] == t["id"]] if subtask else [c["text"] for c in t["checklist"]]
-            return [(t["list"], under(t)) for t in there if t["title"] == self.title]
-        self.phone.sound()
-        self.phone.keep(f"moved-{line.split()[0]}")
+            return [(t["list"], of(t, there)) for t in there if t["title"] == self.title]
         self.leave_field()
         end = time.monotonic() + 30
-        # (Of the last word as much as was typed before the card went.)
-        right = [[(to, [line + last[:n]])] for n in range(len(last) + 1)]
+        right = [[(to, [text])] for text in ends]
         while (now := lines()) not in right:
             if time.monotonic() > end:
                 raise Broken(f"moved while {line!r} was being typed, the other device has {now!r}, not that line in {to}")
@@ -377,6 +387,57 @@ class Together(Cases):
         self.typed(text, " " + more)
         self.moved_away(f"{line} {more}", typing=True)
 
+    def moved_with_notes_being_typed(self):
+        self.begin("milk")
+        self.focus("milk")
+        line = f"milk {self.word()}"
+        self.type(line.removeprefix("milk"))
+        self.moved_away(line, typing=True, of=lambda task, there: paragraphs(task["body"]))
+
+    def comments(self):
+        return [c["body"] for t in tasks_there() if t["title"] == self.title for c in json.loads(cli("show", t["id"], "--json"))["comments"]]
+
+    def opened_again(self, line, ends, button):
+        """The task's moved a second time, to where it was. Opened there, [line] is still being written; [button] then sends it."""
+        self.leave_field()
+        cli("edit", next(t["id"] for t in tasks_there() if t["title"] == self.title), "--list", "Inbox")
+        self.phone.tap("nav-slot-0")
+        self.tap_row(self.title)
+        self.there(f"{line!r}, still being written,", lambda s: s.shows(line))
+        self.phone.tap(self.phone.wait(lambda s: next(iter(s.every(button)), None)))
+        end = time.monotonic() + 30
+        while (now := self.comments()) not in [[text] for text in ends]:
+            if time.monotonic() > end:
+                raise Broken(f"written while its task was moved, the comment {line!r} is {now!r} on the other device")
+            time.sleep(1)
+        self.go_home()
+
+    def moved_with_a_comment_being_typed(self):
+        self.begin("")
+        self.phone.hide_keyboard()
+        line = self.word()
+        self.typed("comment-field", line)
+        self.opened_again(*self.moves("Quiet corner", line), "comment-send")
+
+    def edit_comment(self, words, more):
+        """The user's own comment, which says [words], open for editing with [more] typed behind them."""
+        p = self.phone
+        p.hide_keyboard()
+        p.tap(p.wait(lambda s: next(iter(s.every("comment-menu-")), None)))
+        p.tap(p.wait(lambda s: next(iter(s.every("comment-edit-")), None)))
+        if not p.wait(lambda s: s.keyboard and says(s.focused) == words, 8):
+            raise Missed("the comment's field")
+        p.key(MOVE_END)
+        self.type(more)
+
+    def moved_with_a_comment_being_edited(self):
+        self.begin("")
+        cli("comment", self.id, "milk")
+        self.there("the comment made on the other device", lambda s: s.shows("milk"))
+        line = f"milk {self.word()}"
+        self.edit_comment("milk", line.removeprefix("milk"))
+        self.opened_again(*self.moves("Quiet corner", line), "comment-save-")
+
     def subtask_field(self):
         self.phone.hide_keyboard()
         self.menu("menu-subtask")
@@ -388,14 +449,14 @@ class Together(Cases):
         self.subtask_field()
         line = self.word()
         self.typed("subtask-add", line)
-        self.moved_away(line, subtask=True)
+        self.moved_away(line, of=self.SUBTASKS)
 
     def moved_with_a_subtask_being_typed(self):
         self.begin("")
         self.subtask_field()
         line = self.word()
         self.typed("subtask-add", line)
-        self.moved_away(line, typing=True, subtask=True)
+        self.moved_away(line, typing=True, of=self.SUBTASKS)
 
     def comment_edited_by_both(self):
         """The other device adds a line to a comment while it's open for editing here: Save keeps both."""
@@ -407,13 +468,7 @@ class Together(Cases):
         cli("comment", self.id, "milk")
         comment = bodies()[0][0]
         self.there("the comment made on the other device", lambda s: s.shows("milk"))
-        p.hide_keyboard()
-        p.tap(p.wait(lambda s: next(iter(s.every("comment-menu-")), None)))
-        p.tap(p.wait(lambda s: next(iter(s.every("comment-edit-")), None)))
-        if not p.wait(lambda s: s.keyboard and says(s.focused) == "milk", 8):
-            raise Missed("the comment's field")
-        p.key(MOVE_END)
-        self.type(f" {mine}")
+        self.edit_comment("milk", f" {mine}")
         cli("comment", self.id, f"milk\n\n{theirs}", "--edit", comment)
         # Changed after it: once the title is here, so is the comment.
         self.title = f"{self.word()} {self.word()}"
@@ -488,7 +543,7 @@ class Together(Cases):
         self.ends_as(*theirs)
 
 
-CASES = ("another_line", "new_line_above", "same_line", "both_at_the_end", "words_halved", "line_deleted", "undo_after", "letter_taken_back", "word_taken_back", "checkboxes", "checklist_on", "moved_with_a_line_added", "moved_with_a_line_edited", "moved_with_a_subtask_added", "moved_with_a_subtask_being_typed", "comment_edited_by_both", "copy_undone", "long_text")
+CASES = ("another_line", "new_line_above", "same_line", "both_at_the_end", "words_halved", "line_deleted", "undo_after", "letter_taken_back", "word_taken_back", "checkboxes", "checklist_on", "moved_with_a_line_added", "moved_with_a_line_edited", "moved_with_a_subtask_added", "moved_with_a_subtask_being_typed", "moved_with_notes_being_typed", "moved_with_a_comment_being_typed", "moved_with_a_comment_being_edited", "comment_edited_by_both", "copy_undone", "long_text")
 
 
 def main():
