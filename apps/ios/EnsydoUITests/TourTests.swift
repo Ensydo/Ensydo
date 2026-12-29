@@ -140,6 +140,7 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:tasks.instant-edits
   // @feature:tasks.open-details
   // @feature:views.reopen-last
+  // @feature:capture.launcher-shortcuts
   /// Without an account: Get started, a first task, and it's still there after a restart. The
   /// profile's key goes through the real Keychain.
   @MainActor func testLocalProfileSurvivesARestart() {
@@ -199,6 +200,34 @@ nonisolated final class TourTests: XCTestCase {
     let upcoming = app.tabBars.buttons["Upcoming"]
     see(upcoming, "the tabs again")
     XCTAssert(upcoming.wait(for: \.isSelected, toEqual: true, timeout: 10), "not on Upcoming")
+
+    // Holding its icon: Today with the app running, then a new task with it ended.
+    hold("Today")
+    let today = app.tabBars.buttons["Today"]
+    see(today, "the tabs from the icon")
+    XCTAssert(today.wait(for: \.isSelected, toEqual: true, timeout: 10), "not on Today")
+    app.terminate()
+    hold("New task")
+    see(app.field("new task"), "a new task from the icon")
+    look(1)
+  }
+
+  /// Holds the app's icon on the home screen and takes one of what it offers.
+  @MainActor private func hold(_ action: String) {
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    XCUIDevice.shared.press(.home)
+    look(2)
+    let icon = home.icons["Ensydo"].firstMatch
+    see(icon, "the app's icon")
+    for _ in 0..<4 where !icon.isHittable {
+      home.swipeLeft()
+      look(1)
+    }
+    icon.press(forDuration: 1.5)
+    let offered = home.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", action)).firstMatch
+    see(offered, "what the icon offers")
+    look(1)
+    offered.tap()
   }
 
   // @feature:reminders.notifications
