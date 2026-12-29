@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.area
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,8 +12,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.ListColumn
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.WindowColumns
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,5 +71,23 @@ class AreaBoardLayoutComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("area-column-more-ops").assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(listOf("ops"), opened)
+    }
+
+    /** A wide window's board takes all of its column, as a list's board does; only lists stand in its middle. */
+    // @feature:areas.board
+    @Test
+    @Config(qualifiers = "w1180dp-h900dp-xhdpi")
+    fun onAWideWindowThePageStartsAtItsSide() {
+        rule.setContent {
+            EnsydoTheme {
+                WindowColumns(remember { Chrome() }, Modifier.fillMaxSize()) { columns ->
+                    ListColumn(columns) {
+                        AreaBoardPage(PageHead("Work", emptyList(), LocalColors.current.foreground), ScreenState.Ready(sampleAreaBoard), remember { Chrome() }, rememberLazyListState(), {}, {}, { _, _ -> })
+                    }
+                }
+            }
+        }
+        await { count("area-column-site") > 0 }
+        assertEquals(0f, rule.onNodeWithTag("board").getBoundsInRoot().left.value, 1f)
     }
 }
