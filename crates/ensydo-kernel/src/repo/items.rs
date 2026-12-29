@@ -350,24 +350,43 @@ pub async fn update_checklist<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// that loses or doubles them. `body` makes the description from the one that's stored as the write
 /// finds it, so what came into it since stays; it's asked again when another write came first.
 ///
+/// `from`: the task as `changes` were worked out. Returns whether they were written: not when its
+/// checklist was changed, turned on or off since. A line that came in between would stay in a
+/// checklist nobody sees, or be deleted with its new words (eSh4AABt).
+///
 /// # Errors
 /// As [`update_checklist`].
-pub async fn update_checklist_over<St: StorageAdapter, T: Transport, Sh: Shell>(
+pub(super) async fn update_checklist_from<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
+    from: &Obj,
     changes: &IndexMap<String, Obj>,
     also: &Obj,
-    body: &dyn Fn(&str) -> String,
+    body: Option<&dyn Fn(&str) -> String>,
     now: f64,
-) -> Result<()> {
+) -> Result<bool> {
     let create = |c: &Obj| c.contains_key("order").then(|| new_line(c));
+    let mut changed = false;
     let mut also = |fields: &Obj| {
-        let stored = fields.get("body").and_then(Value::as_str).unwrap_or("");
+        changed = ["checklist", "checklistMode"]
+            .iter()
+            .any(|f| fields.get(*f) != from.get(*f));
+        if changed {
+            return Err(fail("the checklist changed meanwhile".to_owned()));
+        }
         let mut also = also.clone();
-        also.insert("body".into(), Value::String(body(stored)));
-        also
+        if let Some(body) = body {
+            let stored = fields.get("body").and_then(Value::as_str).unwrap_or("");
+            also.insert("body".into(), Value::String(body(stored)));
+        }
+        Ok(also)
     };
-    update_entries_with(engine, id, "checklist", changes, &create, &mut also, now).await
+    let wrote =
+        update_entries_with(engine, id, "checklist", changes, &create, &mut also, now).await;
+    if changed {
+        return Ok(false);
+    }
+    wrote.map(|()| true)
 }
 
 /// A new checklist line's values: `given` over an empty, open one's.

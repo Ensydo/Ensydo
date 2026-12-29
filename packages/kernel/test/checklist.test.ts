@@ -15,9 +15,9 @@ import {
 } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../test-support/src/fake-server';
 
-async function setUp() {
+async function setUp(storage = new MemoryStorage()) {
   const e = await SyncEngine.create({
-    storage: new MemoryStorage(),
+    storage,
     transport: new FakeServer().transport(),
     userId: FAKE_USER_ID,
     masterKey: await generateKey(),
@@ -211,6 +211,42 @@ describe('setChecklistMode', () => {
     // Off already: they aren't put there again.
     expect(await setChecklistMode(e, task, off)).toBe(false);
     expect((await fieldsOf(e, task)).body).toBe(body);
+  });
+
+  /** Storage where something else is stored right before the next write */
+  class Late extends MemoryStorage {
+    first?: () => Promise<unknown>;
+    override async modify(...args: Parameters<MemoryStorage['modify']>) {
+      const first = this.first;
+      this.first = undefined;
+      await first?.();
+      return super.modify(...args);
+    }
+  }
+
+  // Between reading the lines and writing the notes, a sync or another tab stores more of them.
+  it('has lines stored as it writes in the notes too (eSh4AABt)', async () => {
+    const storage = new Late();
+    const { e, task, texts } = await setUp(storage);
+    const milk = await changeChecklist(e, task, { op: 'add', text: 'milk' });
+    await e.historyWritten();
+    storage.first = async () => {
+      await changeChecklist(e, task, { op: 'edit', line: milk!, text: 'oat milk' });
+      await changeChecklist(e, task, { op: 'add', text: 'eggs' });
+    };
+    expect(await setChecklistMode(e, task, { on: false })).toBe(true);
+    expect((await fieldsOf(e, task)).body).toBe('- [ ] oat milk\n- [ ] eggs');
+    expect(await texts()).toEqual([]);
+  });
+
+  it('puts a line added as the checklist becomes text into the notes (eSh4AABt)', async () => {
+    const storage = new Late();
+    const { e, task, texts } = await setUp(storage);
+    await e.historyWritten();
+    storage.first = () => setChecklistMode(e, task, { on: false });
+    await changeChecklist(e, task, { op: 'add', text: 'milk' });
+    expect((await fieldsOf(e, task)).body).toBe('- [ ] milk');
+    expect(await texts()).toEqual([]);
   });
 
   it('makes lines of the notes with the IDs picked, and of a box that came in since (eSh4AABt)', async () => {

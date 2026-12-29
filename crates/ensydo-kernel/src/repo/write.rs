@@ -386,23 +386,23 @@ pub async fn update_entries<St: StorageAdapter, T: Transport, Sh: Shell>(
     create: CreateEntry<'_>,
     now: f64,
 ) -> Result<()> {
-    let mut also = |_: &Obj| Obj::new();
+    let mut also = |_: &Obj| Ok(Obj::new());
     update_entries_with(engine, id, field, changes, create, &mut also, now).await
 }
 
 /// [`update_entries`] with the record's own fields set in the same write (as [`update_fields`] sets
 /// them), to what `also` makes of them as they are then (asked again if the record changed before it
-/// was put): a cut never leaves one without the other.
+/// was put): a cut never leaves one without the other. Nothing is written when `also` fails.
 ///
 /// # Errors
-/// As [`update_entries`].
+/// As [`update_entries`]; `also`'s.
 pub async fn update_entries_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     id: &str,
     field: &str,
     changes: &IndexMap<String, Obj>,
     create: CreateEntry<'_>,
-    also: &mut dyn FnMut(&Obj) -> Obj,
+    also: &mut dyn FnMut(&Obj) -> Result<Obj>,
     now: f64,
 ) -> Result<()> {
     let types: &[&str] = match field {
@@ -435,7 +435,7 @@ pub async fn update_entries_with<St: StorageAdapter, T: Transport, Sh: Shell>(
             let cur = cur
                 .filter(|c| fits(c))
                 .ok_or_else(|| fail(format!("No {kind} {id}")))?;
-            let also = changes_here(id, &r.id, &also(fields_of(cur)));
+            let also = changes_here(id, &r.id, &also(fields_of(cur))?);
             let mut next = |p: &str| next(p);
             let mut entries = Obj::new();
             if let Some(Value::Object(prev)) = fields_of(cur).get(field) {

@@ -4,14 +4,15 @@
 //! the order of a moved line, a new line's place, what Undo puts back and what the notes become
 //! are worked out here once.
 //!
-//! The lines live in the task's `checklist` map, written entry by entry ([`update_checklist`]).
+//! The lines live in the task's `checklist` map, written entry by entry
+//! ([`update_checklist`](super::items::update_checklist)).
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::gone::find_item;
-use super::items::{update_checklist, update_checklist_over};
+use super::items::update_checklist_from;
 use super::{Result, fail, fields_of, iso_string, truthy};
 use crate::diff3::checkbox;
 use crate::ids::new_id;
@@ -132,9 +133,46 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
     change: &Change,
     now: f64,
 ) -> Result<Option<String>> {
-    let Some(stored) = task_fields(engine, id).await? else {
-        return Ok(None);
-    };
+    for _ in 0..TRIES {
+        let Some(stored) = task_fields(engine, id).await? else {
+            return Ok(None);
+        };
+        let Some(plan) = plan(engine, &stored, change, now)? else {
+            return Ok(None);
+        };
+        let line = plan
+            .noted
+            .filter(|n| !n.text.is_empty() && n.was.as_ref() != Some(&n.text));
+        let notes = line.map(|line| move |notes: &str| in_notes(notes, &line));
+        let body = notes.as_ref().map(|f| f as &dyn Fn(&str) -> String);
+        let also = Obj::new();
+        if update_checklist_from(engine, id, &stored, &plan.changes, &also, body, now).await? {
+            return Ok(Some(plan.line));
+        }
+    }
+    Err(fail(BUSY.to_owned()))
+}
+
+/// How often a change is worked out again because the checklist changed before it was written.
+const TRIES: usize = 20;
+const BUSY: &str = "the checklist keeps changing";
+
+/// What a [`Change`] does to the lines as they're stored.
+struct Plan {
+    changes: IndexMap<String, Obj>,
+    /// What goes into the notes of a checklist that became text.
+    noted: Option<Noted>,
+    /// The line it's about.
+    line: String,
+}
+
+/// Works out `change` on a task's fields; none when there's nothing to do.
+fn plan<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    stored: &Obj,
+    change: &Change,
+    now: f64,
+) -> Result<Option<Plan>> {
     let map = stored.get("checklist").and_then(Value::as_object);
     // As the card shows them: open lines first, each by order; deleted ones left out.
     let lines: Vec<Obj> = checklist_items(map)
@@ -229,7 +267,7 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
             if as_text {
                 let live = !truthy(l.get("deletedAt"));
                 noted = Some(Noted {
-                    was: (!live).then(|| box_of(&stored, line)).flatten(),
+                    was: (!live).then(|| box_of(stored, line)).flatten(),
                     text: boxed(&text),
                     done: truthy(l.get("done")),
                 });
@@ -285,7 +323,7 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
                 let words = text
                     .map(|l| text_of(l).trim().to_owned())
                     .unwrap_or_default();
-                if words.is_empty() || box_of(&stored, line).is_some() {
+                if words.is_empty() || box_of(stored, line).is_some() {
                     return Ok(None);
                 }
                 noted = Some(Noted {
@@ -300,14 +338,11 @@ pub async fn change<St: StorageAdapter, T: Transport, Sh: Shell>(
             line.clone()
         }
     };
-    match noted.filter(|n| !n.text.is_empty() && n.was.as_ref() != Some(&n.text)) {
-        Some(line) => {
-            let body = |notes: &str| in_notes(notes, &line);
-            update_checklist_over(engine, id, &changes, &Obj::new(), &body, now).await?;
-        }
-        None => update_checklist(engine, id, &changes, now).await?,
-    }
-    Ok(Some(written))
+    Ok(Some(Plan {
+        changes,
+        noted,
+        line: written,
+    }))
 }
 
 /// A line taken out of the notes: its text and whether its box was ticked.
@@ -404,72 +439,77 @@ pub async fn set_mode<St: StorageAdapter, T: Transport, Sh: Shell>(
         (Some(body), Some(was)) => Some(engine.typing(id, "body", was, body)),
         _ => None,
     };
-    let Some((id, stored)) = find_item(engine, id).await?.and_then(|r| {
-        let fields = fields_of(&r.payload?).clone();
-        Some((r.id, fields))
-    }) else {
-        return Ok(None);
-    };
-    if truthy(stored.get("checklistMode")) == mode.on || (mode.on && is_note(&stored)) {
-        return Ok(None);
-    }
-    let stamp = iso_string(now)?;
-    let lines = checklist_items(stored.get("checklist").and_then(Value::as_object));
-    let lines: Vec<&Obj> = lines.iter().filter_map(Value::as_object).collect();
-    // What came in since the card's text was written from is split or joined along with it.
-    let whole = |notes: &str| match (&typed, &mode.body) {
-        (Some(typed), _) => engine.typed_over(typed, &id, Some(&json!(notes))),
-        (None, Some(body)) => body.clone(),
-        _ => notes.to_owned(),
-    };
-    let body = whole(stored.get("body").and_then(Value::as_str).unwrap_or(""));
-    let mut changes: IndexMap<String, Obj> = IndexMap::new();
-    let made = if mode.on {
-        let (rest, items) = split_checklist(&body);
-        let last = lines.iter().filter_map(|l| order_of(l)).max();
-        let orders = orders_between(last, None, items.len()).map_err(|e| fail(e.0))?;
-        let mut picked = mode.lines.clone();
-        for (item, order) in items.iter().zip(orders) {
-            let line = match picked.iter().position(|p| p.text == item.text) {
-                Some(at) => picked.remove(at).id,
-                None => new_id(&mut ShellRandom(&engine.shell)),
-            };
-            let done = if item.done { json!(stamp) } else { Value::Null };
-            let values = [
-                ("text", json!(item.text)),
-                ("done", done),
-                ("order", json!(order)),
-            ];
-            changes.insert(
-                line,
-                values.into_iter().map(|(k, v)| (k.into(), v)).collect(),
-            );
+    for _ in 0..TRIES {
+        let Some((id, stored)) = find_item(engine, id).await?.and_then(|r| {
+            let fields = fields_of(&r.payload?).clone();
+            Some((r.id, fields))
+        }) else {
+            return Ok(None);
+        };
+        if truthy(stored.get("checklistMode")) == mode.on || (mode.on && is_note(&stored)) {
+            return Ok(None);
         }
-        rest
-    } else {
-        let mut items = Vec::new();
-        for l in &lines {
-            items.push(Line {
-                text: text_of(l).to_owned(),
-                done: truthy(l.get("done")),
-            });
-            if let Some(line) = id_of(l) {
-                let gone = Obj::from_iter([("deletedAt".to_owned(), json!(stamp))]);
-                changes.insert(line.to_owned(), gone);
+        let stamp = iso_string(now)?;
+        let lines = checklist_items(stored.get("checklist").and_then(Value::as_object));
+        let lines: Vec<&Obj> = lines.iter().filter_map(Value::as_object).collect();
+        // What came in since the card's text was written from is split or joined along with it.
+        let whole = |notes: &str| match (&typed, &mode.body) {
+            (Some(typed), _) => engine.typed_over(typed, &id, Some(&json!(notes))),
+            (None, Some(body)) => body.clone(),
+            _ => notes.to_owned(),
+        };
+        let body = whole(stored.get("body").and_then(Value::as_str).unwrap_or(""));
+        let mut changes: IndexMap<String, Obj> = IndexMap::new();
+        let made = if mode.on {
+            let (rest, items) = split_checklist(&body);
+            let last = lines.iter().filter_map(|l| order_of(l)).max();
+            let orders = orders_between(last, None, items.len()).map_err(|e| fail(e.0))?;
+            let mut picked = mode.lines.clone();
+            for (item, order) in items.iter().zip(orders) {
+                let line = match picked.iter().position(|p| p.text == item.text) {
+                    Some(at) => picked.remove(at).id,
+                    None => new_id(&mut ShellRandom(&engine.shell)),
+                };
+                let done = if item.done { json!(stamp) } else { Value::Null };
+                let values = [
+                    ("text", json!(item.text)),
+                    ("done", done),
+                    ("order", json!(order)),
+                ];
+                changes.insert(
+                    line,
+                    values.into_iter().map(|(k, v)| (k.into(), v)).collect(),
+                );
             }
+            rest
+        } else {
+            let mut items = Vec::new();
+            for l in &lines {
+                items.push(Line {
+                    text: text_of(l).to_owned(),
+                    done: truthy(l.get("done")),
+                });
+                if let Some(line) = id_of(l) {
+                    let gone = Obj::from_iter([("deletedAt".to_owned(), json!(stamp))]);
+                    changes.insert(line.to_owned(), gone);
+                }
+            }
+            join_checklist(&body, &items)
+        };
+        let also = Obj::from_iter([("checklistMode".to_owned(), json!(mode.on))]);
+        // One write: cut between two, the lines would be in both places or in neither.
+        // Made again from the notes as the write finds them: a line that came in meanwhile stays, and
+        // one that came with the save before this one goes where this put it.
+        let made = |notes: &str| merge_typed(&whole(notes), &body, &made).0;
+        if !update_checklist_from(engine, &id, &stored, &changes, &also, Some(&made), now).await? {
+            continue;
         }
-        join_checklist(&body, &items)
-    };
-    let also = Obj::from_iter([("checklistMode".to_owned(), json!(mode.on))]);
-    // One write: cut between two, the lines would be in both places or in neither.
-    // Made again from the notes as the write finds them: a line that came in meanwhile stays, and
-    // one that came with the save before this one goes where this put it.
-    let made = |notes: &str| merge_typed(&whole(notes), &body, &made).0;
-    update_checklist_over(engine, &id, &changes, &also, &made, now).await?;
-    if let Some(typed) = &typed {
-        engine.typed_stored(typed);
+        if let Some(typed) = &typed {
+            engine.typed_stored(typed);
+        }
+        return Ok(Some(id));
     }
-    Ok(Some(id))
+    Err(fail(BUSY.to_owned()))
 }
 
 #[cfg(test)]
