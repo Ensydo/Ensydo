@@ -199,17 +199,28 @@ tests-[123]) tests=$(third "${part#tests-}") ;;
 esac
 
 recorder=
-stop_recording() {
-  [ -n "$recorder" ] || return 0
-  # recordVideo writes the file's end on Ctrl-C only.
-  kill -INT "$recorder" || true
-  # It once never ended (29 Dec), and the part ran into its time limit.
-  for _ in {1..60}; do
-    kill -0 "$recorder" 2>/dev/null || break
+recorder_says=$(mktemp)
+# until_so <command>: waits up to a minute for it to succeed.
+until_so() {
+  for _ in {1..120}; do
+    "$@" 2>/dev/null && return
     sleep 0.5
   done
-  if kill -9 "$recorder" 2>/dev/null; then echo "a video didn't end in 30 s"; fi
-  wait "$recorder" || true
+  return 1
+}
+recorder_ended() { ! kill -0 "$recorder"; }
+recorder_ready() { grep -q "Recording started" "$recorder_says" || recorder_ended; }
+stop_recording() {
+  [ -n "$recorder" ] || return 0
+  # recordVideo writes the file's end on Ctrl-C only, and bash starts what's in the background deaf
+  # to it: one sent before the recording began is lost, and the wait for its end would never end.
+  until_so recorder_ready || true
+  kill -INT "$recorder" 2>/dev/null || true
+  if ! until_so recorder_ended; then
+    echo "the recorder didn't stop: this test's video is lost" >&2
+    kill -KILL "$recorder" 2>/dev/null || true
+  fi
+  wait "$recorder" 2>/dev/null || true
   recorder=
 }
 # Reads xcodebuild's lines and starts and stops a video as each test does.
@@ -222,7 +233,9 @@ record_each() {
       test=${line#*TourTests }
       test=${test%%]*}
       name=$(awk -v test="$test" '$2 == test { print $1 }' <<<"$tests")
-      xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>/dev/null &
+      # Emptied here, not by the job: it would still hold the last one's words for a moment.
+      : >"$recorder_says"
+      xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>"$recorder_says" &
       recorder=$!
       ;;
     *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
