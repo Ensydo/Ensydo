@@ -225,3 +225,49 @@ for (const phone of [false, true])
     expect(errors).toEqual([]);
     await ctx.close();
   });
+
+// (wfgdxuBA) The same from the checklist: the line typed and the one being edited were lost.
+// @feature:tasks.checklist
+for (const phone of [false, true])
+  test(`${phone ? 'phone' : 'desktop'}: the details closed from a checklist line, what's typed is kept`, async ({
+    browser,
+  }) => {
+    const ctx = await browser.newContext(
+      phone
+        ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+        : { viewport: { width: 1280, height: 800 } },
+    );
+    const a = await ctx.newPage();
+    const errors: string[] = [];
+    a.on('pageerror', (e) => errors.push(e.message));
+    await setUp(a, `e2e-check-left-${Date.now()}`, async (s) => {
+      await s.tasks(s.inbox, ['Trip']);
+    });
+    const detail = a.getByTestId('task-detail').filter({ visible: true });
+    const open = () => tasks(a).filter({ hasText: 'Trip' }).getByTestId('task-title').click();
+    const close = async () => {
+      if (phone) await a.goBack();
+      else await a.keyboard.press('Escape');
+      await expect(detail).toHaveCount(0);
+    };
+    const lines = detail.getByTestId('checklist-item').getByRole('textbox');
+    await open();
+    await detail.getByTestId('checklist-toggle').click();
+    const add = detail.getByTestId('checklist-add');
+    await add.fill('Tickets');
+    await add.press('Enter');
+    await add.fill('Hotel');
+    await expect(add).toBeFocused();
+    await close();
+    await open();
+    await expect(lines).toHaveCount(2);
+    await expect(lines.nth(1)).toHaveValue('Hotel');
+
+    await lines.first().fill('Tickets for two');
+    await close();
+    await open();
+    await expect(lines.first()).toHaveValue('Tickets for two');
+    await expect(a.getByTestId('crash-toast')).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
