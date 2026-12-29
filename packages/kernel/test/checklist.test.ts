@@ -138,6 +138,28 @@ describe('changeChecklist', () => {
     expect(await body()).toBe('- [ ] hams\n- [x] two ham');
   });
 
+  // The Undo of a deleted line is still on the screen when the checklist is turned into text.
+  it('puts a line whose deletion is undone after that back into the notes (kzi5E7I1)', async () => {
+    const { e, task, texts } = await setUp();
+    const body = async () => {
+      const p = (await e.storage.get(task))!.payload!;
+      return p.type === 'item' ? p.fields.body : null;
+    };
+    const a = (await changeChecklist(e, task, { op: 'add', text: 'milk' }))!;
+    const b = (await changeChecklist(e, task, { op: 'add', text: 'eggs' }))!;
+    await changeChecklist(e, task, { op: 'tick', line: a, done: true });
+    await changeChecklist(e, task, { op: 'delete', line: a });
+    await changeChecklist(e, task, { op: 'delete', line: b });
+    await updateItem(e, task, { checklistMode: false, body: '- [ ] eggs' });
+    await changeChecklist(e, task, { op: 'restore', line: a });
+    expect(await body()).toBe('- [ ] eggs\n- [x] milk');
+    expect(await texts()).toEqual([]);
+    // Once is enough, and one that went there with the others is there.
+    expect(await changeChecklist(e, task, { op: 'restore', line: a })).toBeNull();
+    expect(await changeChecklist(e, task, { op: 'restore', line: b })).toBeNull();
+    expect(await body()).toBe('- [ ] eggs\n- [x] milk');
+  });
+
   // Another device deletes the task while its card is open here: what's typed next stays with it,
   // as the title and the notes do, for when it's taken back out of the trash.
   it('changes the lines of a task in the trash too (wfgdxuBA)', async () => {
