@@ -1483,6 +1483,7 @@ export const transient: typeof types.transient = /* @__PURE__ */ port(
   'transient',
 );
 export const trashTree: typeof types.trashTree = /* @__PURE__ */ port('repo/items.ts', 'trashTree');
+export const trashedOf: typeof types.trashedOf = /* @__PURE__ */ port('repo/trash.ts', 'trashedOf');
 export const trustContact: typeof types.trustContact = /* @__PURE__ */ port(
   'sharing.ts',
   'trustContact',

@@ -1,5 +1,17 @@
 import { expect } from '@playwright/test';
-import { deleteFromDetail, reload, saved, setUp, tasks, test, withMotion } from './helpers';
+import { linkCode } from '@ensydo/kernel';
+import {
+  addTask,
+  deleteFromDetail,
+  openHistory,
+  reload,
+  saved,
+  setUp,
+  tasks,
+  test,
+  toast,
+  withMotion,
+} from './helpers';
 
 // A deleted task's details, opened again by Forward, a reload or its link, looked like any other
 // task's (wfgdxuBA): they say it's in the trash, with the trash's Restore.
@@ -62,3 +74,37 @@ for (const phone of [false, true]) {
     await ctx.close();
   });
 }
+
+// @feature:history.trash
+test('a task restored while its Delete forever waits for the Undo to go stays', async ({
+  page: a,
+}) => {
+  let link = '';
+  await setUp(a, `e2e-restored-${Date.now()}`, async (s) => {
+    await s.tasks(s.inbox, [{ title: 'Pack', deletedAt: new Date().toISOString() }]);
+    link = `/t/${linkCode(s.inbox.tasks['Pack']!)}`;
+  });
+  await addTask(a, `Ask about ${new URL(a.url()).origin}${link}`);
+  await saved(a);
+  await openHistory(a, 'Trash');
+  const trashed = a.getByTestId('trashed').filter({ hasText: 'Pack' });
+  await trashed.getByRole('button', { name: 'Delete task for good' }).click();
+  await expect(trashed).toHaveCount(0);
+  const waits = toast(a, 'Task deleted for good');
+  await expect(waits).toBeVisible();
+
+  // Its details by a link in the app, where the toast stays
+  await a.getByRole('link', { name: 'Inbox', exact: true }).click();
+  await a.locator('.task-link').click();
+  const banner = a.getByTestId('trash-banner');
+  await banner.getByRole('button', { name: 'Restore' }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(waits).toBeVisible();
+  await expect(waits).toHaveCount(0, { timeout: 15_000 });
+  await saved(a);
+
+  await reload(a);
+  await expect(tasks(a).filter({ hasText: 'Pack', hasNotText: 'Ask about' })).toHaveCount(1);
+  await openHistory(a, 'Trash');
+  await expect(trashed).toHaveCount(0);
+});

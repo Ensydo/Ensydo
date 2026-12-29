@@ -349,8 +349,8 @@
         {#snippet children(TrashView)}
           <TrashView
             view={lists.trash}
-            onrestoretask={(t) => data.updateItem(t.id, { deletedAt: null })}
-            onrestorelist={(l) => data.updateList(l.id, { deletedAt: null })}
+            onrestoretask={(t) => lists.restoreTask(t.id)}
+            onrestorelist={(l) => lists.restoreList(l.id)}
             onpurgetask={(t) => lists.purge(m.toast_task_purged(), [t.id], [])}
             onpurgelist={(l) => lists.purge(m.toast_list_purged(), [], [l.id])}
             onleavelist={lists.leaveTrashed}
