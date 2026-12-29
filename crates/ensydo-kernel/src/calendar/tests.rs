@@ -224,6 +224,39 @@ fn a_repeat_still_under_way_when_the_window_starts_is_there() {
 }
 
 #[test]
+fn a_repeat_goes_on_to_the_end_of_the_window_in_a_zone_ahead_of_utc() {
+    let text = ics(&[
+        "BEGIN:VEVENT",
+        "UID:daily",
+        "DTSTART:20260105T090000",
+        "RRULE:FREQ=DAILY",
+        "END:VEVENT",
+    ]);
+    // 9:00 in Berlin is 8:00 UTC: the window ends half an hour later
+    let (from, to) = (utc(2026, 1, 6, 0, 0), utc(2026, 1, 7, 8, 30));
+    let found = parse_calendar(&text, from, to, 5000, &BERLIN).unwrap();
+    assert_eq!(found.occurrences.len(), 2);
+}
+
+#[test]
+fn an_alarm_before_the_end_of_an_all_day_event_counts_from_its_end() {
+    let text = ics(&[
+        "BEGIN:VEVENT",
+        "UID:fair",
+        "DTSTART;VALUE=DATE:20260105",
+        "DTEND;VALUE=DATE:20260107",
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        "TRIGGER;RELATED=END:-PT6H",
+        "END:VALARM",
+        "END:VEVENT",
+    ]);
+    let found = parse_calendar(&text, WIDE.0, WIDE.1, 5000, &BERLIN).unwrap();
+    // Two days on, six hours before midnight: 18:00 of the second day
+    assert_eq!(found.occurrences[0].alarms, [42 * 60]);
+}
+
+#[test]
 fn events_that_share_a_uid_each_get_a_key() {
     // Some calendars write one UID for all their events; the app's lists need a key for each
     let start = "DTSTART:20260101T090000Z";

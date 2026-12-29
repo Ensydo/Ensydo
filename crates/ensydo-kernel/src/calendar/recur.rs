@@ -1073,14 +1073,13 @@ mod tests {
 
     /// The first `n` times of a rule that starts on New Year 2025 at 9:00, as `year-month-day hour:minute`
     fn first_times(text: &str, n: usize) -> Vec<String> {
+        times_from((2025, 1, 1), text, n)
+    }
+
+    fn times_of(text: &str, start: Start, until: Option<WallSecs>, n: usize) -> Vec<String> {
         let rule = Recur::parse(text).unwrap();
-        let start = Start {
-            year: 2025,
-            hour: 9,
-            ..NEW_YEAR
-        };
         let work = Work::new(u64::MAX);
-        let times = rule.iter(start, None, &work).take(n);
+        let times = rule.iter(start, until, &work).take(n);
         times
             .map(|t| {
                 let (y, m, d) = civil_from_days(t.div_euclid(DAY));
@@ -1133,6 +1132,81 @@ mod tests {
                 "{rule}"
             );
         }
+    }
+
+    /// The first times of a rule that begins on this day at 9:00
+    fn times_from((year, month, day): (i64, i64, i64), text: &str, n: usize) -> Vec<String> {
+        let start = Start {
+            year,
+            month,
+            day,
+            hour: 9,
+            ..NEW_YEAR
+        };
+        times_of(text, start, None, n)
+    }
+
+    // Examples of RFC 5545 (3.8.5.3); python-dateutil's rrule gives the same dates
+    #[test]
+    fn every_second_week_depends_on_the_day_a_week_begins() {
+        let every = "FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST";
+        assert_eq!(
+            times_from((1997, 8, 5), &format!("{every}=MO"), 9),
+            [
+                "1997-08-05 09:00",
+                "1997-08-10 09:00",
+                "1997-08-19 09:00",
+                "1997-08-24 09:00"
+            ]
+        );
+        assert_eq!(
+            times_from((1997, 8, 5), &format!("{every}=SU"), 9),
+            [
+                "1997-08-05 09:00",
+                "1997-08-17 09:00",
+                "1997-08-19 09:00",
+                "1997-08-31 09:00"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_yearly_rule_counts_its_weekdays_in_the_year() {
+        // The 20th Monday and the last Thursday: not those of the start's month
+        assert_eq!(
+            times_from((1997, 5, 19), "FREQ=YEARLY;BYDAY=20MO", 3),
+            ["1997-05-19 09:00", "1998-05-18 09:00", "1999-05-17 09:00"]
+        );
+        assert_eq!(
+            times_from((1997, 5, 19), "FREQ=YEARLY;BYDAY=-1TH", 3),
+            ["1997-12-25 09:00", "1998-12-31 09:00", "1999-12-30 09:00"]
+        );
+    }
+
+    #[test]
+    fn times_written_in_any_order_or_twice_come_once_and_in_order() {
+        assert_eq!(
+            times_from((1997, 9, 2), "FREQ=DAILY;BYHOUR=17,9,9", 3),
+            ["1997-09-02 09:00", "1997-09-02 17:00", "1997-09-03 09:00"]
+        );
+        // The first and the last of a month with only one
+        assert_eq!(
+            times_from((1997, 9, 2), "FREQ=MONTHLY;BYDAY=1TU;BYSETPOS=1,-1", 3),
+            ["1997-09-02 09:00", "1997-10-07 09:00", "1997-11-04 09:00"]
+        );
+    }
+
+    #[test]
+    fn a_repeat_until_a_time_has_the_one_at_that_time() {
+        let start = Start {
+            hour: 9,
+            ..NEW_YEAR
+        };
+        let until = wall_of(2026, 1, 3) + 9 * 3_600;
+        assert_eq!(
+            times_of("FREQ=DAILY", start, Some(until), 9),
+            ["2026-01-01 09:00", "2026-01-02 09:00", "2026-01-03 09:00"]
+        );
     }
 
     #[test]
