@@ -325,7 +325,10 @@ struct AccountView: View {
       return String(localized: "Your login ended. Log in again to sync.")
     }
     // The retries' own words would say less.
-    if let limit = session.syncLimit, session.syncStatus != "syncing" { return Words.limit(limit) }
+    if let limit = session.syncLimit, session.syncStatus != "syncing" {
+      let words = Words.limit(limit)
+      return "\(words.what) \(words.helps)"
+    }
     return switch session.syncStatus {
     case "syncing": String(localized: "Syncing…")
     case "offline": String(localized: "Offline")

@@ -555,6 +555,12 @@ public final class Session {
   public private(set) var syncStatus = "syncing"
   /// What keeps some changes from the server though the sync goes through, or all of them.
   public private(set) var syncLimit: SyncLimit?
+  /// The one whose notice was closed. It stays closed while syncs keep running into it; only
+  /// another one shows again.
+  private var closedLimit: SyncLimit?
+  /// What the notice on the pages is about.
+  public var syncNotice: SyncLimit? { syncLimit == closedLimit ? nil : syncLimit }
+  public func closeSyncNotice() { closedLimit = syncLimit }
   /// While this device's first sync is on: the records it brought so far.
   // @feature:sync.first-sync
   public private(set) var firstSync: Int?
@@ -1695,7 +1701,7 @@ public final class Session {
     hasInbox = false
     makingInbox = nil
     syncStatus = "syncing"
-    syncLimit = nil
+    (syncLimit, closedLimit) = (nil, nil)
     problem = nil
     leftOut = false
     firstSync = nil
@@ -2440,7 +2446,7 @@ public final class Session {
     if case .done(_, let error?) = await run(event, call: call) { throw Failure.call(error) }
   }
 
-  private func noted(_ note: Note) {
+  func noted(_ note: Note) {
     switch note {
     case .done(let call, let error):
       let name = call["call"]?.string ?? ""
