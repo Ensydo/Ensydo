@@ -91,6 +91,7 @@ if [ "$part" = all ] || [ "$part" = pictures ]; then
   both first-task -fresh YES -local YES -tab inbox
   both guide -fresh YES -local YES -guide YES -tab inbox
   both usage-offer -demo YES -usageoffer YES -tab inbox
+  both sync-limit -demo YES -synclimit storage_full -tab inbox
   for plan in trial offer paused; do
     both "plan-$plan" -demo YES -plan "$plan" -tab lists -settings plan
     both "plan-$plan-notice" -demo YES -plan "$plan" -tab inbox
