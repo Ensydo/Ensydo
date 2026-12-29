@@ -1,5 +1,6 @@
 <script lang="ts">
   import { HeadingButton } from '#lib/components/ui/heading-button/index.js';
+  import { columnRoom } from '#lib/column-room.js';
   import { scrollFade } from '#lib/scroll-fade.js';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Plus from '@lucide/svelte/icons/plus';
@@ -30,20 +31,18 @@
   /** Completed more than 7 days ago, not read yet (cold): offered at the column's end */
   const older = $derived(nav.list ? (data.olderCount(nav.list.id) ?? 0) : 0);
   /** (A card open in a column is wider than it, over the columns beside it: see BoardColumn.) */
-  const columnClass = 'flex w-[85vw] shrink-0 snap-center flex-col sm:w-(--col-w)';
+  const columnClass = 'flex w-[85vw] shrink-0 snap-center snap-always flex-col sm:w-(--col-w)';
 
   keepOpenCardInSight(getWorkspace());
 </script>
 
 <!-- Phones: columns snap to the middle, the first one to the board's start (the screen's width
-     but for a peek of the next column, KeJ6rqp6) and the last one to its end. -->
+     but for a peek of the next column, KeJ6rqp6) and the last one to its end. A swipe turns one
+     column, however fast (snap-always, XGaGiSrD). -->
 <!-- Desktop: no room under the columns for the board's scrollbar, a thin one lies over their
      bottom edge (BoardScrollbar), so they run down to the window's bottom (crtxoBjt). -->
 <div
-  class={[
-    'flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto px-3 sm:px-[max(0.5rem,calc((100%-var(--col-w))/2))] md:snap-none md:px-4',
-    shell.phone && 'pb-2',
-  ]}
+  class="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto px-3 sm:px-[max(0.5rem,calc((100%-var(--col-w))/2))] md:snap-none md:px-4"
   bind:this={boardUi.boardEl}
   {@attach boardWheel}
   {@attach boardPan}
@@ -95,7 +94,7 @@
       <!-- The board's last column: + Add section on top, Completed under it (Z1jttm3e); hidden in
            View options, only while the filter bar's Completed is on (Nd78SGCk). -->
       <div
-        class="flex max-h-full w-[85vw] shrink-0 snap-center flex-col gap-2 self-start sm:w-(--col-w)"
+        class="flex max-h-full w-[85vw] shrink-0 snap-center snap-always flex-col gap-2 self-start sm:w-(--col-w)"
         data-testid="board-end"
       >
         {#if addSection}
@@ -133,6 +132,7 @@
                 data-testid="completed-list"
                 data-column-scroll
                 {@attach scrollFade}
+                {@attach shell.phone ? columnRoom : undefined}
                 in:foldBlock
                 out:foldBlock
               >
