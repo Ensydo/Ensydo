@@ -786,7 +786,8 @@ private struct UndoToast: View {
           let undo = String(localized: "Undo")
           AccessibilityNotification.Announcement(done.canUndo ? "\(words). \(undo)" : words).post()
           // A picture of a made-up crash takes its time.
-          let shown = voiceOver ? 20 : done.kind == "crashed" ? (Launch.crash ? 60 : 10) : 6
+          let shown =
+            Launch.toast ?? (voiceOver ? 20 : done.kind == "crashed" ? (Launch.crash ? 60 : 10) : 6)
           try? await Task.sleep(for: .seconds(shown))
           if !Task.isCancelled { session.forget(done) }
         }

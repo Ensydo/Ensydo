@@ -134,6 +134,12 @@ struct CalendarDaysView: View {
         room.hours = $0
       }
       .accessibilityIdentifier("hours")
+      .overlay(alignment: .top) {
+        if Launch.pinch {
+          Color.clear.frame(height: 320).allowsHitTesting(false)
+            .accessibilityElement().accessibilityIdentifier("hours in view")
+        }
+      }
     }
     .coordinateSpace(.named(Self.space))
     .simultaneousGesture(swipe)
