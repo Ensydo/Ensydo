@@ -288,6 +288,22 @@ describe('lists from before areas', () => {
     expect(order.map((l) => l.id)).toEqual([home, chores]);
   });
 
+  it('two devices that make the area at once don’t invite someone in it again', async () => {
+    const world = new World();
+    const { ann, bob } = await people(world, ['ann', 'bob']);
+    const home = await shared(ann, 'Home', [bob]);
+    await inside(ann, 'Garden', home, [bob]);
+    const other = { ...ann.s, engine: await ann.device() };
+    await other.engine.sync();
+    expect(await foldAreas(ann.s)).toBe(true);
+    await ann.housekeeping();
+    await bob.housekeeping();
+    expect((await bob.lists()).map((l) => l.kind)).toContain('area');
+    const waiting = invited(world, bob);
+    expect(await foldAreas(other)).toBe(true);
+    expect(invited(world, bob)).toEqual(waiting);
+  });
+
   it('tasks in an area go to its own first list, not to a list elsewhere', async () => {
     const world = new World();
     const { ann } = await people(world, ['ann']);
@@ -424,6 +440,28 @@ describe('after the identity reset', () => {
     const swapped = { ...bob.info, publicKey: (await world.madeUp('mal')).info.publicKey };
     world.users.set(bob.id, swapped);
     expect((await checkKey(ann.engine, swapped)).status).toBe('changed');
+  });
+
+  it('the key the server shows for someone one never met isn’t written into the list', async () => {
+    const world = new World();
+    const { ann, bob, cy } = await people(world, ['ann', 'bob', 'cy'], { old: true });
+    const list = await shared(ann, 'Home', [bob]);
+    // Cy is only Bob's friend.
+    await invite(bob, list, cy);
+    await cy.accept();
+    await cy.housekeeping();
+    await ann.engine.sync();
+    const before = await named(ann, list, cy);
+    expect(before).toBe(cy.info.publicKey);
+    expect((await checkKey(ann.engine, cy.info)).status).toBe('new');
+    world.reset();
+    await bob.restart();
+    const swapped = { ...cy.info, publicKey: (await world.madeUp('mal')).info.publicKey };
+    world.users.set(cy.id, swapped);
+    await ann.restart();
+    await takeNewKeys(ann.s);
+    expect(await named(ann, list, cy)).toBe(before);
+    expect(await named(ann, list, bob)).toBe(bob.info.publicKey);
   });
 
   it('only the invitations that need it go out again, and only one’s own', async () => {
