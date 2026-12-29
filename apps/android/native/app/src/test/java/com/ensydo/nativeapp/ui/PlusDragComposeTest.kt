@@ -656,6 +656,28 @@ class PlusDragComposeTest : NotesComposeTest() {
         ui.newTaskAt = { spots += it }
     }
 
+    /** In a wide window too, whatever list was shown before: beside the open task the calendar takes it, over the task nothing. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun the_calendar_takes_it_in_a_wide_window() {
+        calendar(CalendarRange.ThreeDays)
+        val hours = bounds("calendar-hours")
+        rule.runOnIdle {
+            ui.columns = 2
+            ui.listColumn = 0f..hours.left + hours.width * 0.7f
+        }
+        drag(Offset(hours.left + hours.width * 0.5f, hours.center.y))
+        assertNotNull(ui.plus.slot)
+        drag2(Offset(hours.left + hours.width * 0.9f, hours.center.y))
+        assertNull(ui.plus.slot)
+        drop()
+        assertEquals(0, spots.size)
+        assertEquals(0, taps)
+        drag(Offset(hours.left + hours.width * 0.5f, hours.center.y))
+        drop()
+        assertEquals(1, spots.size)
+    }
+
     /** Over an hour the ghost shows the quarter hour under the finger, and letting go adds there; over the header, nothing. */
     // @feature:tasks.add-drag-plus
     @Test

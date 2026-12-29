@@ -136,6 +136,8 @@ internal fun WindowColumns(ui: Chrome, modifier: Modifier, content: @Composable 
     // @feature:tasks.open-details
     val columns = columnsOf(maxWidth, maxHeight, LocalDensity.current.fontScale, taskOpen = ui.openTask != null)
     if (ui.columns != columns.count) ui.columns = columns.count
+    val across = with(LocalDensity.current) { columns.browse.toPx()..(columns.browse + columns.list).toPx() }.takeIf { columns.count > 1 }
+    if (ui.listColumn != across) ui.listColumn = across
     val bar = LocalBarShape.current
     CompositionLocalProvider(LocalColumns provides columns, LocalBesideTask provides ui.openTask?.id.takeIf { columns.count > 1 }, LocalBarShape provides if (columns.browse > 0.dp) bar.copy(height = 0.dp, pill = false) else bar) { content(columns) }
 }
