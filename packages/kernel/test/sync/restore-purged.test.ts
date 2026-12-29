@@ -404,6 +404,26 @@ describe('a backup restored after its tasks were deleted for good', () => {
       ]);
   });
 
+  it('a habit comes back beside other habits, whether elsewhere or of the same name here', async () => {
+    const { server, devices, list } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    const habit = (name: string, listId: string | null) =>
+      createHabit(a, { name, startDate: '2026-10-01', order: 'a0' }, listId);
+    const gone = await habit('Run', null);
+    // Morning and evening, say.
+    await habit('Run', null);
+    await habit('Swim', list);
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await a.purge([gone]);
+    await settle(server, devices);
+    expect(await count(a)).toMatchObject({ habit: 2 });
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    const names = (await ofTypes(a, 'habit')).map((r) => fields(r).name).sort();
+    expect(names).toEqual(['Run', 'Run', 'Swim']);
+  });
+
   it('a habit comes back also when one like it is in the trash of another list', async () => {
     const { server, devices } = await setup(2);
     const [a] = devices as [SyncEngine];
@@ -499,7 +519,7 @@ describe('a backup restored after its tasks were deleted for good', () => {
     }
   });
 
-  it('stays gone when it is deleted for good elsewhere, also when the server is set back between', async () => {
+  it('stays gone when it is deleted for good elsewhere, also when the server starts a new epoch between', async () => {
     const { server, devices, list } = await setup(2);
     const [a, b] = devices as [SyncEngine, SyncEngine];
     server.epoch = '11111111-1111-4111-8111-111111111111';
