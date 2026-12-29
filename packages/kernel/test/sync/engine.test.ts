@@ -50,6 +50,7 @@ import {
   moveItem,
   moveTree,
   PAYLOAD_SCHEMA,
+  movedRecordId,
   changeItem,
   trashTree,
   purgeExpired,
@@ -7502,6 +7503,63 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       expect(found).toHaveLength(3);
       expect(found).toContainEqual(['item', to, 'kid', copy]);
     }
+  });
+
+  it.each([
+    ['read', 'where another tab has just moved its task on to'],
+    ['write', 'where another tab moves its task on to while it is brought there'],
+  ])('a late subtask or comment goes along (%s): to %s (XwsanWGT)', async (when) => {
+    const server = new FakeServer();
+    const masterKey = await generateKey();
+    const device = (storage: MemoryStorage) =>
+      SyncEngine.create({ storage, transport: server.transport(), userId, masterKey });
+    const a = await device(new MemoryStorage());
+    const storage = new MemoryStorage();
+    const [b, tab] = [await device(storage), await device(storage)];
+    const lists: string[] = [];
+    for (const [i, name] of ['From', 'To', 'Last'].entries())
+      lists.push(await createList(a, { name, order: `a${i}` }));
+    const [from, to, last] = lists as [string, string, string];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    const kid = await createItem(b, from, { title: 'kid', order: 'a0', parent: x });
+    // Not here for the write: brought after the subtask, it would find its task gone itself.
+    const comment = when === 'read';
+    if (comment) await createComment(b, x, { body: 'late', author: userId });
+    const copy = await moveTree(a, x, to);
+    await a.sync();
+    // This tab has read where the task is by then.
+    let at = '';
+    const moveOn = async () => {
+      if (at) return;
+      at = 'moving';
+      at = await moveTree(tab, copy, last);
+    };
+    if (when === 'read') {
+      const all = storage.all.bind(storage);
+      storage.all = async () => {
+        const read = await all();
+        if (read.some((r) => r.id === copy)) await moveOn();
+        return read;
+      };
+    } else {
+      const modify = storage.modify.bind(storage);
+      const brought = await movedRecordId(kid, copy);
+      storage.modify = async (ids, fn) => {
+        if (ids.includes(brought)) await moveOn();
+        await modify(ids, fn);
+      };
+    }
+    await b.sync();
+    const want = [
+      ...(comment ? [['comment', last, 'late', at]] : []),
+      ['item', last, 'kid', at],
+      ['item', last, 'x', null],
+    ];
+    expect(await contents(b)).toEqual(want);
+    for (let i = 0; i < 2; i++) for (const e of [a, b]) await e.sync();
+    for (const e of [a, b]) expect(await contents(e)).toEqual(want);
   });
 
   describe('an edit here that lands while a sync drops the task (w8xUO174)', () => {
