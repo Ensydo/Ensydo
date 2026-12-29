@@ -4783,6 +4783,16 @@
         }
       }
     },
+    "Checklist item deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checklistenpunkt gelöscht"
+          }
+        }
+      }
+    },
     "Choose again to leave them out": {
       "localizations": {
         "de": {
@@ -5859,6 +5869,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Für alle löschen"
+          }
+        }
+      }
+    },
+    "Delete item": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Punkt löschen"
           }
         }
       }
