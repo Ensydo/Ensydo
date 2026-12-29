@@ -1871,14 +1871,21 @@ describe('SyncEngine', () => {
     });
 
     it('what was deleted offline stays away while the server hasn’t heard of it', async () => {
-      const { server, a, b, list } = await twoDevices();
-      const other = await createList(a, { name: 'Old trip', order: 'a1' });
-      const milk = await createItem(a, list, { title: 'Milk', order: 'a0' });
-      const tent = await createItem(a, other, { title: 'Tent', order: 'a0' });
-      await a.sync();
+      const { server, a: before, b, list, mk } = await twoDevices();
+      const other = await createList(before, { name: 'Old trip', order: 'a1' });
+      const milk = await createItem(before, list, { title: 'Milk', order: 'a0' });
+      const tent = await createItem(before, other, { title: 'Tent', order: 'a0' });
+      await before.sync();
       await b.sync();
-      await purgeItems(a, [milk]);
-      await purgeList(a, other);
+      await purgeItems(before, [milk]);
+      await purgeList(before, other);
+      // (The app is opened again: only what it stored says what was deleted.)
+      const a = await SyncEngine.create({
+        storage: before.storage,
+        transport: server.transport(),
+        userId,
+        masterKey: mk,
+      });
       // Another device changes both, and the connection drops before the deletions go out.
       await updateItem(b, milk, { title: 'Oat milk' });
       await updateItem(b, tent, { title: 'Big tent' });
