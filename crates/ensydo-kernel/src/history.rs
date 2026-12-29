@@ -302,6 +302,17 @@ pub fn append_entries(entries: &[Value], add: &[Value]) -> Vec<Value> {
                     str_of(x, "k") == Some("created") && recent(x, e, CREATED_GRACE_MS)
                 })
             };
+            // Another device's title won in between: the one it was made with lost to that, and is only
+            // here (as below).
+            let made = made.filter(|&i| {
+                let was = out.get(i).and_then(|x| str_of(x, "title"));
+                !matches!(f, Some("title" | "name"))
+                    || was.is_none()
+                    || e.get("old").is_none()
+                    || [e.get("old"), e.get("new")]
+                        .iter()
+                        .any(|t| snapshot(*t).as_deref() == was)
+            });
             if let Some(made) = made {
                 if matches!(f, Some("title" | "name"))
                     && let Some(new) = e.get("new").filter(|n| n.is_string())
@@ -491,6 +502,31 @@ mod tests {
                 (Some("Milk".into()), Some("Oat milk".into()), None),
                 (Some("Rice milk".into()), Some("Nut milk".into()), None),
             ]
+        );
+    }
+
+    #[test]
+    fn a_title_made_here_that_lost_at_once_stays_in_the_history() {
+        let made = json!({ "at": AT, "item": "a", "k": "created", "title": "Milk" });
+        // Another device's won within the minute, then it was written over here, twice.
+        let out = append_entries(
+            std::slice::from_ref(&made),
+            &[
+                title("Rice milk", "Soy milk", 20_000),
+                title("Soy milk", "Nut milk", 21_000),
+            ],
+        );
+        assert_eq!(out.first(), Some(&made));
+        assert_eq!(
+            olds(out.get(1..).unwrap_or_default()),
+            vec![(Some("Rice milk".into()), Some("Nut milk".into()), None)]
+        );
+        // Written on here: still its title from the start.
+        let out = append_entries(&[made], &[title("Milk", "Oat milk", 20_000)]);
+        assert_eq!(out.len(), 1);
+        assert_eq!(
+            out.first().and_then(|e| str_of(e, "title")),
+            Some("Oat milk")
         );
     }
 
