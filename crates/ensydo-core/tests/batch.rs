@@ -4646,6 +4646,77 @@ fn undo_leaves_alone_what_was_changed_again_since() {
     assert_eq!(w.fields("r")["deadline"], day("2027-01-20"));
 }
 
+/// A field the task didn't have before the Done is known too.
+// @feature:tasks.complete
+#[test]
+fn undo_of_a_done_keeps_a_deadline_first_set_since() {
+    let day = |date: &str| json!({ "date": date, "time": null });
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "r",
+                "l1",
+                &json!({ "start": day("2026-12-16"), "repeat": { "freq": "daily", "interval": 1 } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::Complete {
+        now: NOON,
+        ids: vec!["r".into()],
+    });
+    came(&mut w, "r", &json!({ "deadline": day("2027-01-20") }));
+    done_well(&undo(&mut w, &undoable(&notes)));
+    assert_eq!(w.fields("r")["start"], day("2026-12-16"));
+    assert_eq!(w.fields("r")["deadline"], day("2027-01-20"));
+}
+
+// @feature:tasks.reschedule
+#[test]
+fn undo_of_a_date_changed_since_keeps_its_reminder() {
+    let at = |date: &str| json!({ "date": date, "time": "09:30" });
+    let mut w = world(&[list("l1"), item("a", "l1", &json!({}))], &json!(15));
+    let notes = w.batch(BatchEvent::Date {
+        now: NOON,
+        ids: vec!["a".into()],
+        start: Some(at("2026-12-20")),
+    });
+    assert_eq!(w.fields("a")["reminders"], json!([15]));
+    came(&mut w, "a", &json!({ "start": at("2026-12-22") }));
+    done_well(&undo(&mut w, &undoable(&notes)));
+    assert_eq!(w.fields("a")["start"], at("2026-12-22"));
+    assert_eq!(w.fields("a")["reminders"], json!([15]));
+}
+
+// @feature:tasks.move
+#[test]
+fn undo_of_a_move_keeps_what_the_task_was_turned_into_since() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            section("s1", "l1"),
+            item("a", "l1", &json!({ "section": "s1" })),
+        ],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(move_to("l2", None, &["a"])));
+    let Toast::Moved {
+        task: Some(copy), ..
+    } = &u.toast
+    else {
+        panic!("{:?}", u.toast)
+    };
+    let copy = copy.clone();
+    came(&mut w, &copy, &json!({ "kind": "note" }));
+    done_well(&undo(&mut w, &u));
+    let back = in_list(&w, "l1");
+    assert_eq!(back.len(), 1);
+    assert_eq!(back[0]["section"], json!("s1"));
+    assert_eq!(back[0]["kind"], json!("note"));
+}
+
 // @feature:tags.settings
 #[test]
 fn undo_of_a_tags_rename_keeps_the_tags_and_colours_that_came_since() {
