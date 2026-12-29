@@ -4556,6 +4556,20 @@ describe('SyncEngine', () => {
       expect(await a.storage.get(id)).toBeUndefined();
     });
 
+    it('a task trashed again by a device whose clock is behind gets its whole month too', async () => {
+      const { a, list } = await twoDevices();
+      const day = 24 * 3600 * 1000;
+      const ago = (days: number) => new Date(Date.now() - days * day).toISOString();
+      const id = await createItem(a, list, { title: 'x', order: 'a0' });
+      await updateItem(a, id, { deletedAt: ago(0) });
+      expect(await purgeExpired(a)).toBe(0); // seen in the trash
+      // Restored, and trashed again before this device looks at its trash the next time.
+      await updateItem(a, id, { deletedAt: null });
+      await updateItem(a, id, { deletedAt: ago(40) });
+      expect(await purgeExpired(a, Date.now() + 31 * day)).toBe(0);
+      expect(await purgeExpired(a, Date.now() + 62 * day)).toBe(1);
+    });
+
     it('a device whose clock is a month ahead purges only what it has seen for a month', async () => {
       const { a, list } = await twoDevices();
       const day = 24 * 3600 * 1000;
