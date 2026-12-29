@@ -31,7 +31,7 @@ import {
   updateList,
   updateSettings,
 } from '@ensydo/kernel';
-import type { FileTransport, LocalRecord, Transport } from '@ensydo/kernel';
+import type { FileTransport, ListPayload, LocalRecord, Transport } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 
 const userId = FAKE_USER_ID;
@@ -122,11 +122,19 @@ describe('a list restored offline that the server deleted meanwhile', () => {
     const { server, devices, list, newDevice } = await setup(2);
     const [a, b] = devices as [SyncEngine, SyncEngine];
     await updateList(b, list, { deletedAt: null });
+    const idKey = async (id: string) =>
+      ((await b.storage.get(id))!.payload as ListPayload).fields.idKey;
+    const old = await idKey(list);
     serverPurges(server, list);
     await settle(server, [a, b]);
     const here = await trips(b);
     expect(here).toMatchObject([WHOLE]);
     expect(here[0]!.id).not.toBe(list);
+    // Whoever was in the old list knows that one's.
+    expect(old).toBeTruthy();
+    const now = await idKey(here[0]!.id);
+    expect(now).toBeTruthy();
+    expect(now).not.toBe(old);
     expect(await trips(a)).toEqual(here);
     expect(await b.rescued()).toEqual([]);
     // A device new to the account reads it too: its key is synced.
