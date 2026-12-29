@@ -209,7 +209,7 @@ fun AreaBoardPage(
         }
         if (b != null && pager != null && isPhone()) AreaJump(b, pager, ui, Modifier.align(Alignment.BottomEnd).then(jumpSpot()))
         if (view != null) {
-            HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH, aboveBar = true) {
+            HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH, aboveBar = true, side = ui.headSide) {
                 val last = options ?: return@HeaderCard
                 ViewOptionsCard(
                     last, view.onView, view.onReset, view.onUseForNew, board = true, onLayout = view.onLayout,

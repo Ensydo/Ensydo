@@ -84,7 +84,7 @@ class ListDrop(private val picks: PickRegistry) {
     fun move(p: Offset): Boolean {
         if (task == null) return false
         // (Browse's own column is always open: over it the drag is its, back over the list the list's.)
-        if (columnEnd > 0f) if (p.x < columnEnd) browsing = true else closed()
+        if (columnEnd > 0f) if (p.x < columnEnd) browse() else closed()
         if (!browsing && quick.move(p, browseSlot)) {
             onSlot = false
             return true
@@ -97,6 +97,12 @@ class ListDrop(private val picks: PickRegistry) {
             }
         }
         return onSlot || browsing
+    }
+
+    /** Over Browse's own column: what Quick edit had lit isn't let go on. */
+    private fun browse() {
+        if (!browsing) quick.start(task ?: return)
+        browsing = true
     }
 
     /** Opens Browse for the drag (after the dwell on its button). */

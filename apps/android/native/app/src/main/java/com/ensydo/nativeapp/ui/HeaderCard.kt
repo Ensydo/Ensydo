@@ -49,6 +49,7 @@ fun HeaderCard(
     modifier: Modifier = Modifier,
     width: Dp = 252.dp,
     aboveBar: Boolean = false,
+    side: Dp = 0.dp,
     scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -78,7 +79,7 @@ fun HeaderCard(
         Column(
             modifier
                 .align(Alignment.TopEnd)
-                .padding(top = status + 52.dp, start = 12.dp, end = 12.dp, bottom = bottom)
+                .padding(top = status + 52.dp, start = 12.dp, end = 12.dp + side, bottom = bottom)
                 .widthIn(max = width)
                 .fillMaxWidth()
                 .peekBack(peek, fades = false) { TransformOrigin(1f, 0f) }
