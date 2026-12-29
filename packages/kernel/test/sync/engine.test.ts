@@ -4293,18 +4293,32 @@ describe('SyncEngine', () => {
       );
 
       it.each(['turned', 'wrote'])(
-        'has the words changed in a line in its box, the one that %s syncs first',
+        'has the words changed in a line next to its box, the one that %s syncs first',
         async (who) => {
           const { a, b, id } = await start();
           await toText(a, id, 'Shop\n\n- [ ] milk\n- [ ] eggs', ['l1']);
           await updateChecklist(b, id, { l1: { text: 'milk, 2 l' } });
           await settle(...(who === 'turned' ? [a, b] : [b, a]));
           for (const e of [a, b]) {
-            expect((await fields(e, id)).body).toBe('Shop\n\n- [ ] milk, 2 l\n- [ ] eggs');
+            expect((await fields(e, id)).body).toBe(
+              'Shop\n\n- [ ] milk\n- [ ] eggs\n- [ ] milk, 2 l',
+            );
             expect(await live(e, id)).toEqual([]);
           }
         },
       );
+
+      it('leaves a box somebody typed since that says what a changed line said', async () => {
+        const { a, b, id } = await start();
+        await toText(a, id, '- [ ] milk', ['l1']);
+        await a.sync();
+        await updateItem(a, id, { body: '' });
+        await a.sync();
+        await updateItem(a, id, { body: '- [ ] milk' });
+        await updateChecklist(b, id, { l1: { text: 'bread' } });
+        await settle(a, b);
+        for (const e of [a, b]) expect((await fields(e, id)).body).toBe('- [ ] milk\n- [ ] bread');
+      });
 
       // Moved by the one that made it text, or by the one that wrote on in the line.
       it.each([
@@ -4329,7 +4343,7 @@ describe('SyncEngine', () => {
           if (first) await stayer.sync();
           await settle(mover, stayer);
           for (const e of [a, b]) {
-            expect((await fields(e, copy)).body).toBe('- [ ] milk, 2 l');
+            expect((await fields(e, copy)).body).toBe('- [ ] milk\n- [ ] milk, 2 l');
             expect(await live(e, copy)).toEqual([]);
           }
         },

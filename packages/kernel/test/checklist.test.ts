@@ -91,6 +91,21 @@ describe('changeChecklist', () => {
     expect(await texts()).toEqual(['bread']);
   });
 
+  // Two people's equal lines, each put into the notes on its own device, are one box there.
+  it("typing on in a line leaves the one box that's another line's as well (kzi5E7I1)", async () => {
+    const { e, task } = await setUp();
+    const deletedAt = '2026-12-29T09:00:00.000Z';
+    await updateItem(e, task, { checklistMode: false, body: '- [ ] milk' });
+    await updateChecklist(e, task, {
+      m1: { text: 'milk', done: null, order: 'b0', deletedAt },
+      m2: { text: 'milk', done: null, order: 'b1', deletedAt },
+    });
+    await changeChecklist(e, task, { op: 'edit', line: 'm1', text: 'bre' });
+    await changeChecklist(e, task, { op: 'edit', line: 'm1', text: 'bread' });
+    const p = (await e.storage.get(task))!.payload!;
+    expect(p.type === 'item' && p.fields.body).toBe('- [ ] milk\n- [ ] bread');
+  });
+
   it("never takes somebody else's box in the notes for a line that wasn't there (wfgdxuBA)", async () => {
     const { e, task } = await setUp();
     const body = async () => {
