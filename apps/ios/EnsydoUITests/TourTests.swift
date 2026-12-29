@@ -652,7 +652,7 @@ nonisolated final class TourTests: XCTestCase {
     for name in ["Anytime", "Groceries"] {
       let place = app.buttons["place \(name)"]
       see(place, name)
-      for _ in 0..<6 where !place.isHittable { app.swipeUp() }
+      for _ in 0..<6 where !app.clear(place) { app.swipeUp() }
       place.tap()
       XCTAssert(place.wait(for: \.isSelected, toEqual: true, timeout: 10), "\(name) has no star")
     }
@@ -806,7 +806,7 @@ nonisolated final class TourTests: XCTestCase {
     /// From the end of Browse.
     func go(_ place: String) {
       let row = app.buttons["place \(place)"]
-      for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+      for _ in 0..<6 where !app.clear(row) { app.swipeUp() }
       row.tap()
     }
     func back() { app.goBack() }
@@ -877,7 +877,7 @@ nonisolated final class TourTests: XCTestCase {
     let app = launch("-demo", "YES", "-tab", "lists")
     see(app.buttons["list Groceries"], "the demo's lists")
     let arrange = app.buttons["arrange"]
-    for _ in 0..<6 where !(arrange.exists && arrange.isHittable) { app.swipeUp() }
+    for _ in 0..<6 where !app.clear(arrange) { app.swipeUp() }
     arrange.tap()
     see(app.navigationBars["Arrange lists"], "the areas and their lists")
     look(1)
@@ -917,7 +917,7 @@ nonisolated final class TourTests: XCTestCase {
       "-demo", "YES", "-tab", "lists", "-UIPreferredContentSizeCategoryName",
       "UICTContentSizeCategoryAccessibilityXXXL")
     let arrange = app.buttons["arrange"]
-    for _ in 0..<12 where !(arrange.exists && arrange.isHittable) { app.swipeUp() }
+    for _ in 0..<12 where !app.clear(arrange) { app.swipeUp() }
     arrange.tap()
     see(app.navigationBars["Arrange lists"], "the areas and their lists")
     look(1)
