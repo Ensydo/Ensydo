@@ -2797,6 +2797,16 @@
         }
       }
     },
+    "Add category": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kategorie hinzufügen"
+          }
+        }
+      }
+    },
     "All activity": {
       "localizations": {
         "de": {
@@ -4773,6 +4783,36 @@
         }
       }
     },
+    "Category deleted; its routines stay": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kategorie gelöscht; ihre Routinen bleiben"
+          }
+        }
+      }
+    },
+    "Category menu": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kategoriemenü"
+          }
+        }
+      }
+    },
+    "Category name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name der Kategorie"
+          }
+        }
+      }
+    },
     "Change": {
       "localizations": {
         "de": {
@@ -6059,6 +6099,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Konto löschen"
+          }
+        }
+      }
+    },
+    "Delete category": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kategorie löschen"
           }
         }
       }
@@ -8675,6 +8725,26 @@
         }
       }
     },
+    "It goes from your Routines page. %@ can invite you again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie verschwindet von deiner Routinen-Seite. %@ kann dich wieder einladen."
+          }
+        }
+      }
+    },
+    "It goes from your Routines page. Its owner can invite you again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie verschwindet von deiner Routinen-Seite. Der Besitzer kann dich wieder einladen."
+          }
+        }
+      }
+    },
     "It has a date, so it shows in Today on that day.": {
       "localizations": {
         "de": {
@@ -9347,6 +9417,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Liste verlassen…"
+          }
+        }
+      }
+    },
+    "Leave routine": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine verlassen"
+          }
+        }
+      }
+    },
+    "Leave routine…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine verlassen…"
+          }
+        }
+      }
+    },
+    "Leave them in their places": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An ihrem Platz lassen"
           }
         }
       }
@@ -10497,6 +10597,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Ersatzcodes"
+          }
+        }
+      }
+    },
+    "New category": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Kategorie"
           }
         }
       }
@@ -12111,6 +12221,16 @@
         }
       }
     },
+    "Others": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere"
+          }
+        }
+      }
+    },
     "Overdue": {
       "localizations": {
         "de": {
@@ -12907,6 +13027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Benenne einen Tag um oder ändere seine Farbe. Beim Umbenennen ändert er sich an jeder Aufgabe, die ihn hat."
+          }
+        }
+      }
+    },
+    "Rename category": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kategorie umbenennen"
           }
         }
       }
@@ -14767,6 +14897,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ nicht mehr teilen?"
+          }
+        }
+      }
+    },
+    "Stop watching": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr zuschauen"
+          }
+        }
+      }
+    },
+    "Stop watching “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ nicht mehr zuschauen?"
+          }
+        }
+      }
+    },
+    "Stop watching…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr zuschauen…"
           }
         }
       }
@@ -18283,12 +18443,32 @@
         }
       }
     },
+    "You left “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast „%@“ verlassen"
+          }
+        }
+      }
+    },
     "You run this server, so your sync is free.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Du betreibst diesen Server, deshalb ist dein Sync kostenlos."
+          }
+        }
+      }
+    },
+    "You stopped watching “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du schaust „%@“ nicht mehr zu"
           }
         }
       }

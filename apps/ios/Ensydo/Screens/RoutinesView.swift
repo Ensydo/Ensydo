@@ -9,6 +9,8 @@ struct RoutinesView: View {
   @AppStorage("routines-view", store: Launch.looks) private var look = Launch.routinesView
   @State private var width: CGFloat = 0
   @State private var archive = false
+  @State private var naming = false
+  @State private var category = ""
   @State private var pan = DaysPan()
   @State private var adding = Launch.newRoutine
   @Environment(Session.self) private var session
@@ -43,6 +45,7 @@ struct RoutinesView: View {
             if page.headed { heading(group) }
             routines(group, page)
           }
+          addCategory
         }
         if !page.archived.isEmpty { archived(page.archived) }
       }
@@ -89,7 +92,38 @@ struct RoutinesView: View {
     .pageRow()
   }
 
-  private func heading(_ group: RoutinesPage.Group) -> some View {
+  // @feature:habits.categories
+  private var addCategory: some View {
+    Button {
+      category = ""
+      naming = true
+    } label: {
+      HStack(spacing: 8) {
+        Glyph(.add, 18)
+        Text("Add category").type(Typography.row)
+        Spacer(minLength: 0)
+      }
+      .foregroundStyle(Tone.mutedForeground)
+      .frame(minHeight: 44)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .padding(.horizontal, 16)
+    .padding(.top, 12)
+    .pageRow()
+    .accessibilityIdentifier("add category")
+    .unsaved(naming)
+    .alert("New category", isPresented: $naming) {
+      TextField("Category name", text: $category)
+      Button("Add") {
+        let name = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { session.change(.add(name)) }
+      }
+      Button("Cancel", role: .cancel) {}
+    }
+  }
+
+  @ViewBuilder private func heading(_ group: RoutinesPage.Group) -> some View {
     let name =
       switch group.kind.type {
       case "shared": String(localized: "Shared with me")
@@ -98,7 +132,13 @@ struct RoutinesView: View {
       case "none": String(localized: "No category")
       default: Words.name(group.kind.name ?? "")
       }
-    return Heading(name, hint: "\(group.routines.count)")
+    if group.kind.type == "category", let id = group.kind.id {
+      Heading(title: name, hint: "\(group.routines.count)", mark: { EmptyView() }) {
+        CategoryMenu(id: id, kind: group.kind)
+      }
+    } else {
+      Heading(name, hint: "\(group.routines.count)")
+    }
   }
 
   @ViewBuilder private func routines(_ group: RoutinesPage.Group, _ page: RoutinesPage) -> some View {
@@ -171,6 +211,48 @@ struct RoutinesView: View {
         .padding(.trailing, 4)
         .pageRow()
       }
+    }
+  }
+}
+
+/// What can be done with a category, at the end of its heading.
+private struct CategoryMenu: View {
+  let id: String
+  let kind: RoutinesPage.Group.Kind
+  @Environment(Session.self) private var session
+  @State private var renaming = false
+  @State private var name = ""
+
+  var body: some View {
+    Menu {
+      Button {
+        name = kind.name ?? ""
+        renaming = true
+      } label: {
+        Label { Text("Rename") } icon: { Icon.edit.image() }
+      }
+      if kind.up == true {
+        Button("Move up", systemImage: "arrow.up") { session.change(.move(id, up: true)) }
+      }
+      if kind.down == true {
+        Button("Move down", systemImage: "arrow.down") { session.change(.move(id, up: false)) }
+      }
+      Button(role: .destructive) { session.change(.delete(id)) } label: {
+        Label { Text("Delete category") } icon: { Icon.trash.image() }
+      }
+    } label: {
+      Glyph(.more, 16).foregroundStyle(Tone.subtleForeground)
+        .frame(width: 44, height: 40).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .padding(.trailing, -14)
+    .accessibilityLabel("Category menu")
+    .accessibilityIdentifier("category \(kind.name ?? "")")
+    .unsaved(renaming)
+    .alert("Rename category", isPresented: $renaming) {
+      TextField("Category name", text: $name)
+      Button("Save") { session.change(.rename(id, to: name)) }
+      Button("Cancel", role: .cancel) {}
     }
   }
 }
