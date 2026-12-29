@@ -31,12 +31,15 @@
 
   let {
     taskId,
+    formerIds = [],
     items,
     onchange,
     ondelete,
   }: {
     /** The task the lines are of */
     taskId: string;
+    /** Its IDs in the lists it was in before (Task.formerIds) */
+    formerIds?: string[];
     /** Open lines first, each by order (Task.checklist) */
     items: ChecklistItem[];
     /**
@@ -142,8 +145,9 @@
   const at = untrack(() => ({ task: taskId, last: open.at(-1)?.order ?? null }));
   $effect(() => {
     const [task, last] = [taskId, open.at(-1)?.order ?? null];
-    // Another task in the same details: what was typed is the one's it was typed for.
-    if (task !== at.task) untrack(addTyped);
+    // Another task in the same details: what was typed is the one's it was typed for. (The same
+    // one moved to another list, here or on another device, is typed on.)
+    if (task !== at.task && !untrack(() => formerIds.includes(at.task))) untrack(addTyped);
     Object.assign(at, { task, last });
   });
 
