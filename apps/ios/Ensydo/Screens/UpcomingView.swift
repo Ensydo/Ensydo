@@ -42,6 +42,67 @@ struct UpcomingView: View {
   }
 
   private var page: some View {
+    // One header for both, as on a list's page.
+    ZStack {
+      if model.isBoard { SmartBoardView(page: model, nothing: nothing) } else { rows }
+    }
+    .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top + 16 } action: { line = $1 }
+    .header(
+      Words.month(of: day), about: String(day.prefix(4)), root: true,
+      heading: model.shown.model.map { up in
+        !up.pinned.isEmpty || !up.parts.isEmpty || !up.events.days.isEmpty
+          || up.groups.contains { !$0.rows.isEmpty }
+      } ?? false,
+      fixed: model.isBoard,
+      tools: HStack(spacing: 0) {
+        // There from the first frame, so that the header stays as it is from one view to the next.
+        TodayButton(
+          there: model.isBoard || model.shown.model.map { selected($0) == $0.today } ?? true
+        ) {
+          bare = false
+          picked = nil
+          goal = Goal(place: Jump.top)
+        }
+        PageMenu(
+          page: model, finding: $finding,
+          selects: model.shown.model.map { !headings($0).isEmpty } ?? false)
+      },
+      staying: AnyView(
+        VStack(spacing: 0) {
+          tabs
+          // It goes to a day of the rows.
+          if !model.isBoard, let up = model.shown.model {
+            WeekStrip(hub: hub, today: up.today, selected: selected(up)) { pick($0, up) }
+              // Seven to a line: larger ones don't fit.
+              .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+              .padding(.top, 4)
+          }
+        }
+      ),
+      below: PageFilter.below(
+        model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
+    ) { Glyph(.calendarRange, 30).foregroundStyle(Tone.red) }
+    .addButton(from: .upcoming) { model.filter.keep($0) }
+    .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
+    .selecting(picking)
+    .onScrollPhaseChange { if $1 == .interacting { picked = nil } }
+    // Nothing is done to tasks that aren't shown any more.
+    .onChange(of: model.filter) { picking.end() }
+    .sheet(item: $filtering) {
+      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter)
+    }
+    .task(id: model.look) { await model.run() }
+    // An event ends.
+    .task(id: model.shown.model?.events.nextChangeAt) {
+      await session.tick(at: model.shown.model?.events.nextChangeAt)
+    }
+  }
+
+  private var nothing: LocalizedStringResource {
+    model.narrowed ? "No tasks match this filter." : "Nothing coming up"
+  }
+
+  private var rows: some View {
     List {
       if let up = model.shown.model {
         let groups = up.groups.filter { shows($0, up) }
@@ -74,12 +135,7 @@ struct UpcomingView: View {
         if schedule {
           ScheduleHeading().id("schedule")
           ForEach(up.events.days) { day in
-            Text(Words.dayName(day.date, days: day.days)).type(Typography.xs)
-              .foregroundStyle(Tone.mutedForeground)
-              .accessibilityAddTraits(.isHeader)
-              .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 2)
-              .pageRow()
-            events(day)
+            ScheduleDay(day: day)
           }
         }
         if up.options.doneMode == "section", !up.done.isEmpty {
@@ -91,52 +147,6 @@ struct UpcomingView: View {
     }
     .page()
     .animation(.snappy, value: model.shown.model)
-    .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top + 16 } action: { line = $1 }
-    .header(
-      Words.month(of: day), about: String(day.prefix(4)), root: true,
-      heading: model.shown.model.map { up in
-        !up.pinned.isEmpty || !up.parts.isEmpty || !up.events.days.isEmpty
-          || up.groups.contains { !$0.rows.isEmpty }
-      } ?? false,
-      tools: HStack(spacing: 0) {
-        // There from the first frame, so that the header stays as it is from one view to the next.
-        TodayButton(there: model.shown.model.map { selected($0) == $0.today } ?? true) {
-          bare = false
-          picked = nil
-          goal = Goal(place: Jump.top)
-        }
-        PageMenu(
-          page: model, finding: $finding,
-          selects: model.shown.model.map { !headings($0).isEmpty } ?? false)
-      },
-      staying: AnyView(
-        VStack(spacing: 0) {
-          tabs
-          if let up = model.shown.model {
-            WeekStrip(hub: hub, today: up.today, selected: selected(up)) { pick($0, up) }
-              // Seven to a line: larger ones don't fit.
-              .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-              .padding(.top, 4)
-          }
-        }
-      ),
-      below: PageFilter.below(
-        model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
-    ) { Glyph(.calendarRange, 30).foregroundStyle(Tone.red) }
-    .addButton(from: .upcoming) { model.filter.keep($0) }
-    .jumps(model.shown.model.map(headings), finding: finding)
-    .selecting(picking)
-    .onScrollPhaseChange { if $1 == .interacting { picked = nil } }
-    // Nothing is done to tasks that aren't shown any more.
-    .onChange(of: model.filter) { picking.end() }
-    .sheet(item: $filtering) {
-      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter)
-    }
-    .task(id: model.look) { await model.run() }
-    // An event ends.
-    .task(id: model.shown.model?.events.nextChangeAt) {
-      await session.tick(at: model.shown.model?.events.nextChangeAt)
-    }
   }
 
   /// The page's headings, from top to bottom.

@@ -172,6 +172,7 @@ guide testGuide
 arranging testArrangingLists
 arranging-far testArrangingScrollsAlong
 board testBoard
+today-board testTodayAsABoard
 calendars testCalendarAndUpdates
 calendar-dragging testCalendarDragging
 calendar-layers testCalendarLayers

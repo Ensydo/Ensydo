@@ -66,6 +66,44 @@ struct GatheredView: View {
   }
 
   var body: some View {
+    // One header for both, as on a list's page.
+    ZStack {
+      if model.isBoard, model.shown.model != nil {
+        SmartBoardView(page: model, nothing: nothing)
+      } else {
+        rows
+      }
+    }
+    .header(
+      name, about: about,
+      heading: !model.isBoard
+        && model.shown.model?.groups.first.map { GroupHeading.shows($0.key) } ?? false,
+      fixed: model.isBoard,
+      tools: model.shown.model.map { page in
+        PageMenu(
+          page: model, finding: $finding, selects: page.groups.contains { !$0.rows.isEmpty })
+      },
+      below: PageFilter.below(
+        model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
+    ) { mark }
+    .modifier(Plus(from: from, note: what == .notes ? { addNote() } : nil) { model.filter.keep($0) })
+    .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
+    .selecting(picking)
+    // Nothing is done to tasks that aren't shown any more.
+    .onChange(of: model.filter) { picking.end() }
+    .sheet(item: $filtering) {
+      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter)
+    }
+    .task(id: model.look) { await model.run() }
+    .task(id: model.shown.model?.nextChangeAt) {
+      // A note turns a week old while the page is open.
+      guard let at = model.shown.model?.nextChangeAt else { return }
+      try? await Task.sleep(for: .seconds(max(1, Double(at) / 1000 - Date.now.timeIntervalSince1970)))
+      if !Task.isCancelled { session.tick() }
+    }
+  }
+
+  private var rows: some View {
     List {
       if case .missing = model.shown {
         EmptyPage(title: "This filter is gone", text: "It was deleted, here or on another device.")
@@ -87,31 +125,6 @@ struct GatheredView: View {
     }
     .page()
     .animation(.snappy, value: model.shown.model)
-    .header(
-      name, about: about,
-      heading: model.shown.model?.groups.first.map { GroupHeading.shows($0.key) } ?? false,
-      tools: model.shown.model.map { page in
-        PageMenu(
-          page: model, finding: $finding, selects: page.groups.contains { !$0.rows.isEmpty })
-      },
-      below: PageFilter.below(
-        model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
-    ) { mark }
-    .modifier(Plus(from: from, note: what == .notes ? { addNote() } : nil) { model.filter.keep($0) })
-    .jumps(model.shown.model.map(headings), finding: finding)
-    .selecting(picking)
-    // Nothing is done to tasks that aren't shown any more.
-    .onChange(of: model.filter) { picking.end() }
-    .sheet(item: $filtering) {
-      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter)
-    }
-    .task(id: model.look) { await model.run() }
-    .task(id: model.shown.model?.nextChangeAt) {
-      // A note turns a week old while the page is open.
-      guard let at = model.shown.model?.nextChangeAt else { return }
-      try? await Task.sleep(for: .seconds(max(1, Double(at) / 1000 - Date.now.timeIntervalSince1970)))
-      if !Task.isCancelled { session.tick() }
-    }
   }
 
   /// The page's headings, from top to bottom.
