@@ -58,7 +58,10 @@ runs:
     - name: Start the Rust server
       shell: bash
       run: |
-        ENSYDO_IMAGE=ensydo-rs:ci docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml up -d --wait
+        export ENSYDO_IMAGE=ensydo-rs:ci
+        dc=(docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml)
+        dev/stack-pull.sh "${dc[@]}"
+        "${dc[@]}" up -d --wait
         for _ in $(seq 1 60); do curl -sf http://127.0.0.1:8080/api/health > /dev/null && break; sleep 2; done
         curl -sf http://127.0.0.1:8080/api/health
     - name: Set up Node
