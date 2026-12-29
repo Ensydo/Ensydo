@@ -303,6 +303,12 @@ export function values(payload: unknown, at = ''): Map<string, { value: string; 
   return out;
 }
 
+/** A task's name, under this ID of it */
+export const titled = (id: string, r: LocalRecord) => {
+  const title = values(r.payload).get('title');
+  return title ? `${id} ${title.value}` : '';
+};
+
 /** The same records; a failure shows only those that differ. */
 export const expectEqual = (now: string[], want: string[]) =>
   expect({ gone: missing(want, now), added: missing(now, want) }).toEqual({ gone: [], added: [] });
@@ -589,6 +595,8 @@ export async function expectNewer(
     gone: Set<string>;
     twice: Set<string>;
     mayLack?: (r: LocalRecord, file: string) => Promise<boolean>;
+    /** Whether someone gave the task the name it has here, under an ID it had before */
+    called?: (r: LocalRecord) => boolean;
     /** Lists that may be there twice */
     lists?: (r: LocalRecord) => boolean;
   },
@@ -729,7 +737,8 @@ export async function expectNewer(
           if ((is.get(k)?.time ?? '') > was.time)
             for (const t of gone) if (was.value.includes(t)) over.add(t);
       }
-      // …or, deleted for good after it was renamed, comes back under a new ID with that name.
+      // …or, deleted for good after it was renamed, comes back under a new ID with that name (one
+      // that someone gave it, not just any newer one).
       const again = (await all(into.engine)).flatMap((r) =>
         ((fieldsOf(r).formerIds as string[]) ?? []).map((id) => [id, r] as const),
       );
@@ -737,7 +746,7 @@ export async function expectNewer(
       for (const r of now.filter((n) => !here.has(n.id) && by.has(n.id))) {
         const was = values(r.payload).get('title');
         const is = values(by.get(r.id)!.payload).get('title');
-        if (was && is && is.time > was.time)
+        if (was && is && is.time > was.time && others?.called?.(by.get(r.id)!))
           for (const t of gone) if (was.value.includes(t)) over.add(t);
       }
       return over;
@@ -772,6 +781,12 @@ export async function expectNewer(
       .flatMap((r) => (fieldsOf(r).formerIds as string[]) ?? []),
   );
   const went = (id: string) => !former.has(id) || !still.has(id);
+  // (It's really there then: its text alone may be the duplicate's.)
+  const ids = new Set(end.flatMap((r) => [r.id, ...((fieldsOf(r).formerIds as string[]) ?? [])]));
+  const lost = b.records.filter(
+    (r) => typeOf(r) === 'item' && !fieldsOf(r).deletedAt && former.has(r.id) && !ids.has(r.id),
+  );
+  expect(lost.map(whole)).toEqual([]);
   for (const t of texts(duplicates)) {
     // Those here, and those only the backup has
     const were = new Set(having(before, t).map((r) => r.id));
