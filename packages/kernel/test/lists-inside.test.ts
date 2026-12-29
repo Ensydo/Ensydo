@@ -187,7 +187,7 @@ it('someone who may only read a list moves it in their own sidebar without touch
   expect(await nested(bob, chores)).toMatchObject({ sharedParent: home });
   await nestList(bob.s, await bob.lists(), await nested(bob, chores), mine);
   // Nothing of the list waits to be sent, which the server would refuse for good.
-  expect((await bob.engine.storage.dirty()).filter((r) => r.space_id === chores)).toEqual([]);
+  expect((await bob.engine.storage.dirty()).filter((r) => r.spaceId === chores)).toEqual([]);
   expect(await nested(bob, chores)).toMatchObject({ sharedParent: home });
 });
 
