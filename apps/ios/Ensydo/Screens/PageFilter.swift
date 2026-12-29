@@ -2,28 +2,28 @@ import EnsydoKit
 import SwiftUI
 
 // @feature:views.page-filter
-/// Under a page's title: the words its tasks must have, while that's open, and which tags it shows,
-/// while they have some.
+/// Under a page's title: the words its tasks must have, while that's open, and what else it
+/// is filtered by.
 struct PageFilter: View {
   let offers: ListFilters?
   @Binding var filter: ListFilter
-  /// The tags' sheet.
-  @Binding var open: Bool
+  /// The sheet open.
+  @Binding var open: FilterBy?
   @Binding var finding: Bool
 
   /// It, where there's anything of it.
   static func below(
-    _ offers: ListFilters?, _ filter: Binding<ListFilter>, open: Binding<Bool>,
+    _ offers: ListFilters?, _ filter: Binding<ListFilter>, open: Binding<FilterBy?>,
     finding: Binding<Bool>
   ) -> AnyView? {
-    guard finding.wrappedValue || offers?.tags.isEmpty == false else { return nil }
+    guard finding.wrappedValue || offers?.any == true else { return nil }
     return AnyView(PageFilter(offers: offers, filter: filter, open: open, finding: finding))
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       if finding { Find(filter: $filter, finding: $finding).transition(.opacity) }
-      if let offers { TagFilter(offers: offers, filter: $filter, open: $open) }
+      if let offers { FilterChips(offers: offers, filter: $filter, open: $open) }
     }
   }
 
