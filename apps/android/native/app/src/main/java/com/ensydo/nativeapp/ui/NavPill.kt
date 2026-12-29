@@ -163,10 +163,11 @@ fun Modifier.pickable(picks: PickRegistry, key: String): Modifier {
 
 /**
  * Which bar it is: with the user's own places, or the new navigation's [five] ([BarTrial]), a little
- * wider and lower; the pill's [height], and whether its places' names show ([labels]).
+ * wider and lower; the pill's [height], whether its places' names show ([labels]), and
+ * whether there is a bar at all ([pill]: not beside Browse's own column, where only the + is left).
  */
 @Immutable
-data class BarShape(val five: Boolean, val height: Dp = usual(five), val labels: Boolean = true) {
+data class BarShape(val five: Boolean, val height: Dp = usual(five), val labels: Boolean = true, val pill: Boolean = true) {
     /** How much taller than usual (or lower, below zero): what the room pages leave under them changes by. */
     val grown: Dp get() = height - usual(five)
 
@@ -232,7 +233,7 @@ object Bar {
     val cardPad = 6.dp
 
     /** The +'s bottom above the pill's. */
-    fun plusRise(shape: BarShape): Dp = height(shape) + plusLift
+    fun plusRise(shape: BarShape): Dp = if (shape.pill) height(shape) + plusLift else 0.dp
 
     /** The top of the bar with its +, above the pill's bottom. */
     fun top(shape: BarShape): Dp = plusRise(shape) + plus
@@ -541,7 +542,7 @@ fun BarLayer(
             val gone = Modifier.overLayer { alpha = away.value }
             // The surface: shadow, fill and edge drawn from the morphing shape every frame.
             val path = remember { Path() }
-            Canvas(Modifier.fillMaxSize().then(gone).pane(pane)) {
+            if (barShape.pill) Canvas(Modifier.fillMaxSize().then(gone).pane(pane)) {
                 // (Browse is a sheet of its own, below: the pill stays a pill under it.)
                 val m = if (sheet) 0f else cards.e
                 val r = morphRect(cards, w, pillX, pillTop, pillBottom, px)
@@ -589,7 +590,7 @@ fun BarLayer(
             }
 
             // The pill's own row of buttons, with the capsule behind the current one.
-            CompositionLocalProvider(LocalColors provides look.on) {
+            if (barShape.pill) CompositionLocalProvider(LocalColors provides look.on) {
                 BarButtons(
                     ui = ui,
                     cards = cards,
@@ -617,7 +618,7 @@ fun BarLayer(
                 homeEnd = Bar.edge(barShape),
                 homeBottom = barBottom + Bar.plusRise(barShape),
                 size = Bar.plus,
-                inboxBottom = barBottom + (Bar.height(barShape) - Bar.plus) / 2,
+                inboxBottom = if (barShape.pill) barBottom + (Bar.height(barShape) - Bar.plus) / 2 else barBottom,
                 inboxHeight = Bar.plus,
             )
             if (plus) PlusButton(
@@ -656,7 +657,7 @@ fun BarLayer(
             HoldMenu(
                 ui = ui,
                 g = hold,
-                plusCenter = Offset(w - edge - Bar.plus.value * px / 2f, pillBottom - (Bar.plusRise(barShape) + Bar.plus / 2).value * px),
+                plusCenter = Offset(LocalColumns.current.browse.value * px + w - edge - Bar.plus.value * px / 2f, pillBottom - (Bar.plusRise(barShape) + Bar.plus / 2).value * px),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = Bar.edge(barShape), bottom = barBottom + Bar.top(barShape) + 12.dp),
