@@ -398,6 +398,31 @@ describe('shared habits', () => {
     ).toEqual([]);
   });
 
+  it('one put away stays put away when it moves', async () => {
+    const { engine, list } = await setup();
+    const archivedAt = '2026-10-20T08:00:00.000Z';
+    const own = await createHabit(engine, { name: 'Run', order: 'a0', startDate: '2026-10-01' });
+    await updateHabit(engine, own, { archivedAt });
+    const shared = await moveHabit(engine, own, list);
+    expect((await habitOf(engine, shared))?.archivedAt).toBe(archivedAt);
+    const back = await moveHabit(engine, shared, null);
+    expect((await habitOf(engine, back))?.archivedAt).toBe(archivedAt);
+  });
+
+  it('switched to Each of us, whoever switched it goes on with it', async () => {
+    const { engine, list } = await setup();
+    const id = await createHabit(
+      engine,
+      { name: 'Run', order: 'a0', startDate: '2026-10-01', mode: 'together' },
+      list,
+    );
+    await setCheckin(engine, id, '2026-10-28', { count: 1 });
+    expect(await moveHabit(engine, id, list, 'each')).toBe(id);
+    const [h] = await view(engine);
+    expect(h).toMatchObject({ mode: 'each', joined: [me], takesPart: true });
+    expect(h?.data.checkins['2026-10-28']?.count).toBe(1);
+  });
+
   it('a habit in a list in the trash is hidden', async () => {
     const { engine, list } = await setup();
     await createHabit(engine, { name: 'Water plants', order: 'a0', startDate: '2026-10-01' }, list);
