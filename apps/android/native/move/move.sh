@@ -1139,7 +1139,20 @@ for node in ET.parse(sys.argv[1]).iter('node'):
 sys.exit(1)
 PY
 }
-# Where the next tap goes, in either app; it gets there first (a menu open, a field there).
+# Where $1 is once a finger has brought it up: Browse opens at half height, with its lists below the edge.
+# Not where only its edge shows, at the very bottom: a touch there is the system's.
+reached() {
+  local at size x y
+  size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
+  x=${size%x*} y=${size#*x}
+  for _ in $(seq 1 10); do
+    at=$(at "$1" 0 2> /dev/null) && [ "${at#* }" -lt $((y * 95 / 100)) ] && { echo "$at"; return 0; }
+    device input swipe $((x / 2)) $((y * 70 / 100)) $((x / 2)) $((y * 45 / 100)) 600
+    sleep 1
+  done
+  at "$1" 0
+}
+# Where the next tap goes, in either app; it gets there first (a menu open and pulled up, a field there).
 spot() { # <app> <what>
   local size at view where=
   size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
@@ -1166,7 +1179,7 @@ spot() { # <app> <what>
     Today) at=$(at nav-slot-1) ;;
     tick) at=$(at "$(dump > "$OUT/ui.xml"; grep -oE 'resource-id="check-[0-9a-f-]+"' "$OUT/ui.xml" | sed -n 's/.*"\(.*\)"/\1/;2p')") ;;
     search) at=$(at page-search) ;;
-    *) tap nav-browse && sleep 1.5 && at=$(at "~$2") ;;
+    *) tap nav-browse && sleep 1.5 && at=$(reached "~$2") ;;
   esac || return 1
   awk -v p="$at" -v w="${size%x*}" -v h="${size#*x}" 'BEGIN { split(p, q, " "); printf "%.4f,%.4f\n", q[1] / w, q[2] / h }'
 }
