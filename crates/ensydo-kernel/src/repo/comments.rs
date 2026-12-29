@@ -6,7 +6,7 @@ use indexmap::IndexSet;
 use serde_json::{Value, json};
 
 use super::attachments::file_entry;
-use super::gone::{find_item, item_here};
+use super::gone::{find_item, id_here, item_here};
 use super::items::CopyIds;
 use super::write::{fresh, key_id_for, update_fields, update_fields_typed};
 use super::{Result, fail, fields_of, iso_string, parse_date, str_field, type_of};
@@ -212,6 +212,41 @@ async fn moved_copy<St: StorageAdapter, T: Transport, Sh: Shell>(
     };
     let copy = MovedIds(engine).copy_id(comment, &now.id).await?;
     Ok(engine.storage.get(&copy).await?.map(|_| copy))
+}
+
+/// Where `author`'s comment `id` is now: its own ID, or if it's gone because its task (`item_id`) was
+/// moved, its copy's on the task there. A move gives that a new random ID and keeps who wrote it and
+/// when (`created_at`), so it's found by those; of several written at the same moment (an import's)
+/// it's the one that says `was`. `None`: nowhere, or can't tell which.
+///
+/// # Errors
+/// The storage's.
+pub async fn comment_here<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    item_id: &str,
+    author: &str,
+    created_at: &str,
+    was: Option<&str>,
+) -> Result<Option<String>> {
+    if engine.storage.get(id).await?.is_some() {
+        return Ok(Some(id.to_owned()));
+    }
+    let item = id_here(engine, item_id).await?;
+    let mut same = comments_of(engine, &[item], None).await?;
+    let says = |r: &LocalRecord, field: &str, value: &str| {
+        r.payload
+            .as_ref()
+            .is_some_and(|p| str_field(fields_of(p), field) == Some(value))
+    };
+    same.retain(|r| says(r, "author", author) && says(r, "createdAt", created_at));
+    if same.len() > 1 {
+        same.retain(|r| was.is_some_and(|w| says(r, "body", w)));
+    }
+    Ok(match same.as_slice() {
+        [one] => Some(one.id.clone()),
+        _ => None,
+    })
 }
 
 /// The task a comment is for, with the comment's files (`up`, by the list they went up to) copied to
