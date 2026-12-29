@@ -3465,13 +3465,13 @@ async fn undo(
         }
         Back::Trash(ids) => untrash(engine, ids, wrote).await,
         Back::Restored(ids) => {
-            let deleted_at = iso_string(now).map_err(|e| e.to_string())?;
-            // Each alone, as it was restored: its subtasks weren't.
-            let trash = ids
-                .into_iter()
-                .map(|id| (id, one("deletedAt", Value::from(deleted_at.clone()))))
-                .collect();
-            put_back(engine, trash, wrote).await
+            // Its subtasks too, as Delete's: one that came along out of the trash was hidden with
+            // the deleted list, and would be left loose in the Inbox. Those in the trash stay.
+            for id in ids {
+                let gone = trash_tree(engine, &id, now).await;
+                wrote.extend(gone.map_err(|e| e.to_string())?);
+            }
+            Ok(())
         }
         Back::Routine(routine, ids) => {
             // The task first: if the rest fails, nothing is missing.
