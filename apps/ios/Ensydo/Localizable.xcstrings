@@ -15961,6 +15961,16 @@
         }
       }
     },
+    "This note is in the trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Notiz ist im Papierkorb"
+          }
+        }
+      }
+    },
     "This password doesn’t open your tasks yet: the recovery key does, and from then on your password too.": {
       "localizations": {
         "de": {
@@ -16077,6 +16087,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Platz öffnet"
+          }
+        }
+      }
+    },
+    "This task is in the trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Aufgabe ist im Papierkorb"
           }
         }
       }
