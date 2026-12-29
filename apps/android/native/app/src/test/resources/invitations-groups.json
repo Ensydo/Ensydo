@@ -1,0 +1,43 @@
+{
+  "screen": "invitations",
+  "invitations": [],
+  "requests": [],
+  "groups": [
+    {
+      "inviteId": "i1",
+      "groupId": "g1",
+      "group": null,
+      "lists": 2,
+      "name": "Bob Builder",
+      "email": "bob@example.com",
+      "shownEmail": "bob@example.com",
+      "avatar": {
+        "picture": null,
+        "color": "teal",
+        "letters": "BB"
+      },
+      "fingerprint": "9234 2a00 b7b7 38e5 542e f9c6 06eb 586d",
+      "keyChanged": false,
+      "canAccept": false
+    }
+  ],
+  "groupRequests": [
+    {
+      "requestId": "q1",
+      "spaceId": "g2",
+      "fromId": "u3",
+      "name": "carol.miller",
+      "email": "carol.miller@example.com",
+      "avatar": {
+        "picture": null,
+        "color": "green",
+        "letters": "CM"
+      },
+      "fingerprint": "9234 2a00 b7b7 38e5 542e f9c6 06eb 586d",
+      "keyChanged": false,
+      "accepted": false
+    }
+  ],
+  "askName": false,
+  "nameGuess": "Alice"
+}

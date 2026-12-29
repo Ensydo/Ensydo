@@ -110,6 +110,8 @@ struct Shell {
     shares: Value,
     /// How often `GET /shares` was asked.
     asked: usize,
+    /// What `GET /groups` answers; none: it fails.
+    groups: Option<Value>,
     /// The shares declined (`DELETE /shares/<id>`).
     declined: Vec<String>,
     /// The share requests answered (`POST /shares/requests/<id>/<answer>`): `<id>/<answer>`.
@@ -144,6 +146,7 @@ impl Shell {
             meta: BTreeMap::from([("keyedIds".into(), "2".into())]),
             shares: json!({ "shares": [] }),
             asked: 0,
+            groups: None,
             declined: Vec::new(),
             answered: Vec::new(),
             made_profile: 0,
@@ -269,6 +272,14 @@ impl Shell {
                 self.meta.insert(key.clone(), value.clone());
                 Answer::Put { conflicts: vec![] }
             }
+            StorageOp::Versions => Answer::Versions {
+                versions: self
+                    .records
+                    .values()
+                    .map(|r| (r.id.clone(), r.rev, r.seq))
+                    .collect(),
+            },
+            StorageOp::Pending => all(&|r| r.pending.is_some()),
             StorageOp::RemoveUnchanged { .. } => Answer::Ids { ids: vec![] },
             StorageOp::Remove { .. } | StorageOp::Clear => Answer::Done,
             _ => Answer::Records { records: vec![] },
@@ -334,6 +345,12 @@ impl Shell {
             body: serde_json::to_vec(body).unwrap(),
         };
         let method = format!("{method:?}").to_lowercase();
+        if path == "/groups"
+            && method == "get"
+            && let Some(groups) = &self.groups
+        {
+            return ok(groups);
+        }
         if path.ends_with("/shares") && method == "get" {
             self.asked += 1;
             return ok(&self.shares);
@@ -860,6 +877,100 @@ fn the_native_apps_share_requests_sample_is_the_cores() {
         std::fs::read_to_string(&path).unwrap_or_default(),
         json,
         "the native app's sample share-requests.json is out of date: UPDATE_FIXTURES=1 cargo test"
+    );
+}
+
+/// What `GET /groups` has waiting: Bob's invitation to a group with two lists (sealed to someone
+/// else, so its name can't be opened here), and Carol's request to add the user to one of hers.
+fn waiting_groups() -> Value {
+    json!({
+        "groups": [],
+        "invites": [{
+            "id": "i1", "groupId": "g1", "sealed": "not-sealed-to-this-user",
+            "from": { "id": "u2", "email": "bob@example.com", "publicKey": KEY },
+            "shares": [
+                invite("s1", "l1", "u2", "bob@example.com", None),
+                invite("s2", "l2", "u2", "bob@example.com", None),
+            ],
+        }],
+        "requests": [{
+            "id": "q1", "groupId": "g2", "expiresAt": "2025-12-20T00:00:00.000Z",
+            "from": { "id": "u3", "email": "carol.miller@example.com", "publicKey": KEY },
+        }],
+    })
+}
+
+#[test]
+fn invitations_and_requests_to_groups_stand_next_to_the_lists() {
+    let mut s = Shell::started();
+    s.groups = Some(waiting_groups());
+    s.show(ScreenKey::Invitations);
+    let screen = s.screen();
+    assert!(screen.invitations.is_empty() && screen.requests.is_empty());
+    let [bob] = &screen.groups[..] else {
+        panic!("one invitation to a group: {:?}", screen.groups)
+    };
+    assert_eq!(
+        (bob.invite_id.as_str(), bob.group_id.as_str()),
+        ("i1", "g1")
+    );
+    assert_eq!((bob.name.as_str(), bob.lists), ("Bob Builder", 2));
+    assert!(!bob.fingerprint.is_empty() && !bob.key_changed);
+    assert!(bob.group.is_none() && !bob.can_accept, "can't be opened");
+    let [carol] = &screen.group_requests[..] else {
+        panic!("one request: {:?}", screen.group_requests)
+    };
+    assert_eq!(
+        (carol.request_id.as_str(), carol.space_id.as_str()),
+        ("q1", "g2")
+    );
+    // The server can't say now: what was shown stays.
+    s.groups = None;
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    assert_eq!(s.screen().groups, screen.groups);
+}
+
+/// The apps send their answers as JSON: the names and fields they use.
+#[test]
+fn the_apps_answers_about_groups_are_the_cores_events() {
+    for event in [
+        json!({ "feature": "groups", "event": "acceptInvitation", "now": T0, "invite": "i1",
+                "group": "g1", "expectedFingerprint": "9234", "keyChanged": false }),
+        json!({ "feature": "groups", "event": "declineInvitation", "now": T0, "invite": "i1" }),
+        json!({ "feature": "groups", "event": "acceptRequest", "now": T0, "request": "q1",
+                "group": "g2", "from": "u3", "email": "carol.miller@example.com",
+                "expectedFingerprint": "9234", "keyChanged": true }),
+        json!({ "feature": "groups", "event": "declineRequest", "now": T0, "request": "q1" }),
+    ] {
+        let read: Result<Event, _> = serde_json::from_value(event.clone());
+        assert!(matches!(read, Ok(Event::Groups(_))), "{event}: {read:?}");
+    }
+}
+
+/// What the native app's tests of group invitations draw (apps/android/native/app/src/test/
+/// resources/invitations-groups.json, written anew with `UPDATE_FIXTURES=1`): [`waiting_groups`].
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_group_invitations_sample_is_the_cores() {
+    let mut s = Shell::started();
+    s.groups = Some(waiting_groups());
+    s.show(ScreenKey::Invitations);
+    let screen = s.core.screen(&ScreenKey::Invitations).unwrap();
+    let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
+    let path = format!(
+        "{}/../../apps/android/native/app/src/test/resources/invitations-groups.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap_or_default(),
+        json,
+        "the native app's sample invitations-groups.json is out of date: UPDATE_FIXTURES=1 cargo test"
     );
 }
 
