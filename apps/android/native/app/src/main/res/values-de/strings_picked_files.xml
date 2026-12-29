@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A picked file that isn't attached yet, offered again on its task's card (attachments.add). -->
+<resources>
+    <string name="attachment_picked_kept">Noch nicht hochgeladen.</string>
+    <string name="attachment_picked_discard_text">Die Datei wurde nicht hochgeladen und wird nicht angehängt. Die Datei selbst wird nicht gelöscht.</string>
+</resources>

@@ -216,14 +216,18 @@ private fun UploadRow(u: Upload) {
 
 /**
  * A photo or scan whose upload didn't succeed, kept on this device until it does: its badge and
- * name, what became of it, and Try again and Save (to Downloads, so it's safe elsewhere too).
+ * name, what became of it, and Try again and Save (to Downloads, so it's safe elsewhere too). A
+ * file picked from this device ([KeptFile.picked]) has no Save: it's still where it was picked.
  */
 // @feature:attachments.camera-scan
 @Composable
 private fun KeptRow(k: KeptFile, onRetry: (KeptFile) -> Unit, onSave: ((KeptFile) -> Unit)?, onDiscard: ((KeptFile) -> Unit)?) {
     val c = LocalColors.current
     var asking by remember(k.path) { mutableStateOf(false) }
+    // @feature:attachments.add
+    val picked = k.picked
     val (kind, label) = when {
+        picked != null -> pickedBadge(picked.name, picked.kind)
         k.name.endsWith(".pdf", ignoreCase = true) -> "pdf" to "PDF"
         k.name.endsWith(".png", ignoreCase = true) -> "image" to "PNG"
         // @feature:attachments.drawing
@@ -238,17 +242,17 @@ private fun KeptRow(k: KeptFile, onRetry: (KeptFile) -> Unit, onSave: ((KeptFile
             ) { Txt(label, Type.microNumber, c.onAttachmentTint) }
             Column(Modifier.weight(1f)) {
                 Txt(k.name, Type.body, c.foreground, maxLines = atLarge())
-                Txt(stringResource(R.string.attachment_kept), Type.xs, c.mutedForeground, maxLines = atLarge(5, usual = 2))
+                Txt(stringResource(if (picked == null) R.string.attachment_kept else R.string.attachment_picked_kept), Type.xs, c.mutedForeground, maxLines = atLarge(5, usual = 2))
             }
         }
         FlowRow(Modifier.padding(start = 40.dp)) {
             TextButton({ onRetry(k) }, Modifier.testTag("attachment-retry")) { Text(stringResource(R.string.attachment_retry)) }
-            if (onSave != null) TextButton({ onSave(k) }, Modifier.testTag("attachment-save")) { Text(stringResource(R.string.save)) }
+            if (onSave != null && picked == null) TextButton({ onSave(k) }, Modifier.testTag("attachment-save")) { Text(stringResource(R.string.save)) }
             // A way out for an upload that keeps failing: the only copy goes, so it asks first.
             if (onDiscard != null) TextButton({ asking = true }, Modifier.testTag("attachment-discard")) { Text(stringResource(R.string.attachment_discard), color = c.destructive) }
         }
         if (asking && onDiscard != null) {
-            DiscardKeptDialog(k.name, onDiscard = { asking = false; onDiscard(k) }, onCancel = { asking = false })
+            DiscardKeptDialog(k, onDiscard = { asking = false; onDiscard(k) }, onCancel = { asking = false })
         }
         when (k.saved) {
             true -> Txt(stringResource(R.string.attachment_downloaded, k.name), Type.xs, c.mutedForeground, Modifier.padding(start = 48.dp).announced().testTag("attachment-kept-saved"), maxLines = atLarge())
@@ -258,12 +262,31 @@ private fun KeptRow(k: KeptFile, onRetry: (KeptFile) -> Unit, onSave: ((KeptFile
     }
 }
 
-/** "Discard Photo….jpg?": the only copy of a file that wasn't uploaded goes (styled like the app's other questions). */
+/** The badge of a picked file the core hasn't seen yet: its tint's kind and its label, as the core's `kind_of` and `type_label` say them (what the app's own names show). */
+// @feature:attachments.add
+internal fun pickedBadge(name: String, mime: String): Pair<String, String> {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    val kind = when {
+        mime.startsWith("image/") -> "image"
+        mime.startsWith("video/") -> "video"
+        mime.startsWith("audio/") -> "audio"
+        ext == "pdf" || mime == "application/pdf" -> "pdf"
+        ext in setOf("xls", "xlsx", "ods", "csv", "tsv", "numbers") -> "sheet"
+        ext in setOf("ppt", "pptx", "odp", "key") -> "slides"
+        ext in setOf("doc", "docx", "odt", "rtf", "pages") -> "doc"
+        ext in setOf("zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz") -> "zip"
+        ext in setOf("txt", "md", "log", "json", "xml") || mime.startsWith("text/") -> "text"
+        else -> "other"
+    }
+    return kind to if (ext.length in 1..4) ext.uppercase() else "FILE"
+}
+
+/** "Discard Photo….jpg?": the only copy of a file that wasn't uploaded goes, or a picked one won't be attached (styled like the app's other questions). */
 // @feature:attachments.camera-scan
 @Composable
-private fun DiscardKeptDialog(name: String, onDiscard: () -> Unit, onCancel: () -> Unit) {
+private fun DiscardKeptDialog(k: KeptFile, onDiscard: () -> Unit, onCancel: () -> Unit) {
     ConfirmSheet(
-        "attachment-discard", stringResource(R.string.attachment_discard_title, name), stringResource(R.string.attachment_discard_text), stringResource(R.string.attachment_discard),
+        "attachment-discard", stringResource(R.string.attachment_discard_title, k.name), stringResource(if (k.picked == null) R.string.attachment_discard_text else R.string.attachment_picked_discard_text), stringResource(R.string.attachment_discard),
         onConfirm = onDiscard, onCancel = onCancel,
     )
 }

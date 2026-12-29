@@ -878,6 +878,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The files on new tasks' cards, until the task is added. (Before [keptDrafts], whose reading fills it.) */
     val draftFiles = DraftFiles()
 
+    /** The files picked and not attached yet: on this device, sealed. (Before [keptDrafts], whose reading asks it.) */
+    // @feature:attachments.add
+    private val pickedNotes = PickedNotes({ getApplication<Application>().noBackupFilesDir.resolve(PickedNotes.FILE) }, FileLeave(getApplication<Application>().contentResolver))
+
     /** A task's attachment writes (attach, cancel, remove, restore). */
     val attachments: AttachActions by lazy {
         val app = getApplication<Application>()
@@ -897,6 +901,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             copies = PastedCopies(app.contentResolver, { File(app.cacheDir, "pasted") }, { f -> FileProvider.getUriForFile(app, "${app.packageName}.files", f) }),
             inComments = commentFiles::own,
             forgetComments = commentFiles::forget,
+            notes = pickedNotes,
             drafts = draftFiles,
             previews = { previews },
             // As files shared into the app: an Inbox task named after them; its card doesn't open over what's being written.
@@ -919,6 +924,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // (No account yet: they go on the next card's key, which names it.)
         reopen = { draftFiles.open("", it) },
         leave = FileLeave(getApplication<Application>().contentResolver),
+        neededToo = pickedNotes::needed,
     ).also { it.load() }
 
     /** What's typed on a card and not added yet (CardLines.kt): on this device, sealed. */
@@ -929,6 +935,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     val commentFiles = CommentFiles(files::transferName, gone = { f ->
         attachments.discardPasted(f.map { it.uri })
         attachments.discardTaken(f)
+        attachments.dropNotes(f)
     }) { e -> driver?.send(e) ?: false }
 
     /** The shares that wait to be saved, on this device. */
@@ -2505,6 +2512,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             if (done.getOrDefault(false)) {
                 // (Its new task and that one's files went along.)
                 draftFiles.letGo()
+                attachments.setAside()
                 keptDrafts.signedOut()
                 cardLines.signedOut()
             }
