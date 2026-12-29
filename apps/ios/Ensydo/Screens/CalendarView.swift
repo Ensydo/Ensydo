@@ -69,20 +69,20 @@ struct CalendarView: View {
     return shown.month + "-01"
   }
 
-  @ViewBuilder private var tools: some View {
-    if let shown = page.shown {
-      HStack(spacing: 0) {
-        TodayButton(there: shown.month == shown.thisMonth) {
-          turn = shown.month < shown.thisMonth ? 1 : -1
-          month = nil
-        }
-        // Beside Upcoming's search there's room for the swipe only.
-        if tabs == nil {
-          step(.chevronLeft, "Previous month") { go(to: shown.prev, shown, -1) }
-          step(.chevronRight, "Next month") { go(to: shown.next, shown, 1) }
-        }
-        CalendarMenu(hub: hub)
+  /// There from the first frame, so that the header stays as it is from one view to the next.
+  private var tools: some View {
+    HStack(spacing: 0) {
+      TodayButton(there: page.shown.map { $0.month == $0.thisMonth } ?? true) {
+        guard let shown = page.shown else { return }
+        turn = shown.month < shown.thisMonth ? 1 : -1
+        month = nil
       }
+      // Beside Upcoming's search there's room for the swipe only.
+      if tabs == nil, let shown = page.shown {
+        step(.chevronLeft, "Previous month") { go(to: shown.prev, shown, -1) }
+        step(.chevronRight, "Next month") { go(to: shown.next, shown, 1) }
+      }
+      CalendarMenu(hub: hub)
     }
   }
 
