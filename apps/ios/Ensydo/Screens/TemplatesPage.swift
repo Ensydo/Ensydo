@@ -8,15 +8,13 @@ struct TemplatesPage: View {
   let open: (Browse.Place) -> Void
   @Environment(Session.self) private var session
   @State private var renaming: Templates.Template?
-  @State private var name = ""
+  @State private var name = Typed()
   @State private var making = false
 
   init(hub: ScreenHub, open: @escaping (Browse.Place) -> Void) {
     _screen = State(initialValue: ScreenModel(.templates, hub))
     self.open = open
   }
-
-  private var named: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
   var body: some View {
     // @feature:settings.templates
@@ -38,8 +36,12 @@ struct TemplatesPage: View {
       "Rename template", isPresented: .init { renaming != nil } set: { if !$0 { renaming = nil } },
       presenting: renaming
     ) { template in
-      TextField("Name", text: $name)
-      Button("Save") { if !named.isEmpty { session.renameTemplate(template.id, to: named) } }
+      TextField("Name", text: $name.text)
+      Button("Save") {
+        if let new = name.take(cleaned: Typed.trimmed), !new.isEmpty {
+          session.renameTemplate(template.id, to: new)
+        }
+      }
       Button("Cancel", role: .cancel) {}
     }
   }
@@ -63,7 +65,7 @@ struct TemplatesPage: View {
         .accessibilityIdentifier("use template")
       Menu {
         Button {
-          name = template.name
+          name = Typed(template.name)
           renaming = template
         } label: {
           Label { Text("Rename") } icon: { Icon.edit.image() }

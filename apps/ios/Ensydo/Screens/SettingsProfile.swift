@@ -10,8 +10,8 @@ struct ProfilePage: View {
   let settings: Settings
   @Environment(Session.self) private var session
   @FocusState private var typing: Field?
-  @State private var name = ""
-  @State private var letters = ""
+  @State private var name = Typed()
+  @State private var letters = Typed()
   /// The picture was asked for and there's none yet.
   @State private var wanted = false
   @State private var picked: PhotosPickerItem?
@@ -23,24 +23,27 @@ struct ProfilePage: View {
   var body: some View {
     SettingsGroup {
       head
-      field("Name", $name, .name, prompt: session.email?.split(separator: "@").first.map(String.init))
-        .textContentType(.name)
-        .textInputAutocapitalization(.words)
+      field(
+        "Name", $name.text, .name,
+        prompt: session.email?.split(separator: "@").first.map(String.init)
+      )
+      .textContentType(.name)
+      .textInputAutocapitalization(.words)
     }
     .disabled(own == nil)
     .onChange(of: own, initial: true) { fill() }
     .onChange(of: typing) { was, _ in save(was) }
     .onDisappear { save(typing) }
-    .unsaved(typing != nil && own != nil && (name != own?.name ?? "" || letters != own?.initials ?? ""))
-    .onChange(of: name) { name = String(name.prefix(100)) }
-    .onChange(of: letters) { letters = String(letters.prefix(2)) }
+    .unsaved(typing != nil && own != nil && (name.changed || letters.changed))
+    .onChange(of: name.text) { name.text = String(name.text.prefix(100)) }
+    .onChange(of: letters.text) { letters.text = String(letters.text.prefix(2)) }
     .task(id: picked) { await use(picked) }
     if own != nil {
       if side == .picture {
         SettingsGroup { picture }
       } else {
         SettingsGroup(hint: "Empty: from your name.") {
-          field("Letters", $letters, .letters, prompt: own?.avatar.letters)
+          field("Letters", $letters.text, .letters, prompt: own?.avatar.letters)
             .textInputAutocapitalization(.characters)
             .autocorrectionDisabled()
         }
@@ -101,19 +104,19 @@ struct ProfilePage: View {
 
   /// What another device changed, unless it's being typed here.
   private func fill() {
-    if typing != .name { name = own?.name ?? "" }
-    if typing != .letters { letters = own?.initials ?? "" }
+    name.follow(own?.name ?? "", typing: typing == .name)
+    letters.follow(own?.initials ?? "", typing: typing == .letters)
     if own?.avatar.picture != nil { wanted = false }
   }
 
   private func save(_ field: Field?) {
-    guard let own, let field else { return }
+    guard own != nil, let field else { return }
     switch field {
     case .name:
-      if name.trimmingCharacters(in: .whitespaces) != own.name { session.editProfile(.name(name)) }
+      if let new = name.take(cleaned: Typed.trimmed) { session.editProfile(.name(new)) }
     case .letters:
-      if letters.trimmingCharacters(in: .whitespaces).uppercased() != own.initials {
-        session.editProfile(.letters(letters))
+      if let new = letters.take(cleaned: { Typed.trimmed($0).uppercased() }) {
+        session.editProfile(.letters(new))
       }
     }
   }

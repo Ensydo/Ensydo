@@ -141,7 +141,7 @@ private struct GroupPage: View {
   @State private var model: ScreenModel<Groups>
   @State private var inviting: Inviting
   @State private var typed = ""
-  @State private var name: String
+  @State private var name: Typed
   @State private var problem: Inviting.Problem?
   @State private var working = false
   @State private var asked: Ask?
@@ -158,7 +158,7 @@ private struct GroupPage: View {
   init(_ group: Groups.Group, session: Session) {
     id = group.id
     first = group
-    _name = State(initialValue: group.name ?? "")
+    _name = State(initialValue: Typed(group.name ?? ""))
     _model = State(initialValue: ScreenModel(.page(.groups), session.hub))
     _inviting = State(
       initialValue: Inviting(
@@ -176,7 +176,7 @@ private struct GroupPage: View {
   }
 
   private var renaming: Bool {
-    let new = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    let new = Typed.trimmed(name.text)
     return !working && !new.isEmpty && new != group.name
   }
 
@@ -207,9 +207,11 @@ private struct GroupPage: View {
       if group.mine {
         SettingsGroup("Group name") {
           FieldAndButton(
-            "Group name", $name, button: "Rename", ready: renaming, quiet: true, id: "group name"
+            "Group name", $name.text, button: "Rename", ready: renaming, quiet: true,
+            id: "group name"
           ) {
-            run { await session.sharing.renameGroup(id, name) }
+            _ = name.take(cleaned: Typed.trimmed)
+            run { await session.sharing.renameGroup(id, name.text) }
           }
         }
       }
@@ -250,7 +252,10 @@ private struct GroupPage: View {
       }
     }
     .onChange(of: gone) { if gone { dismiss() } }
-    .onChange(of: name) { if name.count > Self.longest { name = String(name.prefix(Self.longest)) } }
+    .onChange(of: group.name) { name.follow(group.name ?? "", typing: true) }
+    .onChange(of: name.text) {
+      if name.text.count > Self.longest { name.text = String(name.text.prefix(Self.longest)) }
+    }
     .alert(title, isPresented: $asking, presenting: asked) { ask in
       switch ask {
       case .owner(let who):

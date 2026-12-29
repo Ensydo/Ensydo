@@ -61,4 +61,25 @@ import Testing
     #expect(notes.text == "Keys 2")
     #expect(!notes.changed)
   }
+
+  @Test func aNameLeftAsItOpenedIsNotWritten() {
+    var name = Typed("Bath")
+    #expect(name.take(cleaned: Typed.trimmed) == nil)
+    name.text = "Bath "
+    #expect(name.take(cleaned: Typed.trimmed) == nil)
+    #expect(name.text == "Bath")
+    name.text = " Bathroom "
+    #expect(name.take(cleaned: Typed.trimmed) == "Bathroom")
+    #expect(name.take(cleaned: Typed.trimmed) == nil)
+  }
+
+  @Test func aFieldInFocusThatNobodyTypedInKeepsAnotherDevicesName() {
+    var name = Typed("Kai")
+    name.follow("Kai B.", typing: true)
+    #expect(name.text == "Kai B.")
+    #expect(name.take(cleaned: Typed.trimmed) == nil)
+    // The letters as they're stored aren't a change by themselves.
+    var letters = Typed("kb")
+    #expect(letters.take(cleaned: { $0.uppercased() }) == nil)
+  }
 }
