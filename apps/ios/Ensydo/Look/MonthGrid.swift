@@ -13,6 +13,7 @@ struct MonthGrid: View {
   let pick: (String) -> Void
   /// The first of the month shown.
   @State private var month: Date
+  @Environment(\.layoutDirection) private var direction
 
   /// Made anew each time, for a phone that has changed its time zone.
   private static var calendar: Calendar { Calendar(identifier: .gregorian) }
@@ -48,6 +49,7 @@ struct MonthGrid: View {
         Text(month, format: .dateTime.month(.wide).year())
           .type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
           .accessibilityAddTraits(.isHeader)
+          .accessibilityIdentifier("month")
         Spacer(minLength: 8)
         turn(.chevronLeft, "Previous month", by: -1)
         Button { withAnimation(.snappy) { month = Self.first(.now) } } label: {
@@ -70,6 +72,9 @@ struct MonthGrid: View {
       LazyVGrid(columns: Array(repeating: .init(.flexible(), spacing: 0), count: 7), spacing: 0) {
         ForEach(days, id: \.self) { day in cell(day) }
       }
+      .contentShape(.rect)
+      // Before the days' taps: the finger may be let go over one.
+      .highPriorityGesture(swipe)
     }
     .sensoryFeedback(.selection, trigger: selected)
     .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
@@ -82,14 +87,26 @@ struct MonthGrid: View {
   }
 
   private func turn(_ icon: Icon, _ label: LocalizedStringKey, by months: Int) -> some View {
-    Button {
-      guard let next = Self.calendar.date(byAdding: .month, value: months, to: month) else { return }
-      withAnimation(.snappy) { month = next }
-    } label: {
+    Button { go(by: months) } label: {
       Glyph(icon, 18).foregroundStyle(Tone.mutedForeground)
         .frame(width: 40, height: 40).contentShape(.rect)
     }
     .accessibilityLabel(label)
+  }
+
+  private func go(by months: Int) {
+    guard let next = Self.calendar.date(byAdding: .month, value: months, to: month) else { return }
+    withAnimation(.snappy) { month = next }
+  }
+
+  // @feature:tasks.date-picker-swipe
+  /// Sideways turns the month; up and down is the sheet's.
+  private var swipe: some Gesture {
+    DragGesture(minimumDistance: 24).onEnded { drag in
+      let x = drag.translation.width
+      guard abs(x) >= 40, abs(x) > 1.5 * abs(drag.translation.height) else { return }
+      go(by: (x < 0) == (direction == .leftToRight) ? 1 : -1)
+    }
   }
 
   /// Where the band between the start and the deadline covers a day: none, its half, all of it.
