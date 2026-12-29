@@ -313,4 +313,158 @@ describe('setChecklistMode', () => {
     expect(await setChecklistMode(e, task, on)).toBe(false);
     expect(await setChecklistMode(e, 'nope', on)).toBe(false);
   });
+
+  /** Two devices' writes in the same millisecond are in no order: what comes next is later */
+  const later = () => new Promise((r) => setTimeout(r, 5));
+
+  /** The same task on two devices of one account */
+  async function onTwo() {
+    const server = new FakeServer();
+    const masterKey = await generateKey();
+    const device = () =>
+      SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId: FAKE_USER_ID,
+        masterKey,
+      });
+    const [a, b] = [await device(), await device()];
+    const list = await createList(a, { name: 'List', order: 'a1' });
+    const task = await createItem(a, list, { title: 'Shop', order: 'a1' });
+    await updateItem(a, task, { checklistMode: true });
+    const milk = (await changeChecklist(a, task, { op: 'add', text: 'milk' }))!;
+    const eggs = (await changeChecklist(a, task, { op: 'add', text: 'eggs' }))!;
+    const sync = async () => {
+      for (const e of [a, b, a, b]) await e.sync();
+    };
+    await sync();
+    const linesOf = async (e: SyncEngine) =>
+      checklistItems((await fieldsOf(e, task)).checklist as never).map((l) => l.text);
+    return { a, b, task, milk, eggs, sync, linesOf };
+  }
+
+  // Off and on again made new lines of the notes: the words were in the deleted old one.
+  it('keeps the words changed in a line meanwhile, off and on again (kzi5E7I1)', async () => {
+    const { a, b, task, milk, sync, linesOf } = await onTwo();
+    await changeChecklist(b, task, { op: 'edit', line: milk, text: 'oat milk' });
+    await setChecklistMode(a, task, { on: false });
+    await setChecklistMode(a, task, { on: true });
+    expect(await linesOf(a)).toEqual(['milk', 'eggs']);
+    await sync();
+    for (const e of [a, b]) expect(await linesOf(e)).toEqual(['oat milk', 'eggs']);
+  });
+
+  it('has each line once when two devices turn it on again (kzi5E7I1)', async () => {
+    const { a, b, task, sync, linesOf } = await onTwo();
+    await setChecklistMode(a, task, { on: false });
+    await sync();
+    const { body } = await fieldsOf(a, task);
+    // Another box with the same words is a line of its own.
+    await updateItem(a, task, { body: `${body}\n- [ ] milk` });
+    await setChecklistMode(a, task, { on: true });
+    await setChecklistMode(b, task, { on: true });
+    await sync();
+    for (const e of [a, b]) expect((await linesOf(e)).sort()).toEqual(['eggs', 'milk', 'milk']);
+  });
+
+  it('never makes a box typed since a line that was deleted by hand (kzi5E7I1)', async () => {
+    const { a, b, task, milk, sync, linesOf } = await onTwo();
+    await changeChecklist(a, task, { op: 'delete', line: milk });
+    await setChecklistMode(a, task, { on: false });
+    await updateItem(a, task, { body: '- [ ] milk\n- [x] eggs' });
+    await setChecklistMode(a, task, { on: true });
+    // Deleted by hand here too, after that: the one that was there, not the new one.
+    await changeChecklist(b, task, { op: 'delete', line: milk });
+    await sync();
+    for (const e of [a, b]) {
+      expect(await linesOf(e)).toEqual(['milk', 'eggs']);
+      const { checklist } = await fieldsOf(e, task);
+      expect(checklistItems(checklist as never).map((l) => !!l.done)).toEqual([false, true]);
+    }
+  });
+
+  // Lines deleted that long ago lose their words with the next write.
+  it('has its lines after a month as text (kzi5E7I1)', async () => {
+    const { e, task, texts } = await setUp();
+    await changeChecklist(e, task, { op: 'add', text: 'milk' });
+    await changeChecklist(e, task, { op: 'add', text: 'eggs' });
+    const day = 86_400_000;
+    await setChecklistMode(e, task, { on: false }, Date.now() - 31 * day);
+    await setChecklistMode(e, task, { on: true });
+    expect(await texts()).toEqual(['milk', 'eggs']);
+    expect((await fieldsOf(e, task)).body).toBe('');
+  });
+
+  // The one that ends as text never changed the notes, so the other's, without the boxes, were taken.
+  it('keeps the lines when one turns it on and another on and off (kzi5E7I1)', async () => {
+    for (const first of ['a', 'b'] as const) {
+      const two = await onTwo();
+      const { a, b, task, sync, linesOf } = two;
+      await setChecklistMode(a, task, { on: false });
+      await sync();
+      await setChecklistMode(a, task, { on: true });
+      await setChecklistMode(b, task, { on: true });
+      await later();
+      await setChecklistMode(a, task, { on: false });
+      await two[first].sync();
+      await sync();
+      for (const e of [a, b]) {
+        expect(await fieldsOf(e, task)).toMatchObject({
+          checklistMode: false,
+          body: '- [ ] milk\n- [ ] eggs',
+        });
+        expect(await linesOf(e)).toEqual([]);
+      }
+    }
+  });
+
+  // Whatever else was deleted by hand with the same words.
+  it('counts a line deleted by hand for nothing when one ends as text (kzi5E7I1)', async () => {
+    const { a, b, task, milk, sync } = await onTwo();
+    await changeChecklist(a, task, { op: 'delete', line: milk });
+    await changeChecklist(a, task, { op: 'add', text: 'milk' });
+    await setChecklistMode(a, task, { on: false });
+    await sync();
+    await setChecklistMode(a, task, { on: true });
+    await setChecklistMode(b, task, { on: true });
+    await later();
+    await setChecklistMode(a, task, { on: false });
+    await sync();
+    const notes = async (e: SyncEngine) => (await fieldsOf(e, task)).body.split('\n').sort();
+    for (const e of [a, b]) expect(await notes(e)).toEqual(['- [ ] eggs', '- [ ] milk']);
+
+    const two = await onTwo();
+    const more = await changeChecklist(two.b, two.task, { op: 'add', text: 'milk' });
+    await changeChecklist(two.b, two.task, { op: 'delete', line: more! });
+    await setChecklistMode(two.a, two.task, { on: false });
+    await two.sync();
+    for (const e of [two.a, two.b])
+      expect((await fieldsOf(e, two.task)).body).toBe('- [ ] milk\n- [ ] eggs');
+  });
+
+  it('leaves a line out of the notes whose box was deleted there (kzi5E7I1)', async () => {
+    const { a, b, task, sync } = await onTwo();
+    await setChecklistMode(a, task, { on: false });
+    await updateItem(a, task, { body: '- [ ] eggs' });
+    await updateItem(b, task, { title: 'Shopping' });
+    await sync();
+    for (const e of [a, b]) expect((await fieldsOf(e, task)).body).toBe('- [ ] eggs');
+  });
+
+  it('gives the ticked one of two equal lines its own back (kzi5E7I1)', async () => {
+    const { a, b, task, milk, sync, linesOf } = await onTwo();
+    const open = (await changeChecklist(a, task, { op: 'add', text: 'milk' }))!;
+    await changeChecklist(a, task, { op: 'tick', line: milk, done: true });
+    await sync();
+    await changeChecklist(b, task, { op: 'edit', line: open, text: 'oat milk' });
+    await setChecklistMode(a, task, { on: false });
+    await setChecklistMode(a, task, { on: true });
+    await sync();
+    for (const e of [a, b]) {
+      expect(await linesOf(e)).toEqual(['eggs', 'oat milk', 'milk']);
+      const { checklist } = await fieldsOf(e, task);
+      const done = checklistItems(checklist as never).map((l) => !!l.done);
+      expect(done).toEqual([false, false, true]);
+    }
+  });
 });
