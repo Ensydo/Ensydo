@@ -19,7 +19,11 @@ struct NewsTests {
     func removePending(_ ids: [String]) {}
     func delivered() async -> [String: [String]] { shown.mapValues { _ in [] } }
     func removeDelivered(_ ids: [String]) { for id in ids { shown[id] = nil } }
-    func tell(_ news: NewsRequest) async { shown[news.id] = news }
+    var onTell: (() -> Void)?
+    func tell(_ news: NewsRequest) async {
+      onTell?()
+      shown[news.id] = news
+    }
     func words(_ notice: Notice) -> NoticeWords { NoticeWords(title: "", body: "") }
   }
 
@@ -136,5 +140,22 @@ struct NewsTests {
     desk.take(try news([event("e", task: "x")]))
     await desk.posted()
     #expect(center.shown.keys.sorted() == ["news:missed"])
+  }
+
+  // @feature:updates.shared-notices
+  @Test func nothingIsToldAfterSigningOut() async throws {
+    view.in = false
+    let desk = desk()
+    center.onTell = { desk.close() }
+    desk.take(
+      try news([event("a", task: "t"), event("b", task: "u"), event("c", task: "v", live: false)]))
+    await desk.posted()
+    #expect(center.shown.isEmpty)
+
+    // The next account's is told again.
+    center.onTell = nil
+    desk.take(try news([event("a", task: "t")]))
+    await desk.posted()
+    #expect(center.shown.keys.sorted() == ["news:t"])
   }
 }
