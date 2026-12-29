@@ -5684,6 +5684,36 @@ describe('two devices making the same key version (ujk5lmTL)', () => {
     expect(await c.storage.pending()).toEqual([]);
   });
 
+  it('what an older app sent under the key that lost goes out again, and every device reads it', async () => {
+    const { a, b, fresh } = await setup();
+    const list = await createList(a.engine, { name: 'Shared', order: 'a0' });
+    await a.engine.sync();
+    await b.engine.sync();
+    for (const d of [a, b]) {
+      const key = await toBase64(await generateKey());
+      await storeSpaceKey(d.engine, { spaceId: list, version: 2, key });
+    }
+    await createItem(a.engine, list, { title: 'from A', order: 'a0' });
+    // Older apps didn't wait for the server to have the key: the task is there, A's key isn't.
+    const id = await keyRecordId(a.engine, list, 2);
+    const own = (await a.storage.get(id))!;
+    await a.storage.modify([id], (r) => ({ ...r!, seq: 1, dirty: false }));
+    await a.engine.sync();
+    await a.storage.modify([id], () => own);
+    // B's key gets there first, and doesn't open A's task.
+    await b.engine.sync();
+    expect(await titles(b.storage, list)).toEqual([]);
+
+    await a.engine.sync();
+    await b.engine.sync();
+    expect(await keyOf(a.engine, list, 2)).toBe(await keyOf(b.engine, list, 2));
+    const c = await fresh();
+    for (const storage of [a.storage, b.storage, c.storage as MemoryStorage]) {
+      expect(await titles(storage, list)).toEqual(['from A']);
+      expect(await storage.pending()).toEqual([]);
+    }
+  });
+
   it('a synced key record stays when the server hands out another key for its version', async () => {
     const { server, mk, a } = await setup();
     const list = await createList(a.engine, { name: 'Shared', order: 'a0' });
