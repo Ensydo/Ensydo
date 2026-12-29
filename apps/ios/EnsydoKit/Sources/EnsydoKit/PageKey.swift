@@ -6,6 +6,8 @@ public enum PageKey: Hashable, Sendable {
   /// A list's people, its link, and the lists others offer.
   case members(String)
   case shareLink(String)
+  /// The groups a list or an area is shared with, and those it could be.
+  case shareGroups(String)
   case invitations
   /// The user's groups, for Settings.
   case groups
@@ -28,6 +30,7 @@ public enum PageKey: Hashable, Sendable {
     switch self {
     case .members(let list): ["screen": "members", "list": .string(list)]
     case .shareLink(let list): ["screen": "shareLink", "list": .string(list)]
+    case .shareGroups(let list): ["screen": "shareGroups", "list": .string(list)]
     case .invitations: ["screen": "invitations"]
     case .groups: ["screen": "groups"]
     case .updates(let opened, let limit):

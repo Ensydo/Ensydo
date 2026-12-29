@@ -549,7 +549,7 @@ private struct RowAction: View {
 }
 
 extension Agent {
-  fileprivate var said: String { name.isEmpty ? String(localized: "Agent") : name }
+  var said: String { name.isEmpty ? String(localized: "Agent") : name }
 }
 
 extension Agent.Machine {

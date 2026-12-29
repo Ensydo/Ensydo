@@ -251,6 +251,48 @@ struct SharedListTests {
     #expect(ann.problem == nil)
   }
 
+  // @feature:share.area
+  // @feature:share.groups
+  // @feature:share.agents
+  @Test func anAreaIsSharedWithAGroupAndTakenBack() async throws {
+    let (ann, _) = try await person("ann")
+    #expect(await ann.sharing.createGroup("Family") == nil)
+    let group = try #require(
+      try await screen(ann, .page(.groups), as: Groups.self) { !$0.groups.isEmpty }.groups.first)
+
+    let area = try #require(await ann.createArea("Home", personal: "Personal"))
+    let list = try #require(await ann.createList("Garden"))
+    ann.moveList(list, toArea: area)
+    #expect(await ann.sync())
+    let before = try await screen(ann, .page(.shareGroups(area)), as: ShareGroups.self) {
+      !$0.addable.isEmpty
+    }
+    #expect(before.owner)
+    #expect(before.linked.isEmpty)
+    #expect(before.addable.map(\.name) == ["Family"])
+
+    #expect(await ann.sharing.share(area, withGroup: group.id))
+    let after = try await screen(ann, .page(.shareGroups(area)), as: ShareGroups.self) {
+      !$0.linked.isEmpty
+    }
+    #expect(after.addable.isEmpty)
+    #expect(after.linked.map(\.name) == ["Family"])
+
+    let agent = try await ExternalAccess(ann).addAgent("Claude").get()
+    #expect(await ann.sharing.add(agent: agent, to: area))
+    let people = try await screen(ann, .page(.members(area)), as: Members.self) {
+      $0.people.contains(where: \.agent)
+    }
+    #expect(people.people.first(where: \.agent)?.id == agent)
+
+    #expect(await ann.sharing.unshare(area, withGroup: group.id))
+    let left = try await screen(ann, .page(.shareGroups(area)), as: ShareGroups.self) {
+      $0.linked.isEmpty && !$0.addable.isEmpty
+    }
+    #expect(left.addable.map(\.id) == [group.id])
+    _ = await ann.signOut(force: true)
+  }
+
   // @feature:groups.manage
   @Test func aGroupIsMadeAndRun() async throws {
     let (ann, _) = try await person("ann")
