@@ -323,7 +323,24 @@ final class Reminders {
       center.told = []
       return
     }
+    // Not told before iOS surely has them: the app may be stopped on the way.
+    center.told = told.subtracting(new.flatMap(\.members))
     for request in new { await center.add(request) }
+    await catchUp(all.filter { $0.at > now }, handed: Set(new.map(\.id)))
     center.told = told.union(missed.flatMap(\.members))
+  }
+
+  /// Those whose time came while they were being handed over: iOS fires none that reaches it after
+  /// its time, and says nothing. Told already, no later pass would take them for missed.
+  private func catchUp(_ ahead: [(notice: Notice, at: Double)], handed: Set<String>) async {
+    let now = clock().timeIntervalSince1970 * 1000
+    let late = ahead.filter { $0.at <= now && handed.contains($0.notice.id) }.map(\.notice)
+    if late.isEmpty { return }
+    // In this order: one that fires in between is on screen by the second look.
+    let pending = await center.pending()
+    let delivered = await center.delivered()
+    for notice in late where pending[notice.id] == nil && delivered[notice.id] == nil {
+      await center.add(NoticeRequest(notice, center.words(notice), now: true))
+    }
   }
 }

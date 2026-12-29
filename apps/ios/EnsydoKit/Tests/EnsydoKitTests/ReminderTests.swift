@@ -19,6 +19,8 @@ struct ReminderTests {
       onScreen[r.id] = r.members
     }
     var added = 0
+    /// Before iOS has a request; false: its time has gone by, so it's dropped without a word.
+    var takes: (NoticeRequest) -> Bool = { _ in true }
     var language = "en"
 
     func allowed(asking: Bool) async -> Bool {
@@ -28,7 +30,7 @@ struct ReminderTests {
     func pending() async -> [String: String] { coming.mapValues(\.mark) }
     func add(_ request: NoticeRequest) async {
       added += 1
-      coming[request.id] = request
+      coming[request.id] = takes(request) ? request : nil
     }
     func removePending(_ ids: [String]) { for id in ids { coming[id] = nil } }
     func delivered() async -> [String: [String]] { onScreen }
@@ -329,6 +331,31 @@ struct ReminderTests {
     try await settled(r)
     #expect(center.of("now")?.fires == .wall(year: 2026, month: 11, day: 10, hour: 9, minute: 0))
     #expect(center.added == added)
+  }
+
+  /// Renamed on another device, and that got here the moment it was due: the new words take the
+  /// waiting one's place too late for iOS to fire them.
+  // @feature:reminders.notifications
+  @Test func oneChangedAsItsTimeComesIsStillTold() async throws {
+    let r = reminders("2026-11-10T08:59")
+    r.show(only(one("call", "2026-11-10T09:00")))
+    try await settled(r)
+    #expect(center.of("call") != nil)
+    clock.pass(minutes: 0.99)
+    center.language = "de"
+    center.takes = { [clock] in
+      if $0.fires == .instant(0) { return true }
+      clock.pass(minutes: 0.02)
+      return false
+    }
+    r.again()
+    try await settled(r)
+    #expect(center.of("call")?.fires == .instant(0))
+    // Once.
+    center.fire(try #require(center.of("call")))
+    r.again()
+    try await settled(r)
+    #expect(center.coming.isEmpty)
   }
 
   /// A flight: the core still reckons in the zone before.
