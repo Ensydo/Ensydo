@@ -1288,7 +1288,7 @@ impl Run {
                 let line = e.value.as_str().filter(|v| v.starts_with('n'));
                 let now: BTreeSet<String> = texts
                     .iter()
-                    .filter(|(d, there, ..)| *there || !e.pushed && *d == e.phone)
+                    .filter(|(d, there, r, _)| *there || waits_there(e, *d, r.dirty))
                     // The record of a day done has its repeating task's times.
                     .filter(|(_, _, r, _)| {
                         let p = r.payload.as_ref().filter(|p| is(p, "item"));
@@ -2024,6 +2024,14 @@ fn wait_for_copies(stuck: &mut BTreeSet<String>, queue: &[Value]) {
     }
 }
 
+/// Whether an edit is still to be sent from this device's record of the task (`dirty`). `pushed`
+/// alone can be behind: in [`Run::settle`] it's noted once every device has synced (else after each
+/// step), and by then another one may have brought the edit to the task's copy and purged this
+/// record (95QL04hV).
+fn waits_there(e: &Edit, device: usize, dirty: bool) -> bool {
+    !e.pushed && dirty && device == e.phone
+}
+
 /// Whether `p` holds a value of the time `stamp`.
 fn has_stamp(p: &Obj, stamp: &str) -> bool {
     Value::Object(p.clone()).to_string().contains(stamp)
@@ -2111,4 +2119,25 @@ fn a_task_moved_twice_waits_for_its_last_copy() {
         assert_eq!(stuck, waiting);
         queue.reverse();
     }
+}
+
+/// Sent but not noted as sent yet, an edit isn't held by the device that made it.
+#[test]
+fn an_edit_that_was_sent_waits_nowhere() {
+    let mut e = Edit {
+        value: json!(3),
+        stamp: String::new(),
+        seen: None,
+        phone: 1,
+        space: String::new(),
+        pushed: false,
+        sure: true,
+        occurrence: 0,
+        held: BTreeSet::new(),
+    };
+    assert!(waits_there(&e, 1, true));
+    assert!(!waits_there(&e, 1, false));
+    assert!(!waits_there(&e, 2, true));
+    e.pushed = true;
+    assert!(!waits_there(&e, 1, true));
 }
