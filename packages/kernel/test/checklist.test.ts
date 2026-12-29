@@ -107,6 +107,35 @@ describe('changeChecklist', () => {
     expect(p.type === 'item' && p.fields.body).toBe('- [ ] milk\n- [ ] bread');
   });
 
+  // Your box is gone from the notes, and theirs says the same, ticked.
+  it("typing on in a line leaves a box ticked otherwise that can be another line's (kzi5E7I1)", async () => {
+    const deletedAt = '2026-12-29T09:00:00.000Z';
+    const edited = async (body: string, others: Record<string, string>) => {
+      const { e, task } = await setUp();
+      await updateItem(e, task, { checklistMode: false, body });
+      const other = Object.entries(others).map(([id, done]) => [
+        id,
+        { text: 'milk', done, order: id, deletedAt },
+      ]);
+      await updateChecklist(e, task, {
+        m1: { text: 'milk', done: null, order: 'b0', deletedAt },
+        ...(Object.fromEntries(other) as object),
+      });
+      await changeChecklist(e, task, { op: 'edit', line: 'm1', text: 'bread' });
+      const p = (await e.storage.get(task))!.payload!;
+      return p.type === 'item' ? p.fields.body : null;
+    };
+    const theirs = { m2: '2026-12-29T08:00:00.000Z' };
+    expect(await edited('- [x] milk', theirs)).toBe('- [x] milk\n- [ ] bread');
+    expect(await edited('- [x] milk\n- [x] milk', theirs)).toBe(
+      '- [x] milk\n- [x] milk\n- [ ] bread',
+    );
+    // Two boxes, one of them typed into the notes: which is this line's isn't known.
+    expect(await edited('- [x] milk\n- [x] milk', {})).toBe('- [x] milk\n- [x] milk\n- [ ] bread');
+    // The only one that says it, ticked in the notes: its own.
+    expect(await edited('- [x] milk', {})).toBe('- [x] bread');
+  });
+
   it("never takes somebody else's box in the notes for a line that wasn't there (wfgdxuBA)", async () => {
     const { e, task } = await setUp();
     const body = async () => {

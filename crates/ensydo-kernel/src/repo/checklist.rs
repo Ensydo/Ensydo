@@ -16,7 +16,7 @@ use super::items::update_checklist_from;
 use super::{Result, fail, fields_of, iso_string, truthy};
 use crate::diff3::checkbox;
 use crate::ids::new_id;
-use crate::late_lines::{Noted, box_of, boxed, in_notes};
+use crate::late_lines::{Noted, alone, box_of, boxed, in_notes};
 use crate::merge::{Obj, merge_typed};
 use crate::order::{order_between, orders_between};
 use crate::sync::engine::SyncEngine;
@@ -230,6 +230,7 @@ fn plan<St: StorageAdapter, T: Transport, Sh: Shell>(
                 c.insert("deletedAt".into(), json!(iso_string(now)?));
                 noted = Some(Noted {
                     was: None,
+                    alone: false,
                     text: boxed(text),
                     done: false,
                 });
@@ -268,6 +269,7 @@ fn plan<St: StorageAdapter, T: Transport, Sh: Shell>(
                 let live = !truthy(l.get("deletedAt"));
                 noted = Some(Noted {
                     was: (!live).then(|| box_of(stored, line)).flatten(),
+                    alone: alone(stored, line),
                     text: boxed(&text),
                     done: truthy(l.get("done")),
                 });
@@ -328,6 +330,7 @@ fn plan<St: StorageAdapter, T: Transport, Sh: Shell>(
                 }
                 noted = Some(Noted {
                     was: None,
+                    alone: false,
                     text: boxed(&words),
                     done: text.is_some_and(|l| truthy(l.get("done"))),
                 });
