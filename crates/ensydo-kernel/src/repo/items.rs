@@ -440,6 +440,7 @@ pub async fn move_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     list_id: &str,
     members: Option<&[String]>,
 ) -> Result<String> {
+    let id = &id_here(engine, id).await?;
     let mut ids = RandomIds(&engine.shell);
     let copy = ids.copy_id(id, list_id).await?;
     let mut copies = Copies {
@@ -1380,6 +1381,10 @@ impl Moved for NoMoved {
 /// `moved` is told of each and the old records are purged; if the write or `moved` fails, the
 /// copies are purged instead. Returns the task's new ID.
 ///
+/// A task another device has just moved is moved on from where it is now, and `moved` is told of it
+/// there. Not with derived IDs ([`CopyIds::RANDOM`]): that's a sync making a move another device
+/// may have made already.
+///
 /// # Errors
 /// As [`move_item`]; what `moved` or `ids` fail with.
 pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
@@ -1391,6 +1396,12 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     members: Option<&[String]>,
     ids: &mut impl CopyIds,
 ) -> Result<String> {
+    let here = if noted(ids) {
+        id_here(engine, id).await?
+    } else {
+        id.to_owned()
+    };
+    let id = here.as_str();
     let kids = tree_of(engine, id).await?.kids;
     let mut copies = Copies {
         noted: noted(ids),
