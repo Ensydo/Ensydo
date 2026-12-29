@@ -142,7 +142,7 @@ export function leaves(act: Act): Left[] {
     : [[`line ${change.line!}`, change.text]];
 }
 
-const PREFIX = 'ensydo:typed:';
+export const PREFIX = 'ensydo:typed:';
 export const ACTS = 'ensydo:acted:';
 export const DRAFTS = 'ensydo:drafted:';
 
