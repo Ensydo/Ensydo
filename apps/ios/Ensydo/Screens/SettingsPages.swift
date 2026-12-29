@@ -285,24 +285,29 @@ struct PlanningHours: View {
       ForEach(days, id: \.self) { day in
         let hours = settings.prefs.planHours[day]
         let name = Calendar.current.standaloneWeekdaySymbols[day]
-        Toggle(isOn: Binding { hours != nil } set: { set(day, $0 ? Self.usual : nil) }) {
+        // The switch beside the times, not around them: it would be one thing to VoiceOver, with
+        // two menus inside it.
+        HStack(spacing: 8) {
           // Both times beside the day, or under it where that's too much for a line.
           ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
-              Text(verbatim: name).lineLimit(1).fixedSize()
+              Text(verbatim: name).lineLimit(1).fixedSize().accessibilityHidden(true)
               Spacer(minLength: 6)
               times(day, name, hours)
             }
             VStack(alignment: .leading, spacing: 0) {
-              Text(verbatim: name)
+              Text(verbatim: name).accessibilityHidden(true)
               times(day, name, hours)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
           }
+          Toggle(name, isOn: Binding { hours != nil } set: { set(day, $0 ? Self.usual : nil) })
+            .labelsHidden()
+            .tint(Tone.primary)
+            .accessibilityIdentifier("plan \(day)")
+            .accessibilitySortPriority(1)
         }
-        .tint(Tone.primary)
-        .accessibilityLabel(name)
-        .accessibilityIdentifier("plan \(day)")
+        .accessibilityElement(children: .contain)
       }
     }
   }
@@ -336,6 +341,8 @@ struct PlanningHours: View {
       .fixedSize()
     } else {
       Text("No planning").type(Typography.meta).foregroundStyle(Tone.mutedForeground).fixedSize()
+        // The switch says that it's off.
+        .accessibilityHidden(true)
     }
   }
 
