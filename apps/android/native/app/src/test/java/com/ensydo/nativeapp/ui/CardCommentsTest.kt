@@ -511,6 +511,31 @@ class CardCommentsTest {
         assertEquals(emptyMap<String, CommentEdit>(), edits)
     }
 
+    // The card is the moved task at once, and shows what it showed until that's read: a letter typed meanwhile (8nq2R9Xq).
+    // @feature:comments.reply-edit-delete
+    // @feature:tasks.move
+    @Test
+    fun anEditTypedOnWhileItsTaskIsMovedHereGoesWithIt() {
+        val before = CardModel.parse(json).comments
+        var task by mutableStateOf("t1")
+        var comments by mutableStateOf(before)
+        var edits by mutableStateOf(mapOf("c2" to CommentEdit("Booked", "Booked them.", "t1", "2026-12-16T11:00:00.000Z")))
+        val actions = CommentActions({}, {}, { _, _, _ -> }, {}, {}, onEditing = { id, it -> edits = if (it == null) edits - id else edits + (id to it) })
+        compose.setContent {
+            EnsydoTheme { CardCommentsSection(task, comments, "", actions, FakeNotesCore(), edits = edits) }
+        }
+        compose.await { compose.onAllNodesWithTag("comment-editor-c2").fetchSemanticsNodes().isNotEmpty() }
+        task = "t2"
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("comment-editor-c2"))).performTextInput("!")
+        compose.await { edits["c2"]?.task == "t2" }
+        val typed = edits.getValue("c2")
+        comments = before.copy(comments = before.comments.map { it.copy(id = "${it.id}-there") }, former = listOf("t1"))
+        compose.await { compose.onAllNodesWithTag("comment-editor-c2-there").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        assertEquals(mapOf("c2-there" to typed), edits)
+    }
+
     // @feature:comments.reply-edit-delete
     @Test
     fun anEditGoesOnlyToTheCommentItWasOf() {
@@ -518,7 +543,7 @@ class CardCommentsTest {
         val mine = CardModel.parse(json).comments.comments[1]
         val edits = mapOf("c2" to CommentEdit("New", "Booked them.", "t1", at))
         fun found(vararg comments: CardComment, former: List<String> = listOf("t1")) =
-            movedEdits(edits, CardComments(comments.toList(), former = former))
+            movedEdits(edits, CardComments(comments.toList(), former = former), "t2")
         val twin = mine.copy(id = "n1", body = "Imported")
         assertEquals(mapOf("n2" to "c2"), found(twin, mine.copy(id = "n2")))
         assertEquals(mapOf("n2" to "c2"), found(mine.copy(id = "n2", body = "Changed since")))
@@ -527,5 +552,7 @@ class CardCommentsTest {
         assertEquals(none, found(mine.copy(id = "n2"), former = emptyList()))
         assertEquals(none, found(mine.copy(id = "n2", at = "2026-12-16T11:00:00.001Z")))
         assertEquals(none, found(mine.copy(id = "n2", own = false)))
+        // Still there itself: its edit is no other's.
+        assertEquals(none, found(mine, twin))
     }
 }
