@@ -117,6 +117,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Steps for HoldSteps<'_, St, T,
     }
 }
 
+/// What [`SyncEngine::leave_ticked`] found.
+#[derive(Default)]
+pub(crate) struct Ticked {
+    /// Ticked by another device since the undo.
+    pub stay: Vec<ServerRecord>,
+    /// Not readable here yet.
+    pub unread: IndexSet<String>,
+}
+
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `hold` (in `mergeStored`): waits for the shell's `beforeMerge`, and counts how long.
     ///
@@ -588,14 +597,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// Newer versions of finished copies whose tick was undone here, the purge still queued
-    /// (`QueuedPurge.undone`): one another device ticked after the undo stays: its purge
-    /// is dropped, as the task is on its next date by that later tick too, and the pull brings
-    /// it. Of the others the purge goes for the version now known. Returns those not readable
-    /// here yet: their purge waits.
-    pub(crate) async fn leave_ticked(&self, records: &[ServerRecord]) -> Result<IndexSet<String>> {
-        let mut unread: IndexSet<String> = IndexSet::new();
+    /// (`QueuedPurge.undone`): one another device ticked after the undo stays (`stay`):
+    /// its purge is dropped, as the task is on its next date by that later tick too. Of the
+    /// others the purge goes for the version now known; of one not readable here yet (`unread`)
+    /// it waits.
+    pub(crate) async fn leave_ticked(&self, records: &[ServerRecord]) -> Result<Ticked> {
+        let mut out = Ticked::default();
         if records.is_empty() {
-            return Ok(unread);
+            return Ok(out);
         }
         let undone: BTreeMap<String, (String, String)> = self
             .queue::<QueuedPurge>(meta::PURGES)
@@ -608,14 +617,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .filter(|r| undone.get(&r.id).is_some_and(|(s, _)| *s == r.space_id))
             .collect();
         if there.is_empty() {
-            return Ok(unread);
+            return Ok(out);
         }
         let payloads = self.decrypt_all(&there).await?;
         let mut stay: BTreeSet<String> = BTreeSet::new();
         let mut known: BTreeMap<String, u64> = BTreeMap::new();
         for (r, payload) in there.into_iter().zip(payloads) {
             let Some(payload) = payload else {
-                unread.insert(r.id.clone());
+                out.unread.insert(r.id.clone());
                 known.insert(r.id.clone(), older_than(r.seq));
                 continue;
             };
@@ -625,6 +634,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .is_some_and(|(_, at)| cmp_utf16(&ticked, at).is_gt())
             {
                 stay.insert(r.id.clone());
+                out.stay.push(r.clone());
             } else {
                 known.insert(r.id.clone(), r.seq);
             }
@@ -645,7 +655,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .collect()
         })
         .await?;
-        Ok(unread)
+        Ok(out)
     }
 
     /// `keepForMoved`: newer versions of records a move here purged, which the server still has:
