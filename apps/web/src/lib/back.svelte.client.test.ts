@@ -78,6 +78,54 @@ afterEach(async () => {
 });
 
 describe('Back', () => {
+  // Chrome's Back skips every entry of a page that added one without a tap or key (tC557qOX).
+  it('a layer that stays comes back to its own entry, none is added', async () => {
+    h.entries.push({});
+    h.index = 1;
+    let keyboard = true;
+    const closed = vi.fn();
+    backEntry((outside) => {
+      if (keyboard && !outside) return 'stay';
+      closed(outside);
+    });
+    await settle();
+    const own = h.entries[2];
+
+    await back();
+    expect(closed).not.toHaveBeenCalled();
+    expect(h.index).toBe(2);
+    expect(h.entries).toHaveLength(3);
+    expect(h.entries[2]).toBe(own);
+    expect(onLayer()).toBe(true);
+
+    keyboard = false;
+    await back();
+    expect(closed).toHaveBeenCalledExactlyOnceWith(false);
+    expect(h.index).toBe(1);
+    expect(onLayer()).toBe(false);
+  });
+
+  it('a layer that stays is closed when another Back came meanwhile, on its page', async () => {
+    h.entries.push({}, {});
+    h.index = 2;
+    const closed = vi.fn();
+    backEntry((outside) => {
+      if (!outside) return 'stay';
+      closed(outside);
+    });
+    await settle();
+    expect(h.index).toBe(3);
+
+    go(-1);
+    // (Lands before the way forward again does)
+    await vi.advanceTimersByTimeAsync(10);
+    go(-1);
+    await settle();
+    expect(closed).toHaveBeenCalledExactlyOnceWith(true);
+    expect(h.index).toBe(2);
+    expect(onLayer()).toBe(false);
+  });
+
   it('closes the open layers one by one, the newest first, then goes back a page', async () => {
     // The page before, then the one shown
     h.entries.push({});
