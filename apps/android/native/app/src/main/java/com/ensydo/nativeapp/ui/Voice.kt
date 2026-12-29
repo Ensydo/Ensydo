@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -426,6 +427,7 @@ fun VoiceButton(voice: VoiceInput, title: () -> String, onTitle: (String) -> Uni
         }
     }
     val label = stringResource(if (voice.listening) R.string.voice_stop else R.string.voice_speak)
+    val state = stringResource(R.string.voice_listening)
     // Where it'd be turned into text, looked before the explanation can show.
     LaunchedEffect(voice) { voice.look() }
     // @feature:capture.quick-add-notification
@@ -447,7 +449,11 @@ fun VoiceButton(voice: VoiceInput, title: () -> String, onTitle: (String) -> Uni
                 .height(42.dp)
                 .widthIn(min = 42.dp)
                 .testTag(if (voice.listening) "voice-stop" else "voice-speak")
-                .semantics { contentDescription = label },
+                .semantics {
+                    contentDescription = label
+                    // TalkBack says a state that changes under it: that it listens now (the web's role=status).
+                    if (voice.listening) stateDescription = state
+                },
             shape = CircleShape,
             fill = if (voice.listening) c.destructive else c.primary,
             pressed = Ok.mix(Color.Black, if (voice.listening) c.destructive else c.primary, 0.12f),

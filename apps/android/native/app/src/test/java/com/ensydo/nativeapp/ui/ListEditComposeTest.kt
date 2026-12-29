@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextContains
@@ -276,6 +277,7 @@ class ListEditComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("list-icon-button").performClick()
         rule.onNodeWithTag("color-custom").performClick()
         rule.onNodeWithTag("color-hue").performSemanticsAction(SemanticsActions.SetProgress) { it(90f) }
+        rule.onNodeWithTag("color-strength").assertContentDescriptionEquals("Strength")
         rule.onNodeWithTag("color-strength-soft").performClick()
         rule.onNodeWithTag("list-icon-done").performClick()
         rule.onNodeWithTag("list-save").performClick()
