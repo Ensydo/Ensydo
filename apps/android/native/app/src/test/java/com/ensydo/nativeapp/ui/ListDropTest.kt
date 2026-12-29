@@ -64,6 +64,24 @@ class ListDropTest {
         assertTrue(moves.isEmpty())
     }
 
+    /** In a wide window Browse has a column of its own: its lists take a task straight from the list, and the list takes it again beside them. */
+    // @feature:tasks.move
+    @Test
+    fun aListInBrowsesOwnColumnTakesItWithoutOpeningBrowse() {
+        drop.browseSlot = Rect.Zero
+        drop.columnEnd = 300f
+        drop.start("t1")
+        assertFalse(drop.move(Offset(500f, 220f)))
+        assertTrue(drop.move(Offset(150f, 220f)))
+        assertEquals("list:home", drop.lit)
+        assertFalse(drop.move(Offset(500f, 220f)))
+        assertNull(drop.lit)
+        drop.move(Offset(150f, 220f))
+        assertTrue(drop.end(dropped = true))
+        assertEquals(listOf("t1" to "home"), moves)
+        assertEquals(0, opened)
+    }
+
     // @feature:tasks.move
     @Test
     fun droppedOnAListInBrowseItMovesThere() {

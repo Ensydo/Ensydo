@@ -21,6 +21,9 @@ class ListDrop(private val picks: PickRegistry) {
     /** The bar's Browse button, in the root. */
     var browseSlot: Rect = Rect.Zero
 
+    /** Where Browse's own column ends (px in the root), in a window with one; 0: Browse is the bar's sheet. */
+    var columnEnd = 0f
+
     /** The bulk bar's top in the root while tasks are selected: Quick edit sits above it. */
     var bulkTop by mutableStateOf<Float?>(null)
 
@@ -80,6 +83,8 @@ class ListDrop(private val picks: PickRegistry) {
     /** The finger moved to [p] (root): true while it's off the list (on Quick edit, on Browse's button, or Browse is open). */
     fun move(p: Offset): Boolean {
         if (task == null) return false
+        // (Browse's own column is always open: over it the drag is its, back over the list the list's.)
+        if (columnEnd > 0f) if (p.x < columnEnd) browsing = true else closed()
         if (!browsing && quick.move(p, browseSlot)) {
             onSlot = false
             return true
