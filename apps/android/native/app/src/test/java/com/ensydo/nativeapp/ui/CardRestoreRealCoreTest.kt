@@ -93,6 +93,8 @@ class CardRestoreRealCoreTest : NotesComposeTest() {
         vm.screens.watch(key) {}.use {
             vm.trash(id)
             until("in the trash") { card = read(); card?.facts?.trashed == true }
+            // Its Restore is only there once the card is drawn as in the trash.
+            rule.waitForIdle()
 
             val job = scope.launch { follow.restore(inbox) }
             // Well before the wait for a toast that doesn't come is over (5 s).
