@@ -535,6 +535,25 @@ class PlusDragComposeTest : NotesComposeTest() {
         rule.mainClock.autoAdvance = true
     }
 
+    /** The rows below the room are drawn lower than they are: a tap on one of them only ends the demo, it opens no other task. */
+    // @feature:onboarding.plus-drag-demo
+    @Test
+    fun a_tap_on_a_row_the_demo_moved_opens_no_other_task() {
+        page(list.copy(parts = listOf(ListPart("sec:s1", PartHead.Section("s1", "This week", first = true), (1..12).map { row("t$it", "Task $it") }, 12))))
+        val row = bounds("task-t10").center
+        thirdTap()
+        rule.mainClock.advanceTimeBy(2300)
+        val drawn = ui.plusRoom!!.drawnAt(ui, row.y)
+        assertTrue("$drawn, laid out at ${row.y}", drawn > row.y + 40.dpx)
+        rule.onNodeWithTag("route-list").performTouchInput { down(Offset(row.x, drawn)); up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(false to 0, ui.plusDemo.playing to opened)
+        rule.onNodeWithTag("route-list").performTouchInput { down(row); up() }
+        rule.waitForIdle()
+        assertEquals("back in its place it opens", 1, opened)
+    }
+
     /** Touched while it glides, + goes back and stays there; touched itself, it opens nothing under it. */
     // @feature:onboarding.plus-drag-demo
     @Test
