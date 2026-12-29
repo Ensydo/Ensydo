@@ -12,6 +12,7 @@
     "flock",
     "ensydo",
     "ensydo-gh-token",
+    "psql",
     "tsx",
     "Xvfb",
     "xdotool",
@@ -87,6 +88,7 @@
     "apps/web": {
       // src/lib/drawing/android: the native app's drawing page, built by dev/drawing-page.vite.config.ts.
       // static/old-css.js: app.html loads it in old browsers.
+      // e2e-real-clients/clock.ts: the CLI under test is started with it (--import).
       "entry": [
         "dev/*.ts",
         "scripts/*.mjs",
@@ -94,6 +96,7 @@
         "src/lib/drawing/android/{page,no-mermaid}.ts",
         "src/lib/drawing/android/page.css",
         "static/old-css.js",
+        "e2e-real-clients/clock.ts",
       ],
       // svelte-check runs through dev/heavy (knip can't see it), the message-format plugin is
       // loaded by project.inlang/settings.json, and postgres by the e2e helpers' `node -e`
