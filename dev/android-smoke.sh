@@ -45,7 +45,9 @@ SHARD=${GATE_SHARD:-}
 # Only the tests matching this, each this many times (ci.yml's dispatch inputs, to chase a flake).
 GREP=${GATE_GREP:-}
 REPEAT=${GATE_REPEAT:-1}
+# Throwaway: Chrome on the odd shards.
 BROWSER=${GATE_BROWSER:-com.brave.browser}
+[ $((${SHARD:-0} % 2)) = 1 ] && BROWSER=com.android.chrome
 APK=${GATE_APK:-/opt/brave.apk}
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$REPO/apps/web"
