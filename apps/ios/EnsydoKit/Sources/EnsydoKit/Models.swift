@@ -1056,6 +1056,13 @@ public struct Settings: Hashable, Sendable, Decodable {
     /// After a crash, ask whether to send its report, or send it without asking.
     public let askReports: Bool
     public let alwaysReports: Bool
+    /// What's told of others' changes in shared lists.
+    public let notifyAssigned: Bool
+    public let notifyComments: Bool
+    public let notifyCompleted: Bool
+    public let notifyAll: Bool
+    /// A card says what the user changed on another device.
+    public let notifyOwnDevices: Bool
   }
   /// `08:00` to `21:00`; `24:00` is the day's end.
   public struct PlanDay: Hashable, Sendable, Decodable {

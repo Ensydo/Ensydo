@@ -130,6 +130,7 @@ enum Icon: String, CaseIterable {
   case lock = "lock"
   case server = "server"
   case computer = "monitor"
+  case terminal = "square-terminal"
   case key = "key-round"
   case robot = "bot"
   case leaves = "external-link"

@@ -31,6 +31,26 @@
         }
       }
     },
+    "%@ added %lld tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hat %2$lld Aufgaben hinzugefügt"
+          }
+        }
+      }
+    },
+    "%@ added a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat eine Aufgabe hinzugefügt"
+          }
+        }
+      }
+    },
     "%@ after": {
       "localizations": {
         "de": {
@@ -61,6 +81,26 @@
         }
       }
     },
+    "%@ assigned you %lld tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hat dir %2$lld Aufgaben zugewiesen"
+          }
+        }
+      }
+    },
+    "%@ assigned you a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat dir eine Aufgabe zugewiesen"
+          }
+        }
+      }
+    },
     "%@ at %@": {
       "localizations": {
         "de": {
@@ -87,6 +127,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ vorher, %2$@"
+          }
+        }
+      }
+    },
+    "%@ commented": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat kommentiert"
+          }
+        }
+      }
+    },
+    "%@ completed %lld tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hat %2$lld Aufgaben erledigt"
+          }
+        }
+      }
+    },
+    "%@ completed a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat eine Aufgabe erledigt"
           }
         }
       }
@@ -357,6 +427,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ möchte eine Liste mit dir teilen"
+          }
+        }
+      }
+    },
+    "%@ won’t do a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hat eine Aufgabe verworfen"
+          }
+        }
+      }
+    },
+    "%@ · %lld tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$lld Aufgaben"
           }
         }
       }
@@ -2297,6 +2387,26 @@
         }
       }
     },
+    "%lld updates in shared lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Neuigkeiten in geteilten Listen"
+          }
+        }
+      }
+    },
+    "%lld updates while you were away": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Neuigkeiten, während du weg warst"
+          }
+        }
+      }
+    },
     "%lld weeks": {
       "localizations": {
         "de": {
@@ -2647,12 +2757,42 @@
         }
       }
     },
+    "A task I follow is done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Aufgabe, der ich folge, ist erledigt"
+          }
+        }
+      }
+    },
+    "A task is assigned to me": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mir wird eine Aufgabe zugewiesen"
+          }
+        }
+      }
+    },
     "A template keeps a list’s sections and open tasks. Dates shift to the day you use it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Eine Vorlage enthält die Abschnitte und offenen Aufgaben einer Liste. Datumsangaben verschieben sich auf den Tag, an dem du sie nutzt."
+          }
+        }
+      }
+    },
+    "Activity in shared lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivität in geteilten Listen"
           }
         }
       }
@@ -4723,6 +4863,16 @@
         }
       }
     },
+    "Changes from my other devices": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen von meinen anderen Geräten"
+          }
+        }
+      }
+    },
     "Changes kept on this phone": {
       "localizations": {
         "de": {
@@ -5119,6 +5269,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kommentare"
+          }
+        }
+      }
+    },
+    "Comments on tasks I follow": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommentare zu Aufgaben, denen ich folge"
           }
         }
       }
@@ -7209,6 +7369,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jeden Monat"
+          }
+        }
+      }
+    },
+    "Every new task, comment and completion by others": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede neue Aufgabe, jeder Kommentar und jedes Erledigen durch andere"
           }
         }
       }
@@ -10241,6 +10411,16 @@
         }
       }
     },
+    "New activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Aktivität"
+          }
+        }
+      }
+    },
     "New API key": {
       "localizations": {
         "de": {
@@ -11607,6 +11787,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Spur: jeder Check-in zählt, egal von wem. Hund ausführen, Blumen gießen."
+          }
+        }
+      }
+    },
+    "One update while you were away": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Neuigkeit, während du weg warst"
           }
         }
       }
@@ -13991,6 +14181,16 @@
         }
       }
     },
+    "Shown while the app is open. It’s worked out on this device, so the server never learns who it concerns.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gezeigt, solange die App offen ist. Es wird auf diesem Gerät ermittelt, deshalb erfährt der Server nie, wen es betrifft."
+          }
+        }
+      }
+    },
     "Shows": {
       "localizations": {
         "de": {
@@ -14997,6 +15197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgaben und Notizen: Titel, Beschreibungen, Checklisten"
+          }
+        }
+      }
+    },
+    "Tasks assigned to you or by you, made by you, or that you commented on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben, die dir oder von dir zugewiesen sind, die du erstellt oder kommentiert hast"
           }
         }
       }
@@ -17581,6 +17791,16 @@
         }
       }
     },
+    "When you change a task on another device, a card here says what changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderst du eine Aufgabe auf einem anderen Gerät, sagt eine Karte hier, was sich geändert hat"
+          }
+        }
+      }
+    },
     "Where": {
       "localizations": {
         "de": {
@@ -18273,12 +18493,42 @@
         }
       }
     },
+    "Your other device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein anderes Gerät"
+          }
+        }
+      }
+    },
+    "Your other devices": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine anderen Geräte"
+          }
+        }
+      }
+    },
     "Your payment didn’t go through": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Deine Zahlung ist fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "Your phone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Handy"
           }
         }
       }
@@ -19361,6 +19611,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "gestern"
+          }
+        }
+      }
+    },
+    "“%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“"
           }
         }
       }

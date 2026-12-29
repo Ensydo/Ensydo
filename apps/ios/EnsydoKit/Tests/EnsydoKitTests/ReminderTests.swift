@@ -33,6 +33,7 @@ struct ReminderTests {
     func removePending(_ ids: [String]) { for id in ids { coming[id] = nil } }
     func delivered() async -> [String: [String]] { onScreen }
     func removeDelivered(_ ids: [String]) { for id in ids { onScreen[id] = nil } }
+    func tell(_ news: NewsRequest) async {}
     func words(_ notice: Notice) -> NoticeWords {
       switch notice.subject {
       case .one(let a): NoticeWords(title: a.subject?.title ?? "", body: "\(language) \(a.source)")
