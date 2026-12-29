@@ -19,8 +19,10 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.toSize
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.area.AreaBoardModel
 import com.ensydo.nativeapp.screens.area.AreaBoardPage
 import com.ensydo.nativeapp.screens.area.sampleAreaBoard
+import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListContent
 import com.ensydo.nativeapp.screens.list.sampleList
 import com.ensydo.nativeapp.screens.routines.sampleListRoutines
@@ -51,10 +53,10 @@ class BoardRoomComposeTest : NotesComposeTest() {
     }
 
     @androidx.compose.runtime.Composable
-    private fun Board(board: BoardModel) = EnsydoTheme {
+    private fun Board(board: BoardModel, done: Boolean = false) = EnsydoTheme {
         page = rememberLazyListState()
         ListContent(
-            ScreenState.Ready(sampleList.copy(board = true)), emptySet(), ui,
+            ScreenState.Ready(sampleList.copy(board = true, options = sampleList.options.copy(doneMode = if (done) DoneMode.Section else DoneMode.Off))), emptySet(), ui,
             PageHead("Work", LucidePaths.Kanban, LocalColors.current.foreground), "route-list", page,
             {}, { _, _ -> }, {}, {}, {}, {}, {},
             board = ScreenState.Ready(board),
@@ -63,11 +65,11 @@ class BoardRoomComposeTest : NotesComposeTest() {
     }
 
     @androidx.compose.runtime.Composable
-    private fun Area() = EnsydoTheme {
+    private fun Area(area: AreaBoardModel = sampleAreaBoard) = EnsydoTheme {
         page = rememberLazyListState()
         AreaBoardPage(
             PageHead("Work", LucidePaths.Kanban, LocalColors.current.foreground),
-            ScreenState.Ready(sampleAreaBoard), ui, page, {}, {}, { _, _ -> },
+            ScreenState.Ready(area), ui, page, {}, {}, { _, _ -> },
         )
     }
 
@@ -218,5 +220,80 @@ class BoardRoomComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("board").performSemanticsAction(SemanticsActions.ScrollBy) { it(-9_000f, 0f) }
         rule.waitForIdle()
         assertEquals(before, at("card-x20").top, 1.5f)
+    }
+
+    // A move's Show, the header open: a card behind the bar isn't seen, and the column's last cards come clear of it too.
+    // @feature:tasks.undo
+    @Test
+    fun aCardShownIsClearOfTheBarWithTheHeaderOpen() {
+        rule.setContent { Board(long) }
+        rule.waitForIdle()
+        val bar = (915 - 96) * rule.density.density
+        val behind = (0 until 40).first { at("card-x$it").bottom > bar }
+        for (i in listOf(behind, 39)) {
+            rule.runOnIdle { ui.reveal = "x$i" }
+            rule.waitForIdle()
+            assertTrue("card $i ends at ${at("card-x$i").bottom}, the bar begins at $bar", at("card-x$i").bottom <= bar + 1f)
+        }
+    }
+
+    // @feature:board.cards
+    @Test
+    @Config(qualifiers = "w900dp-h1200dp-mdpi")
+    fun onATabletALongColumnRunsOnUnderTheBarTooAndTheHeaderFoldsFirst() {
+        rule.setContent { Board(long) }
+        rule.waitForIdle()
+        val open = at("board").top
+        drag("column-none", -30f)
+        assertTrue("the header folds", at("board").top < open - 1f)
+        assertEquals("the cards wait", 0f, top("column-none"), 0f)
+        fold()
+        assertEquals("to the page's bottom", at("tasks").bottom, at(cardsOf("column-none")).bottom, 1.5f)
+        cardsOf("column-none").performScrollToIndex(39)
+        rule.waitForIdle()
+        assertTrue("the last card is clear of the bar", at("card-x39").bottom <= (1200 - 96) * rule.density.density + 1f)
+    }
+
+    /** A finger scrolling [column]'s cards: the bar and the header's pill step back until it's up. */
+    private fun stepsBack(column: String) {
+        rule.waitForIdle()
+        cardsOf(column).performTouchInput {
+            down(Offset(width / 2f, height * 0.4f))
+            repeat(8) { moveBy(Offset(0f, -40 * density), delayMillis = 16) }
+        }
+        rule.waitForIdle()
+        assertTrue(column, ui.listDragging)
+        cardsOf(column).performTouchInput { up() }
+        rule.waitForIdle()
+        assertFalse(column, ui.listDragging)
+    }
+
+    // @feature:views.phone-chrome-fade
+    @Test
+    fun theBarStepsBackWhileTheRoutinesScroll() {
+        rule.setContent { Board(sampleBoard.copy(routines = List(30) { i -> sampleListRoutines.first().copy(id = "r$i") })) }
+        fold()
+        stepsBack("habits-column")
+    }
+
+    // @feature:views.phone-chrome-fade
+    @Test
+    fun theBarStepsBackWhileTheCompletedScroll() {
+        rule.setContent { Board(sampleBoard.copy(done = List(40) { i -> sampleBoard.done.first().copy(id = "d$i") }), done = true) }
+        fold()
+        rule.onNodeWithTag("board").performSemanticsAction(SemanticsActions.ScrollBy) { it(9_000f, 0f) }
+        stepsBack("column-done")
+    }
+
+    // @feature:views.phone-chrome-fade
+    @Test
+    fun theBarStepsBackWhileAnAreasColumnScrolls() {
+        val first = sampleAreaBoard.columns.first()
+        val part = first.parts.first { it.cards.isNotEmpty() }
+        val card = part.cards.first()
+        val cards = List(40) { i -> card.copy(row = card.row.copy(task = card.row.task.copy(id = "y$i"))) }
+        rule.setContent { Area(sampleAreaBoard.copy(columns = listOf(first.copy(parts = listOf(part.copy(cards = cards)))) + sampleAreaBoard.columns.drop(1))) }
+        fold()
+        stepsBack("area-column-${first.id}")
     }
 }
