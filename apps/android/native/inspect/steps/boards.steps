@@ -1,0 +1,128 @@
+# A list, then Today, as a board on a phone (XGaGiSrD): a long column down to its end and back up in one drag, sideways
+# swipes (short, slow, slanting), a card dragged to the edges, and the column's place after another page.
+other section add "Website relaunch" "Waiting"
+other add "A card whose title goes on for so long that it wraps onto a second and even a third line in its column" --list "Website relaunch" --section "Launch day"
+wait 3000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+# (The pull-to-search hint goes first.)
+wait 4000
+tap view-options
+wait 1200
+tap view-layout
+wait 900
+tap view-layout-board
+wait 1500
+back
+wait 1500
+shot board
+record start down
+finger down 50%,75%
+finger move +0%,-35% 1800
+wait 300
+finger up
+wait 900
+swipe 50%,75% 50%,25% 150
+wait 1800
+swipe 50%,75% 50%,25% 150
+wait 1800
+record stop
+shot column-end
+# Back up to the top in one long drag: the column's top, and on (does the search come?).
+swipe 50%,40% 50%,70% 150
+wait 1800
+shot column-up
+record start up
+finger down 50%,25%
+finger move +0%,+65% 1800
+wait 500
+finger up
+wait 1500
+record stop
+shot after-up
+app stop
+wait 900
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 4000
+record start sideways
+swipe 70%,60% 45%,60% 120
+wait 1500
+swipe 80%,60% 20%,60% 80
+wait 1500
+swipe 30%,60% 60%,60% 120
+wait 1500
+swipe 70%,70% 45%,50% 200
+wait 1500
+swipe 70%,60% 40%,45% 200
+wait 1500
+record stop
+shot after-swipes
+swipe 20%,60% 80%,60% 80
+wait 1500
+swipe 20%,60% 80%,60% 80
+wait 1500
+swipe 50%,70% 50%,50% 300
+wait 1500
+shot place-before
+tap nav-slot-1
+wait 2500
+tap nav-browse
+wait 1200
+shot place-after
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 3000
+shot place-again
+# A card held and taken to the right edge, then down to the bottom.
+finger down 40%,55%
+wait 900
+finger move 97%,55% 700
+wait 1800
+shot drag-right
+finger move 50%,85% 700
+wait 1500
+shot drag-bottom
+finger move 50%,45% 500
+finger up
+wait 1500
+shot dropped
+tap nav-slot-1
+wait 2500
+tap view-options
+wait 1200
+tap view-layout
+wait 900
+tap view-layout-board
+wait 1500
+back
+wait 1500
+shot today-board
+swipe 50%,75% 50%,35% 200
+wait 1500
+shot today-board-down
+theme dark
+wait 2500
+shot today-board-dark
+tap nav-slot-2
+wait 2500
+tap view-options
+wait 1200
+tap view-layout
+wait 900
+tap view-layout-board
+wait 1500
+back
+wait 1500
+shot upcoming-board-dark
