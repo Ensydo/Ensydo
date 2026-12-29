@@ -617,7 +617,7 @@ fun FloatSearchContent(
                     )
                 }
             } else if (recents != null) {
-                Column(above.verticalScroll(rememberScrollState()).padding(6.dp).testTag("search-recents")) { recents() }
+                Column(above.verticalScroll(rememberScrollState()).padding(horizontal = 6.dp + listMargin(), vertical = 6.dp).testTag("search-recents")) { recents() }
             }
             if (turned == null && typed && shows && results.suggested.isNotEmpty()) {
                 Suggested(results.suggested, onPick = { picked(onSuggest(it)) })
@@ -733,7 +733,7 @@ fun SearchResultList(
     val eventsLabel = stringResource(R.string.search_events)
     val commandsLabel = stringResource(R.string.cmd_group_commands)
     val taskLabel = stringResource(R.string.cmd_group_task)
-    LazyColumn(Modifier.fillMaxWidth()) {
+    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = listMargin())) {
         // Nothing typed: the open task's actions (the web's "This task").
         if (taskActions.isNotEmpty()) {
             heading("task", taskLabel)

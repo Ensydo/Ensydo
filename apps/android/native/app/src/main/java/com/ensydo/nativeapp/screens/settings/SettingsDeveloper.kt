@@ -216,7 +216,7 @@ private fun HeaderSample(dev: DevState, dark: Boolean) {
         Ico(LucidePaths.List, c.info, 20.dp)
         Spacer(Modifier.width(8.dp))
         Txt("Groceries", Type.rowSemibold, c.foreground, Modifier.weight(1f))
-        val lift = sunkLift(c.info, c, of(darker), of(DevSwitches.HeaderTint), of(button))
+        val lift = if (dev.isOn(DevSwitches.HeaderButtonShadow)) sunkLift(c.info, c, of(darker), of(DevSwitches.HeaderTint), of(button)) else 0f
         Box(Modifier.drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, size.height / 2f, alpha = lift) }.background(sunkButton(c.info, c, of(darker), of(DevSwitches.HeaderTint), of(button)), CircleShape).padding(8.dp)) { Ico(LucidePaths.Search, c.foreground, 16.dp) }
     }
 }
