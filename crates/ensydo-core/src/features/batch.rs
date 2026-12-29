@@ -3239,6 +3239,8 @@ async fn still_left(engine: &Engine, back: Back, left: &Left) -> Result<Back, St
         for (id, was) in fields {
             let was = match (left.get(&id), fields_here(engine, &id).await?) {
                 (Some(left), Some(now)) => not_changed_since(was, left, &now),
+                // Deleted for good since: the others' Undo goes on.
+                (Some(_), None) => continue,
                 _ => was,
             };
             if !was.is_empty() {
@@ -3260,6 +3262,7 @@ async fn still_left(engine: &Engine, back: Back, left: &Left) -> Result<Back, St
                     all.extend(checklist.map(|c| ("checklist".to_owned(), c)));
                     all
                 }
+                (Some(_), None) => continue,
                 _ => was,
             };
             kept.push((id, was, copy));
@@ -3305,6 +3308,7 @@ fn not_changed_since(was: Obj, left: &Obj, now: &Obj) -> Obj {
     let changed = |key: &str| !same(left, now, key);
     // Writing a rule without its end would clear that one: they go together.
     let rule = changed("repeat") || (left.contains_key("repeatEnd") && changed("repeatEnd"));
+    let start = was.contains_key("start") && changed("start");
     was.into_iter()
         .filter_map(|(key, was)| match key.as_str() {
             "tags" if changed("tags") => {
@@ -3321,8 +3325,8 @@ fn not_changed_since(was: Obj, left: &Obj, now: &Obj) -> Obj {
                 Some((key, Value::from(tags)))
             }
             "repeat" | "repeatEnd" => (!rule).then_some((key, was)),
-            // A date that stays keeps the reminders it came with.
-            "reminders" if left.contains_key("start") && changed("start") => None,
+            // A date that stays keeps what it came with.
+            "reminders" | "someday" | "evening" | "snoozedUntil" if start => None,
             _ => (!changed(&key)).then_some((key, was)),
         })
         .collect()
