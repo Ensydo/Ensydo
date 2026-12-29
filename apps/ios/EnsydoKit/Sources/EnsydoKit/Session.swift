@@ -53,7 +53,7 @@ public struct Undoable: Hashable, Sendable {
   public var canUndo: Bool {
     ![
       "startDone", "startLater", "guideDone", "guideDoneAway", "usageThanks", "usageClosed",
-      "draftMoved", "draftDeleted", "crashed",
+      "draftMoved", "draftDeleted", "crashed", "routineMoved",
     ].contains(kind)
   }
   /// Of one task, its card shows the change: nothing is said.
@@ -119,14 +119,15 @@ public struct Undoable: Hashable, Sendable {
     self.guide = guide
   }
 
-  init(kind: String, name: String? = nil) {
+  init(kind: String, name: String? = nil, list: String? = nil) {
     self.kind = kind
     self.name = name
+    self.list = list
     undo = 0
     call = "card"
     count = 1
     (movedOn, inbox, archived) = (false, false, false)
-    (list, next, into, routine, purge) = (nil, nil, nil, nil, nil)
+    (next, into, routine, purge) = (nil, nil, nil, nil)
     left = []
     level = 0
   }
@@ -180,6 +181,13 @@ public struct Undoable: Hashable, Sendable {
     return Self(
       routine: .set(id: id, set), kind: set["set"] == "deleted" ? "trashed" : "archived",
       name: call["name"]?.string, archived: true)
+  }
+
+  /// A routine in another list, or out of one: nothing takes that back.
+  static func routineMoved(_ call: JSON) -> Self? {
+    guard call["call"] == "routineMoved", call["toast"]?.bool == true else { return nil }
+    return Self(
+      kind: "routineMoved", name: call["name"]?.string, list: call["listName"]?.string)
   }
 
   init?(call: JSON) {
@@ -2284,6 +2292,14 @@ public final class Session {
     send("routine", "join", ["id": .string(id), "join": .bool(join)])
   }
 
+  /// Into a list, or out of it: what the Move sheet had picked. It's a new routine then, with
+  /// another id.
+  public func moveRoutine(_ id: String, _ pick: RoutineMove.Pick) {
+    var fields: [String: JSON] = ["id": .string(id), "mode": .string(pick.mode.rawValue)]
+    if let list = pick.list { fields["list"] = .string(list) }
+    send("routine", "move", fields)
+  }
+
   /// The core's editor, of its last screens: nothing is waited for.
   func routineEditor(_ input: JSON) -> String? { driver?.routineEditor(input) }
 
@@ -2387,7 +2403,9 @@ public final class Session {
         case .asks(let ask): routineAsk = ask
         case .says(let done): undoable = done
         }
-      } else if let done = Undoable.routineSet(call) ?? Undoable(call: call) {
+      } else if let done = Undoable.routineSet(call) ?? Undoable.routineMoved(call)
+        ?? Undoable(call: call)
+      {
         undoable = done
       }
       answer(name, note)

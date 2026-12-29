@@ -276,6 +276,58 @@ public struct RoutineDay: Hashable, Sendable, Decodable {
   public let credited: String
 }
 
+/// Move to a list… (crates/ensydo-core/src/screens/routine_move.rs): where a routine can go, and
+/// what the button does with what's picked.
+public struct RoutineMove: Hashable, Sendable, Decodable {
+  public struct Place: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let name: String
+    /// Others are in it.
+    public let others: Bool
+    public let picked: Bool
+  }
+  public struct Pick: Hashable, Sendable, Decodable {
+    /// Nil: only the user's own.
+    public let list: String?
+    public let mode: RoutineEditor.Page.Mode
+
+    public init(list: String?, mode: RoutineEditor.Page.Mode) {
+      self.list = list
+      self.mode = mode
+    }
+
+    var json: JSON { ["list": list.map(JSON.string) ?? .null, "mode": .string(mode.rawValue)] }
+  }
+  public enum Action: Hashable, Sendable, Decodable {
+    /// It's already there.
+    case none
+    /// Only whose check-ins count changes.
+    case save
+    case moveTo(String)
+    case moveToMe
+
+    private enum Keys: String, CodingKey { case action, name }
+    public init(from decoder: any Decoder) throws {
+      let c = try decoder.container(keyedBy: Keys.self)
+      self =
+        switch try c.decode(String.self, forKey: .action) {
+        case "save": .save
+        case "moveTo": .moveTo(try c.decode(String.self, forKey: .name))
+        case "moveToMe": .moveToMe
+        default: .none
+        }
+    }
+  }
+  public let lists: [Place]
+  /// "Only me" is offered: others see it now.
+  public let onlyMe: Bool
+  public let onlyMePicked: Bool
+  /// Whose check-ins count is asked.
+  public let modeShown: Bool
+  public let pick: Pick
+  public let action: Action
+}
+
 public struct RoutineMonth: Hashable, Sendable, Decodable {
   public struct Day: Hashable, Sendable, Decodable, Identifiable {
     public enum Tap: String, Sendable, Decodable { case cycle, edit }
