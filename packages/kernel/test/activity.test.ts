@@ -242,4 +242,58 @@ describe('activityFrom', () => {
     expect(kinds(0)).toEqual(['completed', 'comment', 'assigned']);
     expect(kinds(T0 + 1)).toEqual(['completed', 'comment']);
   });
+
+  it('recentActivity: a task done after it moved here is told too, once', () => {
+    const moved = rec(
+      TASK,
+      LIST,
+      item({
+        assignee: ANN,
+        assignedBy: ME,
+        completedAt: '2026-10-18T12:00:00Z',
+        formerIds: ['00000000-0000-4000-8000-000000000999'],
+      }),
+    );
+    const view = new ViewBuilder().update([list, moved]);
+    expect(recentActivity([list, moved], view, ME, DEFAULTS, 0).map((e) => [e.kind, e.by])).toEqual(
+      [['completed', ANN]],
+    );
+  });
+
+  it('an edited comment, one on a trashed task and a change to a trashed task tell nobody', () => {
+    const mine = rec(TASK, LIST, item({ assignee: ME, assignedBy: ME }));
+    const written = { spaceId: LIST, id: COMMENT, before: null, after: comment(ANN) };
+    expect(events([written], [mine])).toEqual([['comment', ANN]]);
+    expect(events([{ ...written, before: comment(ANN) }], [mine])).toEqual([]);
+    const trashed = item({
+      assignee: ME,
+      assignedBy: ANN,
+      deletedAt: '2026-10-18T11:00:00Z',
+    });
+    expect(events([written], [rec(TASK, LIST, trashed)])).toEqual([]);
+    expect(events([itemChange(null, trashed)])).toEqual([]);
+  });
+
+  it('a task done without a word by whom: it was the assignee, never me', () => {
+    const done = (fields: Record<string, unknown>) =>
+      events([
+        itemChange(
+          item({ createdBy: ME, ...fields }),
+          item({ createdBy: ME, ...fields, completedAt: '2026-10-18T12:00:00Z' }),
+        ),
+      ]);
+    expect(done({ assignee: ANN })).toEqual([['completed', ANN]]);
+    // Mine to do, but ticked by someone unnamed: told, without a name.
+    expect(done({ assignee: ME, assignedBy: ANN })).toEqual([['completed', null]]);
+  });
+
+  it('All activity tells of new tasks of others, not of old ones changed, done ones or my own', () => {
+    const all = { ...DEFAULTS, all: true };
+    const told = (before: Payload | null, fields: Record<string, unknown>) =>
+      events([itemChange(before, item(fields))], [], all);
+    expect(told(null, { createdBy: ANN })).toEqual([['added', ANN]]);
+    expect(told(item({ createdBy: ANN }), { createdBy: ANN, title: 'Buy oat milk' })).toEqual([]);
+    expect(told(null, { createdBy: ME })).toEqual([]);
+    expect(told(null, {})).toEqual([]);
+  });
 });
