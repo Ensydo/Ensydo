@@ -3911,6 +3911,40 @@ describe('SyncEngine', () => {
       expect(await purgeExpired(a, Date.now() + 31 * 24 * 3600 * 1000)).toBe(1);
     });
 
+    it("a template's tasks all come along, whatever their order in it", async () => {
+      const { a } = await twoDevices();
+      const task = (id: string, parent: string | null) => ({
+        id,
+        fields: { title: id, order: 'a0', parent },
+      });
+      const made = async (tasks: ReturnType<typeof task>[]) => {
+        const content = { base: '2026-10-20', sections: [], tasks };
+        const list = await createListFrom(
+          a,
+          { name: 'x', order: 'b0' },
+          content as unknown as Parameters<typeof createListFrom>[2],
+          '2026-11-01',
+        );
+        const items = (await a.storage.bySpace(list)).flatMap((r) =>
+          r.payload?.type === 'item' ? [{ id: r.id, ...r.payload.fields }] : [],
+        );
+        const title = (id?: string | null) => items.find((i) => i.id === id)?.title ?? null;
+        return items.map((i) => [i.title, title(i.parent)]).sort();
+      };
+      expect(await made([task('laces', 'shoes'), task('shoes', 'bag'), task('bag', null)])).toEqual(
+        [
+          ['bag', null],
+          ['laces', 'shoes'],
+          ['shoes', 'bag'],
+        ],
+      );
+      // Under each other (two devices moved them at once): both at the top rather than lost.
+      expect(await made([task('one', 'two'), task('two', 'one')])).toEqual([
+        ['one', null],
+        ['two', null],
+      ]);
+    });
+
     it('duplicates a list with its open tasks, dates unchanged', async () => {
       const { a, list } = await twoDevices();
       await createItem(a, list, {
@@ -8490,6 +8524,71 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       await b.sync();
       await a.sync();
       expect(await commentsOn(a, x)).toEqual(['one, edited']);
+    });
+
+    it('Restore puts a task back in its section and under its task, with its subtasks', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const inbox = await createList(a, { name: 'Inbox', order: 'a', inbox: true });
+      const section = await createSection(a, from, { name: 'Week 1', order: 'a0' });
+      const top = await createItem(a, from, { title: 'Trip', order: 'a0', section });
+      const x = await createItem(a, from, { title: 'Pack', order: 'a0', section, parent: top });
+      const sub = await createItem(a, from, { title: 'Socks', order: 'a0', section, parent: x });
+      await a.sync();
+      await b.sync();
+      await updateItem(b, x, { body: 'the big bag' });
+      await updateItem(b, sub, { body: 'wool' });
+      await purgeItems(a, [sub, x]);
+      await a.sync();
+      await b.sync();
+      const [d, ...more] = drafts(await b.rescued(), await b.storage.all());
+      expect(more).toEqual([]);
+      expect(d!.changes).toEqual([
+        { what: 'body', added: ['the big bag'], removed: 0 },
+        { what: 'subtasks', count: 1 },
+      ]);
+      const task = await restoreDraft(b, x, inbox);
+      const items = await itemsIn(b, from);
+      expect(items.find((i) => i.id === task)).toMatchObject({
+        title: 'Pack',
+        body: 'the big bag',
+        section,
+        parent: top,
+      });
+      expect(items.find((i) => i.title === 'Socks')).toMatchObject({ body: 'wool', parent: task });
+    });
+
+    it('Restore into the Inbox leaves behind what only the old list has: section, parent, assignee', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const inbox = await createList(a, { name: 'Inbox', order: 'a', inbox: true });
+      const section = await createSection(a, from, { name: 'Week 1', order: 'a0' });
+      const top = await createItem(a, from, { title: 'Trip', order: 'a0' });
+      const former = crypto.randomUUID();
+      const x = await createItem(a, from, {
+        title: 'Pack',
+        order: 'a0',
+        section,
+        parent: top,
+        assignee: userId,
+        assignedBy: userId,
+        formerIds: [former],
+      });
+      await a.sync();
+      await b.sync();
+      // In the trash as this device last saw it: restored it's no longer there.
+      await updateItem(b, x, { body: 'the big bag', deletedAt: new Date().toISOString() });
+      await a.deleteSpace(from);
+      await a.sync();
+      await b.sync();
+      const task = await restoreDraft(b, x, inbox);
+      const [t, ...more] = await itemsIn(b, inbox);
+      expect(more).toEqual([]);
+      expect(t).toMatchObject({ id: task, title: 'Pack', body: 'the big bag' });
+      // Links from before an earlier move still lead to it.
+      expect(t!.formerIds).toEqual([former, x]);
+      for (const left of ['section', 'parent', 'assignee', 'assignedBy', 'deletedAt'] as const)
+        expect(t![left] ?? null, left).toBeNull();
     });
   });
 
