@@ -22,9 +22,13 @@ const t1 = '948e89d0-aee6-49b8-81aa-401967918d78';
 const t2 = '1f0c2a4e-5b6d-4e7f-8a9b-0c1d2e3f4a5b';
 const filter = '5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d';
 const old = '2b3c4d5e-6f70-4182-93a4-b5c6d7e8f901';
+/** In the trash, with a task */
+const gone = '3c4d5e6f-7081-4293-a4b5-c6d7e8f90a1b';
+const t3 = '4d5e6f70-8192-43a4-b5c6-d7e8f90a1b2c';
 const tasks = [
   { id: t1, listId: list, formerIds: [old] },
   { id: t2, listId: inbox, formerIds: [] },
+  { id: t3, listId: gone, formerIds: [] },
 ];
 
 const l = linkCode(list);
@@ -62,6 +66,8 @@ const PATHS = [
   `/t/${linkCode(t2)}`,
   `/t/${linkCode(old)}`,
   `/t/${shortId(t1)}`,
+  `/t/${linkCode(t3)}`,
+  `/today/t/${linkCode(t3)}`,
   `/upcoming/t/${t}`,
   `/l/${linkCode(inbox)}/t/${t}`,
   `/f/${f}/t/${t}`,
@@ -83,13 +89,18 @@ const PATHS = [
 
 describe('link paths for the Rust core', () => {
   it('match the fixture', () => {
-    const links = new LinkIndex(tasks, [{ id: inbox }, { id: list }], [{ id: filter }]);
+    const links = new LinkIndex(
+      tasks,
+      [{ id: inbox }, { id: list }, { id: gone }],
+      [{ id: filter }],
+    );
     const now = {
       inbox,
-      lists: [inbox, list],
+      lists: [inbox, list, gone],
+      deleted: [gone],
       tasks,
       filters: [filter],
-      paths: PATHS.map((path) => ({ path, place: parsePath(path, links) })),
+      paths: PATHS.map((path) => ({ path, place: parsePath(path, links, (id) => id === gone) })),
     };
     if (update) writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
     const text = readFileSync(file, 'utf8');

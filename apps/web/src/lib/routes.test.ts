@@ -46,6 +46,20 @@ describe('routes', () => {
     }
   });
 
+  it('opens a task of a deleted list over the Inbox, and its path there leads back (wSQVjkhz)', () => {
+    const deleted = (id: string) => id === list;
+    expect(pathFor(inbox, t1, inbox, links)).toBe(`/t/${t}`);
+    expect(parsePath(`/t/${t}`, links, deleted)).toEqual({ view: '', task: t1 });
+    expect(parsePath(`/today/t/${t}`, links, deleted)).toEqual({ view: 'today', task: t1 });
+    // The list itself still isn't there to open, nor a task this device doesn't have.
+    expect(parsePath(`/l/${l}`, links, deleted)).toEqual({ view: list, task: null });
+    expect(parsePath('/t/AAAAAAAA', links, deleted)).toEqual({
+      view: null,
+      task: null,
+      unknown: true,
+    });
+  });
+
   it('opens a moved task from a link to what it was, and reads full IDs', () => {
     expect(parsePath(`/t/${linkCode(old)}`, links)).toEqual({ view: list, task: t1 });
     expect(parsePath(`/t/${shortId(t1)}`, links)).toEqual({ view: list, task: t1 });

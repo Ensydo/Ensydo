@@ -275,6 +275,43 @@ fn a_tasks_own_link_opens_it_in_its_list_and_a_views_in_that_view() {
     assert_eq!(at("/settings/t/M1lkM1lk"), json!({}));
 }
 
+/// The list can't be shown, the task can, and be restored from there (wSQVjkhz). The list's own
+/// link stays as it was.
+#[test]
+fn a_task_of_a_deleted_list_opens_over_the_inbox() {
+    let mut all = records();
+    all.push(record(
+        "listTr1pTr1p",
+        "listTr1pTr1p",
+        "list",
+        &json!({ "name": "Trip", "order": "a2", "deletedAt": "2026-12-20T09:00:00Z" }),
+    ));
+    for (id, deleted) in [
+        ("taskPackPack", Some("2026-12-20T09:00:00Z")),
+        ("taskB00kB00k", None),
+    ] {
+        all.push(record(
+            id,
+            "listTr1pTr1p",
+            "item",
+            &json!({ "kind": "task", "title": "Pack", "order": "b0", "deletedAt": deleted }),
+        ));
+    }
+    let core = started_with(None, Some(all));
+    for code in ["PackPack", "B00kB00k"] {
+        let (id, path) = (format!("task{code}"), format!("/t/{code}"));
+        assert_eq!(
+            link(&core, &path),
+            json!({ "view": "inbox", "id": "listInb0xAAA", "task": id })
+        );
+        assert_eq!(row_of(&core, &path)["id"], json!(id));
+    }
+    assert_eq!(
+        link(&core, "/l/Tr1pTr1p"),
+        json!({ "view": "list", "id": "listTr1pTr1p" })
+    );
+}
+
 /// Android's notifications and widget open the app with a task's ID, not its code.
 #[test]
 fn a_tasks_whole_id_leads_to_it_too() {
@@ -441,6 +478,7 @@ fn every_path_leads_where_the_webs_parse_path_says() {
     let fixture: Value =
         serde_json::from_str(include_str!("../fixtures/link-paths.fixture.json")).unwrap();
     let inbox = fixture["inbox"].as_str().unwrap();
+    let deleted = fixture["deleted"].as_array().unwrap();
     let mut recs: Vec<LocalRecord> = fixture["lists"]
         .as_array()
         .unwrap()
@@ -452,7 +490,8 @@ fn every_path_leads_where_the_webs_parse_path_says() {
                 id,
                 id,
                 "list",
-                &json!({ "name": "L", "inbox": id == inbox, "order": format!("a{i}") }),
+                &json!({ "name": "L", "inbox": id == inbox, "order": format!("a{i}"),
+                         "deletedAt": deleted.contains(&json!(id)).then_some("2026-12-20T09:00:00Z") }),
             )
         })
         .collect();
