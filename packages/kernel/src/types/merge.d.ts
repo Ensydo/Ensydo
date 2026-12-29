@@ -33,8 +33,6 @@ export declare function mergeText(older: string, base: string, newer: string): s
  * being typed too; only a line both sides changed is there in both versions, once.
  */
 export declare function mergeTyped(stored: string, was: string, text: string): string;
-/** Merges two versions of an entry (a checklist line, an attachment), property by property. */
-export declare const mergeEntry: <S extends Stamped>(a: S, b: S) => S;
 /** The newest HLC timestamp in a payload. */
 export declare function maxT(p: Payload): string;
 /**
@@ -60,7 +58,7 @@ export declare function keepMovedOn<P extends Payload>(
 /**
  * Sets values of a record with fresh timestamps from `next` (given the value's previous time,
  * '' if it had none); unchanged values are skipped. `entries` values (checklist, ...) are set as
- * they are: their entries carry the timestamps (setEntry). `undefined` removes a value, only
+ * they are: their entries carry the timestamps. `undefined` removes a value, only
  * right for one that was never set elsewhere (see FIELD_DEFAULTS).
  */
 export declare const setFields: <P extends FieldPayload>(
@@ -68,12 +66,6 @@ export declare const setFields: <P extends FieldPayload>(
   changes: Record<string, unknown>,
   next: (previous: string) => string,
 ) => P;
-/** `setFields` for an entry (a checklist line, an attachment, a day's check-ins). */
-export declare const setEntry: <S extends Stamped>(
-  e: S,
-  changes: Record<string, unknown>,
-  next: (previous: string) => string,
-) => S;
 /**
  * What a record keeps of its last synced version: only what three-way merges read (its `text`
  * fields), not a second copy of the whole record, and as `t` the newest time in it, which any

@@ -40,7 +40,6 @@ export {
   restoreItem,
   itemChanges,
   changeItem,
-  copiedFields,
   duplicateItem,
 } from './repo/items';
 export {

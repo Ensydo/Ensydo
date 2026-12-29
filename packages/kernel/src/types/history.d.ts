@@ -1,24 +1,7 @@
 import { HISTORY_HOLD_MS, HISTORY_MAX_ENTRIES } from '../data/history';
 export { HISTORY_HOLD_MS, HISTORY_MAX_ENTRIES };
-import type { LogEntry, LogPayload, Payload, Via } from './schema';
+import type { LogEntry, Via } from './schema';
 import type { LocalRecord } from './sync/storage';
-/**
- * The history entries of one local write of an item record (before: undefined when new). Moves
- * come out as "created" with `formerIds`; the engine turns them into moved/movedOut.
- */
-export declare function itemEntries(
-  id: string,
-  before: Payload | null | undefined,
-  after: Payload,
-  at: number,
-): LogEntry[];
-/** The history entries of one local write of a list record (before: undefined when new). */
-export declare function listEntries(
-  id: string,
-  before: Payload | null | undefined,
-  after: Payload,
-  at: number,
-): LogEntry[];
 /** The entries marked as coming through `via` (SyncEngineOptions.via); as they are without one. */
 export declare const withVia: (entries: LogEntry[], via: Via | undefined) => LogEntry[];
 /**
@@ -28,10 +11,6 @@ export declare const withVia: (entries: LogEntry[], via: Via | undefined) => Log
  * it stays right if chunks are ever shared).
  */
 export declare function appendEntries(entries: LogEntry[], add: LogEntry[]): LogEntry[];
-/** Whether a chunk not pushed yet should go with the next push. */
-export declare function chunkRipe(p: LogPayload, now: number, holdMs?: number): boolean;
-/** Whether a chunk can take more entries (else a new one is started). */
-export declare function chunkOpen(p: LogPayload): boolean;
 export type HistoryKind =
   | 'created'
   | 'completed'

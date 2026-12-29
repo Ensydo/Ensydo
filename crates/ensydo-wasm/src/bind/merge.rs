@@ -125,12 +125,6 @@ pub fn merge_typed(stored: &str, was: &str, text: &str) -> String {
     m::merge_typed(stored, was, text).0
 }
 
-/// `mergeEntry`
-#[wasm_bindgen(js_name = "merge__mergeEntry")]
-pub fn merge_entry(a: &JsValue, b: &JsValue) -> Result<JsValue, JsValue> {
-    out(m::merge_entry(&obj(a)?, &obj(b)?).map_err(merge_error)?)
-}
-
 /// `maxT`
 #[wasm_bindgen(js_name = "merge__maxT")]
 pub fn max_t(p: &JsValue) -> Result<String, JsValue> {
@@ -197,18 +191,6 @@ pub fn set_fields(
 ) -> Result<JsValue, JsValue> {
     let failed = std::cell::RefCell::new(None);
     let result = m::set_fields(&obj(p)?, &changes(change)?, &mut next_fn(next, &failed));
-    out(checked(result, failed)?)
-}
-
-/// `setEntry`
-#[wasm_bindgen(js_name = "merge__setEntry")]
-pub fn set_entry(
-    e: &JsValue,
-    change: &JsValue,
-    next: &js_sys::Function,
-) -> Result<JsValue, JsValue> {
-    let failed = std::cell::RefCell::new(None);
-    let result = m::set_entry(&obj(e)?, &changes(change)?, &mut next_fn(next, &failed));
     out(checked(result, failed)?)
 }
 

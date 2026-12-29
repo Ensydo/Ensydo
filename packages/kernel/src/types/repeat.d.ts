@@ -53,11 +53,6 @@ export declare function advancePast(
   date: string;
   repeat: RepeatRule;
 } | null;
-/** The stored fields `repeat` and `repeatEnd` as one rule. */
-export declare function joinRepeat(
-  repeat: Repeat | null | undefined,
-  end: RepeatEnd | null | undefined,
-): RepeatRule | null;
 /** A rule as the two stored fields. `repeatEnd` is null when there is no end and no pause. */
 export declare function splitRepeat(rule: RepeatRule | null): {
   repeat: Repeat | null;

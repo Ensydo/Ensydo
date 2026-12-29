@@ -155,12 +155,6 @@ export declare function reminderTimeline(
 export declare function concernsReminders(r: LocalRecord): boolean;
 /** Whether an item has reminders of its own to fire: an open task with some, or a snooze */
 export declare function itemReminds(f: ItemFields): boolean;
-/**
- * Whether a task reminds at each of its occurrences even while an earlier one is still open: an
- * on-schedule repeat (a missed Done mustn't silence a daily
- * reminder). One repeating after completion has no next date until it's done.
- */
-export declare function remindsEveryOccurrence(fields: ItemFields): boolean;
 /** One occurrence of a repeating task (or a task's only one) and when its reminders fire. */
 export interface Occurrence {
   /** Its start date ("" without one): which occurrence a Done outside the app was for */

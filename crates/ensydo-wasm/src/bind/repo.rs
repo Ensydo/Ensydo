@@ -1,5 +1,5 @@
 //! The repo layer's core (`repo/write.ts`, `repo/lists.ts`, `repo/items.ts`,
-//! `repo/complete.ts`) and what it calls of `members.ts`, `repo/comments.ts`, `repo/trash.ts`
+//! `repo/complete.ts`) and what it calls of `members.ts`, `repo/trash.ts`
 //! and `order.ts`, on `ensydo-kernel`'s `repo`. The engine argument is the WASM engine
 //! (`bind/sync.rs`); payloads and values cross as JSON. What a JS callback (`moved`, `ids`)
 //! throws reaches the caller as the same value. `now` defaults to the host's clock, as
@@ -16,7 +16,7 @@ use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
 use super::repeat::JsZone;
-use super::sync::{Engine, SyncEngineJs, carry, error_of, record_js};
+use super::sync::{Engine, SyncEngineJs, carry, error_of};
 use crate::convert::{get, json_in, json_out, object, plain, resolve};
 
 /// A JS object as JSON (`null` or `undefined` throw, as TS reading a field of them does).
@@ -171,48 +171,6 @@ pub(crate) fn on(e: &Rc<Engine>) -> impl Fn(EngineError) -> (Rc<Engine>, EngineE
 
 // ---- repo/write.ts
 
-/// `keyIdFor(engine, listId)`
-#[wasm_bindgen(js_name = "repo_write__keyIdFor")]
-pub fn key_id_for(engine: &SyncEngineJs, list_id: String) -> js_sys::Promise {
-    run(engine, |e| async move {
-        let k = write::key_id_for(&e, &list_id).await.map_err(on(&e))?;
-        Ok(k.into())
-    })
-}
-
-/// `updateFields(engine, type, id, changes)`
-#[wasm_bindgen(js_name = "repo_write__updateFields")]
-pub fn update_fields(
-    engine: &SyncEngineJs,
-    kind: String,
-    id: String,
-    changes: &JsValue,
-) -> Result<js_sys::Promise, JsValue> {
-    let changes = changes_in(changes)?;
-    Ok(run(engine, |e| async move {
-        write::update_fields(&e, &kind, &id, changes)
-            .await
-            .map_err(on(&e))?;
-        Ok(JsValue::UNDEFINED)
-    }))
-}
-
-/// `updateFieldsMany(engine, type, updates)`
-#[wasm_bindgen(js_name = "repo_write__updateFieldsMany")]
-pub fn update_fields_many(
-    engine: &SyncEngineJs,
-    kind: String,
-    updates: &JsValue,
-) -> Result<js_sys::Promise, JsValue> {
-    let updates = updates_in(updates)?;
-    Ok(run(engine, |e| async move {
-        write::update_fields_many(&e, &kind, updates)
-            .await
-            .map_err(on(&e))?;
-        Ok(JsValue::UNDEFINED)
-    }))
-}
-
 /// `withChanges(engine, cur, asked, next)`: `cur` with `asked` set by the engine's user (and what
 /// an item's change also sets), stamped by `next`.
 #[wasm_bindgen(js_name = "repo_write__withChanges")]
@@ -282,28 +240,7 @@ pub fn set_list_owner(
     })
 }
 
-// ---- repo/comments.ts, repo/trash.ts
-
-/// `commentsOf(engine, itemIds, records?)`
-#[wasm_bindgen(js_name = "repo_comments__commentsOf")]
-pub fn comments_of(
-    engine: &SyncEngineJs,
-    item_ids: &JsValue,
-    records: &JsValue,
-) -> Result<js_sys::Promise, JsValue> {
-    let records = super::sync::records_from_js(records)?;
-    let ids = opt_strings(item_ids).unwrap_or_default();
-    Ok(run(engine, |e| async move {
-        let found = repo::comments::comments_of(&e, &ids, records.as_deref())
-            .await
-            .map_err(on(&e))?;
-        let out = js_sys::Array::new();
-        for r in &found {
-            out.push(&record_js(r).unwrap_or(JsValue::NULL));
-        }
-        Ok(out.into())
-    }))
-}
+// ---- repo/trash.ts
 
 /// `purgeItems(engine, ids)`
 #[wasm_bindgen(js_name = "repo_trash__purgeItems")]
@@ -452,19 +389,6 @@ pub fn mark_routine_lists(engine: &SyncEngineJs) -> js_sys::Promise {
 }
 
 // ---- repo/items.ts
-
-/// `splitEnd(values)`
-#[wasm_bindgen(js_name = "repo_items__splitEnd")]
-pub fn split_end(values: &JsValue) -> Result<JsValue, JsValue> {
-    obj_out(items::split_end(&obj_in(values)?))
-}
-
-/// `authored(engine, values)`
-#[wasm_bindgen(js_name = "repo_items__authored")]
-pub fn authored(engine: &SyncEngineJs, values: &JsValue) -> Result<JsValue, JsValue> {
-    let me = engine.engine().personal_space().to_owned();
-    obj_out(items::authored_by(&me, &obj_in(values)?))
-}
 
 /// `createItem(engine, listId, values, id?)`
 #[wasm_bindgen(js_name = "repo_items__createItem")]
@@ -826,12 +750,6 @@ pub fn change_item(
             .map_err(on(&e))?;
         Ok(JsValue::UNDEFINED)
     }))
-}
-
-/// `copiedFields(fields)`
-#[wasm_bindgen(js_name = "repo_items__copiedFields")]
-pub fn copied_fields(fields: &JsValue) -> Result<JsValue, JsValue> {
-    obj_out(items::copied_fields(&obj_in(fields)?))
 }
 
 /// `duplicateItem(engine, id, { next })`: `{ id, filesLeft }`.
