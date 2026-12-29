@@ -1710,6 +1710,24 @@ export async function skipPasskeyStep(page: Page) {
   await expect(step).toHaveCount(0);
 }
 
+/**
+ * The server took the next invitation `page` sends: call it before the press that shares, await it
+ * before looking for what the app says after. Sharing a routine syncs its list, looks the person
+ * up and only then invites; "Invited …" counted from the press was all of that in one expect,
+ * which a busy runner took longer for. (The user's profile and new keys go to the same address.)
+ */
+export const invitationSent = async (page: Page) => {
+  const res = await page.waitForResponse((r) => {
+    const req = r.request();
+    return (
+      req.method() === 'POST' &&
+      /^\/api\/spaces\/[^/]+\/shares$/.test(new URL(r.url()).pathname) &&
+      (req.postDataJSON() as { kind?: string }).kind === 'invite'
+    );
+  });
+  expect(res.ok(), `the invitation: ${res.status()}`).toBe(true);
+};
+
 /** Phones: the account sheet, from your name at the top of Browse */
 export const openAccount = async (page: Page) => {
   const card = await openNavMenu(page, 'places');
