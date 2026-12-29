@@ -318,10 +318,11 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
     // @feature:habits.table-swipe-days
     let days = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'Stretch 20'"))
-    let first = days.allElementsBoundByIndex.map(\.identifier).min() ?? ""
-    app.buttons[first].coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-      .press(forDuration: 0.05, thenDragTo: days.element(boundBy: days.count - 1)
-        .coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)))
+    let shown = days.allElementsBoundByIndex.map(\.identifier)
+    let first = shown.min() ?? ""
+    // From a day in view: the first ones are ready beside them, behind the routine's name.
+    let today = app.buttons[shown.max() ?? ""].coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+    today.withOffset(.init(dx: -150, dy: 0)).press(forDuration: 0.05, thenDragTo: today)
     look(1)
     XCTAssertLessThan(
       days.allElementsBoundByIndex.map(\.identifier).min() ?? "", first, "no earlier days")
@@ -454,7 +455,7 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:calendar.routine-rings
   @MainActor func testRoutineRings() {
-    let app = launch("-demo", "YES", "-tab", "upcoming")
+    let app = launch("-demo", "YES", "-routines", "YES", "-tab", "upcoming")
     see(app.segment("3 days"), "the views")
     app.segment("3 days").tap()
     let ring = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'routines '")).firstMatch
@@ -515,23 +516,27 @@ nonisolated final class TourTests: XCTestCase {
     app.segment("3 days").tap()
     let task = app.buttons["Update the client on the timeline"].firstMatch
     see(task, "the task at two")
-    let before = task.frame.height
+    // From two to half past five; a short task is never lower than its words.
+    let later = app.buttons["Order internet for the new flat"].firstMatch
+    see(later, "the task at half past five")
+    func between() -> CGFloat { later.frame.minY - task.frame.minY }
+    let before = between()
     let hours = app.scrollViews["hours"]
     hours.pinch(withScale: 1.8, velocity: 1)
     look(1)
-    let taller = task.frame.height
+    let taller = between()
     XCTAssertGreaterThan(taller, before * 1.2, "the hours aren't taller")
     look(2)
     hours.pinch(withScale: 0.3, velocity: -1)
     look(1)
-    XCTAssertLessThan(task.frame.height, taller, "the hours aren't lower again")
+    XCTAssertLessThan(between(), taller, "the hours aren't lower again")
     // It's as it was left on the other days too.
-    let low = task.frame.height
+    let low = between()
     app.segment("Week").tap()
     look(2)
     app.segment("3 days").tap()
     see(task, "the task again")
-    XCTAssertEqual(task.frame.height, low, accuracy: 1, "the zoom isn't kept")
+    XCTAssertEqual(between(), low, accuracy: 2, "the zoom isn't kept")
   }
 
   // @feature:calendar.drag-move
@@ -1021,7 +1026,13 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["only note"], "the kinds")
     app.buttons["only note"].tap()
     look(1)
-    app.staticTexts["sheet title"].firstMatch.swipeDown(velocity: .fast)
+    // A slow simulator can take the swipe for less than it was.
+    let title = app.staticTexts["sheet title"].firstMatch
+    for _ in 0..<3 where title.exists {
+      title.swipeDown(velocity: .fast)
+      _ = title.waitForNonExistence(timeout: 5)
+    }
+    XCTAssertFalse(title.exists, "the kinds stay open")
     let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
     XCTAssertTrue(milk.waitForNonExistence(timeout: 15), "a task still shows")
     XCTAssertEqual(kinds.label, "Notes only")
@@ -1683,6 +1694,9 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
     save.tap()
     XCTAssertTrue(save.waitForNonExistence(timeout: 30), "it still asks")
+    // While it saves, Files is there without that button.
+    XCTAssertTrue(
+      app.buttons["list menu"].wait(for: \.isHittable, toEqual: true, timeout: 30), "Files stays")
     app.buttons["list menu"].tap()
     app.buttons["Save as template"].tap()
     let saved = app.staticTexts["Saved Groceries as a template"]
@@ -1727,7 +1741,7 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:habits.move
   @MainActor func testMoveRoutine() {
-    let app = launch("-demo", "YES", "-tab", "routines")
+    let app = launch("-demo", "YES", "-routines", "YES", "-tab", "routines")
     let stretch = app.descendants(matching: .any)["open Stretch"].firstMatch
     see(stretch, "the Routines page")
     stretch.tap()
