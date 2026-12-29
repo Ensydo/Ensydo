@@ -115,8 +115,11 @@ private fun linePad(): Dp = (lineRoom() - lineOf(Type.row)) / 2
 
 /** What a tap on the checklist asks of the core's `checklist` feature. */
 sealed interface ChecklistTap {
-    /** The band's toggle: the notes become a checklist ([on]) or the checklist goes back into them. */
-    data class Mode(val on: Boolean, val body: String? = null) : ChecklistTap
+    /**
+     * The band's toggle: the notes become a checklist ([on]) or the checklist goes back into them.
+     * [body]: the notes as the card has them, written over [was].
+     */
+    data class Mode(val on: Boolean, val body: String? = null, val was: String? = null) : ChecklistTap
 
     /** Add an item. */
     data class Add(val text: String) : ChecklistTap

@@ -203,6 +203,17 @@ class NotesDraftTest {
         draft.take("two")
         assertEquals("one", draft.latest)
         assertEquals("two", draft.handOver())
+        assertEquals("two", draft.from)
+    }
+
+    // The core merges the two, so the line that waits isn't deleted (xPVCgqqw).
+    // @feature:tasks.checklist-mode
+    @Test
+    fun theChecklistsToggleSaysWhatTheNoteWasTypedOver() {
+        draft.typed("one, typed")
+        draft.take("one\ntwo")
+        assertEquals("one, typed", draft.handOver())
+        assertEquals("one", draft.from)
     }
 
     // Nothing to answer (no lines in the note): a later change still waits while it's written in.

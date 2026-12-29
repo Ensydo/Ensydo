@@ -50,8 +50,10 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
     askedMode.bodies.at(-1) !== text;
 
   async function toggleChecklist() {
-    edit.flush();
+    edit.settle();
     const id = p.task.id;
+    // What the new description is made from: lines that came in since stay in the write (xPVCgqqw).
+    const was = edit.body;
     const asked =
       askedMode?.id === id ? askedMode : { modes: [] as boolean[], bodies: [] as string[] };
     const on = asked.modes.at(-1) ?? p.task.checklistMode;
@@ -61,16 +63,16 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
       // The line just typed or added (written as the toggle took the focus) may not be in
       // the view yet.
       const lines = withChanges(p.task.checklist, unseen.id === id ? unseen.changes : {});
-      const text = joinChecklist(edit.body, lines);
+      const text = joinChecklist(was, lines);
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a value to write, not state
       const now = new Date().toISOString();
       ask(text);
       editLines(id, Object.fromEntries(lines.map((i) => [i.id, { deletedAt: now }])));
-      p.onchange(id, { body: text, checklistMode: false });
+      p.onchange(id, { body: text, checklistMode: false }, was);
       edit.wrote(text);
       return;
     }
-    const split = splitChecklist(edit.body);
+    const split = splitChecklist(was);
     ask(split.body);
     const last = p.task.checklist.at(-1)?.order ?? null;
     const orders = ordersBetween(last, null, split.items.length);
@@ -80,7 +82,7 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
     for (const [i, item] of split.items.entries())
       changes[await newId()] = { text: item.text, done: item.done ? now : null, order: orders[i]! };
     if (split.items.length) editLines(id, changes);
-    p.onchange(id, { body: split.body, checklistMode: true });
+    p.onchange(id, { body: split.body, checklistMode: true }, was);
     // (Another task shown by now, its own description stays.)
     if (p.task.id === id) edit.wrote(split.body);
     // Straight to writing the next line.

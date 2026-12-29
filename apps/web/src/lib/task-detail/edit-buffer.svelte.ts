@@ -151,6 +151,13 @@ export function createEditBuffer(
       editing = v;
       if (was && was !== v) left(was);
     },
+    /**
+     * Before an action that rewrites the description (checklist mode): what's typed is saved, and
+     * the description is what the task has now, what came in while it was typed in included.
+     */
+    settle() {
+      left('body');
+    },
     /** A description written here other than by typing (checklist mode): shown, and saved. */
     wrote(text: string) {
       body = baseBody = knownBody = text;
