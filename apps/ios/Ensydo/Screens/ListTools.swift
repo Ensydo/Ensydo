@@ -120,6 +120,18 @@ struct ListTools: View {
           .accessibilityIdentifier("share list")
       }
     }
+    // @feature:lists.notifications
+    if let level = list.notify {
+      Picker(selection: .init(get: { level }, set: { session.notify(ofList: list.id, $0) })) {
+        Text("As in Settings").tag("default")
+        Text("All activity").tag("all")
+        Text("Only what concerns me").tag("mine")
+        Text("Off").tag("off")
+      } label: {
+        label("Notifications", .bell)
+      }
+      .pickerStyle(.menu)
+    }
     if list.canAddSection {
       Button {
         section = ""

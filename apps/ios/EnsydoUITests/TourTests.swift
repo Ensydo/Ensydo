@@ -1347,6 +1347,7 @@ nonisolated final class TourTests: XCTestCase {
 
   // @feature:views.page-filter
   // @feature:views.jump-menu
+  // @feature:sections.jump-outline
   @MainActor func testFindingAndJumping() {
     let app = launch("-demo", "YES", "-routines", "YES")
     let plants = app.buttons["check Water the plants"]

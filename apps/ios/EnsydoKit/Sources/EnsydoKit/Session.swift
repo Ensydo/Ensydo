@@ -2212,6 +2212,11 @@ public final class Session {
     send("lists", "setListLayout", ["id": .string(list), "layout": .string(layout)])
   }
 
+  /// How much of what others do in it the user is told (`ListScreen.notify`).
+  public func notify(ofList list: String, _ level: String) {
+    send("lists", "notify", ["id": .string(list), "level": .string(level)])
+  }
+
   /// At the list's end; not for the Inbox or an area.
   public func addSection(to list: String, name: String) {
     send("lists", "addSection", ["list": .string(list), "name": .string(name)])
