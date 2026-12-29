@@ -229,6 +229,12 @@ public final class Driver: @unchecked Sendable {
     }
   }
 
+  /// A request of the shell's own (CardLines.swift), on `storing`; nil: the store can't.
+  func stored(_ op: [String: JSON]) -> String? {
+    let effect = JSON.object(op.merging(["effect": "storage"]) { $1 })
+    return try? store.answer(json: effect.text, bytes: Data()).json
+  }
+
   private func fetch(_ id: UInt32, _ effect: String, _ bytes: Data) {
     guard let request = Self.request(effect, bytes) else {
       return resolve(id, Self.failed("server: unreadable"))
