@@ -199,7 +199,14 @@ impl World {
             StorageOp::ListRecords => {
                 records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
             }
-            StorageOp::ChildrenOf { .. } => Answer::Records { records: vec![] },
+            StorageOp::ChildrenOf { parents } => records(&|r| {
+                r.payload.as_ref().is_some_and(|p| {
+                    p.get("fields")
+                        .and_then(|f| f.get("parent"))
+                        .and_then(Value::as_str)
+                        .is_some_and(|parent| parents.iter().any(|x| x == parent))
+                })
+            }),
             StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
             StorageOp::Pending => records(&|r| r.pending.is_some()),
             StorageOp::PutIfUnchanged { rows } => {
@@ -1197,6 +1204,33 @@ fn a_subtasks_marks_are_read() {
     assert!(f["start"]["date"].is_string(), "{f}");
     assert_eq!(f["tags"], json!(["trip"]));
     assert_eq!(f["priority"], 2);
+}
+
+/// Another device's move came with a sync the screens haven't read yet: the subtask goes to where
+/// the task is, not to the list it's gone from (8nq2R9Xq).
+#[test]
+fn a_subtask_goes_along_with_a_move_the_screens_have_not_read() {
+    let (mut w, parent, now) = with_parent();
+    let mut there = w.records.remove(&parent).unwrap();
+    there.id = "moved-there".into();
+    let list = there.space_id.clone();
+    there.space_id = "00000000-0000-4000-8000-00000000000a".into();
+    let fields = &mut there.payload.as_mut().unwrap()["fields"];
+    fields["formerIds"] = json!([parent]);
+    fields["section"] = Value::Null;
+    w.records.insert(there.id.clone(), there);
+    subtask(&mut w, &parent, "Pack", now);
+    w.settle();
+    let ids = subtask_ids(&std::mem::take(&mut w.notes));
+    assert_eq!(ids.len(), 1);
+    let made = &w.records[&ids[0]];
+    assert_eq!(
+        made.space_id, "00000000-0000-4000-8000-00000000000a",
+        "not {list}"
+    );
+    let f = fields_of(&w, &ids[0]);
+    assert_eq!(f["parent"], "moved-there");
+    assert_eq!(f["section"], Value::Null);
 }
 
 /// Nothing typed, or no such task: nothing is added (and nothing waits for a push).
