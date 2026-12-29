@@ -205,6 +205,10 @@ pub struct QueuedPurge {
     /// date since keeps the copy, as both have it under the same ID (`leave_ticked`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undone: Option<String>,
+    /// When it was put in the trash here, or taken out of it, last (the time of its `deletedAt`):
+    /// what a restore brings back over the purge stays out of the trash (`merge::out_of_trash`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trashed: Option<String>,
 }
 
 /// The server has records in `space` that this device leaves out, as `held` here has their IDs: a

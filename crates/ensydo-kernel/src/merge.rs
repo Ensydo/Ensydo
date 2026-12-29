@@ -23,6 +23,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use crate::diff3::{apply_change, common_lines};
+use crate::hlc::just_after;
 use crate::js::{ByValue, canonical_ge, canonical_json, cmp_utf16, distinct, js_order, truthy};
 
 /// JSON object.
@@ -1172,6 +1173,29 @@ fn set_stamped(
     Ok(with_stamped(s, stamp(fields, &times, t_of(s))))
 }
 
+/// A record that isn't in the trash, over a version of it whose `deletedAt` had the time `since`:
+/// merged with that one, it isn't in the trash either. Nothing else of it changes, its other
+/// values stay as old as they are.
+///
+/// # Errors
+/// An unknown record type, a payload without fields or a time that isn't one.
+pub(crate) fn out_of_trash(p: &Obj, since: &str, device: &str) -> Result<Obj, MergeError> {
+    let strategies = strategies_of(type_of(p))?;
+    if !gt(since, &time_of(p, "deletedAt")) {
+        return Ok(p.clone());
+    }
+    let mut fields = fields_of(p)?.clone();
+    let mut times: Times = fields
+        .keys()
+        .filter(|name| !is_entries(strategies, name))
+        .map(|name| (name.clone(), time_of(p, name)))
+        .collect();
+    let time = just_after(since, device).map_err(|_| MergeError::Malformed("not a time"))?;
+    fields.insert("deletedAt".to_owned(), Value::Null);
+    times.insert("deletedAt".to_owned(), time);
+    normalize(&with_stamped(p, stamp(fields, &times, t_of(p))))
+}
+
 /// `setFields`: sets values of a record with fresh times from `next` (given the value's previous
 /// time, '' if none); unchanged values are skipped, `None` removes one.
 ///
@@ -1243,4 +1267,34 @@ pub fn merge_base(p: &Obj) -> Result<Obj, MergeError> {
 #[must_use]
 pub fn payloads_equal(a: &Obj, b: &Obj) -> bool {
     canonical_json(&Value::Object(a.clone())) == canonical_json(&Value::Object(b.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn out_of_trash_sets_only_that() {
+        const T1: &str = "0000000rs000aa";
+        const T2: &str = "0000000rt000aa";
+        let obj = |v: Value| v.as_object().cloned().unwrap();
+        let backup = obj(json!({
+            "type": "item", "schema": 4, "t": T1, "fields": { "title": "old", "body": "x" },
+        }));
+        let trashed = obj(json!({
+            "type": "item", "schema": 4, "t": T1, "ts": { "title": T2, "deletedAt": T2 },
+            "fields": { "title": "new", "body": "x", "deletedAt": "x" },
+        }));
+        let back = out_of_trash(&backup, T2, "cc").unwrap();
+        assert_eq!(
+            (time_of(&back, "title"), time_of(&back, "body")),
+            (T1.into(), T1.into())
+        );
+        let merged = merge_payloads(&back, &trashed, None).unwrap();
+        assert_eq!(merged["fields"]["deletedAt"], Value::Null);
+        assert_eq!(merged["fields"]["title"], json!("new"));
+        // One that says so later already stays as it is.
+        assert_eq!(out_of_trash(&back, T2, "dd").unwrap(), back);
+    }
 }
