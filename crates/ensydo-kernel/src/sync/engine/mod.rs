@@ -96,6 +96,10 @@ pub enum EngineError {
     /// what it threw.
     #[error(transparent)]
     Shell(#[from] crate::sync::shell::ShellError),
+    /// The record a write was for was there when it was looked up, and gone when the write began
+    /// (a sync dropped it): nothing was written. Its message.
+    #[error("{0}")]
+    Went(String),
     /// Anything TS throws as a plain `Error`, with its message.
     #[error("{0}")]
     Other(String),

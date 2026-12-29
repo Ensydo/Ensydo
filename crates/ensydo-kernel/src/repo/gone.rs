@@ -9,11 +9,21 @@ use crate::js::cmp_utf16;
 use crate::merge::Obj;
 use crate::moved::{former_ids, set_by_move};
 use crate::sorted::CollectSorted as _;
-use crate::sync::engine::SyncEngine;
+use crate::sync::engine::{EngineError, SyncEngine};
 use crate::sync::shell::Shell;
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 use ensydo_types::protocol::{SpaceInfo, SpaceRole};
+
+/// How often an edit looks for its task when that went just before the write.
+const LOOKS: usize = 5;
+
+/// Whether an edit that ended as `done` is to look for its task again: the task was there when the
+/// edit looked, and a sync dropped it before the write, which wrote nothing. `looks` counts them.
+pub(crate) fn went<R>(done: &Result<R>, looks: &mut usize) -> bool {
+    *looks += 1;
+    *looks < LOOKS && matches!(done, Err(EngineError::Went(_)))
+}
 
 fn is_item(r: &LocalRecord) -> bool {
     r.payload.as_ref().is_some_and(|p| type_of(p) == "item")
