@@ -34,7 +34,8 @@ use ensydo_kernel::repo::items::{
     update_items, with_subtasks_along,
 };
 use ensydo_kernel::repo::settings::{
-    default_reminder, settings_fields, settings_record_id, update_settings, with_default_reminder,
+    default_reminder, settings_fields, settings_record_id, update_settings_with,
+    with_default_reminder,
 };
 use ensydo_kernel::repo::trash::take_back_copy;
 use ensydo_kernel::repo::{iso_string, parse_date};
@@ -697,12 +698,19 @@ enum Back {
     Both(Vec<(String, Obj)>, Vec<Tree>),
     /// Won't do: the fields to put back (a done one, a series) and the ones closed as a Done is.
     Closed(Vec<(String, Obj)>, Vec<(String, Obj, Option<String>)>),
-    /// A tag renamed or removed: each task's tags as they were, and the tag colours when they
-    /// changed.
-    Tags(Vec<(String, Obj)>, Option<Value>),
+    /// A tag renamed or removed: each task's tags as they were, and the tag colours before and
+    /// after when they changed.
+    Tags(Vec<(String, Obj)>, Option<(Obj, Obj)>),
     /// Make it a routine: the routine, which goes to the trash, and the ids trashed for it.
     Routine(String, Vec<String>),
 }
+
+/// An Undo kept under its number: the inverse, and the fields it puts back as the action left
+/// them ([`left_by`]).
+type Kept = (u64, Back, Left);
+
+/// Each task's fields as an action left them.
+type Left = BTreeMap<String, Obj>;
 
 /// A task moved to another list with its subtasks: where it was, and each copy with the
 /// fields it had there.
@@ -745,7 +753,7 @@ impl ItemKind {
 pub struct Batches {
     completing: Rc<RefCell<BTreeSet<String>>>,
     /// The Undos kept, the newest last.
-    undos: Rc<RefCell<Vec<(u64, Back)>>>,
+    undos: Rc<RefCell<Vec<Kept>>>,
     /// The last Undo's number.
     last: Rc<Cell<u64>>,
 }
@@ -764,7 +772,7 @@ impl Batches {
 /// Keeps a write's Undo with the bulk actions' ([`Batches::keeper`]): its [`Event::Undo`] runs
 /// it.
 pub(crate) struct UndoKeeper {
-    undos: Rc<RefCell<Vec<(u64, Back)>>>,
+    undos: Rc<RefCell<Vec<Kept>>>,
     last: Rc<Cell<u64>>,
 }
 
@@ -777,6 +785,7 @@ impl UndoKeeper {
         undos.push((
             n,
             Back::Created(made.into_iter().map(|id| vec![id]).collect()),
+            Left::new(),
         ));
         let over = undos.len().saturating_sub(KEPT);
         undos.drain(..over);
@@ -853,7 +862,7 @@ pub fn update(
     let back = match &event {
         Event::Undo { undo, .. } => {
             let mut undos = batches.undos.borrow_mut();
-            let at = undos.iter().position(|(n, _)| n == undo);
+            let at = undos.iter().position(|(n, ..)| n == undo);
             Some(at.map(|i| undos.remove(i)))
         }
         _ => None,
@@ -1021,9 +1030,9 @@ pub fn update(
         let mut wrote = Vec::new();
         let people = People(&kept, &bridge);
         // An Undo that fails goes back on the stack under its number: a second tap tries again.
-        let again = |entry: (u64, Back)| {
+        let again = |entry: Kept| {
             let mut undos = undos.borrow_mut();
-            let at = undos.partition_point(|(n, _)| *n < entry.0);
+            let at = undos.partition_point(|(n, ..)| *n < entry.0);
             undos.insert(at, entry);
         };
         let done = match (engine, back) {
@@ -1033,10 +1042,13 @@ pub fn update(
             }
             (None, _) => Err("the engine isn't open".to_owned()),
             (Some(_), Some(None)) => Ok(None),
-            (Some(engine), Some(Some((n, back)))) => {
-                let undone = undo(&engine, back.clone(), at_ms, &people, &mut wrote).await;
+            (Some(engine), Some(Some((n, back, left)))) => {
+                let undone = match still_left(&engine, back.clone(), &left).await {
+                    Ok(back) => undo(&engine, back, at_ms, &people, &mut wrote).await,
+                    Err(e) => Err(e),
+                };
                 if undone.is_err() {
-                    again((n, back));
+                    again((n, back, left));
                 }
                 undone.map(|()| None)
             }
@@ -1051,15 +1063,22 @@ pub fn update(
                     overdue,
                     last_routine,
                 };
-                run(&engine, event, &at, &people, &mut wrote).await
+                match run(&engine, event, &at, &people, &mut wrote).await {
+                    Ok(Some((back, toast))) => {
+                        let left = left_by(&engine, &back).await;
+                        Ok(Some((back, left, toast)))
+                    }
+                    Ok(None) => Ok(None),
+                    Err(e) => Err(e),
+                }
             }
         };
         let (undo, error) = match done {
-            Ok(Some((back, toast))) => {
+            Ok(Some((back, left, toast))) => {
                 let n = last.get() + 1;
                 last.set(n);
                 let mut undos = undos.borrow_mut();
-                undos.push((n, back));
+                undos.push((n, back, left));
                 let over = undos.len().saturating_sub(KEPT);
                 undos.drain(..over);
                 (Some(Undoable { undo: n, toast }), None)
@@ -1147,21 +1166,50 @@ async fn tag_colors(engine: &Engine) -> Result<serde_json::Map<String, Value>, S
         .unwrap_or_default())
 }
 
-/// Writes the tag colours (`setTagColors`), the settings record among `wrote`.
-async fn set_tag_colors(
+/// Changes the tag colours (`setTagColors`), the settings record among `wrote`: them before and
+/// after, `None` when `change` leaves them as they are.
+async fn change_tag_colors(
     engine: &Engine,
-    colors: Value,
+    change: impl Fn(&Obj) -> Obj,
     wrote: &mut Vec<String>,
-) -> Result<(), String> {
-    update_settings(engine, &one("tagColors", colors))
-        .await
-        .map_err(|e| e.to_string())?;
+) -> Result<Option<(Obj, Obj)>, String> {
+    let before = tag_colors(engine).await?;
+    if change(&before) == before {
+        return Ok(None);
+    }
+    let mut changed = None;
+    // From what the write finds: a colour that came by sync in between stays.
+    update_settings_with(engine, |f| {
+        let before = f.get("tagColors").and_then(Value::as_object);
+        let before = before.cloned().unwrap_or_default();
+        let after = change(&before);
+        changed = Some((before, after.clone()));
+        one("tagColors", Value::Object(after))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     wrote.push(
         settings_record_id(engine)
             .await
             .map_err(|e| e.to_string())?,
     );
-    Ok(())
+    Ok(changed)
+}
+
+/// The colours `now` with what an action changed (`before` to `after`) put back, but for those
+/// changed again since.
+fn colors_back(now: &Obj, before: &Obj, after: &Obj) -> Obj {
+    let mut colors = now.clone();
+    for key in before.keys().chain(after.keys()) {
+        if before.get(key) == after.get(key) || now.get(key) != after.get(key) {
+            continue;
+        }
+        match before.get(key) {
+            Some(color) => colors.insert(key.clone(), color.clone()),
+            None => colors.remove(key),
+        };
+    }
+    colors
 }
 
 /// The tasks of an action that means them wherever they are: one that another device has just moved
@@ -2927,14 +2975,8 @@ async fn run(
             }
             let count = updates.len();
             write(engine, updates, wrote).await?;
-            let colors = tag_colors(engine).await?;
-            let moved = rename_colors(&colors, &from, &to);
-            let colors = if moved == colors {
-                None
-            } else {
-                set_tag_colors(engine, Value::Object(moved), wrote).await?;
-                Some(Value::Object(colors))
-            };
+            let colors =
+                change_tag_colors(engine, |now| rename_colors(now, &from, &to), wrote).await?;
             Some((
                 Back::Tags(back, colors),
                 Toast::TagRenamed { count, name: to },
@@ -2942,15 +2984,16 @@ async fn run(
         }
         Event::ColorTag { tag, color, .. } => {
             let key = tag_key(&tag);
-            let mut colors = tag_colors(engine).await?;
-            let before = colors.clone();
-            colors.remove(&key);
-            if let Some(color) = color.filter(|c| !c.is_empty()) {
-                colors.insert(key, Value::String(color));
-            }
-            if colors != before {
-                set_tag_colors(engine, Value::Object(colors), wrote).await?;
-            }
+            let color = color.filter(|c| !c.is_empty());
+            let set = |now: &Obj| {
+                let mut colors = now.clone();
+                colors.remove(&key);
+                if let Some(color) = &color {
+                    colors.insert(key.clone(), Value::String(color.clone()));
+                }
+                colors
+            };
+            change_tag_colors(engine, set, wrote).await?;
             None
         }
         Event::RemoveTag { tag, .. } => {
@@ -3154,6 +3197,110 @@ pub(crate) fn as_was<'k>(
     .collect()
 }
 
+/// A task's fields as stored where it is now, in the trash too.
+async fn fields_here(engine: &Engine, id: &str) -> Result<Option<Obj>, String> {
+    let id = id_here(engine, id).await.map_err(|e| e.to_string())?;
+    let record = engine.storage.get(&id).await.map_err(|e| e.to_string())?;
+    Ok(record
+        .and_then(|r| r.payload)
+        .and_then(|p| p.get("fields").and_then(Value::as_object).cloned()))
+}
+
+/// The fields `back` puts back, as the action that has just ended left them. One that can't be
+/// read is left out: its Undo then puts back everything.
+async fn left_by(engine: &Engine, back: &Back) -> Left {
+    let (fields, done) = match back {
+        Back::Fields(f) | Back::Both(f, _) | Back::Tags(f, _) => (f.as_slice(), &[][..]),
+        Back::Closed(f, done) => (f.as_slice(), done.as_slice()),
+        Back::Complete(done) => (&[][..], done.as_slice()),
+        Back::Trash(_) | Back::Created(_) | Back::Moved(_) | Back::Routine(..) => {
+            return Left::new();
+        }
+    };
+    let done = done.iter().map(|(id, was, _)| (id, was));
+    let mut left = Left::new();
+    for (id, was) in fields.iter().map(|(id, was)| (id, was)).chain(done) {
+        if let Ok(Some(now)) = fields_here(engine, id).await {
+            left.insert(id.clone(), as_was(&now, was.keys()));
+        }
+    }
+    left
+}
+
+/// `back` without what was changed again since the action (on another device, say), which its
+/// Undo leaves alone.
+async fn still_left(engine: &Engine, back: Back, left: &Left) -> Result<Back, String> {
+    let fields = async |fields: Vec<(String, Obj)>| {
+        let mut kept = Vec::with_capacity(fields.len());
+        for (id, was) in fields {
+            let was = match (left.get(&id), fields_here(engine, &id).await?) {
+                (Some(left), Some(now)) => not_changed_since(was, left, &now),
+                _ => was,
+            };
+            if !was.is_empty() {
+                kept.push((id, was));
+            }
+        }
+        Ok::<_, String>(kept)
+    };
+    let done = async |done: Vec<(String, Obj, Option<String>)>| {
+        let mut kept = Vec::with_capacity(done.len());
+        for (id, was, copy) in done {
+            let was = match (left.get(&id), fields_here(engine, &id).await?) {
+                (Some(left), Some(now)) => {
+                    // `undo_complete` clears what isn't given: what stays is given as it is now.
+                    // The checklist it merges by line itself.
+                    let checklist = was.get("checklist").cloned();
+                    let mut all = as_was(&now, was.keys());
+                    all.extend(not_changed_since(was, left, &now));
+                    all.extend(checklist.map(|c| ("checklist".to_owned(), c)));
+                    all
+                }
+                _ => was,
+            };
+            kept.push((id, was, copy));
+        }
+        Ok::<_, String>(kept)
+    };
+    Ok(match back {
+        Back::Fields(f) => Back::Fields(fields(f).await?),
+        Back::Both(f, trees) => Back::Both(fields(f).await?, trees),
+        Back::Tags(f, colors) => Back::Tags(fields(f).await?, colors),
+        Back::Closed(f, d) => Back::Closed(fields(f).await?, done(d).await?),
+        Back::Complete(d) => Back::Complete(done(d).await?),
+        Back::Trash(_) | Back::Created(_) | Back::Moved(_) | Back::Routine(..) => back,
+    })
+}
+
+/// Of the fields `was` (before an action), those to put back: the ones that are `now` still as
+/// the action `left` them. Tags changed since keep that change: only the action's own is taken
+/// back.
+fn not_changed_since(was: Obj, left: &Obj, now: &Obj) -> Obj {
+    let at = |f: &Obj, key: &str| f.get(key).cloned().unwrap_or(Value::Null);
+    let changed = |key: &str| at(left, key) != at(now, key);
+    // Writing a rule without its end would clear that one: they go together.
+    let rule = changed("repeat") || (left.contains_key("repeatEnd") && changed("repeatEnd"));
+    was.into_iter()
+        .filter_map(|(key, was)| match key.as_str() {
+            "tags" if changed("tags") => {
+                let before = strings(&one("tags", was), "tags");
+                let (left, mut tags) = (strings(left, "tags"), strings(now, "tags"));
+                let has =
+                    |tags: &[String], tag: &str| tags.iter().any(|t| tag_key(t) == tag_key(tag));
+                tags.retain(|t| has(&before, t) || !has(&left, t));
+                for tag in before {
+                    if !has(&left, &tag) && !has(&tags, &tag) {
+                        tags.push(tag);
+                    }
+                }
+                Some((key, Value::from(tags)))
+            }
+            "repeat" | "repeatEnd" => (!rule).then_some((key, was)),
+            _ => (!changed(&key)).then_some((key, was)),
+        })
+        .collect()
+}
+
 /// Puts back what an action did, from its inverse; `wrote` gets the records written.
 async fn undo(
     engine: &Rc<Engine>,
@@ -3190,7 +3337,10 @@ async fn undo(
         Back::Tags(fields, colors) => {
             put_back(engine, fields, wrote).await?;
             match colors {
-                Some(colors) => set_tag_colors(engine, colors, wrote).await,
+                Some((before, after)) => {
+                    let back = |now: &Obj| colors_back(now, &before, &after);
+                    change_tag_colors(engine, back, wrote).await.map(|_| ())
+                }
                 None => Ok(()),
             }
         }
