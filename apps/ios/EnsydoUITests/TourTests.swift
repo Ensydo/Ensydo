@@ -745,6 +745,16 @@ nonisolated final class TourTests: XCTestCase {
     see(market, "the new column")
     look(1)
     if market.frame.minX > app.frame.maxX - 60 { app.swipeLeft() }
+    // Back to the first column; a fast swipe goes to the next one, not on to the board's end (XGaGiSrD).
+    look(1)
+    for _ in 0..<3 where !milk.isHittable {
+      app.swipeRight()
+      look(1)
+    }
+    XCTAssert(milk.isHittable, "the first column isn't back")
+    app.swipeLeft(velocity: .fast)
+    look(2)
+    XCTAssert((0..<80).contains(market.frame.minX), "not at the second column: \(market.frame)")
     app.buttons["add"].tap()
     app.field("new task").enter("Peaches")
     app.field("new task").typeText("\n")
