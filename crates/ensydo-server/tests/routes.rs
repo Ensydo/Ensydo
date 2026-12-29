@@ -2725,3 +2725,52 @@ with_db!(
         }
     }
 );
+
+with_db!(
+    a_taken_address_and_too_many_codes_are_refused,
+    async |url: String| {
+        let open = world(&url, &[("ENSYDO_EMAILS_VERIFIED", "true")]);
+        let ann = [("cookie", signed_up(&open, "ann@example.com").await)];
+        let bob = [("cookie", signed_up(&open, "bob@example.com").await)];
+        let w = world(&url, &[]);
+        let code = async |who: &[(&str, String)], body: Value| {
+            let a = w
+                .call("POST", "/api/auth/email/code", Some(body), who)
+                .await;
+            (a.status, a.body)
+        };
+        let change = |to: &str| json!({ "purpose": "change", "email": to });
+        let sent = (StatusCode::NO_CONTENT, String::new());
+
+        // Somebody else's address can't become mine.
+        assert_eq!(
+            code(&ann, change("Bob@Example.com")).await,
+            (StatusCode::CONFLICT, r#"{"error":"email_taken"}"#.into())
+        );
+        // Nobody's inbox is flooded from one account, whatever the addresses.
+        for n in 1..5 {
+            assert_eq!(code(&ann, change(&format!("a{n}@example.com"))).await, sent);
+        }
+        let a = code(&ann, change("a5@example.com")).await;
+        assert_eq!(a.0, StatusCode::TOO_MANY_REQUESTS, "{}", a.1);
+
+        // Confirming one's own address: three mails, counted apart.
+        w.pool
+            .get()
+            .await
+            .unwrap()
+            .execute(
+                "update users set email_verified = false where email_hmac = $1",
+                &[&w.state.data_key.email_lookup("bob@example.com").unwrap()],
+            )
+            .await
+            .unwrap();
+        let confirm = json!({ "purpose": "confirm" });
+        for _ in 0..3 {
+            assert_eq!(code(&bob, confirm.clone()).await, sent);
+        }
+        let a = code(&bob, confirm).await;
+        assert_eq!(a.0, StatusCode::TOO_MANY_REQUESTS, "{}", a.1);
+        assert_eq!(code(&bob, change("b@example.com")).await, sent);
+    }
+);
