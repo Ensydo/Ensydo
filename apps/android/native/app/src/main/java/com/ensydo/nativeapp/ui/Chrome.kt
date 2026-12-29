@@ -96,6 +96,9 @@ class Chrome {
     /** How many columns the window has (Columns.kt). */
     var columns by mutableIntStateOf(1)
 
+    /** The list's column in a window with more than one (the root's px, across); null: the window's one column. */
+    var listColumn by mutableStateOf<ClosedFloatingPointRange<Float>?>(null)
+
     /** How far the shown page's header buttons stand in from its column's side: their cards open under them. */
     var headSide by mutableStateOf(0.dp)
     private var front by mutableStateOf<CardRequest?>(null)
