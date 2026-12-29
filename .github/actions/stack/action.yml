@@ -57,6 +57,8 @@ runs:
         gunzip -c images.tar.gz | docker load
         rm images.tar.gz
         # shellcheck disable=SC2086 # $COMPOSE is a command line, split on purpose
+        dev/stack-pull.sh $COMPOSE
+        # shellcheck disable=SC2086
         $COMPOSE run -d --name e2e e2e sleep infinity || { dev/stack-logs.sh $COMPOSE; exit 1; }
         # The server's admin command line for the specs (e2e/helpers.ts serverCli, E2E_SERVER_BIN):
         # the app image's own binary, static, into the test container.
