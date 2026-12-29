@@ -1,7 +1,7 @@
 <script lang="ts">
   import { updateChecklist } from '@ensydo/kernel';
   import { prefs } from '#lib/prefs.svelte.js';
-  import type { Task } from '#lib/tasks.js';
+  import { taskNow, type Task } from '#lib/tasks.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import type { TaskPeek } from '#lib/task-peek.js';
   import TaskDetail from './TaskDetail.svelte';
@@ -49,8 +49,9 @@
   subtasks={data.view.subtasks.get(task.id) ?? []}
   parentTask={task.parent ? (data.view.tasks.get(task.parent) ?? null) : null}
   onaddsubtask={(text, id = task.id) => {
-    // The parent as it is now (moved meanwhile: its subtask goes where it went); gone: nothing.
-    const parent = id === task.id ? task : data.view.tasks.get(id);
+    // The parent as it is now (moved meanwhile, here or on another device: its subtask goes where
+    // it went, wfgdxuBA); gone: nothing.
+    const parent = taskNow(data.view.tasks, id) ?? (id === task.id ? task : undefined);
     if (parent) act.addSubtask(parent, text);
   }}
   onopen={(id) => (sel.selectedId = id)}

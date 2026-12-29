@@ -8,6 +8,7 @@ import { tips } from '#lib/tips.svelte.js';
 import { actionLabel } from '#lib/telemetry-span.js';
 import { rowIdsInOrder } from '#lib/rows-window.svelte.js';
 import { closeOnBack } from '#lib/back.svelte.js';
+import { taskNow } from '#lib/tasks.js';
 import { rememberTask } from '#lib/nav.svelte.js';
 import { tick as buzz } from '#lib/haptics.js';
 import { glideNext } from '#lib/motion/rows.svelte.js';
@@ -96,11 +97,8 @@ export class Selection {
     const id = this.selectedId;
     if (!id || this.#ws.nav.current === 'trash') return null;
     const { tasks } = this.#ws.data.view;
-    const open = tasks.get(id);
-    if (open || this.#moving !== id) return open ?? null;
     // (Every task looked at, but only as the view changes between the copy and the move's end.)
-    for (const t of tasks.values()) if (t.formerIds.includes(id)) return t;
-    return null;
+    return (this.#moving === id ? taskNow(tasks, id) : tasks.get(id)) ?? null;
   });
   readonly pickedTasks = $derived(
     [...this.picked].flatMap((id) => this.#ws.data.view.tasks.get(id) ?? []),

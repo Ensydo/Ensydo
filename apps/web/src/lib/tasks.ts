@@ -7,6 +7,7 @@ import {
   type SpaceInfo,
   type StorageAdapter,
   type SyncEngine,
+  type Task,
   type View,
 } from '@ensydo/kernel';
 import { m } from './i18n';
@@ -109,4 +110,15 @@ export async function hotListFromStorage(
   listId: string,
 ): Promise<List | undefined> {
   return project(await storage.hotOf(listId, coldCutoff())).lists.find((l) => l.id === listId);
+}
+
+/**
+ * A task by its ID now, or by one it had before it was moved to another list (another device may
+ * have moved it since). Looks at every task only when the ID is gone.
+ */
+export function taskNow(tasks: ReadonlyMap<string, Task>, id: string): Task | undefined {
+  const t = tasks.get(id);
+  if (t) return t;
+  for (const x of tasks.values()) if (x.formerIds.includes(id)) return x;
+  return undefined;
 }
