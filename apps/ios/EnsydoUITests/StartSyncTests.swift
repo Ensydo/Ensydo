@@ -42,7 +42,8 @@ nonisolated final class StartSyncTests: XCTestCase {
     }
 
     start("-local", "YES")
-    tap("add")
+    see(app.buttons["add"].firstMatch, "the plus")
+    app.buttons["add"].firstMatch.tap()
     let task = app.field("new task")
     see(task, "quick add")
     task.enter(title)
