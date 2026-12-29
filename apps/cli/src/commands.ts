@@ -82,6 +82,7 @@ export const COMMAND_GROUPS: CommandGroup[] = [
       {
         usage: [
           'edit <id> [--title <t>] [--body <md>] [--append <md>] [--tag <t>]... (replaces tags)',
+          '[--add-tag <t>]... [--remove-tag <t>]... (keep the other tags)',
           '[--priority ...] [--start ...|none] [--section <s>|none] [--list <list>] [--area <area>]',
           '[--remind ...|none] [--repeat ...|none] [--assign <email>|me|none] [--top | --bottom]',
           '[--deadline ...|none] [--deadline-remind ...|none] [--shared]',

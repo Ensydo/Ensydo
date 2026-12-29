@@ -58,6 +58,16 @@ test("every tool's command runs marked as coming through an AI app (via: 'mcp')"
   expect(envs.map((e) => e.via)).toEqual(['mcp', 'mcp', 'mcp', 'mcp']);
 });
 
+test('edit_task passes the tags to add and remove', async () => {
+  const c = await client();
+  await c.callTool({
+    name: 'edit_task',
+    arguments: { id: 'abcd1234', add_tags: ['a', 'b'], remove_tags: ['c'] },
+  });
+  const argv = calls.at(-2)!;
+  expect(argv).toEqual(['edit', '--add-tag=a', '--add-tag=b', '--remove-tag=c', '--', 'abcd1234']);
+});
+
 test('move_task asks the CLI for a move into a shared list only with shared: true', async () => {
   const c = await client();
   await c.callTool({ name: 'move_task', arguments: { id: 'abcd1234', list: 'Team' } });

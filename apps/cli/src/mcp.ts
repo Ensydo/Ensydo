@@ -9,6 +9,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { run, type CliEnv } from './cli';
+import { Seen } from './session';
 
 /** What the tools need of the CLI's environment: they capture its output themselves. */
 export type McpEnv = Pick<CliEnv, 'home' | 'fetch'>;
@@ -109,6 +110,7 @@ export function createMcpServer(env: McpEnv): McpServer {
     { name: 'ensydo', version: '1.0.0' },
     { instructions: INSTRUCTIONS },
   );
+  const seen = new Seen();
   let queue: Promise<unknown> = Promise.resolve();
 
   /** Runs `ensydo <argv>`; its output (and its warnings) as the tool's text. */
@@ -120,6 +122,7 @@ export function createMcpServer(env: McpEnv): McpServer {
         ...env,
         // In the app's history: "via AI app", not by the person's own hand.
         via: 'mcp',
+        seen,
         out: (l) => out.push(l),
         err: (l) => err.push(l.replace(/^ensydo: /, '')),
         password: () => Promise.reject(new Error('Log in in a terminal first: ensydo login')),
@@ -292,6 +295,20 @@ export function createMcpServer(env: McpEnv): McpServer {
           .optional()
           .describe('Markdown to add at the end of the description (keeps what is there)'),
         ...taskFields,
+        body: taskFields.body.describe(
+          'The description (Markdown); replaces the one you last read with show_task (what others changed in it since stays)',
+        ),
+        tags: taskFields.tags.describe(
+          'Tags without "#"; replaces all of the task\'s tags ([] removes them). To add or remove some, use add_tags and remove_tags',
+        ),
+        add_tags: z
+          .array(z.string())
+          .optional()
+          .describe('Tags to add, without "#"; the others stay (prefer this over tags)'),
+        remove_tags: z
+          .array(z.string())
+          .optional()
+          .describe('Tags to remove, without "#"; the others stay (prefer this over tags)'),
         deadline_remind: remind('deadline').optional(),
       },
       annotations: { ...WRITE, idempotentHint: true },
@@ -303,6 +320,8 @@ export function createMcpServer(env: McpEnv): McpServer {
           ...(a.title !== undefined ? [`--title=${a.title}`] : []),
           ...(a.append !== undefined ? [`--append=${a.append}`] : []),
           ...fieldFlags(a),
+          ...(a.add_tags ?? []).map((t) => `--add-tag=${t}`),
+          ...(a.remove_tags ?? []).map((t) => `--remove-tag=${t}`),
           ...(a.deadline_remind
             ? [`--deadline-remind=${a.deadline_remind.join(',') || 'none'}`]
             : []),
