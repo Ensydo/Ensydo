@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
 
-use super::gone::item_here;
-use super::write::{PRUNED, update_entries};
+use super::gone::{item_here, went};
+use super::write::{PRUNED, update_entries, update_entries_once};
 use super::{Result, fail, fields_of, iso_string, parse_date, truthy, type_of};
 use crate::file_types::type_by_name;
 use crate::files::{decrypt_file, encrypt_file};
@@ -185,30 +185,40 @@ pub async fn record_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
     now: f64,
 ) -> Result<()> {
     let id_of = id.to_owned();
-    let record = engine.storage.get(item_id).await?;
-    let item_id = match record.filter(|r| r.payload.as_ref().is_some_and(is_item_or_comment)) {
-        Some(record) => record.id,
-        None => {
-            let here = item_here(engine, item_id).await?;
-            copy_files(engine, space, &here.space_id, &here.id, [&id_of]).await?;
-            here.id
-        }
-    };
     let added_at = match added_at {
         Some(at) => at,
         None => iso_string(now)?,
     };
     let entry = file_entry(name, kind, size, key, &added_at);
-    let changes = IndexMap::from([(id_of, entry.clone())]);
-    update_entries(
-        engine,
-        &item_id,
-        "attachments",
-        &changes,
-        &|_| Some(entry.clone()),
-        now,
-    )
-    .await
+    let changes = IndexMap::from([(id_of.clone(), entry.clone())]);
+    let mut looks = 0;
+    loop {
+        let record = engine.storage.get(item_id).await?;
+        let here = match record.filter(|r| r.payload.as_ref().is_some_and(is_item_or_comment)) {
+            Some(record) => record,
+            None => {
+                let here = item_here(engine, item_id).await?;
+                copy_files(engine, space, &here.space_id, &here.id, [&id_of]).await?;
+                here
+            }
+        };
+        // Written only where it was just found: where the task went meanwhile, its file has to go
+        // first.
+        let done = update_entries_once(
+            engine,
+            item_id,
+            here,
+            "attachments",
+            &changes,
+            &|_| Some(entry.clone()),
+            &mut |_| Ok(Obj::new()),
+            now,
+        )
+        .await;
+        if !went(&done, &mut looks) {
+            return done;
+        }
+    }
 }
 
 /// `setAttachmentDeleted`: removes an attachment (`deleted_at`) or restores it (`None`). Only the
