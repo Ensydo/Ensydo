@@ -1,6 +1,15 @@
 import { expect, type Page } from '@playwright/test';
 import { createHabit, createHabitCategory, setCheckin } from '@ensydo/kernel';
-import { test, setUp, localDay, saved, settled, syncNow, habitCards } from './helpers';
+import {
+  test,
+  setUp,
+  localDay,
+  saved,
+  settled,
+  syncNow,
+  habitCards,
+  invitationSent,
+} from './helpers';
 
 // The cards (faces, lines): Year, as before Table was the default
 test.beforeEach(habitCards);
@@ -54,8 +63,10 @@ test('share a routine to watch: under Shared with me on their Routines page, no 
   await expect(sheet.getByTestId('habit-share-watch-note')).toContainText(
     `${samName} will see “Meditate” and its check-ins in their app.`,
   );
+  const sent = invitationSent(a);
   await sheet.getByTestId('habit-move-go').click();
   await expect(sheet).toHaveCount(0);
+  await sent;
   await expect(a.getByText(new RegExp(`Invited ${samName} to “Meditate”`)).first()).toBeVisible();
 
   // Sam is asked to watch it; accepted, it's under Shared with me: whose, the streak, no check.
