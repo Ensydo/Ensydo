@@ -9414,6 +9414,26 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       expect(await b.rescued()).toEqual([]);
     });
 
+    it('a device away while its commented task was in the trash gets no draft when the server empties that (Kw8dzUlF)', async () => {
+      const { server, engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      for (const e of [a, b]) await e.sync();
+      const seen = await createComment(b, x, { body: 'seen', author: userId });
+      for (const e of [b, a]) await e.sync();
+      await trashTree(a, x);
+      await a.sync();
+      // As the server's hourly job does with what has been in the trash for 30 days: the comment
+      // went there with its task.
+      const due = [...server.records].filter(([, r]) => r.trashed);
+      expect(due.map(([, r]) => r.id).sort()).toEqual([x, seen].sort());
+      for (const [key, { trashed: _, ...r }] of due)
+        server.records.set(key, { ...r, ciphertext: null, seq: ++server.seq });
+      await b.sync();
+      for (const id of [x, seen]) expect(await b.storage.get(id)).toBeUndefined();
+      expect(await b.rescued()).toEqual([]);
+    });
+
     it('a comment deleted for good elsewhere, its task still there: Restore puts it back on the task', async () => {
       const { engines, from } = await devices();
       const [a, b] = engines as [SyncEngine, SyncEngine];

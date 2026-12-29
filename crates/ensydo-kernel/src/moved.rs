@@ -1171,6 +1171,11 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         .collect_set();
     for kept in rescued {
         let p = &kept.payload;
+        // Its comment went too since: deleted for good a moment after it.
+        if kept.context == Some(true) && !commented.contains(&kept.id) {
+            done.push(kept);
+            continue;
+        }
         // Of several copies, one that can be written.
         let to: Option<&LocalRecord> = match type_of(p) {
             "item" => own_move(&kept, &kept.id, false)
@@ -1241,9 +1246,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
                 // Check-ins are no draft: their routine was deleted for good, unless the one it
                 // was moved to is still to come.
                 let old = type_of(p) == "habitLog" && now - kept.at > TRASH_DAYS * DAY_MS;
-                // Its comment went too since: deleted for good a moment after it.
-                let bare = kept.context == Some(true) && !commented.contains(&kept.id);
-                if kept.partial == Some(true) || old || bare {
+                if kept.partial == Some(true) || old {
                     done.push(kept.clone());
                 }
             }

@@ -36,7 +36,9 @@ const PURGED: [&str; 8] = [
     "template",
 ];
 
-/// `purgeItems`: deletes items for good, with their comments.
+/// `purgeItems`: deletes items for good, with their comments. Those first: deletions go out in
+/// parts, and a device that hears of the task's alone takes the comment for one nobody had seen
+/// (`commented_here`).
 ///
 /// # Errors
 /// The engine's.
@@ -44,13 +46,9 @@ pub async fn purge_items<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     ids: &[String],
 ) -> Result<()> {
-    let mut all = ids.to_vec();
-    all.extend(
-        comments_of(engine, ids, None)
-            .await?
-            .into_iter()
-            .map(|c| c.id),
-    );
+    let comments = comments_of(engine, ids, None).await?;
+    let mut all: Vec<String> = comments.into_iter().map(|c| c.id).collect();
+    all.extend_from_slice(ids);
     engine.purge(&all, &[], &[]).await
 }
 
