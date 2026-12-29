@@ -267,6 +267,7 @@ describe('no invitation for a list the device is in, or holds keys of, plants a 
     await expect(joinList(bob.acct, bob.engine, share, false)).rejects.toThrow(KeyConflictError);
     // Else Bob would write under a key only Cy has, and the others couldn't read it.
     expect(await version(bob, list)).toBe(1);
+    expect(await bob.engine.spaceKey(list, 2)).toBeUndefined();
     expect(await listOwner(bob.engine, list)).toMatchObject({ user: ann.id });
   });
 
@@ -1673,6 +1674,27 @@ describe('profiles are taken only from people this user shares a list with', () 
     expect(await bob.engine.profileKey(from.mal)).toBeUndefined();
     expect((await checkKey(bob.engine, mal.info)).status).toBe('new');
     expect(world.shares.filter((s) => s.to === bob.id && s.kind === 'profile')).toHaveLength(1);
+  });
+
+  it("none comes from a member's key that changed: the server could have swapped it", async () => {
+    const world = new World();
+    const [ann, bob] = [await world.user('ann'), await world.user('bob')];
+    await sharedList(world, ann, [bob]);
+    await bob.housekeeping();
+    const mal = await world.madeUp('mal');
+    world.users.set(ann.id, { ...ann.info, publicKey: mal.info.publicKey });
+    const space = await newId();
+    const message = { spaceId: space, version: 1, key: await toBase64(await generateKey()) };
+    world.send(
+      ann.id,
+      bob.id,
+      space,
+      'profile',
+      await sealForUser(message, bob.info, mal.secretKey),
+    );
+    await receiveShares(bob.acct, bob.engine, { profiles: true });
+    // Ann would be shown to Bob with the name and picture whoever swapped it gave her.
+    expect(await bob.engine.profileKey(space)).toBeUndefined();
   });
 
   it('a profile brings one key record, whatever older versions its message names', async () => {
