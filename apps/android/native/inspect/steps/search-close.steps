@@ -1,6 +1,7 @@
 # The search with nothing typed and with a result; what closes it (a swipe down, one Back with
 # nothing typed) and what doesn't (let go early, words typed, scrolling, the phone turned, the app
-# left and opened again).
+# left and opened again). Closing the keyboard counts only without a hardware one.
+keys none
 tap page-search
 wait 1500
 shot search-empty
@@ -13,6 +14,7 @@ finger up
 wait 900
 record stop
 shot search-sprung-back
+aim search-input
 record start swipe-closes
 finger down "Recent tasks"
 finger move +0%,+30% 700
@@ -20,6 +22,7 @@ finger up
 wait 1200
 record stop
 shot swiped-closed
+see "Browse" 5
 tap page-search
 wait 1500
 record start back-empty
@@ -27,6 +30,7 @@ back
 wait 1500
 record stop
 shot back-empty-closed
+see "Browse" 5
 tap page-search
 wait 1500
 record start back-gesture-empty
@@ -36,11 +40,13 @@ shot back-gesture-held
 back-end cancel
 wait 900
 shot back-gesture-taken-back
+aim search-input
 back-start left 60
 back-end release
 wait 1500
 record stop
 shot back-gesture-closed
+see "Browse" 5
 tap page-search
 wait 1500
 fill search-input "dentist"
@@ -50,10 +56,12 @@ record start back-typed
 back
 wait 1500
 shot back-typed-stays
+aim search-input
 back
 wait 1500
 record stop
 shot back-typed-closed
+see "Browse" 5
 # With words typed, a swipe closes it too.
 tap page-search
 wait 1500
@@ -64,6 +72,7 @@ swipe search-input +0%,+25% 200
 wait 1200
 record stop
 shot swipe-typed-closed
+see "Browse" 5
 # The app left by a slow swipe home, and by the home button; then opened again.
 tap page-search
 wait 1500
