@@ -3823,6 +3823,66 @@ describe('SyncEngine', () => {
       expect(again?.deletedAt ?? null).toBeNull();
     });
 
+    // What one write changes has one time, like a new record's: that alone doesn't say it's as made.
+    it('a copy changed all over, in one write or in several, goes to the trash as it is undone (wfgdxuBA)', async () => {
+      const { a, list } = await twoDevices();
+      const fields = async (i: string) => {
+        const p = (await a.storage.get(i))?.payload;
+        return p?.type === 'item' ? p.fields : undefined;
+      };
+      const tick = () => new Promise((r) => setTimeout(r, 5));
+      const due = { date: '2026-10-11', time: null };
+      const noon = new Date(2026, 9, 11, 12, 0);
+      const all = {
+        title: 'water it all',
+        body: 'two cans',
+        priority: 1,
+        tags: ['home'],
+        start: { date: '2026-10-20', time: null },
+        deadline: '2026-10-21',
+      };
+      const wrote: ((copy: string) => Promise<unknown>)[] = [
+        (copy) => updateItem(a, copy, all),
+        async (copy) => {
+          await updateItem(a, copy, { title: all.title });
+          await tick();
+          await updateItem(a, copy, { body: all.body });
+          await tick();
+          await updateItem(a, copy, { completedAt: null, start: all.start });
+        },
+      ];
+      for (const write of [...wrote, null]) {
+        // Each of the task's fields written at another time.
+        const id = await createItem(a, list, { title: 'plants', order: 'a0', start: due });
+        for (const change of [
+          { repeat: { freq: 'daily', interval: 1 } as const },
+          { title: 'water' },
+          { body: 'one can' },
+          { priority: 2 },
+        ]) {
+          await tick();
+          await updateItem(a, id, change);
+        }
+        await tick();
+        const before = (await fields(id))!;
+        const done = (await completeItem(a, id, noon))!;
+        const { id: copy } = await duplicateItem(a, id);
+        await tick();
+        await write?.(done);
+        await write?.(copy);
+        await undoComplete(a, id, before, done);
+        await takeBackCopy(a, [copy]);
+        for (const made of [done, copy]) {
+          const kept = await fields(made);
+          if (write) {
+            expect(kept).toMatchObject({ title: all.title, body: all.body, start: all.start });
+            expect(kept?.deletedAt).toBeTruthy();
+          } else expect(kept).toBeUndefined();
+        }
+        expect(await fields(id)).toMatchObject({ title: 'water', start: due });
+      }
+    });
+
     it('a duplicate taken back is gone; one written in since is in the trash (wfgdxuBA)', async () => {
       const { a, list } = await twoDevices();
       const id = await createItem(a, list, { title: 'trip', order: 'a0' });
