@@ -165,7 +165,7 @@
     if (habit && habit.id !== editingId) {
       editingId = habit.id;
       name = habit.name;
-      description = habit.description;
+      description = oneLine(habit.description);
       icon = habit.icon;
       color = habit.color;
       const r = $state.snapshot(habit.routine);
@@ -324,7 +324,8 @@
     if (!name.trim()) return;
     const routine = { kind, often, amount, who };
     const form = values({ name, description, icon, color, reminders, category, routine });
-    if (!creating && habit) onsave(habit.id, form, values(habit));
+    if (!creating && habit)
+      onsave(habit.id, form, { ...values(habit), description: habit.description });
     else
       onsave(null, {
         ...form,

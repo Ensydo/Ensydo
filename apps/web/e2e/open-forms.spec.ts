@@ -18,6 +18,7 @@ import {
   localDay,
   localRecords,
   openSettings,
+  pickDay,
   saved,
   setUp,
   settingsTab,
@@ -264,4 +265,49 @@ test("the date menu's Cancel puts back what the menu changed, and only that", as
   await page.getByTestId('page-cancel').click();
   await expect.poll(async () => (await t.fields()).repeat ?? null).toBeNull();
   await t.ends({ start, deadline });
+});
+
+// @feature:tasks.batch-actions @feature:tasks.due-date
+test("the date menu's Cancel puts back each selected task's own dates", async ({ page }) => {
+  const day = (n: number) => ({ date: localDay(n), time: null });
+  const ids: string[] = [];
+  await setUp(page, `e2e-open-forms-several-${Date.now()}`, async (s) => {
+    const list = await s.list('Home', {
+      tasks: [
+        { title: 'Rent', start: day(1), deadline: day(5) },
+        { title: 'Tax', start: day(2) },
+      ],
+    });
+    s.open(list);
+    ids.push(list.tasks['Rent']!, list.tasks['Tax']!);
+  });
+  const dates = async () => {
+    const all = await localRecords(page);
+    return ids.map((id) => {
+      const { fields } = all.find((r) => r.id === id)!.payload as { fields: Fields };
+      return [fields.start ?? null, fields.deadline ?? null];
+    });
+  };
+  const before = [
+    [day(1), day(5)],
+    [day(2), null],
+  ];
+  await expect.poll(dates).toEqual(before);
+  for (const title of ['Rent', 'Tax'])
+    await tasks(page)
+      .getByTestId('task-title')
+      .filter({ hasText: title })
+      .click({ modifiers: ['ControlOrMeta'] });
+  await page.getByTestId('batch-bar').getByRole('button', { name: 'When', exact: true }).click();
+  await page.getByTestId('due-editor').locator('[data-row=deadline]').click();
+  for (const n of [3, 4]) {
+    await pickDay(page.locator('[data-due-panel]'), localDay(n));
+    await expect.poll(async () => (await dates()).map(([, d]) => d)).toEqual([day(n), day(n)]);
+  }
+  await page.getByTestId('page-cancel').click();
+  await expect.poll(dates).toEqual(before);
+  // Their own Undo is gone: it would bring back what was cancelled.
+  await expect(page.getByTestId('undo')).toHaveCount(0);
+  await saved(page);
+  expect(await dates()).toEqual(before);
 });
