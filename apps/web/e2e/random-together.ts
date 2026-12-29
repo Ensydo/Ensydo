@@ -39,6 +39,8 @@ export class Ledger {
    * copies, on purpose (docs/decisions/two-copies-of-a-task-moved-to-one-list-at-once-become-one.md).
    */
   readonly movers = new Map<string, string>();
+  /** The done copies of the repeating task that were two for that reason: they stay */
+  readonly doneTwice = new Set<string>();
   readonly did: string[] = [];
   #n = 0;
 
@@ -629,6 +631,16 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
           (deleted.has(word) ? ` (only in a deleted line of ${deleted.get(word)})` : ''),
       );
 
+  // What the tasks something is missing from look like, on the first device.
+  const missing = new Set(
+    [...ledger.words].flatMap(([word, w]) => (places.has(word) || w.letGo ? [] : [w.task])),
+  );
+  for (const { id, spaceId, payload } of missing.size ? all[0]!.records : []) {
+    const f = (payload as unknown as { fields?: Fields } | null)?.fields ?? {};
+    if (payload?.type === 'item' && missing.has(String(f.title ?? '').split(' ')[0]!))
+      out.push(`  ${id} in ${spaceId}: ${JSON.stringify(f)}`);
+  }
+
   // Nothing twice, on the first device: the others hold the same.
   const live = all[0]!.records.flatMap((r) => {
     const f = (r.payload as unknown as { fields?: Fields } | null)?.fields ?? {};
@@ -666,9 +678,12 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
     const open = of.filter((i) => !done(i));
     if (open.length > 1 + copies)
       out.push(`TWICE: ${open.length} tasks ${key}, ${copies} copies made:\n    ${listed(open)}`);
-    const days = of.filter(done).map((i) => canonical(i.f.start));
     // (Moved by one while another ticked it where it was: two tasks were done, as `movers` says.)
-    if (!ledger.movers.has(key) && new Set(days).size < days.length)
+    if (ledger.movers.has(key)) for (const i of of.filter(done)) ledger.doneTwice.add(i.id);
+    const days = of
+      .filter((i) => done(i) && !ledger.doneTwice.has(i.id))
+      .map((i) => canonical(i.f.start));
+    if (new Set(days).size < days.length)
       out.push(`TWICE: ${key} done twice for a day:\n    ${listed(of)}`);
   }
   const comments = count(
