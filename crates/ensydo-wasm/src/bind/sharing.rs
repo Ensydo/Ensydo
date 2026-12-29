@@ -11,7 +11,7 @@ use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
 use super::sync::{Engine, SyncEngineJs, error_of};
-use crate::convert::{error_with, get, json_in, json_out, object, promise};
+use crate::convert::{error_with, get, json_in, json_out, object};
 
 /// A Promise of a call on the engine.
 fn run<F, Fut>(engine: &SyncEngineJs, f: F) -> js_sys::Promise
@@ -19,7 +19,7 @@ where
     F: FnOnce(Rc<Engine>) -> Fut,
     Fut: Future<Output = Result<JsValue, JsValue>> + 'static,
 {
-    promise(f(engine.engine()))
+    super::sync::with_history(engine.engine(), f(engine.engine()))
 }
 
 /// A sharing error as what TS throws.

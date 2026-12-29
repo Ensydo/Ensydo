@@ -1045,7 +1045,32 @@ where
     F: FnOnce(Rc<Engine>) -> Fut,
     Fut: Future<Output = Result<JsValue, JsValue>> + 'static,
 {
-    promise(f(engine.clone()))
+    with_history(engine.clone(), f(engine.clone()))
+}
+
+/// Starts storing the activity history of the edits so far, behind the call that made them and
+/// without holding up its answer. Every call that may edit ends with it: until then the history is
+/// in memory alone, and gone with the page; waiting for the next sync lost all of what was done
+/// offline (HAGBfzv4).
+pub(crate) fn store_history(e: &Rc<Engine>) {
+    if e.history_waits() {
+        let e = e.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = e.history_written().await;
+        });
+    }
+}
+
+/// A Promise of a call that may have edited something ([`store_history`]).
+pub(crate) fn with_history<Fut>(e: Rc<Engine>, call: Fut) -> js_sys::Promise
+where
+    Fut: Future<Output = Result<JsValue, JsValue>> + 'static,
+{
+    promise(async move {
+        let out = call.await;
+        store_history(&e);
+        out
+    })
 }
 
 /// `{ create }` and `{ history }` options: `opts[name]`, or `undefined` without `opts`.
@@ -1551,10 +1576,6 @@ impl SyncEngineJs {
                 })
             };
             let done = e.write_many(&parsed, each, history).await;
-            let e2 = e.clone();
-            wasm_bindgen_futures::spawn_local(async move {
-                let _ = e2.history_written().await;
-            });
             match done {
                 Ok(()) => Ok(JsValue::UNDEFINED),
                 Err(err) => Err(failed.into_inner().unwrap_or_else(|| fail(&e, err))),
