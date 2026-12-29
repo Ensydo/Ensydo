@@ -20,6 +20,7 @@ describe('nextOccurrence', () => {
     expect(nextOccurrence('2027-01-31', { freq: 'monthly', interval: 1 })).toBe('2027-02-28');
     expect(nextOccurrence('2026-11-30', { freq: 'monthly', interval: 3 })).toBe('2027-02-28');
     expect(nextOccurrence('2028-02-29', { freq: 'yearly', interval: 1 })).toBe('2029-02-28');
+    expect(nextOccurrence('2026-10-11', { freq: 'yearly', interval: 2 })).toBe('2028-10-11');
   });
 
   it('steps weeks, on the due weekday or the named ones', () => {
@@ -32,6 +33,11 @@ describe('nextOccurrence', () => {
     const monFri2: Repeat = { freq: 'weekly', interval: 2, days: [1, 5] };
     expect(nextOccurrence('2026-10-12', monFri2)).toBe('2026-10-16'); // Mon -> Fri, same week
     expect(nextOccurrence('2026-10-16', monFri2)).toBe('2026-10-26'); // Fri -> Mon in 2 weeks
+    const monFri3: Repeat = { ...monFri2, interval: 3 };
+    expect(nextOccurrence('2026-10-16', monFri3)).toBe('2026-11-02'); // Fri -> Mon in 3 weeks
+    // The week ends with Sunday: the Monday after it belongs to the week that's left out.
+    const sunMon2: Repeat = { ...monFri2, days: [0, 1] };
+    expect(nextOccurrence('2026-10-11', sunMon2)).toBe('2026-10-19');
   });
 });
 
