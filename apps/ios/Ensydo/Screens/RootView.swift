@@ -52,6 +52,9 @@ struct RootView: View {
     .onChange(of: session.settings.shown.model?.dateFormat, initial: true) { _, format in
       Formats.shared.date = format ?? "auto"
     }
+    .onChange(of: session.phase, initial: true) {
+      if session.phase == .welcome { LastView.forget(in: Launch.looks) }
+    }
     .onChange(of: theme, initial: true) { theme.apply() }
     // At a cold start there may be no window yet when the theme is read.
     .onChange(of: scenePhase) { if scenePhase == .active { theme.apply() } }
@@ -66,8 +69,8 @@ struct RootView: View {
 enum MainTab: Hashable {
   case inbox, today, upcoming, routines, browse
 
-  /// Where the app opens.
-  static var first: MainTab {
+  /// Where a launch argument has the app open; else where it was (`LastView`).
+  static var asked: MainTab? {
     // Its sheet is Browse's.
     if Launch.settings != nil { return .browse }
     return switch Launch.tab {
@@ -75,8 +78,13 @@ enum MainTab: Hashable {
     case "upcoming": .upcoming
     case "inbox": .inbox
     case "routines": .routines
-    default: .today
+    default: Launch.tab == nil && Launch.list == nil && Launch.tag == nil ? nil : .today
     }
+  }
+
+  static var first: MainTab {
+    if let asked { return asked }
+    return LastView.kept(in: Launch.looks).map { Ways.opening($0).tab } ?? .today
   }
 }
 
@@ -92,8 +100,15 @@ enum Place: Hashable {
 /// Which tab is open, and the pages on each.
 @Observable
 final class Ways {
-  var tab = MainTab.first { didSet { if tab != oldValue { see(.tab(tab)) } } }
-  var pages: [MainTab: [Place]] = [:]
+  var tab = MainTab.first {
+    didSet {
+      if tab != oldValue { see(.tab(tab)) }
+      keep()
+    }
+  }
+  var pages: [MainTab: [Place]] = [:] { didSet { keep() } }
+  /// The list, area or filter that was open last, until the lists are read.
+  @ObservationIgnored private var returning: LastView?
   var start: Start?
   /// The plan's notice led to its page: the trial counts as started from there.
   var toTrial = false
@@ -110,6 +125,95 @@ final class Ways {
   }
   /// Those opened last since the app started, newest first.
   private(set) var seen: [Seen] = MainTab.first == .browse ? [] : [.tab(MainTab.first)]
+
+  init() {
+    guard MainTab.asked == nil, let last = LastView.kept(in: Launch.looks) else { return }
+    let page = Self.opening(last).page
+    if let page { pages[.browse] = [page] }
+    if page == nil, tab == .browse { returning = last }
+  }
+
+  /// The tab `last` is on, and its page there; no page: the tab's own, or a list's, whose name
+  /// and icon the core has to say first.
+  static func opening(_ last: LastView) -> (tab: MainTab, page: Place?) {
+    switch last {
+    case .inbox: (.inbox, nil)
+    case .list, .filter: (.browse, nil)
+    case .page(let page):
+      switch page {
+      case .today: (.today, nil)
+      case .upcoming: (.upcoming, nil)
+      case .routines: (.routines, nil)
+      case .anytime: (.browse, .anytime)
+      case .someday: (.browse, .someday)
+      case .assigned: (.browse, .assigned)
+      case .notes: (.browse, .notes)
+      case .calendar: (.browse, .calendar)
+      case .reminders: (.browse, .reminders)
+      case .updates: (.browse, .updates)
+      case .activity: (.browse, .activity)
+      case .completed: (.browse, .completed)
+      case .drafts: (.browse, .drafts)
+      case .archive: (.browse, .archive)
+      case .trash: (.browse, .trash)
+      }
+    }
+  }
+
+  /// Back to the list, area or filter, now that `browse` has them. Not over what was opened
+  /// meanwhile. One that's gone leaves the start on Today.
+  func comeBack(_ browse: Browse) {
+    guard let last = returning else { return }
+    returning = nil
+    guard tab == .browse, pages[.browse] ?? [] == [] else { return }
+    let place: Place? =
+      switch last {
+      case .list(let id):
+        (browse.place(id) ?? browse.areas.lazy.compactMap(\.place).first { $0.id == id })
+          .map(Place.list)
+      case .filter(let id): browse.filters.first { $0.id == id }.map(Place.filter)
+      case .inbox, .page: nil
+      }
+    if let place { pages[.browse] = [place] } else { tab = .today }
+  }
+
+  /// What shows is where the next start opens. A page that isn't a view (Search, the favourites)
+  /// and Browse itself leave the last one, and a tag's leaves what's under it.
+  private func keep() {
+    guard returning == nil else { return }
+    let last = (pages[tab] ?? []).reversed().lazy.compactMap(Self.view).first
+    (last ?? Self.view(tab))?.keep(in: Launch.looks)
+  }
+
+  private static func view(_ tab: MainTab) -> LastView? {
+    switch tab {
+    case .inbox: .inbox
+    case .today: .page(.today)
+    case .upcoming: .page(.upcoming)
+    case .routines: .page(.routines)
+    case .browse: nil
+    }
+  }
+
+  private static func view(_ place: Place) -> LastView? {
+    switch place {
+    case .list(let list): .list(list.id)
+    case .filter(let filter): .filter(filter.id)
+    case .assigned: .page(.assigned)
+    case .anytime: .page(.anytime)
+    case .someday: .page(.someday)
+    case .notes: .page(.notes)
+    case .calendar: .page(.calendar)
+    case .updates: .page(.updates)
+    case .reminders: .page(.reminders)
+    case .activity: .page(.activity)
+    case .completed: .page(.completed)
+    case .archive: .page(.archive)
+    case .trash: .page(.trash)
+    case .drafts: .page(.drafts)
+    case .tag, .search, .favourites, .favourite: nil
+    }
+  }
 
   /// On the tab that shows.
   func open(_ place: Place) {
@@ -308,6 +412,10 @@ private struct Tabs: View {
         session.forget(said)
         session.crashAsk = report
       }
+    }
+    // @feature:views.reopen-last
+    .onChange(of: session.browse.shown.model, initial: true) { _, browse in
+      if let browse { ways.comeBack(browse) }
     }
     // The demo's lists appear one by one while it fills.
     .onChange(of: session.browse.shown.model, initial: true) { _, browse in
