@@ -12,23 +12,6 @@ export declare function fresh<F extends object>(
   t: string,
   defaults: object,
 ): Stamped<F>;
-export declare function keyIdFor(engine: SyncEngine, listId: string): Promise<string>;
-/** Sets fields of a list or item, each with a fresh timestamp; unchanged values are skipped. */
-export declare const updateFields: (
-  engine: SyncEngine,
-  type: FieldPayload['type'],
-  id: string,
-  changes: Record<string, unknown>,
-) => Promise<void>;
-/** `updateFields` for several records in one write, so a closed tab never keeps only part of it. */
-export declare function updateFieldsMany(
-  engine: SyncEngine,
-  type: FieldPayload['type'],
-  updates: {
-    id: string;
-    changes: Record<string, unknown>;
-  }[],
-): Promise<void>;
 /** A record with `asked` set (and what an item's change also sets: `editedBy`). */
 export declare const withChanges: <P extends FieldPayload>(
   engine: SyncEngine,

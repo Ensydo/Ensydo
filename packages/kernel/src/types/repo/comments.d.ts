@@ -1,6 +1,5 @@
 import { type AttachmentEntry, type CommentPayload, type Via } from '../schema';
 import type { SyncEngine } from '../sync/engine';
-import type { LocalRecord } from '../sync/storage';
 /**
  * Comments a task. Files are uploaded under the comment's ID first (needs a connection), so
  * nobody sees the comment without them; `attachments` carries over files already there (moving
@@ -52,13 +51,3 @@ export declare const deleteComment: (
   id: string,
   deletedAt: string | null,
 ) => Promise<void>;
-/**
- * The comments on these items (deleted ones too), by their records: by index (a comment carries
- * its item's tag, StorageAdapter.childrenOf), unless `records` (all of them) are at hand. Read
- * from the items' spaces, a move or a purge opened a whole list per task (gtxA0Pmu).
- */
-export declare function commentsOf(
-  engine: SyncEngine,
-  itemIds: string[],
-  records?: LocalRecord[],
-): Promise<LocalRecord[]>;

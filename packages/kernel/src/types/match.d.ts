@@ -35,37 +35,18 @@ export interface Word {
 export declare function queryWords(query: string): Word[];
 /** The words with a typo allowed where they're long enough */
 export declare const withTypos: (words: Word[]) => Word[];
-/** Whether a typo-tolerant search has anything to try (a word of 5+ letters) */
-export declare const typoWorthy: (words: Word[]) => boolean;
-/** Whether the folded text has a word starting at `i` */
-export declare const startsWord: (text: string, i: number) => boolean;
-/** Where `word` is in `text` from `from` on (only at word starts with `start`), or -1 */
-export declare function find(text: string, word: string, start: boolean, from?: number): number;
 /**
  * Whether `a` and `b` are at most one edit apart: one letter changed, added or left out, or two
  * neighbours swapped.
  */
 export declare function oneEdit(a: string, b: string): boolean;
-/** A text folded both ways, for `hits` */
+/** A text folded both ways */
 export interface Folded {
   plain: string;
   /** `foldUmlauts` of it; null when it has no umlauts (then the same as `plain`) */
   umlauts: string | null;
 }
 export declare const folded: (text: string) => Folded;
-/** A place a word was found: in which of the two folded texts, where, how long */
-export interface Hit {
-  inUmlauts: boolean;
-  at: number;
-  length: number;
-}
-/**
- * Every place `w` is in the text, at most `limit`: as typed in either fold, the query's umlauts as
- * ae/oe/ue in the plain one, then (with `w.typo`) one typo off.
- */
-export declare function hits(t: Folded, w: Word, limit?: number): Generator<Hit>;
-/** Whether the text has the word (see `hits`) */
-export declare function has(t: Folded, w: Word): boolean;
 /**
  * About how many places the words are in, from `from` on (and `umlautFrom` in `t.umlauts`), at
  * most `cap`: hits of several words that overlap count once, and of the two folded texts the one

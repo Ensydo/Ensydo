@@ -139,13 +139,6 @@ pub fn advance_past(due: &JsValue, rule: &JsValue, now: &js_sys::Date) -> Result
     step_out(step)
 }
 
-/// `repeat.ts` `joinRepeat`
-#[wasm_bindgen(js_name = "repeat__joinRepeat")]
-pub fn join_repeat(rule: &JsValue, end: &JsValue) -> Result<JsValue, JsValue> {
-    let joined = repeat::join_repeat(opt_rule_in(rule)?.as_ref(), opt_rule_in(end)?.as_ref());
-    joined.map_or(Ok(JsValue::NULL), rule_out)
-}
-
 /// `repeat.ts` `splitRepeat`: `{ repeat, repeatEnd }`.
 #[wasm_bindgen(js_name = "repeat__splitRepeat")]
 pub fn split_repeat(rule: &JsValue) -> Result<JsValue, JsValue> {

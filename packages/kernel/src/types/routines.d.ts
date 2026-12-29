@@ -77,8 +77,6 @@ export declare const hoursMinutes: (min: number) => {
   h: number;
   m: number;
 };
-/** A goal of the old shape as `often`. */
-export declare function oftenOfGoal(goal: HabitGoal): HabitOften;
 /**
  * The `goal` to store next to `often`, for clients that only know `goal`: the same goal where
  * the old shape has it, else the closest plain one. Avoid and chores come out as a plain daily
@@ -154,8 +152,6 @@ export declare function periodProgress(
       met: boolean;
     })
   | null;
-/** The last day it was done (its target reached), on or before `before`'s eve when given. */
-export declare function lastDone(t: RoutineTrack, before?: string): string | null;
 /**
  * When a routine counted from its last time (a chore, or every N after it's done) is due next:
  * N days / weeks / months after the last time it was done before `before` (default: ever; for
