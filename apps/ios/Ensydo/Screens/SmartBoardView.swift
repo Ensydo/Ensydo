@@ -38,15 +38,8 @@ struct SmartBoardView<Model: Viewed>: View {
     ScrollView(.horizontal) {
       HStack(alignment: .top, spacing: 12) {
         if !board.routines.isEmpty {
-          BoardColumn(id: "routines", framed: board.options.cards) {
-            Heading(String(localized: "Routines"), hint: "\(board.routines.count)")
-          } cards: {
-            ForEach(board.routines) { routine in
-              BoardCard(framed: board.options.cards) {
-                ListRoutineRow(routine: routine, today: board.today)
-              }
-            }
-          }
+          BoardRoutines(
+            routines: board.routines, today: board.today, framed: board.options.cards)
         }
         ForEach(board.columns) { column in
           let name = Self.name(column)
