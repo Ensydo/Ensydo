@@ -529,9 +529,61 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // the app re-read what it changed. Key records first: the others are decrypted with the
         // keys in them.
         let (master, others): (Vec<&ServerRecord>, Vec<&ServerRecord>) =
-            wanted.into_iter().partition(|r| r.key_id == "master");
+            wanted.iter().copied().partition(|r| r.key_id == "master");
         self.merge_all(&master).await?;
-        self.merge_all(&others).await
+        self.merge_all(&others).await?;
+        self.drop_purged_meanwhile(&wanted, &purging).await
+    }
+
+    /// Takes out again what another tab purged between `receive`'s look at the queue (`purging`) and
+    /// the write: `purged_here` knows only this tab's purges. A moved comment that came back this
+    /// way was taken along beside its copy by the next move, so it was there twice (wfgdxuBA). What
+    /// came with it and hangs on it is looked at, as nothing else says that its task is gone.
+    async fn drop_purged_meanwhile(
+        &self,
+        received: &[&ServerRecord],
+        purging: &BTreeSet<String>,
+    ) -> Result<()> {
+        let since: BTreeMap<String, String> = self
+            .queue::<QueuedPurge>(meta::PURGES)
+            .await?
+            .into_iter()
+            .map(|p| (p.purge.id, p.purge.space_id))
+            .filter(|(id, _)| !purging.contains(id))
+            .collect_map();
+        let late: BTreeMap<String, ServerRecord> = received
+            .iter()
+            .filter(|r| since.get(&r.id) == Some(&r.space_id))
+            .map(|r| (r.id.clone(), (*r).clone()))
+            .collect_map();
+        if late.is_empty() {
+            return Ok(());
+        }
+        self.keep_for_moved(&late.values().cloned().collect::<Vec<_>>())
+            .await?;
+        // As received only: one changed here since stays. (And keys: others are read with them.)
+        let back: Vec<LocalRecord> = self
+            .storage
+            .get_many(&late.keys().cloned().collect::<Vec<_>>())
+            .await?
+            .into_iter()
+            .flatten()
+            .filter(|c| {
+                !c.dirty
+                    && c.payload.as_ref().is_none_or(|p| kind(p) != "key")
+                    && late
+                        .get(&c.id)
+                        .is_some_and(|r| r.seq == c.seq && r.space_id == c.space_id)
+            })
+            .collect();
+        // Before they're gone here, as in `drop_purged`.
+        self.note_checkins_of(&back, |id| late.contains_key(id))
+            .await?;
+        self.look_at_moves(&back.iter().map(|c| c.id.clone()).collect::<Vec<_>>())
+            .await?;
+        let back: Vec<(String, u64)> = back.into_iter().map(|c| (c.id, c.rev)).collect();
+        self.storage.remove_unchanged(&back).await?;
+        Ok(())
     }
 
     /// `keepForMoved`: newer versions of records a move here purged, which the server still has:

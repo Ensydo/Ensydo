@@ -6838,6 +6838,158 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     expect(JSON.parse((await b.storage.getMeta('movesToCheck'))!)).toEqual([]);
   });
 
+  it('one comment after its task moved in another tab while this one stored it from a pull (wfgdxuBA)', async () => {
+    const { server, engines, from, to } = await devices(2);
+    const [a, other] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    // Pushed, then pulled: the pull below brings the comment alone.
+    await a.sync();
+    await a.sync();
+    await other.sync();
+    // Commented on another device; this one's two tabs share its storage.
+    const late = await createComment(other, x, { body: 'late', author: userId });
+    await other.sync();
+    const { storage } = a;
+    let back = '';
+    const tab = await SyncEngine.create({
+      storage: new Proxy(storage, {
+        get(t, k) {
+          const v = Reflect.get(t, k) as unknown;
+          if (typeof v !== 'function') return v;
+          if (k !== 'modify') return v.bind(t) as unknown;
+          return async (...args: Parameters<typeof t.modify>) => {
+            if (!once || ![args[0]].flat().includes(late)) return t.modify(...args);
+            once = false;
+            // Its pull looked at the queue of purges already, and stores the comment only now: the
+            // other tab has it too, and moved its task away meanwhile, and back right after.
+            await a.sync();
+            const y = await moveTree(a, x, to);
+            await t.modify(...args);
+            back = await moveTree(a, y, from);
+          };
+        },
+      }),
+      transport: server.transport({
+        // And on once more, before the purge is out: with whatever hangs on it by then.
+        beforePush: async () => {
+          if (!back) return;
+          const y = back;
+          back = '';
+          await moveTree(a, y, to);
+        },
+      }),
+      userId,
+      masterKey: (a as unknown as { masterKey: Uint8Array }).masterKey,
+      historyHoldMs: 0,
+    });
+    let once = true;
+    await tab.sync();
+    expect(once).toBe(false);
+    await a.sync();
+    expect((await contents(a)).map((r) => [r[1], r[2]])).toEqual([
+      [to, 'late'],
+      [to, 'x'],
+    ]);
+  });
+
+  // One tab stores what `make` made with what `add` added to it since, and the other has only the
+  // first and moves it, just after the first looked at the purges. In a list, and in Only me.
+  const movedMeanwhile = async (
+    make: (e: SyncEngine, from: string) => Promise<string>,
+    add: (e: SyncEngine, id: string, from: string) => Promise<unknown>,
+    move: (e: SyncEngine, id: string, to: string) => Promise<string>,
+  ) => {
+    const { server, engines, from, to } = await devices(2);
+    const [a, other] = engines as [SyncEngine, SyncEngine];
+    await a.sync();
+    await a.sync();
+    await other.sync();
+    const x = await make(other, from);
+    await other.sync();
+    const { storage } = a;
+    const transport = server.transport();
+    let pulled = false;
+    let copy = '';
+    const tab = await SyncEngine.create({
+      storage: new Proxy(storage, {
+        get(t, k) {
+          const v = Reflect.get(t, k) as unknown;
+          if (typeof v !== 'function') return v;
+          if (k !== 'modify') return v.bind(t) as unknown;
+          return async (...args: Parameters<typeof t.modify>) => {
+            if (!copy && [args[0]].flat().includes(x)) copy = await move(a, x, to);
+            return t.modify(...args);
+          };
+        },
+      }),
+      transport: {
+        ...transport,
+        pull: async (...args: Parameters<Transport['pull']>) => {
+          if (!pulled) {
+            pulled = true;
+            await a.sync();
+            await add(other, x, from);
+            await other.sync();
+          }
+          return transport.pull(...args);
+        },
+      },
+      userId,
+      masterKey: (a as unknown as { masterKey: Uint8Array }).masterKey,
+      historyHoldMs: 0,
+    });
+    await tab.sync();
+    expect(copy).not.toBe('');
+    await a.sync();
+    return { a, to, copy };
+  };
+
+  it('takes along what came with a task another tab moved while this one stored it (wfgdxuBA)', async () => {
+    const { a, to, copy } = await movedMeanwhile(
+      (e, from) => createItem(e, from, { title: 'x', order: 'a0' }),
+      async (e, x, from) => {
+        await createComment(e, x, { body: 'late', author: userId });
+        await createItem(e, from, { title: 'late', order: 'a1', parent: x });
+      },
+      moveTree,
+    );
+    expect(await contents(a)).toEqual([
+      ['comment', to, 'late', copy],
+      ['item', to, 'late', copy],
+      ['item', to, 'x', null],
+    ]);
+  });
+
+  it.each([
+    ['in a list', false],
+    ['in Only me', true],
+  ])(
+    'takes along a check-in that came with a routine %s another tab moved while this one stored it (wfgdxuBA)',
+    async (_, onlyMe) => {
+      const { a, to, copy } = await movedMeanwhile(
+        (e, from) =>
+          createHabit(
+            e,
+            { name: 'Read', order: 'a0', startDate: '2026-10-01' },
+            onlyMe ? undefined : from,
+          ),
+        (e, id) => setCheckin(e, id, '2026-12-01', { count: 1 }),
+        moveHabit,
+      );
+      const routines = (await a.storage.all()).flatMap((r) =>
+        r.payload?.type === 'habit'
+          ? [['habit', r.spaceId, r.id]]
+          : r.payload?.type === 'habitLog'
+            ? [['log', r.spaceId, r.payload.fields.habit]]
+            : [],
+      );
+      expect(routines.sort()).toEqual([
+        ['habit', to, copy],
+        ['log', to, copy],
+      ]);
+    },
+  );
+
   it('one copy when several devices bring the same comment and subtask over at once', async () => {
     const { server, engines, from, to } = await devices(3);
     const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
