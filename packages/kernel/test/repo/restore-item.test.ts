@@ -271,6 +271,8 @@ describe('a task restored from a deleted list while another device', () => {
       await a.sync();
     };
     await restoreItem(a, task);
+    // With the restore itself: a device without a server has no later sync to do it.
+    expect(await items(a)).toEqual([`Hat ${inbox} trashed`, ...whole(inbox)]);
     await settle(a, b);
     for (const d of [a, b])
       expect(await items(d)).toEqual([`Hat ${inbox} trashed`, ...whole(inbox)]);
