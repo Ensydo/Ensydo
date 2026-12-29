@@ -16,7 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -29,6 +28,7 @@ import com.ensydo.nativeapp.screens.LeaveWhenGone
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.board.isPhone
 import com.ensydo.nativeapp.screens.board.jumpSpot
+import com.ensydo.nativeapp.screens.board.underHeader
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.ListPageScreen
 import com.ensydo.nativeapp.screens.list.ListViewModel
@@ -191,6 +191,7 @@ fun AreaBoardPage(
             more = false,
             margin = false,
             wide = true,
+            bottom = 0.dp,
         ) {
             // Nothing until the core's first board: no spinner for the few ms it takes.
             // A board fills the page under its header: its columns scroll on their own.
@@ -200,11 +201,7 @@ fun AreaBoardPage(
                     columnWidth = view?.columnWidth,
                     routineTaps = routineTaps,
                     pager = pager,
-                    modifier = Modifier.fillParentMaxHeight().layout { m, k ->
-                        val h = (k.maxHeight - insetPx).coerceAtLeast(0)
-                        val p = m.measure(k.copy(minHeight = h, maxHeight = h))
-                        layout(p.width, h) { p.place(0, 0) }
-                    },
+                    modifier = underHeader(insetPx),
                 )
             }
         }

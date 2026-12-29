@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.screens.board
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -28,10 +27,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
@@ -54,6 +53,7 @@ import com.ensydo.nativeapp.ui.LocalBarShape
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.devOn
+import com.ensydo.nativeapp.ui.endRoom
 import com.ensydo.nativeapp.ui.lucide.ArrowLeftToLine
 import com.ensydo.nativeapp.ui.lucide.ArrowRightToLine
 import com.ensydo.nativeapp.ui.lucide.ChevronsLeftRight
@@ -80,37 +80,31 @@ fun jumpSpot(): Modifier {
 }
 
 /**
- * The room a board's column scrolls on under its last card, so that one can be scrolled clear of the
- * button above the + ([DevSwitches.JumpAbovePlus]); else none. [columnGround] keeps it off the cards' grey.
+ * The room a board's column scrolls on under its last card, a list page's ([endRoom]): the cards run
+ * on under the bar, and the last one can be scrolled clear of the + and of the button above it
+ * ([DevSwitches.JumpAbovePlus]). [columnGround] keeps it off the cards' grey.
  */
 @Composable
-internal fun jumpRoom(): Dp {
-    if (!isPhone() || !devOn(DevSwitches.JumpAbovePlus)) return 0.dp
-    return max(0.dp, Bar.bottom() + Bar.top(LocalBarShape.current) + 12.dp + BUTTON + 8.dp - bottomRoom())
-}
-
-/** The button's circle. */
-private val BUTTON = 40.dp
+internal fun columnRoom(): Dp = endRoom(isPhone() && devOn(DevSwitches.JumpAbovePlus))
 
 /**
- * The grey box round a column with cards, whose last child is [list]. It ends with the last card: with
- * [room] under that ([jumpRoom]) it's drawn only so far, read as it's drawn.
+ * The grey box round a column with cards, whose last child is [list]. It ends with the last card, not
+ * with the room under that ([columnRoom]), read as it's drawn; with more cards to come it runs on past
+ * the column's end, so nothing is rounded there.
  */
-internal fun Modifier.columnGround(list: LazyListState, color: Color, room: Dp): Modifier {
-    val shape = RoundedCornerShape(CARDS_RADIUS)
-    if (room == 0.dp) return clip(shape).background(color)
-    return clip(shape).drawBehind {
+internal fun Modifier.columnGround(list: LazyListState, color: Color): Modifier =
+    clip(RoundedCornerShape(topStart = CARDS_RADIUS, topEnd = CARDS_RADIUS)).drawBehind {
+        val radius = CARDS_RADIUS.toPx()
         val info = list.layoutInfo
         val last = info.visibleItemsInfo.lastOrNull()
         val top = size.height - info.viewportSize.height
         val end = when {
             info.totalItemsCount == 0 -> top + CARDS_PAD.toPx()
-            last == null || last.index < info.totalItemsCount - 1 -> size.height
+            last == null || last.index < info.totalItemsCount - 1 -> size.height + radius
             else -> top + last.offset + last.size + CARDS_PAD.toPx()
         }
-        drawRoundRect(color, size = Size(size.width, end.coerceIn(0f, size.height)), cornerRadius = CornerRadius(CARDS_RADIUS.toPx()))
+        drawRoundRect(color, size = Size(size.width, end.coerceIn(0f, size.height + radius)), cornerRadius = CornerRadius(radius))
     }
-}
 
 /**
  * Whether the jump menu's button steps aside: for a message, which takes its place beside the +. Above
@@ -135,6 +129,7 @@ internal fun RevealCard(ui: Chrome, board: BoardModel, state: LazyListState, dra
     val id = ui.reveal
     val now by rememberUpdatedState(board)
     val motion = LocalMotion.current
+    val under by rememberUpdatedState(with(LocalDensity.current) { bottomRoom().roundToPx() })
     LaunchedEffect(id) {
         if (id == null) return@LaunchedEffect
         val place = withTimeoutOrNull(REVEAL_MS) { snapshotFlow { cardPlace(now, id) }.filterNotNull().first() }
@@ -146,10 +141,10 @@ internal fun RevealCard(ui: Chrome, board: BoardModel, state: LazyListState, dra
             val size = info.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: info.visibleItemsInfo.firstOrNull()?.size ?: 0
             val offset = -((info.viewportSize.width - size) / 2 - info.beforeContentPadding)
             if (motion.reduced) state.scrollToItem(index, offset) else state.animateScrollToItem(index, offset)
-            // The column's own list is made as it comes into sight.
+            // The column's own list is made as it comes into sight. (A card under the bar isn't seen.)
             val list = now.columns.getOrNull(place.first)?.let { drag.lists[it.key] }
             val shown = list?.layoutInfo
-            val seen = shown?.visibleItemsInfo?.any { it.index == place.second && it.offset >= shown.viewportStartOffset && it.offset + it.size <= shown.viewportEndOffset } == true
+            val seen = shown?.visibleItemsInfo?.any { it.index == place.second && it.offset >= shown.viewportStartOffset && it.offset + it.size <= shown.viewportEndOffset - under } == true
             if (list != null && !seen) if (motion.reduced) list.scrollToItem(place.second) else list.animateScrollToItem(place.second)
             ui.flash = id to System.nanoTime()
         }
