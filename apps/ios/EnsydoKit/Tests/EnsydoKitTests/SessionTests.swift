@@ -1994,6 +1994,40 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:comments.add
+  // @feature:attachments.add
+  // @feature:tasks.move
+  @Test func filesPickedStayWithATaskMovedFromItsListAndBack() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    let work = try #require(await s.createList("Work"))
+    let id = try #require(await s.add("Water the plants", from: .list(home)))
+    func only(_ list: String) async throws -> String {
+      let list = try await screen(s, .list(list), as: ListScreen.self) { $0.parts.flatMap(\.rows).count == 1 }
+      return list.parts.flatMap(\.rows)[0].task.id
+    }
+    /// The card as the app opens it.
+    func open(_ id: String) async throws {
+      let card = try await screen(s, .task(id), as: TaskCard.self) { $0.row.id == id }
+      s.files.follow(card)
+    }
+    let photo = try #require(await s.files.take(Data([1]), name: "Can.jpg", type: "image/jpeg"))
+    s.files.add([photo], toCommentOn: id)
+    s.move([id], to: work)
+    let there = try await only(work)
+    #expect(there != id)
+    try await open(there)
+    #expect(s.files.comments == [there: CommentFiles(files: [photo])])
+
+    await until { s.undoable != nil }
+    s.undo(try #require(s.undoable))
+    let back = try await only(home)
+    #expect(back != there)
+    try await open(back)
+    #expect(s.files.comments == [back: CommentFiles(files: [photo])])
+    #expect(s.problem == nil)
+  }
+
   @Test func notesTypedOverOlderOnesKeepWhatCameInSince() async throws {
     let s = try await started()
     let id = try #require(await s.add("Shopping", from: .today))
