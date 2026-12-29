@@ -58,6 +58,7 @@ const SEEDS: number[] = [
   724, // Two wrote in the same note at once: restoring the one's took out the other's lines
   592861755, // A task duplicated, then moved to a list deleted for good: it's back beside its copy
   1147467746, // A task renamed, then deleted for good: it's back with its newer name
+  1285077342, // A file taken out of a task on one device, and out of its duplicate on another
 ];
 
 /** …those about one that was cut off */
@@ -250,6 +251,18 @@ async function household(seed: number) {
       for (const [k, v] of at(r))
         if (v.time < last.get(`${r.id} ${k}`)!.time)
           for (const t of v.value.match(/\b[a-z]+-[a-z]\d+\b/g) ?? []) out.add(t);
+    // One took a file or line out of a task and another out of its duplicate: each of them still
+    // has it in one of the two, and it's in neither once they hear of each other.
+    const [taken, left] = [new Set<string>(), new Set<string>()];
+    const words = (x: string) => x.replaceAll('\\n', ' ').match(/\b[a-z]+-[a-z]\d+\b/g) ?? [];
+    for (const [k, v] of last) {
+      const end = last.get(`${k.slice(0, k.lastIndexOf('/') + 1)}deletedAt`);
+      const where = k.includes('/') && end && end.value !== 'null' ? taken : left;
+      for (const t of words(v.value)) where.add(t);
+    }
+    for (const r of records)
+      for (const t of words(JSON.stringify(fieldsOf(r).body ?? ''))) left.add(t);
+    for (const t of taken) if (!left.has(t)) out.add(t);
     for (const d of everyone) {
       // (What the friend moved to a list I'm not in is gone for me.)
       const mine = (r: LocalRecord) => d.person.id === me.id || !!world.roleOf(r.spaceId, me.id);
