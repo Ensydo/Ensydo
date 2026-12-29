@@ -51,6 +51,14 @@ export function createEditBuffer(
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   $effect(() => {
+    // Moved to another list, here or on another device, it's the same task under a new ID: what's
+    // being typed goes on, saved to the copy and merged with what that has. Started over, the
+    // next key would save the field's text (still the one from before: it isn't changed under the
+    // cursor) as if everything it lacks had been deleted (wfgdxuBA).
+    if (p.task.id !== shownId && p.task.formerIds?.includes(shownId)) {
+      if (pendingId === shownId) pendingId = p.task.id;
+      shownId = p.task.id;
+    }
     if (p.task.id !== shownId) {
       flush();
       shownId = p.task.id;
