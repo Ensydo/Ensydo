@@ -216,6 +216,12 @@ public struct Invitations: Hashable, Sendable, Decodable {
       ["role": viewer ? "viewer" : "editor"])["outcome"] == "roleSet"
   }
 
+  /// One of the user's agents becomes a member at once.
+  // @feature:share.agents
+  public func add(agent: String, to list: String) async -> Bool {
+    await ask("inviteAgent", ["list": .string(list), "agent": .string(agent)])["outcome"] != "failed"
+  }
+
   /// A list inside the one someone was taken out of, which they're still in: only its owner can
   /// take them out of it.
   public struct StillIn: Equatable, Sendable {
