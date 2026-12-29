@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -118,6 +121,39 @@ class CommentFilesTest : NotesComposeTest() {
         assertEquals(1, sent.size)
         // The one added while sending wasn't taken, and the sent ones aren't needed any more.
         assertEquals(listOf(a, a, b, a), went)
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun theFilesPickedUnderAnEarlierIdOfTheTaskAreItsOwn() {
+        val files = hub()
+        files.add("first", listOf(a))
+        files.add("other", listOf(a))
+        var former by mutableStateOf(emptyList<String>())
+        rule.setContent { FollowCommentFiles(files, "now", former) }
+        rule.waitForIdle()
+        assertNull(files.pending.value["now"])
+        // The card is read: it says which ids it had.
+        former = listOf("second", "first")
+        rule.waitForIdle()
+        assertEquals(listOf(a), files.pending.value["now"]?.files)
+        // A photo taken for it, back only after the move.
+        rule.runOnIdle { files.add("second", listOf(b)) }
+        rule.waitForIdle()
+        assertEquals("the earlier one first", listOf(b, a), files.pending.value["now"]?.files)
+        // One that couldn't be read: it's said here.
+        rule.runOnIdle { files.add("second", emptyList(), "file_io") }
+        rule.waitForIdle()
+        assertEquals("file_io", files.pending.value["now"]?.problem)
+        assertEquals(setOf("now", "other"), files.pending.value.keys)
+        // One on its way isn't changed; it ends as it was sent.
+        assertTrue(files.send("now", "Look", 1))
+        rule.runOnIdle { files.add("first", listOf(b)) }
+        rule.waitForIdle()
+        assertEquals(2, files.pending.value["now"]?.files?.size)
+        rule.runOnIdle { assertEquals("now", files.note(done("commented"))) }
+        rule.waitForIdle()
+        assertEquals(listOf(b), files.pending.value["now"]?.files)
     }
 
     @Test

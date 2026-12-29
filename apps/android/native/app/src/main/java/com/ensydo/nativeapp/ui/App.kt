@@ -1101,6 +1101,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 )
                             }
                             val comments = card?.comments ?: CardComments()
+                            FollowCommentFiles(vm.commentFiles, task.id, comments.former)
                             // (What's typed here since the app started, else what the device kept.)
                             CardCommentsSection(
                                 task.id, comments, drafts[task.id] ?: comments.draft, actions, notesCore, modifier, aim,

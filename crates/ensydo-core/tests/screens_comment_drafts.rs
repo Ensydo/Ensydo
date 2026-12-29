@@ -593,6 +593,22 @@ fn a_draft_goes_with_its_task_to_another_list_and_back() {
     }
 }
 
+// @feature:comments.add
+#[test]
+fn a_moved_tasks_card_names_the_ids_it_had() {
+    // The files picked for its next comment are the shell's, kept under the ID it had then.
+    let former = json!(["taskOneOne11", "taskMoved111"]);
+    let mut device = Device::started(metas(&[]), vec![moved_task("taskBackBack", &former)]);
+    let key = ScreenKey::Task {
+        id: "taskBackBack".into(),
+    };
+    device.send(screens::Event::Show { key: key.clone() });
+    let Some(Screen::Task(card)) = device.core.screen(&key) else {
+        panic!("no card")
+    };
+    assert_eq!(card.former, ["taskMoved111", "taskOneOne11"]);
+}
+
 // @feature:comments.draft
 #[test]
 fn a_draft_of_a_moved_task_sent_as_it_was_goes_from_under_its_old_id() {

@@ -113,7 +113,16 @@ class CommentFiles(
      * Task [from] was moved to another list, where it's [to]: its comment's files go along, one on
      * its way too (its end is then [to]'s: what was sent goes from its field, or stays with why not).
      */
-    fun moved(from: String, to: String) = state.update { m -> m[from]?.let { m - from + (to to it) } ?: m }
+    fun moved(from: String, to: String) = state.update { m ->
+        val went = m[from] ?: return@update m
+        val here = m[to]
+        when {
+            here == null -> m - from + (to to went)
+            // (What's on its way can't change.)
+            here.sending || went.sending -> m
+            else -> m - from + (to to here.copy(files = went.files + here.files, problem = went.problem ?: here.problem))
+        }
+    }
 
     /** [task]'s comment has files to send with it. */
     fun has(task: String): Boolean = state.value[task]?.files?.isNotEmpty() == true
