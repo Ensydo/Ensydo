@@ -272,7 +272,9 @@ internal fun Chrome.plusAim() {
     }
     // (On its way along the bar to the Inbox, the rows stay put. A calendar's days beside + take it
     // from there too: a month's last week.)
-    if (home || d.over != null || !d.inList && plusSlots.isEmpty()) {
+    // (Beside its list, over the open task or Browse's column, it adds nothing.)
+    val beside = columns > 1 && (p.x < d.left || p.x > d.left + d.width)
+    if (home || d.over != null || !d.inList && plusSlots.isEmpty() || beside) {
         d.drop = null
         plusSlot(null)
         return
