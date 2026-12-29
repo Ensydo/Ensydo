@@ -5001,6 +5001,24 @@ describe('activity history', () => {
     expect(again!.entries.map((e) => e.k)).toEqual(['created']);
   });
 
+  // Waiting for the next sync, the history of what was done offline was in memory alone: gone with
+  // the page (HAGBfzv4).
+  it('is stored right behind the edit, without a sync', async () => {
+    const { storage, engine, list, tick } = await setup();
+    const id = await createItem(engine, list, { title: 'Milk', order: 'a0' });
+    tick(5 * 60_000);
+    await updateItem(engine, id, { title: 'Oat milk' });
+    await vi.waitFor(async () => {
+      const kept = (await storage.all()).flatMap((r) =>
+        r.payload?.type === 'log' ? r.payload.entries : [],
+      );
+      expect(kept.map((e) => [e.k, e.f, e.old])).toEqual([
+        ['created', undefined, undefined],
+        ['set', 'title', 'Milk'],
+      ]);
+    });
+  });
+
   it('records moves in both lists', async () => {
     const { engine, list, logs, storage } = await setup();
     const other = await createList(engine, { name: 'Work', order: 'a1' });

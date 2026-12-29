@@ -18,6 +18,7 @@ use ensydo_core::screens::{Event as ScreensEvent, Language};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
+use ensydo_kernel::sync::engine::RecordRef;
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -556,7 +557,7 @@ fn what_was_typed_and_not_stored_is_there_after_the_button() {
     let typed = |text: &str, was: &str| {
         Event::Sync(SyncEvent::WriteText {
             now: NOON,
-            record: ensydo_kernel::sync::engine::RecordRef {
+            record: RecordRef {
                 space_id: "l1".into(),
                 id: "t1".into(),
                 key_id: String::new(),
@@ -596,7 +597,7 @@ fn a_save_that_comes_after_the_button_changes_nothing() {
         let mut w = world(&json!({ "body": "Shop" }));
         w.event(Event::Sync(SyncEvent::WriteText {
             now: NOON,
-            record: ensydo_kernel::sync::engine::RecordRef {
+            record: RecordRef {
                 space_id: "l1".into(),
                 id: "t1".into(),
                 key_id: String::new(),
@@ -788,4 +789,45 @@ fn dates_edited_back_to_back_are_all_kept() {
             "last first: {last_first}"
         );
     }
+}
+
+/// What the activity history on the device says was changed.
+fn history(w: &World) -> Vec<String> {
+    w.records
+        .values()
+        .filter_map(|r| r.payload.as_ref())
+        .filter(|p| p["type"] == "log")
+        .flat_map(|p| p["entries"].as_array().unwrap().clone())
+        .filter_map(|e| e["f"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// Waiting for the next sync, the history of what was done offline was in memory alone: gone
+/// with the app (HAGBfzv4).
+// @feature:tasks.activity
+#[test]
+fn an_edits_history_is_stored_without_a_sync() {
+    // A flow of another feature, and a record written as it is.
+    let mut w = world(&json!({ "body": "- [ ] milk" }));
+    w.checklist(ChecklistEvent::Mode {
+        now: NOON,
+        id: "t1".into(),
+        on: true,
+        body: None,
+        was: None,
+    });
+    assert!(!history(&w).is_empty());
+
+    let mut w = world(&json!({}));
+    w.event(Event::Sync(SyncEvent::Write {
+        now: NOON,
+        record: RecordRef {
+            space_id: "l1".into(),
+            id: "t1".into(),
+            key_id: String::new(),
+        },
+        fields: json!({ "title": "Groceries" }).as_object().unwrap().clone(),
+    }));
+    w.settle();
+    assert_eq!(history(&w), ["title"]);
 }

@@ -76,6 +76,11 @@ impl JsSharer {
         })
     }
 
+    /// The engine, for what outlives the call.
+    pub(super) fn engine_rc(&self) -> &Rc<Engine> {
+        &self.engine
+    }
+
     /// `this.api`
     fn api_obj(&self) -> Result<JsValue, EngineError> {
         get(&self.obj, "api").map_err(|e| carry(&self.engine, e))
@@ -386,7 +391,9 @@ where
     let s = JsSharer::new(s).map(Rc::new);
     promise(async move {
         let s = s?;
-        f(s.clone()).await.map_err(|e| s.fail(e))
+        let out = f(s.clone()).await;
+        super::sync::store_history(&s.engine);
+        out.map_err(|e| s.fail(e))
     })
 }
 
@@ -506,7 +513,9 @@ pub fn remove_from_list(
     promise(async move {
         let s = s?;
         let (lists, list) = args?;
-        match kernel::remove_from_list(&*s, &lists, &list, &user_id).await {
+        let out = kernel::remove_from_list(&*s, &lists, &list, &user_id).await;
+        super::sync::store_history(&s.engine);
+        match out {
             Ok(was) => Ok(was.into()),
             Err(err) => Err(remove_error(&s, err)?),
         }
@@ -645,7 +654,9 @@ where
 {
     let e = engine.engine();
     let fut = f(e.clone());
-    promise(async move { fut.await.map_err(|err| super::sync::error_of(&e, err)) })
+    super::sync::with_history(e.clone(), async move {
+        fut.await.map_err(|err| super::sync::error_of(&e, err))
+    })
 }
 
 /// `noteInvited(engine, listId, email, now = currentTime())`

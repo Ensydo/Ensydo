@@ -894,7 +894,7 @@ describe('deleteRemovedFiles (aFGY0hzv)', () => {
 
   it('reads every record only when there is a file to delete, and keeps one attached again (zQK6zDIE)', async () => {
     const store = fileStore();
-    const { engine, list, state, attach, remove } = await online(store);
+    const { engine, list, item, state, attach, remove } = await online(store);
     const a = await attach('a');
     const storage = engine.storage as MemoryStorage;
     const all = storage.all.bind(storage);
@@ -907,7 +907,7 @@ describe('deleteRemovedFiles (aFGY0hzv)', () => {
     // Removed as the clean-up read it, attached again by the time it would delete.
     await remove(a);
     found = await all();
-    await setAttachmentDeleted(engine, found.find((r) => r.id !== list && r.spaceId === list)!.id, a, null, state.now); // prettier-ignore
+    await setAttachmentDeleted(engine, item, a, null, state.now);
     expect(await deleteRemovedFiles(engine, state.now + 2 * HOUR)).toBe(0);
     expect(store.files.has(`${list}/${a}`)).toBe(true);
     await remove(a);

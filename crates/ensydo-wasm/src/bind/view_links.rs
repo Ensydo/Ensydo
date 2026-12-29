@@ -322,7 +322,9 @@ where
     let s = JsLinkSharer::new(s).map(Rc::new);
     promise(async move {
         let s = s?;
-        f(s.clone()).await.map_err(|e| s.fail(e))
+        let out = f(s.clone()).await;
+        super::sync::store_history(&s.engine);
+        out.map_err(|e| s.fail(e))
     })
 }
 

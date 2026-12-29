@@ -584,7 +584,8 @@ impl Host {
         self.exec.spawn(Box::pin(async move {
             opened.wait().await;
             let engine = slot.borrow().clone();
-            task(engine).await;
+            task(engine.clone()).await;
+            store_history(engine.as_deref()).await;
         }));
     }
 
@@ -629,7 +630,7 @@ impl Host {
         self.exec.spawn(Box::pin(async move {
             opened.wait().await;
             let engine = slot.borrow().clone();
-            let (which, error) = match engine {
+            let (which, error) = match engine.clone() {
                 Some(engine) => {
                     let (was, done) = call(engine).await;
                     (was.unwrap_or(which), done.err().map(|e| e.to_string()))
@@ -642,6 +643,7 @@ impl Host {
                 bridge.tell(Effect::Sync(SyncOp::PushSoon));
             }
             bridge.tell(Effect::Sync(SyncOp::Done { call: which, error }));
+            store_history(engine.as_deref()).await;
         }));
     }
 
@@ -726,9 +728,10 @@ impl Host {
         self.exec.spawn(Box::pin(async move {
             opened.wait().await;
             let engine = slot.borrow().clone();
-            for effect in task(engine).await {
+            for effect in task(engine.clone()).await {
                 bridge.tell(effect);
             }
+            store_history(engine.as_deref()).await;
         }));
         self.run(fx);
     }
@@ -773,6 +776,15 @@ impl Host {
                 Out::Tell(effect) => fx.tell(effect),
             }
         }
+    }
+}
+
+/// Stores the activity history of the edits a call made, after its answer. Until then it's in memory
+/// alone, and gone with the app; waiting for the next sync lost all of what was done offline
+/// (HAGBfzv4).
+pub(crate) async fn store_history(engine: Option<&Engine>) {
+    if let Some(engine) = engine.filter(|e| e.history_waits()) {
+        let _ = engine.history_written().await;
     }
 }
 

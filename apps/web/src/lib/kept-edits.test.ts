@@ -324,6 +324,11 @@ describe('acts the page went away with', () => {
   };
   /** Not stored yet */
   const fresh = { t: '', fields: {} };
+  /** Everything stored, with the history of what was done (stored right behind it) */
+  const everything = async () => {
+    await engine.historyWritten();
+    return JSON.stringify(await engine.storage.all());
+  };
   /** What `page` kept, written by the next start; then once more, as if that was cut off */
   const twice = async (page: KeptEdits) => {
     page.keep();
@@ -331,10 +336,10 @@ describe('acts the page went away with', () => {
     expect(Object.values(kept).join()).not.toContain('Milk');
     await new KeptEdits().restore(DB, engine);
     expect(Object.keys(storage)).toEqual([]);
-    const once = JSON.stringify(await engine.storage.all());
+    const once = await everything();
     Object.assign(storage, kept);
     await new KeptEdits().restore(DB, engine);
-    expect(JSON.stringify(await engine.storage.all())).toBe(once);
+    expect(await everything()).toBe(once);
   };
 
   it('are done at the next start, once', async () => {
@@ -365,10 +370,10 @@ describe('acts the page went away with', () => {
     const other = new KeptEdits();
     other.noteAct(DB, tick('2026-12-29'), never);
     await completeItem(engine, id, new Date('2026-12-29T10:00:00Z'));
-    const before = JSON.stringify(await engine.storage.all());
+    const before = await everything();
     other.keep();
     await new KeptEdits().restore(DB, engine);
-    expect(JSON.stringify(await engine.storage.all())).toBe(before);
+    expect(await everything()).toBe(before);
   });
 
   it('add a line once, and leave one edited or deleted since alone', async () => {
