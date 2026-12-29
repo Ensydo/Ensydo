@@ -6990,6 +6990,66 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     },
   );
 
+  it('keeps an edit another tab received while this one brought an earlier one to the moved task (wfgdxuBA)', async () => {
+    const { server, engines, from, to } = await devices(2);
+    const [a, other] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await a.sync();
+    await a.sync();
+    await other.sync();
+    const copy = await moveTree(a, x, to);
+    await updateItem(other, x, { title: 'renamed' });
+    await other.sync();
+    const { storage } = a;
+    // Another tab on the same storage; `rescued` runs around its writes of the kept changes.
+    const tab = (rescued: (write: () => Promise<void>) => Promise<void>) =>
+      SyncEngine.create({
+        storage: new Proxy(storage, {
+          get(t, k) {
+            const v = Reflect.get(t, k) as unknown;
+            if (typeof v !== 'function') return v;
+            if (k !== 'updateMeta') return v.bind(t) as unknown;
+            return (...args: Parameters<typeof t.updateMeta>) =>
+              args[0] === 'rescued' ? rescued(() => t.updateMeta(...args)) : t.updateMeta(...args);
+          },
+        }),
+        transport: server.transport(),
+        userId,
+        masterKey: (a as unknown as { masterKey: Uint8Array }).masterKey,
+        historyHoldMs: 0,
+      });
+    let forgot = () => {};
+    const forgotten = new Promise<void>((done) => (forgot = done));
+    let kept = () => {};
+    const keptMore = new Promise<void>((done) => (kept = done));
+    let second = 0;
+    const two = await tab(async (write) => {
+      await write();
+      if (++second > 1) return;
+      kept();
+      await forgotten;
+    });
+    let first = 0;
+    let syncing: Promise<unknown> | undefined;
+    const one = await tab(async (write) => {
+      // Keeps the title, brings it to the copy, and lets it go: just before that, the other tab
+      // keeps the priority.
+      if (++first === 2) {
+        await updateItem(other, x, { priority: 1 });
+        await other.sync();
+        syncing = two.sync();
+        await keptMore;
+      }
+      await write();
+      if (first === 2) forgot();
+    });
+    await one.sync();
+    await syncing;
+    await a.sync();
+    expect(await fieldsOf(a, copy)).toMatchObject({ title: 'renamed', priority: 1 });
+    expect(await a.rescued()).toEqual([]);
+  });
+
   it('one copy when several devices bring the same comment and subtask over at once', async () => {
     const { server, engines, from, to } = await devices(3);
     const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
