@@ -63,7 +63,7 @@ struct NewsHost: View {
   /// A finger that moves it holds its time, half a minute at most.
   private func time(_ what: Shown) async {
     if !opened { AccessibilityNotification.Announcement(words(what)).post() }
-    var left = voiceOver ? 20.0 : 8
+    var left = Launch.toast ?? (voiceOver ? 20 : 8)
     var holds = 30.0
     while left > 0 {
       try? await Task.sleep(for: .milliseconds(250))
