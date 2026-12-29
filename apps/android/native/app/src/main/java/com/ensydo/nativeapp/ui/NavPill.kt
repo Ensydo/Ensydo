@@ -90,6 +90,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.min
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarModel
@@ -97,6 +98,7 @@ import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.lucide.Menu
 import com.ensydo.nativeapp.ui.lucide.Plus
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
@@ -163,10 +165,11 @@ fun Modifier.pickable(picks: PickRegistry, key: String): Modifier {
 
 /**
  * Which bar it is: with the user's own places, or the new navigation's [five] ([BarTrial]), a little
- * wider and lower; the pill's [height], and whether its places' names show ([labels]).
+ * wider and lower; the pill's [height], whether its places' names show ([labels]), and the [gap]
+ * between the current place's capsule and the pill's edge, the same on all sides.
  */
 @Immutable
-data class BarShape(val five: Boolean, val height: Dp = usual(five), val labels: Boolean = true) {
+data class BarShape(val five: Boolean, val height: Dp = usual(five), val labels: Boolean = true, val gap: Dp = Bar.usualGap(height)) {
     /** How much taller than usual (or lower, below zero): what the room pages leave under them changes by. */
     val grown: Dp get() = height - usual(five)
 
@@ -196,14 +199,38 @@ object Bar {
     /** The +: in the new navigation as tall as the bar usually is. */
     val plus = 60.dp
 
-    /** The current place's capsule, [inset] inside the pill. */
+    /** The current place's capsule's height, [inset] inside the pill. */
     fun capsule(shape: BarShape): Dp = height(shape) - inset(shape) * 2
 
     /** A button's height: its capsule's, but never less than a finger needs. */
     fun button(shape: BarShape): Dp = max(capsule(shape), 48.dp)
 
-    /** Around the capsule: 5 dp, less in a pill lower than 56 dp, down to 3 dp at [LOWEST]. */
-    fun inset(shape: BarShape): Dp = (3.dp + (height(shape) - LOWEST) / 4).coerceIn(3.dp, 5.dp)
+    /** Around the capsule: above, below, and beside it where the first or the last place is the current one. */
+    fun inset(shape: BarShape): Dp = shape.gap
+
+    /** [inset] unless Developer sets another: 5 dp, less in a pill lower than 56 dp, down to 3 dp at [LOWEST]. In whole dp, as its slider. */
+    fun usualGap(height: Dp): Dp = floor((3.dp + (height - LOWEST) / 4).coerceIn(3.dp, 5.dp).value).dp
+
+    /** The widest gap Developer offers, where the pill has room for it ([widestGap]). */
+    val WIDEST_GAP = 16.dp
+
+    /** The widest gap a pill [height] high has room for, in whole dp: the capsule still holds the icon and, [line] high, its name (null: no names). */
+    fun widestGap(height: Dp, line: Dp?): Dp {
+        val need = if (line == null) iconBox else icon + nameGap + line
+        return floor(((height - need) / 2).value).dp.coerceIn(usualGap(height), WIDEST_GAP)
+    }
+
+    /**
+     * Where [count] buttons, and the capsule behind one, stand in a pill [width] wide: the first
+     * and the last [inset] from its ends, neighbours overlapping by 8 dp. In a tall pill they
+     * overlap more, to be as wide as the capsule is high: a narrower one couldn't have the pill's curve.
+     * On the narrowest phones less, so each keeps 48 dp of its own.
+     */
+    fun cells(shape: BarShape, width: Dp, count: Int): BarCells {
+        val room = width - inset(shape) * 2
+        val cell = max(min((room + 8.dp * (count - 1)) / count, room - 48.dp * (count - 1)), capsule(shape))
+        return BarCells(inset(shape), cell, (room - cell) / (count - 1))
+    }
 
     /** The lowest pill Developer offers, a touch target's height, and the tallest. */
     val LOWEST = 48.dp
@@ -239,6 +266,12 @@ object Bar {
 
     @Composable
     fun bottom(): Dp = max(22.dp, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp)
+}
+
+/** The bar's buttons side by side: the first at [start], each [width] wide and [step] after the one before ([Bar.cells]). */
+@Immutable
+data class BarCells(val start: Dp, val width: Dp, val step: Dp) {
+    fun left(i: Int): Dp = start + step * i
 }
 
 /**
@@ -697,7 +730,6 @@ private fun BarButtons(
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
-    val density = LocalDensity.current
     // A strip in the bar: a place slid right (the views no place opens) or Search slid left (the
     // places opened last); it takes the other buttons' room.
     var strip by remember { mutableStateOf<BarStrip?>(null) }
@@ -721,14 +753,14 @@ private fun BarButtons(
         val buttonH = Bar.button(barShape)
         val buttonY = (Bar.height(barShape) - buttonH) / 2
         val capsuleH = Bar.capsule(barShape)
-        // flex: 1 1 62px with margin-inline −4px inside 9 px side padding: neighbours overlap 8 px.
         val buttons = places.size + 1
-        val bw = (pillW - 18.dp + 8.dp * buttons) / buttons
-        fun bx(i: Int): Dp = 5.dp + (bw - 8.dp) * i
+        val cells = Bar.cells(barShape, pillW, buttons)
+        val bw = cells.width
         val browseLabel = stringResource(R.string.nav_browse)
         val names = places.map { placeLabel(it) } + browseLabel
-        val labelStyle = barLabelStyle(names, bw - LABEL_ROOM * 2, least = if (fixed) LEAST_LABEL else 1f, tall = capsuleH - Bar.icon - Bar.nameGap)
+        val labelStyle = barLabelStyle(names, cells.step + 8.dp - LABEL_ROOM * 2, least = if (fixed) LEAST_LABEL else 1f, tall = capsuleH - Bar.icon - Bar.nameGap)
         val iconBox = (capsuleH - Bar.nameGap - barNameHeight(labelStyle)).coerceIn(Bar.icon, Bar.iconBox)
+        // The capsule's ends, counted in buttons: a bar set to another size takes it along at once.
         val capL = remember { Animatable(0f) }
         val capR = remember { Animatable(0f) }
         var placed by remember { mutableStateOf(false) }
@@ -741,39 +773,40 @@ private fun BarButtons(
             motion.tween(EnsydoTokens.duration.quick, easing = Ease.Out),
             label = "capsule",
         )
-        LaunchedEffect(current, bw) {
+        LaunchedEffect(current) {
             if (current == null) return@LaunchedEffect
-            val l1 = with(density) { bx(current).toPx() }
-            val r1 = l1 + with(density) { bw.toPx() }
+            val at = current.toFloat()
             if (!placed) {
-                capL.snapTo(l1)
-                capR.snapTo(r1)
+                capL.snapTo(at)
+                capR.snapTo(at)
                 placed = true
                 return@LaunchedEffect
             }
             // The stretchy glide (placeHere): the leading edge runs ahead, then both settle.
             val l0 = capL.value
             val r0 = capR.value
-            val right = l1 > l0
-            val midL = lerpF(l0, l1, if (right) 0.225f else 0.775f)
-            val midR = lerpF(r0, r1, if (right) 0.775f else 0.225f)
+            val right = at > l0
+            val midL = lerpF(l0, at, if (right) 0.225f else 0.775f)
+            val midR = lerpF(r0, at, if (right) 0.775f else 0.225f)
             coroutineScope {
                 launch {
                     capL.animateTo(midL, motion.tween(EnsydoTokens.duration.glideIn, easing = Ease.GlideA))
-                    capL.animateTo(l1, motion.tween(EnsydoTokens.duration.settle, easing = Ease.GlideB))
+                    capL.animateTo(at, motion.tween(EnsydoTokens.duration.settle, easing = Ease.GlideB))
                 }
                 launch {
                     capR.animateTo(midR, motion.tween(EnsydoTokens.duration.glideIn, easing = Ease.GlideA))
-                    capR.animateTo(r1, motion.tween(EnsydoTokens.duration.settle, easing = Ease.GlideB))
+                    capR.animateTo(at, motion.tween(EnsydoTokens.duration.settle, easing = Ease.GlideB))
                 }
             }
         }
         Canvas(Modifier.fillMaxSize()) {
             if (capAlpha > 0f && placed) {
+                val left = cells.start.toPx() + cells.step.toPx() * capL.value
+                val right = cells.start.toPx() + cells.step.toPx() * capR.value + bw.toPx()
                 drawRoundRect(
                     color = c.capsule.copy(alpha = capAlpha),
-                    topLeft = Offset(capL.value, Bar.inset(barShape).toPx()),
-                    size = androidx.compose.ui.geometry.Size(capR.value - capL.value, capsuleH.toPx()),
+                    topLeft = Offset(left, Bar.inset(barShape).toPx()),
+                    size = androidx.compose.ui.geometry.Size(right - left, capsuleH.toPx()),
                     cornerRadius = CornerRadius(capsuleH.toPx() / 2f),
                 )
             }
@@ -817,7 +850,7 @@ private fun BarButtons(
                 holds = place == null || !fixed,
                 dotRing = syncDot.takeIf { place == null },
                 modifier = Modifier
-                    .offset(x = bx(i), y = buttonY)
+                    .offset(x = cells.left(i), y = buttonY)
                     .width(bw)
                     .height(buttonH)
                     .graphicsLayer { alpha = dim }
@@ -895,7 +928,7 @@ private fun BarButtons(
                     iconBox = iconBox,
                     lit = lit == key,
                     modifier = Modifier
-                        .offset(x = bx(st.slots[k]), y = Bar.inset(barShape))
+                        .offset(x = cells.left(st.slots[k]), y = Bar.inset(barShape))
                         .width(bw)
                         .height(capsuleH)
                         .pickable(ui.picks, key),
