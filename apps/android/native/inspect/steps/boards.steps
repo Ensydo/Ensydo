@@ -19,6 +19,20 @@ wait 1500
 back
 wait 1500
 shot board
+record start header
+finger down 50%,75%
+finger move +0%,-8% 900
+wait 500
+finger move +0%,-25% 900
+wait 300
+finger up
+wait 900
+swipe 50%,35% 50%,45% 400
+wait 900
+swipe 50%,30% 50%,80% 400
+wait 1500
+record stop
+shot header-back
 record start down
 finger down 50%,75%
 finger move +0%,-35% 1800
@@ -78,8 +92,6 @@ wait 2500
 tap nav-browse
 wait 1200
 shot place-after
-tap nav-browse
-wait 900
 swipe 50%,70% 50%,15%
 wait 800
 tap "~Website relaunch"
@@ -126,3 +138,52 @@ wait 1500
 back
 wait 1500
 shot upcoming-board-dark
+theme light
+wait 2500
+# Back from the screen's edge on a board: the page before, not a column.
+tap nav-browse
+wait 1200
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 3000
+back-start right 40
+wait 600
+shot back-held
+back-end cancel
+wait 1200
+shot back-taken-back
+# A new section's name, typed over the keyboard, at the board's end.
+swipe 80%,60% 20%,60% 80
+wait 1200
+swipe 80%,60% 20%,60% 80
+wait 1200
+swipe 80%,60% 20%,60% 80
+wait 1200
+swipe 80%,60% 20%,60% 80
+wait 1200
+shot board-end
+tap "Add section"
+wait 1500
+shot add-section-keyboard
+back
+wait 1200
+back
+wait 1500
+# With the three buttons.
+turn upright
+wait 4000
+tap nav-browse
+wait 1200
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 3000
+shot buttons-board
+swipe 50%,75% 50%,25% 150
+wait 1800
+swipe 50%,75% 50%,25% 150
+wait 1800
+swipe 50%,75% 50%,25% 150
+wait 1800
+shot buttons-column-end
