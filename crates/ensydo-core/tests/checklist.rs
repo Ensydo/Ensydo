@@ -463,8 +463,10 @@ fn add_puts_a_line_after_the_others() {
         text: text.into(),
         after: None,
     };
-    // Not a checklist yet: nothing.
-    assert!(wrote(&w.checklist(add("eggs"))).is_empty());
+    // Text by now (turned so on another device just then): a box in the notes, not nowhere
+    // (wfgdxuBA).
+    assert_eq!(wrote(&w.checklist(add("tea"))), vec!["t1".to_owned()]);
+    assert_eq!(w.fields("t1")["body"], "- [ ] milk\n- [ ] tea");
     w.checklist(ChecklistEvent::Mode {
         now: NOON,
         id: "t1".into(),
@@ -476,7 +478,11 @@ fn add_puts_a_line_after_the_others() {
     assert!(wrote(&w.checklist(add("   "))).is_empty());
     assert_eq!(
         lines(&w),
-        vec![("milk".into(), false), ("eggs".into(), false)]
+        vec![
+            ("milk".into(), false),
+            ("tea".into(), false),
+            ("eggs".into(), false)
+        ]
     );
 }
 
