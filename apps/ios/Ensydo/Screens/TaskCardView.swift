@@ -152,6 +152,7 @@ struct TaskCardView: View {
     // What it opens is the lesson.
     .onChange(of: dating) { if dating != nil, guided { session.guide.ok(.when) } }
     .background(Tone.card)
+    .takesFiles($attaching, off: copying || model.shown.model.map { $0.viewOnly == true } ?? true, corner: 0)
     .presentationDetents(
       [.height(fit), .large],
       selection: Binding { whole ? .large : .height(fit) } set: { whole = $0 == .large })
