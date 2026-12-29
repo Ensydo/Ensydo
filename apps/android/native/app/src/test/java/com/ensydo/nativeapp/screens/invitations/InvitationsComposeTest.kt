@@ -8,6 +8,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.core.BrowseArea
@@ -358,6 +363,27 @@ class InvitationsComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("invitation-banner-accept").performClick()
         await { screens.events("acceptInvitation").size == 1 }
         assertEquals(true, screens.events("acceptInvitation").single().getBoolean("keyChanged"))
+    }
+
+    // @feature:share.groups
+    @Test
+    fun of_several_the_changed_keys_code_is_in_the_row_whose_accept_is_pressed() {
+        val j = JSONObject(groupSample(keyChanged = true))
+        val other = JSONObject(j.getJSONArray("groups").getJSONObject(0).toString())
+        j.getJSONArray("groups").put(other.put("inviteId", "i2").put("groupId", "g2").put("group", "Friends").put("keyChanged", false))
+        val screens = Fake(j.toString()) { JSONObject().put("outcome", "done") }
+        open(screens)
+        await { count("invitation-banner-show") == 1 }
+        rule.onNodeWithTag("invitation-banner-show").performClick()
+        await { count("invitation") == 2 }
+        val row = hasTestTag("invitation") and hasAnyDescendant(hasText("Family", substring = true))
+        rule.onNode(hasTestTag("group-invitation-code") and hasAnyAncestor(row), useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        assertEquals("the other's key didn't change", 1, count("group-invitation-code"))
+        rule.onNode(hasTestTag("invitation-accept") and hasAnyAncestor(row), useUnmergedTree = true).performScrollTo().performClick()
+        await { screens.events("acceptInvitation").size == 1 }
+        val accept = screens.events("acceptInvitation").single()
+        assertEquals("g1", accept.getString("group"))
+        assertEquals(true, accept.getBoolean("keyChanged"))
     }
 
     // @feature:share.groups
