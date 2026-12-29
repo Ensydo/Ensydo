@@ -1,5 +1,14 @@
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
-import { NOT_WARM, headerMore, setUp, sidewaysScrollers, tasks, test, touchAgain } from './helpers';
+import {
+  NOT_WARM,
+  allLists,
+  headerMore,
+  setUp,
+  sidewaysScrollers,
+  tasks,
+  test,
+  touchAgain,
+} from './helpers';
 
 // Phones (Xt2CW60h): a menu opened from a button opens under that button, not as a bottom sheet;
 // its pages and submenus take its place. Each menu opens one way: what's done to a task stays a
@@ -99,6 +108,27 @@ test("phone menus in place: a button's under it, a task's ⋯ a sheet with Tags 
     await expect(tags).toHaveCount(0);
     await expect(more).toBeVisible();
   });
+  await ctx.close();
+});
+
+// New is a row of Browse's card, which closes as New opens: the row then stands below the screen,
+// and a menu that measured again (the browser's bar coming in) went there with it (AGvzrtMO).
+test("Browse's New stays in sight once Browse has closed under it", async ({ browser }) => {
+  const { ctx, a } = await phone(browser);
+  const lists = await allLists(a);
+  await lists.getByTestId('sidebar-new').tap();
+  const menu = a.getByTestId('new-sheet');
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await expect(a.getByTestId('nav-menu-places')).toHaveCount(0);
+
+  await a.setViewportSize({ width: 390, height: 790 });
+  // Measured again after the resize, not just not moved yet
+  await a.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await menu.getByTestId('new-list').tap();
+  await expect(a.getByTestId('list-editor')).toBeVisible();
   await ctx.close();
 });
 

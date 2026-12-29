@@ -6,6 +6,7 @@
   import { onDestroy, type Snippet } from 'svelte';
   import { closeOnBack } from '#lib/back.svelte.js';
   import { setInPlace, type InPlace } from './context.js';
+  import { pressedAt } from './pointer.js';
 
   /**
    * A phone's menu where it was opened (Xt2CW60h): under (or over, with more room there) the
@@ -50,6 +51,12 @@
     // Gone or hidden since (a bar that turned into another): where it was pressed is all there is
     if (!anchor.isConnected || !r.height)
       r = new DOMRect(window.innerWidth / 2, window.innerHeight / 2, 0, 0);
+    // Off the screen by now (New in Browse's card, which has closed): the menu went there with it,
+    // out of sight, when it measured again (a slow phone's next frame, the browser's bar coming)
+    else if (r.top >= window.innerHeight || r.bottom <= 0) {
+      const y = pressedAt(anchor)?.y ?? window.innerHeight / 2;
+      r = new DOMRect(r.x, Math.min(y, window.innerHeight) - r.height / 2, r.width, r.height);
+    }
     const vw = window.innerWidth;
     const vh = window.visualViewport?.height ?? window.innerHeight;
     // Down to the phone's bar, not over it (unless it's opened from the bar)
