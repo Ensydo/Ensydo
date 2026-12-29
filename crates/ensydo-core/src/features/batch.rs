@@ -26,6 +26,7 @@ use ensydo_kernel::js::truthy;
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
+use ensydo_kernel::repo::comments::comments_of;
 use ensydo_kernel::repo::complete::{complete_item, skip_changes, skip_item, undo_complete};
 use ensydo_kernel::repo::gone::{id_here, ids_here};
 use ensydo_kernel::repo::habits::{create_habit, update_habit};
@@ -1252,6 +1253,13 @@ fn text<'f>(fields: &'f Obj, key: &str) -> Option<&'f str> {
 
 /// Collects the ids [`move_tree`] moves, the copy's after the original's.
 struct Pairs(Vec<String>);
+
+impl Pairs {
+    /// The copies' ids.
+    fn copies(&self) -> Vec<String> {
+        self.0.iter().skip(1).step_by(2).cloned().collect()
+    }
+}
 
 impl Moved for Pairs {
     async fn moved(&mut self, from: &str, to: &str) -> ensydo_kernel::repo::Result<()> {
@@ -3454,6 +3462,14 @@ pub(crate) struct MoveTo<'a> {
     pub(crate) notebook: bool,
 }
 
+/// The ids of the comments on `tasks`: a move takes them along under new ids, and a screen shows
+/// only what it's told of. (Can't be read: they show with the next read of everything; the move
+/// itself is done.)
+async fn comments_on(engine: &Engine, tasks: Vec<String>) -> Vec<String> {
+    let comments = comments_of(engine, &tasks, None).await.unwrap_or_default();
+    comments.into_iter().map(|c| c.id).collect()
+}
+
 /// Moves task `id` of list `list` (its fields: `f`) to another list with its subtasks, then
 /// writes `put` on the copy. `trees` gets what its Undo needs as soon as it has moved, also when
 /// what follows fails.
@@ -3473,6 +3489,7 @@ pub(crate) async fn move_to(
             was.insert(one, as_was(&f, MOVE_BACK.iter()));
         }
     }
+    let gone = comments_on(engine, was.keys().cloned().collect()).await;
     let mut moved = Pairs(Vec::new());
     let copy = move_tree(
         engine,
@@ -3486,6 +3503,8 @@ pub(crate) async fn move_to(
     .await
     .map_err(|e| e.to_string())?;
     wrote.extend(moved.0.iter().cloned());
+    wrote.extend(gone);
+    wrote.extend(comments_on(engine, moved.copies()).await);
     trees.push(Tree {
         copy: copy.clone(),
         list,
@@ -3552,6 +3571,7 @@ pub(crate) async fn move_back(
             Some(p) if stored(engine, &p).await?.is_some() => Some(p),
             _ => None,
         };
+        let gone = comments_on(engine, tree.was.iter().map(|(id, _)| id.clone()).collect()).await;
         let mut moved = Pairs(Vec::new());
         move_tree(
             engine,
@@ -3565,6 +3585,8 @@ pub(crate) async fn move_back(
         .await
         .map_err(|e| e.to_string())?;
         wrote.extend(moved.0.iter().cloned());
+        wrote.extend(gone);
+        wrote.extend(comments_on(engine, moved.copies()).await);
         let back: BTreeMap<&str, &str> = moved
             .0
             .chunks(2)
