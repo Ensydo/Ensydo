@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test';
+import { expect, type Browser, type Locator } from '@playwright/test';
 import { PHONE_MAX_SHARE } from '../src/lib/float-card';
 import {
   test,
@@ -1430,6 +1430,94 @@ test('board: the header above it scrolls it sideways (wheel, trackpad, swipe); t
   await touch('touchEnd', 0, 0, 7);
   await a.waitForTimeout(400);
   expect(await scrollLeft()).toBe(at);
+  await ctx.close();
+});
+
+/** A phone's board, its first column longer than the screen. */
+async function longBoard(browser: Browser) {
+  const ctx = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 800 },
+  });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-board-ends-${Date.now()}`, async (s) =>
+    s.open(
+      await s.list('Project', {
+        layout: 'board',
+        sections: ['Todo', 'Doing', 'Review', 'Later'],
+        tasks: [
+          ...Array.from({ length: 30 }, (_, i) => ({ title: `Todo ${i + 1}`, section: 'Todo' })),
+          { title: 'One', section: 'Doing' },
+        ],
+      }),
+    ),
+  );
+  await expect(a.getByTestId('column').first()).toBeInViewport();
+  return { ctx, a };
+}
+
+// XGaGiSrD: a long column's last card stayed behind the bar.
+// @feature:board.cards
+test('phone board: a long column runs on under the bar, and its last card comes clear of it', async ({
+  browser,
+}) => {
+  const { ctx, a } = await longBoard(browser);
+  const todo = a.getByTestId('column').filter({ hasText: 'Todo 1' });
+  const doing = a.getByTestId('column').filter({ hasText: 'One' });
+
+  // Down to the screen's end, however little is scrolled; a short column ends with its cards.
+  const bottom = (l: Locator) => l.evaluate((el) => el.getBoundingClientRect().bottom);
+  await expect.poll(() => bottom(todo)).toBe(800);
+  expect(await bottom(doing)).toBeLessThan(300);
+  await expect(doing).not.toHaveAttribute('data-under-bar');
+  // Its end: the last card is clear of the bar and of the + over it.
+  const last = tasks(a).filter({ hasText: 'Todo 30' });
+  await expect(async () => {
+    await todo.locator('[data-column-scroll]').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    const bar = await a.getByTestId('fab-add').evaluate((el) => el.getBoundingClientRect().top);
+    expect(await bottom(last)).toBeLessThanOrEqual(bar);
+  }).toPass();
+  await ctx.close();
+});
+
+// XGaGiSrD: it ran past a column.
+// @feature:board.phone-swipe-columns
+test('phone board: a quick flick turns one column', async ({ browser }) => {
+  const { ctx, a } = await longBoard(browser);
+  const board = a.getByTestId('board');
+  // A flick across 40% of the screen in 40 ms (its events' own times, k7TdVTWu above).
+  const middle = () =>
+    board.evaluate((el) => {
+      const off = [...el.querySelectorAll('[data-testid=column]')].map((c) => {
+        const r = c.getBoundingClientRect();
+        return Math.abs(r.left + r.width / 2 - 195);
+      });
+      return off.findIndex((d) => d < 3);
+    });
+  const cdp = await ctx.newCDPSession(a);
+  // (More than one: without snap-always about two in three ran on.)
+  for (let n = 0; n < 6; n++) {
+    await board.evaluate((el) => (el.scrollLeft = 0));
+    await a.waitForTimeout(300);
+    const t0 = Date.now() / 1000;
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x: number, i: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x, y: 500 }],
+        timestamp: t0 + i * 0.008,
+      });
+    await touch('touchStart', 351, 0);
+    for (let i = 1; i <= 5; i++) {
+      await touch('touchMove', 351 - i * 31, i);
+      await a.waitForTimeout(8);
+    }
+    await touch('touchEnd', 0, 5);
+    await expect.poll(middle, `flick ${n + 1}`).toBe(1);
+    // (And it stays: not on its way past it.)
+    await a.waitForTimeout(500);
+    expect(await middle(), `flick ${n + 1}`).toBe(1);
+  }
   await ctx.close();
 });
 

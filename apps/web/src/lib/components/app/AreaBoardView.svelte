@@ -5,6 +5,7 @@
   import { sectionGroups } from '@ensydo/kernel';
   import { sortTasks } from '#lib/arrange.js';
   import { m } from '#lib/i18n.js';
+  import { columnRoom } from '#lib/column-room.js';
   import { scrollFade } from '#lib/scroll-fade.js';
   import { boardPan, boardWheel, keepOpenCardInSight } from '#lib/workspace/board.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -26,14 +27,11 @@
   const { sublists, cardShows, config } = $derived(model);
   /** (As BoardView's: phones a column and a peek of the next, desktop the board's width.) */
   keepOpenCardInSight(getWorkspace());
-  const columnClass = 'flex w-[85vw] shrink-0 snap-center flex-col sm:w-(--col-w)';
+  const columnClass = 'flex w-[85vw] shrink-0 snap-center snap-always flex-col sm:w-(--col-w)';
 </script>
 
 <div
-  class={[
-    'flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto px-3 sm:px-[max(0.5rem,calc((100%-var(--col-w))/2))] md:snap-none md:px-4',
-    shell.phone && 'pb-2',
-  ]}
+  class="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto px-3 sm:px-[max(0.5rem,calc((100%-var(--col-w))/2))] md:snap-none md:px-4"
   bind:this={boardUi.boardEl}
   {@attach boardWheel}
   {@attach boardPan}
@@ -77,6 +75,7 @@
             class="-mx-1 -mt-1 min-h-0 overflow-x-hidden overflow-y-auto px-1 pt-1 scrollbar-gutter-stable"
             data-column-scroll
             {@attach scrollFade}
+            {@attach shell.phone ? columnRoom : undefined}
           >
             {#each groups as g (g.section?.id ?? '')}
               <section data-testid="area-column-section" data-section={g.section?.id ?? ''}>

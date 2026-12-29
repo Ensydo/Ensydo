@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { columnRoom } from '#lib/column-room.js';
   import { columnFade } from '#lib/scroll-fade.js';
   import { drawnUntilAway } from '#lib/near.js';
   import { DESKTOP_REACH, phoneReach } from '#lib/board-reach.js';
@@ -190,6 +191,7 @@
       : undefined}
     {@attach columnFade}
     {@attach drawnUntilAway}
+    {@attach shell.phone ? columnRoom : undefined}
     {@attach spread ? reachOut : undefined}
   >
     <SectionDrop
