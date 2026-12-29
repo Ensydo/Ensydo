@@ -1160,6 +1160,30 @@ describe('a backup restored after a list was deleted for good', () => {
     },
   );
 
+  it('keeps two lists apart when a second device restores them too', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    const work = await createList(a, { name: 'Work', order: 'a1' });
+    await createItem(a, list, { title: 'one', order: 'a0' });
+    for (const title of ['two', 'three', 'four']) await createItem(a, work, { title, order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    for (const id of [list, work]) await purgeList(a, id);
+    await settle(server, devices);
+    const { spaces } = await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    const before = await lists(b);
+    // (Each list's files go into the one named here.)
+    expect((await b.restoreBackup(backup, manifest)).spaces).toEqual(spaces);
+    await settle(server, devices);
+    for (const d of devices) {
+      expect((await lists(d)).map((l) => l.id)).toEqual(before.map((l) => l.id));
+      expect(await titled(d, 'one')).toMatchObject([{ spaceId: before[0]!.id }]);
+      const all = await ofTypes(d, 'list');
+      expect(all.filter((l) => fields(l).name === 'Work')).toHaveLength(1);
+    }
+  });
+
   // Only the list's own copy takes its tasks, whatever is in another one.
   it.each([
     ['shared, there before the backup', 2, true],
@@ -1206,9 +1230,10 @@ describe('a backup restored after a list was deleted for good', () => {
   });
 
   it.each([
-    ['only theirs to read', 'viewer'],
-    ['somebody else’s', 'gone'],
-  ] as const)('makes another copy when the last one is %s by now', async (_, role) => {
+    ['only theirs to read', 'viewer', false],
+    ['somebody else’s', 'gone', false],
+    ['long somebody else’s', 'gone', true],
+  ] as const)('makes another copy when the last one is %s by now', async (_, role, long) => {
     const { server, devices, list } = await setup(1);
     const [a] = devices as [SyncEngine];
     await createItem(a, list, { title: 'one', order: 'a0' });
@@ -1220,6 +1245,8 @@ describe('a backup restored after a list was deleted for good', () => {
     const [copy] = await lists(a);
     server.roles.set(copy!.id, role);
     await a.sync();
+    // What was deleted here is remembered for a while only.
+    if (long) await a.storage.setMeta('spaceDeleteLog', '[]');
     await a.restoreBackup(backup, manifest);
     await settle(server, devices);
     const more = (await lists(a)).filter((l) => l.id !== copy!.id);
