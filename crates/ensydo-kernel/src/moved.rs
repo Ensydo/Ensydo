@@ -1310,6 +1310,13 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         if !writable(&r.space_id) || !writable(&to.space_id) {
             continue;
         }
+        // Moved on since these were read (another tab): once more, to where it is now. Brought to
+        // where it was, it would be there twice in the end, as the other tab takes it along too
+        // (XwsanWGT).
+        if engine.storage.get(&to.id).await?.is_none() {
+            engine.look_at_moves(&[rf.to_owned()]).await?;
+            continue;
+        }
         let is_comment = r.payload.as_ref().is_some_and(|p| type_of(p) == "comment");
         if is_comment {
             if to.space_id == r.space_id {
@@ -1344,6 +1351,10 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             )
             .await?;
             followed = true;
+        }
+        // Moved on while its files were copied: once more, from there to where it is now.
+        if engine.storage.get(&to.id).await?.is_none() {
+            engine.look_at_moves(std::slice::from_ref(&to.id)).await?;
         }
     }
     // One of those may be in that list already, moved there on another device whose purge of this
