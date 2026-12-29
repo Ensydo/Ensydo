@@ -819,13 +819,18 @@ export class ListActions {
       ),
     );
     if (!at || !inbox) return;
+    const to = { listId: inbox, taskId: at };
+    // Phones, its card still open: an Undo would only show once that closes (c1iH8zyZ), and where
+    // it went is said at once. The card has Delete, which takes it back.
+    const { sheet, away } = feedback.phoneNav;
+    if (sheet || away) return void feedback.note(m.toast_restored_to_inbox(), to);
     undoable(
       m.toast_restored_to_inbox(),
       () => this.#edit(() => updateItem(engine(), at, { deletedAt: new Date().toISOString() })),
       {
         short: m.undo_restored_to_inbox(),
         line: m.undo_list_deleted(),
-        to: { listId: inbox, taskId: at },
+        to,
       },
     );
   };
