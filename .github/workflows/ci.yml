@@ -28,9 +28,10 @@
 #   collapse into the newest. Its summary check is called `next`, never `gate`, so it can't stand in for main's.
 # - A merge group whose files its pull request's run already passed (main didn't move since): none
 #   of it (`reuse`, packages/release src/same-tree.ts); `gate` passes on that run.
-# - Full (every night on main, or workflow_dispatch): all of it, motion's bug guards too, and the
-#   emulator. Dispatched with `full` off: what the branch's whole diff against next can break
+# - Dispatched on a branch (Run workflow): what the branch's whole diff against next can break
 #   (packages/release src/ci-mode.ts).
+# - Full (every night on main, a dispatch with `full`, or any on main, next, a batch's or a landing's
+#   branch): all of it, motion's bug guards too, and the emulator.
 # - Nightly only (the schedule): the screenshots with axe on every screen (a11y), the perf budgets,
 #   the update from the last two releases under open pages (`releases`),
 #   and the e2e coverage map (the whole suite with Chromium's coverage on a source-mapped image),
@@ -66,11 +67,11 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: Everything (the whole e2e suite, all of motion:check, the screenshots, the emulator); off = what the branch changed since it left next
+        description: Everything (the whole e2e suite, all of motion:check, the screenshots, the emulator); off = what the branch changed since it left next (main, next, batches and landings always run everything)
         type: boolean
-        default: true
+        default: false
       nightly:
-        description: The nightly parts too (a11y on every screen, perf budgets, updating from the last releases, the coverage map)
+        description: Everything and the nightly parts (a11y on every screen, perf budgets, updating from the last releases, the coverage map)
         type: boolean
         default: false
       only:
@@ -1803,7 +1804,8 @@ jobs:
   # waits for `image` (zmX0we10: was ~4 min after it on the critical path). actions: read for that.
   android:
     needs: plan
-    if: needs.plan.outputs.android == 'true' || inputs.only == 'android'
+    # Asked for by hand (a test to pick or to repeat): whatever the diff reaches.
+    if: needs.plan.outputs.android == 'true' || github.event_name == 'workflow_dispatch' && (inputs.only == 'android' || inputs.android_grep != '' || inputs.android_repeat != '1')
     runs-on: ubuntu-latest
     timeout-minutes: 75
     permissions:

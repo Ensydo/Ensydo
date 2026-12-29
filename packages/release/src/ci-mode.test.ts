@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { main, modeOf, NEXT } from './ci-mode.ts';
+import { ALWAYS_FULL, main, modeOf, NEXT } from './ci-mode.ts';
 import { Git } from './git.ts';
 
 // xDzlhfj8: Run workflow without `full` compared the branch's last commit only.
@@ -104,12 +104,39 @@ describe('what a CI run compares', () => {
       full: true,
       nightly: true,
     });
-    // `nightly` alone does nothing, as before.
-    expect(dispatch(docs, { WANT_NIGHTLY: 'true' })).toMatchObject({ full: false, nightly: false });
+    // `full` is off by default, and the nightly's parts are on top of everything.
+    expect(dispatch(docs, { WANT_NIGHTLY: 'true' })).toMatchObject({ full: true, nightly: true });
     expect(modeOf(git, { EVENT: 'schedule', GITHUB_SHA: docs, WANT_FULL: '' })).toMatchObject({
       full: true,
       nightly: true,
     });
+  });
+
+  it('what goes to main: everything, without asking', () => {
+    const on = (name: string) => dispatch(docs, { GITHUB_REF: `refs/heads/${name}` });
+    for (const name of [
+      'main',
+      'next',
+      'cloud/5Pc6Ajlu-batch9',
+      'cloud/5Pc6Ajlu-batch5b',
+      'cloud/5Pc6Ajlu-batch-10',
+      'cloud/5Pc6Ajlu-batch12-fix2',
+      'cloud/5Pc6Ajlu-batches',
+      'cloud/xDzlhfj8-land7',
+      'cloud/ios-landing',
+      'landing/29-dec',
+    ])
+      expect(on(name), name).toMatchObject({ full: true, nightly: false, base: '' });
+    for (const name of [
+      'cloud/xDzlhfj8-fuzz-web',
+      'cloud/8nq2R9Xq-landscape',
+      'cloud/8nq2R9Xq-next',
+      'cloud/8nq2R9Xq-main',
+      'cloud/8nq2R9Xq-island',
+    ])
+      expect(on(name), name).toMatchObject({ full: false, base: left });
+    // By the branch, not a tag of the same name.
+    expect(ALWAYS_FULL.test('refs/tags/main')).toBe(false);
   });
 
   it('a pull request, a merge group and a push keep their own base', () => {

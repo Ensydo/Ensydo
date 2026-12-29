@@ -72,9 +72,12 @@ metadata`, kept current by `rust-lint`'s `native-sees --check`; the Gradle build
   passed a full run started by hand on its branch, every job green at the first attempt, isn't run
   again when it's pushed to `next` as it is: `reuse` names that run in its log
   ([decision](decisions/next-trusts-a-full-run-of-the-same-commit.md)).
-- **Run workflow on a branch** checks everything by default (`full`). With `full` off it checks what
-  the branch's whole diff can break, from where the branch left `next`
-  (`packages/release/src/ci-mode.ts`); when that commit can't be told, everything.
+- **Run workflow on a branch** checks what the branch's whole diff can break, from where the branch
+  left `next` (`packages/release/src/ci-mode.ts`); when that commit can't be told, everything. With
+  `full` it checks everything, and it always does on `main`, `next` and a branch that gathers
+  commits for main: one with `batch` or `landing` in its name (`cloud/<task>-batch9`), or `land` as
+  a part of it (`cloud/<task>-land7`)
+  ([decision](decisions/a-branch-runs-the-tests-its-changes-reach.md)).
 - **The merge queue skips what the pull request already tested.** A green pull-request run ends its
   `gate` by uploading the artifact `ci-pass-<tree>` (the tree hash of what it tested). The merge
   group's `reuse` job (`packages/release/src/same-tree.ts`) looks for it: when the group's tree is
