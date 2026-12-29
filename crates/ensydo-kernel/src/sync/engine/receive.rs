@@ -22,7 +22,8 @@ use super::{
 };
 use crate::js::{cmp_utf16, stringify_fields};
 use crate::merge::{
-    Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal, set_fields, time_of,
+    Obj, keep_moved_on, max_t, merge_base, merge_payloads, merge_restored, payloads_equal,
+    set_fields, time_of,
 };
 use crate::record_crypto::DecryptionError;
 use crate::repo::items::MAX_FORMER_IDS;
@@ -1325,10 +1326,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     .as_ref()
                     .or(sent.as_ref())
                     .or(cur.and_then(|c| c.synced.as_ref()));
-                let merged =
-                    keep_moved_on(merge_payloads(cp, payload, base)?, cp, payload, || {
-                        self.edit_clock()
-                    })?;
+                // Another text of the same time, without a base: from a backup restored over a
+                // deletion that was never sent. It goes by a restore's rule, as if it were restored
+                // now.
+                let merged = match base {
+                    None => merge_restored(cp, payload, None)?,
+                    base => merge_payloads(cp, payload, base)?,
+                };
+                let merged = keep_moved_on(merged, cp, payload, || self.edit_clock())?;
                 let merged = self.late_lines(merged, cp, payload)?;
                 // One the server has in the trash with its task or habit, waiting here to be sent,
                 // may be so only for that mark (`trashed_anew`), which the payload doesn't show.

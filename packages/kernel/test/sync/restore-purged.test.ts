@@ -715,6 +715,115 @@ describe('a backup restored after its tasks were deleted for good', () => {
       }
     });
 
+    // Never sent, so there is nothing of it anywhere else.
+    it.each([
+      ['the list is gone', 'gone'],
+      ['another device deleted it, in a list that is only to read by now', 'viewer'],
+    ] as const)('is kept in Drafts when %s', async (_, role) => {
+      const { server, devices, a, task, list } = await restored();
+      if (role === 'viewer') await purgeItems(devices[1]!, [task]);
+      await devices[1]!.sync();
+      server.roles.set(list, role);
+      await a.sync();
+      await a.sync();
+      expect((await a.rescued()).map((k) => k.id)).toEqual([task]);
+    });
+
+    it('keeps the task of a restored comment in Drafts when that is deleted elsewhere', async () => {
+      const { server, devices, list } = await setup(2);
+      const [a, b] = devices as [SyncEngine, SyncEngine];
+      const task = await createItem(a, list, { title: 'one', order: 'a0' });
+      const comment = await createComment(a, task, { body: 'said', author: userId });
+      await settle(server, devices);
+      const backup = await backupOf(a);
+      await a.purge([comment]);
+      await a.restoreBackup(backup, manifest);
+      await b.purge([task]);
+      await b.sync();
+      server.roles.set(list, 'viewer');
+      await a.sync();
+      await a.sync();
+      expect((await a.rescued()).map((k) => k.id)).toContain(task);
+    });
+
+    it('is still there when the list it is moved to goes away before the move is sent', async () => {
+      const { server, devices, a, list } = await restored();
+      const to = await createList(devices[1]!, { name: 'Other', order: 'a1' });
+      await devices[1]!.sync();
+      const { task } = { task: (await titled(a, 'one'))[0]!.id };
+      const online = (a as unknown as { transport: Transport }).transport;
+      setTransport(a, {
+        ...online,
+        push: async () => {
+          throw new HttpError(503);
+        },
+      });
+      await a.sync().catch(() => {});
+      await moveItem(a, task, to);
+      server.roles.set(to, 'gone');
+      setTransport(a, online);
+      await settle(server, [a]);
+      const here = (await titled(a, 'one')).filter((r) => r.spaceId === list);
+      expect(here.length + (await a.rescued()).length).toBeGreaterThan(0);
+    });
+
+    // Written at once, the two lines went together with the later one's time: the backup's text has
+    // the same time, without the other's line.
+    it('keeps a line another device had added before the backup but not sent', async () => {
+      const { server, devices, list } = await setup(2);
+      const [a, b] = devices as [SyncEngine, SyncEngine];
+      const task = await createItem(a, list, { title: 'one', body: '', order: 'a0' });
+      await settle(server, devices);
+      await updateItem(b, task, { body: 'a line of b' });
+      await new Promise((r) => setTimeout(r, 2));
+      await updateItem(a, task, { body: 'my line' });
+      await a.sync();
+      const backup = await backupOf(a);
+      await purgeItems(a, [task]);
+      await a.restoreBackup(backup, manifest);
+      await b.sync();
+      await settle(server, devices);
+      for (const e of devices) {
+        const { body } = fields(await e.storage.get(task));
+        expect(body).toContain('my line');
+        expect(body).toContain('a line of b');
+      }
+    });
+
+    it('keeps the unsent line of the backup when the task was moved elsewhere', async () => {
+      const { server, devices, list } = await setup(2);
+      const [a, b] = devices as [SyncEngine, SyncEngine];
+      const to = await createList(a, { name: 'Other', order: 'a1' });
+      const task = await createItem(a, list, { title: 'one', body: 'x', order: 'a0' });
+      await settle(server, devices);
+      await updateItem(a, task, { body: 'x\nmine' });
+      const backup = await backupOf(a);
+      await moveItem(b, task, to);
+      await b.sync();
+      await purgeItems(a, [task]);
+      await a.restoreBackup(backup, manifest);
+      await settle(server, devices);
+      for (const e of devices) {
+        const all = await titled(e, 'one');
+        expect(all.map((r) => [r.spaceId, fields(r).body])).toEqual([[to, 'x\nmine']]);
+      }
+    });
+
+    it('goes to Drafts with its comment when both were deleted elsewhere', async () => {
+      const { server, devices, list } = await setup(2);
+      const [a, b] = devices as [SyncEngine, SyncEngine];
+      const task = await createItem(a, list, { title: 'one', order: 'a0' });
+      const comment = await createComment(a, task, { body: 'said', author: userId });
+      await settle(server, devices);
+      const backup = await backupOf(a);
+      await a.purge([comment]);
+      await a.restoreBackup(backup, manifest);
+      await b.purge([task, comment]);
+      await b.sync();
+      await settle(server, devices);
+      expect((await a.rescued()).map((k) => k.id).sort()).toEqual([task, comment].sort());
+    });
+
     it('goes to the list it is moved to', async () => {
       const { server, devices, a, task } = await restored();
       const to = await createList(a, { name: 'Other', order: 'a1' });
@@ -941,6 +1050,29 @@ describe('a backup restored after its tasks were deleted for good', () => {
         await a.restoreBackup(right, manifest);
         await settle(server, devices);
         await expectIs('b', devices);
+      });
+
+      it.each([
+        ['x\ny', 'x', 'x\ny'],
+        ['x', 'x\ny', 'x'],
+        ['Call Bob', 'Call Bob on Monday', 'Call Bob on Tuesday'],
+      ])('has the newest notes (%j, then %j, then %j)', async (one, two, three) => {
+        const { server, devices, list } = await setup(2);
+        const [a, b] = devices as [SyncEngine, SyncEngine];
+        const task = await createItem(a, list, { title: 'a', body: one, order: 'a0' });
+        await settle(server, devices);
+        const wrong = await backupOf(a);
+        await updateItem(a, task, { body: two });
+        await settle(server, devices);
+        const right = await backupOf(a);
+        await updateItem(b, task, { body: three });
+        await settle(server, devices);
+        await updateItem(a, task, { deletedAt: '2026-11-01T10:00:00.000Z' });
+        await settle(server, devices);
+        await purgeItems(a, [task]);
+        for (const backup of [wrong, right]) await a.restoreBackup(backup, manifest);
+        await settle(server, devices);
+        for (const e of devices) expect(fields(await e.storage.get(task)).body).toBe(three);
       });
 
       // Neither restore is to drop what another device wrote meanwhile, without a sync.
