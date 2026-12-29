@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -45,11 +44,10 @@ import com.ensydo.nativeapp.screens.board.CARDS_PAD
 import com.ensydo.nativeapp.screens.board.CARD_GAP
 import com.ensydo.nativeapp.screens.board.ColumnsJump
 import com.ensydo.nativeapp.screens.board.RoutinesColumn
-import com.ensydo.nativeapp.screens.board.bottomRoom
 import com.ensydo.nativeapp.screens.board.columnGround
+import com.ensydo.nativeapp.screens.board.columnRoom
 import com.ensydo.nativeapp.screens.board.columnWidth as boardColumnWidth
 import com.ensydo.nativeapp.screens.board.isPhone
-import com.ensydo.nativeapp.screens.board.jumpRoom
 import com.ensydo.nativeapp.screens.board.routineAddLabel
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.JumpEntry
@@ -215,10 +213,9 @@ private fun ListColumn(
     val ground = if (cards) c.cardsColumn else c.background
     val noSection = stringResource(R.string.no_section)
     val tone = sectionTone(column.color)
-    Column(modifier.fillMaxHeight().padding(bottom = bottomRoom()).testTag("area-column-${column.id}")) {
+    Column(modifier.fillMaxHeight().testTag("area-column-${column.id}")) {
         val list = rememberLazyListState()
-        val room = jumpRoom()
-        Column(if (cards) Modifier.columnGround(list, ground, room) else Modifier) {
+        Column(if (cards) Modifier.columnGround(list, ground) else Modifier) {
             PartHeadingRow(
                 PartHead.Section(column.id, name),
                 folded = false,
@@ -237,7 +234,7 @@ private fun ListColumn(
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f, fill = false),
                 state = list,
-                contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = (if (cards) CARDS_PAD else 0.dp) + room),
+                contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = (if (cards) CARDS_PAD else 0.dp) + columnRoom()),
                 verticalArrangement = Arrangement.spacedBy(if (cards) CARD_GAP else 0.dp),
             ) {
                 for (part in column.parts) {
