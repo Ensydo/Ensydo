@@ -1937,8 +1937,9 @@ impl Screens {
             ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
             ScreenKey::Trash => any(&|t| bins::concerns(v, bins::Which::Trash, t)),
             ScreenKey::Completed { .. } => any(&|t| completed::concerns(t)),
-            // (Read again when what's kept changes: titles and fates go with it.)
-            ScreenKey::Drafts => false,
+            // (Read again when what's kept changes: titles and fates go with it.) A copy a move made
+            // hides the task it was made of.
+            ScreenKey::Drafts => any(&|t| drafts::moved_here(t)),
             ScreenKey::Search { query, related, .. } => {
                 any(&|t| search::concerns(v, cx, query, t) || search::is_related(related, t))
             }

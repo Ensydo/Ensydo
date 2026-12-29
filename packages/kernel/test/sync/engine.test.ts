@@ -9423,11 +9423,29 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       server.roles.set(to, 'viewer');
       await b.sync();
       expect((await b.rescued()).map((r) => r.id)).toContain(x);
+      // No draft: the task is there, in the other list.
+      expect(drafts(await b.rescued(), await b.storage.all())).toEqual([]);
       await a.sync();
       await a.purge([written]);
       for (const e of [a, b, b]) await e.sync();
       expect(await b.storage.get(written)).toBeUndefined();
       expect(await b.rescued()).toEqual([]);
+    });
+
+    it("an edited comment whose deletion comes before its task's keeps the task in its draft (Kw8dzUlF)", async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      const c = await createComment(a, x, { body: 'ask', author: userId });
+      for (const e of [a, b]) await e.sync();
+      await editComment(b, c, 'ask about the shots');
+      await a.purge([c]);
+      for (const e of [a, b]) await e.sync();
+      await a.purge([x]);
+      for (const e of [a, b]) await e.sync();
+      const [d, ...more] = drafts(await b.rescued(), await b.storage.all());
+      expect(more).toEqual([]);
+      expect(d).toMatchObject({ id: x, title: 'Call the vet', with: [c] });
     });
 
     it('a comment already sent on a task that was in the trash here makes no draft when the trash is emptied (Kw8dzUlF)', async () => {

@@ -136,11 +136,28 @@ pub struct Drafts {
     pub drafts: Vec<DraftRow>,
 }
 
-/// The records a draft reads of the view's: the comments left on it. (Its list's history is read
+/// The records a draft reads of the view's: the comments left on it, and the tasks that were moved
+/// here (one a comment was left behind by isn't gone, and no draft). (Its list's history is read
 /// from the store: the view keeps history without its content.)
 #[must_use]
 pub(super) fn reads(payload: &serde_json::Map<String, Value>) -> bool {
-    payload.get("type").and_then(Value::as_str) == Some("comment")
+    match payload.get("type").and_then(Value::as_str) {
+        Some("comment") => true,
+        Some("item") => payload
+            .get("fields")
+            .and_then(Value::as_object)
+            .is_some_and(moved_here),
+        _ => false,
+    }
+}
+
+/// Whether the task with these fields is a copy that a move made.
+#[must_use]
+pub(super) fn moved_here(fields: &serde_json::Map<String, Value>) -> bool {
+    fields
+        .get("formerIds")
+        .and_then(Value::as_array)
+        .is_some_and(|ids| !ids.is_empty())
 }
 
 /// Whom the drafts name, and how.
@@ -151,7 +168,7 @@ pub(super) struct Names<'a> {
     pub(super) shared: &'a BTreeSet<String>,
 }
 
-/// The drafts in `rescued`, with `records` (comments: [`reads`], and the lists' history); and
+/// The drafts in `rescued`, with `records` ([`reads`], and the lists' history); and
 /// the shared lists in which a draft says "Someone" (no profile name, no known address), whose
 /// people are asked for (0mn7OSZk).
 pub(super) fn build(

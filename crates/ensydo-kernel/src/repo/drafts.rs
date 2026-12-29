@@ -18,6 +18,7 @@ use crate::hlc::parse_hlc;
 use crate::ids::new_id;
 use crate::js::{cmp_utf16, num_value, number_to_string, to_number};
 use crate::merge::{MERGE_STRATEGIES, Obj, Strategy};
+use crate::moved::former_ids_in;
 use crate::sync::engine::{Rescued, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
@@ -335,10 +336,15 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
         return Vec::new();
     }
     let mut left: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    // The tasks that were moved: their copy is here.
+    let mut moved: BTreeSet<&str> = BTreeSet::new();
     for r in records {
         let Some(p) = r.payload.as_ref() else {
             continue;
         };
+        if type_of(p) == "item" {
+            moved.extend(former_ids_in(p));
+        }
         if type_of(p) != "comment" || truthy(fields_of(p).get("deletedAt")) {
             continue;
         }
@@ -397,8 +403,14 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
             .chain(all.iter().copied())
             .flat_map(|c| left.get(c.id.as_str()).cloned().unwrap_or_default())
             .collect();
-        // Only a comment's task, and the comment let go: nothing of it was changed here.
-        if k.context.unwrap_or(false) && all.is_empty() && left_on.is_empty() {
+        // Only a comment's task (or several, with their subtasks), and the comment let go: nothing
+        // of it was changed here. Or the task isn't gone but in a list this user may only view: the
+        // comment can't follow it there, and is a draft once that copy goes too.
+        let nothing_of = |c: &Rescued| {
+            c.context.unwrap_or(false)
+                && (!left.contains_key(c.id.as_str()) || moved.contains(c.id.as_str()))
+        };
+        if nothing_of(k) && all.iter().all(|c| nothing_of(c)) {
             continue;
         }
         let (own, mut at) = changes_of(k);
@@ -1150,6 +1162,37 @@ mod tests {
             out[0].to_json()["changes"],
             json!([{ "what": "comment", "body": "b" }, { "what": "files", "count": 1 }])
         );
+    }
+
+    /// Someone moved a task with its subtask to a list this user may only view, with a comment
+    /// written here on each: nothing is gone, so nothing asks to be restored.
+    #[test]
+    fn a_task_moved_with_its_subtask_is_no_draft_until_one_is_gone() {
+        let context = |id: &str, parent: Option<&str>| {
+            let p = json!({ "type": "item", "t": T1, "fields": { "parent": parent } });
+            let mut k = kept(id, p, None, 1.0);
+            k.context = Some(true);
+            k
+        };
+        let on = |id: &str, item: &str| {
+            let p = json!({ "type": "comment", "t": T1, "fields": { "item": item, "body": "b" } });
+            record(id, "l", p)
+        };
+        let copy = |id: &str, of: &str| {
+            let p = json!({ "type": "item", "t": T1, "fields": { "formerIds": [of] } });
+            record(id, "viewed", p)
+        };
+        let kept = [context("x", None), context("y", Some("x"))];
+        let (cx, cy) = (on("cx", "x"), on("cy", "y"));
+        let (x2, y2) = (copy("x2", "x"), copy("y2", "y"));
+        let all = [cx.clone(), cy.clone(), x2.clone(), y2];
+        assert!(drafts(&kept, &all).is_empty());
+        // The moved subtask was deleted there: its comment shows nowhere else any more.
+        let out = drafts(&kept, &[cx, cy, x2]);
+        assert_eq!(out.len(), 1);
+        assert!(out[0].left.contains(&"cy".to_owned()));
+        // The comments let go: two tasks kept only for them are no draft either.
+        assert!(drafts(&kept, &[]).is_empty());
     }
 
     #[test]

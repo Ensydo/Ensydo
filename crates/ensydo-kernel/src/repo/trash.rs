@@ -296,12 +296,9 @@ pub async fn purge_expired<St: StorageAdapter, T: Transport, Sh: Shell>(
     items.retain(|id| still.contains_key(id));
     lists.retain(|id| still.contains_key(id));
     // Comments go with their task, logs and habitPrefs with their habit.
-    let comments: Vec<String> = comments_of(engine, &items, None)
-        .await?
-        .into_iter()
-        .map(|c| c.id)
-        .collect();
-    items.extend(comments);
+    // Comments first, as in `purge_items`.
+    let comments = comments_of(engine, &items, None).await?.into_iter();
+    items = comments.map(|c| c.id).chain(items).collect();
     // (Reads every record: only when a habit goes.)
     if !habits.is_empty() {
         items.extend(habit_records_of(engine, &habits, None).await?);
