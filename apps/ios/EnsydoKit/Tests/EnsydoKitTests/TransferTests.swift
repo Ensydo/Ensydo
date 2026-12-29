@@ -281,6 +281,103 @@ struct FilesTests {
     #expect(busy == [true, false])
   }
 
+  /// A task moved to another list has a new id there.
+  // @feature:tasks.move
+  @Test(.timeLimit(.minutes(1))) func whatWasPickedUnderATasksEarlierIdsIsItsOwn() async throws {
+    let s = Stand(folder)
+    func file(_ n: UInt8) async throws -> Picked {
+      try #require(await s.files.take(Data([n]), name: "\(n)", type: ""))
+    }
+    let (one, two, three, other) = (try await file(1), try await file(2), try await file(3), try await file(4))
+    s.files.add([one], toCommentOn: "first")
+    s.files.add([two], toCommentOn: "second")
+    s.files.add([three], toCommentOn: "now")
+    s.files.add([other], toCommentOn: "other")
+    let former = ["second", "first"]
+    #expect(s.files.left(by: former, to: "now"))
+    s.files.follow("now", from: former)
+    #expect(s.files.comments["now"]?.files == [one, two, three])
+    #expect(Set(s.files.comments.keys) == ["now", "other"])
+    #expect(!s.files.left(by: former, to: "now"))
+
+    // Picked with the picker opened before the move, while the comment is on its way: it's next.
+    let sending = Task { await s.files.comment(on: "now", "Hi") }
+    await s.asked("comment")
+    let late = try await file(5)
+    s.files.add([late], toCommentOn: "second")
+    #expect(!s.files.left(by: former, to: "now"))
+    s.files.follow("now", from: former)
+    #expect(s.files.comments["now"]?.files == [one, two, three])
+    s.end("comment", ["outcome": "commented"])
+    #expect(await sending.value)
+    #expect(s.files.left(by: former, to: "now"))
+    s.files.follow("now", from: former)
+    #expect(s.files.comments["now"] == CommentFiles(files: [late]))
+
+    // A comment sent under the earlier id stays there until it ended; one that failed says so here.
+    s.files.add([one], toCommentOn: "second")
+    let failing = Task { await s.files.comment(on: "second", "Ho") }
+    while s.sent.last?["taskId"]?.string != "second" { await Task.yield() }
+    #expect(!s.files.left(by: former, to: "now"))
+    s.end("comment", ["outcome": "failed", "code": "unreachable"])
+    #expect(await failing.value == false)
+    s.files.follow("now", from: former)
+    #expect(s.files.comments["now"] == CommentFiles(files: [one, late], problem: "unreachable"))
+  }
+
+  // @feature:tasks.move
+  @Test(.timeLimit(.minutes(1))) func aCommentOnItsWayGoesAlongAndEndsThere() async throws {
+    let s = Stand(folder)
+    let photo = try #require(await s.files.take(Data([1]), name: "Can", type: ""))
+    s.files.add([photo], toCommentOn: "first")
+    let failing = Task { await s.files.comment(on: "first", "Hi") }
+    await s.asked("comment")
+    s.files.follow("now", from: ["first"])
+    #expect(s.files.comments.keys.sorted() == ["now"])
+    #expect(s.files.comments["now"]?.sending == true)
+    s.files.cancelComment(on: "now")
+    #expect(s.sent.last?["event"] == "cancel")
+    s.end("comment", ["outcome": "failed", "code": "unreachable"])
+    #expect(await failing.value == false)
+    #expect(s.files.comments == ["now": CommentFiles(files: [photo], problem: "unreachable")])
+    // Nothing is taken from a task that isn't it.
+    s.files.follow("elsewhere", from: [])
+    #expect(s.files.comments.keys.sorted() == ["now"])
+  }
+
+  /// The app ended after the move: the note beside a file names the id it was picked under.
+  // @feature:tasks.move
+  @Test func whatAnEarlierRunLeftIsFoundOnAMovedTask() async throws {
+    let before = Stand(folder)
+    let photo = try #require(
+      await before.files.take(Data([1]), name: "Can", type: "", for: .init(task: "first", comment: true)))
+    let form = try #require(
+      await before.files.take(Data([2]), name: "Form", type: "", for: .init(task: "first", comment: false)))
+    let s = Stand(folder)
+    await s.files.offerLeft()
+    s.files.follow("now", from: ["first"])
+    #expect(s.files.comments == ["now": CommentFiles(files: [photo])])
+    #expect(s.files.uploads.map(\.item) == ["now"])
+    #expect(s.files.uploads.map(\.file) == [form])
+  }
+
+  // @feature:tasks.move
+  @Test func anUploadThatFailedIsOfferedOnTheTaskWhereItIsNow() async throws {
+    let s = Stand(folder)
+    let form = try #require(await s.files.take(Data([1]), name: "form", type: ""))
+    s.files.attach([form], to: "first")
+    s.files.unreadable(for: "first")
+    // On its way it shows on the card too, and ends as it began.
+    s.files.follow("now", from: ["first"])
+    #expect(s.files.uploads.map(\.item) == ["now"])
+    #expect(s.files.problems == ["now": "file_io"])
+    s.end("attach", ["outcome": "failed", "code": "unreachable"])
+    let upload = try #require(s.files.uploads.first)
+    #expect(upload.problem == "unreachable")
+    s.files.retry(upload)
+    #expect(s.sent.last?["item"]?.string == "now")
+  }
+
   // @feature:attachments.viewer
   @Test(.timeLimit(.minutes(1))) func aFileOpenedForNobodyLeavesNothingReadable() async throws {
     let s = Stand(folder)

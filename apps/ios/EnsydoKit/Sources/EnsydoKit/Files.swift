@@ -37,7 +37,7 @@ public struct Picked: Hashable, Sendable, Identifiable {
 /// A file on its way to a task or comment.
 public struct Upload: Hashable, Sendable, Identifiable {
   public let id: String
-  public let item: String
+  public internal(set) var item: String
   public let file: Picked
   /// 0 to 1, of what the network has to send.
   public var share = 0.0
@@ -421,8 +421,8 @@ public struct CommentFiles: Hashable, Sendable {
       ])
       if !taken { settle(transfer, ["outcome": "failed", "code": "not_open"]) }
     }
-    // Closed meanwhile: they went with the profile.
-    guard let now = comments[task], now.transfer == transfer else { return false }
+    // By its transfer: the task may have moved to another id. Closed meanwhile: they went with the profile.
+    guard let (task, now) = comments.first(where: { $0.value.transfer == transfer }) else { return false }
     if end["outcome"] == "commented" {
       let sent = Set(held.files.map(\.id))
       let later = now.files.filter { !sent.contains($0.id) }
@@ -438,6 +438,45 @@ public struct CommentFiles: Hashable, Sendable {
   public func cancelComment(on task: String) {
     guard let transfer = comments[task]?.transfer else { return }
     _ = send(["event": "cancel", "transfer": .string(transfer)])
+  }
+
+  // MARK: A task that moved
+
+  /// Its files, picked or on their way while it had an earlier id, are at the one it has now.
+  // @feature:comments.add
+  // @feature:tasks.move
+  public func follow(_ card: TaskCard) { follow(card.id, from: card.former ?? []) }
+
+  /// There's something for `follow` to take along: also what a camera or picker opened before the
+  /// move brings only after it.
+  public func left(for card: TaskCard) -> Bool { left(by: card.former ?? [], to: card.id) }
+
+  func left(by former: [String], to task: String) -> Bool {
+    former.contains { from in
+      goes(from, to: task) || problems[from] != nil || uploads.contains { $0.item == from }
+    }
+  }
+
+  /// A comment on its way can't change, and nothing is added to it.
+  private func goes(_ from: String, to task: String) -> Bool {
+    guard let went = comments[from] else { return false }
+    guard let here = comments[task] else { return true }
+    return !went.sending && !here.sending
+  }
+
+  /// `former`: the newest first, so that the earliest files are first in the end.
+  func follow(_ task: String, from former: [String]) {
+    for from in former {
+      if goes(from, to: task), let went = comments.removeValue(forKey: from) {
+        if let here = comments[task] {
+          comments[task] = CommentFiles(files: went.files + here.files, problem: went.problem ?? here.problem)
+        } else {
+          comments[task] = went
+        }
+      }
+      for i in uploads.indices where uploads[i].item == from { uploads[i].item = task }
+      if let problem = problems.removeValue(forKey: from), problems[task] == nil { problems[task] = problem }
+    }
   }
 
   // MARK: A backup's
