@@ -1274,3 +1274,43 @@ describe('a backup restored after a list was deleted for good', () => {
     expect(server.records.get(`${more[0]!.id}/${more[0]!.id}`)?.ciphertext).toBeTruthy();
   });
 });
+
+describe('an older backup restored over a task changed since', () => {
+  // zrVb0iBW: with nothing deleted at all
+  it.each([true, false])('keeps what was added since (all of it sent: %s)', async (sent) => {
+    const { server, devices, list } = await setup(2);
+    const [a] = devices as [SyncEngine];
+    const task = await createItem(a, list, { title: 't', body: 'one', tags: ['x'], order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await updateItem(a, task, { body: 'one\ntwo', tags: ['x', 'y'] });
+    await settle(server, devices);
+    await updateItem(a, task, { body: 'one\ntwo\nthree', tags: ['x', 'y', 'z'] });
+    if (sent) await settle(server, devices);
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    for (const e of devices)
+      expect(fields(await e.storage.get(task))).toMatchObject({
+        body: 'one\ntwo\nthree',
+        tags: ['x', 'y', 'z'],
+      });
+  });
+
+  it('keeps what was taken out since taken out', async () => {
+    const { server, devices, list } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    const body = 'one\ntwo\nthree';
+    const task = await createItem(a, list, { title: 't', body, tags: ['x', 'y'], order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await updateItem(a, task, { body: 'one\nthree', tags: ['x'] });
+    await settle(server, devices);
+    await updateItem(a, task, { body: 'one\nthree\nfour' });
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    expect(fields(await a.storage.get(task))).toMatchObject({
+      body: 'one\nthree\nfour',
+      tags: ['x'],
+    });
+  });
+});
