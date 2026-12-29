@@ -1,0 +1,68 @@
+# The open task beside the list on a wide window (A8eExgIn), at each width; what's typed stays as the window changes.
+wait 6000
+tap "row:Call the dentist"
+wait 1200
+shot phone-open
+back
+wait 800
+screen 840x1100
+wait 2500
+shot w840-none
+record start panel-in
+tap "row:Call the dentist"
+wait 900
+record stop
+shot w840-open
+tap "~A title that goes on"
+wait 1000
+shot w840-other
+tap "check:Call the dentist"
+wait 1500
+shot w840-ticked
+tap plus
+wait 1200
+shot w840-new
+type "Typed on the way"
+wait 500
+screen 500x1000
+wait 2500
+shot narrow-new
+screen 840x1100
+wait 2500
+shot w840-new-again
+back
+wait 600
+back
+wait 1200
+shot w840-after-new
+tap card-title
+wait 1200
+type " typed"
+wait 300
+shot w840-keyboard
+screen 411x915
+wait 2500
+shot phone-typed
+screen 1100x840
+wait 2500
+shot turned-typed
+back
+wait 600
+tap nav-browse
+wait 1000
+shot browse
+tap "~Website relaunch"
+wait 4000
+shot page-changed
+screen 620x900
+wait 2500
+swipe 50%,60% 50%,45%
+wait 800
+tap nav-browse
+wait 800
+tap browse-calendar
+wait 1500
+shot calendar-620
+screen 1280x800
+wait 2500
+shot calendar-1280
