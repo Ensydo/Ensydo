@@ -264,7 +264,8 @@ async function redoMode(
   const n = edits.findLastIndex((e) => e.to === body || e.made === body) + 1;
   const already = !!now.checklistMode === on;
   // Stored after all, and with it what was typed before: in the notes again, it was there twice.
-  const itself = already && on && lines.some((l) => now.checklist?.[l.id]);
+  // (Also when it was turned off since: its lines stay, deleted.)
+  const itself = on && lines.some((l) => now.checklist?.[l.id]);
   const had = now.body ?? '';
   const text = n && !itself ? descriptionOf(had, edits.slice(0, n)) : had;
   // (As in `restoreKey`, for a start cut off here.)
