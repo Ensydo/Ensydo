@@ -10,6 +10,7 @@ import { held, heldIn, placesOn, type Held, type HeldTask } from './held';
 import {
   aimDrag,
   allLists,
+  entriesLanded,
   headerAdd,
   inNewList,
   layers,
@@ -49,7 +50,7 @@ function seeded(seed: number) {
   };
 }
 
-type Known = Omit<HeldTask, 'notes' | 'section'> & {
+type Known = Omit<HeldTask, 'notes' | 'section' | 'files'> & {
   /** undefined: wherever the app put it (then read from the core) */
   section: string | null | undefined;
   /** The words written into its description */
@@ -274,6 +275,9 @@ export class RandomUser {
   async home() {
     const { page } = this;
     for (let i = 0; i < 12; i++) {
+      // (A card just closed still has its entry until the app's own Back has left it: counted, the
+      // Back pressed for it came after that one and left the list too.)
+      await this.#sees('its own Back to land', () => entriesLanded(page));
       if (!(await page.locator(OPEN).count())) return;
       if (this.#phone && (await layers(page)) > 0) await page.goBack({ timeout: PRESS });
       else await page.keyboard.press('Escape');
@@ -639,11 +643,28 @@ export class RandomUser {
       expect(target.or(sections).first()).toBeVisible({ timeout: PRESS }),
     );
     if (await sections.count()) await this.#press(sections.first());
+    // Its files are copied on the server: without a connection the app says so and moves nothing.
+    const all = this.#under(task.title);
+    const refused =
+      this.#offline &&
+      (await held(this.page)).tasks.some((t) => t.files > 0 && all.includes(t.title));
     await this.#press(target.first());
+    if (refused) {
+      this.#told('(its files need a connection)');
+      const note = this.page
+        .getByTestId('crash-toast')
+        .filter({ hasText: 'Attachments need a connection' });
+      await this.#sees('that its files need a connection', () =>
+        expect(note).toBeVisible({ timeout: SHOWS }),
+      );
+      // (Escape on it: a phone's has no × while it offers to send a report, it's swiped away.)
+      await note.getByRole('button').first().press('Escape', { timeout: PRESS });
+      await this.#sees('that note gone', () => expect(note).toHaveCount(0, { timeout: SHOWS }));
+      return this.#change(() => undefined, { kept: false });
+    }
     this.#change(
       () => {
-        for (const t of this.#under(task.title))
-          Object.assign(this.#tasks.get(t)!, { list: to, section: null });
+        for (const t of all) Object.assign(this.#tasks.get(t)!, { list: to, section: null });
       },
       { undo: true, kept: false },
     );

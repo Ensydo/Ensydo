@@ -21,6 +21,8 @@ export interface HeldTask {
   checklist: string[];
   /** Sorted */
   comments: string[];
+  /** How many files move with it: its own, its comments', a deleted (restorable) comment's too */
+  files: number;
 }
 
 export interface Held {
@@ -55,6 +57,10 @@ export function heldIn(records: Pick<LocalRecord, 'id' | 'spaceId' | 'payload'>[
         : [],
     );
   const live = (r: { fields: Fields }) => !r.fields.deletedAt;
+  const filesOf = (f: Fields) =>
+    Object.values((f.attachments ?? {}) as Record<string, { fields?: Fields } | null>).filter(
+      (a) => a && !a.fields?.deletedAt,
+    ).length;
   // (An area is a list record too.)
   const all = of('list').filter(live);
   const lists = all.filter((r) => r.fields.kind !== 'area');
@@ -86,6 +92,9 @@ export function heldIn(records: Pick<LocalRecord, 'id' | 'spaceId' | 'payload'>[
         .filter((c) => c.fields.item === id)
         .map((c) => (c.fields.body as string).trim())
         .sort(),
+      files: [f, ...of('comment').flatMap((c) => (c.fields.item === id ? [c.fields] : []))]
+        .map(filesOf)
+        .reduce((a, b) => a + b, 0),
     };
   });
   return {
