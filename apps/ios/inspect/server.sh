@@ -8,7 +8,9 @@
 # syncs there once it started the free trial. Its process id is in <dir>/plans.pid.
 #
 # With MAILS=1 there's one at :8082 that mails its codes and links: to mail.py, which keeps them in
-# <dir>/mails/<address>/ and sends none. Process ids in <dir>/mailing.pid and <dir>/mail.pid.
+# <dir>/mails/<address>/ and sends none. It has a database of its own: any server on a database takes
+# its due reminders, and one that can't mail would keep them from being mailed. Process ids in
+# <dir>/mailing.pid and <dir>/mail.pid.
 #
 #   apps/ios/inspect/server.sh <dir>
 set -euo pipefail
@@ -74,6 +76,9 @@ admin() { # <port>
   mkdir -p "$dir/mails"
   nohup python3 "$root/apps/ios/inspect/mail.py" 8025 "$dir/mails" >"$dir/mail.log" 2>&1 &
   echo $! >"$dir/mail.pid"
+  "${pg:+$pg/}psql" "$DATABASE_URL" -q -c 'create database ensydo_mailing'
+  DATABASE_URL=${DATABASE_URL%/*}/ensydo_mailing
   start mailing 8082 ENSYDO_SMTP_HOST=127.0.0.1 ENSYDO_SMTP_PORT=8025 ENSYDO_SMTP_SECURITY=off \
     ENSYDO_SMTP_FROM=ensydo@example.test ENSYDO_EMAILS_VERIFIED=false
+  uncounted
 }
