@@ -1,13 +1,18 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.screens.CardModel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -32,11 +37,15 @@ internal class CardFollow(private val vm: AppViewModel, private val ui: Chrome, 
     private var moved by mutableStateOf(false)
     private val one = Mutex()
 
+    // The model as it was read last: whether it's still in the trash.
+    private var read by mutableStateOf<CardModel?>(null)
+
     /** The card's model, the last one there was while a moved task's is still to come. */
     @Composable
     fun held(card: CardModel?): CardModel? {
         val last = remember { arrayOfNulls<CardModel>(1) }
         if (card != null) last[0] = card
+        SideEffect { read = card }
         return card ?: last[0].takeIf { moving || moved }
     }
 
@@ -56,8 +65,34 @@ internal class CardFollow(private val vm: AppViewModel, private val ui: Chrome, 
         val toast = withTimeoutOrNull(WAIT_MS) {
             vm.undoToast.first { it != null && it.kind == "moved" && it.to == list && it.undo > before && it.task.isNotEmpty() }
         }
+        goOn(task, toast)
+        moving = false
+    }
+
+    /**
+     * Takes the task out of the trash; one whose list [list] is deleted goes to the Inbox (Y4PC6e3H),
+     * and the card with it, as when it's moved there.
+     */
+    // @feature:history.trash-note
+    suspend fun restore(list: String?) = one.withLock {
+        val task = open()?.task ?: return@withLock
+        moving = true
+        val before = vm.undoToast.value
+        vm.restoreTask(task.id, list)
+        // (Not by the number of its Undo: a list's toast may still be up, and lists count their own.)
+        // Back in its own list nothing is said: the card reads that it's out of the trash.
+        val toast = withTimeoutOrNull(WAIT_MS) {
+            combine(vm.undoToast, snapshotFlow { read?.facts?.trashed == false }) { t, back ->
+                t?.takeIf { it.kind == "restoredToInbox" && it.from == task.id && it != before && it.task.isNotEmpty() } to back
+            }.first { (there, back) -> there != null || back }.first
+        }
+        goOn(task, toast)
+        moving = false
+    }
+
+    /** The card goes on with the task [toast] names, which [task] is now; null: none came. */
+    private fun goOn(task: TaskRow, toast: UndoToast?) {
         val id = toast?.task
-        val note = toast?.notebook == true
         val now = open()
         if (id != null && now != null) {
             // @feature:comments.draft
@@ -71,9 +106,8 @@ internal class CardFollow(private val vm: AppViewModel, private val ui: Chrome, 
             moved = true
             lost = false
             if (ui.cardTaskId == task.id) ui.cardTaskId = id
-            ui.card = now.moved(task.copy(id = id, listId = list, kind = if (note) "note" else task.kind), now.origin)
+            ui.card = now.moved(task.copy(id = id, listId = toast.to, kind = if (toast.notebook) "note" else task.kind), now.origin)
         }
-        moving = false
     }
 
     private fun open() = ui.card?.takeIf { it.nonce == nonce }

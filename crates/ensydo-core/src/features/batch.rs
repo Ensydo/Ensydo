@@ -31,8 +31,8 @@ use ensydo_kernel::repo::complete::{complete_item, skip_changes, skip_item, undo
 use ensydo_kernel::repo::gone::{id_here, ids_here};
 use ensydo_kernel::repo::habits::{create_habit, update_habit};
 use ensydo_kernel::repo::items::{
-    Moved, RandomIds, descendant_ids, duplicate_item, item_changes, move_tree, trash_tree,
-    update_items, with_subtasks_along,
+    Moved, RandomIds, Restored, descendant_ids, duplicate_item, item_changes, move_tree,
+    restore_item, trash_tree, update_items, with_subtasks_along,
 };
 use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings_with,
@@ -123,8 +123,9 @@ pub enum Event {
         /// The tasks.
         ids: Vec<String>,
     },
-    /// Restore: takes the trashed ones out of the trash (the Trash's restore, the web's
-    /// `updateItem(id, { deletedAt: null })`): each alone, as the web's. Others stay as they are.
+    /// Restore: takes the trashed ones out of the trash (the Trash's restore), each alone and
+    /// where it was. One whose list is deleted goes to the user's Inbox instead, its subtasks
+    /// along (`restore_item`, Y4PC6e3H), and the end says so. Others stay as they are.
     Restore {
         /// The time (ms).
         now: i64,
@@ -573,6 +574,21 @@ pub enum Toast {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         notebook: bool,
     },
+    /// Restored from the trash into the Inbox, as their lists are in the trash: one,
+    /// `toast_restored_to_inbox`; more, counted by the native apps' own words. Its Show opens the
+    /// list `to` at `task`, as a move's (Y4PC6e3H).
+    RestoredToInbox {
+        /// How many went there (not those restored in their own list).
+        count: usize,
+        /// The Inbox's id.
+        to: String,
+        /// The first of them, where it is now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        task: Option<String>,
+        /// The ID it was asked for by: a card open on it goes on with `task`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
+    },
     /// A drop that took its neighbour's date: `drop_day` (`day` said as `dueLabel`), none:
     /// `drop_no_date`.
     DroppedDay {
@@ -687,6 +703,9 @@ enum Back {
     Complete(Vec<(String, Obj, Option<String>)>),
     /// Delete: the ids trashed (each with its subtasks).
     Trash(Vec<String>),
+    /// Restore into the Inbox: the ids there, which go to its trash. Not back into the deleted
+    /// lists, which would delete them with those.
+    Restored(Vec<String>),
     /// Date (and the When picker's), Pin, Priority, Turn into, a Move within the list: the
     /// fields as they were.
     Fields(Vec<(String, Obj)>),
@@ -1242,15 +1261,64 @@ fn followed(event: &mut Event) -> Option<&mut Vec<String>> {
     }
 }
 
-/// Whether `id` is an item in the trash.
-async fn trashed(engine: &Engine, id: &str) -> Result<bool, String> {
-    let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
-    Ok(record.and_then(|r| r.payload).is_some_and(|p| {
-        p.get("type").and_then(Value::as_str) == Some("item")
-            && p.get("fields")
-                .and_then(|f| f.get("deletedAt"))
-                .is_some_and(|d| truthy(Some(d)))
-    }))
+/// Restores task `id` ([`restore_item`]); `came` gets the tasks it moved to the Inbox, `wrote`
+/// what it wrote, also before a failure.
+async fn restore(
+    engine: &Engine,
+    id: &str,
+    came: &mut BTreeSet<String>,
+    wrote: &mut Vec<String>,
+) -> Result<Option<Restored>, String> {
+    // (Read before the originals are gone.)
+    let mut all = vec![id.to_owned()];
+    let mut at = 0;
+    while let Some(parent) = all.get(at).cloned() {
+        let below = engine.storage.children_of(&[parent]).await;
+        for r in below.map_err(|e| e.to_string())? {
+            if !all.contains(&r.id) {
+                all.push(r.id);
+            }
+        }
+        at += 1;
+    }
+    let mut moved = Pairs(Vec::new());
+    let done = restore_item(engine, id, &mut moved).await;
+    if !moved.0.is_empty() {
+        // Its comments went along: the originals are gone, their copies are new.
+        wrote.extend(all);
+        wrote.extend(comments_on(engine, moved.copies()).await);
+        came.extend(moved.copies());
+    }
+    wrote.append(&mut moved.0);
+    let done = done.map_err(|e| e.to_string())?;
+    wrote.extend(done.iter().map(|d| d.id.clone()));
+    let mut seen = BTreeSet::new();
+    wrote.retain(|id| seen.insert(id.clone()));
+    Ok(done)
+}
+
+/// `ids` with each task after those of its parents that are among them: restored into another
+/// list, a parent takes its subtasks along.
+async fn parents_first(engine: &Engine, ids: Vec<String>) -> Result<Vec<String>, String> {
+    let picked: BTreeSet<String> = ids.iter().cloned().collect();
+    let mut sorted = Vec::with_capacity(ids.len());
+    for id in ids {
+        let (mut depth, mut seen) = (0_usize, BTreeSet::from([id.clone()]));
+        let mut up = parent_of(engine, &id).await?;
+        while let Some(p) = up.filter(|p| seen.insert(p.clone())) {
+            depth += usize::from(picked.contains(&p));
+            up = parent_of(engine, &p).await?;
+        }
+        sorted.push((depth, id));
+    }
+    sorted.sort_by_key(|(depth, _)| *depth);
+    Ok(sorted.into_iter().map(|(_, id)| id).collect())
+}
+
+/// The parent a task's record names, in the trash or not.
+async fn parent_of(engine: &Engine, id: &str) -> Result<Option<String>, String> {
+    let f = fields_here(engine, id).await?;
+    Ok(f.and_then(|f| text(&f, "parent").map(str::to_owned)))
 }
 
 /// A string field (`None` when missing or null).
@@ -2169,6 +2237,10 @@ async fn run(
 ) -> Result<Option<(Back, Toast)>, String> {
     let engine = engine.as_ref();
     let mut event = event;
+    let asked = match &event {
+        Event::Restore { ids, .. } => ids.clone(),
+        _ => Vec::new(),
+    };
     if let Some(ids) = followed(&mut event) {
         ids_here(engine, ids).await.map_err(|e| e.to_string())?;
     }
@@ -2383,15 +2455,42 @@ async fn run(
             (count > 0).then_some((Back::Created(made), Toast::Duplicated { count, files_left }))
         }
         Event::Restore { ids, .. } => {
-            let mut changes = Vec::new();
-            for id in ids {
-                if trashed(engine, &id).await? {
-                    changes.push((id, one("deletedAt", Value::Null)));
+            let (mut to, mut from, mut there) = (None, None, Vec::new());
+            let mut came = BTreeSet::new();
+            for id in parents_first(engine, ids).await? {
+                match restore(engine, &id, &mut came, wrote).await {
+                    Ok(None) => {}
+                    Ok(Some(Restored { id: now, inbox })) => {
+                        // (Or already there, taken along by its parent.)
+                        if inbox.is_some() || came.contains(&now) {
+                            to = to.or(inbox);
+                            there.push(now);
+                        }
+                    }
+                    // (Those back in their lists have no toast that would say something was done.)
+                    Err(e) => {
+                        stopped(engine, there.len(), e)?;
+                        break;
+                    }
                 }
             }
-            write(engine, changes, wrote).await?;
-            // A restore offers no Undo, as on the web.
-            None
+            // By the ID it was asked for by, which another device's move may have changed.
+            for id in asked {
+                let now = id_here(engine, &id).await.map_err(|e| e.to_string())?;
+                if from.is_none() && there.first() == Some(&now) {
+                    from = Some(id);
+                }
+            }
+            // Back in its list, a restore says nothing and offers no Undo, as on the web.
+            to.map(|to| {
+                let toast = Toast::RestoredToInbox {
+                    count: there.len(),
+                    to,
+                    task: there.first().cloned(),
+                    from,
+                };
+                (Back::Restored(there), toast)
+            })
         }
         Event::Date { ids, start, .. } => {
             let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
@@ -3228,7 +3327,9 @@ async fn left_by(engine: &Engine, back: &Back) -> Left {
         Back::Closed(f, done) => (f.as_slice(), done.as_slice(), &[][..]),
         Back::Complete(done) => (&[][..], done.as_slice(), &[][..]),
         Back::Moved(trees) => (&[][..], &[][..], trees.as_slice()),
-        Back::Trash(_) | Back::Created(_) | Back::Routine(..) => return Left::new(),
+        Back::Trash(_) | Back::Restored(_) | Back::Created(_) | Back::Routine(..) => {
+            return Left::new();
+        }
     };
     let done = done.iter().map(|(id, was, _)| (id, was));
     let moved = trees.iter().flat_map(|t| &t.was).map(|(id, was)| (id, was));
@@ -3307,7 +3408,7 @@ async fn still_left(engine: &Engine, back: Back, left: &Left) -> Result<Back, St
         Back::Tags(f, colors) => Back::Tags(fields(f).await?, colors),
         Back::Closed(f, d) => Back::Closed(fields(f).await?, done(d).await?),
         Back::Complete(d) => Back::Complete(done(d).await?),
-        Back::Trash(_) | Back::Created(_) | Back::Routine(..) => back,
+        Back::Trash(_) | Back::Restored(_) | Back::Created(_) | Back::Routine(..) => back,
     })
 }
 
@@ -3363,6 +3464,15 @@ async fn undo(
             complete_back(engine, tasks, wrote).await
         }
         Back::Trash(ids) => untrash(engine, ids, wrote).await,
+        Back::Restored(ids) => {
+            let deleted_at = iso_string(now).map_err(|e| e.to_string())?;
+            // Each alone, as it was restored: its subtasks weren't.
+            let trash = ids
+                .into_iter()
+                .map(|id| (id, one("deletedAt", Value::from(deleted_at.clone()))))
+                .collect();
+            put_back(engine, trash, wrote).await
+        }
         Back::Routine(routine, ids) => {
             // The task first: if the rest fails, nothing is missing.
             untrash(engine, ids, wrote).await?;

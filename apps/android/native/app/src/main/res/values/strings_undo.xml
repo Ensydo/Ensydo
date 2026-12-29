@@ -20,6 +20,10 @@
         <item quantity="one">%1$d task moved to %2$s</item>
         <item quantity="other">%1$d tasks moved to %2$s</item>
     </plurals>
+    <plurals name="toast_restored_to_inbox">
+        <item quantity="one">Restored to your Inbox, because its list is deleted</item>
+        <item quantity="other">%d tasks restored to your Inbox, because their list is deleted</item>
+    </plurals>
     <plurals name="toast_batch_to_notes">
         <item quantity="one">Turned into a note</item>
         <item quantity="other">%d items turned into notes</item>

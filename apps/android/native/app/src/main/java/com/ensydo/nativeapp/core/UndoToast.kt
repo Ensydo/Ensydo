@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `sectionDeleted`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade`, `routineMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `pictureEdited`, `drawingSaved`, `attachFailed`, `linkCopied`, `linkUnknown`, `trashEmptied`, `notSavedFull`, `startHidden`, `startDone` and `startLater`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `restoredToInbox`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `sectionDeleted`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade`, `routineMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `pictureEdited`, `drawingSaved`, `attachFailed`, `linkCopied`, `linkUnknown`, `trashEmptied`, `notSavedFull`, `startHidden`, `startDone` and `startLater`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -70,10 +70,12 @@ data class UndoToast(
     val attachment: String = "",
     /** The edited picture attached in its place (`pictureEdited`, `drawingSaved`): the Undo takes it out again. */
     val instead: String = "",
-    /** The task an event made (`taskMade`), or the first one moved (`moved`), where it is now: its Show opens it. */
+    /** The task an event made (`taskMade`), or the first one moved (`moved`, `restoredToInbox`), where it is now: its Show opens it. */
     val task: String = "",
-    /** The list a move went to, by its id (`moved`): Show opens it at [task]. */
+    /** The list a move went to, by its id (`moved`; the Inbox, `restoredToInbox`): Show opens it at [task]. */
     val to: String = "",
+    /** The id [task] had in its deleted list (`restoredToInbox`): a card open on it goes on with [task]. */
+    val from: String = "",
     /** A move within its list (`moved`): the toast names the section instead. */
     val within: Within? = null,
     /** A move into a list that's a notebook as its screen reads it, the view type the user picked on any device first (`moved`, 6zRmgfRH): what went there is notes now. */
@@ -125,6 +127,7 @@ data class UndoToast(
                 filter = t.optString("filter"),
                 task = t.optString("task"),
                 to = t.optString("to"),
+                from = t.optString("from"),
                 notebook = t.optBoolean("notebook"),
                 within = t.optJSONObject("within")?.let { Within(if (it.isNull("name")) null else it.getString("name"), it.optBoolean("apart")) },
                 left = t.optJSONArray("left")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(),
