@@ -241,6 +241,22 @@ class ListEditComposeTest : NotesComposeTest() {
         assertEquals("Home Work" to "list", saved.last())
     }
 
+    /** The next free colour moved on meanwhile (a list made on another device). */
+    // @feature:lists.create
+    @Test
+    fun aNewListGetsTheColourItShowed() {
+        var free by mutableStateOf("red")
+        rule.setContent {
+            EnsydoTheme {
+                ListEditBody(null, free, null, FakeColorPicker) { _, _, c, _, _, _, _ -> looks += c?.value to null }
+            }
+        }
+        free = "teal"
+        rule.onNodeWithTag("list-name").performTextInput("Groceries")
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<Pair<String?, String?>>("red" to null), looks)
+    }
+
     // @feature:lists.edit
     @Test
     fun noColourTakesItAway() {
