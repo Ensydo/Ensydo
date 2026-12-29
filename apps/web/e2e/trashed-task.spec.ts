@@ -180,3 +180,25 @@ test('open, a task restored from a deleted list stays open where it is now (Y4PC
   await expect(a.getByTestId('undo-show')).toHaveCount(0);
   await packInInbox(a);
 });
+
+// @feature:history.trash-note @feature:history.trash
+test('on a phone, a restore to the Inbox is said at once over the open task (Y4PC6e3H)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({
+    ...withMotion,
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  const a = await ctx.newPage();
+  await a.goto(await packInDeletedTrip(a, 'e2e-restored-phone'));
+  const banner = a.getByTestId('trash-banner');
+  await banner.getByRole('button', { name: 'Restore' }).click();
+  await expect(toast(a, restoredToInbox)).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  const sheet = a.getByTestId('task-sheet');
+  await expect(sheet.getByLabel('Title', { exact: true })).toHaveValue('Pack');
+  await packInInbox(a);
+  await ctx.close();
+});

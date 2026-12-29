@@ -11,6 +11,8 @@
   restored later. Who may only view the list can't restore out of it. **Why:** a copy each would make two tasks of one.
 - **Undo puts it in the Inbox's trash,** not back into the deleted list. **Why:** Restore works from there just the same,
   and a second move could fail (files, offline).
+- **On a phone's web app, with the task open, it's said without an Undo.** **Why:** there an Undo waits until the task
+  closes (c1iH8zyZ), and this is said at once; Delete in the open task does the same.
 - **Without a connection a task with files stays in the trash,** and so does any task while no Inbox is known. **Why:**
   its files are copied on the server; half a task would be worse than trying again.
 - **The copy is written out of the trash in one go,** and whether the list is still deleted is read again right before.
