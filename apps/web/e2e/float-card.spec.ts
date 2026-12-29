@@ -302,6 +302,23 @@ const cardBoxes = (a: Page) =>
     () => (window as unknown as { cardBoxes: { top: number; bottom: number }[] }).cardBoxes,
   );
 
+/** Once what a finger flicked has stopped gliding: the same place for ten frames */
+const stoppedScrolling = (scroller: Locator) =>
+  scroller.evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        let at = el.scrollTop;
+        let still = 0;
+        const frame = () => {
+          still = el.scrollTop === at ? still + 1 : 0;
+          at = el.scrollTop;
+          if (still >= 10) resolve();
+          else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
+
 test('phone: full screen, pulled up past the end it closes off the top, saved; a short pull stays at the end (VBFnoNnj, Nfnkpwsi)', async ({
   browser,
 }) => {
@@ -315,8 +332,13 @@ test('phone: full screen, pulled up past the end it closes off the top, saved; a
   await expect.poll(async () => Math.round((await card.boundingBox())!.y)).toBeLessThan(2);
   const scroller = card.getByTestId('inline-scroll');
   const end = () => scroller.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
-  // Scrolled to its end by hand.
-  for (let i = 0; i < 12 && (await end()) > 1; i++) await drag(a, 195, 640, 140, 250);
+  // Scrolled to its end by hand, each pull once the last one's glide is over: one that begins at
+  // the end closes the card, and a glide may still get there after its position was read.
+  for (let i = 0; i < 12; i++) {
+    await stoppedScrolling(scroller);
+    if ((await end()) <= 1) break;
+    await drag(a, 195, 640, 140, 250);
+  }
   expect(await end(), 'at the end').toBeLessThan(2);
   const text = (await scroller.boundingBox())!;
   const y = text.y + text.height - 60;
