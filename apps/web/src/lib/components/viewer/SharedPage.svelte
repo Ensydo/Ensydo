@@ -305,7 +305,7 @@
     >
       {#each columns as g (g.id)}
         <div
-          class="flex max-h-full w-[85vw] shrink-0 snap-center flex-col self-start sm:w-(--col-w)"
+          class="flex max-h-full w-[85vw] shrink-0 snap-center snap-always flex-col self-start sm:w-(--col-w)"
         >
           <div
             class="relative flex min-h-0 flex-col rounded-control p-1"
@@ -343,7 +343,7 @@
       {/each}
       {#if doneTasks.length}
         <div
-          class="flex max-h-full w-[85vw] shrink-0 snap-center flex-col self-start sm:w-(--col-w)"
+          class="flex max-h-full w-[85vw] shrink-0 snap-center snap-always flex-col self-start sm:w-(--col-w)"
         >
           <div
             class="flex min-h-0 flex-col rounded-control p-1"
