@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { anotherDevice, localRecords, setUp, syncNow, test, withServiceWorker } from './helpers';
 import type { SeededList } from './seed';
@@ -78,6 +79,9 @@ test('three devices at random in the same tasks: nothing written is lost or doub
   );
   const until = MINUTES ? Date.now() + MINUTES * 60_000 : Infinity;
   let round = 0;
+  const trace: string[] = [];
+  let ended = false;
+  if (process.env.RANDOM_TRACE) for (const h of hands) void h.trace(trace, () => ended);
   try {
     for (; round < ROUNDS && Date.now() < until; round++) {
       const from = ledger.did.length;
@@ -104,11 +108,14 @@ test('three devices at random in the same tasks: nothing written is lost or doub
   } catch (e) {
     for (const [i, h] of hands.entries())
       await h.page.screenshot({ path: test.info().outputPath(`${i}.png`) }).catch(() => undefined);
+    if (trace.length) writeFileSync(test.info().outputPath('trace.txt'), trace.sort().join('\n'));
     throw new Error(
       `seed ${SEED}, round ${round}: ${e instanceof Error ? e.message : String(e)}\nthe consoles: ${hands
         .flatMap((h) => h.console.slice(-4))
         .join('\n')}`,
       { cause: e },
     );
+  } finally {
+    ended = true;
   }
 });
