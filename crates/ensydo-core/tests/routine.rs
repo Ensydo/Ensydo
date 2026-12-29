@@ -2165,6 +2165,8 @@ fn save_keeps_a_chores_who_and_only_the_users_categories() {
         })
         .unwrap()
         .draft;
+    // Everything it holds, not only what differs from the draft it opened with.
+    d.opened = None;
     d.category = Some("not-mine".into());
     let mine = Setting {
         categories: vec!["mine".into()],
@@ -4870,6 +4872,7 @@ fn describe(id: &str) -> RoutineEvent {
     RoutineEvent::Describe {
         id: id.into(),
         description: "Around the block".into(),
+        was: None,
         now: NOW,
     }
 }
@@ -5295,6 +5298,7 @@ fn describe_writes_one_line_and_the_same_text_writes_nothing() {
     let describe = |text: &str| RoutineEvent::Describe {
         id: "h".into(),
         description: text.into(),
+        was: None,
         now: NOW,
     };
     let saved = |written: Vec<String>| {
@@ -5327,6 +5331,7 @@ fn describe_writes_one_line_and_the_same_text_writes_nothing() {
     let calls = w.routine(RoutineEvent::Describe {
         id: "nope".into(),
         description: "x".into(),
+        was: None,
         now: NOW,
     });
     assert!(matches!(&calls[..], [(Call::RoutineSaved { .. }, Some(_))]));
@@ -5345,6 +5350,7 @@ fn a_description_cleared_before_its_first_write_lands_stays_cleared() {
         Event::Routine(RoutineEvent::Describe {
             id: "h".into(),
             description: text.into(),
+            was: None,
             now: NOW,
         })
     };
@@ -5853,4 +5859,75 @@ fn a_routine_goes_into_every_list_but_the_inbox() {
     assert!(error.is_some());
     let (_, error) = w.move_to("h", Some(&club), "together");
     assert_eq!(error, None);
+}
+
+/// Another device's change of routine `id`, come by sync.
+fn came(w: &mut World, id: &str, fields: &Value) {
+    let f = w.records.get_mut(id).unwrap().payload.as_mut().unwrap();
+    for (k, v) in fields.as_object().unwrap() {
+        f["fields"][k] = v.clone();
+    }
+}
+
+// @feature:habits.create @feature:habits.description
+#[test]
+fn a_routines_save_writes_only_what_was_changed_in_the_editor() {
+    let mut w = World::new(&[("p", pages())]);
+    let start = || EditorInput::Start {
+        id: Some("p".into()),
+        now: NOW,
+        list: None,
+        category: None,
+        given: None,
+    };
+    let mut d = w.editor(start()).unwrap().draft;
+    // Through the shells' JSON, as they hold it.
+    d = serde_json::from_value(serde_json::to_value(&d).unwrap()).unwrap();
+    d.name = "Read pages".into();
+    let often = json!({ "type": "times", "per": "week", "count": 3 });
+    came(
+        &mut w,
+        "p",
+        &json!({ "often": often, "color": "teal", "description": "From the phone" }),
+    );
+    let (_, error) = w.save(d);
+    assert_eq!(error, None);
+    let f = w.fields("p");
+    assert_eq!(f["name"], json!("Read pages"));
+    assert_eq!(f["often"], often);
+    assert_eq!(f["color"], json!("teal"));
+    assert_eq!(f["description"], json!("From the phone"));
+
+    // Saved without a change: nothing of it.
+    let d = w.editor(start()).unwrap().draft;
+    came(&mut w, "p", &json!({ "name": "Pages a day" }));
+    let (_, error) = w.save(d);
+    assert_eq!(error, None);
+    assert_eq!(w.fields("p")["name"], json!("Pages a day"));
+}
+
+// @feature:habits.description
+#[test]
+fn a_description_typed_over_an_older_one_keeps_what_came_since() {
+    let mut w = World::new(&[("h", plain())]);
+    came(
+        &mut w,
+        "h",
+        &json!({ "description": "Ten pages, before bed" }),
+    );
+    let describe = |text: &str| RoutineEvent::Describe {
+        id: "h".into(),
+        description: text.into(),
+        was: Some("Ten pages".into()),
+        now: NOW,
+    };
+    // Left as it was: nothing written.
+    w.routine(describe("Ten pages"));
+    assert_eq!(w.fields("h")["description"], json!("Ten pages, before bed"));
+    w.routine(describe("Twenty pages"));
+    // Both changed the same line: both stay.
+    assert_eq!(
+        w.fields("h")["description"],
+        json!("Ten pages, before bed\nTwenty pages")
+    );
 }

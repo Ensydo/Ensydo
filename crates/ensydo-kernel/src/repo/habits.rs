@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 
 use super::calendars::create_personal;
 use super::items::MAX_FORMER_IDS;
-use super::write::{fresh, key_id_for, list_there, update_entries, update_fields};
+use super::write::{
+    fresh, key_id_for, list_there, update_entries, update_fields, update_fields_typed,
+};
 use super::{Result, fail, fields_of, str_field, truthy, type_of};
 use crate::habits::{HabitParts, resolve_habit};
 use crate::ids::new_id;
@@ -333,6 +335,28 @@ pub async fn update_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
     id: &str,
     changes: &Obj,
 ) -> Result<()> {
+    change_habit(engine, id, changes, None).await
+}
+
+/// [`update_habit`] for a description typed over `was`: what came into it since stays.
+///
+/// # Errors
+/// As [`update_habit`].
+pub async fn update_habit_typed<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    changes: &Obj,
+    was: &str,
+) -> Result<()> {
+    change_habit(engine, id, changes, Some(was)).await
+}
+
+async fn change_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    changes: &Obj,
+    was: Option<&str>,
+) -> Result<()> {
     let cur = if truthy(changes.get("often")) || truthy(changes.get("kind")) {
         engine.storage.get(id).await?
     } else {
@@ -344,7 +368,12 @@ pub async fn update_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
         .filter(|p| type_of(p) == "habit");
     let (own, mine) = split_habit(changes, current);
     if !own.is_empty() {
-        update_fields(engine, "habit", id, own).await?;
+        match was {
+            Some(was) => {
+                update_fields_typed(engine, "habit", id, "description", own, was).await?;
+            }
+            None => update_fields(engine, "habit", id, own).await?,
+        }
     }
     set_habit_prefs(engine, id, &mine).await
 }

@@ -162,7 +162,35 @@
       "deadline": [
         "none"
       ],
-      "status": "all"
+      "status": "all",
+      "opened": {
+        "id": "f1",
+        "name": "This week",
+        "icon": "lucide:star",
+        "tags": [
+          "errand",
+          "phone"
+        ],
+        "tagsAll": true,
+        "lists": [
+          "l1"
+        ],
+        "priorities": [
+          3,
+          2
+        ],
+        "assignees": [
+          "!me"
+        ],
+        "start": [
+          "overdue",
+          "next7"
+        ],
+        "deadline": [
+          "none"
+        ],
+        "status": "all"
+      }
     },
     "nameMax": 200,
     "icon": {

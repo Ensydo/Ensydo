@@ -415,6 +415,7 @@ fn the_users_own_comment_is_edited() {
         now: NOON,
         id: id.into(),
         body: body.into(),
+        was: None,
     };
     assert_eq!(wrote(&w.comments(edit("c1", " Oat milk "))), vec!["c1"]);
     assert_eq!(w.fields("c1")["body"], "Oat milk");
@@ -596,4 +597,26 @@ fn a_task_is_followed_and_unfollowed_on_purpose() {
         e,
         Event::Comments(CommentsEvent::Follow { on: true, .. })
     ));
+}
+
+// @feature:comments.edit
+#[test]
+fn an_edit_keeps_what_came_into_the_comment_since_it_began() {
+    let mut w = world(&[comment("c1", "u1", "2026-12-16T10:00:00.000Z")]);
+    let set = |w: &mut World, body: &str| {
+        let f = w.records.get_mut("c1").unwrap().payload.as_mut().unwrap();
+        f["fields"]["body"] = json!(body);
+    };
+    set(&mut w, "Oat milk\nBread");
+    let edit = |body: &str| CommentsEvent::Edit {
+        now: NOON,
+        id: "c1".into(),
+        body: body.into(),
+        was: Some("Oat milk".into()),
+    };
+    // Saved as it was: nothing written.
+    assert!(wrote(&w.comments(edit("Oat milk"))).is_empty());
+    assert_eq!(w.fields("c1")["body"], "Oat milk\nBread");
+    w.comments(edit("Soy milk"));
+    assert_eq!(w.fields("c1")["body"], "Soy milk\nBread");
 }
