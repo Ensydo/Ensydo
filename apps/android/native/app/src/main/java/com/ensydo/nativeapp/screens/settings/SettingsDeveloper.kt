@@ -41,7 +41,9 @@ import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.backUsual
+import com.ensydo.nativeapp.ui.barShape
 import com.ensydo.nativeapp.ui.lowestBar
+import com.ensydo.nativeapp.ui.widestGap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -99,6 +101,7 @@ private fun Switches(switches: List<DevSwitch>, dev: DevState, onChange: ((DevSt
     key(s.name) {
         when {
             s == DevSwitches.BarHeight -> BarHeightRow(s, dev) { v -> onChange { it.withValue(s, v) } }
+            s == DevSwitches.BarGap -> BarGapRow(s, dev) { v -> onChange { it.withValue(s, v) } }
             s.range != null -> NumberRow(s, dev, s.range, backUsual(dev, s), sample = sampleOf(s, dev)) { v -> onChange { it.withValue(s, v) } }
             s.options.isEmpty() -> SwitchRow(s.label, dev.isOn(s), "dev-${s.name}", s.desc) { on -> onChange { it.with(s, on) } }
             else -> {
@@ -169,6 +172,13 @@ private fun BarHeightRow(s: DevSwitch, dev: DevState, onSet: (Int?) -> Unit) {
     val five = dev.isOn(DevSwitches.BarTrial)
     val lowest = lowestBar(five, labels = !dev.isOn(DevSwitches.BarLabels)).value.toInt()
     NumberRow(s, dev, lowest..Bar.TALLEST.value.toInt(), BarShape.usual(five).value.toInt(), onSet = onSet)
+}
+
+/** The gap round the active item: as wide as the bar set above has room for; Reset is that bar's usual one. */
+@Composable
+private fun BarGapRow(s: DevSwitch, dev: DevState, onSet: (Int?) -> Unit) {
+    val bar = barShape(dev)
+    NumberRow(s, dev, 0..widestGap(bar.height, bar.labels).value.toInt(), Bar.usualGap(bar.height).value.toInt(), onSet = onSet)
 }
 
 /** A switch with a number: its name and what it is, the number and Reset to the [usual] one, a slider over [range], and a [sample] of it. */
