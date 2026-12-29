@@ -289,6 +289,8 @@ private fun CommentRow(taskId: String, comment: CardComment, new: Boolean, actio
         editing = text
         actions.onEditing(comment.id, text?.takeIf { it != was }?.let { CommentEdit(it, was, taskId, comment.at) })
     }
+    // Android ended the app during the edit: it's typed on in here, and known again, so it goes along when its task is moved (8nq2R9Xq).
+    LaunchedEffect(Unit) { if (kept == null && editing != null) edited(editing) }
     var menu by remember { mutableStateOf(false) }
     // @feature:comments.links
     // Lit by a link to it (the web's row-flash, its LIT_MS): up, then fading out.
