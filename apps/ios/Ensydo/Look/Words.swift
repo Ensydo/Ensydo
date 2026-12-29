@@ -388,6 +388,7 @@ enum Words {
     case "taskMade": String(localized: "Task added to the Inbox")
     case "commentDeleted": String(localized: "Comment deleted")
     case "fileRemoved": String(localized: "Attachment removed")
+    case "lineDeleted": String(localized: "Checklist item deleted")
     // Dragged in a sorted list, it took its neighbour's.
     case "droppedDay":
       if let day = done.next {

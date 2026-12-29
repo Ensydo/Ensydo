@@ -788,6 +788,10 @@ private struct CheckLine: View {
   @State private var typed: Typed
   @Environment(\.scenePhase) private var scene
   @FocusState private var typing: Bool
+  /// How far it's pulled to the left; back by itself when the finger is taken away.
+  @GestureState(resetTransaction: Transaction(animation: .snappy)) private var pull: CGFloat = 0
+  /// Swiped away: it stays out until the list is without it.
+  @State private var gone = false
 
   init(line: TaskCard.CheckItem, edit: @escaping (ChecklistEdit) -> Void) {
     self.line = line
@@ -806,11 +810,36 @@ private struct CheckLine: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel(line.done ? "Reopen \(line.text)" : "Complete \(line.text)")
+      .accessibilityAction(named: "Delete item") { edit(.delete(line: line.id)) }
       TextField("Item", text: $typed.text)
         .type(Typography.body)
         .focused($typing)
         .foregroundStyle(line.done ? Tone.mutedForeground : Tone.foreground)
         .submitLabel(.done)
+        .accessibilityIdentifier("item \(line.text)")
+    }
+    .contentShape(.rect)
+    .offset(x: gone ? -500 : pull)
+    .background(alignment: .trailing) {
+      if pull < 0 || gone {
+        Glyph(.trash, 18).foregroundStyle(Tone.destructive).padding(.trailing, 12)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+          .background(Tone.destructiveSoft, in: .rect(cornerRadius: Corner.control, style: .continuous))
+          .mask(alignment: .trailing) {
+            Rectangle().frame(width: gone ? 500 : -pull)
+          }
+          .padding(.vertical, -4)
+          .accessibilityHidden(true)
+      }
+    }
+    .clipShape(.rect.inset(by: -10))
+    .gesture(swipe, isEnabled: !typing && !gone)
+    .sensoryFeedback(.impact(weight: .light), trigger: gone) { $1 }
+    // Refused, or taken back before it was gone: it's here again.
+    .task(id: gone) {
+      guard gone else { return }
+      try? await Task.sleep(for: .seconds(1))
+      if !Task.isCancelled { withAnimation(.snappy) { gone = false } }
     }
     .onChange(of: line.text) { typed.follow(line.text, typing: typing) }
     .onChange(of: typing) { if !typing { save() } }
@@ -824,6 +853,24 @@ private struct CheckLine: View {
   }
 
   private var blank: Bool { typed.text.allSatisfy(\.isWhitespace) }
+
+  // @feature:tasks.checklist-swipe
+  /// To the left, past a third of the line or quickly: it's deleted, and the toast has Undo.
+  private var swipe: some Gesture {
+    DragGesture(minimumDistance: 20)
+      .updating($pull) { drag, pull, _ in pull = Self.pulled(drag) }
+      .onEnded { drag in
+        let by = Self.pulled(drag)
+        guard by < -110 || by < -40 && drag.predictedEndTranslation.width < -260 else { return }
+        withAnimation(.snappy) { gone = true }
+        edit(.delete(line: line.id))
+      }
+  }
+
+  private static func pulled(_ drag: DragGesture.Value) -> CGFloat {
+    let by = drag.translation
+    return by.width < 0 && -by.width > abs(by.height) ? by.width : 0
+  }
 
   /// An emptied line goes.
   private func save() {
