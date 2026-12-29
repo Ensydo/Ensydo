@@ -502,7 +502,8 @@
   /** An edit that was never saved opens with its task again. */
   async function openKeptEdit(id: string) {
     const kept = await editsHere();
-    if (task.id !== id || editingId) return;
+    // (Closed meanwhile: there's no task any more.)
+    if (closed || task.id !== id || editingId) return;
     for (const e of kept) {
       const c = editedComment(e, task.id, mine());
       if (c) {
