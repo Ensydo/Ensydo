@@ -10,6 +10,7 @@ import { held, heldIn, placesOn, type Held, type HeldTask } from './held';
 import {
   aimDrag,
   allLists,
+  cardLeft,
   entriesLanded,
   headerAdd,
   inNewList,
@@ -277,7 +278,10 @@ export class RandomUser {
     for (let i = 0; i < 12; i++) {
       // (A card just closed still has its entry until the app's own Back has left it: counted, the
       // Back pressed for it came after that one and left the list too.)
-      await this.#sees('its own Back to land', () => entriesLanded(page));
+      await this.#sees('its own Back to land', async () => {
+        await entriesLanded(page);
+        await cardLeft(page);
+      });
       if (!(await page.locator(OPEN).count())) return;
       if (this.#phone && (await layers(page)) > 0) await page.goBack({ timeout: PRESS });
       else await page.keyboard.press('Escape');
@@ -619,6 +623,12 @@ export class RandomUser {
       },
       { undo: true },
     );
+    // (On a phone its card goes once the deletion is stored, and then leaves its entry: the app's
+    // Back, which cancels a reload begun just before it. As a person, who sees the card go first.)
+    if (this.#phone)
+      await this.#sees(`the deleted ${task.title}'s details close`, () =>
+        expect(this.#detail).toHaveCount(0, { timeout: SHOWS }),
+      );
     if (this.#chance(0.6)) await this.undo();
   };
 
@@ -986,6 +996,23 @@ export class RandomUser {
       expect(this.page.getByRole('main').first()).toBeVisible({ timeout: SHOWS }),
     );
     await this.#leaveDeleted();
+    await this.#where();
+  }
+
+  /**
+   * The page a reload comes back to: the one it was on. Only the Inbox has no address of its own
+   * for a task open in it that's in another list since (`/t/<code>`, lib/routes.ts): that's the
+   * task's link, which opens it in its list.
+   */
+  async #where() {
+    if (this.#at === null) return;
+    const title = await this.#openTitle();
+    const list = title === null ? undefined : this.#tasks.get(title)?.list;
+    const at = this.#at === 'Inbox' && list ? list : this.#at;
+    await this.#sees(`the page ${at} after the reload`, () =>
+      expect(this.page.locator('h1').first()).toHaveText(at, { timeout: SHOWS }),
+    );
+    this.#at = at;
   }
 
   /** The account's other device adds a task: it must come in here */
