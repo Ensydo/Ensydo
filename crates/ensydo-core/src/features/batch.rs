@@ -3135,10 +3135,8 @@ async fn close(
     wrote.extend(copy.clone());
     // What `undo_complete` puts back, when it moved on; else nothing.
     let kept = if copy.is_some() {
-        before
-            .into_iter()
-            .filter(|(k, _)| COMPLETE_BACK.contains(&k.as_str()))
-            .collect()
+        // One it hasn't got too, so that one set since is known (`still_left`).
+        as_was(&before, COMPLETE_BACK.iter())
     } else {
         Obj::new()
     };
@@ -3209,17 +3207,23 @@ async fn fields_here(engine: &Engine, id: &str) -> Result<Option<Obj>, String> {
 /// The fields `back` puts back, as the action that has just ended left them. One that can't be
 /// read is left out: its Undo then puts back everything.
 async fn left_by(engine: &Engine, back: &Back) -> Left {
-    let (fields, done) = match back {
-        Back::Fields(f) | Back::Both(f, _) | Back::Tags(f, _) => (f.as_slice(), &[][..]),
-        Back::Closed(f, done) => (f.as_slice(), done.as_slice()),
-        Back::Complete(done) => (&[][..], done.as_slice()),
-        Back::Trash(_) | Back::Created(_) | Back::Moved(_) | Back::Routine(..) => {
-            return Left::new();
-        }
+    let (fields, done, trees) = match back {
+        Back::Fields(f) | Back::Tags(f, _) => (f.as_slice(), &[][..], &[][..]),
+        Back::Both(f, trees) => (f.as_slice(), &[][..], trees.as_slice()),
+        Back::Closed(f, done) => (f.as_slice(), done.as_slice(), &[][..]),
+        Back::Complete(done) => (&[][..], done.as_slice(), &[][..]),
+        Back::Moved(trees) => (&[][..], &[][..], trees.as_slice()),
+        Back::Trash(_) | Back::Created(_) | Back::Routine(..) => return Left::new(),
     };
     let done = done.iter().map(|(id, was, _)| (id, was));
+    let moved = trees.iter().flat_map(|t| &t.was).map(|(id, was)| (id, was));
     let mut left = Left::new();
-    for (id, was) in fields.iter().map(|(id, was)| (id, was)).chain(done) {
+    for (id, was) in fields
+        .iter()
+        .map(|(id, was)| (id, was))
+        .chain(done)
+        .chain(moved)
+    {
         if let Ok(Some(now)) = fields_here(engine, id).await {
             left.insert(id.clone(), as_was(&now, was.keys()));
         }
@@ -3262,22 +3266,43 @@ async fn still_left(engine: &Engine, back: Back, left: &Left) -> Result<Back, St
         }
         Ok::<_, String>(kept)
     };
+    let trees = async |mut trees: Vec<Tree>| {
+        for (id, was) in trees.iter_mut().flat_map(|t| &mut t.was) {
+            if let (Some(left), Some(now)) = (left.get(id), fields_here(engine, id).await?) {
+                let changed = |key: &str| !same(left, &now, key);
+                // Not its section: one of the list it's moved back out of.
+                if changed("kind") {
+                    was.remove("kind");
+                }
+                if changed("assignee") {
+                    was.remove("assignee");
+                    was.remove("assignedBy");
+                }
+            }
+        }
+        Ok::<_, String>(trees)
+    };
     Ok(match back {
         Back::Fields(f) => Back::Fields(fields(f).await?),
-        Back::Both(f, trees) => Back::Both(fields(f).await?, trees),
+        Back::Both(f, t) => Back::Both(fields(f).await?, trees(t).await?),
+        Back::Moved(t) => Back::Moved(trees(t).await?),
         Back::Tags(f, colors) => Back::Tags(fields(f).await?, colors),
         Back::Closed(f, d) => Back::Closed(fields(f).await?, done(d).await?),
         Back::Complete(d) => Back::Complete(done(d).await?),
-        Back::Trash(_) | Back::Created(_) | Back::Moved(_) | Back::Routine(..) => back,
+        Back::Trash(_) | Back::Created(_) | Back::Routine(..) => back,
     })
+}
+
+/// Whether field `key` is the same in both (missing: null).
+fn same(a: &Obj, b: &Obj, key: &str) -> bool {
+    a.get(key).unwrap_or(&Value::Null) == b.get(key).unwrap_or(&Value::Null)
 }
 
 /// Of the fields `was` (before an action), those to put back: the ones that are `now` still as
 /// the action `left` them. Tags changed since keep that change: only the action's own is taken
 /// back.
 fn not_changed_since(was: Obj, left: &Obj, now: &Obj) -> Obj {
-    let at = |f: &Obj, key: &str| f.get(key).cloned().unwrap_or(Value::Null);
-    let changed = |key: &str| at(left, key) != at(now, key);
+    let changed = |key: &str| !same(left, now, key);
     // Writing a rule without its end would clear that one: they go together.
     let rule = changed("repeat") || (left.contains_key("repeatEnd") && changed("repeatEnd"));
     was.into_iter()
@@ -3296,6 +3321,8 @@ fn not_changed_since(was: Obj, left: &Obj, now: &Obj) -> Obj {
                 Some((key, Value::from(tags)))
             }
             "repeat" | "repeatEnd" => (!rule).then_some((key, was)),
+            // A date that stays keeps the reminders it came with.
+            "reminders" if left.contains_key("start") && changed("start") => None,
             _ => (!changed(&key)).then_some((key, was)),
         })
         .collect()
