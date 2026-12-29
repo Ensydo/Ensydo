@@ -10,7 +10,7 @@ nonisolated extension TourTests {
     app.launchArguments = [
       "-demo", "YES", "-tab", "lists", "-settings", "google", "-importfile", file,
     ]
-    app.launch()
+    app.start()
 
     let found = app.staticTexts["import found"]
     XCTAssert(found.waitForExistence(timeout: 20), "nothing found in the zip")
