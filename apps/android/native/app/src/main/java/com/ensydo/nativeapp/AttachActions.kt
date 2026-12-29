@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.core.KeptFile
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.core.TakenFiles
 import com.ensydo.nativeapp.core.Upload
+import com.ensydo.nativeapp.core.attached
 import com.ensydo.nativeapp.picture.PictureDoc
 import com.ensydo.nativeapp.picture.PictureFormat
 import com.ensydo.nativeapp.picture.PicturePaint
@@ -23,6 +24,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -63,6 +65,8 @@ class AttachActions(
     private val forgetComments: () -> Unit = {},
     /** The new tasks' cards' previews: dropped with a file taken off, carried to its upload when its task is added. */
     private val previews: () -> StagedPreviews? = { null },
+    /** The files picked and not attached yet, for the next start should the app end first; null: none noted (tests). */
+    private val notes: PickedNotes? = null,
     /** Sends an event to the core; false when there's no core to take it (signed out, closing). */
     private val send: (() -> JSONObject) -> Boolean,
 ) {
@@ -73,7 +77,41 @@ class AttachActions(
     fun attach(item: String, uris: List<Uri>, now: Long) {
         if (uris.isEmpty()) return
         if (DraftFiles.isKey(item)) return stage(item, uris, now)
-        scope.launch(Dispatchers.IO) { uris.forEachIndexed { i, uri -> attachOne(item, uri, now, i) } }
+        scope.launch(Dispatchers.IO) { attachPicked(item, noted(item, uris), now) }
+    }
+
+    /** The [uris] picked for [item] (a task or comment) as noted for the next start; one that can't be read is left out, and its card says so. */
+    private fun noted(item: String, uris: List<Uri>): List<PickedNote> = uris.mapNotNull { uri ->
+        describe(uri)?.let { (name, size) -> PickedNote(item, uri.toString(), name, size, resolver.getType(uri).orEmpty()) }
+            ?: null.also {
+                // (A comment's composer says it itself.)
+                if (CommentFiles.taskOf(item) == null) files.unreadable(item)
+                copies?.discard(uri.toString())
+            }
+    }.also { notes?.add(it) }
+
+    /** Sends the [picked] files' attaches to [item], in the order picked. */
+    private fun attachPicked(item: String, picked: List<PickedNote>, now: Long) = picked.forEachIndexed { i, p -> attachPicked(item, p, now, i) }
+
+    /** Sends one picked file's attach (the [i]th picked): its note goes with its end, or it's offered again ([over]). */
+    private fun attachPicked(item: String, p: PickedNote, now: Long, i: Int, fromCard: Boolean = false, staged: String? = null) =
+        sendAttach(item, Uri.parse(p.uri), p.name, p.size, p.kind, now, i, after = { over(item, p, it) }, fromCard = fromCard, staged = staged)
+
+    /**
+     * Picked file [p]'s attach to [item] has ended ([end]; null: no core took it). Attached, cancelled or refused, there's
+     * nothing more to do for it. Otherwise it may work later (no network, a server that's away): its card offers it again.
+     */
+    private fun over(item: String, p: PickedNote, end: FilesNote.Done?) {
+        if (end != null && (end.attached || end.code in REFUSED)) return letGo(p)
+        files.keep(KeptFile(p.id, item, p.name, picked = p))
+    }
+
+    /** Picked file [p] is attached, or won't be: its note goes, and a pasted copy. Also when the app is closing: it would be offered again. */
+    private fun letGo(p: PickedNote) {
+        scope.launch(io + NonCancellable) {
+            notes?.drop(listOf(p.id))
+            copies?.discard(p.uri)
+        }
     }
 
     // @feature:tasks.add-card-picks
@@ -129,13 +167,15 @@ class AttachActions(
     /** The [staged] files of a new task's card attach to it, now added as [task], in the order picked. */
     fun attachStaged(task: String, staged: List<DraftFile>, now: Long) {
         scope.launch(io) {
+            val picked = staged.filter { it.path?.let(taken::own) == null }.associate { it.id to PickedNote(task, it.uri.toString(), it.name, it.size, it.type) }
+            notes?.add(picked.values.toList())
             staged.forEachIndexed { i, f ->
                 val file = f.path?.let(taken::own)
                 if (file != null) {
                     taken.assign(file, task)
                     attachTaken(task, file, now, i, fromCard = true, staged = f.id)
                 } else {
-                    sendAttach(task, f.uri, f.name, f.size, f.type, now, i, pastedAfter(f.uri), fromCard = true, staged = f.id)
+                    attachPicked(task, picked.getValue(f.id), now, i, fromCard = true, staged = f.id)
                 }
             }
         }
@@ -318,28 +358,37 @@ class AttachActions(
         if (uris.any(copies::owns)) scope.launch(io) { uris.forEach(copies::discard) }
     }
 
-    /** For a pasted copy's attach: the copy goes once it has ended, attached or not. */
-    private fun pastedAfter(uri: Uri): ((FilesNote.Done?) -> Unit)? =
-        if (copies?.owns(uri.toString()) == true) ({ _ -> discardPasted(listOf(uri.toString())) }) else null
-
     /** [uris], of [asked] files, are for [item]; [problem]: why some weren't taken, when it isn't that they couldn't be read. */
     private suspend fun give(item: String, uris: List<Uri>, asked: Int, now: Long, problem: String? = null) {
         // @feature:comments.add
         // For a comment: they wait in its composer until it's sent.
         CommentFiles.taskOf(item)?.let { task ->
-            val files = uris.mapNotNull { uri ->
-                describe(uri)?.let { (name, size) -> PickedFile(uri.toString(), name, size, resolver.getType(uri).orEmpty()) }
-                    ?: null.also { copies?.discard(uri.toString()) }
-            }
-            return forComment(task, files, problem ?: "file_io".takeIf { files.size < asked })
+            val picked = noted(item, uris).map(::forComposer)
+            return forComment(task, picked, problem ?: "file_io".takeIf { picked.size < asked })
         }
+        if (DraftFiles.isKey(item)) {
+            ready()
+            return attach(item, uris, now)
+        }
+        // Noted before the wait for the unlock: the app may end behind the lock.
+        val picked = noted(item, uris)
         ready()
-        attach(item, uris, now)
+        scope.launch(Dispatchers.IO) { attachPicked(item, picked, now) }
+    }
+
+    // @feature:comments.add
+    /** Picked file [p] as a comment's composer holds it. */
+    private fun forComposer(p: PickedNote) = PickedFile(p.uri, p.name, p.size, p.kind, note = p.id.takeIf { notes != null })
+
+    /** A comment's [picked] files have gone (sent with it, or taken off): so do their notes. */
+    fun dropNotes(picked: List<PickedFile>) {
+        val ids = picked.mapNotNull { it.note }
+        if (ids.isNotEmpty()) scope.launch(io + NonCancellable) { notes?.drop(ids) }
     }
 
     /**
      * At start: deletes the taken folders left from an earlier run that hold nothing, and offers
-     * the photos and scans whose upload never succeeded again on their task's card ([FilesHub.kept]).
+     * the photos, scans and picked files that never got attached again on their task's card ([FilesHub.kept]).
      */
     fun sweep(now: Long): Job {
         return scope.launch(io) {
@@ -363,14 +412,26 @@ class AttachActions(
                 }
             }
             cards.forEach { (key, left) -> rehome(key, left, now) }
+            // @feature:attachments.add
+            // The files picked and not attached when the app ended: on their task's card, or in its comment's composer.
+            notes?.left().orEmpty().forEach { p ->
+                val task = CommentFiles.taskOf(p.item)
+                if (task != null) forComment(task, listOf(forComposer(p)), null) else files.keep(KeptFile(p.id, p.item, p.name, picked = p))
+            }
         }.also { it.invokeOnCompletion { swept.complete(Unit) } }
     }
 
     /**
-     * Whether a photo or scan taken here isn't attached yet (its upload failed, or never ran: a
-     * local profile has no server), the capture under way's included. Off the main thread.
+     * Whether a photo or scan taken here, or a file picked for a task, isn't attached yet (its upload failed, or
+     * never ran: a local profile has no server), the capture under way's included. Off the main thread.
      */
-    fun unsent(): Boolean = taken.leftovers().isNotEmpty()
+    fun unsent(): Boolean = taken.leftovers().isNotEmpty() || notes?.anyForTask() == true
+
+    /** The account's data was set aside, its kept files with it: nothing of them is offered to the next one here. */
+    fun setAside() {
+        files.kept.value.forEach { files.unkeep(it.path) }
+        forgetComments()
+    }
 
     /**
      * Signed out: the photos and scans kept on this device go (their task was the signed-out
@@ -384,6 +445,7 @@ class AttachActions(
             copies?.forget()
             drawings.forget()
             taken.forget()
+            notes?.forget()
             leave.release(leave.held())
             // What a drawing closed by this kept meanwhile.
             files.kept.value.forEach { files.unkeep(it.path) }
@@ -392,20 +454,27 @@ class AttachActions(
     }
 
     // @feature:attachments.camera-scan
-    /** Tries the kept file at [path] again ([FilesHub.kept]); once it's attached, it's deleted. A second tap while it uploads does nothing. */
-    fun retry(path: String, now: Long) {
+    /** Tries the kept file at [path] again ([FilesHub.kept]); once it's attached, it's deleted. A second tap while it uploads does nothing. [to]: what it's attached to, when its task has another ID by now. */
+    fun retry(path: String, now: Long, to: String? = null) {
         // Claimed at once, on the tap's thread: only one upload of it at a time.
         val kept = files.claim(path) ?: return
         scope.launch(io) {
+            // @feature:attachments.add
+            // The person's own file: one that has gone meanwhile fails, and its card says so.
+            kept.picked?.let {
+                ready()
+                return@launch attachPicked(to ?: kept.item, it, now, 0)
+            }
             val file = taken.own(kept.path)?.takeIf { it.isFile } ?: return@launch
             ready()
-            attachTaken(kept.item, file, now)
+            attachTaken(to ?: kept.item, file, now)
         }
     }
 
-    /** Deletes the kept file at [path] without uploading it (the card's Discard, once confirmed). */
+    /** Deletes the kept file at [path] without uploading it (the card's Discard, once confirmed); of a picked one only its note. */
     fun discard(path: String) {
         val kept = files.claim(path) ?: return
+        kept.picked?.let { return letGo(it) }
         scope.launch(io) { taken.own(kept.path)?.let(taken::discard) }
     }
 
@@ -457,8 +526,9 @@ class AttachActions(
         val size = file.length()
         // @feature:attachments.edit-picture
         sendAttach(item, uri, file.name, size, edited?.type ?: mimeOf(file.name), now, i, fromCard = fromCard, edited = edited, staged = staged, after = { end ->
-            if (end != null) scope.launch(io) { taken.discard(file) } else keep()
-            drawing?.let { drawings.ended(it, end?.id) }
+            val attached = end?.takeIf { it.attached }
+            if (attached != null) scope.launch(io) { taken.discard(file) } else keep()
+            drawing?.let { drawings.ended(it, attached?.id) }
         })
     }
 
@@ -484,20 +554,14 @@ class AttachActions(
         if (paths.isNotEmpty()) scope.launch(io) { paths.forEach { p -> taken.own(p)?.let(taken::discard) } }
     }
 
-    /** Sends one picked file's attach (the [i]th picked). On the IO thread. */
-    private fun attachOne(item: String, uri: Uri, now: Long, i: Int) {
-        val (name, size) = describe(uri) ?: return files.unreadable(item).also { copies?.discard(uri.toString()) }
-        sendAttach(item, uri, name, size, resolver.getType(uri).orEmpty(), now, i, pastedAfter(uri))
-    }
-
-    /** Sends a file's attach (the [i]th picked at [now]); [after] runs once it has ended (with its end when it was attached, else null), or when no core took it. */
-    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: ((FilesNote.Done?) -> Unit)?, fromCard: Boolean = false, edited: TakenFiles.Replaces? = null, staged: String? = null) {
+    /** Sends a file's attach (the [i]th picked at [now]); [after] runs once it has ended (with its end), or when no core took it (null). */
+    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: (FilesNote.Done?) -> Unit, fromCard: Boolean = false, edited: TakenFiles.Replaces? = null, staged: String? = null) {
         val transfer = files.transferName()
         // @feature:tasks.add-card-picks
         // A new task's file ([staged] on its card): its card's preview is its upload's from the first frame.
         if (staged != null) previews()?.carry(staged, transfer)
         if (edited?.type == DRAWING_TYPE) drawn.add(transfer)
-        if (after != null) files.whenEnded(transfer, after)
+        files.whenOver(transfer, after)
         if (fromCard) fromCards.add(transfer)
         // Its placeholder at once: uploads finish in any order, the files keep the order they were picked in.
         // A picture shows as itself while it goes up.
@@ -715,6 +779,12 @@ class AttachActions(
 
         /** The core's code for a file too big to attach (the card says `attachment_too_big`). */
         private const val TOO_LARGE = "too_large"
+
+        /**
+         * The core's codes for a file that trying again won't attach (its card says why); `cancelled`: the person's own doing.
+         * Not `file_io`: it's also a cloud's file read offline, a full disk, and a core that closes while it reads.
+         */
+        private val REFUSED = setOf("cancelled", "no_access", TOO_LARGE, "quota", "too_many_files")
 
         /** A drawing's type (the core's `DRAWING_TYPE`) and its name's end. */
         const val DRAWING_TYPE = "application/vnd.excalidraw+json"

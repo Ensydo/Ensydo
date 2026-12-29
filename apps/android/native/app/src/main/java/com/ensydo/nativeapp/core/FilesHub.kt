@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.core
 
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.PickedNote
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineStart
@@ -41,10 +42,14 @@ data class Upload(
 /**
  * A photo or scan the app took whose upload didn't succeed (it failed, there's no server, or the
  * app ended first): kept on this device at [path] for [item], whose card offers to try again or
- * to save a copy to Downloads. [saved]: how its last save went (null: none yet).
+ * to save a copy to Downloads. [saved]: how its last save went (null: none yet). Or a file of the
+ * person's own that isn't attached yet ([picked]): only a note of it is kept, [path] its ID.
  */
 @Immutable
-data class KeptFile(val path: String, val item: String, val name: String, val saved: Boolean? = null)
+data class KeptFile(val path: String, val item: String, val name: String, val saved: Boolean? = null, val picked: PickedNote? = null)
+
+/** An attach that did what it was asked. */
+val FilesNote.Done.attached: Boolean get() = outcome == "attached" || outcome == "replaced"
 
 /**
  * The attachments' transfers for the UI: the uploads under way by transfer name, and each flow's
@@ -86,13 +91,16 @@ class FilesHub {
     /** How saving the kept file at [path] to Downloads went. */
     fun keptSaved(path: String, ok: Boolean) = keeping.update { list -> list.map { if (it.path == path) it.copy(saved = ok) else it } }
 
-    /** What runs once a transfer's attach has ended (a taken file's delete or keep), by transfer name: given its end when it was attached, else null. */
-    private val afterEnd = ConcurrentHashMap<String, (attached: FilesNote.Done?) -> Unit>()
+    /** What runs once a transfer's attach has ended (a taken file's delete or keep), by transfer name: given its end, null when no core took it. */
+    private val afterEnd = ConcurrentHashMap<String, (end: FilesNote.Done?) -> Unit>()
 
-    /** Runs [then] once [transfer]'s attach ends, however it ends (or no core took it): with its end when the file was attached, else null. */
-    fun whenEnded(transfer: String, then: (attached: FilesNote.Done?) -> Unit) {
+    /** Runs [then] once [transfer]'s attach ends, with how it did (null: no core took it). */
+    fun whenOver(transfer: String, then: (end: FilesNote.Done?) -> Unit) {
         afterEnd[transfer] = then
     }
+
+    /** Runs [then] once [transfer]'s attach ends, however it ends (or no core took it): with its end when the file was attached, else null. */
+    fun whenEnded(transfer: String, then: (attached: FilesNote.Done?) -> Unit) = whenOver(transfer) { end -> then(end?.takeIf { it.attached }) }
 
     // @feature:attachments.text-search
     /** Opens no one tapped (a file read for search), by transfer name. */
@@ -174,7 +182,7 @@ class FilesHub {
                 if (note.call == "open") note.transfer?.let(quiet::remove)?.let { return it(note) }
                 if (note.call == "attach" || note.call == "replace") {
                     running.update { list -> list.filterNot { it.transfer == note.transfer } }
-                    note.transfer?.let { afterEnd.remove(it)?.invoke(note.takeIf { it.outcome == "attached" || it.outcome == "replaced" }) }
+                    note.transfer?.let { afterEnd.remove(it)?.invoke(note) }
                 }
                 ends.tryEmit(note)
             }

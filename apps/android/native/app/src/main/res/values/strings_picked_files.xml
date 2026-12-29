@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A picked file that isn't attached yet, offered again on its task's card (attachments.add). -->
+<resources>
+    <string name="attachment_picked_kept">Not uploaded yet.</string>
+    <string name="attachment_picked_discard_text">It hasn\'t been uploaded, so it won\'t be attached. The file itself isn\'t deleted.</string>
+</resources>

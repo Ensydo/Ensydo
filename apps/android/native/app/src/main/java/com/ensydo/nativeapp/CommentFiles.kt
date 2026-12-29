@@ -9,9 +9,9 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A file picked to go with a comment: what the picker gave ([uri], which the core reads), its name, size and type; [path]: the app's own photo, scan or drawing (TakenFiles), deleted once it's gone. */
+/** A file picked to go with a comment: what the picker gave ([uri], which the core reads), its name, size and type; [path]: the app's own photo, scan or drawing (TakenFiles), deleted once it's gone; [note]: the [PickedNote] that brings it back when the app ends first. */
 @Immutable
-data class PickedFile(val uri: String, val name: String, val size: Long, val kind: String, val path: String? = null) {
+data class PickedFile(val uri: String, val name: String, val size: Long, val kind: String, val path: String? = null, val note: String? = null) {
     // A file's name is content: never in a log.
     override fun toString() = "PickedFile($size)"
 }
@@ -90,8 +90,8 @@ class CommentFiles(
             refused = if (s.sending) new else emptyList()
             if (s.sending) s else s.copy(files = s.files + new, problem = problem)
         }
-        // (The app's own are offered on the task's card instead.)
-        refused.filter { it.path == null }.takeIf { it.isNotEmpty() }?.let(gone)
+        // (The app's own are offered on the task's card instead; a noted one is back here at the next start.)
+        refused.filter { it.path == null && it.note == null }.takeIf { it.isNotEmpty() }?.let(gone)
     }
 
     /** Takes the picked file [uri] off [task]'s comment. Not while it's sending. */
