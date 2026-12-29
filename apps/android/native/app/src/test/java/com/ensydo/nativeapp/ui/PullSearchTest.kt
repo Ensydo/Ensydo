@@ -23,6 +23,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.board.underHeader
 import com.ensydo.nativeapp.notes.PhoneTouch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -151,6 +152,38 @@ class PullSearchTest : NotesComposeTest() {
     fun aBoardsColumnAtItsTopPullsToo() {
         column()
         pullTheColumn()
+        assertEquals(1, opened)
+    }
+
+    // A board's header that folded and came back in this drag: at the top again, it pulls on, as on a list.
+    // @feature:search.open-shortcut
+    @Test
+    fun aBoardsHeaderFoldedAndBackStillPulls() {
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalPullSearch provides { opened++ }) {
+                    state = rememberLazyListState()
+                    PullSearch(state, ui) {
+                        LazyColumn(Modifier.fillMaxSize(), state) {
+                            item { Box(Modifier.height(100.dp)) }
+                            item { LazyColumn(underHeader(0, state).testTag("cards")) { items(60) { Box(Modifier.height(44.dp)) } } }
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("cards").performTouchInput {
+            down(Offset(width / 2f, 200f * density))
+            repeat(8) { moveBy(Offset(0f, -10f * density)) }
+        }
+        rule.waitForIdle()
+        assertTrue("the header folds", state.firstVisibleItemScrollOffset > 0)
+        rule.onNodeWithTag("cards").performTouchInput {
+            repeat(50) { moveBy(Offset(0f, 10f * density)) }
+            up()
+        }
+        rule.waitForIdle()
         assertEquals(1, opened)
     }
 

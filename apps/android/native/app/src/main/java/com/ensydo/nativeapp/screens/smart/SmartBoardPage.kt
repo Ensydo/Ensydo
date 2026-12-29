@@ -112,7 +112,7 @@ fun SmartBoardPage(
                         // @feature:lists.color-on-tasks
                         item(key = "board", contentType = "board") { CompositionLocalProvider(LocalMixedLists provides true) {
                             Column(
-                                underHeader(insetPx),
+                                underHeader(insetPx, listState),
                             ) {
                                 BoardSchedule(model, onOpenEvent)
                                 BoardColumns(
