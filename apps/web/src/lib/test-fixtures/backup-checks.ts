@@ -618,8 +618,26 @@ export async function expectNewer(
   const about = (r: LocalRecord) => ({ ...r, payload: swap(r.payload, back) }) as LocalRecord;
   // (Where another device wrote the backup, it may have later changes this one hasn't heard of.)
   const later = new Map(b.records.map((r) => [as(r.id), r]));
+  // (The history of a move names a list: where that came back twice, it may name the other copy.)
+  const keptLog = (r: LocalRecord, i: LocalRecord, from: LocalRecord) => {
+    type Entry = { at: number; item: string; k: string; to?: string; from?: string };
+    const [was, is, saved] = [r, i, from].map(
+      (x) => (x.payload as unknown as { entries: Entry[] }).entries,
+    );
+    const named = (e: Entry) => {
+      const there = saved!.find((s) => s.at === e.at && s.item === e.item && s.k === e.k);
+      const copy = { ...e };
+      for (const k of ['to', 'from'] as const)
+        if (there?.[k] && c.copies.has(there[k])) copy[k] = c.spaces[there[k]];
+      return canonicalJson(copy);
+    };
+    const all = new Set(is!.map((e) => canonicalJson(e)));
+    const same = was!.every((e) => all.has(canonicalJson(e)) || all.has(named(e)));
+    return same && was!.length === is!.length ? whole(i) : whole(r);
+  };
   const kept = (r: LocalRecord, i: LocalRecord | undefined) => {
     const from = later.get(r.id);
+    if (others && from && i && typeOf(r) === 'log') return keptLog(r, i, from);
     if (!others || !from || !i || !('fields' in r.payload!)) return whole(r);
     const [was, is, had] = [r, i, from].map((x) => values(x.payload));
     const odd: string[] = [];
@@ -710,6 +728,17 @@ export async function expectNewer(
         for (const [k, was] of values(r.payload))
           if ((is.get(k)?.time ?? '') > was.time)
             for (const t of gone) if (was.value.includes(t)) over.add(t);
+      }
+      // …or, deleted for good after it was renamed, comes back under a new ID with that name.
+      const again = (await all(into.engine)).flatMap((r) =>
+        ((fieldsOf(r).formerIds as string[]) ?? []).map((id) => [id, r] as const),
+      );
+      const by = new Map(again);
+      for (const r of now.filter((n) => !here.has(n.id) && by.has(n.id))) {
+        const was = values(r.payload).get('title');
+        const is = values(by.get(r.id)!.payload).get('title');
+        if (was && is && is.time > was.time)
+          for (const t of gone) if (was.value.includes(t)) over.add(t);
       }
       return over;
     },
