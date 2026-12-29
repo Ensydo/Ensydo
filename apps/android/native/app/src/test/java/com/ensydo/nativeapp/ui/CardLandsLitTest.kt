@@ -69,10 +69,13 @@ class CardLandsLitTest : NotesComposeTest() {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
+    // One picture for all frames: 10 MB outside the Java heap, and one for each frame took 3 GB (5Pc6Ajlu).
+    private val shot by lazy { Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888) }
+    private val canvas by lazy { Canvas(shot) }
+
     /** How light the row's empty end is on the screen (0 to 255). */
     private fun light(): Int = rule.runOnUiThread<Int> {
-        val shot = Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)
-        decor.draw(Canvas(shot))
+        decor.draw(canvas)
         val row = ui.rowBounds.getValue("t1")
         shot.getPixel((row.right - 40f).toInt(), row.center.y.toInt()) shr 8 and 0xff
     }
