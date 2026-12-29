@@ -266,7 +266,6 @@ export type Payload =
       }
     >
   | ItemPayload;
-export declare function isPersonalOnly(type: Payload['type']): boolean;
 /** Payloads made of fields with HLC timestamps, merged field by field. */
 export type FieldPayload =
   | ListPayload

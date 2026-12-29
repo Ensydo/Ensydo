@@ -23,13 +23,6 @@ pub fn parent_tag(tag: &str) -> JsValue {
     kernel::parent_tag(tag).map_or(JsValue::NULL, JsValue::from)
 }
 
-/// `tags.ts` `tagLabel`
-#[wasm_bindgen(js_name = "tags__tagLabel")]
-#[must_use]
-pub fn tag_label(tag: &str) -> String {
-    kernel::tag_label(tag).to_owned()
-}
-
 /// `tags.ts` `tagWithin`
 #[wasm_bindgen(js_name = "tags__tagWithin")]
 #[must_use]

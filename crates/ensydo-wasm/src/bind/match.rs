@@ -1,5 +1,5 @@
 //! `match.ts`, on `ensydo-kernel`'s `matching`: folded texts and places are UTF-16 code units, as
-//! JS's strings are. `hits` gives an array where the TS gives a generator.
+//! JS's strings are.
 
 use ensydo_kernel::matching::{self as kernel, Folded, Word, units};
 use js_sys::Array;
@@ -49,26 +49,6 @@ fn folded_in(t: &JsValue) -> Result<Folded, JsValue> {
     })
 }
 
-/// A place in a text (`-1`: none).
-fn place(at: Option<usize>) -> f64 {
-    #[expect(clippy::cast_precision_loss, reason = "a place in a text")]
-    at.map_or(-1.0, |a| a as f64)
-}
-
-/// A JS number as a place in a text (`from = 0`).
-fn index(v: f64) -> usize {
-    if v.is_nan() || v <= 0.0 {
-        return 0;
-    }
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "checked"
-    )]
-    let i = v as usize;
-    i
-}
-
 /// `match.ts` `fold`
 #[wasm_bindgen(js_name = "match__fold")]
 #[must_use]
@@ -98,31 +78,6 @@ pub fn with_typos(words: &JsValue) -> Result<Array, JsValue> {
         .collect()
 }
 
-/// `match.ts` `typoWorthy`
-#[wasm_bindgen(js_name = "match__typoWorthy")]
-pub fn typo_worthy(words: &JsValue) -> Result<bool, JsValue> {
-    Ok(kernel::typo_worthy(&words_in(words)?))
-}
-
-/// `match.ts` `startsWord`
-#[wasm_bindgen(js_name = "match__startsWord")]
-#[must_use]
-pub fn starts_word(text: &str, i: f64) -> bool {
-    kernel::starts_word(&units(text), index(i))
-}
-
-/// `match.ts` `find`
-#[wasm_bindgen(js_name = "match__find")]
-#[must_use]
-pub fn find(text: &str, word: &str, start: bool, from: Option<f64>) -> f64 {
-    place(kernel::find(
-        &units(text),
-        &units(word),
-        start,
-        index(from.unwrap_or(0.0)),
-    ))
-}
-
 /// `match.ts` `oneEdit`
 #[wasm_bindgen(js_name = "match__oneEdit")]
 #[must_use]
@@ -141,29 +96,6 @@ pub fn folded(text: &str) -> Result<JsValue, JsValue> {
             f.umlauts.as_deref().map_or(JsValue::NULL, js_text),
         ),
     ])
-}
-
-/// `match.ts` `hits`
-#[wasm_bindgen(js_name = "match__hits")]
-pub fn hits(t: &JsValue, w: &JsValue, limit: Option<f64>) -> Result<Array, JsValue> {
-    let limit = limit.unwrap_or(f64::INFINITY);
-    kernel::hits(&folded_in(t)?, &word_in(w)?, limit)
-        .iter()
-        .map(|h| {
-            #[expect(clippy::cast_precision_loss, reason = "places in a text")]
-            object(&[
-                ("inUmlauts", h.in_umlauts.into()),
-                ("at", (h.at as f64).into()),
-                ("length", (h.length as f64).into()),
-            ])
-        })
-        .collect()
-}
-
-/// `match.ts` `has`
-#[wasm_bindgen(js_name = "match__has")]
-pub fn has(t: &JsValue, w: &JsValue) -> Result<bool, JsValue> {
-    Ok(kernel::has(&folded_in(t)?, &word_in(w)?))
 }
 
 /// `match.ts` `countHits`

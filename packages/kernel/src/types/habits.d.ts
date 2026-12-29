@@ -40,11 +40,6 @@ type DayEntries = Record<string, HabitCheckin> | undefined;
  * backup made), so they're read as one.
  */
 export declare function mergeDays(maps: DayEntries[]): HabitDays;
-/**
- * Everyone's days added up: a Together habit's (and a chore's) one track. Skipped when anyone
- * skipped it. Whom a day is credited to stays in `byPerson` (routines.ts, credits).
- */
-export declare function sumDays(people: HabitDays[]): HabitDays;
 /** A habit's records: the habit, this user's habitPrefs for it, and its habitLogs. */
 export interface HabitParts {
   id: string;
@@ -123,8 +118,6 @@ export declare const weekOf: (date: string, start?: WeekStart) => string;
 export declare function firstDay(h: HabitData): string;
 /** Whether the habit is to be done on `date` (weekly goals: any day). */
 export declare function isDue(goal: HabitGoal, date: string): boolean;
-/** How many check-ins make a day done: a weekly goal's days count with one. */
-export declare const dayTarget: (goal: HabitGoal) => number;
 export type DayState =
   /** Before the habit started, or after today */
   | 'none'
@@ -138,14 +131,6 @@ export type DayState =
   | 'missed';
 /** How a day went. Today isn't missed yet: it's open. */
 export declare function dayState(h: HabitData, date: string, today: string): DayState;
-/** Check-ins in the week starting on `first`, and the goal for it (lowered by skipped days). */
-export declare function weekProgress(
-  h: HabitData,
-  first: string,
-): {
-  count: number;
-  target: number;
-};
 export type HabitStats = {
   /** Days (or weeks, for weekly goals) in a row that met the goal, up to today */
   streak: number;
