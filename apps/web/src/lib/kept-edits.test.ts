@@ -394,6 +394,15 @@ describe('acts the page went away with', () => {
     expect((await fields()).checklist![LINE]!.fields.done).toBeFalsy();
   });
 
+  it('put what was typed in a line into the notes once another device made it text (wfgdxuBA)', async () => {
+    const page = new KeptEdits();
+    page.noteLine(DB, id, { op: 'add', line: LINE, text: '' }, [], never);
+    page.noteLine(DB, id, { op: 'edit', line: LINE, text: 'Eggs' }, [], never);
+    await updateItem(engine, id, { checklistMode: false, body: 'For Sunday' });
+    await twice(page);
+    expect((await fields()).body).toBe('For Sunday\n\n- [ ] Eggs');
+  });
+
   it('add a new task once, at the end of its list, with what was done to it next', async () => {
     const list = (await engine.storage.get(id))!.spaceId;
     const NEW = '00000000-0000-4000-8000-0000000000bb';
