@@ -60,6 +60,17 @@ const inPill = async (page: Page, shown: boolean) => {
   );
 };
 
+/** inPill with the pill shown; where things are if not, so a failure says why (scrolled back up?) */
+const inShownPill = async (page: Page) =>
+  (await inPill(page, true)) ||
+  JSON.stringify({
+    scrolled: await scroller(page).evaluate((s) => [
+      s.scrollTop,
+      document.documentElement.hasAttribute('data-islands-scrolled'),
+    ]),
+    ...(await boxes(page)),
+  });
+
 /** Nothing moving in the pane (the tabs' move, the pill's fade) */
 const settled = (page: Page) =>
   page.evaluate(() =>
@@ -103,7 +114,7 @@ for (const phone of [false, true])
       // Scrolled: inside the pill, the title's row above them (phones) or beside them (desktops)
       await scrollTo(a, 400);
       await expect(html).toHaveAttribute('data-islands-scrolled', '');
-      await expect.poll(async () => (await settled(a), inPill(a, true))).toBe(true);
+      await expect.poll(async () => (await settled(a), inShownPill(a))).toBe(true);
       const { list, title } = await boxes(a);
       if (phone) expect(list.top).toBeGreaterThanOrEqual(title.bottom);
       else {
@@ -136,7 +147,7 @@ for (const phone of [false, true])
 
       // They switch the view from inside the pill too
       await scrollTo(a, 400);
-      await expect.poll(async () => (await settled(a), inPill(a, true))).toBe(true);
+      await expect.poll(async () => (await settled(a), inShownPill(a))).toBe(true);
       if (phone) await reminders.tap();
       else await reminders.click();
       await expect(reminders).toHaveAttribute('data-state', 'active');
