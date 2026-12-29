@@ -4,12 +4,13 @@ import SwiftUI
 extension View {
   /// The round plus at the bottom of a page: a task added with it lands on that page. Held, it
   /// asks what to add. `section` is the list on screen, where that can get one.
+  /// `notes`: the page holds notes alone, so a new one is made at once and opened.
   /// `added` hears of each, by its id.
   func addButton(
-    from: AddedFrom, section list: String? = nil, over: Bool = false,
+    from: AddedFrom, section list: String? = nil, over: Bool = false, notes: Bool = false,
     added: @escaping (String) -> Void
   ) -> some View {
-    modifier(AddButton(from: from, list: list, over: over, added: added))
+    modifier(AddButton(from: from, list: list, over: over, notes: notes, added: added))
   }
 }
 
@@ -26,6 +27,7 @@ private struct AddButton: ViewModifier {
   let list: String?
   /// Over a page that doesn't scroll, which keeps its height.
   let over: Bool
+  let notes: Bool
   let added: (String) -> Void
   @State private var adding = false
   @State private var routine = false
@@ -63,7 +65,10 @@ private struct AddButton: ViewModifier {
   }
 
   @ViewBuilder private var plus: some View {
-    if picking?.on != true {
+    if picking?.on == true {
+    } else if notes {
+      PlusButton("New note", action: note).accessibilityIdentifier("add note")
+    } else {
       PlusButton("Add task") { adding = true } menu: { kinds }
         .accessibilityIdentifier("add")
         .guideMark(

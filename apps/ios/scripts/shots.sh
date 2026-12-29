@@ -189,6 +189,7 @@ holding testHoldingATask 400
 holding-add testHoldingAdd
 template testListFromATemplate
 notes testNotes
+notebook testNotebook 60
 upcoming-calendar testUpcomingAsCalendar
 tip testTipFromHelp
 crash testCrashReport

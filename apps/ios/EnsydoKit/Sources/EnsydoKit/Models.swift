@@ -681,8 +681,10 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
   public let member: Bool?
   /// An area, not a list.
   public let area: Bool?
-  /// `list`, `board` or `notebook`: the user's choice, on all their devices.
+  /// `list` or `board`: the user's choice, on all their devices.
   public let layout: String?
+  /// It holds notes alone, whose rows carry their first lines (`isNotebook`).
+  let notebook: Bool?
   /// The tour's first list.
   public let tour: Bool?
   /// Its routines; none while the filter hides them.

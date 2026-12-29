@@ -36,7 +36,11 @@ struct TaskMenu: View {
     }
     Button { session.duplicate(ids) } label: { label("Duplicate", .copy) }
     if task.isNote {
-      Button { session.convert(ids, toNote: false) } label: { label("Turn into a task", .task) }
+      if card.notebook != task.listId {
+        Button { session.convert(ids, toNote: false) } label: {
+          label("Turn into a task", .task)
+        }
+      }
     } else if !task.done {
       Button { session.convert(ids, toNote: true) } label: { label("Turn into a note", .note) }
     }

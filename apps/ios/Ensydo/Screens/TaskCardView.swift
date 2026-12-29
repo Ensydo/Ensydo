@@ -20,6 +20,8 @@ final class OpenCard {
     let does: Does
   }
   var held: Held?
+  /// The notebook on screen: its notes stay notes.
+  var notebook: String?
   /// The day whose sheet is open, `YYYY-MM-DD`.
   var day: ID?
   /// The event whose sheet is open, by its key.
@@ -794,8 +796,10 @@ struct TaskCardView: View {
     }
     Button("Duplicate", systemImage: "plus.square.on.square") { session.duplicate([card.id]) }
     if card.row.isNote {
-      Button("Turn into a task", systemImage: "checkmark.square") {
-        session.convert([card.id], toNote: false)
+      if open.notebook != card.row.listId {
+        Button("Turn into a task", systemImage: "checkmark.square") {
+          session.convert([card.id], toNote: false)
+        }
       }
     } else if !card.row.done {
       Button("Turn into a note", systemImage: "note") { session.convert([card.id], toNote: true) }
