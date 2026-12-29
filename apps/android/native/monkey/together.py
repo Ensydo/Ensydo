@@ -144,6 +144,8 @@ class Together(Cases):
         time.sleep(3)
         if not same(body := self.body()):
             raise Broken(f"the other device had it right, then {body!r}, not the paragraphs {list(wanted)}")
+        # (A Back more than the closing card took goes to the page the Inbox was opened from.)
+        self.phone.tap("nav-slot-0")
         self.tap_row(self.title)
         # (Of long notes only those at the top show.)
         for words in (line.split("] ")[-1] for p in (wanted if len(wanted) < 10 else wanted[:3]) for line in p.split("\n")):
@@ -196,7 +198,7 @@ class Together(Cases):
         self.phone.key(ENTER)
         self.type("mine")
         mine, theirs = "mine", "theirs"
-        self.edit(f"{self.body()}\n\n{theirs}")
+        self.edit(f"{self.has_come(mine)}\n\n{theirs}")
         for n in ("one", "two", "three", "four"):
             self.type(f" {n}")
             mine += f" {n}"
