@@ -100,4 +100,8 @@ extension ListOptions {
 extension ListScreen {
   /// It's shown as a board; an area as an `AreaBoard`.
   public var isBoard: Bool { layout == "board" }
+  // @feature:notes.notebook
+  public var isNotebook: Bool { notebook == true }
+  /// What `setLayout` takes: `list`, `board` or `notebook`.
+  public var shape: String { isNotebook ? "notebook" : layout ?? "list" }
 }

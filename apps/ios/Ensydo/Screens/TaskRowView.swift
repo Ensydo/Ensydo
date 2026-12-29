@@ -45,6 +45,8 @@ struct TaskRowView: View {
   var depth = 0
   /// Its notes' first lines, where a list shows them.
   var description: String?
+  /// Its most lines.
+  var described = 2
   /// Its title's most lines, 0 for all.
   var lines = 2
   /// Its subtasks are folded; nil: nothing to fold.
@@ -99,7 +101,7 @@ struct TaskRowView: View {
             onFold: fold == nil ? nil : onFold)
         }
         if let description, !description.isEmpty {
-          Text(description).type(Typography.meta).foregroundStyle(Tone.mutedForeground).lineLimit(2)
+          Text(description).type(Typography.meta).foregroundStyle(Tone.mutedForeground).lineLimit(described)
         }
       }
       .padding(.vertical, 4)
