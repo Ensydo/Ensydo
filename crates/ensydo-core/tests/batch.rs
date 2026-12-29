@@ -376,6 +376,18 @@ fn done_well(notes: &[SyncOp]) {
     assert!(notes.contains(&SyncOp::PushSoon), "{notes:?}");
 }
 
+/// The batch ended without an error and had nothing to write.
+fn nothing_to_do(notes: &[SyncOp]) {
+    assert!(
+        notes.iter().any(|n| matches!(
+            n,
+            SyncOp::Done { call: Call::Batch { ids, .. }, error: None } if ids.is_empty()
+        )),
+        "{notes:?}"
+    );
+    assert!(!notes.contains(&SyncOp::PushSoon), "{notes:?}");
+}
+
 #[test]
 fn done_completes_the_open_ones_and_moves_a_repeating_one_on() {
     let mut w = world(
@@ -4684,9 +4696,64 @@ fn undo_of_a_date_changed_since_keeps_its_reminder() {
     });
     assert_eq!(w.fields("a")["reminders"], json!([15]));
     came(&mut w, "a", &json!({ "start": at("2026-12-22") }));
-    done_well(&undo(&mut w, &undoable(&notes)));
+    nothing_to_do(&undo(&mut w, &undoable(&notes)));
     assert_eq!(w.fields("a")["start"], at("2026-12-22"));
     assert_eq!(w.fields("a")["reminders"], json!([15]));
+}
+
+// @feature:tasks.reschedule
+#[test]
+fn undo_of_a_date_changed_since_doesnt_put_it_back_to_someday() {
+    let day = |date: &str| json!({ "date": date, "time": null });
+    let snoozed = "2026-12-16T15:00:00.000Z";
+    let was = json!({ "start": day("2026-12-16"), "snoozedUntil": snoozed });
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "someday": true })),
+            item("b", "l1", &was),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::When {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+        edit: ensydo_core::features::when::Edit::Start {
+            date: "2026-12-20".into(),
+        },
+    });
+    for id in ["a", "b"] {
+        assert_eq!(w.fields(id)["start"], day("2026-12-20"));
+        came(&mut w, id, &json!({ "start": day("2026-12-22") }));
+    }
+    nothing_to_do(&undo(&mut w, &undoable(&notes)));
+    for id in ["a", "b"] {
+        let f = w.fields(id);
+        assert_eq!(f["start"], day("2026-12-22"));
+        assert_ne!(f["someday"], json!(true));
+        assert!(f["snoozedUntil"].is_null());
+    }
+}
+
+// @feature:tasks.reschedule
+#[test]
+fn undo_goes_on_without_a_task_deleted_for_good_since() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "priority": 1 })),
+            item("b", "l1", &json!({ "priority": 1 })),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::Priority {
+        now: NOON,
+        ids: vec!["a".into(), "b".into()],
+        priority: 3,
+    });
+    w.records.remove("a");
+    done_well(&undo(&mut w, &undoable(&notes)));
+    assert_eq!(w.fields("b")["priority"], json!(1));
 }
 
 // @feature:tasks.move
