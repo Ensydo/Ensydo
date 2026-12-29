@@ -783,6 +783,37 @@ fn an_unreadable_personal_record_leaves_the_lists_record_of_its_id() {
 }
 
 #[test]
+fn of_two_unreadable_personal_records_the_newer_one_waits() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    let t = task(&a, &l, json!({"title": "v1", "order": "a0"}));
+    sync(&a);
+    for junk in [9, 8] {
+        let data = Some(vec![junk; 80]);
+        srv.borrow_mut().put(&me(), &t, "master", data);
+        sync(&a);
+        let waiting = local(&a, &t).pending.unwrap();
+        assert_eq!(waiting.seq, srv.borrow().rows[&(me(), t.clone())].seq);
+    }
+    assert_eq!(value(&a, &t, "title"), "v1");
+}
+
+#[test]
+fn an_unreadable_personal_record_leaves_what_a_newer_app_wrote_to_the_list_waiting() {
+    let (srv, a) = setup();
+    let (l, k) = list(&a, "L");
+    let t = task(&a, &l, json!({"title": "v1", "order": "a0"}));
+    sync(&a);
+    let mut newer = record(&a, "item", json!({"title": "from a newer app"}));
+    newer.insert("schema".into(), json!(999));
+    put(&srv, &l, &t, &k, &newer);
+    sync(&a);
+    srv.borrow_mut().put(&me(), &t, "master", Some(vec![9; 80]));
+    sync(&a);
+    assert_eq!(local(&a, &t).pending.unwrap().space_id, l);
+}
+
+#[test]
 fn a_readable_personal_record_wins_and_the_other_ones_edits_are_kept() {
     let (srv, a) = setup();
     let (l, _) = list(&a, "L");
@@ -885,6 +916,20 @@ fn a_record_that_comes_back_as_another_type_keeps_the_one_here() {
     let b = device(&srv);
     sync(&b);
     settled(&srv, &[&a, &b]);
+}
+
+#[test]
+fn a_task_someone_writes_a_list_over_stays_the_task() {
+    let (srv, a) = setup();
+    let (l, k) = list(&a, "L");
+    let t = task(&a, &l, json!({"title": "milk", "order": "a0"}));
+    sync(&a);
+    let p = record(&a, "list", json!({"name": "x", "order": "a0"}));
+    put(&srv, &l, &t, &k, &p);
+    sync(&a);
+    assert_eq!(value(&a, &t, "title"), "milk");
+    assert!(drafts(&a).is_empty());
+    settled(&srv, &[&a]);
 }
 
 #[test]
