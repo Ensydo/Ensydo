@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use super::gone::find_item;
 use super::items::{update_checklist, update_checklist_over};
 use super::{Result, fail, fields_of, iso_string, truthy};
-use crate::diff3::checkbox;
 use crate::ids::new_id;
+use crate::late_lines::{Noted, boxed, in_notes};
 use crate::merge::Obj;
 use crate::order::{order_between, orders_between};
 use crate::sync::engine::SyncEngine;
@@ -111,47 +111,6 @@ fn text_of(line: &Obj) -> &str {
 
 fn order_of(line: &Obj) -> Option<&str> {
     line.get("order").and_then(Value::as_str)
-}
-
-/// A checklist's line that goes into the notes of a task whose checklist was turned into text.
-struct Noted {
-    /// What it said there; `None`: it isn't there yet.
-    was: Option<String>,
-    text: String,
-    done: bool,
-}
-
-/// A line's text as its box in the notes has it: no line breaks, which would end the box.
-fn boxed(text: &str) -> String {
-    let text = text.replace(['\r', '\n', '\u{2028}', '\u{2029}'], " ");
-    text.trim().to_owned()
-}
-
-/// The notes with `line`: in its box, of several saying the same rather one ticked as it is, else
-/// after everything. A line that wasn't there never takes another's box: the same words can be
-/// somebody else's line.
-fn in_notes(notes: &str, line: &Noted) -> String {
-    let mut lines: Vec<String> = notes.split('\n').map(str::to_owned).collect();
-    let was = line.was.as_deref().filter(|was| !was.is_empty());
-    let says = |l: &str, done: Option<bool>| {
-        checkbox(l).is_some_and(|(d, t)| was == Some(t.trim()) && done.is_none_or(|done| done == d))
-    };
-    let at = lines.iter().position(|l| says(l, Some(line.done)));
-    let at = at.or_else(|| lines.iter().position(|l| says(l, None)));
-    if let Some(old) = at.and_then(|at| lines.get_mut(at)) {
-        let kept = old.len() - checkbox(old).map_or(0, |(_, t)| t.len());
-        old.truncate(kept);
-        old.push_str(&line.text);
-        return lines.join("\n");
-    }
-    let notes = notes.trim_end();
-    let apart = match notes.rsplit('\n').next() {
-        None | Some("") => "",
-        Some(last) if checkbox(last).is_some() => "\n",
-        Some(_) => "\n\n",
-    };
-    let tick = if line.done { 'x' } else { ' ' };
-    format!("{notes}{apart}- [{tick}] {}", line.text)
 }
 
 fn id_of(line: &Obj) -> Option<&str> {
