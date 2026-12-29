@@ -6,7 +6,7 @@
 
 mod join;
 
-use crate::sorted::CollectSorted as _;
+use crate::sorted::{CollectSorted as _, sort_shared};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -1215,7 +1215,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
                 let (mut on, others): (Vec<&str>, Vec<&str>) = on
                     .into_iter()
                     .partition(|id| by_id.get(id).is_some_and(|r| made_here(&kept, r)));
-                on.sort_by_key(|id| !kept.copies.iter().flatten().any(|m| m == id));
+                let elsewhere = |id: &str| !kept.copies.iter().flatten().any(|m| m == id);
+                sort_shared(&mut on, |a, b| elsewhere(a).cmp(&elsewhere(b)));
                 on.extend(others);
                 on.extend(viewed);
                 let (mut on, others): (Vec<&str>, Vec<&str>) = on.into_iter().partition(|id| {
