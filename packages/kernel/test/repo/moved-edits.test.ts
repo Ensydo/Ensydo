@@ -120,10 +120,48 @@ describe('an edit of a task another device has just moved', () => {
     expect(await items()).toMatchObject([{ title: 'typed', completedAt: expect.any(String) }]);
   });
 
+  it('moves it on from where it is now, with its subtasks', async () => {
+    const { a, b } = await two(new FakeServer());
+    const [from, to, other] = await Promise.all(
+      ['a0', 'a1', 'a2'].map((order) => createList(a, { name: order, order })),
+    );
+    const x = await createItem(a, from!, { title: 'x', order: 'a0' });
+    await createItem(a, from!, { title: 'sub', order: 'a0', parent: x });
+    await a.sync();
+    await b.sync();
+    await moveTree(b, x, to!);
+    await b.sync();
+    await a.sync();
+    const told: string[] = [];
+    const copy = await moveTree(a, x, other!, null, (_, now) => void told.push(now));
+    await a.sync();
+    await b.sync();
+    for (const e of [a, b]) {
+      const items = (await e.storage.all()).filter((r) => r.payload?.type === 'item');
+      expect(items.map((r) => r.id).sort()).toEqual([...told].sort());
+      expect(items.every((r) => r.spaceId === other)).toBe(true);
+      expect(items.find((r) => r.id === copy)?.payload?.fields).toMatchObject({ title: 'x' });
+      expect(items.find((r) => r.id !== copy)?.payload?.fields).toMatchObject({
+        title: 'sub',
+        parent: copy,
+      });
+    }
+  });
+
+  it('stays, once, where it was moved to on both devices', async () => {
+    const { a, x, to, items } = await moved();
+    const before = await items();
+    expect(await moveTree(a, x, to)).toBe(before[0]!.id);
+    expect(await items()).toEqual(before);
+  });
+
   it("still fails for one that's deleted for good", async () => {
     const { a, x, items } = await moved();
     await purgeItems(a, [(await items())[0]!.id]);
     await expect(completeItem(a, x)).rejects.toThrow(/No item/);
+    await expect(moveTree(a, x, await createList(a, { name: 'L', order: 'a2' }))).rejects.toThrow(
+      /No item/,
+    );
   });
 });
 
