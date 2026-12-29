@@ -251,6 +251,68 @@ struct SharedListTests {
     #expect(ann.problem == nil)
   }
 
+  // @feature:habits.watch
+  @Test func someoneElsesRoutineIsFiledAndLeft() async throws {
+    let (ann, _) = try await person("ann")
+    let (ben, bensEmail) = try await person("ben")
+    let list = try #require(await ann.createList("Water the plants"))
+    let editor = RoutineEditor(ann)
+    editor.start()
+    editor.name = "Water the plants"
+    editor.change(.list(list))
+    _ = try #require(await editor.save())
+    let inviting = Inviting(list, ann.sharing, language: "en")
+    var invited = false
+    for _ in 0..<50 where !invited {
+      invited = await inviting.invite(bensEmail, viewer: true)
+      if !invited {
+        await inviting.answer(false)
+        try await Task.sleep(for: .milliseconds(200))
+      }
+    }
+    #expect(invited)
+    let offered = try await screen(ben, .page(.invitations), as: Invitations.self) {
+      !$0.invitations.isEmpty
+    }
+    let invitation = try #require(offered.invitations.first)
+    _ = try #require(await ben.answering.accept(invitation, name: "Ben"))
+
+    let page = try await screen(ben, .routines(), as: RoutinesPage.self) {
+      $0.groups.flatMap(\.routines).first?.watching == true
+    }
+    let id = try #require(page.groups.flatMap(\.routines).first?.id)
+    ben.change(.add("Home"))
+    let seen = try await screen(ben, .routine(id), as: RoutineDetails.self) {
+      $0.fileIn?.isEmpty == false
+    }
+    #expect(seen.category == nil && seen.shared == true)
+    let home = try #require(seen.fileIn?.first?.id)
+    ben.file(routine: id, in: home)
+    _ = try await screen(ben, .routine(id), as: RoutineDetails.self) { $0.category == home }
+    ben.file(routine: id, in: nil)
+    _ = try await screen(ben, .routine(id), as: RoutineDetails.self) { $0.category == nil }
+
+    // @feature:lists.menu
+    let link = try #require(await ben.link(toList: list))
+    let at = try #require(server)
+    #expect(link.absoluteString.hasPrefix("\(at.absoluteString)/l/"))
+
+    ben.leaveRoutine(id)
+    for _ in 0..<500 where ben.undoable == nil { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(ben.undoable?.kind == "routineUnwatched")
+    #expect(ben.undoable?.name == "Water the plants" && ben.undoable?.canUndo == false)
+    _ = try await screen(ben, .routines(), as: RoutinesPage.self) {
+      $0.groups.flatMap(\.routines).isEmpty
+    }
+    // Ann still has it.
+    #expect(await ann.sync())
+    let hers = try await screen(ann, .routines(), as: RoutinesPage.self) { _ in true }
+    #expect(hers.groups.flatMap(\.routines).map(\.name) == ["Water the plants"])
+    #expect(ben.problem == nil)
+    ann.close()
+    ben.close()
+  }
+
   // @feature:share.area
   // @feature:share.groups
   // @feature:share.agents
