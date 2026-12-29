@@ -595,6 +595,8 @@ private struct UndoToast: View {
         }
       }
     }
-    .animation(.snappy, value: session.undoable)
+    .animation(
+      Launch.slowToast && session.undoable == nil ? .linear(duration: 12) : .snappy,
+      value: session.undoable)
   }
 }
