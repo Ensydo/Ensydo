@@ -25,6 +25,10 @@ struct CalendarDaysView: View {
   /// The task being dragged, and for a moment after it's let go.
   @State private var held: Held?
   @State private var room = Room()
+  /// Two fingers are on the hours.
+  @GestureState private var fingers = false
+  /// They are, or were just now.
+  @State private var pinched = false
   /// Held near the hours' upper (-1) or lower (1) edge: they scroll.
   @State private var edge = 0
 
@@ -61,8 +65,9 @@ struct CalendarDaysView: View {
     var id: Self { self }
   }
 
-  /// An hour's height.
-  private static let hour: CGFloat = 48
+  /// How tall an hour is.
+  @State private var zoom: HourZoom
+  private var hour: CGFloat { zoom.hour }
   /// Room at the right edge.
   private static let edge: CGFloat = 4
   /// The most lines without a time before "+2".
@@ -75,11 +80,13 @@ struct CalendarDaysView: View {
     self.count = count
     self.tabs = tabs
     _page = State(initialValue: Turning(hub))
+    let zoom = HourZoom(kept: Launch.looks)
+    _zoom = State(initialValue: zoom)
     // It opens an hour and a half before now.
     let now = Self.minute(.now)
     _at = State(
       initialValue: ScrollPosition(
-        idType: Int.self, y: max(0, Self.hour * CGFloat(now - 90) / 60 - 10)))
+        idType: Int.self, y: max(0, zoom.hour * CGFloat(now - 90) / 60 - 10)))
   }
 
   private static func minute(_ date: Date) -> Int {
@@ -118,9 +125,11 @@ struct CalendarDaysView: View {
           }
           .padding(.trailing, Self.edge)
         }
-        .frame(height: Self.hour * 24)
+        .frame(height: hour * 24)
       }
       .scrollPosition($at)
+      .simultaneousGesture(pinch)
+      .onChange(of: fingers) { if !fingers { pinchEnded() } }
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: {
         room.hours = $0
       }
@@ -193,10 +202,37 @@ struct CalendarDaysView: View {
     from = way > 0 ? shown.next : shown.prev
   }
 
+  // @feature:calendar.pinch-zoom
+  private var pinch: some Gesture {
+    MagnifyGesture()
+      .updating($fingers) { _, down, _ in down = true }
+      .onChanged { now in
+        guard held == nil else { return }
+        if !zoom.pinching {
+          pinched = true
+          zoom.begin(
+            y: now.startLocation.y, scrolled: room.hours.minY - room.grid.minY)
+        }
+        at.scrollTo(y: zoom.pinch(by: now.magnification, tall: room.hours.height))
+      }
+  }
+
+  /// Also one that iOS took away.
+  private func pinchEnded() {
+    guard zoom.pinching else { return }
+    zoom.end()
+    zoom.keep(in: Launch.looks)
+    // The fingers don't leave at once: the last one turns no page.
+    Task {
+      try? await Task.sleep(for: .milliseconds(300))
+      if !zoom.pinching { pinched = false }
+    }
+  }
+
   private var swipe: some Gesture {
     DragGesture(minimumDistance: 24).onEnded { drag in
       let x = drag.predictedEndTranslation.width
-      guard held == nil, abs(x) > 90,
+      guard held == nil, !pinched, abs(x) > 90,
         abs(drag.translation.width) > 1.5 * abs(drag.translation.height)
       else { return }
       go((x < 0) == (direction == .leftToRight) ? 1 : -1)
@@ -314,7 +350,7 @@ struct CalendarDaysView: View {
         Text(Words.hour(h)).type(Typography.micro).foregroundStyle(Tone.mutedForeground)
           .lineLimit(1).minimumScaleFactor(0.7)
           .frame(height: 14)
-          .offset(y: Self.hour * CGFloat(h) - 7)
+          .offset(y: hour * CGFloat(h) - 7)
       }
     }
     .padding(.trailing, 6)
@@ -325,7 +361,7 @@ struct CalendarDaysView: View {
   private var grid: some View {
     Canvas { draw, size in
       for h in 1..<24 {
-        let y = Self.hour * CGFloat(h)
+        let y = hour * CGFloat(h)
         draw.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(line))
       }
       for i in 0..<count {
@@ -342,10 +378,10 @@ struct CalendarDaysView: View {
         GeometryReader { room in
           ZStack(alignment: .topLeading) {
             Color.clear.contentShape(.rect)
-              .onTapGesture { spot = Spot(date: day.date, minute: Int($0.y / Self.hour * 60)) }
+              .onTapGesture { spot = Spot(date: day.date, minute: Int($0.y / hour * 60)) }
               .accessibilityHidden(true)
             // Under the blocks, so nothing at this minute is struck through.
-            if day.today { NowLine(hour: Self.hour) }
+            if day.today { NowLine(hour: hour) }
             ForEach(day.blocks) { block($0, on: day, wide: room.size.width) }
           }
         }
@@ -374,11 +410,11 @@ struct CalendarDaysView: View {
           grab: stretching ? own.y - tall : own.y, to: place)
       }
     })
-    .offset(x: own * CGFloat(b.column) + 1, y: Self.hour * CGFloat(b.start) / 60)
+    .offset(x: own * CGFloat(b.column) + 1, y: hour * CGFloat(b.start) / 60)
   }
 
   private func height(_ start: Int, _ end: Int?) -> CGFloat {
-    max(chip, end.map { Self.hour * CGFloat($0 - start) / 60 } ?? 0)
+    max(chip, end.map { hour * CGFloat($0 - start) / 60 } ?? 0)
   }
 
   // MARK: - Dragging
@@ -405,7 +441,7 @@ struct CalendarDaysView: View {
         .frame(width: max(0, wide - 2), height: height(minute, end))
         .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
         .offset(
-          x: wide * CGFloat(held.to.day) + 1, y: Self.hour * CGFloat(minute) / 60)
+          x: wide * CGFloat(held.to.day) + 1, y: hour * CGFloat(minute) / 60)
     }
     .animation(still ? nil : .snappy(duration: 0.15), value: held)
     .allowsHitTesting(false)
@@ -440,12 +476,12 @@ struct CalendarDaysView: View {
     let y = Double(finger.y - room.grid.minY)
     if now.stretching {
       now.newEnd = CalendarDrag.end(
-        y: y - Double(now.grab), start: now.from.minute ?? 0, hour: Double(Self.hour))
+        y: y - Double(now.grab), start: now.from.minute ?? 0, hour: Double(hour))
     } else {
       now.to = CalendarDrag.place(
         x: Double(finger.x - room.grid.minX), y: y, grab: Double(now.grab),
         top: Double(room.hours.minY - room.grid.minY), width: Double(room.grid.width), days: count,
-        hour: Double(Self.hour), mirrored: direction == .rightToLeft)
+        hour: Double(hour), mirrored: direction == .rightToLeft)
     }
     if now != held { held = now }
     let hours = room.hours
