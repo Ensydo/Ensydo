@@ -783,6 +783,7 @@ pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s
     let mut out: Vec<&'s str> = Vec::new();
     // An empty line that's there again once a line follows it.
     let mut gap: Option<&&'s str> = None;
+    let mut once: Option<BTreeMap<&str, bool>> = None;
     let (mut at, mut clashes) = (0usize, 0usize);
     let mut hunks = hunks.into_iter().peekable();
     while let Some((side, hunk)) = hunks.next() {
@@ -831,13 +832,54 @@ pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s
             put(&mut out, &mut gap, &mine);
         } else {
             clashes += 1;
-            for (s, h) in &region {
-                put(&mut out, &mut gap, written(*s, h));
+            // What each side wrote first, when that's at the same place.
+            let first = region
+                .first()
+                .map(|(s, h)| (*s, h.b1_start, written(*s, h)));
+            let mut others = first.and_then(|(side, at, lines)| {
+                let i = region.iter().position(|(s, _)| *s != side)?;
+                let (s, h) = region.get(i)?;
+                let once = once.get_or_insert_with(|| once_in_each([a, o, b]));
+                (h.b1_start == at).then(|| (i, moved_here(lines, written(*s, h), once)))
+            });
+            for (i, (s, h)) in region.iter().enumerate() {
+                let moved = others.take_if(|(at, _)| *at == i).map_or(0, |(_, n)| n);
+                let lines = written(*s, h).get(moved..).unwrap_or_default();
+                put(&mut out, &mut gap, lines);
             }
         }
     }
     put(&mut out, &mut gap, o.get(at..).unwrap_or_default());
     (out, clashes)
+}
+
+/// Every written line of the three texts, and whether each of them has it exactly once.
+fn once_in_each<'s>(texts: [&[&'s str]; 3]) -> BTreeMap<&'s str, bool> {
+    let mut times: BTreeMap<&str, [usize; 3]> = BTreeMap::new();
+    for (i, text) in texts.iter().enumerate() {
+        for line in text.iter().filter(|line| !blank(line)) {
+            if let Some(n) = times.entry(line).or_default().get_mut(i) {
+                *n += 1;
+            }
+        }
+    }
+    let once = times.into_iter().map(|(line, n)| (line, n == [1; 3]));
+    once.collect()
+}
+
+/// How many of `second`'s first lines both sides moved here: they're the first of `first` too, and
+/// the base and both sides have each exactly once. Both wrote them at the same place, so one of
+/// them is enough, and nobody wrote them twice. (Empty lines between them don't matter.)
+fn moved_here(first: &[&str], second: &[&str], once: &BTreeMap<&str, bool>) -> usize {
+    let mut above = first.iter().filter(|line| !blank(line));
+    let mut moved = 0;
+    for (i, line) in second.iter().enumerate().filter(|(_, line)| !blank(line)) {
+        if above.next() != Some(line) || once.get(line) != Some(&true) {
+            break;
+        }
+        moved = i + 1;
+    }
+    moved
 }
 
 /// Adds `lines` to `out`, with the empty line `gap` before them if they'd run together without it.
@@ -1244,6 +1286,64 @@ mod tests {
         assert!(lcs(&a, &b, 5).is_none());
         // What both start with costs nothing.
         assert!(lcs(&a, &a, 0).is_some());
+    }
+
+    fn merged(older: &str, base: &str, newer: &str) -> String {
+        let lines = |s| str::split(s, '\n').collect::<Vec<_>>();
+        let (a, o, b) = (lines(older), lines(base), lines(newer));
+        apply_change(&a, &o, &b).0.join("\n")
+    }
+
+    /// Two devices turned the checklist on and off, which puts its boxes below the notes: to the
+    /// line diff, both moved the note's line up.
+    #[test]
+    fn a_line_both_sides_moved_is_there_once() {
+        let base = "top\n\n- [ ] one\n- [ ] two\n\nnote";
+        let mine = "top\n\nnote\n\nmine\n\n- [ ] one\n- [ ] two";
+        let theirs = "top\n\nnote\n\ntheirs\n\n- [ ] one\n- [ ] two";
+        for (older, newer) in [(mine, theirs), (theirs, mine)] {
+            let text = merged(older, base, newer);
+            let mut lines: Vec<&str> = text.lines().filter(|l| !blank(l)).collect();
+            assert_eq!(lines.get(..2), Some(&["top", "note"][..]), "{text}");
+            lines.sort_unstable();
+            let all = ["- [ ] one", "- [ ] two", "mine", "note", "theirs", "top"];
+            assert_eq!(lines, all, "{text}");
+        }
+        // A block with its heading, and what each wrote below it.
+        assert_eq!(
+            merged("1\n2\n# x\ny\neggs", "# x\ny\n1\n2", "1\n2\n# x\ny\nbread"),
+            "1\n2\n# x\ny\neggs\nbread"
+        );
+    }
+
+    #[test]
+    fn a_line_somebody_wrote_twice_stays_twice() {
+        // Put in by both, each on its own: nobody moved it.
+        assert_eq!(
+            merged("milk\n1\n2", "1\n2", "1\n2\nmilk"),
+            "milk\n1\n2\nmilk"
+        );
+        // Written under another name by each: that may be two calls.
+        assert_eq!(
+            merged(
+                "Ann\nBen\n- call\nCarl",
+                "Ann\n- call\nBen\nCarl",
+                "Ann\nBen\nCarl\n- call"
+            ),
+            "Ann\nBen\n- call\nCarl\n- call"
+        );
+        // One side wrote it a second time while the other moved it.
+        for (older, newer) in [
+            ("1\nx\n2\nx\n3", "x\n1\n2\n3"),
+            ("x\n1\n2\n3", "1\nx\n2\nx\n3"),
+        ] {
+            assert_eq!(merged(older, "1\nx\n2\n3", newer), "x\n1\n2\nx\n3");
+        }
+        // The base had it twice.
+        assert_eq!(
+            merged("x\n1\nx\n2", "x\n1\nx", "0\nx\n1\nx"),
+            "0\nx\n1\nx\n2"
+        );
     }
 
     /// Or an edit in a long repetitive note would shift the lines after it, and a merge write
