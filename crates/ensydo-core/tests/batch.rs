@@ -2014,11 +2014,13 @@ fn duplicate_copies_each_with_its_subtasks_right_below_it_and_undo_purges_the_co
             files_left: false
         }
     );
+    // The copies, without their history.
+    let task = |r: &LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == "item");
     let made: Vec<String> = w
         .records
-        .keys()
-        .filter(|k| !before.contains(k))
-        .cloned()
+        .iter()
+        .filter(|(k, r)| !before.contains(k) && task(r))
+        .map(|(k, _)| k.clone())
         .collect();
     assert_eq!(made.len(), 2, "{made:?}");
     let top = made

@@ -77,7 +77,7 @@ use crate::boundary::{Answer, Bytes, Effect, SyncOp, TransferOp};
 use crate::feature::Effects;
 use crate::features::account::api::Failure;
 use crate::features::sync::host::{Bridge, Expects};
-use crate::features::sync::{Engine, Host, store_history};
+use crate::features::sync::{Engine, History, Host};
 
 /// The largest file local mode keeps (the web's `LOCAL_FILES.maxFileBytes`): 100 MiB.
 #[cfg(feature = "screens")]
@@ -1148,12 +1148,13 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
             host.spawn_task(async move {
                 gate.wait().await;
                 let engine = slot.borrow().clone();
-                let result = match engine.as_ref() {
-                    Some(engine) => run(engine, event).await.unwrap_or_else(Outcome::Failed),
+                let history = History::of(engine.as_ref());
+                let result = match engine {
+                    Some(engine) => run(&engine, event).await.unwrap_or_else(Outcome::Failed),
                     None => Outcome::Failed(Failure::code("not_open")),
                 };
                 ended(call, result, |e| bridge.tell(e));
-                store_history(engine.as_deref()).await;
+                history.store().await;
             });
             host.run_tasks(fx);
         }
@@ -1185,16 +1186,17 @@ fn spawn_transfer<F, Fut>(
     host.spawn_task(async move {
         gate.wait().await;
         let engine = slot.borrow().clone();
+        let history = History::of(engine.as_ref());
         let io = Io {
             bridge: Rc::clone(&bridge),
             live,
         };
-        let result = match engine.clone() {
+        let result = match engine {
             Some(engine) => flow(engine, io).await.unwrap_or_else(Outcome::Failed),
             None => Outcome::Failed(Failure::code("not_open")),
         };
         ended(call, result, |e| bridge.tell(e));
-        store_history(engine.as_deref()).await;
+        history.store().await;
     });
     host.run_tasks(fx);
 }

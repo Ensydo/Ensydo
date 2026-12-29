@@ -17,7 +17,7 @@ pub mod random;
 pub(crate) mod turns;
 
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use ensydo_kernel::js::stringify;
 use ensydo_kernel::merge::{Obj, set_fields};
@@ -584,8 +584,9 @@ impl Host {
         self.exec.spawn(Box::pin(async move {
             opened.wait().await;
             let engine = slot.borrow().clone();
-            task(engine.clone()).await;
-            store_history(engine.as_deref()).await;
+            let history = History::of(engine.as_ref());
+            task(engine).await;
+            history.store().await;
         }));
     }
 
@@ -630,7 +631,8 @@ impl Host {
         self.exec.spawn(Box::pin(async move {
             opened.wait().await;
             let engine = slot.borrow().clone();
-            let (which, error) = match engine.clone() {
+            let history = History::of(engine.as_ref());
+            let (which, error) = match engine {
                 Some(engine) => {
                     let (was, done) = call(engine).await;
                     (was.unwrap_or(which), done.err().map(|e| e.to_string()))
@@ -643,7 +645,7 @@ impl Host {
                 bridge.tell(Effect::Sync(SyncOp::PushSoon));
             }
             bridge.tell(Effect::Sync(SyncOp::Done { call: which, error }));
-            store_history(engine.as_deref()).await;
+            history.store().await;
         }));
     }
 
@@ -730,10 +732,11 @@ impl Host {
         self.exec.spawn(Box::pin(async move {
             opened.wait().await;
             let engine = slot.borrow().clone();
-            for effect in task(engine.clone()).await {
+            let history = History::of(engine.as_ref());
+            for effect in task(engine).await {
                 bridge.tell(effect);
             }
-            store_history(engine.as_deref()).await;
+            history.store().await;
         }));
         self.run(fx);
     }
@@ -782,10 +785,22 @@ impl Host {
 
 /// Stores the activity history of the edits a call made, after its answer. Until then it's in memory
 /// alone, and gone with the app; waiting for the next sync lost all of what was done offline
-/// (HAGBfzv4).
-pub(crate) async fn store_history(engine: Option<&Engine>) {
-    if let Some(engine) = engine.filter(|e| e.history_waits()) {
-        let _ = engine.history_written().await;
+/// (HAGBfzv4). It doesn't hold the engine while the call runs: one can wait minutes for a model's
+/// answer, and leaving the profile goes by who holds it.
+pub(crate) struct History(Option<Weak<Engine>>);
+
+impl History {
+    /// Of a call on `engine`.
+    pub(crate) fn of(engine: Option<&Rc<Engine>>) -> Self {
+        Self(engine.map(Rc::downgrade))
+    }
+
+    /// The call is done.
+    pub(crate) async fn store(self) {
+        let engine = self.0.and_then(|e| e.upgrade());
+        if let Some(engine) = engine.filter(|e| e.history_waits()) {
+            let _ = engine.history_written().await;
+        }
     }
 }
 
