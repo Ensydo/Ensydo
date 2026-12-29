@@ -48,6 +48,8 @@ public final class NewTask {
     public var unnamed = ""
     /// As `take` gave them.
     public var picks: JSON = .object([:])
+    /// The words of its title that stay words (`NewTask.asText`).
+    public var asText: [String] = []
 
     public init() {}
 
@@ -93,6 +95,9 @@ public final class NewTask {
   /// What was read out of the title, and the title it was read from.
   public private(set) var read: (text: String, what: QuickAdd)?
 
+  /// Words read as a date or a deadline that are to stay words, in lower case as the core reads
+  /// them.
+  @ObservationIgnored private var asText: [String] = []
   @ObservationIgnored private let session: Session
   @ObservationIgnored private let from: AddedFrom
   @ObservationIgnored private var title = ""
@@ -112,6 +117,16 @@ public final class NewTask {
 
   public func pick(_ edit: Edit) { next { await $0.ask(edit) } }
 
+  /// A tap on a mark: its words stay in the title and mean nothing.
+  public func keep(asText words: String) {
+    let words = words.lowercased()
+    next {
+      guard !$0.asText.contains(words) else { return }
+      $0.asText.append(words)
+      await $0.ask(nil)
+    }
+  }
+
   /// The checklist button: on, the notes' checkbox lines become the checklist's; off, its lines go
   /// to the notes, so nothing written is lost. Nil when the core can't say.
   public func switched(_ draft: Draft) async -> Draft? {
@@ -128,22 +143,25 @@ public final class NewTask {
     return next
   }
 
-  /// The picks go too: the next task starts with none. Returns those of this one, every tap before
-  /// this answered.
-  public func take() async -> JSON {
-    var taken: JSON = .object([:])
+  /// The picks go too, and what stays words: the next task starts with none. Puts those of this
+  /// one into `draft`, every tap before this answered.
+  public func take(_ draft: Draft) async -> Draft {
+    var taken = draft
     await next {
-      taken = $0.picks
+      taken.picks = $0.picks
+      taken.asText = $0.asText
       $0.picks = .object([:])
+      $0.asText = []
       await $0.ask(nil)
     }.value
     return taken
   }
 
   /// After a failed add: what was taken, but for what was picked anew since.
-  public func restore(_ taken: JSON) {
+  public func restore(_ taken: Draft) {
     next {
-      if case .object(let old) = taken, case .object(let new) = $0.picks {
+      $0.asText = taken.asText + $0.asText.filter { !taken.asText.contains($0) }
+      if case .object(let old) = taken.picks, case .object(let new) = $0.picks {
         var both = old.merging(new) { $1 }
         // Several can be on: the new ones join the old.
         if let was = old["tags"]?.array, let tags = new["tags"]?.array {
@@ -169,11 +187,12 @@ public final class NewTask {
 
   private func ask(_ edit: Edit?) async {
     let text = title
-    guard let answer = await session.draftCard(text, from: from, picks: picks, edit: edit?.json)
+    guard let answer = await session.draftCard(
+      text, asText: asText, from: from, picks: picks, edit: edit?.json)
     else { return }
     picks = answer.picks
     let blank = text.allSatisfy(\.isWhitespace)
-    let what = blank ? nil : await session.preview(text, picked: answer.picked)
+    let what = blank ? nil : await session.preview(text, asText: asText, picked: answer.picked)
     card = answer.card
     goes = answer.goes
     read = what.map { (text, $0) }

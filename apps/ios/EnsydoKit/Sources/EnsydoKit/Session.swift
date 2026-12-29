@@ -1995,19 +1995,27 @@ public final class Session {
   ) -> JSON {
     [
       "feature": "add", "event": "add",
-      "input": ["text": .string(text), "ignored": [], "now": now, "note": .bool(note)],
+      "input": [
+        "text": .string(text), "ignored": .array((draft?.asText ?? []).map(JSON.string)),
+        "now": now, "note": .bool(note),
+      ],
       "from": from.json, "notebooks": [], "draft": draft?.json ?? .null,
     ]
   }
 
   /// A new task's card as the core makes it of `picks` and `text`, after `edit`.
-  func draftCard(_ text: String, from: AddedFrom, picks: JSON, edit: JSON?) async -> DraftCard? {
+  func draftCard(
+    _ text: String, asText: [String] = [], from: AddedFrom, picks: JSON, edit: JSON?
+  ) async -> DraftCard? {
     guard let driver else { return nil }
     let list: JSON = if case .list(let id) = from { .string(id) } else { .null }
     let input: JSON = [
       "picks": picks,
       "title": [
-        "input": ["text": .string(text), "ignored": [], "now": now, "note": false],
+        "input": [
+          "text": .string(text), "ignored": .array(asText.map(JSON.string)), "now": now,
+          "note": false,
+        ],
         "from": from.json,
       ],
       "list": list, "now": now, "edit": edit ?? .null,
@@ -2029,11 +2037,15 @@ public final class Session {
     }.value
   }
 
-  /// What `add` would read out of `text`; `picked`: a date was, so its date words stay words.
-  public func preview(_ text: String, picked: Bool = false) async -> QuickAdd? {
+  /// What `add` would read out of `text`; `picked`: a date was, so its date words stay words, as
+  /// those `asText` do.
+  public func preview(
+    _ text: String, asText: [String] = [], picked: Bool = false
+  ) async -> QuickAdd? {
     guard let driver else { return nil }
     let input: JSON = [
-      "text": .string(text), "ignored": [], "now": now, "note": false, "picked": .bool(picked),
+      "text": .string(text), "ignored": .array(asText.map(JSON.string)), "now": now,
+      "note": false, "picked": .bool(picked),
     ]
     return await Task.detached(priority: .userInitiated) {
       driver.quickAdd(input).flatMap {
