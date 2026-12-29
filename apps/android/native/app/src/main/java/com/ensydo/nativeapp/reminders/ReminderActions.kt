@@ -480,6 +480,11 @@ object ReminderActions {
             queue.add(note)
         }
 
+        /** A sharing flow's end, as the core words it. */
+        override fun onSharing(done: String) {
+            queue.add(JSONObject(done))
+        }
+
         /** The first note [match] takes within [ms] and the deadline and before the core [died], else null (the notes before it are dropped). */
         fun <T> await(ms: Long, stop: () -> Boolean = this.stop, match: (Any) -> T?): T? {
             val until = minOf(System.nanoTime() + ms * 1_000_000, deadline)
