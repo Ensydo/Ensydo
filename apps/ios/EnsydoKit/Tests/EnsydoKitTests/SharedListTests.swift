@@ -163,6 +163,27 @@ struct SharedListTests {
       $0.parts.flatMap(\.rows).first?.task.who?.name == "Ben"
     }
     #expect(named.parts.flatMap(\.rows).first?.task.who?.id == him.id)
+
+    // The list can be filtered by who has its tasks.
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let page = Listing(list, ann.hub, kept: kept)
+    page.filter.tap(person: him.id)
+    let watching = Task { await page.run() }
+    defer { watching.cancel() }
+    func offers() -> ListFilters? { page.shown.model?.filters }
+    for _ in 0..<250 where offers()?.person == nil { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(offers()?.person?.person.name == "Ben")
+    #expect(offers()?.person?.person.pick == .only)
+    #expect(page.shown.model?.parts.flatMap(\.rows).map(\.task.title) == ["Book the cabin"])
+    watching.cancel()
+    page.filter.tap(person: him.id)
+    let without = Task { await page.run() }
+    defer { without.cancel() }
+    for _ in 0..<250 where offers()?.person?.person.pick != .without {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(page.shown.model?.parts.flatMap(\.rows).isEmpty == true)
+
     ann.assign([task], to: nil)
     _ = try await screen(ben, .task(task), as: TaskCard.self) { $0.assignee == nil }
 

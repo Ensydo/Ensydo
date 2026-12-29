@@ -15,7 +15,7 @@ struct ListPage: View {
     _model = State(initialValue: Listing(place.id, hub, kept: Launch.looks))
   }
 
-  @State private var filtering = false
+  @State private var filtering: FilterBy?
   /// The page after a drop, until the core has it: the row stays where it was let go.
   @State private var dropped: [ListScreen.Line]?
   @State private var picking = Picking()
@@ -87,8 +87,8 @@ struct ListPage: View {
     ) { model.filter.keep($0) }
     // A board's columns go sideways.
     .jumps(board == nil ? model.shown.model.map(headings) : nil, finding: finding)
-    .sheet(isPresented: $filtering) {
-      TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
+    .sheet(item: $filtering) {
+      FilterSheet(by: $0, offers: model.shown.model?.filters, filter: $model.filter)
     }
     .selecting(picking)
     .modifier(Leaving(now: leaving))
