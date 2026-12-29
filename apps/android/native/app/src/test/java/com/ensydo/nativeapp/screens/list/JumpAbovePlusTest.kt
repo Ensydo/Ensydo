@@ -266,6 +266,23 @@ class JumpAbovePlusTest : NotesComposeTest() {
         assertTrue("$card over ${at("jump-menu-button")}", card.bottom <= at("jump-menu-button").top)
     }
 
+    // Without the switch it ends above the + and the button beside it.
+    // @feature:board.cards
+    @Test
+    fun a_columns_last_card_ends_above_the_plus() {
+        dev = DevState()
+        page { Board(longBoard()) }
+        for (s in listOf(BarShape.Five, BarShape(five = true, height = Bar.TALLEST))) {
+            rule.runOnIdle { shape = s }
+            rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("card-long0").or(hasTestTag("card-long29"))) and hasAnyAncestor(hasTestTag("column-none")))
+                .performScrollToIndex(29)
+            rule.waitForIdle()
+            val card = at("card-long29")
+            val top = minOf(at("new-task").top, at("jump-menu-button").top)
+            assertTrue("$card over $top", card.bottom <= top - 8.px)
+        }
+    }
+
     @Test
     @Config(qualifiers = "w800dp-h1280dp-xhdpi")
     fun a_tablet_has_none() {

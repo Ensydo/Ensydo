@@ -38,6 +38,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -218,6 +220,10 @@ fun BoardColumns(
         else if (dragged) state.scroll { with(fling) { performFling(0f) } }
     }
     var origin by remember { mutableStateOf(Offset.Zero) }
+    // Where the bar begins, however far down the board goes on under it or, its page's header not folded, off the screen.
+    var screen by remember { mutableIntStateOf(0) }
+    val under = with(LocalDensity.current) { bottomRoom().toPx() }
+    val clear by rememberUpdatedState { screen - under }
     val haptics = rememberHaptics()
     // A card held and let go still is selected, as a row is.
     val hold = LocalRowSelection.current.hold
@@ -243,7 +249,7 @@ fun BoardColumns(
                 val dy = when {
                     box == null || list == null -> 0f
                     drag.finger.y < box.top + edge && list.canScrollBackward -> -SPEED
-                    drag.finger.y > box.bottom - edge && list.canScrollForward -> SPEED
+                    drag.finger.y > minOf(box.bottom, clear()) - edge && list.canScrollForward -> SPEED
                     else -> 0f
                 }
                 return Offset(dx, dy)
@@ -261,7 +267,10 @@ fun BoardColumns(
     Box(
         modifier
             .fillMaxWidth()
-            .onGloballyPositioned { origin = it.positionInRoot() }
+            .onGloballyPositioned {
+                origin = it.positionInRoot()
+                screen = it.findRootCoordinates().size.height
+            }
             .then(if (onDrop != null) Modifier.boardDrag(drag, { origin }, haptics::press, onDrop, hold = { hold }, listDrop = LocalListDrop.current) else Modifier),
     ) {
         LazyRow(
@@ -420,7 +429,7 @@ const val COLUMN_WIDTH = 320
 const val MIN_COLUMN_WIDTH = 200
 const val MAX_COLUMN_WIDTH = 640
 
-/** The bottom's room under a column's cards, or a page that lays itself out: the bottom bar floats over it. */
+/** The bottom's room under a page that lays itself out, and what the bottom bar takes of one that runs on under it. */
 @Composable
 internal fun bottomRoom(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp + barGrown()
 
@@ -442,15 +451,19 @@ private fun TasksColumn(
     tone: Color?,
 ) {
     val c = LocalColors.current
-    val list = remember(column.key) { drag.lists.getOrPut(column.key) { LazyListState() } }
+    // (Saved with the page: the column is where it was after a task, another page or a restart.)
+    val list = rememberLazyListState()
+    DisposableEffect(drag, column.key, list) {
+        drag.lists[column.key] = list
+        onDispose { if (drag.lists[column.key] === list) drag.lists.remove(column.key) }
+    }
     FingerScrolls(list) { drag.onScrolls(it) }
     DisposableEffect(column.key) { onDispose { drag.bounds.remove(column.key) } }
     // The tasks without a section: named after the list while it has none, else "No section".
     val head = column.head ?: PartHead.Section("", if (board.hasSections) stringResource(R.string.no_section) else board.name)
-    // The column's grey runs to its last card, one rounded box (the web's), the bottom bar's room under it.
-    Column(modifier.fillMaxHeight().padding(bottom = bottomRoom()).testTag("column-${column.key}")) {
-        val room = jumpRoom()
-        Column(if (cards) Modifier.columnGround(list, c.cardsColumn, room) else Modifier) {
+    // The column's grey runs to its last card, one rounded box (the web's); the cards run on under the bottom bar.
+    Column(modifier.fillMaxHeight().testTag("column-${column.key}")) {
+        Column(if (cards) Modifier.columnGround(list, c.cardsColumn) else Modifier) {
             // A section's column: its ⋯ (rename, move, delete) and its name edited in place, as a list's section heading.
             // @feature:board.columns
             val section = (column.head as? PartHead.Section)?.takeIf { menus != null }
@@ -464,7 +477,7 @@ private fun TasksColumn(
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f, fill = false).onGloballyPositioned { drag.bounds[column.key] = Rect(it.positionInRoot(), it.size.toSize()) },
                 state = list,
-                contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = (if (cards) CARDS_PAD else 0.dp) + room),
+                contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = (if (cards) CARDS_PAD else 0.dp) + columnRoom()),
                 verticalArrangement = Arrangement.spacedBy(if (cards) CARD_GAP else 0.dp),
             ) {
                 items(column.cards, key = { it.id }, contentType = { "card" }) { card ->
@@ -494,7 +507,7 @@ internal fun routineAddLabel(id: String, name: String): String =
 @Composable
 internal fun RoutinesColumn(routines: List<ListRoutine>, addLabel: String, taps: RoutineTaps, faces: RoutineFaces, modifier: Modifier) {
     val c = LocalColors.current
-    Column(modifier.fillMaxHeight().padding(bottom = bottomRoom()).testTag("habits-column")) {
+    Column(modifier.fillMaxHeight().testTag("habits-column")) {
         Column {
             val add = taps.add
             HeadingRow(
@@ -506,7 +519,7 @@ internal fun RoutinesColumn(routines: List<ListRoutine>, addLabel: String, taps:
                 iconColor = c.mutedForeground,
                 end = add?.let { a -> { HeadingIconButton(LucidePaths.Plus, addLabel, "list-habits-add", c.mutedForeground, a) } },
             )
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = jumpRoom())) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = columnRoom())) {
                 items(routines, key = { it.id }, contentType = { "routine" }) { r ->
                     ListRoutineRow(r, taps, faces[r.listId].orEmpty())
                 }
@@ -594,7 +607,7 @@ private fun DoneColumn(tasks: List<TaskRow>, ui: Chrome, onOpenTask: (TaskRow) -
     val c = LocalColors.current
     Column(modifier.fillMaxHeight().testTag("column-done")) {
         PartHeadingRow(PartHead.Completed, folded = false, onTap = null, background = c.background)
-        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = bottomRoom() + jumpRoom())) {
+        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = columnRoom())) {
             items(tasks, key = { it.id }, contentType = { "done" }) { t ->
                 TaskRowView(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)
             }
