@@ -100,6 +100,18 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
     app.buttons["undo"].tap()
     see(line, "the line after Undo")
+    // A second one, dragged above it by its grip.
+    app.field("add item").tap()
+    app.field("add item").enter("Find the hose")
+    app.field("add item").typeText("\n")
+    let grip = app.any("grip Find the hose")
+    see(grip, "the second line")
+    let hose = app.field("item Find the hose")
+    XCTAssertGreaterThan(hose.frame.minY, line.frame.minY)
+    let from = grip.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+    from.press(forDuration: 0.3, thenDragTo: from.withOffset(.init(dx: 0, dy: -50)))
+    look(1)
+    XCTAssertLessThan(hose.frame.minY, line.frame.minY, "the line didn't move up")
     app.buttons["close card"].tap()
     look(0.8)
 
