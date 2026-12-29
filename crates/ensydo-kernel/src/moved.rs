@@ -322,6 +322,10 @@ pub fn merge_into_moved(
         if set_by_move(kind, name) || name == BROUGHT_AT {
             continue;
         }
+        // Who joined counts only in a list: a routine of one's own has no `mode`, and nobody in it.
+        if kind == "habit" && name == "joined" && !copy_fields.contains_key("mode") {
+            continue;
+        }
         let strategy = strategy_of(kind, name);
         if strategy == Some(Strategy::Entries) {
             let there = copy_fields
@@ -1961,6 +1965,34 @@ mod tests {
             merge_into_moved(&copy, &kept, Some(&synced), &mut clock()).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn merge_into_moved_leaves_out_who_joined_a_routine_that_is_ones_own_now() {
+        let joined = json!({ "ann": { "t": "t2", "fields": { "since": "2026-11-01" } } });
+        let habit = |fields: Value, ts: Value| {
+            let mut p = payload(fields, "t0", ts);
+            p.insert("type".into(), json!("habit"));
+            p
+        };
+        let kept = habit(
+            json!({ "name": "run", "mode": "each", "joined": joined }),
+            json!({}),
+        );
+        let own = habit(json!({ "name": "run", "formerIds": ["old"] }), json!({}));
+        assert_eq!(
+            merge_into_moved(&own, &kept, None, &mut clock()).unwrap(),
+            None
+        );
+        // In another list each still does it: who joined goes along.
+        let each = habit(
+            json!({ "name": "run", "mode": "each", "formerIds": ["old"] }),
+            json!({}),
+        );
+        let merged = merge_into_moved(&each, &kept, None, &mut clock())
+            .unwrap()
+            .unwrap();
+        assert_eq!(field(&merged, "joined"), Some(&joined));
     }
 
     #[test]
