@@ -151,24 +151,62 @@ fn worked(task: &std::path::Path) -> Option<std::time::Duration> {
     Some(std::time::Duration::from_nanos(nanos))
 }
 
-/// That `read` is done with `text` in two seconds of work: one that looks through the whole rest
-/// at every mark isn't. What its thread worked, not the clock, since a busy machine makes a quick
-/// one wait, too; only where the system doesn't tell (not Linux) it's the time waited for it.
+/// That `read` takes a text four times as long about four times the work: one that looks through
+/// the whole rest at every mark takes sixteen times. `text` makes the text with its counts divided
+/// by what it's given (4 and 1). The two are compared with each other, on one thread, since a limit
+/// in seconds would check the machine as well: CI's needs twice as long as another one for the same
+/// text. Three tries, since what disturbs one (a neighbour that takes the cache) can make the whole
+/// look slower; to let a quadratic reader pass, it would have to make the part take over twice as
+/// long.
 #[cfg(test)]
-pub fn assert_quick(text: String, read: fn(&str)) {
+pub fn assert_linear(text: impl Fn(usize) -> String, read: fn(&str)) {
+    let (part, whole) = (text(4), text(1));
+    let start: String = whole.chars().take(20).collect();
+    let times = whole.len() * 10 / part.len().max(1);
+    assert!((35..=45).contains(&times), "{start:?} isn't four times it");
+    let mut tries = vec![];
+    for _ in 0..3 {
+        match growth(&start, &part, &whole, read) {
+            None => return,
+            Some(slow) => tries.push(slow),
+        }
+    }
+    panic!("more than linear for {start:?} (a part, the whole): {tries:?}");
+}
+
+/// One try of [`assert_linear`]: what `part` and `whole` took if `whole` took over six times as
+/// much (between the four of a linear reader and the sixteen of a quadratic one, nearer to four).
+#[cfg(test)]
+fn growth(
+    start: &str,
+    part: &str,
+    whole: &str,
+    read: fn(&str),
+) -> Option<(std::time::Duration, std::time::Duration)> {
     use std::sync::mpsc::{RecvTimeoutError, channel};
     use std::time::Duration;
-    const LIMIT: Duration = Duration::from_secs(2);
     const LOOK: Duration = Duration::from_millis(50);
-    let start: String = text.chars().take(20).collect();
+    /// What the clock itself is off by, for texts read in no time.
+    const SLACK: Duration = Duration::from_millis(5);
+    /// Of a part: one that would go on for minutes isn't waited for.
+    const STUCK: Duration = Duration::from_secs(60);
+    let (part, whole) = (part.to_owned(), whole.to_owned());
     let (sender, receiver) = channel();
     let (task_sender, task) = channel();
     std::thread::spawn(move || {
         let task = std::fs::read_link("/proc/thread-self").unwrap_or_default();
         let _ = task_sender.send(task.clone());
-        let before = worked(&task).unwrap_or_default();
-        read(&text);
-        let _ = sender.send(worked(&task).map(|after| after.saturating_sub(before)));
+        // Twice, for a steadier measure of the shorter one.
+        for texts in [[Some(&part), Some(&part)], [Some(&whole), None]] {
+            let before = worked(&task);
+            for text in texts.into_iter().flatten() {
+                read(text);
+            }
+            // (What a thread worked is brought up to date when it lets go of its core.)
+            std::thread::yield_now();
+            let took = before.and_then(|before| Some(worked(&task)?.saturating_sub(before)));
+            let _ = sender.send(took);
+        }
     });
     let task = task.recv().unwrap_or_default();
     // Whether the system tells: asked of this thread, as the reader's may have ended already.
@@ -176,24 +214,35 @@ pub fn assert_quick(text: String, read: fn(&str)) {
         .ok()
         .and_then(|own| worked(&own))
         .is_some_and(|own| !own.is_zero());
-    // The clock is an input elsewhere: the looks that found no answer yet measure here.
-    let mut waited = Duration::ZERO;
-    let took = loop {
-        match receiver.recv_timeout(LOOK) {
-            Ok(took) => break took.filter(|_| tells).unwrap_or(waited),
-            Err(RecvTimeoutError::Disconnected) => panic!("reading {start:?} failed"),
-            // One that would go on for minutes isn't waited for.
-            Err(RecvTimeoutError::Timeout) => {
-                waited += LOOK;
-                // (None of a system that tells: it just ended, its answer is there.)
-                let took = if tells { worked(&task) } else { Some(waited) };
-                if let Some(took) = took.filter(|took| *took > LIMIT) {
-                    break took;
+    // What the next reading took, or what it had when it went over `limit`.
+    let wait = |limit: Duration| {
+        let before = worked(&task).unwrap_or_default();
+        // The clock is an input elsewhere: the looks that found no answer yet measure here.
+        let mut waited = Duration::ZERO;
+        loop {
+            match receiver.recv_timeout(LOOK) {
+                Ok(took) => break took.filter(|_| tells).unwrap_or(waited),
+                Err(RecvTimeoutError::Disconnected) => panic!("reading {start:?} failed"),
+                Err(RecvTimeoutError::Timeout) => {
+                    waited += LOOK;
+                    // (None of a system that tells: it just ended, its answer is there.)
+                    let took = if tells {
+                        worked(&task).map(|now| now.saturating_sub(before))
+                    } else {
+                        Some(waited)
+                    };
+                    if let Some(took) = took.filter(|took| *took > limit) {
+                        break took;
+                    }
                 }
             }
         }
     };
-    assert!(took <= LIMIT, "too slow for {start:?}: {took:?}");
+    let part = wait(STUCK);
+    assert!(part <= STUCK, "a part of {start:?} alone took {part:?}");
+    let limit = part * 3 + if tells { SLACK } else { LOOK * 2 };
+    let whole = wait(limit);
+    (whole > limit).then_some((part / 2, whole))
 }
 
 #[cfg(all(test, feature = "screens"))]
@@ -223,6 +272,18 @@ mod tests {
             }
         }
         out + rest
+    }
+
+    /// The checker itself: a reader that looks through the rest at every mark doesn't pass.
+    #[test]
+    #[should_panic(expected = "more than linear")]
+    fn looking_ahead_at_every_mark_is_not_linear() {
+        assert_linear(
+            |part| "[".repeat(100_000 / part),
+            |text| {
+                let _ = std::hint::black_box(plain_labels(text, "["));
+            },
+        );
     }
 
     #[test]

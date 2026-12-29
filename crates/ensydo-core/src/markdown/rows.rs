@@ -794,8 +794,11 @@ mod tests {
 
     #[test]
     fn a_long_tables_rows_are_made_in_linear_time() {
-        crate::ahead::assert_quick("|a|b|\n|-|-|\n".repeat(6000), |text| {
-            let _ = rows(&parse(text));
-        });
+        crate::ahead::assert_linear(
+            |part| "|a|b|\n|-|-|\n".repeat(6000 / part),
+            |text| {
+                let _ = rows(&parse(text));
+            },
+        );
     }
 }
