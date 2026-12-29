@@ -14,6 +14,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::ahead::Ahead;
+use super::deletions::older_than;
 use super::{
     EngineError, FILE_CHECK_AFTER_MS, FileCheck, QueuedPurge, Result, SyncEngine, SyncRun, meta,
 };
@@ -649,6 +650,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let queued: BTreeSet<String> = queue.iter().map(|p| p.purge.id.clone()).collect_set();
             for p in &mut queue {
                 p.restored = true;
+                // Its numbers start over: none of the new ones is known to be the undone copy.
+                if p.undone.is_some() {
+                    p.purge.base_seq = Some(older_than(0));
+                }
             }
             queue.extend(
                 purges
@@ -663,6 +668,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         copies: None,
                         joined: Vec::new(),
                         restored: true,
+                        undone: None,
                     }),
             );
             queue
