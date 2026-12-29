@@ -3507,6 +3507,40 @@ describe('SyncEngine', () => {
       },
     );
 
+    it.each([
+      ['on the task, then completed', 'task'],
+      ['on its completed copy', 'copy'],
+    ] as const)(
+      'a title changed %s stays when another device completes the occurrence later, from the task as it was (AfgZ1ESQ)',
+      async (_, on) => {
+        const { a, b, list } = await twoDevices();
+        const tick = () => new Promise((r) => setTimeout(r, 5));
+        const id = await createItem(a, list, {
+          title: 'water plants',
+          order: 'a0',
+          priority: 1,
+          start: { date: '2026-10-11', time: null },
+          repeat: { freq: 'daily', interval: 1 },
+        });
+        for (const e of [a, b]) await e.sync();
+        const now = new Date(2026, 9, 11, 12, 0);
+        const changed = { title: 'water all plants', priority: 2 } as const;
+        if (on === 'task') await updateItem(a, id, changed);
+        const copy = (await completeItem(a, id, now))!;
+        await tick();
+        if (on === 'copy') await updateItem(a, copy, changed);
+        await tick();
+        expect(await completeItem(b, id, new Date(2026, 9, 11, 13, 0))).toBe(copy);
+        for (const e of [a, b, a]) await e.sync();
+        for (const e of [a, b]) {
+          const fields = ((await e.storage.get(copy))?.payload as ItemPayload).fields;
+          expect(fields).toMatchObject(changed);
+          // When it was done is still the later one's.
+          expect(fields.completedAt).toBe(new Date(2026, 9, 11, 13, 0).toISOString());
+        }
+      },
+    );
+
     it("a completed copy's line edited after its first push, whose answer was lost, is there once (S1AkmHuz)", async () => {
       const { server, a, b, copy, bodyOf } = await completedTwice('the big ones', {
         a: 'the big ones\nsoi',
