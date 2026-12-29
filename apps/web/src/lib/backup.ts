@@ -541,6 +541,7 @@ export async function restoreFrom(
   let spaces: Record<string, string> = {};
   let items: Record<string, string> = {};
   let reachable = true;
+  let here: ReturnType<typeof attachmentRefs> | undefined;
   await readBackup(fileChunks(file), {
     head: async ({ manifest, records }) => {
       const res = await engine.restoreBackup(records, manifest, opts);
@@ -561,8 +562,18 @@ export async function restoreFrom(
       // Only for what was restored (not a list left out, say). A task the server had deleted for
       // good came back under a new ID.
       const item = await engine.restoredAs(f.item, f.space);
-      if (!item) return;
-      f.item = item;
+      if (item) f.item = item;
+      else {
+        // Its task went to another list with the sync (a subtask follows its parent): so does it.
+        here ??= attachmentRefs(await engine.storage.all());
+        const at = here.find((ref) => ref.id === f.id);
+        if (!at) return;
+        f.space = at.space;
+        f.item = at.item;
+        // The server has it there, or takes none from here (a list only viewed).
+        const lacks = out.synced ? await missingFiles(engine, [at]).catch(() => [at]) : [at];
+        if (!lacks.length) return;
+      }
       await cache(db, f.id, f.data);
       try {
         // Offline, or the connection went after its retries (transport.ts): the rest isn't tried.
