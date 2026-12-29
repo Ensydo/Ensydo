@@ -6,6 +6,7 @@
  */
 import { itemChanges, updateItems, type Due, type ItemValues, type Task } from '@ensydo/kernel';
 import { app } from '../app.svelte';
+import type { Place } from '../workspace/actions.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
 import { aiStore } from './ask.svelte';
 import {
@@ -124,13 +125,17 @@ async function write(
     const list = w.fields.find((f) => f.field === 'list');
     if (!t || !list || list.after === t.listId) continue;
     const was = back?.get(w.id)?.moved;
-    const sections = new Map([t, ...ws.act.descendants(t.id)].map((x) => [x.id, x.section]));
+    // Where it was (another device may have moved it before the screen shows that)
+    let place: Place | undefined;
     const subs: [string, string | null][] = [];
-    const shared = sharedWith(t.listId) !== null;
+    let first = true;
     const copy = await ws.data.edit(async () => {
       const engine = ws.data.engine();
-      const to = await ws.act.moveTree(t.id, list.after as string, null, async (from, to) => {
-        if (from !== t.id) subs.push([to, sections.get(from) ?? null]);
+      const to = await ws.act.moveTree(t.id, list.after as string, null, async (from, to, at) => {
+        // (The task itself comes first.)
+        if (first) place = at;
+        else subs.push([to, at?.section ?? null]);
+        first = false;
         // Back where it was: each subtask in its section again.
         const section = was?.subs.find(([sub]) => sub === from)?.[1];
         if (section)
@@ -146,12 +151,18 @@ async function write(
     // Open in the details, they follow it to its copy.
     if (ws.sel.selectedId === t.id) ws.sel.selectedId = copy;
     const entry = done.find((d) => d.id === t.id);
-    const moved = { section: t.section, subs, shared };
+    if (!place) {
+      if (entry) entry.id = copy;
+      continue;
+    }
+    const shared = sharedWith(place.listId) !== null;
+    const moved = { section: place.section, subs, shared };
+    const fromThere = { ...list, before: place.listId };
     if (entry) {
       entry.id = copy;
-      entry.fields.push(list);
+      entry.fields.push(fromThere);
       entry.moved = moved;
-    } else done.push({ id: copy, title: w.title, fields: [list], moved });
+    } else done.push({ id: copy, title: w.title, fields: [fromThere], moved });
   }
 }
 
