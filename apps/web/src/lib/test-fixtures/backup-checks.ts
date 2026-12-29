@@ -529,6 +529,7 @@ export async function expectSame(
   into: Person,
   o?: { join?: boolean; played?: boolean },
 ) {
+  await into.engine.historyWritten();
   const here = await all(into.engine);
   const before = here.map(whole);
   const { out } = await restore(b, a, into, o);
@@ -615,6 +616,8 @@ export async function expectNewer(
   /** Who made changes since the backup */
   players: RandomUser[] = [],
 ) {
+  // (An edit's history is written right behind it: the last one's isn't the restore's.)
+  await into.engine.historyWritten();
   const before = await all(into.engine);
   let now: LocalRecord[] = [];
   const { c } = await restore(b, a, into, {
