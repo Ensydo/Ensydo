@@ -2356,6 +2356,36 @@ struct SessionTests {
     Issue.record("not missing: \(model.shown)")
   }
 
+  // @feature:tasks.add-to-calendar
+  @Test func aTaskWithADateIsAnEventForAnotherCalendar() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Call Grandma", from: .other))
+    _ = try await screen(s, .task(id), as: TaskCard.self)
+    #expect(await s.event(of: id) == nil)
+
+    s.when(id, .quick("2026-11-11", evening: false))
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.when.chip?.start?.word == .tomorrow }
+    let day = try #require(await s.event(of: id))
+    #expect(day.title == "Call Grandma")
+    #expect(day.allDay)
+    // The date itself, wherever the phone is.
+    for zone in ["Pacific/Auckland", "America/Los_Angeles", "Europe/Berlin"] {
+      var own = Calendar(identifier: .gregorian)
+      own.timeZone = try #require(TimeZone(identifier: zone))
+      let text = try #require(await s.calendarText(of: id))
+      let there = try #require(TaskEvent(id, text, own))
+      let midnight = own.date(from: DateComponents(year: 2026, month: 11, day: 11))
+      #expect(there.start == midnight)
+      #expect(there.end == midnight)
+    }
+
+    s.when(id, .time("18:00", ofDeadline: false))
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.when.chip?.start?.time != nil }
+    let timed = try #require(await s.event(of: id))
+    #expect(!timed.allDay)
+    #expect(timed.end > timed.start)
+  }
+
   @Test func aCardChangesTitleNotesDatesPriorityAndChecklist() async throws {
     let s = try await started()
     let id = try #require(await s.add("Call Grandma", from: .today))
