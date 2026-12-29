@@ -31,11 +31,12 @@ async function setUp() {
   const add = (title: string, order: string, parent: string | null = null) =>
     createItem(engine, list, { title, order, parent });
   // The rest of a big list, which none of these need.
-  for (let i = 0; i < 20; i++) await add(`filler ${i}`, `b${i}`);
+  for (let i = 0; i < 20; i++) await add(`filler ${i}`, `b${i + 10}`);
   const root = await add('root', 'a1');
   const kid = await add('kid', 'a0', root);
   const grandkid = await add('grandkid', 'a0', kid);
-  const kid2 = await add('kid2', 'a1', root);
+  // (Closer than the order a task put last would get: 'a1'.)
+  const kid2 = await add('kid2', 'a0V', root);
   const after = await add('after', 'a2');
   await createComment(engine, root, { body: 'on root', author: FAKE_USER_ID });
   await createComment(engine, grandkid, { body: 'on grandkid', author: FAKE_USER_ID });
@@ -109,10 +110,15 @@ describe("a task's tree is read by index, not its list's whole space", () => {
     // Without it (the CLI), it reads the list to find the next one.
     const found = await duplicateItem(engine, root);
     expect(wholeReads()).toBeGreaterThan(0);
+    // Moved up meanwhile: the one named isn't after it any more.
+    const stale = await duplicateItem(engine, root, { next: 'a0' });
+    // One with others above it.
+    const later = await duplicateItem(engine, after);
     const view = await titles();
     const order = (id: string) => view.tasks.get(id)!.order;
-    for (const copy of [given.id, found.id])
+    for (const copy of [given.id, found.id, stale.id])
       expect(order(copy) > order(root) && order(copy) < order(after)).toBe(true);
+    expect(order(later.id) > order(after) && order(later.id) < 'b10').toBe(true);
   });
 
   it('purges tasks with their comments', async () => {
