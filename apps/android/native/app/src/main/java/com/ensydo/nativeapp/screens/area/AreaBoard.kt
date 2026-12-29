@@ -63,6 +63,7 @@ import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.rememberRoutineFaces
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.FingerScrolls
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.ListMark
@@ -121,7 +122,7 @@ fun AreaBoard(
             key = { if (it < first) ROUTINES else board.columns[it - first].id },
         ) { page ->
             if (page < first) {
-                RoutinesColumn(board.routines, addLabel, routineTaps, faces, Modifier.fillMaxWidth())
+                RoutinesColumn(board.routines, addLabel, routineTaps, faces, ui, Modifier.fillMaxWidth())
             } else {
                 ListColumn(board.columns[page - first], cards, lines, board.options.view, ui, onOpenList, onOpenTask, onCheck, Modifier.fillMaxWidth())
             }
@@ -135,7 +136,7 @@ fun AreaBoard(
         ) {
             if (routines) {
                 item(key = ROUTINES, contentType = ROUTINES) {
-                    RoutinesColumn(board.routines, addLabel, routineTaps, faces, Modifier.width(width))
+                    RoutinesColumn(board.routines, addLabel, routineTaps, faces, ui, Modifier.width(width))
                 }
             }
             items(board.columns, key = { it.id }, contentType = { "column" }) { col ->
@@ -215,6 +216,7 @@ private fun ListColumn(
     val tone = sectionTone(column.color)
     Column(modifier.fillMaxHeight().testTag("area-column-${column.id}")) {
         val list = rememberLazyListState()
+        FingerScrolls(list) { ui.listDragging = it }
         Column(if (cards) Modifier.columnGround(list, ground) else Modifier) {
             PartHeadingRow(
                 PartHead.Section(column.id, name),

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.board.headerFirst
 import com.ensydo.nativeapp.screens.board.underHeader
 import com.ensydo.nativeapp.notes.PhoneTouch
 import org.junit.Assert.assertEquals
@@ -166,7 +167,7 @@ class PullSearchTest : NotesComposeTest() {
                     PullSearch(state, ui) {
                         LazyColumn(Modifier.fillMaxSize(), state) {
                             item { Box(Modifier.height(100.dp)) }
-                            item { LazyColumn(underHeader(0, state).testTag("cards")) { items(60) { Box(Modifier.height(44.dp)) } } }
+                            item { LazyColumn(underHeader(0).headerFirst(state).testTag("cards")) { items(60) { Box(Modifier.height(44.dp)) } } }
                         }
                     }
                 }
