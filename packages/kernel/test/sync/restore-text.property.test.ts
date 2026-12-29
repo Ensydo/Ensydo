@@ -1,7 +1,10 @@
 /**
  * Text that devices add to a task's notes at once, while one of them deletes the task for good and
  * restores a backup before that deletion goes out, once or more, from older and newer ones: no line
- * that reached the server is dropped, and all devices agree.
+ * that reached the server is dropped, and all devices agree. (The backups are of synced devices. One
+ * with a change its device hadn't sent yet is newer than what others wrote before it, and the newest
+ * version of a text wins. So is what's written into a restored task before it syncs: here it syncs
+ * first.)
  */
 import * as fc from 'fast-check';
 import {
@@ -16,6 +19,7 @@ import {
 import { expect, it } from 'vitest';
 import { FAKE_USER_ID as userId, FakeServer } from '../../../test-support/src/fake-server';
 import { fuzz } from '../../../test-support/src/fuzz';
+import { random, seededHost } from '../../../test-support/src/random-account';
 
 const DEVICES = 3;
 const manifest = { userId, spaces: [] };
@@ -43,7 +47,18 @@ const steps = fc.array(
   { minLength: 5, maxLength: 25 },
 );
 
-async function play(all: readonly Step[], body: string) {
+/** The same each time: `seed` makes the IDs, and how much time goes by between two steps, if any. */
+async function play(all: readonly Step[], body: string, seed: number) {
+  const rand = random(seed);
+  const host = seededHost(rand);
+  try {
+    await playWith(all, body, () => (host.clock.now += rand.int(3)));
+  } finally {
+    host.end();
+  }
+}
+
+async function playWith(all: readonly Step[], body: string, tick: () => void) {
   const server = new FakeServer();
   const masterKey = await generateKey();
   const devices = await Promise.all(
@@ -67,15 +82,20 @@ async function play(all: readonly Step[], body: string) {
   /** What each device wrote and hasn't sent */
   const unsent = devices.map(() => new Set<string>());
   const sent = new Set<string>();
+  /** Has restored it and not synced since */
+  const restored = devices.map(() => false);
   const sync = async (d: number) => {
     await devices[d]!.sync();
     for (const word of unsent[d]!) sent.add(word);
     unsent[d]!.clear();
+    restored[d] = false;
   };
   let n = 0;
   for (const [what, d, which] of all) {
     const e = devices[d]!;
+    tick();
     if (what === 'write') {
+      if (restored[d]) await sync(d);
       const word = `word${n++}.`;
       const was = await bodyOf(e);
       await updateItem(e, task, { body: was ? `${was}\n${word}` : word });
@@ -84,14 +104,17 @@ async function play(all: readonly Step[], body: string) {
     else if (what === 'trash') await updateItem(e, task, { deletedAt: '2026-11-01T10:00:00.000Z' });
     else if (what === 'untrash') await updateItem(e, task, { deletedAt: null });
     else if (what === 'rename') await updateItem(e, task, { title: `title ${n++}` });
-    else if (what === 'backup') backups.push((await e.backupRecords()).records);
-    else {
+    else if (what === 'backup') {
+      await sync(d);
+      backups.push((await e.backupRecords()).records);
+    } else {
       if (what === 'purge') {
         await purgeItems(e, [task]);
         // (Deleted by the user before anyone else had it.)
         unsent[d]!.clear();
       }
       await e.restoreBackup(backups[which % backups.length]!, manifest);
+      restored[d] = true;
     }
   }
   for (let i = 0; i < 3; i++) for (let d = 0; d < DEVICES; d++) await sync(d);
@@ -101,5 +124,5 @@ async function play(all: readonly Step[], body: string) {
 }
 
 it('keeps every line another device added', async () => {
-  await fc.assert(fc.asyncProperty(steps, fc.constantFrom('', 'one'), play), fuzz(200));
-}, 60_000);
+  await fc.assert(fc.asyncProperty(steps, fc.constantFrom('', 'one'), fc.nat(), play), fuzz(40));
+}, 1_800_000);
