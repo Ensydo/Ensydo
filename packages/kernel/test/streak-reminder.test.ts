@@ -264,6 +264,9 @@ describe('streak reminders', () => {
     expect(fired).toMatchObject([
       { id: 'h', type: 'habit', source: 'streak', occ: today, at: new Date(2026, 9, 21, 18) },
     ]);
+    // Looked at right as it's due.
+    const due = +new Date(2026, 9, 21, 18);
+    expect(reminderTimeline(rs, due - 86_400_000, due, due)).toEqual(fired);
   });
 
   it("are one with the routine's own reminder at the same time", () => {
