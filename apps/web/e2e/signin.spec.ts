@@ -173,7 +173,11 @@ test('log-in: logged out, the email is filled in; "Forgot password?" is there fr
   await afterSetup(page);
   await expect(page.getByTestId('list')).toHaveText([/Inbox/]);
 
+  // It syncs first, so nothing is lost: here all of the new account's first sync, seconds of work.
+  // Then the page starts over, and says so.
+  const startsOver = page.waitForEvent('load');
   await account(page, 'Log out');
+  await startsOver;
   await expect(page.getByTestId('logged-out')).toContainText("You're logged out");
   await expect(page.getByLabel('Email')).toHaveValue(email);
 
