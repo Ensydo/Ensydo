@@ -59,6 +59,8 @@ public enum ScreenKey: Hashable, Sendable {
   case reminders(Set<RemindersPage.Kind> = [])
   case settings
   case invitations
+  /// What a sync just brought in that the user hears about.
+  case news
   case task(String)
   /// How this device shows it is part of which screen it is.
   case list(String, ListLook = .init())
@@ -187,6 +189,7 @@ public enum ScreenKey: Hashable, Sendable {
           words.pages.mapValues { ["label": .string($0.name), "desc": .string($0.about)] }),
       ]
     case .invitations: ["screen": "invitations"]
+    case .news: ["screen": "notices"]
     case .deleteAccount(let picks):
       // As the core writes the key: nothing for none.
       picks.isEmpty

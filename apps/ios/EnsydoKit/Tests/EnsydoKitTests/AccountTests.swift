@@ -241,7 +241,9 @@ struct AccountTests {
     // One Inbox, the first device's.
     #expect(two.browse.shown.model?.inbox?.id == one.browse.shown.model?.inbox?.id)
 
-    // Pushed by itself, a moment after the tap.
+    // Pushed by itself, a moment after the tap. The first device, in view, says what changed.
+    // @feature:updates.own-devices
+    one.visible(true)
     two.complete([id])
     let back = ScreenModel<Today>(.today, one.hub)
     let watching = Task { await back.run() }
@@ -251,6 +253,10 @@ struct AccountTests {
       try await Task.sleep(for: .milliseconds(100))
     }
     #expect(back.shown.model?.done.first?.id == id)
+    try await wait("the news of it") { one.news.own != nil }
+    #expect(one.news.own?.lines.map(\.subject) == ["Water the plants"])
+    #expect(one.news.own?.lines.first?.changes.map(\.said.said) == ["completed"])
+    one.news.ownGone()
 
     // Opened again: unlocked with what the device keeps, signed out: nothing left of it.
     two.close()

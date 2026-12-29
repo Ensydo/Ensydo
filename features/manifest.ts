@@ -416,8 +416,8 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.wont-do', title: 'Close a task as Won\'t do without counting it as done; reopen it', web: 'done', android: 'done', ios: 'done' },
   { id: 'updates.card-swipe-away', title: 'Swipe away the activity and crash cards', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'updates.for-you', title: 'Updates: For you and All activity, missed reminders, Seen up to here', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'updates.own-devices', title: 'A card says what changed from my other devices', web: 'done', android: 'done' },
-  { id: 'updates.shared-notices', title: 'Notices of assigned, comments, completed or all activity in shared lists', web: 'done', android: 'done' },
+  { id: 'updates.own-devices', title: 'A card says what changed from my other devices', web: 'done', android: 'done', ios: 'done' },
+  { id: 'updates.shared-notices', title: 'Notices of assigned, comments, completed or all activity in shared lists', web: 'done', android: 'done', ios: 'done' }, // iOS: as notifications only for what still arrives while the app runs out of view; it has no sync in the background
   { id: 'views.anytime', title: 'Anytime: every task without a date', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.assigned-to-me', title: 'Assigned to me across shared lists', web: 'done', android: 'done', ios: 'done' },
   { id: 'views.browse-favourites', title: 'Choose favourite places in Browse\'s bottom row and swap them', web: 'done', android: 'done', ios: 'done' },

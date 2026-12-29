@@ -62,6 +62,15 @@ nonisolated final class AccountTests: XCTestCase {
     XCTAssert(app.field("new task").waitForExistence(timeout: 15), "no quick add")
     app.field("new task").enter("Added on the iPhone")
     app.field("new task").typeText("\n")
+    // @feature:updates.own-devices
+    // What it changed is said at the top for a few seconds: a tap shows more.
+    let news = app.buttons["own news"]
+    XCTAssert(news.waitForExistence(timeout: 120), "nothing said what the other device changed")
+    news.tap()
+    // It goes by itself after a while: one look says both, that it opened and what it says.
+    let said = app.buttons.matching(identifier: "news")
+      .matching(NSPredicate(format: "label CONTAINS 'Added on the other device'")).firstMatch
+    XCTAssert(said.waitForExistence(timeout: 7), "the news didn't open, or says something else")
     XCTAssert(scrolled(app, to: "check Added on the other device", 120), "nothing came from the other device")
 
     // Still logged in after a restart.
