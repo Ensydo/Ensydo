@@ -228,7 +228,7 @@ fun Page(
     more: Boolean = true,
     /** The section titles that stay under a header that does ([rememberStuckHead]); null: they scroll away. */
     stuck: StuckHead? = null,
-    /** The round button left of the bar's + (`views.jump-menu`), on phones, and where it goes; null: none. */
+    /** The round button by the bar's + (`views.jump-menu`, [jumpSpot]), on phones, and where it goes; null: none. */
     jump: PageJump? = null,
     /** The room under the content; null: the list's, for its last row to scroll above the bar. (A board's columns keep their own: 0.) */
     bottom: Dp? = null,
@@ -494,7 +494,7 @@ fun Page(
             }
         }
 
-        // The jump menu, 12 dp left of the bar's +, bottoms level (the web's; phones only, as there).
+        // The jump menu, where jumpSpot() has it (phones only, as on the web).
         // @feature:views.jump-menu
         if (jump != null && isPhone()) JumpMenu(jump, listState, ui, Modifier.align(Alignment.BottomEnd).then(jumpSpot()))
 
