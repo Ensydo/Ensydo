@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.today.TodayContent
 import com.ensydo.nativeapp.screens.today.sampleToday
@@ -22,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BarTrialScreenshotTest {
-    private fun capture(name: String, hold: Boolean = false, shape: BarShape = BarShape.Five) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, hold: Boolean = false, shape: BarShape = BarShape.Five, current: Int = 1) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             CompositionLocalProvider(LocalBarShape provides shape, LocalPageSearch provides {}) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
@@ -32,7 +33,7 @@ class BarTrialScreenshotTest {
                     BarLayer(
                         ui = ui,
                         cards = remember { BarCardState(scope) },
-                        current = 1,
+                        current = current,
                         barAlpha = 1f,
                         barSink = 0f,
                         onPlace = { _, _ -> },
@@ -81,4 +82,13 @@ class BarTrialScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun tall() = capture("bar-trial-tall", shape = BarShape(five = true, height = Bar.TALLEST))
+
+    /** Developer's smallest and widest gap round the current place (GaPaRNXq): in the usual bar at its first place, in the tallest at its last. */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun noGap() = capture("bar-trial-gap-none", shape = BarShape(five = true, gap = 0.dp), current = 0)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun wideGap() = capture("bar-trial-gap-wide-dark", shape = BarShape(five = true, height = Bar.TALLEST, gap = Bar.WIDEST_GAP), current = 4)
 }
