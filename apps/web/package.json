@@ -13,6 +13,7 @@
     "test": "pnpm i18n && vitest run",
     "test:e2e": "../../dev/heavy playwright test",
     "test:e2e:motion": "E2E_MOTION=1 ../../dev/heavy playwright test",
+    "test:real-clients": "../../dev/heavy playwright test -c playwright.real-clients.config.ts",
     "screenshots": "../../dev/heavy playwright test -c playwright.screenshots.config.ts",
     "motion:check": "../../dev/heavy playwright test -c playwright.motion.config.ts",
     "tints": "node scripts/tints.ts",
