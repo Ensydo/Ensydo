@@ -1048,6 +1048,27 @@ describe('SyncEngine', () => {
     expect(await storage.get(list)).toBeUndefined();
   });
 
+  it('a list deleted before it was ever synced leaves no key behind, here or on the server', async () => {
+    const server = new FakeServer();
+    const engine = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    const kept = await createList(engine, { name: 'Kept', order: 'a0' });
+    await engine.sync();
+    const list = await createList(engine, { name: 'L', order: 'a1' });
+    const keyId = await keyRecordId(engine, list, 1);
+    expect(await engine.storage.get(keyId)).toBeTruthy();
+    await engine.deleteSpace(list);
+    expect(await engine.storage.get(keyId)).toBeUndefined();
+    await engine.sync();
+    expect(server.records.get(`${userId}/${keyId}`)?.ciphertext ?? null).toBeNull();
+    expect(server.spaces.has(list)).toBe(false);
+    expect(await engine.storage.get(await keyRecordId(engine, kept, 1))).toBeTruthy();
+  });
+
   it('counts deletions for good and list deletions waiting to go out as unsynced', async () => {
     const server = new FakeServer();
     const storage = new MemoryStorage();
@@ -1707,6 +1728,30 @@ describe('SyncEngine', () => {
     // The 20 tasks, the list, its key and owner records, the settings (which is the Inbox).
     expect(server.records.size).toBe(24);
     expect(server.pushes.length).toBeGreaterThan(1);
+  });
+
+  it('sends many changes in few requests, also after a large one', async () => {
+    const server = new FakeServer();
+    const storage = new MemoryStorage();
+    const engine = await SyncEngine.create({
+      storage,
+      transport: server.transport(),
+      userId,
+      masterKey: await generateKey(),
+    });
+    const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+    // Five of these are more than one request takes.
+    const noise = () =>
+      Array.from({ length: 100 }, () =>
+        btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(3072)))),
+      ).join('');
+    for (let i = 0; i < 15; i++)
+      await createItem(engine, list, { title: `t${i}`, body: noise(), order: `a${i}` });
+    for (let i = 0; i < 300; i++)
+      await createItem(engine, list, { title: `s${i}`, order: `b${i}` });
+    await engine.sync();
+    expect(withoutHistory(await storage.dirty())).toEqual([]);
+    expect(server.pushes.length).toBeLessThanOrEqual(4);
   });
 
   it('refuses to save a record that is too large to sync', async () => {

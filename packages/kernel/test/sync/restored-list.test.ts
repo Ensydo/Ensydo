@@ -640,6 +640,25 @@ describe('a deleted list that nobody restored here stays gone', () => {
     expect(await b.rescued()).toEqual([]);
   });
 
+  it('brought back by two devices before either pushed, and deleted for good on one', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    await updateList(a, list, { deletedAt: null });
+    await updateList(b, list, { deletedAt: null });
+    serverPurges(server, list);
+    await syncOffline(b, server);
+    expect(await trips(b)).toMatchObject([WHOLE]);
+    await a.sync();
+    const back = (await trips(a))[0]!.id;
+    await a.deleteSpace(back);
+    await a.sync();
+    await settle(server, [b, a]);
+    expect(await trips(a)).toEqual([]);
+    expect(await trips(b)).toEqual([]);
+    expect(server.spaces.has(back)).toBe(false);
+    expect(await b.rescued()).toEqual([]);
+  });
+
   it('brought back by another device, and given away or shared from there', async () => {
     for (const role of ['gone', 'viewer'] as const) {
       const { server, devices, list, tasks } = await setup(2);
