@@ -133,7 +133,7 @@ nonisolated extension TourTests {
   }
 
   /// Taps the first of `way` in Files' picker, by way of the later ones: it opens where it was left.
-  @MainActor private func pick(_ way: [String], in app: XCUIApplication) {
+  @MainActor func pick(_ way: [String], in app: XCUIApplication) {
     // Its own bar: the app behind it has a Browse too.
     let browse = app.tabBars["DOC.browsingModeTabBar"].buttons["Browse"]
     seePastQuestions(browse, "Files' picker", in: app)
@@ -161,7 +161,7 @@ nonisolated extension TourTests {
   }
 
   /// Where Files' "On My iPhone" lies on the Mac that runs the simulator.
-  @MainActor private func onMyIPhone() throws -> URL {
+  @MainActor func onMyIPhone() throws -> URL {
     let data = try XCTUnwrap(
       ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"], "no simulator")
     let groups = URL(fileURLWithPath: data).appendingPathComponent("Containers/Shared/AppGroup")
