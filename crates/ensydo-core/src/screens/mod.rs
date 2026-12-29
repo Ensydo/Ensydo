@@ -1421,10 +1421,8 @@ impl Screens {
             }
             // Until the kept calendar files are read, a notifying calendar's events aren't known:
             // the alarms aren't published without them (the shell would arm and move on past an
-            // event due meanwhile), the kept ones stand.
-            ScreenKey::Alarms if !calendars::events_known(&self.calendars, v) => {
-                self.kept.get(key).cloned().unwrap_or(Screen::Loading)
-            }
+            // event due meanwhile), the ones the phone has stand.
+            ScreenKey::Alarms if !calendars::events_known(&self.calendars, v) => Screen::Loading,
             ScreenKey::Reminders { .. } | ScreenKey::Alarms => {
                 let records: Vec<HabitRecord<'_>> = self
                     .reminder_ids

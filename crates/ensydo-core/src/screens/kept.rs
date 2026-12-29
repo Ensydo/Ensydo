@@ -92,7 +92,11 @@ struct KeptMe {
 
 /// Whether a screen's model is kept: not a loading or missing one, nor the members dialog or
 /// Delete account (their people come from the server), nor the notices (told once), nor a
-/// list's link (its address holds the secret that opens the list).
+/// list's link (its address holds the secret that opens the list), nor the alarms: the app acts
+/// on them, and what synced while it was closed isn't in the last run's. It would take a
+/// reminder that just rang off the screen as one finished, unseen, and keep the older list to
+/// ring from. The Today widget's tasks likewise: it would go back to the last run's. The phone has
+/// its own copy of both until every record is read.
 const fn keeps(screen: &Screen) -> bool {
     !matches!(
         screen,
@@ -102,6 +106,8 @@ const fn keeps(screen: &Screen) -> bool {
             | Screen::DeleteAccount(_)
             | Screen::Notices(_)
             | Screen::ShareLink(_)
+            | Screen::Alarms(_)
+            | Screen::Glance(_)
     )
 }
 
@@ -164,8 +170,11 @@ pub(super) fn read(value: &str, cx: &Cx, zone: &str) -> Taken {
             Taken {
                 spaces: kept.spaces.filter(|_| mine),
                 people: if mine { kept.people } else { BTreeMap::new() },
+                // (An older build kept some that aren't any more.)
                 screens: if kept.context == Context::of(cx, zone) {
-                    kept.screens
+                    let mut screens = kept.screens;
+                    screens.retain(|(_, screen)| keeps(screen));
+                    screens
                 } else {
                     Vec::new()
                 },

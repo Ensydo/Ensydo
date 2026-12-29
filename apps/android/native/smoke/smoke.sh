@@ -266,6 +266,12 @@ done
 adb shell cmd connectivity airplane-mode enable
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 see "Synced in the background" 60
+# Opening the app leaves the reminder nobody saw on the screen (YQCq19dX): the start works the
+# alarms out a moment later, so it's looked at for a while.
+for _ in $(seq 1 10); do
+  reminder_shown "Synced in the background" || { echo "the reminder went as the app opened" >&2; exit 1; }
+  sleep 1
+done
 shot 06b-background-synced
 adb shell cmd connectivity airplane-mode disable
 network_back

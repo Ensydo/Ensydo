@@ -325,7 +325,9 @@ add's parser for nothing).
   Today's, as JSON in the store's sealed meta, `keptScreens`), and a shown screen shows its kept
   model until every record is read, when they're worked out again (one that comes out the same
   isn't told). Kept models are taken only for the same day, zone, user, language and kept
-  shape (`SHAPE`, raised when a model's meaning changes); a model over 256 KB isn't kept, and
+  shape (`SHAPE`, raised when a model's meaning changes); a model over 256 KB isn't kept, nor are
+  the alarms and the Today widget's tasks (the phone acts on them, from its own copy, and what
+  synced while the app was closed isn't in the last run's), and
   if every record can't be read the kept ones go back to loading (`screens/kept.rs`). The last
   spaces read that worked (`spaces`, the lists the user is in and their role in each) are kept
   with them, taken whatever the day or the models' shape but only for the same user (a start as
