@@ -494,6 +494,11 @@ extension Tone {
   fileprivate static let stateLink = Color(light: 0xFF77B5FB, dark: 0xFF0A66D6)
 }
 
+private struct Touched: ViewModifier {
+  let on: Bool
+  func body(content: Content) -> some View { content.allowsHitTesting(on) }
+}
+
 /// What was just done, with its Undo, for a few seconds.
 private struct UndoToast: View {
   @Environment(Session.self) private var session
@@ -574,7 +579,11 @@ private struct UndoToast: View {
             }
         )
         .onAppear { drag = .zero }
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        // On its way out it passes over what lies below it: a tap there is meant for that.
+        .transition(
+          .move(edge: .bottom).combined(with: .opacity)
+            .combined(with: .modifier(active: Touched(on: false), identity: Touched(on: true)))
+        )
         .id(done)
         .task(id: done) {
           let undo = String(localized: "Undo")
