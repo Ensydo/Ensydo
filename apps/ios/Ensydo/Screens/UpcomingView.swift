@@ -99,12 +99,11 @@ struct UpcomingView: View {
           || up.groups.contains { !$0.rows.isEmpty }
       } ?? false,
       tools: HStack(spacing: 0) {
-        if let up = model.shown.model {
-          TodayButton(there: selected(up) == up.today) {
-            bare = false
-            picked = nil
-            goal = Goal(place: Jump.top)
-          }
+        // There from the first frame, so that the header stays as it is from one view to the next.
+        TodayButton(there: model.shown.model.map { selected($0) == $0.today } ?? true) {
+          bare = false
+          picked = nil
+          goal = Goal(place: Jump.top)
         }
         PageMenu(
           page: model, finding: $finding,
