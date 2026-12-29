@@ -789,6 +789,7 @@ fn the_json_shapes_the_shells_send_and_read() {
             group: Some("g1".into()),
             ask: None,
             list: None,
+            invite: None,
         },
         result: Outcome::KeyChanged {
             user_id: "u2".into(),
