@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.toSize
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
@@ -86,7 +87,9 @@ import com.ensydo.nativeapp.screens.routines.rememberRoutineFaces
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.FingerScrolls
 import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.LocalBesideTask
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalColumns
 import com.ensydo.nativeapp.ui.LocalRowSelection
 import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -398,13 +401,19 @@ internal fun LazyItemScope.underHeader(insetPx: Int): Modifier = Modifier
         layout(p.width, k.maxHeight) { p.place(0, 0) }
     }
 
-/** A phone's width (the web's `shell.phone`), not a tablet's. */
+/** A phone's width (the web's `shell.phone`), not a tablet's: the window's, so a board stays as it is when a task opens beside it. */
 @Composable
-internal fun isPhone(): Boolean = LocalConfiguration.current.screenWidthDp < 600
+internal fun isPhone(): Boolean = LocalColumns.current.count == 1 && LocalConfiguration.current.screenWidthDp < 600
 
 /** A column's width: most of a phone's screen (the web's `85vw`), else the web's default column. */
 @Composable
-internal fun columnWidth(chosen: Int?): Dp = if (isPhone()) LocalConfiguration.current.screenWidthDp.dp * 0.85f else (chosen ?: COLUMN_WIDTH).dp
+internal fun columnWidth(chosen: Int?): Dp {
+    val most = LocalConfiguration.current.screenWidthDp.dp * 0.85f
+    if (isPhone()) return most
+    val own = (chosen ?: COLUMN_WIDTH).dp
+    // (Beside an open task the next column still shows.)
+    return if (LocalBesideTask.current != null) min(own, most) else own
+}
 
 /** A column's width on a tablet (dp): the default and the range View options' Column width offers (the web's `board-column-width.ts`). */
 const val COLUMN_WIDTH = 320

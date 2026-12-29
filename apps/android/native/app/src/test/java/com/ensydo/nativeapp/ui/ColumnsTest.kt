@@ -59,6 +59,26 @@ class ColumnsTest {
         assertEquals(0.dp, Bar.plusRise(BarShape.Five.copy(height = 0.dp, pill = false)))
     }
 
+    /** + over the open task, or over Browse's column, adds nothing. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun thePlusAimsOnlyInItsList() {
+        val ui = Chrome().apply { columns = 3 }
+        ui.plus.left = 300f
+        ui.plus.width = 500f
+        ui.plus.home = androidx.compose.ui.geometry.Rect(700f, 900f, 780f, 980f)
+        ui.plusBounds["a"] = androidx.compose.ui.geometry.Rect(300f, 200f, 800f, 260f)
+        fun aim(x: Float) { ui.plus.at = androidx.compose.ui.geometry.Offset(x, 400f); ui.plusAim() }
+        aim(500f)
+        assertTrue(ui.plus.drop != null)
+        aim(900f)
+        assertNull(ui.plus.drop)
+        aim(500f)
+        assertTrue(ui.plus.drop != null)
+        aim(200f)
+        assertNull(ui.plus.drop)
+    }
+
     @Test
     fun largerTextNeedsAWiderWindow() {
         assertEquals(1, columnsOf(700.dp, 900.dp, 1.3f, taskOpen = true).count)
