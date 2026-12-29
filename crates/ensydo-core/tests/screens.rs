@@ -1192,6 +1192,68 @@ fn alarms(core: &Core) -> Vec<(String, f64, String)> {
         .collect()
 }
 
+/// The app was closed while a reminder synced and rang: its start tells no alarms before the
+/// records are read, as the last run's don't have that reminder (the phone would take it off
+/// the screen), nor the last run's tasks for the Today widget, also when an older build kept them
+/// (YQCq19dX).
+#[test]
+fn a_start_never_tells_the_last_runs_alarms() {
+    let mut core = loaded();
+    let phones = [ScreenKey::Alarms, ScreenKey::Glance];
+    for key in phones.clone() {
+        core.update(ev(screens::Event::Show { key }));
+    }
+    assert_eq!(alarms(&core), []);
+    let last = phones
+        .clone()
+        .map(|key| json!([key, core.screen(&key).expect("a model")]));
+    let out = core.update(ev(screens::Event::Keep));
+    let value = asked(&out)
+        .into_iter()
+        .find_map(|(_, op)| match op {
+            StorageOp::SetMeta { value, .. } => Some(value),
+            _ => None,
+        })
+        .expect("the screens are kept");
+    let mut older: serde_json::Value = serde_json::from_str(&value).unwrap();
+    let screens = older["screens"].as_array_mut().unwrap();
+    for screen in last {
+        assert!(!screens.contains(&screen), "kept: {screen}");
+        screens.push(screen);
+    }
+
+    for value in [value, older.to_string()] {
+        let mut core = Core::new();
+        let out = core.update(start(NOON + 2 * HOUR));
+        let [(id, StorageOp::GetMeta { .. })] = asked(&out)[..] else {
+            panic!("{out:?}")
+        };
+        for key in [ScreenKey::Alarms, ScreenKey::Glance, task_key("a")] {
+            core.update(ev(screens::Event::Show { key }));
+        }
+        let out = core
+            .resolve(id, Answer::Meta { value: Some(value) })
+            .unwrap();
+        // (The kept screens were taken: the card's shows.)
+        assert_eq!(told(&out), vec![task_key("a")]);
+        for key in &phones {
+            assert_eq!(core.screen(key), Some(&Screen::Loading));
+        }
+        let out = core
+            .resolve(
+                asked_all(&out),
+                Answer::Records {
+                    records: vec![list(), task("a", "Call", 1), reminding("b", 2, false)],
+                },
+            )
+            .unwrap();
+        for key in &phones {
+            assert!(told(&out).contains(key), "{out:?}");
+        }
+        assert_eq!(alarms(&core)[0].0, "b");
+    }
+}
+
 /// Reads changed record `id` as `now`.
 fn changed(core: &mut Core, id: &str, now: LocalRecord) -> Vec<Request> {
     let out = core.update(ev(screens::Event::Changed {
