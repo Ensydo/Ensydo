@@ -1282,6 +1282,31 @@ with_db!(push_subscriptions_and_reminders, async |url: String| {
         listed,
         json!({ "reminders": [{ "token": "e".repeat(32), "fire_at": "2099-01-02T00:00:00.000Z" }] })
     );
+    // Every app uploads its whole list, again and again: a reminder that has rung isn't armed a
+    // second time, and one that is due but not sent yet isn't lost to an upload without it.
+    let (rung, due) = ("1".repeat(32), "2".repeat(32));
+    db.execute(
+        "insert into reminders (user_id, token, fire_at, sent_at, event) values
+           ($1, $2, '2099-01-03T00:00:00Z', now(), false),
+           ($1, $3, now() - interval '1 minute', null, false)",
+        &[&ann, &rung, &due],
+    )
+    .await
+    .unwrap();
+    let upload = json!({
+        "protocol": SYNC_PROTOCOL,
+        "reminders": [{ "token": rung, "fire_at": "2099-01-03T00:00:00Z" }],
+    });
+    let a = w.call("PUT", "/api/reminders", Some(upload), &token).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let listed = w.call("GET", "/api/reminders", None, &token).await.json();
+    let waiting: Vec<&str> = listed["reminders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["token"].as_str().unwrap())
+        .collect();
+    assert_eq!(waiting, [due.as_str(), "e".repeat(32).as_str()]);
     let old = w
         .call(
             "PUT",

@@ -571,6 +571,24 @@ with_db!(two_step_sign_in, async |url: String| {
         }
     }
     assert_eq!(secret.len(), 20);
+    // Begun but not confirmed: the password alone still signs in (whoever gave up on the setup
+    // isn't locked out), there are no backup codes to renew, and somebody else who is setting it
+    // up meanwhile doesn't get in the way.
+    let login = json!({ "email": email, "password": PASSWORD });
+    let a = w.post("/api/auth/password/login", login).await;
+    assert!(a.json().get("twoStep").is_none(), "{}", a.body);
+    assert!(a.headers.get("set-cookie").is_some());
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": "other@example.com", "password": PASSWORD }),
+        )
+        .await;
+    let other = [("cookie", cookie_of(&a.headers))];
+    let a = w
+        .call("POST", "/api/two-step/setup", Some(json!({})), &other)
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
     let now = step_of(now_ms());
     let a = post("/api/two-step/confirm", json!({ "code": "000000x" })).await;
     assert_eq!(a.body, r#"{"error":"wrong_code"}"#);
@@ -613,6 +631,29 @@ with_db!(two_step_sign_in, async |url: String| {
         .post(
             "/api/auth/two-step",
             json!({ "challenge": challenge, "code": totp_at(&secret, now + 1) }),
+        )
+        .await;
+    assert_eq!(a.body, r#"{"error":"expired"}"#);
+
+    // A login left open too long takes no code anymore.
+    let a = w.post("/api/auth/password/login", login.clone()).await;
+    let challenge = a.json()["twoStep"].as_str().unwrap().to_owned();
+    let me = get("/api/me").await.json();
+    let me: uuid::Uuid = me["id"].as_str().unwrap().parse().unwrap();
+    w.pool
+        .get()
+        .await
+        .unwrap()
+        .execute(
+            "update totp_challenges set expires_at = now() - interval '1 second' where user_id = $1",
+            &[&me],
+        )
+        .await
+        .unwrap();
+    let a = w
+        .post(
+            "/api/auth/two-step",
+            json!({ "challenge": challenge, "code": codes[1] }),
         )
         .await;
     assert_eq!(a.body, r#"{"error":"expired"}"#);
