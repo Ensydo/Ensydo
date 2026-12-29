@@ -12,7 +12,6 @@ struct GatheredView: View {
   @State private var finding = false
   @State private var filtering: FilterBy?
   @Environment(Session.self) private var session
-  @Environment(OpenCard.self) private var card
 
   init(_ what: Gathering, filter: Browse.Filter? = nil, hub: ScreenHub) {
     self.what = what
@@ -86,7 +85,7 @@ struct GatheredView: View {
       below: PageFilter.below(
         model.shown.model?.filters, $model.filter, open: $filtering, finding: $finding)
     ) { mark }
-    .modifier(Plus(from: from, note: what == .notes ? { addNote() } : nil) { model.filter.keep($0) })
+    .addButton(from: from, notes: what == .notes) { model.filter.keep($0) }
     .jumps(model.isBoard ? nil : model.shown.model.map(headings), finding: finding)
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
@@ -136,35 +135,6 @@ struct GatheredView: View {
       all.append(Jump("done", String(localized: "Completed"), page.done))
     }
     return all
-  }
-
-  /// Made at once and opened: a note is written in its card.
-  private func addNote() {
-    Task {
-      guard let id = await session.newNote(from: .notes) else { return }
-      model.filter.keep(id)
-      card.open(note: id)
-    }
-  }
-
-  private struct Plus: ViewModifier {
-    let from: AddedFrom
-    /// Instead of asking for a task.
-    let note: (() -> Void)?
-    let added: (String) -> Void
-    @Environment(Picking.self) private var picking: Picking?
-
-    func body(content: Content) -> some View {
-      if let note {
-        content.safeAreaInset(edge: .bottom, alignment: .trailing) {
-          if picking?.on != true {
-            PlusButton("New note", action: note).accessibilityIdentifier("add note")
-          }
-        }
-      } else {
-        content.addButton(from: from, added: added)
-      }
-    }
   }
 
   @ViewBuilder private var mark: some View {

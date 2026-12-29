@@ -92,7 +92,8 @@ struct ListPage: View {
       }
     }
     .addButton(
-      from: from, section: model.shown.model.flatMap { $0.canAddSection ? $0.id : nil }
+      from: from, section: model.shown.model.flatMap { $0.canAddSection ? $0.id : nil },
+      notes: model.shown.model?.isNotebook == true
     ) { model.filter.keep($0) }
     // A board's columns go sideways.
     .jumps(board == nil ? model.shown.model.map(headings) : nil, finding: finding)
@@ -101,6 +102,7 @@ struct ListPage: View {
     }
     .selecting(picking)
     .modifier(Leaving(now: leaving))
+    .modifier(InNotebook(list: place.id, now: model.shown.model?.isNotebook == true))
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
     .task(id: model.look) { await model.run() }
@@ -151,15 +153,16 @@ struct ListPage: View {
           FirstTask(inbox: list.id)
         } else if empty {
           EmptyPage(
-            title: list.inbox ? "What’s up next?" : "No tasks or notes yet",
-            text: "Tap + to add a task or note.")
+            title: list.inbox
+              ? "What’s up next?" : list.isNotebook ? "No notes yet" : "No tasks or notes yet",
+            text: list.isNotebook ? "Tap + to add a note." : "Tap + to add a task or note.")
         }
         ListRoutines(list: list)
         // One run of headings and rows, so a row can be dragged from section to section.
         let lines = dropped ?? list.lines(folded: model.folded)
         ForEach(lines + [.end]) { one in
           // All or none: a List lets nothing go at the place of a row that can't be moved itself.
-          line(one, most: list.options.lines).moveDisabled(picking.on || area || !list.sorts)
+          line(one, in: list).moveDisabled(picking.on || area || !list.sorts)
         }
         .onMove { from, to in
           guard let from = from.first, let (drop, page) = list.dropping(
@@ -203,10 +206,11 @@ struct ListPage: View {
     model.fold(one.part)
   }
 
-  @ViewBuilder private func line(_ one: ListScreen.Line, most lines: Int) -> some View {
+  @ViewBuilder private func line(_ one: ListScreen.Line, in list: ListScreen) -> some View {
     if let row = one.row {
       TaskRowView(
-        task: row.task, depth: row.depth, description: row.description, lines: lines, fold: row.fold
+        task: row.task, depth: row.depth, description: row.description,
+        described: list.isNotebook ? 3 : 2, lines: list.options.lines, fold: row.fold
       ) {
         dropped = nil
         model.foldSubtasks(row.task.id)
@@ -265,6 +269,22 @@ struct ListPage: View {
         .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
         .accessibilityHidden(true)
     }
+  }
+}
+
+/// Says which notebook is on screen, for what can be done with its notes.
+private struct InNotebook: ViewModifier {
+  let list: String
+  let now: Bool
+  @Environment(OpenCard.self) private var card
+
+  func body(content: Content) -> some View {
+    content
+      .onAppear { if now { card.notebook = list } }
+      .onChange(of: now) {
+        if now { card.notebook = list } else if card.notebook == list { card.notebook = nil }
+      }
+      .onDisappear { if card.notebook == list { card.notebook = nil } }
   }
 }
 

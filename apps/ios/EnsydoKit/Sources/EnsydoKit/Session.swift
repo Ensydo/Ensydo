@@ -2137,16 +2137,18 @@ public final class Session {
   /// it's made from, with its sections and tasks, and its name when this one is empty.
   @discardableResult
   public func createList(
-    _ name: String, icon: String? = nil, color: String? = nil, board: Bool = false,
+    _ name: String, icon: String? = nil, color: String? = nil, layout: String = "list",
     template: String? = nil, into area: String? = nil
   ) async -> String? {
     let end = await make(
       [
         "feature": "lists", "event": "create", "now": now, "name": .string(name), "icon": JSON(icon),
-        "color": JSON(color), "board": .bool(board), "template": JSON(template),
+        "color": JSON(color), "board": .bool(layout == "board"), "template": JSON(template),
         "into": JSON(area),
       ])
     guard case .done(let call, nil) = end, let made = call["made"]?.string else { return nil }
+    // The list itself knows no notebook: it's how the user sees it.
+    if layout == "notebook" { setLayout(made, to: layout) }
     await shown { $0.areas.contains { $0.lists.contains { $0.id == made } } }
     return made
   }
@@ -2255,7 +2257,7 @@ public final class Session {
     send("lists", "trash", ["id": .string(id), "withLists": .bool(withLists)])
   }
 
-  /// `list` or `board`: the user's own choice, on all their devices.
+  /// `list`, `board` or `notebook`: the user's own choice, on all their devices.
   public func setLayout(_ list: String, to layout: String) {
     send("lists", "setListLayout", ["id": .string(list), "layout": .string(layout)])
   }
