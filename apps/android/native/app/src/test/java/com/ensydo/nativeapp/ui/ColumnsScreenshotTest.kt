@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,7 +42,8 @@ class ColumnsScreenshotTest : NotesComposeTest() {
                 WindowColumns(ui, Modifier.fillMaxSize()) { columns ->
                     ColumnsGround(columns)
                     ListColumn(columns) {
-                        phone = isPhone()
+                        // (As the app does it: the pages see their column's width as the screen's.)
+                        CompositionLocalProvider(LocalConfiguration provides android.content.res.Configuration(LocalConfiguration.current).apply { screenWidthDp = columns.list.value.toInt() }) { phone = isPhone() }
                         AreaListContent(sampleAreaList, ui, rememberLazyListState())
                         HeaderCard(open = ui.headerMenu == HeaderMenu.More, onDismiss = {}, side = ui.headSide) { Box(Modifier.fillMaxWidth().height(40.dp).testTag("card")) }
                     }
