@@ -3286,6 +3286,47 @@ fn a_restored_file_is_kept_and_goes_up_to_the_list_it_became() {
 // @feature:backup.include-attachments
 #[cfg(feature = "screens")]
 #[test]
+fn a_restored_file_goes_along_with_its_task_to_another_list() {
+    // The restore's sync moved the task: the backup knows it under its old id, in its old list.
+    let old = "00000000-0000-4000-8000-0000000000aa";
+    let moved = || {
+        let (mut w, id) = with_file();
+        w.sync_event(SyncEvent::Write {
+            now: w.now,
+            record: RecordRef {
+                space_id: USER.into(),
+                id: TASK.into(),
+                key_id: "master".into(),
+            },
+            fields: obj(json!({ "formerIds": [old] })),
+        });
+        w.files.clear();
+        (w, id)
+    };
+    let (mut w, id) = moved();
+    restore_file(&mut w, &id, "old", old, true, &[]);
+    w.expect_missing(&[&id]);
+    w.upload(200, b"");
+    assert_eq!(file_restored(w.flow_outcome()), (true, true));
+    assert_eq!(w.disk[&format!("{id}.kept")], b"sealed");
+    assert_eq!(w.uploads, vec![b"sealed".to_vec()]);
+    assert!(w.temps().is_empty());
+    // The server has it there already: nothing goes up.
+    let (mut w, id) = moved();
+    restore_file(&mut w, &id, "old", old, true, &[]);
+    w.expect_missing(&[]);
+    assert_eq!(file_restored(w.flow_outcome()), (true, true));
+    assert!(w.uploads.is_empty());
+    // Offline it's kept for the next sync (`RestoreFiles`).
+    let (mut w, id) = moved();
+    restore_file(&mut w, &id, "old", old, false, &[]);
+    assert_eq!(file_restored(w.flow_outcome()), (true, false));
+    assert_eq!(w.disk[&format!("{id}.kept")], b"sealed");
+}
+
+// @feature:backup.include-attachments
+#[cfg(feature = "screens")]
+#[test]
 fn a_restore_leaves_the_copy_kept_here_and_uploads_that_one() {
     // A damaged or altered zip must not replace the good copy: in a local profile it's the
     // only one.
