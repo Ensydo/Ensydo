@@ -394,6 +394,23 @@ describe('acts the page went away with', () => {
     expect((await fields()).checklist![LINE]!.fields.done).toBeFalsy();
   });
 
+  it('add and edit the lines of a task in the trash too (wfgdxuBA)', async () => {
+    const page = new KeptEdits();
+    page.noteLine(DB, id, add, [], never);
+    page.keep();
+    await updateItem(engine, id, { deletedAt: '2026-12-28T10:00:00.000Z' });
+    await new KeptEdits().restore(DB, engine);
+    expect((await fields()).checklist?.[LINE]?.fields.text).toBe('Milk');
+
+    const edit = new KeptEdits();
+    const change = { op: 'edit', line: LINE, text: 'Oat milk' } as const;
+    edit.noteLine(DB, id, change, [{ id: LINE, text: 'Milk' }], never);
+    edit.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect((await fields()).checklist?.[LINE]?.fields.text).toBe('Oat milk');
+    expect((await fields()).deletedAt).toBeTruthy();
+  });
+
   it('put what was typed in a line into the notes once another device made it text (wfgdxuBA)', async () => {
     const page = new KeptEdits();
     page.noteLine(DB, id, { op: 'add', line: LINE, text: '' }, [], never);

@@ -277,7 +277,6 @@ async fn run(
         .and_then(|r| r.payload)
         .filter(|p| p.get("type").and_then(Value::as_str) == Some("item"))
         .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
-        .filter(|f| !truthy(f.get("deletedAt")))
     else {
         return Ok(false);
     };
