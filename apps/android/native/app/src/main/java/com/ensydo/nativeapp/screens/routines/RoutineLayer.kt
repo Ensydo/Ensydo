@@ -179,7 +179,7 @@ fun BoxScope.RoutineLayer(
                 onJoin = { vm.join(id, it) },
                 describing = describing,
                 onDescribing = { describing = it },
-                onDescribe = { vm.describe(id, it) },
+                onDescribe = { typed, was -> vm.describe(id, typed, was) },
             )
         }
         // @feature:habits.archive-delete

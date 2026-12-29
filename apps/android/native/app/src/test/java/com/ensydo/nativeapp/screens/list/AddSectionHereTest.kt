@@ -37,4 +37,20 @@ class AddSectionHereTest : NotesComposeTest() {
         rule.waitForIdle()
         assertNull(ui.addSection)
     }
+
+    /** A name left as its field opened isn't sent: one from another device meanwhile stays (zrVb0iBW). */
+    // @feature:sections.manage
+    @Test
+    fun aSectionsNameLeftAsItWasIsNotSent() {
+        val named = mutableListOf<String>()
+        val menus = SectionMenus(SectionActions({ id, name -> named += "$id:$name" }, { _, _ -> }, {}))
+        val s = PartHead.Section("s1", "Shop", first = true, last = true)
+        menus.pick(s, SectionPick.Rename)
+        menus.renamed(s.copy(name = "Market"), "Shop")
+        assertNull(menus.renaming)
+        assertEquals(emptyList<String>(), named)
+        menus.pick(s, SectionPick.Rename)
+        menus.renamed(s, "Shops")
+        assertEquals(listOf("s1:Shops"), named)
+    }
 }

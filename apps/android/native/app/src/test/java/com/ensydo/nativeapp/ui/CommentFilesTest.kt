@@ -273,7 +273,7 @@ class CommentFilesTest : NotesComposeTest() {
         val actions = CommentActions(
             onDraft = { heard += "draft:$it" },
             onSend = { heard += "send:$it" },
-            onEdit = { _, _ -> },
+            onEdit = { _, _, _ -> },
             onDelete = {},
             onRead = {},
             files = CommentFileActions(
