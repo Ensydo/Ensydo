@@ -1298,7 +1298,10 @@ with one `Effect::Sharing(SharingOp::Done { call, result })`.
   those records alone. The kernel's housekeeping `view_of`, which runs after every sync, reads the
   same plus the records in the areas' spaces (for `move_out_of_areas`), not the whole store, so
   neither walks every task on the core's thread.
-- **One housekeeping flow at a time:** `Refresh`, `ReceiveShares` and `Accept` hold one
+- **With the app closed** the native app's background sync sends `TakeKeys` after its sync: the
+  kernel's `take_list_keys` stores the lists' waiting key versions, syncs, says so in the lists and
+  accepts them last. No request when the pull said that nothing waits.
+- **One housekeeping flow at a time:** `Refresh`, `ReceiveShares`, `TakeKeys` and `Accept` hold one
   `sync::gate::Lock` for their whole flow (the web chains `#sync`, 770coNuj); a second one's
   server calls start only after the first's `Done`. The other events don't wait.
 - **Without user discovery** `Invite` does what `userFor` does: `GET /users` finds only people

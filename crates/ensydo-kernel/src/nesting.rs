@@ -1012,18 +1012,7 @@ async fn clear_rekey<S: Sharer>(s: &S, id: &str) -> Result<()> {
 /// as this user's ([`owns_keys`]), since from then on nobody else's keys are taken. Whether there
 /// was one.
 pub(crate) async fn take_waiting<S: Sharer>(s: &S, id: &str) -> Result<bool> {
-    let mut taken = Vec::new();
-    for share in s.shares().await? {
-        if share.kind != account::ShareKind::Key || share.space_id != id {
-            continue;
-        }
-        match take_key_share(s.engine(), &share).await? {
-            KeyShare::Left => {}
-            // Whatever the server says to that: the new version doesn't wait for it.
-            KeyShare::Unusable => drop(s.decline_share(&share.id).await),
-            KeyShare::Taken => taken.push(share.id),
-        }
-    }
+    let taken = take_waiting_in(s, |space| space == id).await?;
     if taken.is_empty() {
         return Ok(false);
     }
@@ -1032,9 +1021,82 @@ pub(crate) async fn take_waiting<S: Sharer>(s: &S, id: &str) -> Result<bool> {
     // new version goes to the people it names.
     s.engine().sync().await?;
     for share in taken {
-        s.accept_share(&share).await?;
+        s.accept_share(&share.id).await?;
     }
     Ok(true)
+}
+
+/// Stores the key versions waiting on the server for the lists `wanted` names, each through
+/// [`take_key_share`]; those stored, which the caller accepts once they're synced.
+async fn take_waiting_in<S: Sharer>(
+    s: &S,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<Vec<IncomingShare>> {
+    let mut taken = Vec::new();
+    for share in s.shares().await? {
+        if share.kind != account::ShareKind::Key || !wanted(&share.space_id) {
+            continue;
+        }
+        match take_key_share(s.engine(), &share).await? {
+            KeyShare::Left => {}
+            // Whatever the server says to that: nothing waits for it.
+            KeyShare::Unusable => drop(s.decline_share(&share.id).await),
+            KeyShare::Taken => taken.push(share),
+        }
+    }
+    Ok(taken)
+}
+
+/// After a sync with the app closed: stores the new key versions of this user's lists that wait
+/// on the server, brings in what's written under them and says in each list that this user holds
+/// it ([`confirm_keys`]). Only that of [`account::receive_shares`], by the same rules
+/// ([`take_key_share`]): invitations and profiles stay for the open app. A share is accepted last,
+/// so after a run that was cut short at any point the next one does the rest. How many lists got a
+/// key.
+///
+/// # Errors
+/// The engine's and the server's.
+pub async fn take_list_keys<S: Sharer>(s: &S) -> Result<usize> {
+    let engine = s.engine();
+    // The pull said that nothing waits.
+    if engine.shares_tag().await?.as_deref() == Some("") {
+        return Ok(0);
+    }
+    // Not while this device makes a key of its own.
+    let _held = s.state().rotations.lock().await;
+    let mine: BTreeSet<String> = engine.spaces().await?.into_iter().map(|x| x.id).collect();
+    let taken = take_waiting_in(s, |space| mine.contains(space)).await?;
+    if taken.is_empty() {
+        return Ok(0);
+    }
+    engine.sync().await?;
+    // As that sync left them: a role may have changed, a list may be gone.
+    let roles: BTreeMap<String, SpaceRole> = engine
+        .spaces()
+        .await?
+        .into_iter()
+        .map(|x| (x.id, x.role))
+        .collect();
+    let lists: BTreeSet<&str> = taken.iter().map(|x| x.space_id.as_str()).collect();
+    let mut said = false;
+    for id in &lists {
+        // A viewer can't write it; the owner says no version ([`confirm_key_versions`]).
+        if matches!(
+            roles.get(*id),
+            None | Some(SpaceRole::Viewer | SpaceRole::Owner)
+        ) {
+            continue;
+        }
+        // An error: the open app says it.
+        said |= confirm_keys(engine, id).await.unwrap_or(false);
+    }
+    if said {
+        engine.sync().await?;
+    }
+    for share in &taken {
+        s.accept_share(&share.id).await?;
+    }
+    Ok(lists.len())
 }
 
 /// The users of people.
