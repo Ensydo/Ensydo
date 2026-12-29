@@ -7,10 +7,11 @@ for it: the page, the open task, the typed text, the changes the server hasn't g
 Every case runs, also after one that failed; the exit code says whether all passed."""
 
 import sys
+import tempfile
 import time
 import traceback
 
-from phone import ENTER, MOVE_END, PKG, Broken, Missed, Phone, shell, tasks_there
+from phone import ENTER, MOVE_END, PKG, Broken, Missed, Phone, adb, shell, tasks_there
 from user import Task, User
 
 
@@ -217,10 +218,73 @@ class Cases(User):
             self.phone.network(True)
         self.core_has("the task made and ticked without a network", lambda t: t["title"] == made and t["done"])
 
+    def file_on_phone(self):
+        """A file of the person's own in Downloads, as a browser leaves it there."""
+        name = f"{self.word()}.txt"
+        with tempfile.TemporaryDirectory() as d:
+            with open(f"{d}/{name}", "w", encoding="utf-8") as f:
+                f.write(f"{name}\n" * 200_000)
+            adb("push", f"{d}/{name}", f"/sdcard/Download/{name}", check=True)
+        shell("content call --uri content://media --method scan_volume --arg external_primary")
+        return name
+
+    def pick(self, name, *way):
+        """The buttons of [way] to the attach menu, its Files, and [name] in the phone's own Files."""
+        p = self.phone
+        p.hide_keyboard()
+        for button in (*way, "menu-attach-files"):
+            p.tap(button)
+            p.settle()
+        if not p.wait(lambda s: s.front != PKG and s.nodes, 15):
+            raise Missed("the phone's Files")
+        for place in (None, "Downloads"):
+            if place:
+                p.tap(p.wait(lambda s: next((n for n in s.nodes if n.desc == "Show roots" and "v" in n), None)) or "roots")
+                p.tap(p.wait(lambda s: next((n for n in s.nodes if n.text == place and "v" in n), None)) or place)
+            row = p.wait(lambda s: next((n for n in s.nodes if n.text == name and "v" in n), None), 8)
+            if row:
+                p.settle()
+                p.tap(row)
+                if p.wait(lambda s: s.front == PKG, 10):
+                    return
+                raise Missed("the way back from the phone's Files")
+        raise Missed(f"{name} in the phone's Files")
+
+    def offered(self, name):
+        """[name] is on the open task's card, waiting to be sent; it's sent, and the account has it."""
+        self.there("the file whose upload the end cut off", lambda s: s.has("attachment-kept") and s.shows(name))
+        self.phone.tap("attachment-retry")
+        self.core_has("the file", lambda t: any(a["name"] == name for a in t["attachments"]))
+        self.there("the file on its task", lambda s: s.shows(name) and not s.has("attachment-kept"))
+
+    def picked_file(self, end):
+        """A file from the phone, attached to a task, whose upload the app's end cuts off."""
+        name, title = self.file_on_phone(), self.in_task()
+        self.phone.stuck_server()
+        try:
+            self.pick(name, "detail-more", "menu-attach")
+            if not self.phone.wait(lambda s: s.has("attachment-uploading"), 10):
+                raise Missed("the upload")
+            self.again(end, title)
+        finally:
+            self.phone.network(True)
+        self.offered(name)
+
+    def picked_for_comment(self, end):
+        """A file from the phone waiting in a comment that isn't sent yet."""
+        name, title = self.file_on_phone(), self.in_task()
+        self.phone.edit("comment-field")
+        self.pick(name, "comment-attach")
+        self.there("the file picked for the comment", lambda s: s.has("comment-file") and s.shows(name))
+        self.again(end, title)
+        self.there("the file picked for the comment", lambda s: s.has("comment-file") and s.shows(name))
+        self.phone.tap("comment-send")
+        self.core_has("the comment's file", lambda t: any(a["name"] == name for c in t["comments"] for a in c["attachments"]))
+
 
 # The app in front when its process goes: only what's written as it's typed can be there, not the saved state.
 CASES = {name: ("ended",) for name in ("search_words", "list_page")}
-CASES |= {name: ("ended", "died") for name in ("title", "notes", "comment", "new_task", "checklist_line", "checklist_edit", "subtask_line", "unsent")}
+CASES |= {name: ("ended", "died") for name in ("title", "notes", "comment", "new_task", "checklist_line", "checklist_edit", "subtask_line", "unsent", "picked_file", "picked_for_comment")}
 
 
 def main():
