@@ -5,7 +5,6 @@
  */
 import {
   canonicalJson,
-  FIELD_DEFAULTS,
   generateRecoveryKey,
   inviteToList,
   parsePayload,
@@ -153,12 +152,11 @@ export interface Restored {
   join: boolean;
   /** Joining: the backup's Inbox and Personal area, which went into the account's own */
   joined: Set<string>;
-  /** Deleted for good here before, which the server hadn't heard yet: the times of the values */
-  deleted: Map<string, Times>;
-}
-/** By a value's name, or an entry's by its ID (`QueuedPurge.times`) */
-interface Times {
-  [name: string]: string | Times;
+  /**
+   * Deleted for good here before, which the server hadn't heard yet: when each was last put in the
+   * trash or taken out of it (`QueuedPurge.trashed`)
+   */
+  deleted: Map<string, string>;
 }
 
 /**
@@ -310,36 +308,26 @@ export const expectEqual = (now: string[], want: string[]) =>
   expect({ gone: missing(want, now), added: missing(now, want) }).toEqual({ gone: [], added: [] });
 
 /**
- * Whether a record that was deleted for good here is back over that deletion: every value as in the
- * backup, only a value that had changed since has a time after that change, and what was only set
- * since is what a missing value reads as (`merge::set_over`).
+ * Whether a record that was deleted for good here is back over that deletion: as in the backup, only
+ * that it isn't in the trash has a time after the one it was put there (`merge::out_of_trash`).
  */
 function isBackOver(r: LocalRecord, now: Map<string, LocalRecord>, c: Restored) {
   const { id, spaceId, payload } = asRestored(r, c);
-  const known = c.deleted.get(id);
+  const since = c.deleted.get(id);
   const here = now.get(id);
-  if (!known || !here || here.spaceId !== spaceId || typeOf(here) !== typeOf(r)) return false;
-  const want = values(payload);
-  const is = values(here.payload);
+  if (!since || !here || here.spaceId !== spaceId || typeOf(here) !== typeOf(r)) return false;
+  const [want, is] = [values(payload), values(here.payload)];
+  const [was, at] = [want.get('deletedAt'), is.get('deletedAt')];
+  for (const v of [want, is]) v.delete('deletedAt');
   /** The type, the schema and the like */
   const rest = (p: unknown) => canonicalJson({ ...(p as object), fields: null, t: null, ts: null });
   return (
+    (!was || was.value === 'null') &&
+    at?.value === 'null' &&
+    at.time > since &&
     rest(payload) === rest(here.payload) &&
-    [...want.keys()].every((k) => is.has(k)) &&
-    [...is].every(([k, { value, time }]) => {
-      const path = k.split('/');
-      const at = path.reduce<string | Times | undefined>(
-        (t, name) => (typeof t === 'object' ? t[name] : undefined),
-        known,
-      );
-      const since = typeof at === 'string' ? at : '';
-      const was = want.get(k);
-      if (was) return value === was.value && (since > was.time ? time > since : time === was.time);
-      const defaults = (FIELD_DEFAULTS as Record<string, Fields>)[
-        path.length > 1 ? path[0]! : typeOf(r)
-      ];
-      return !!since && time > since && value === JSON.stringify(defaults?.[path.at(-1)!]);
-    })
+    is.size === want.size &&
+    [...want].every(([k, v]) => is.get(k)?.value === v.value && is.get(k)?.time === v.time)
   );
 }
 
@@ -436,6 +424,8 @@ export async function expectSynced(
   user: Person,
   restored?: LocalRecord[],
   may = new Set<string>(),
+  /** Which of those that went may, too */
+  replaced?: (gone: string[]) => Promise<Set<string>>,
 ) {
   const before = texts(restored ?? (await all(user.engine)));
   const device = await user.device();
@@ -448,7 +438,9 @@ export async function expectSynced(
   expect(here.filter((r) => r.dirty).map(whole)).toEqual([]);
   expectEqual((await all(device)).map(whole), here.map(whole));
   const now = texts(here);
-  expect([...before].filter((t) => !now.has(t) && !may.has(t))).toEqual([]);
+  const gone = [...before].filter((t) => !now.has(t) && !may.has(t));
+  const newer = gone.length ? await replaced?.(gone) : undefined;
+  expect(gone.filter((t) => !newer?.has(t))).toEqual([]);
 }
 
 /** Where a restore for `to` that gave these IDs put the backup's lists */
@@ -483,7 +475,7 @@ export async function restore(
   const { engine } = into;
   const were = new Set((await all(engine)).map((r) => r.spaceId));
   const queued = ((await engine.storage.getMeta('purges')) as string | undefined) ?? '[]';
-  const purges = JSON.parse(queued) as { id: string; times?: Times }[];
+  const purges = JSON.parse(queued) as { id: string; trashed?: string }[];
   // Which lists may stay out, by what the account says before the restore: only those the user is
   // still in and may just view, or before the first sync those that weren't theirs.
   const pulled = (await engine.storage.getMeta('spaces')) !== undefined;
@@ -515,7 +507,7 @@ export async function restore(
   const c = restoredTo(b, into.id, ids);
   expect([...c.left].filter((l) => !stayOut.includes(l))).toEqual([]);
   c.join = !!o.join;
-  for (const { id, times } of purges) if (times) c.deleted.set(id, times);
+  for (const { id, trashed } of purges) if (trashed) c.deleted.set(id, trashed);
   c.joined = new Set(
     Object.keys(ids.spaces).filter(
       (s) => s !== b.from && o.join && were.has(ids.spaces[s]!) && !again.has(ids.spaces[s]!),
@@ -703,7 +695,35 @@ export async function expectNewer(
     ...trashed(now).filter((r) => !known.has(r.id)),
     ...now.filter((r) => moved(r) && !here.has(r.id)),
   ]);
-  await expectSynced(into, now, goes.difference(stays).union(others?.gone ?? new Set()));
+  // What came back over a deletion that hadn't gone out is then as the server has it, where that's
+  // newer than the backup: a text written over since goes.
+  await expectSynced(
+    into,
+    now,
+    goes.difference(stays).union(others?.gone ?? new Set()),
+    async (gone) => {
+      const over = new Set<string>();
+      for (const r of now.filter((n) => c.deleted.has(n.id) && !here.has(n.id))) {
+        const last = await into.engine.storage.get(r.id);
+        if (!last) continue;
+        const is = values(last.payload);
+        for (const [k, was] of values(r.payload))
+          if ((is.get(k)?.time ?? '') > was.time)
+            for (const t of gone) if (was.value.includes(t)) over.add(t);
+      }
+      return over;
+    },
+  );
+  // What came back over a deletion that hadn't gone out isn't in the trash by an earlier one.
+  const end = await all(into.engine);
+  const inBackup = new Map(b.records.map((r) => [asRestored(r, c).id, r]));
+  const wentBack = end.filter((r) => {
+    const since = c.deleted.get(r.id);
+    const from = inBackup.get(r.id);
+    if (!since || !from || fieldsOf(from).deletedAt || !fieldsOf(r).deletedAt) return false;
+    return values(r.payload).get('deletedAt')!.time <= since;
+  });
+  expect(wentBack.map(whole)).toEqual([]);
   // Nothing is there twice that wasn't.
   // (A task they duplicated, wherever the duplicate is now: the first comes back beside it.)
   const duplicate = (id: string) => players.some((p) => p.duplicates.has(id));
@@ -713,7 +733,6 @@ export async function expectNewer(
   const twice = doubles(b.records)
     .union(doubles(before))
     .union(others?.twice ?? new Set());
-  const end = await all(into.engine);
   const having = (rs: LocalRecord[], t: string) =>
     rs.filter((r) => ['item', 'comment'].includes(typeOf(r)) && texts([r]).has(t));
   for (const t of texts(duplicates)) {
