@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Missed } from './device';
 import { sleep } from './random';
 import { BUILD } from './server';
 
@@ -33,7 +34,10 @@ export class CoreProcess {
   #child: ChildProcess | undefined;
   #read = Buffer.alloc(0);
   #ask = 0;
-  readonly #replies = new Map<number, (r: { value: unknown; bytes: Buffer }) => void>();
+  readonly #replies = new Map<
+    number,
+    { got: (r: { value: unknown; bytes: Buffer }) => void; ended: () => void }
+  >();
   readonly #requests = new Set<AbortController>();
   #network = 0;
   #busy = false;
@@ -83,6 +87,8 @@ export class CoreProcess {
     for (const r of this.#requests) r.abort();
     this.#requests.clear();
     this.#network = 0;
+    // (Nobody answers these any more: not a core that hangs.)
+    for (const r of this.#replies.values()) r.ended();
     this.#replies.clear();
     return child && child.exitCode === null && child.signalCode === null
       ? new Promise((done) => child.once('exit', done))
@@ -114,7 +120,7 @@ export class CoreProcess {
         this.onNote(m.effect!);
       } else if (m.out === 'idle') this.#busy = m.heard !== this.#told;
       else {
-        this.#replies.get(m.ask!)?.({ value: m.value, bytes });
+        this.#replies.get(m.ask!)?.got({ value: m.value, bytes });
         this.#replies.delete(m.ask!);
       }
     }
@@ -173,7 +179,10 @@ export class CoreProcess {
           ),
         60_000,
       );
-      this.#replies.set(ask, (r) => (clearTimeout(late), done(r)));
+      this.#replies.set(ask, {
+        got: (r) => (clearTimeout(late), done(r)),
+        ended: () => (clearTimeout(late), failed(new Missed('the app was closed'))),
+      });
       this.#tell({ ...message, ask });
     });
   }
