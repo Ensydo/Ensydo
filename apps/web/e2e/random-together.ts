@@ -6,7 +6,7 @@ import {
   type Page,
   type Request,
 } from '@playwright/test';
-import { localWritten, saved, settled, syncNow, tasks } from './helpers';
+import { localRecords, localWritten, saved, settled, syncNow, tasks } from './helpers';
 import { Broken, missedBy, Missed, seeded } from './random-user';
 
 /**
@@ -561,6 +561,38 @@ export class RandomHand {
     await saved(this.page);
     await syncNow(this.page);
     await saved(this.page);
+  }
+
+  /**
+   * `RANDOM_TRACE`: what the device's stored tasks say, each time one says something else, with
+   * the time of the change (`t`): where in a red run a word went.
+   */
+  async trace(lines: string[], until: () => boolean) {
+    const was = new Map<string, string>();
+    while (!until()) {
+      const records = await localRecords(this.page).catch(() => []); // (Reloading.)
+      const at = new Date().toISOString().slice(14, 23);
+      const now = new Map(
+        records.flatMap(({ id, seq, dirty, payload }) => {
+          if (payload?.type !== 'item' && !was.has(id)) return [];
+          const { fields, ts } = (payload ?? {}) as { fields?: Fields; ts?: Fields };
+          const { title, body, checklistMode, checklist, deletedAt, formerIds } = fields ?? {};
+          const said = { title, body, checklistMode, checklist, deletedAt, formerIds };
+          const times = { t: payload?.t, title: ts?.title, body: ts?.body };
+          return [[id, JSON.stringify({ seq, dirty, ...said, times })] as const];
+        }),
+      );
+      for (const [id, text] of now)
+        if (was.get(id) !== text) lines.push(`${at} ${this.name} ${id.slice(0, 4)} ${text}`);
+      if (records.length)
+        for (const id of was.keys())
+          if (!now.has(id)) lines.push(`${at} ${this.name} ${id.slice(0, 4)} gone`);
+      if (records.length) {
+        was.clear();
+        for (const [id, text] of now) was.set(id, text);
+      }
+      await new Promise((next) => setTimeout(next, 60));
+    }
   }
 
   async held() {
