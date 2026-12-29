@@ -7,7 +7,8 @@
 # Started by hand, or by a push that changes apps/ios/inspect or this file on an iOS branch (its jobs
 # are in ios.yml: after a change there, start it by hand). Not a gate. For the
 # pictures and UI tests of the same commit as well, start ios.yml with `what: both` instead: one
-# build for all. A newer run for the same branch stops the one before (ios.yml's `concurrency`).
+# build for all. A newer run for the same branch, main aside, stops the one before (ios.yml's
+# `concurrency`).
 name: iOS app inspection
 
 permissions:
