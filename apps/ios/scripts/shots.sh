@@ -228,7 +228,8 @@ record_each() {
   local line test name
   while IFS= read -r line; do
     case $line in
-    *"Test Case "*" started."*)
+    # With -test-iterations, "started (Iteration 1 of 3).".
+    *"Test Case "*" started"*)
       stop_recording
       test=${line#*TourTests }
       test=${test%%]*}
