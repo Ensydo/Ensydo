@@ -88,6 +88,7 @@ test('three devices at random in the same tasks: nothing written is lost or doub
       ledger.told('--', `round ${round}`);
       ledger.movers.clear();
       ledger.turned.clear();
+      ledger.wroteOn.clear();
       for (const h of hands) h.hot = keys[(SEED + round) % keys.length]!;
       await Promise.all(
         hands.map(async (h) => {
