@@ -2008,7 +2008,7 @@ struct SessionTests {
     #expect(!list.isBoard)
     s.setLayout(home, to: "board")
     list = try await screen(s, .list(home), as: ListScreen.self) { $0.isBoard }
-    #expect(list.isBoard)
+    #expect(list.isBoard && list.notify == nil)
 
     let sections = try await screen(s, .board(home), as: Board.self) { $0.columns.count == 2 }
     #expect(sections.hasSections)
@@ -2056,6 +2056,19 @@ struct SessionTests {
     #expect(grouped.columns.map(\.key.kind) == ["group"])
     #expect(grouped.dropping(ids[0], in: grouped.columns[0], before: ids[2]) == nil)
     #expect(s.problem == nil)
+  }
+
+  // @feature:views.today-default
+  @Test func todayIsByDateTheMostImportantFirstUntilChosenOtherwise() async throws {
+    let s = try await started()
+    await s.add("Water the plants today", from: .other)
+    await s.add("Pay the rent today !high", from: .other)
+    let titles: (Today) -> [String] = { $0.groups.flatMap(\.rows).map(\.title) }
+    let today = try await screen(s, .view("today", ListLook()), as: Today.self) {
+      titles($0).count == 2
+    }
+    #expect(today.options.group == "due" && today.options.sort == "priority")
+    #expect(titles(today) == ["Pay the rent", "Water the plants"])
   }
 
   // @feature:views.smart-board

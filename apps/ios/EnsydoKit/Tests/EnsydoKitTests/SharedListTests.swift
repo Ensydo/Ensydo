@@ -149,6 +149,10 @@ struct SharedListTests {
       !$0.parts.flatMap(\.rows).isEmpty
     }
     #expect(shared.parts.flatMap(\.rows).map(\.task.title) == ["Book the cabin"])
+    // @feature:lists.notifications
+    #expect(shared.notify == "default")
+    ben.notify(ofList: list, "mine")
+    _ = try await screen(ben, .list(list), as: ListScreen.self) { $0.notify == "mine" }
 
     // Ann gives Ben the task: his card says so and his row shows him; then nobody has it.
     let people = Assignees(ann.hub)
