@@ -562,6 +562,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         opts: &RestoreOptions,
     ) -> Result<RestoreResult> {
         let engine_key = self.master_key()?;
+        // Else one the backup has counts as here, and the next pull drops it.
+        self.drop_pushed_away().await?;
         // What the backup's own records (its key records among them) are opened with.
         let master_key = opts.master_key.clone().unwrap_or(engine_key);
         let from = backup.user_id.as_str();
