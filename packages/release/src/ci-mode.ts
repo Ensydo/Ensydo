@@ -3,15 +3,25 @@
  *
  * - A pull request, a merge group and a push name their base themselves. When a pull request's or a
  *   group's can't be told, everything runs.
- * - Run workflow with `full` off, on a branch: the branch's whole diff, from where it left `next`
- *   (the branch the work goes to). It used to be the branch's last commit alone, so what an earlier
- *   one changed went unchecked (xDzlhfj8). Without a base to trust (no `next` in the checkout, no
- *   common commit, or nothing of its own to compare: main, next itself), everything runs.
+ * - Run workflow on a branch: the branch's whole diff, from where it left `next` (the branch the
+ *   work goes to). It used to be the branch's last commit alone, so what an earlier one changed went
+ *   unchecked (xDzlhfj8). Without a base to trust (no `next` in the checkout, no common commit, or
+ *   nothing of its own to compare), everything runs.
+ * - Run workflow with `full` or `nightly`, and always on what goes to main (main, next, a branch
+ *   named as a batch or a landing: `ALWAYS_FULL`): everything.
  */
 import { appendFileSync } from 'node:fs';
 import { Git } from './git.ts';
 
 export const NEXT = 'refs/remotes/origin/next';
+
+/**
+ * Branches Run workflow checks in full whatever its inputs say: main, next, and those that gather
+ * commits for main: `batch` or `landing` anywhere in the name (`cloud/<task>-batch9`), or `land` as a
+ * part of it (`…-land7`).
+ */
+export const ALWAYS_FULL =
+  /^refs\/heads\/(?:main$|next$|.*(?:batch|landing)|(?:.*[/_-])?land\d*(?:[/_-]|$))/i;
 
 export interface Mode {
   full: boolean;
@@ -25,6 +35,7 @@ export interface Mode {
 /** The step's `env:`; an input is empty on a schedule or a push, 'true' or 'false' when dispatched. */
 export interface ModeEnv {
   EVENT?: string;
+  GITHUB_REF?: string;
   GITHUB_SHA?: string;
   WANT_FULL?: string;
   WANT_NIGHTLY?: string;
@@ -54,6 +65,13 @@ export function modeOf(git: Git, env: ModeEnv): Mode {
   });
   if (event === 'schedule' && !env.WANT_FULL) return all('the nightly', true);
   if (env.WANT_FULL === 'true') return all('asked for everything', env.WANT_NIGHTLY === 'true');
+
+  if (event === 'workflow_dispatch') {
+    // The nightly parts are on top of everything.
+    if (env.WANT_NIGHTLY === 'true') return all('asked for the nightly', true);
+    if (ALWAYS_FULL.test(env.GITHUB_REF ?? ''))
+      return all(`${env.GITHUB_REF} goes to main: everything`);
+  }
 
   const diff = (base: string, head: string, why: string): Mode => ({
     full: false,
