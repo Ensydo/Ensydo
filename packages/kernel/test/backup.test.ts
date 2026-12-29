@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BackupFormatError,
   BackupTooNewError,
@@ -12,6 +12,7 @@ import {
   generateRecoveryKey,
   keyRecordId,
   listLayoutRecordId,
+  notifyRecordId,
   ownerRecordId,
   readRecordId,
   settingsRecordId,
@@ -23,13 +24,30 @@ import {
   completeItem,
   createArea,
   createComment,
+  createHabit,
   createItem,
   createList,
   createSection,
+  followRecordId,
+  getAgent,
+  getContact,
+  habitPrefsRecordId,
+  listOwner,
   markRead,
+  markReminderSeen,
+  profileKeyRecordId,
+  purgeItems,
+  reminderSeenRecordId,
+  rotateSpaceKey,
+  saveAgent,
+  setFollow,
   setListLayout,
+  setListOwner,
   setNotifyLevel,
   setPlacement,
+  storeProfileKey,
+  toBase64,
+  trustContact,
   updateItem,
   updateList,
   updateSettings,
@@ -337,6 +355,111 @@ describe('backup', () => {
     });
   });
 
+  it('leaves the people and agents of the old server behind, and keeps what one follows', async () => {
+    const mk = await generateKey();
+    const a = await engine(alice, mk);
+    const bo = '00000000-0000-4000-8000-0000000000b0';
+    const agent = '00000000-0000-4000-8000-0000000000c0';
+    const { list, open } = await sample(a);
+    await trustContact(
+      a,
+      { id: bo, email: 'bo@example.org', publicKey: await toBase64(await generateKey()) },
+      true,
+    );
+    await saveAgent(a, agent, 'Helper', await generateKey());
+    await setListOwner(a, list, alice);
+    await setNotifyLevel(a, list, 'all');
+    await setFollow(a, open, true);
+    await markReminderSeen(a, open, 5);
+    const start = { order: 'a0', startDate: '2026-11-01' };
+    const habit = await createHabit(a, { name: 'Run', ...start, reminders: ['08:00'] });
+    const { records } = await a.backupRecords();
+
+    const b = await engine(fresh, mk);
+    const { spaces } = await b.restoreBackup(records, { userId: alice, spaces: [] });
+    // Whoever has these IDs on the new server is someone else.
+    expect(await getContact(b, bo)).toBeNull();
+    expect(await getAgent(b, agent)).toBeNull();
+    const types = (await b.storage.all()).map((r) => r.payload?.type);
+    for (const type of ['contact', 'agent']) expect(types).not.toContain(type);
+
+    const fieldsAt = async (id: string) =>
+      ((await b.storage.get(id))?.payload as { fields?: unknown } | undefined)?.fields;
+    expect(await listOwner(b, spaces[list]!)).toMatchObject({ user: fresh });
+    expect(await fieldsAt(await notifyRecordId(b, spaces[list]!))).toMatchObject({ level: 'all' });
+    expect(await fieldsAt(await followRecordId(b, open))).toMatchObject({ item: open });
+    expect(await fieldsAt(await reminderSeenRecordId(b, open))).toMatchObject({ item: open });
+    expect(await fieldsAt(await habitPrefsRecordId(b, habit))).toMatchObject({
+      reminders: ['08:00'],
+    });
+  });
+
+  // Whoever shares their profile names the space it's in: one could name a list of the user's.
+  it.each(['as stored now', 'from an app that didn’t mark it'])(
+    'a key that came with someone’s profile doesn’t take a list’s place: %s',
+    async (how) => {
+      const mk = await generateKey();
+      const a = await engine(alice, mk);
+      const { list, open } = await sample(a);
+      await storeProfileKey(a, { spaceId: list, key: await toBase64(await generateKey()) });
+      const id = await profileKeyRecordId(a, list);
+      if (how !== 'as stored now')
+        await a.storage.modify([id], (r) => {
+          const { from: _, ...payload } = r!.payload as unknown as Record<string, unknown>;
+          return { ...r!, payload: payload as never };
+        });
+      const { records } = await a.backupRecords();
+      expect(records.some((r) => r.id === id)).toBe(true);
+      const b = await engine(fresh, mk);
+      await b.restoreBackup(records, { userId: alice, spaces: [] });
+      const task = (await b.storage.get(open))?.payload;
+      expect(task?.type === 'item' && task.fields.title).toBe('Buy oat milk');
+    },
+  );
+
+  it('says how much of a damaged backup it left out, and restores the rest', async () => {
+    const mk = await generateKey();
+    const a = await engine(alice, mk);
+    const { list, open, done, comment } = await sample(a);
+    const { records, skipped } = await a.backupRecords();
+    expect(skipped).toBe(0);
+    const damaged = records.map((r) => {
+      if (r.id === open) return { ...r, ciphertext: r.ciphertext.map((x) => x ^ 1) };
+      return r.id === comment ? { ...r, key_id: `${list}:7` } : r;
+    });
+    const b = await engine(alice, mk);
+    const manifest = { userId: alice, spaces: [] };
+    const rest = records.length - 2;
+    expect(await b.restoreBackup(damaged, manifest)).toMatchObject({
+      restored: rest,
+      unchanged: 0,
+      skipped: 2,
+    });
+    expect(await b.storage.get(done)).toBeDefined();
+    expect(await b.restoreBackup(damaged, manifest)).toMatchObject({
+      restored: 0,
+      unchanged: rest,
+      skipped: 2,
+    });
+  });
+
+  it('what is changed after a restore wins, though the backup’s device had a fast clock', async () => {
+    const mk = await generateKey();
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+    const a = await engine(alice, mk);
+    const { open } = await sample(a);
+    const { records } = await a.backupRecords();
+    clock.mockRestore();
+    const b = await engine(alice, mk);
+    const manifest = { userId: alice, spaces: [] };
+    await b.restoreBackup(records, manifest);
+    await updateItem(b, open, { title: 'Changed since' });
+    await b.restoreBackup(records, manifest);
+    const p = (await b.storage.get(open))!.payload!;
+    expect(p.type === 'item' && p.fields.title).toBe('Changed since');
+  });
+
   describe('into an account with keys and data of its own (VF8OYsDA)', () => {
     const account = '00000000-0000-4000-8000-0000000000a1';
 
@@ -629,6 +752,42 @@ describe('backup', () => {
       const there = (await c.storage.get(newId))?.payload;
       expect(there?.type === 'item' && there.fields.title).toBe('Send the invoice');
       expect((await c.storage.get(task))?.spaceId).toBe(work);
+
+      // Nor does a second copy come once the account's own is deleted for good.
+      await purgeItems(b, [task]);
+      await b.sync();
+      expect(await b.restoreBackup(local.records, local.manifest, opts)).toMatchObject({
+        restored: 0,
+        items: res.items,
+      });
+      expect(await b.storage.get(task)).toBeUndefined();
+    });
+
+    // A key is changed when someone is taken out of a list: they still have the one before.
+    it("what comes into the account's Inbox is under its newest key", async () => {
+      const local = await localProfile();
+      const { b, inbox } = await accountDevice(new FakeServer(500, account), await generateKey());
+      expect(await rotateSpaceKey(b, inbox!)).toBe(2);
+      await b.restoreBackup(local.head.records, local.head.manifest, {
+        masterKey: local.mk,
+        join: true,
+      });
+      for (const id of [local.inboxTask, local.section])
+        expect(await b.storage.get(id)).toMatchObject({ spaceId: inbox, keyId: `${inbox!}:2` });
+    });
+
+    it('a profile key that names the Inbox doesn’t bring a second Inbox', async () => {
+      const mk = await generateKey();
+      const a = await engine(alice, mk);
+      const localInbox = await createList(a, { name: 'Inbox', order: 'a0', inbox: true });
+      const task = await createItem(a, localInbox, { title: 'Water the ferns', order: 'a0' });
+      await storeProfileKey(a, { spaceId: localInbox, key: await toBase64(await generateKey()) });
+      const { records } = await a.backupRecords();
+      const { b, inbox } = await accountDevice(new FakeServer(500, account), await generateKey());
+      const manifest = { userId: alice, spaces: [] };
+      await b.restoreBackup(records, manifest, { masterKey: mk, join: true });
+      expect((await inboxes(b)).map((r) => r.id)).toEqual([inbox]);
+      expect(await b.storage.get(task)).toMatchObject({ spaceId: inbox });
     });
 
     it("a backup under another master key opens with it only when it's given", async () => {

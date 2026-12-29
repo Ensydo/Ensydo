@@ -180,7 +180,8 @@ describe('restoring a list the user left', () => {
     // Gone here, but still the others': the backup can't write it into their list.
     await a.storage.remove([task]);
     const res = await a.restoreBackup(backup.records, backup.manifest);
-    expect(res).toMatchObject({ restored: 0, spaces: {} });
+    // (The list, its task, its log and its key: the user is told what was left out.)
+    expect(res).toMatchObject({ restored: 0, skipped: 4, spaces: {} });
     expect(await listsNamed(a, 'Theirs')).toEqual([list]);
     expect(await a.storage.get(task)).toBeUndefined();
   });
