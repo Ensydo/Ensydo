@@ -142,6 +142,13 @@ export async function pickDay(calendar: Locator, date: string, tap = false) {
  * a board's floating card, so they start with those settings; the cards in place (the defaults)
  * have tests of their own.
  */
+/** The app's own history entries are pushed and left: `layers` counts what's open, not on its way */
+export const entriesLanded = (page: Page) =>
+  expect(
+    page.locator(
+      'html[data-backing], html[data-linking], html[data-stepping], html[data-writing], html[data-pushing]',
+    ),
+  ).toHaveCount(0);
 /**
  * A page's `goto`, `reload`, `goBack` and `goForward` wait for the app's own history entries
  * first. Its own Back (`data-backing`, back.svelte.ts): a sheet closed just before leaves its entry
@@ -157,12 +164,7 @@ export async function pickDay(calendar: Locator, date: string, tap = false) {
  * first frame is drawn (yuIfXSys).
  */
 const afterBack = (page: Page) => {
-  const backed = () =>
-    expect(
-      page.locator(
-        'html[data-backing], html[data-linking], html[data-stepping], html[data-writing], html[data-pushing]',
-      ),
-    ).toHaveCount(0);
+  const backed = () => entriesLanded(page);
   const goto = page.goto.bind(page);
   const reload = page.reload.bind(page);
   const goBack = page.goBack.bind(page);
