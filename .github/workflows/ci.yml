@@ -1874,6 +1874,7 @@ jobs:
           gunzip -c images.tar.gz | docker load
           rm images.tar.gz
           read -ra dc <<< "$COMPOSE"
+          dev/stack-pull.sh "${dc[@]}"
           "${dc[@]}" up -d --wait ensydo || { dev/stack-logs.sh "${dc[@]}"; exit 1; }
 
       - name: Android
