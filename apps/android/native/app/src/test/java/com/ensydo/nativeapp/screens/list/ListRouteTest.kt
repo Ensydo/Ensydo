@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.list
 
 import android.app.Application
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import com.ensydo.nativeapp.screens.bar.BarViewModel
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalWritten
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.lucide.Inbox
@@ -74,14 +76,19 @@ class ListRouteTest : NotesComposeTest() {
     private var left = 0
     private var below by mutableStateOf(false)
 
+    /** The page asked for what was just written: from here a list the core lacks has its moment to come. */
+    private var waiting = false
+
     private fun show(core: ScreenSource) {
         val vm = ListViewModel(core, "garden", PrefsListStore(ApplicationProvider.getApplicationContext()))
         rule.setContent {
             EnsydoTheme {
-                ListPageScreen(
-                    vm, Chrome(), PageHead("Garden", LucidePaths.Inbox, Color.Black), Route.List("garden").tag, rememberLazyListState(),
-                    onOpenTask = {}, onCheck = { _, _ -> }, below = below, notesCore = FakeNotesCore(), onMissing = { left++ },
-                )
+                CompositionLocalProvider(LocalWritten provides { waiting = true }) {
+                    ListPageScreen(
+                        vm, Chrome(), PageHead("Garden", LucidePaths.Inbox, Color.Black), Route.List("garden").tag, rememberLazyListState(),
+                        onOpenTask = {}, onCheck = { _, _ -> }, below = below, notesCore = FakeNotesCore(), onMissing = { left++ },
+                    )
+                }
             }
         }
         await { vm.state.value != ScreenState.Loading }
@@ -105,6 +112,8 @@ class ListRouteTest : NotesComposeTest() {
     fun aListTheCoreLacksIsLeftAfterAMoment() {
         rule.mainClock.autoAdvance = false
         show(Gone())
+        // The model comes from another thread: the page may see it only some frames after [show] did.
+        await { waiting || false.also { rule.mainClock.advanceTimeByFrame() } }
         rule.mainClock.advanceTimeBy(700)
         assertEquals(0, left)
         rule.mainClock.advanceTimeBy(600)
