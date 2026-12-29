@@ -264,7 +264,7 @@ export const FEATURES: Feature[] = [
   { id: 'platform.update', title: 'App updates itself; reload offered for a new version', web: 'done', android: 'done' },
   { id: 'reminders.default', title: 'Default reminder added when a task gets a time', web: 'done', android: 'done', ios: 'done' },
   { id: 'reminders.device-health', title: 'Android checks and fixes for notifications, exact alarms, battery, unused-app pause', web: 'done', android: 'done' },
-  { id: 'reminders.email', title: 'Email me when a reminder is due', web: 'done', android: 'done' },
+  { id: 'reminders.email', title: 'Email me when a reminder is due', web: 'done', android: 'done', ios: 'done' },
   { id: 'reminders.missed', title: 'Missed reminders marked seen one by one or all at once, synced across devices', web: 'done', android: 'done', ios: 'done' },
   { id: 'reminders.notifications', title: 'Get reminder notifications on this device, with a test notification', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'reminders.overdue-digest', title: 'Daily overdue summary notification, with time and days chosen', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
