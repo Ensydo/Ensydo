@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use ensydo_core::features::batch::Event as BatchEvent;
-use ensydo_core::features::comments::Event as CommentsEvent;
+use ensydo_core::features::comments::{Event as CommentsEvent, Written};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::search::AgoUnit;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
@@ -430,6 +430,7 @@ fn the_users_own_comment_is_edited() {
         id: id.into(),
         body: body.into(),
         was: None,
+        on: None,
     };
     assert_eq!(wrote(&w.comments(edit("c1", " Oat milk "))), vec!["c1"]);
     assert_eq!(w.fields("c1")["body"], "Oat milk");
@@ -454,6 +455,7 @@ fn a_deleted_comment_comes_back_on_undo() {
     let delete = |id: &str| CommentsEvent::Delete {
         now: NOON,
         id: id.into(),
+        on: None,
     };
     assert_eq!(wrote(&w.comments(delete("c1"))), vec!["c1"]);
     assert_eq!(w.fields("c1")["deletedAt"], "2026-12-16T11:00:00.000Z");
@@ -472,6 +474,7 @@ fn a_deleted_comment_comes_back_on_undo() {
     let restore = CommentsEvent::Restore {
         now: NOON + 1000,
         id: "c1".into(),
+        on: None,
     };
     assert_eq!(wrote(&w.comments(restore.clone())), vec!["c1"]);
     assert!(w.fields("c1")["deletedAt"].is_null());
@@ -574,6 +577,23 @@ fn the_events_read_as_the_shell_writes_them() {
     }))
     .unwrap();
     assert!(matches!(e, Event::Comments(CommentsEvent::Add { .. })));
+    // With where the comment was, and from a shell that doesn't say.
+    let at = "2026-12-16T10:00:00.000Z";
+    for on in [json!({ "taskId": "t1", "createdAt": at }), Value::Null] {
+        let e: Event = serde_json::from_value(json!({
+            "feature": "comments", "event": "delete", "now": NOON, "id": "c1", "on": on,
+        }))
+        .unwrap();
+        let on = on.is_object().then(|| Written {
+            task_id: "t1".into(),
+            created_at: at.into(),
+        });
+        let id = "c1".to_owned();
+        assert_eq!(
+            e,
+            Event::Comments(CommentsEvent::Delete { now: NOON, id, on })
+        );
+    }
 }
 
 // @feature:tasks.follow
@@ -627,12 +647,106 @@ fn an_edit_keeps_what_came_into_the_comment_since_it_began() {
         id: "c1".into(),
         body: body.into(),
         was: Some("Oat milk".into()),
+        on: None,
     };
     // Saved as it was: nothing written.
     assert!(wrote(&w.comments(edit("Oat milk"))).is_empty());
     assert_eq!(w.fields("c1")["body"], "Oat milk\nBread");
     w.comments(edit("Soy milk"));
     assert_eq!(w.fields("c1")["body"], "Soy milk\nBread");
+}
+
+/// Another device has just moved the task (once, or once more since), so the comment is a new one
+/// there: what's saved, deleted or put back under its old ID still reaches it (8nq2R9Xq).
+// @feature:comments.reply-edit-delete
+#[test]
+fn an_edit_of_a_comment_whose_task_has_just_moved_reaches_it() {
+    let at = "2026-12-16T10:00:00.000Z";
+    let list = |id: &str| record(id, id, "list", &json!({ "name": id, "order": "a1" }));
+    for lists in [&["l2"][..], &["l2", "l3"]] {
+        // c3: the user's too, written at another time; c4 and c5 at the same one, as an import's.
+        let twice = "2026-12-16T09:00:00.000Z";
+        let mut c5 = comment("c5", "u1", twice);
+        c5.payload.as_mut().unwrap()["fields"]["body"] = json!("another");
+        let mut w = world(&[
+            comment("c1", "u1", at),
+            comment("c2", "u2", at),
+            comment("c3", "u1", "2026-12-16T11:00:00.000Z"),
+            comment("c4", "u1", twice),
+            c5,
+            list("l2"),
+            list("l3"),
+        ]);
+        // As a user moves it: the task and its comments get random IDs.
+        for to in lists {
+            let task = w.ids("item").remove(0);
+            w.event(Event::Batch(BatchEvent::Move {
+                now: NOON,
+                ids: vec![task],
+                list_id: (*to).into(),
+                section: None,
+                notebook: false,
+                members: None,
+            }));
+            w.settle();
+        }
+        let after = w.ids("comment");
+        assert_eq!(after.len(), 5);
+        assert!(
+            ["c1", "c2", "c3", "c4", "c5"]
+                .iter()
+                .all(|c| !w.records.contains_key(*c))
+        );
+        let find = |w: &World, author: &str, at: &str, body: &str| {
+            let is = |id: &&String| {
+                let f = w.fields(id);
+                f["author"] == author && f["createdAt"] == at && f["body"] == body
+            };
+            after.iter().find(is).unwrap().clone()
+        };
+        let mine = find(&w, "u1", at, "from u1");
+        let on = |at: &str| {
+            Some(Written {
+                task_id: "t1".into(),
+                created_at: at.into(),
+            })
+        };
+        let edit = |id: &str, on: Option<Written>| CommentsEvent::Edit {
+            now: NOON,
+            id: id.into(),
+            body: "Oat milk".into(),
+            was: Some("from u1".into()),
+            on,
+        };
+        assert_eq!(wrote(&w.comments(edit("c1", on(at)))), vec![mine.clone()]);
+        assert_eq!(w.fields(&mine)["body"], "Oat milk");
+        w.comments(CommentsEvent::Delete {
+            now: NOON,
+            id: "c1".into(),
+            on: on(at),
+        });
+        assert!(w.fields(&mine)["deletedAt"].is_string());
+        w.comments(CommentsEvent::Restore {
+            now: NOON,
+            id: "c1".into(),
+            on: on(at),
+        });
+        assert!(w.fields(&mine)["deletedAt"].is_null());
+        // Of two written at the same moment, the one that says what was edited; without that, none.
+        let fourth = find(&w, "u1", twice, "from u1");
+        let delete = CommentsEvent::Delete {
+            now: NOON,
+            id: "c4".into(),
+            on: on(twice),
+        };
+        assert!(wrote(&w.comments(delete)).is_empty());
+        assert_eq!(wrote(&w.comments(edit("c4", on(twice)))), vec![fourth]);
+        // One that's nowhere is nothing: someone else's of that moment stays as it was.
+        assert!(wrote(&w.comments(edit("c9", on("2026-12-16T08:00:00.000Z")))).is_empty());
+        assert!(wrote(&w.comments(edit("c9", None))).is_empty());
+        find(&w, "u2", at, "from u2");
+        assert!(!w.records.contains_key("c1"));
+    }
 }
 
 /// A task moved to another list shows its comments there at once, its subtask's too, and in its
