@@ -43,12 +43,13 @@ class CardTrashNoteTest {
 
     private val restored = mutableListOf<String>()
 
-    private fun show(trashed: Boolean, kind: String = "task", mayRestore: Boolean = true) {
+    private fun show(trashed: Boolean, kind: String = "task", mayRestore: Boolean = true, room: CardRoom? = null) {
         compose.setContent {
             EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     TaskCardOverlay(
                         req = CardRequest(TaskRow("t1", "Old idea", done = false, listId = "inbox", kind = kind), CardOrigin.None),
+                        room = room,
                         listName = "Inbox",
                         inInbox = true,
                         rowRect = { null },
@@ -77,6 +78,17 @@ class CardTrashNoteTest {
         compose.onNodeWithTag("trash-restore").performClick()
         compose.waitForIdle()
         assertEquals(listOf("t1"), restored)
+    }
+
+    /** Open beside its list, Restore is clear of the ×. */
+    // @feature:history.trash-note
+    @Test
+    @Config(qualifiers = "w840dp-h900dp-xhdpi")
+    fun besideTheListRestoreIsClearOfTheClose() {
+        show(trashed = true, room = CardRoom(beside = true, left = 810f, right = 1656f, column = 790f))
+        val restore = compose.onNodeWithTag("trash-restore").fetchSemanticsNode().boundsInRoot
+        val close = compose.onNodeWithTag("card-close").fetchSemanticsNode().boundsInRoot
+        assertTrue("$restore clear of $close", !restore.overlaps(close))
     }
 
     // @feature:history.trash-note

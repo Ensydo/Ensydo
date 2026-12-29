@@ -1921,7 +1921,8 @@ private fun CardContent(
             Modifier
                 .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) })
                 .graphicsLayer { alpha = geo.body * if (rowRide) offRow(geo) else 1f }
-                .sides(geo),
+                .sides(geo)
+                .padding(end = if (geo.beside) CLOSE_ROOM else 0.dp),
         )
         CompositionLocalProvider(LocalBringIntoViewSpec provides intoView) {
             Column(
