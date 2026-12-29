@@ -2647,6 +2647,16 @@
         }
       }
     },
+    "All activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Aktivität"
+          }
+        }
+      }
+    },
     "API keys": {
       "localizations": {
         "de": {
@@ -3679,6 +3689,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Listen anordnen"
+          }
+        }
+      }
+    },
+    "As in Settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie in den Einstellungen"
           }
         }
       }
@@ -11587,6 +11607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur dieser Fehler geht an %@, damit er behoben werden kann: keine Aufgaben, nichts, was du geschrieben hast, nicht mit dir verknüpft."
+          }
+        }
+      }
+    },
+    "Only what concerns me": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur was mich betrifft"
           }
         }
       }
