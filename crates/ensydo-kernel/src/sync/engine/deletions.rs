@@ -20,7 +20,7 @@ use super::{
 };
 use crate::ids::new_id;
 use crate::keys::record_ids;
-use crate::merge::{merge_base, payloads_equal};
+use crate::merge::{Obj, merge_base, payloads_equal, time_of};
 use crate::moved::{changed_since, former_ids_in, rescued_ids};
 use crate::repo::{fields_of, str_field, type_of};
 use crate::sync::shell::{Shell, ShellRandom};
@@ -58,7 +58,7 @@ fn ms(wall: i64) -> f64 {
 
 /// `RESCUED_TYPES.has(payload.type)`, and a routine's check-ins: kept for the routine a move made
 /// of it (`rejoin_moved`), never a draft.
-fn rescued_type(payload: &crate::merge::Obj) -> bool {
+fn rescued_type(payload: &Obj) -> bool {
     payload
         .get("type")
         .and_then(Value::as_str)
@@ -83,7 +83,7 @@ fn changed_here(k: &Rescued) -> bool {
 }
 
 /// Whether a record is as its base has it: nothing in it was changed here.
-fn as_base(payload: &crate::merge::Obj, was: &crate::merge::Obj) -> bool {
+fn as_base(payload: &Obj, was: &Obj) -> bool {
     // Not by the time a base keeps, which one from before that lacks.
     let now = merge_base(payload).ok();
     let but_ts = |(k, _): &(&String, &Value)| k.as_str() != "ts";
@@ -749,6 +749,19 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             records.push(cur);
         }
+        // A task kept for a comment that goes now, too: nothing to keep it for (`rejoin_moved`).
+        let on: Vec<&str> = records
+            .iter()
+            .filter_map(|r| r.payload.as_ref())
+            .filter(|p| type_of(p) == "comment")
+            .filter_map(|p| str_field(fields_of(p), "item"))
+            .collect();
+        if !on.is_empty() {
+            let kept = self.rescued().await?;
+            let kept = kept.into_iter().filter(|k| k.context == Some(true));
+            let ids = kept.map(|k| k.id).filter(|id| on.contains(&id.as_str()));
+            self.st().moves_to_check.extend(ids);
+        }
         self.note_checkins_of(&records, |id| purged.iter().any(|p| p.id == id))
             .await?;
         // A list made here that the server never had, and whose key was deleted for good: it's one
@@ -844,7 +857,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             })
             .collect();
         if deleted {
-            comments.extend(self.commented_here(records).await?);
+            comments.extend(self.commented_here(records, going).await?);
         }
         for item in comments {
             if kept.iter().any(|o| o.id == item) {
@@ -882,35 +895,48 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(())
     }
 
-    /// Those of `records` (tasks about to go) with a comment written or edited here that the
-    /// server doesn't have yet. It didn't go with its task, as whoever deleted that hadn't seen
-    /// it, and without the task it would show nowhere (Kw8dzUlF). Not one only sent again as it
-    /// was (`touch`), nor one deleted here.
-    async fn commented_here(&self, records: &[LocalRecord]) -> Result<Vec<String>> {
-        let is =
-            |r: &LocalRecord, kind: &str| r.payload.as_ref().is_some_and(|p| type_of(p) == kind);
-        let tasks: Vec<String> = records
+    /// Those of `records` (tasks about to go) with a comment written here that stays: it didn't go
+    /// with its task (`going`), as whoever deleted that hadn't seen it, and without the task it
+    /// would show nowhere (Kw8dzUlF). Not one deleted here.
+    ///
+    /// One the server has already (its text's time tells the device that wrote it) only counts
+    /// while the task was out of the trash here: emptying the trash brings up no old comments.
+    async fn commented_here(
+        &self,
+        records: &[LocalRecord],
+        going: &BTreeSet<String>,
+    ) -> Result<Vec<String>> {
+        let set = |p: &Obj, name: &str| fields_of(p).get(name).is_some_and(|v| !v.is_null());
+        // The tasks, and whether each is in the trash.
+        let tasks: BTreeMap<&str, bool> = records
             .iter()
-            .filter(|r| is(r, "item"))
-            .map(|r| r.id.clone())
-            .collect();
+            .filter_map(|r| Some((r.id.as_str(), r.payload.as_ref()?)))
+            .filter(|(_, p)| type_of(p) == "item")
+            .map(|(id, p)| (id, set(p, "deletedAt")))
+            .collect_map();
         if tasks.is_empty() {
             return Ok(Vec::new());
         }
-        let on = |r: LocalRecord| {
-            let item = r.payload.as_ref()?.get("fields")?.get("item")?;
-            item.as_str().map(str::to_owned)
-        };
-        let written = |r: &LocalRecord| {
-            let Some(p) = r.payload.as_ref().filter(|_| r.dirty && is(r, "comment")) else {
-                return false;
-            };
-            let deleted = p.get("fields").and_then(|f| f.get("deletedAt"));
-            deleted.is_none_or(Value::is_null)
-                && !r.synced.as_ref().is_some_and(|was| as_base(p, was))
-        };
-        let below = self.storage.children_of(&tasks).await?;
-        Ok(below.into_iter().filter(written).filter_map(on).collect())
+        let device = self.device();
+        let sent_from_here =
+            |p: &Obj| crate::hlc::parse_hlc(&time_of(p, "body")).is_ok_and(|t| t.device == device);
+        let ids: Vec<String> = tasks.keys().map(|id| (*id).to_owned()).collect();
+        let below = self.storage.children_of(&ids).await?;
+        Ok(below
+            .iter()
+            .filter(|r| !going.contains(&r.id))
+            .filter_map(|r| {
+                let p = r.payload.as_ref()?;
+                if type_of(p) != "comment" || set(p, "deletedAt") {
+                    return None;
+                }
+                let on = str_field(fields_of(p), "item")?;
+                let trashed = *tasks.get(on)?;
+                // (Not one only sent again as it was, `touch`.)
+                let unsent = r.dirty && !r.synced.as_ref().is_some_and(|was| as_base(p, was));
+                (unsent || !trashed && sent_from_here(p)).then(|| on.to_owned())
+            })
+            .collect())
     }
 
     /// `forgetRescued`: lets kept records go (rescued): brought over, or let go of by the user.

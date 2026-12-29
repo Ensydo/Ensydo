@@ -9335,17 +9335,80 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     });
 
     it('a comment only deleted here, or sent again as it was, makes no draft of its deleted task (Kw8dzUlF)', async () => {
+      const { engines, from } = await devices(3);
+      const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      for (const e of [a, b, c]) await e.sync();
+      // Deleted by a device that hadn't seen the comments: they stay.
+      const gone = await createComment(b, x, { body: 'take back', author: userId });
+      const same = await createComment(c, x, { body: 'as it was', author: userId });
+      await purgeItems(a, [x]);
+      for (const e of [c, b]) await e.sync();
+      expect((await b.storage.get(same))?.dirty).toBe(false);
+      await deleteComment(b, gone, new Date().toISOString());
+      await b.storage.modify([same], (r) => (r ? { ...r, dirty: true, rev: r.rev + 1 } : r));
+      for (const e of [a, b]) await e.sync();
+      expect(await b.storage.get(x)).toBeUndefined();
+      expect(await b.rescued()).toEqual([]);
+    });
+
+    it('a comment already sent when its task is deleted for good by somebody who had not seen it: a draft where it was written (Kw8dzUlF)', async () => {
+      const { engines, from } = await devices(3);
+      const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+      const inbox = await createList(a, { name: 'Inbox', order: 'a', inbox: true });
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      for (const e of [a, b, c]) await e.sync();
+      const written = await createComment(b, x, { body: 'ask about the shots', author: userId });
+      for (const e of [b, c]) await e.sync();
+      expect((await b.storage.get(written))?.dirty).toBe(false);
+      await purgeItems(a, [x]);
+      for (let i = 0; i < 2; i++) for (const e of [a, b, c]) await e.sync();
+      const [d, ...more] = drafts(await b.rescued(), await b.storage.all());
+      expect(more).toEqual([]);
+      expect(d).toMatchObject({ id: x, title: 'Call the vet', with: [], left: [written] });
+      for (const e of [a, c]) expect(drafts(await e.rescued(), await e.storage.all())).toEqual([]);
+      const task = await restoreDraft(b, x, inbox);
+      for (let i = 0; i < 2; i++) for (const e of [b, a, c]) await e.sync();
+      for (const e of [a, b, c]) {
+        expect((await itemsIn(e, from)).map((i) => i.id)).toEqual([task]);
+        expect(await commentsOn(e, task)).toEqual(['ask about the shots']);
+        expect(await e.rescued()).toEqual([]);
+      }
+    });
+
+    it('a comment deleted along with its task makes no draft, also when the task goes first (Kw8dzUlF)', async () => {
+      const { server, engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
+      const y = await createItem(a, from, { title: 'Buy food', order: 'a1' });
+      for (const e of [a, b]) await e.sync();
+      await createComment(b, x, { body: 'seen', author: userId });
+      const late = await createComment(b, y, { body: 'seen too', author: userId });
+      for (const e of [b, a]) await e.sync();
+      await purgeItems(a, [x]);
+      for (const e of [a, b]) await e.sync();
+      expect(await b.rescued()).toEqual([]);
+      // Two deletions, and this device hears of the task's alone.
+      await a.purge([y]);
+      for (const e of [a, b]) await e.sync();
+      expect(drafts(await b.rescued(), await b.storage.all()).map((d) => d.id)).toEqual([y]);
+      await a.purge([late]);
+      for (const e of [a, b]) await e.sync();
+      expect(await b.storage.get(late)).toBeUndefined();
+      expect(await b.rescued()).toEqual([]);
+      expect([...server.records.values()].filter((r) => r.id === late && r.ciphertext)).toEqual([]);
+    });
+
+    it('a comment already sent on a task that was in the trash here makes no draft when the trash is emptied (Kw8dzUlF)', async () => {
       const { engines, from } = await devices();
       const [a, b] = engines as [SyncEngine, SyncEngine];
       const x = await createItem(a, from, { title: 'Call the vet', order: 'a0' });
       for (const e of [a, b]) await e.sync();
-      // Deleted by a device that hadn't seen the comments: they stay.
-      const gone = await createComment(b, x, { body: 'take back', author: userId });
-      const same = await createComment(b, x, { body: 'as it was', author: userId });
-      await purgeItems(a, [x]);
+      await createComment(b, x, { body: 'long ago', author: userId });
       await b.sync();
-      await deleteComment(b, gone, new Date().toISOString());
-      await b.storage.modify([same], (r) => (r ? { ...r, dirty: true, rev: r.rev + 1 } : r));
+      await updateItem(b, x, { deletedAt: new Date().toISOString() });
+      await b.sync();
+      await a.purge([x]);
       for (const e of [a, b]) await e.sync();
       expect(await b.storage.get(x)).toBeUndefined();
       expect(await b.rescued()).toEqual([]);
