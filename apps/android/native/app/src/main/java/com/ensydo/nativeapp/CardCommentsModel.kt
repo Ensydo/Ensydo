@@ -27,6 +27,8 @@ data class CardComment(
     val code: String = "",
     /** Its files, oldest first (the core's `Attachment`s, as a task's). */
     val files: List<CardAttachment> = emptyList(),
+    /** When it was written (ISO time): the same once its task is moved to another list, where it's a new comment. */
+    val at: String? = null,
 ) {
     companion object {
         fun parse(j: JSONObject): CardComment = CardComment(
@@ -39,9 +41,14 @@ data class CardComment(
             author = CardAssignee.of(j.text("author").orEmpty(), j.optString("name"), j.optBoolean("own"), j.getJSONObject("avatar")),
             code = j.optString("code"),
             files = CardAttachment.parseList(j.optJSONArray("files")),
+            at = j.text("createdAt"),
         )
     }
 }
+
+/** Where a comment was as shown (the core's `Written`): its task and when it was written ([at]), which find it once another device moved the task. */
+internal fun JSONObject.putWritten(taskId: String, at: String?): JSONObject =
+    if (taskId.isEmpty() || at == null) this else put("on", JSONObject().put("taskId", taskId).put("createdAt", at))
 
 /**
  * A task's comments, oldest first, up to when they're read once shown (the card's `readUpTo`), and

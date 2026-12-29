@@ -83,17 +83,34 @@ import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.delay
 
-/** An edit of a comment under way: its text so far ([body]), and what the comment said as it began ([was]). */
+/**
+ * An edit of a comment under way: its text so far ([body]), and what the comment said as it began ([was]). The comment's
+ * [task] and when it was written ([at]) find it again once the task is moved to another list.
+ */
 @Immutable
-data class CommentEdit(val body: String, val was: String)
+data class CommentEdit(val body: String, val was: String, val task: String = "", val at: String? = null)
+
+/**
+ * The [edits] begun on comments of this task while it had one of its former ids: moved to another list (by another device,
+ * say, which closes its card), its comments are new ones there. By the comment each is of now, the comment it was of (8nq2R9Xq).
+ */
+// @feature:comments.reply-edit-delete
+internal fun movedEdits(edits: Map<String, CommentEdit>, comments: CardComments): Map<String, String> {
+    val here = comments.comments.filter { it.own && it.id !in edits }
+    return edits.entries.filter { it.value.at != null && it.value.task in comments.former }.mapNotNull { (id, edit) ->
+        // (Several of one moment, an import's: the one that says what this one did.)
+        val same = here.filter { it.at == edit.at }
+        (same.singleOrNull() ?: same.firstOrNull { it.body == edit.was })?.let { it.id to id }
+    }.toMap()
+}
 
 /** What a comment's controls do: the core's `comments` events, the draft kept (the screens' `commentDraft`), a comment's link copied. */
 class CommentActions(
     val onDraft: (String) -> Unit,
     val onSend: (String) -> Unit,
     /** The edit's text, and the one it was typed over. */
-    val onEdit: (id: String, body: String, was: String) -> Unit,
-    val onDelete: (id: String) -> Unit,
+    val onEdit: (comment: CardComment, body: String, was: String) -> Unit,
+    val onDelete: (comment: CardComment) -> Unit,
     /** The comments were shown: read up to the card's `readUpTo`. */
     val onRead: (String) -> Unit,
     /** Copy the link to the comment with this code (the task's link with `#c-<code>`). */
@@ -218,6 +235,13 @@ fun CardCommentsSection(
             Modifier.semantics { heading() }.testTag("comments-heading"),
         )
         val first = comments.comments.firstOrNull { it.id in fresh }?.id
+        val movedHere = remember(edits, comments) { movedEdits(edits, comments) }
+        LaunchedEffect(movedHere) {
+            movedHere.forEach { (id, before) ->
+                edits[before]?.let { actions.onEditing(id, it.copy(task = taskId)) }
+                actions.onEditing(before, null)
+            }
+        }
         comments.comments.forEach {
             key(it.id) {
                 Box(
@@ -225,7 +249,7 @@ fun CardCommentsSection(
                         .then(if (it.id == first) Modifier.bringIntoViewRequester(firstNew) else Modifier)
                         .then(if (it.id == target) Modifier.bringIntoViewRequester(aimedAt) else Modifier),
                 ) {
-                    CommentRow(it, it.id in fresh || it.unread, actions, notesCore, lit = lit?.takeIf { l -> l.first == it.id }?.second ?: 0, opening = opening, kept = edits[it.id])
+                    CommentRow(taskId, it, it.id in fresh || it.unread, actions, notesCore, lit = lit?.takeIf { l -> l.first == it.id }?.second ?: 0, opening = opening, kept = edits[it.id] ?: movedHere[it.id]?.let(edits::get))
                 }
             }
         }
@@ -250,7 +274,7 @@ val LocalCommentsJump = staticCompositionLocalOf { CommentsJump() }
 
 // @feature:comments.reply-edit-delete
 @Composable
-private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActions, notesCore: NotesCore, lit: Int = 0, opening: Set<String> = emptySet(), kept: CommentEdit? = null) {
+private fun CommentRow(taskId: String, comment: CardComment, new: Boolean, actions: CommentActions, notesCore: NotesCore, lit: Int = 0, opening: Set<String> = emptySet(), kept: CommentEdit? = null) {
     val c = LocalColors.current
     var editing by rememberSaveable(comment.id) { mutableStateOf(kept?.body?.takeIf { comment.own }) }
     // What it said as the edit began: another device may change it meanwhile.
@@ -259,7 +283,7 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
     var begun by remember(comment.id) { mutableStateOf(false) }
     val edited = { text: String? ->
         editing = text
-        actions.onEditing(comment.id, text?.takeIf { it != was }?.let { CommentEdit(it, was) })
+        actions.onEditing(comment.id, text?.takeIf { it != was }?.let { CommentEdit(it, was, taskId, comment.at) })
     }
     var menu by remember { mutableStateOf(false) }
     // @feature:comments.links
@@ -325,7 +349,7 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                     TextButton({ edited(null) }, Modifier.testTag("comment-cancel-${comment.id}")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
                     TextButton(
                         {
-                            actions.onEdit(comment.id, edit, was)
+                            actions.onEdit(comment, edit, was)
                             edited(null)
                         },
                         Modifier.testTag("comment-save-${comment.id}"),
@@ -379,7 +403,7 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                         editing = comment.body
                     }
                     MenuLine()
-                    EnsydoMenuItem(stringResource(R.string.comment_delete), "comment-delete-${comment.id}", icon = LucidePaths.Trash2, destructive = true) { actions.onDelete(comment.id) }
+                    EnsydoMenuItem(stringResource(R.string.comment_delete), "comment-delete-${comment.id}", icon = LucidePaths.Trash2, destructive = true) { actions.onDelete(comment) }
                 }
             }
         }
