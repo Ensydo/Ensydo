@@ -19380,6 +19380,26 @@
           }
         }
       }
+    },
+    "Earlier days": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Tage"
+          }
+        }
+      }
+    },
+    "Later days": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spätere Tage"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
