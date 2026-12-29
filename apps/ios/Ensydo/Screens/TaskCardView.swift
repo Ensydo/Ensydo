@@ -148,6 +148,9 @@ struct TaskCardView: View {
     .onChange(of: model.shown.model, initial: true) { old, new in
       if let new { follow(new, first: old == nil) }
     }
+    .onChange(of: left, initial: true) {
+      if left != nil, let card = model.shown.model { session.files.follow(card) }
+    }
     .onChange(of: others.people.isEmpty) { if Launch.assign, !others.people.isEmpty { assigning = true } }
     // Deleted, here or on another device.
     .onChange(of: gone, initial: true) { if gone { dismiss() } }
@@ -214,6 +217,12 @@ struct TaskCardView: View {
         session.files.attach([file], to: card.id)
       }
     }
+  }
+
+  /// The card while files picked for it are still at an id it had before it was moved.
+  private var left: String? {
+    guard let card = model.shown.model, session.files.left(for: card) else { return nil }
+    return card.id
   }
 
   private var gone: Bool {
