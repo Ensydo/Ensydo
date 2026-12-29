@@ -418,9 +418,12 @@ mod tests {
     #[test]
     fn long_notes_are_previewed_in_linear_time() {
         for line in ["*a ", "_a ", "~~a ", "**a ", "![", "[", "`a "] {
-            crate::ahead::assert_quick(line.repeat(30_000), |body| {
-                let _ = note_preview(body, 2);
-            });
+            crate::ahead::assert_linear(
+                |part| line.repeat(30_000 / part),
+                |body| {
+                    let _ = note_preview(body, 2);
+                },
+            );
         }
     }
 }

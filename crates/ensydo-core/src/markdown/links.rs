@@ -601,20 +601,27 @@ mod tests {
 
     #[test]
     fn long_titles_are_read_in_linear_time() {
-        for title in [
-            "[".repeat(200_000),
-            format!("{}](https://{}", "[".repeat(50_000), "a".repeat(50_000)),
-            "www.a ".repeat(20_000),
-        ] {
-            crate::ahead::assert_quick(title, |t| {
-                let _ = title_links(t);
-            });
-        }
-        let links: String = (0..15_000)
-            .map(|i| format!("https://a.b/t/{i:08} "))
-            .collect();
-        crate::ahead::assert_quick(links, |t| {
-            let _ = title_task_codes(t);
-        });
+        let read = |t: &str| {
+            let _ = title_links(t);
+        };
+        crate::ahead::assert_linear(|part| "[".repeat(200_000 / part), read);
+        crate::ahead::assert_linear(
+            |part| {
+                let n = 50_000 / part;
+                format!("{}](https://{}", "[".repeat(n), "a".repeat(n))
+            },
+            read,
+        );
+        crate::ahead::assert_linear(|part| "www.a ".repeat(20_000 / part), read);
+        crate::ahead::assert_linear(
+            |part| {
+                (0..15_000 / part)
+                    .map(|i| format!("https://a.b/t/{i:08} "))
+                    .collect()
+            },
+            |t| {
+                let _ = title_task_codes(t);
+            },
+        );
     }
 }
