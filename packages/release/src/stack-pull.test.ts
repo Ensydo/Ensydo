@@ -46,9 +46,14 @@ describe('dev/stack-pull.sh', () => {
     ['.github/workflows/ci.yml', '"${dc[@]}" up -d --wait ensydo'],
     ['.github/actions/stack/action.yml', '$COMPOSE run -d --name e2e'],
     ['.github/actions/native-server/action.yml', '"${dc[@]}" up -d --wait'],
+    ['.github/workflows/release.yml', '$COMPOSE run -d --name e2e'],
+    ['.github/workflows/api.yml', '$COMPOSE up -d --wait'],
   ])('runs before the stack starts in %s', (file, start) => {
-    const before = readFileSync(root + file, 'utf8').split(start)[0]!;
-    expect(before).not.toHaveLength(readFileSync(root + file, 'utf8').length);
-    expect(before.trimEnd().split('\n').slice(-3).join('\n')).toContain('dev/stack-pull.sh');
+    const starts = readFileSync(root + file, 'utf8')
+      .split(start)
+      .slice(0, -1);
+    expect(starts).not.toEqual([]);
+    for (const before of starts)
+      expect(before.trimEnd().split('\n').slice(-3).join('\n')).toContain('dev/stack-pull.sh');
   });
 });
