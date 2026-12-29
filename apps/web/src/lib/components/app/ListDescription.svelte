@@ -27,12 +27,12 @@
     bind:this={notes}
     value={(list ? list.description : filter?.description) ?? ''}
     hideEmpty={shell.phone}
-    merges={!!list}
+    merges
     onsave={(description, was) => {
       if (list) {
         const id = list.id;
         void data.updateList(id, { description }, was);
-      } else if (filter) lists.describeFilter(filter.id, description);
+      } else if (filter) lists.describeFilter(filter.id, description, was);
     }}
   />
 {/key}

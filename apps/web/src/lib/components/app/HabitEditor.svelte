@@ -108,8 +108,8 @@
     typed?: string;
     /** The colours lists, areas and habits have now: a new one starts with another (7JWccrgq) */
     usedColors?: readonly (string | null)[];
-    /** The habit's ID, or null for a new one */
-    onsave: (id: string | null, changes: HabitChanges) => void;
+    /** The habit's ID, or null for a new one; `was`: what it was when the editor opened */
+    onsave: (id: string | null, changes: HabitChanges, was?: HabitChanges) => void;
     onclose: () => void;
   } = $props();
 
@@ -294,26 +294,44 @@
     return w;
   }
 
+  /** What's saved of the form's fields, or of the habit's */
+  const values = (
+    f: Pick<
+      Habit,
+      'name' | 'description' | 'icon' | 'color' | 'reminders' | 'category' | 'routine'
+    >,
+  ): HabitChanges => ({
+    name: f.name.trim(),
+    description: oneLine(f.description),
+    icon: f.icon,
+    color: f.color,
+    kind: f.routine.kind,
+    often: f.routine.often,
+    amount: isOnce(f.routine.amount) ? null : f.routine.amount,
+    // Who as the list has it (a list changed after picking: anyone); a routine edited where
+    // there's no Who to show (its others left) keeps its own
+    ...(f.routine.kind === 'chore' && whoList
+      ? { who: whoFor(f.routine.who) }
+      : creating || f.routine.kind !== 'chore'
+        ? { who: null }
+        : {}),
+    reminders: [...new Set(f.reminders)].sort(),
+    category: !inList && categories.some((c) => c.id === f.category) ? f.category : null,
+  });
+
   function save(e?: SubmitEvent) {
     e?.preventDefault();
     if (!name.trim()) return;
-    onsave(creating ? null : (habit?.id ?? null), {
-      name: name.trim(),
-      description: oneLine(description),
-      icon,
-      color,
-      kind,
-      often,
-      amount: isOnce(amount) ? null : amount,
-      // Who as the list has it (a list changed after picking: anyone); a routine edited where
-      // there's no Who to show (its others left) keeps its own
-      ...(showWho ? { who: whoFor(who) } : creating || kind !== 'chore' ? { who: null } : {}),
-      reminders: [...new Set(reminders)].sort(),
-      category: !inList && categories.some((c) => c.id === category) ? category : null,
-      ...(creating && inList
-        ? { listId, mode: shared && kind === 'build' ? mode : 'together' }
-        : {}),
-    });
+    const routine = { kind, often, amount, who };
+    const form = values({ name, description, icon, color, reminders, category, routine });
+    if (!creating && habit) onsave(habit.id, form, values(habit));
+    else
+      onsave(null, {
+        ...form,
+        ...(creating && inList
+          ? { listId, mode: shared && kind === 'build' ? mode : 'together' }
+          : {}),
+      });
     onclose();
   }
 </script>

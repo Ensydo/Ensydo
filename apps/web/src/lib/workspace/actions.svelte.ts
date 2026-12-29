@@ -78,6 +78,7 @@ import { keptDrafts } from '#lib/kept-draft.svelte.js';
 import { keptEdits } from '#lib/kept-edits.js';
 import { reportAddLoss } from '#lib/add-trail.js';
 import type { NewTask } from '#lib/new-task.js';
+import { completeBack, putBack } from './put-back.js';
 import { NOTE_PREFIX } from './views.js';
 import type { Workspace } from './workspace.svelte.js';
 
@@ -719,9 +720,10 @@ export class TaskActions {
     // From storage: `view` hasn't caught up with the edit yet.
     const rec = await engine().storage.get(task.id);
     const next = rec?.payload?.type === 'item' ? (rec.payload.fields.start ?? null) : null;
+    const was = await completeBack(engine(), task.id, before);
     const back = () => {
       undone();
-      return this.#edit(() => undoComplete(engine(), task.id, before, copy));
+      return this.#edit(async () => undoComplete(engine(), task.id, await was(), copy));
     };
     if (undo) {
       const label = next ? dueLabel(next, this.#ws.nav.today) : m.toast_soon();
@@ -788,7 +790,8 @@ export class TaskActions {
       return reopen;
     }
     // This occurrence was given up and the task moved on: Undo puts it back, the copy dropped.
-    const back = () => this.#edit(() => undoComplete(engine(), task.id, before, copy));
+    const was = await completeBack(engine(), task.id, before);
+    const back = () => this.#edit(async () => undoComplete(engine(), task.id, await was(), copy));
     if (!undo) return back;
     const rec = await engine().storage.get(task.id);
     const next = rec?.payload?.type === 'item' ? (rec.payload.fields.start ?? null) : null;
@@ -855,9 +858,12 @@ export class TaskActions {
     const rec = await engine().storage.get(task.id);
     const next = rec?.payload?.type === 'item' ? (rec.payload.fields.start ?? null) : null;
     const label = next ? dueLabel(next, this.#ws.nav.today) : m.toast_soon();
+    const back = await putBack(engine(), [
+      { id: task.id, changes: { start: due, deadline, repeat } },
+    ]);
     undoable(
       m.toast_skipped_next({ next: label }),
-      () => this.#update(task.id, { start: due, deadline, repeat }),
+      async () => this.#ws.data.updateItems(await back()),
       { short: m.undo_skipped(), line: m.undo_next({ next: label }) },
     );
   };
@@ -1222,15 +1228,16 @@ export class TaskActions {
     for (const t of tasks) markMoving(t.id, QUICK_MARK_MS);
     await this.#ws.data.updateItems(updates);
     const day = dayLabel(date, today);
+    const back = await putBack(
+      this.#engine(),
+      tasks.map((t) => ({
+        id: t.id,
+        changes: { start: t.start, deadline: t.deadline, evening: t.evening },
+      })),
+    );
     undoable(
       m.toast_rescheduled({ count: tasks.length, day }),
-      () =>
-        this.#ws.data.updateItems(
-          tasks.map((t) => ({
-            id: t.id,
-            changes: { start: t.start, deadline: t.deadline, evening: t.evening },
-          })),
-        ),
+      async () => this.#ws.data.updateItems(await back()),
       {
         short: tasks.length === 1 ? m.undo_moved() : m.undo_n_moved({ count: tasks.length }),
         line: day,
