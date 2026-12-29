@@ -341,6 +341,7 @@ describe('the trash mark (5iguuKMi)', () => {
     await a.sync();
     const b = await make();
     await b.sync();
+    await a.sync(); // up to date: nothing of the comment comes with the restore below
     // b restores like an app from before the mark: the task goes, its comment doesn't.
     await updateItem(b, task, { deletedAt: null });
     await b.storage.modify([comment], (cur) => cur && { ...cur, dirty: false });
@@ -368,6 +369,46 @@ describe('the trash mark (5iguuKMi)', () => {
     await b.sync();
     expect(server.records.get(`${list}/${task}`)?.trashed).toBeUndefined();
     expect(server.records.get(`${list}/${comment}`)?.trashed).toBeUndefined();
+  });
+
+  it("an editor's device puts right the mark another member's app got wrong", async () => {
+    const { server, a, list, make } = await setup();
+    const task = await createItem(a, list, { title: 'x', order: 'a0' });
+    const comment = await createComment(a, task, { body: 'hi', author: FAKE_USER_ID });
+    await a.sync();
+    const b = await make();
+    await b.sync();
+    server.roles.set(list, 'editor');
+    await a.sync();
+    const at = `${list}/${comment}`;
+    // Marked though its task isn't in the trash: the server would delete the comment.
+    await editComment(b, comment, 'one');
+    await b.sync();
+    server.records.get(at)!.trashed = true;
+    await a.sync();
+    expect(server.records.get(at)?.trashed).toBeUndefined();
+    // Not marked though its task is: the server would keep it for good.
+    await deleteItem(b, task);
+    await b.sync();
+    await a.sync();
+    await editComment(b, comment, 'two');
+    await b.sync();
+    delete server.records.get(at)!.trashed;
+    await a.sync();
+    expect(server.records.get(at)?.trashed).toBe(true);
+  });
+
+  it("the owner's device takes a mark off a list that isn't in the trash", async () => {
+    const { server, a, list, make } = await setup();
+    await a.sync();
+    const b = await make();
+    await b.sync();
+    await updateList(b, list, { name: 'Works' });
+    await b.sync();
+    // The server would delete the whole list.
+    server.records.get(`${list}/${list}`)!.trashed = true;
+    await a.sync();
+    expect(server.records.get(`${list}/${list}`)?.trashed).toBeUndefined();
   });
 
   it('against a server without marks, devices push nothing back and forth', async () => {

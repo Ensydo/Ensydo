@@ -17,6 +17,8 @@ import {
   restoreFiles,
   habitOf,
   listLayoutRecordId,
+  markRead,
+  markReminderSeen,
   moveItem,
   setCheckin,
   setFollow,
@@ -477,6 +479,46 @@ describe('a list restored offline that the server deleted meanwhile', () => {
     expect((await fields('follow')).map((f) => f.item)).toContain((await titled(a, 'one')).id);
   });
 
+  it('its place, notification level and marks can be changed again, on every device', async () => {
+    const { server, devices, area, list, tasks } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    // The seconds are when the reminder last seen was due.
+    const change = async (e: SyncEngine, l: string, task: string, second: number) => {
+      const again = second > 1;
+      await setPlacement(e, l, again ? null : area);
+      await setNotifyLevel(e, l, again ? 'mine' : 'all');
+      await setFollow(e, task, again);
+      await markRead(e, task, `2026-11-02T10:00:0${second}.000Z`);
+      await markReminderSeen(e, task, second * 1000);
+    };
+    await change(a, list, tasks[0]!, 1);
+    await settle(server, devices);
+    await updateList(a, list, { deletedAt: null });
+    serverPurges(server, list);
+    await settle(server, devices);
+    const { id } = (await trips(b))[0]!;
+    const task = (await titled(b, 'one')).id;
+    await change(b, id, task, 2);
+    await settle(server, devices);
+    for (const e of [a, b]) {
+      const all = (await e.storage.all()).flatMap((r) => (r.payload ? [r.payload] : []));
+      // One of each: a second one beside it would leave it open which counts.
+      const about = all.flatMap((p) => {
+        const { type } = p;
+        const f = ('fields' in p ? p.fields : {}) as Record<string, unknown>;
+        const its = type === 'placement' || type === 'notify' ? f.list === id : f.item === task;
+        return its && type !== 'comment' ? [{ type, ...f }] : [];
+      });
+      expect(about.sort((x, y) => (x.type < y.type ? -1 : 1))).toMatchObject([
+        { type: 'follow', on: true },
+        { type: 'notify', level: 'mine' },
+        { type: 'placement', parent: null },
+        { type: 'read' },
+        { type: 'reminderSeen' },
+      ]);
+    }
+  });
+
   it("leaves a task that was moved out of the trash where it's now", async () => {
     const { server, devices, list, tasks } = await setup(2);
     const [a, b] = devices as [SyncEngine, SyncEngine];
@@ -490,6 +532,20 @@ describe('a list restored offline that the server deleted meanwhile', () => {
     expect((await titled(a, 'two')).spaceId).toBe(other);
     expect((await titled(b, 'two')).spaceId).toBe(other);
     expect(await trips(b)).toMatchObject([{ deleted: false, titles: ['one', 'three'] }]);
+  });
+
+  it('comes back when something else was deleted for good in the meantime', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    const other = await createList(a, { name: 'Other', order: 'a5' });
+    const task = await createItem(a, other, { title: 'gone', order: 'a0' });
+    await settle(server, devices);
+    await updateList(b, list, { deletedAt: null });
+    await a.purge([task]);
+    await a.sync();
+    serverPurges(server, list);
+    await settle(server, [b, a]);
+    for (const e of [a, b]) expect(await trips(e)).toMatchObject([WHOLE]);
   });
 
   it('goes on after a move that broke off', async () => {
