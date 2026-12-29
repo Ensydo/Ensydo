@@ -976,6 +976,9 @@ pub fn merge_payloads(a: &Obj, b: &Obj, base: Option<&Obj>) -> Result<Obj, Merge
 /// backup of a device that hadn't heard of the other's change has another value of the same time.
 /// Neither came after the other: what's in only one of them stays (zrVb0iBW).
 ///
+/// A backup's version older than the `base` isn't a change made from it: what it lacks was written
+/// since, not taken out, so the newer version stays as it is.
+///
 /// # Errors
 /// As [`merge_payloads`].
 pub fn merge_restored(here: &Obj, backup: &Obj, base: Option<&Obj>) -> Result<Obj, MergeError> {
@@ -992,7 +995,19 @@ pub fn merge_restored(here: &Obj, backup: &Obj, base: Option<&Obj>) -> Result<Ob
             continue;
         };
         let (a, b) = (time_of(here, name), time_of(backup, name));
-        if a != b || x == y {
+        if x == y {
+            continue;
+        }
+        if gt(&a, &b)
+            && matches!(strategy, Strategy::Text | Strategy::Set)
+            && base.is_some_and(|base| gt(&time_of(base, name), &b))
+        {
+            if let Some(Value::Object(fields)) = merged.get_mut("fields") {
+                fields.insert((*name).to_owned(), x.clone());
+            }
+            continue;
+        }
+        if a != b {
             continue;
         }
         // The same order whichever of the two is here.
