@@ -652,7 +652,7 @@ nonisolated final class TourTests: XCTestCase {
     for name in ["Anytime", "Groceries"] {
       let place = app.buttons["place \(name)"]
       see(place, name)
-      for _ in 0..<6 where !app.clear(place) { app.swipeUp() }
+      for _ in 0..<6 where !place.isHittable { app.swipeUp() }
       place.tap()
       XCTAssert(place.wait(for: \.isSelected, toEqual: true, timeout: 10), "\(name) has no star")
     }
@@ -799,14 +799,14 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:history.archive
   // @feature:history.trash
   @MainActor func testHistory() {
-    let app = launch("-demo", "YES", "-list", "Groceries")
+    let app = launch("-demo", "YES", "-list", "Groceries", "-slowtoast", "YES")
     func past(_ name: String) -> XCUIElement {
       app.descendants(matching: .any)["past \(name)"].firstMatch
     }
     /// From the end of Browse.
     func go(_ place: String) {
       let row = app.buttons["place \(place)"]
-      for _ in 0..<6 where !app.clear(row) { app.swipeUp() }
+      for _ in 0..<6 where !row.isHittable { app.swipeUp() }
       row.tap()
     }
     func back() { app.goBack() }
@@ -854,13 +854,19 @@ nonisolated final class TourTests: XCTestCase {
     see(past("Groceries"), "the archived list")
     look(1)
     app.buttons["restore Groceries"].tap()
+    let restored = Date()
     XCTAssert(past("Groceries").waitForNonExistence(timeout: 15), "still archived")
     look(0.8)
     back()
 
+    // While the toast of the list that's back passes over this row, from 6 to 18 s: the tap is the
+    // row's.
+    look(max(0, 13 - Date().timeIntervalSince(restored)))
     go("trash")
     see(past("Oat milk"), "the deleted task")
     look(1)
+    // That toast gone, there's only one Undo to tap.
+    look(max(0, 19 - Date().timeIntervalSince(restored)))
     app.buttons["purge Oat milk"].tap()
     XCTAssert(past("Oat milk").waitForNonExistence(timeout: 15), "still shown")
     look(0.8)
@@ -877,7 +883,7 @@ nonisolated final class TourTests: XCTestCase {
     let app = launch("-demo", "YES", "-tab", "lists")
     see(app.buttons["list Groceries"], "the demo's lists")
     let arrange = app.buttons["arrange"]
-    for _ in 0..<6 where !app.clear(arrange) { app.swipeUp() }
+    for _ in 0..<6 where !(arrange.exists && arrange.isHittable) { app.swipeUp() }
     arrange.tap()
     see(app.navigationBars["Arrange lists"], "the areas and their lists")
     look(1)
@@ -917,7 +923,7 @@ nonisolated final class TourTests: XCTestCase {
       "-demo", "YES", "-tab", "lists", "-UIPreferredContentSizeCategoryName",
       "UICTContentSizeCategoryAccessibilityXXXL")
     let arrange = app.buttons["arrange"]
-    for _ in 0..<12 where !app.clear(arrange) { app.swipeUp() }
+    for _ in 0..<12 where !(arrange.exists && arrange.isHittable) { app.swipeUp() }
     arrange.tap()
     see(app.navigationBars["Arrange lists"], "the areas and their lists")
     look(1)

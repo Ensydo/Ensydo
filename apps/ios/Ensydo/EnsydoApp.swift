@@ -143,6 +143,8 @@ enum Launch {
   /// `-crash sheet`: with that open.
   static let crash = UserDefaults.standard.string(forKey: "crash") != nil
   static let crashSheet = UserDefaults.standard.string(forKey: "crash") == "sheet"
+  /// `-slowtoast YES`: what was just done takes its time to leave, for a tap where it passes.
+  static let slowToast = UserDefaults.standard.bool(forKey: "slowtoast")
   /// `-server http://…`: what the sign-in's server field begins with.
   static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).
