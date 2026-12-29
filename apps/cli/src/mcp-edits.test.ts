@@ -88,6 +88,42 @@ test('a description edited by the AI app keeps what came into it since it was re
   expect((await onPhone()).body).toBe('Big tent\nStove');
 });
 
+test('what the AI app appended is its own text: its next edit can change it or take it out', async () => {
+  const call = await app();
+  await call('show_task', {});
+  await updateItem(phone, task, { body: 'Tent\nStove\nMap\nLamp' });
+  await phone.sync();
+  // (The answer shows the line that came in meanwhile, too.)
+  expect(await call('edit_task', { append: 'Step 1 running' })).toContain('Lamp');
+  await updateItem(phone, task, {
+    title: 'Big trip',
+    body: 'Rope\nTent\nStove\nMap\nLamp\n\nStep 1 running',
+  });
+  await phone.sync();
+  await call('edit_task', { body: 'Tent\nStove\nMap\nLamp\n\nStep 1 done' });
+  expect((await onPhone()).body).toBe('Rope\nTent\nStove\nMap\nLamp\n\nStep 1 done');
+  await call('edit_task', { append: 'Step 2 running' });
+  await call('edit_task', { body: 'Tent' });
+  expect((await onPhone()).body).toBe('Tent');
+});
+
+test('a task the AI app moved to another list is still the one it read', async () => {
+  const other = await createList(phone, { name: 'Travel', order: 'b' });
+  await phone.sync();
+  const call = await app();
+  await call('show_task', {});
+  const moved = await call('move_task', { list: 'Travel' });
+  const now = (await cli.storage.all()).find(
+    (r) => r.payload?.type === 'item' && !r.payload.fields.deletedAt && r.spaceId === other,
+  )!;
+  expect(moved).toContain(base62(now.id).slice(-8));
+  await phone.sync();
+  await updateItem(phone, now.id, { body: 'Tent\nStove\nMap\nLamp' });
+  await phone.sync();
+  await call('edit_task', { id: base62(now.id), body: 'Big tent\nStove\nMap' });
+  expect((await onPhone(now.id)).body).toBe('Big tent\nStove\nMap\nLamp');
+});
+
 test('a description the AI app has not read is replaced', async () => {
   const call = await app();
   await call('edit_task', { body: 'Boots' });
