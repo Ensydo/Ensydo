@@ -68,6 +68,9 @@ new_account
 setup=$!
 boot_emulator
 as_root
+# On a slow emulator "Messages isn't responding" came up over the sign-in. A crash or hang of our own app is read
+# from the log (phone.py), not from its dialog.
+device settings put global hide_error_dialogs 1
 device cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
 # The on-screen keyboard, though the emulator has a hardware one.
 device settings put secure show_ime_with_hard_keyboard 1
