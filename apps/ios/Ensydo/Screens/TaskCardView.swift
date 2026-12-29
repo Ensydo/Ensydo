@@ -505,7 +505,8 @@ struct TaskCardView: View {
 
   private func checklist(_ card: TaskCard) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      ForEach(card.checklist + card.checklistDone) { line in
+      OpenLines(lines: card.checklist) { session.checklist(card.id, $0) }
+      ForEach(card.checklistDone) { line in
         CheckLine(line: line) { session.checklist(card.id, $0) }
       }
       HStack(spacing: 12) {
@@ -781,9 +782,139 @@ private struct TrashedNote: View {
   }
 }
 
+/// A checklist's open lines, each dragged by its grip to another place.
+private struct OpenLines: View {
+  let lines: [TaskCard.CheckItem]
+  let edit: (ChecklistEdit) -> Void
+  /// The order after a drop, until the card has it.
+  @State private var order: [String]?
+  @State private var heights: [String: CGFloat] = [:]
+  @State private var held: Held?
+  /// How far it's dragged.
+  @State private var by: CGFloat = 0
+  /// The line it would go before.
+  @State private var to = 0
+
+  private struct Held: Equatable {
+    let id: String
+    let from: Int
+    let start: CGFloat
+  }
+
+  private var shown: [TaskCard.CheckItem] {
+    guard let order else { return lines }
+    let known = order.compactMap { id in lines.first { $0.id == id } }
+    return known + lines.filter { !order.contains($0.id) }
+  }
+
+  var body: some View {
+    let shown = self.shown
+    VStack(spacing: 0) {
+      ForEach(Array(shown.enumerated()), id: \.element.id) { at, line in
+        HStack(alignment: .top, spacing: 8) {
+          CheckLine(line: line, still: held != nil, edit: edit)
+          if shown.count > 1 { grip(line, at, of: shown) }
+        }
+        // The space between two, half each: a place is as tall as its line with it.
+        .padding(.vertical, 6)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[line.id] = $0 }
+        .background {
+          if held?.id == line.id {
+            Tone.card.shadow(color: .black.opacity(0.14), radius: 8, y: 2).padding(.horizontal, -10)
+          }
+        }
+        .offset(y: moved(line, at))
+        .zIndex(held?.id == line.id ? 1 : 0)
+        // At the finger at once, while the others glide.
+        .transaction { if held?.id == line.id { $0.animation = nil } }
+      }
+    }
+    .padding(.vertical, -6)
+    .coordinateSpace(.named("checklist"))
+    .sensoryFeedback(trigger: held?.id) { _, now in now == nil ? nil : .impact(weight: .medium) }
+    .sensoryFeedback(.selection, trigger: to) { _, _ in held != nil }
+    .onChange(of: lines.map(\.id)) { if held == nil { order = nil } }
+    // Not taken: as it was.
+    .task(id: order) {
+      guard order != nil else { return }
+      try? await Task.sleep(for: .seconds(3))
+      if !Task.isCancelled, held == nil { withAnimation(.snappy) { order = nil } }
+    }
+  }
+
+  private func grip(_ line: TaskCard.CheckItem, _ at: Int, of all: [TaskCard.CheckItem]) -> some View {
+    Glyph(.grip, 16).foregroundStyle(Tone.subtleForeground)
+      .onFirstLine(of: Typography.body)
+      .padding(12).contentShape(.rect)
+      .gesture(
+        Hold(space: "checklist", after: 0) { phase, finger, _ in
+          drag(phase, line, at, finger.y, all)
+        }
+      )
+      .accessibilityElement()
+      .accessibilityLabel("Reorder \(line.text)")
+      .accessibilityIdentifier("grip \(line.text)")
+      .accessibilityAddTraits(.isButton)
+      .accessibilityActions {
+        if at > 0 { Button("Move up") { move(at, to: at - 1, all) } }
+        if at < all.count - 1 { Button("Move down") { move(at, to: at + 1, all) } }
+      }
+      .padding(-12)
+  }
+
+  /// Where a line shows while one is dragged: that one at the finger, the others making room.
+  private func moved(_ line: TaskCard.CheckItem, _ at: Int) -> CGFloat {
+    guard let held else { return 0 }
+    if held.id == line.id { return by }
+    let height = heights[held.id] ?? 0
+    if at > held.from, at < to { return -height }
+    if at < held.from, at >= to { return height }
+    return 0
+  }
+
+  private func drag(
+    _ phase: Hold.Phase, _ line: TaskCard.CheckItem, _ at: Int, _ finger: CGFloat,
+    _ all: [TaskCard.CheckItem]
+  ) {
+    switch phase {
+    case .began:
+      guard held == nil else { return }
+      (by, to) = (0, at)
+      held = Held(id: line.id, from: at, start: finger)
+    case .moved:
+      guard let held, held.id == line.id else { return }
+      by = finger - held.start
+      let tall = all.map { Double(heights[$0.id] ?? 0) }
+      guard tall.indices.contains(held.from) else { return }
+      let middle = tall[..<held.from].reduce(0, +) + tall[held.from] / 2 + Double(by)
+      let next = Arrange.place(of: held.from, middle: middle, heights: tall)
+      if next != to { withAnimation(.snappy(duration: 0.2)) { to = next } }
+    case .ended:
+      guard let now = held, now.id == line.id else { return }
+      withAnimation(.snappy) { held = nil }
+      // Gone from the list meanwhile, or another came: it isn't where it was taken.
+      guard all.indices.contains(now.from), all[now.from].id == now.id else { return }
+      move(now.from, to: to > now.from ? to - 1 : to, all)
+    case .cancelled:
+      guard held?.id == line.id else { return }
+      withAnimation(.snappy) { held = nil }
+    }
+  }
+
+  private func move(_ from: Int, to: Int, _ all: [TaskCard.CheckItem]) {
+    guard from != to else { return }
+    var ids = all.map(\.id)
+    ids.insert(ids.remove(at: from), at: to)
+    withAnimation(.snappy) { order = ids }
+    edit(.move(line: all[from].id, to: to))
+  }
+}
+
 /// One line of a checklist: its box and its text, edited in place.
 private struct CheckLine: View {
   let line: TaskCard.CheckItem
+  /// One is being dragged: this isn't swiped.
+  let still: Bool
   let edit: (ChecklistEdit) -> Void
   @State private var typed: Typed
   @Environment(\.scenePhase) private var scene
@@ -793,8 +924,11 @@ private struct CheckLine: View {
   /// Swiped away: it stays out until the list is without it.
   @State private var gone = false
 
-  init(line: TaskCard.CheckItem, edit: @escaping (ChecklistEdit) -> Void) {
+  init(
+    line: TaskCard.CheckItem, still: Bool = false, edit: @escaping (ChecklistEdit) -> Void
+  ) {
     self.line = line
+    self.still = still
     self.edit = edit
     _typed = State(initialValue: Typed(line.text))
   }
@@ -833,7 +967,7 @@ private struct CheckLine: View {
       }
     }
     .clipShape(.rect.inset(by: -10))
-    .gesture(swipe, isEnabled: !typing && !gone)
+    .gesture(swipe, isEnabled: !typing && !gone && !still)
     .sensoryFeedback(.impact(weight: .light), trigger: gone) { $1 }
     // Refused, or taken back before it was gone: it's here again.
     .task(id: gone) {

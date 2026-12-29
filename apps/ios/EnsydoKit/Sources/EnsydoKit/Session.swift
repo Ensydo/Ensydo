@@ -306,6 +306,8 @@ public enum ChecklistEdit: Hashable, Sendable {
   case add(String)
   case tick(line: String, done: Bool)
   case edit(line: String, text: String)
+  /// To place `to` among the open ones.
+  case move(line: String, to: Int)
   case delete(line: String)
 
   var event: String {
@@ -314,6 +316,7 @@ public enum ChecklistEdit: Hashable, Sendable {
     case .add: "add"
     case .tick: "tick"
     case .edit: "edit"
+    case .move: "move"
     case .delete: "delete"
     }
   }
@@ -324,6 +327,7 @@ public enum ChecklistEdit: Hashable, Sendable {
     case .add(let text): ["text": .string(text)]
     case .tick(let line, let done): ["line": .string(line), "done": .bool(done)]
     case .edit(let line, let text): ["line": .string(line), "text": .string(text)]
+    case .move(let line, let to): ["line": .string(line), "to": .int(Int64(to))]
     case .delete(let line): ["line": .string(line)]
     }
   }
