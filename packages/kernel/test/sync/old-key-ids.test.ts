@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { derivedId, generateKey, hashId } from '@ensydo/kernel';
 import { deriveOldIdKey } from '@ensydo/kernel';
 import { encryptJson } from '@ensydo/kernel';
-import { inboxIdOf } from '@ensydo/kernel';
+import { inboxIdOf, keyRecordId, project } from '@ensydo/kernel';
 import { createItem, createList } from '@ensydo/kernel';
-import { SyncEngine } from '@ensydo/kernel';
+import { spaceKeyId, SyncEngine } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 import { MemoryStorage } from '@ensydo/kernel';
 
@@ -70,5 +70,90 @@ describe('a fresh device and key records under earlier-generation IDs', () => {
     // What the app's housekeeping looks at right after this sync (launch.svelte.ts inboxId).
     expect(inboxIdOf(await storage.all(), null)).toBe(inbox);
     expect((await storage.pending()).length).toBe(0);
+  });
+});
+
+describe('a device in use and an older app still writing under earlier-generation IDs', () => {
+  it.each(generations)('reads its lists and leaves no old copy (%s)', async (_n, oldIdOf) => {
+    const server = new FakeServer();
+    const masterKey = await generateKey();
+    const device = () =>
+      SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId: FAKE_USER_ID,
+        masterKey,
+        historyHoldMs: 0,
+      });
+    const [phone, old] = [await device(), await device()];
+    await createList(phone, { name: 'Groceries', order: 'a0' });
+    await phone.sync();
+    await phone.sync();
+    const lists = [
+      await createList(old, { name: 'Trip', order: 'a1' }),
+      await createList(old, { name: 'Garden', order: 'a2' }),
+    ];
+    await old.sync();
+    // What the old app would have sent: the same key records, under their old IDs.
+    const oldIds: string[] = [];
+    for (const list of lists) {
+      const id = await keyRecordId(old, list, 1);
+      const at = `${old.personalSpace}/${id}`;
+      const oldId = await oldIdOf(masterKey, `${list}:1`);
+      const cur = server.records.get(at)!;
+      server.records.delete(at);
+      server.fixed.delete(at);
+      const address = { spaceId: old.personalSpace, id: oldId, keyId: 'master' };
+      const payload = (await old.storage.get(id))!.payload!;
+      const ciphertext = await encryptJson(address, masterKey, payload);
+      server.records.set(`${old.personalSpace}/${oldId}`, { ...cur, id: oldId, ciphertext });
+      oldIds.push(oldId);
+    }
+    await phone.sync();
+    await phone.sync();
+    const names = [...project(await phone.storage.all()).lists.values()].map((l) => l.name);
+    expect(names.sort()).toEqual(['Garden', 'Groceries', 'Trip']);
+    // On the server each is under its new ID only.
+    for (const [i, list] of lists.entries()) {
+      expect(server.records.has(`${phone.personalSpace}/${oldIds[i]}`)).toBe(false);
+      const id = await keyRecordId(phone, list, 1);
+      expect(server.records.get(`${phone.personalSpace}/${id}`)?.ciphertext).toBeTruthy();
+    }
+  });
+});
+
+describe('an updated app with no server, its keys still under earlier-generation IDs', () => {
+  it.each(generations)('opens its lists and writes to them at once (%s)', async (_n, oldIdOf) => {
+    const storage = new MemoryStorage();
+    const masterKey = await generateKey();
+    const open = () =>
+      SyncEngine.create({
+        storage,
+        // Never asked: this app has no account.
+        transport: new FakeServer().transport(),
+        userId: FAKE_USER_ID,
+        masterKey,
+        historyHoldMs: 0,
+      });
+    const before = await open();
+    const list = await createList(before, { name: 'Groceries', order: 'a0' });
+    // The device as the older build left it.
+    let moved = 0;
+    for (const r of await storage.bySpace(before.personalSpace)) {
+      if (r.payload?.type !== 'key') continue;
+      const id = await oldIdOf(masterKey, `${r.payload.spaceId}:${r.payload.version}`);
+      await storage.modify([id], () => ({ ...r, id }));
+      await storage.remove([r.id]);
+      moved++;
+    }
+    expect(moved).toBeGreaterThan(0);
+    await storage.setMeta('keyedIds', '');
+
+    const app = await open();
+    // Several parts of the app look at once: each waits until the keys are found.
+    const seen = await Promise.all([1, 2, 3].map(() => app.currentKeyId(list)));
+    expect(seen).toEqual(Array(3).fill(spaceKeyId(list, 1)));
+    const milk = await createItem(app, list, { title: 'Milk', order: 'a0' });
+    expect((await storage.get(milk))?.keyId).toBe(spaceKeyId(list, 1));
   });
 });
