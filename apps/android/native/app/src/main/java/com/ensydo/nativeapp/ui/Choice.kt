@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -34,7 +36,8 @@ internal fun largestLetters() = LocalDensity.current.fontScale >= 1.5f
 /**
  * A choice of a few (stock M3 segmented buttons, the web's `segmented`): `tag-<option>` each. The
  * parts not chosen sit on the track's quiet fill, the chosen one on `segment-on`, so it stands out
- * in both themes (light's `segment-on` is the page's white).
+ * in both themes (light's `segment-on` is the page's white). [name] is what TalkBack calls the
+ * choice where nothing beside it says so (the web's `aria-label`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,10 +48,11 @@ internal fun Choice(
     label: @Composable (String) -> String,
     icon: @Composable ((String) -> Pair<List<String>, Color>)? = null,
     enabled: Boolean = true,
+    name: String? = null,
     onPick: (String) -> Unit,
 ) {
     val c = LocalColors.current
-    SegmentRow(options.map { label(it) }, Type.row, tag, icons = icon != null) { style, padding ->
+    SegmentRow(options.map { label(it) }, Type.row, tag, icons = icon != null, name = name) { style, padding ->
         options.forEachIndexed { i, o ->
             SegmentedButton(
                 selected = o == on,
@@ -88,11 +92,12 @@ internal fun SegmentRow(
     style: TextStyle,
     tag: String,
     icons: Boolean = false,
+    name: String? = null,
     content: @Composable SingleChoiceSegmentedButtonRowScope.(TextStyle, PaddingValues) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val (words, pad) = fitWords(labels, style, (maxWidth - SEGMENT_INSET * 2) / labels.size, if (icons) SEGMENT_ICON else 0.dp)
-        Segments(Modifier.testTag(tag)) { content(words, PaddingValues(horizontal = pad, vertical = 8.dp)) }
+        Segments(Modifier.testTag(tag).semantics { if (name != null) contentDescription = name }) { content(words, PaddingValues(horizontal = pad, vertical = 8.dp)) }
     }
 }
 

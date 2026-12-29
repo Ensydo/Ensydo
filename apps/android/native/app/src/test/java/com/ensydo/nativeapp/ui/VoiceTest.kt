@@ -21,6 +21,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
 import com.ensydo.nativeapp.R
@@ -237,6 +241,22 @@ class VoiceTest : NotesComposeTest() {
         answer.complete(VoiceInfo(VoiceWhere.Phone))
         rule.waitForIdle()
         assertFalse(voice.listening)
+    }
+
+    // TalkBack hears that it listens, as the web's status says; its button's name is what a tap does.
+    // @feature:tasks.voice-add
+    @Test
+    fun listeningIsSaidToTalkBack() {
+        grantMic()
+        val voice = voiceOf(app) { VoiceInfo(VoiceWhere.Phone) }
+        voice.markExplained(VoiceWhere.Phone)
+        rule.setContent { EnsydoTheme { VoiceButton(voice, { "" }) {} } }
+        rule.onNodeWithTag("voice-speak").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription)).performClick()
+        rule.waitForIdle()
+        assertTrue(voice.listening)
+        rule.onNodeWithTag("voice-stop")
+            .assertContentDescriptionEquals("Stop listening")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Listening"))
     }
 
     // A support check that never answers counts as not on-device: the mic still works, and

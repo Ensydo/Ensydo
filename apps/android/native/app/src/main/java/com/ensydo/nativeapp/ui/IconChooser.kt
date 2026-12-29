@@ -101,7 +101,7 @@ internal fun IconChooser(value: String?, ink: Color, onPick: (String?) -> Unit) 
                 modifier = Modifier.testTag("icon-reset").semantics { contentDescription = reset },
             ) { Ico(LucidePaths.RotateCcw, if (value != null) c.foreground else c.mutedForeground.copy(alpha = 0.5f), 18.dp) }
         }
-        Choice(listOf("icons", "emoji"), tab, "icon-type", label = {
+        Choice(listOf("icons", "emoji"), tab, "icon-type", name = stringResource(R.string.icon_type), label = {
             stringResource(if (it == "emoji") R.string.emoji else R.string.icons)
         }) { picked = it }
         Column(Modifier.height(PICKER), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -306,11 +306,12 @@ private fun SkinTone(tone: Int, onPick: (Int) -> Unit) {
 /** 👋 in each skin tone (none, then the five). */
 private val WAVE = listOf("👋", "👋🏻", "👋🏼", "👋🏽", "👋🏾", "👋🏿")
 
-/** A row of connected buttons that scrolls, [on] the one picked. */
+/** The icons' or emoji's groups: a row of connected buttons that scrolls, [on] the one picked. */
 @Composable
 private fun Chips(ids: List<String>, on: String?, tag: String, label: @Composable (String) -> String, onPick: (String) -> Unit) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val motion = LocalMotion.current
+    val name = stringResource(R.string.icon_category)
     // The picked chip in view, also when chips come before it (Recent, once something's picked).
     LaunchedEffect(on, ids) {
         val i = ids.indexOf(on)
@@ -318,7 +319,7 @@ private fun Chips(ids: List<String>, on: String?, tag: String, label: @Composabl
     }
     LazyRow(
         state = listState,
-        modifier = Modifier.fillMaxWidth().selectableGroup().testTag(tag),
+        modifier = Modifier.fillMaxWidth().selectableGroup().testTag(tag).semantics { contentDescription = name },
         horizontalArrangement = Arrangement.spacedBy(CONNECTED_GAP),
     ) {
         items(ids, key = { it }) { id ->
