@@ -174,9 +174,8 @@ function problems(text: string, file = ''): string[] {
 }
 
 describe('the GitHub workflows (2u0dGGQX)', () => {
-  it('are there: CI, the Android unit tests, native store and start spike, the native app, its inspection and its search by meaning measured, the nightlies, our ONNX Runtime and its weekly advisory check, Rust, the API suite, a branch image, the iOS app and its inspection, the image mirror', () => {
+  it('are there: CI, the Android unit tests, the native app, its inspection and its search by meaning measured, the nightlies, our ONNX Runtime and its weekly advisory check, Rust, the API suite, a branch image, the iOS app and its inspection, the image mirror', () => {
     expect(files.sort()).toEqual([
-      'android-startspike.yml',
       'android-unit.yml',
       'api.yml',
       'ci.yml',
@@ -321,14 +320,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
 
   // 5Pc6Ajlu: a checkout's silent connection hung for its step's 5 minutes, without a second try.
   it('git gives up on a silent connection in time for a third try of the checkout', () => {
-    for (const f of [
-      'ci.yml',
-      'native-app.yml',
-      'android-unit.yml',
-      'android-startspike.yml',
-      'rust.yml',
-      'api.yml',
-    ]) {
+    for (const f of ['ci.yml', 'native-app.yml', 'android-unit.yml', 'rust.yml', 'api.yml']) {
       const code = read(f);
       expect(code, f).toMatch(/^env:\n {2}GIT_HTTP_LOW_SPEED_LIMIT: '500000'$/m);
       const seconds = Number(/^ {2}GIT_HTTP_LOW_SPEED_TIME: '(\d+)'$/m.exec(code)?.[1]);
