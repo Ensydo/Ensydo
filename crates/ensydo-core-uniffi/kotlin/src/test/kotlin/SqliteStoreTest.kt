@@ -140,7 +140,8 @@ class SqliteStoreTest {
         val show = JSONObject().put("feature", "screens").put("event", "show").put("key", today)
         val keep = JSONObject().put("feature", "screens").put("event", "keep")
         Core().use { core ->
-            assertEquals(listOf("storage:getMeta", "storage:all"), store.runStored(core, start))
+            // The kept screens (none yet), then the spaces and every record.
+            assertEquals(listOf("storage:getMeta", "storage:getMeta", "storage:all"), store.runStored(core, start))
             // Today isn't shown: it's kept all the same.
             assertEquals(listOf("storage:setMeta"), store.runStored(core, keep))
         }
@@ -154,8 +155,8 @@ class SqliteStoreTest {
             assertEquals("loading", JSONObject(core.screen(today.toString())!!).getString("screen"))
             val (rj, rb) = toParts(read.getJSONObject("effect"))
             val next = store.carryOut(rj, rb).use { core.resolveStored(read.getInt("id").toUInt(), it) }
-            // Today is told; the calendar files are asked for next (Today's events), then every record.
-            assertEquals(listOf("calendars", "all"), requests(next).filter { !it.isNull("id") }.map { it.getJSONObject("effect").getString("op") })
+            // Today is told; the calendar files are asked for next (Today's events), then the spaces and every record.
+            assertEquals(listOf("calendars", "getMeta", "all"), requests(next).filter { !it.isNull("id") }.map { it.getJSONObject("effect").getString("op") })
             val model = JSONObject(core.screen(today.toString())!!)
             assertEquals("today", model.getString("screen"))
             val ids = model.getJSONArray("groups").flatMap { g -> (g as JSONObject).getJSONArray("rows").map { (it as JSONObject).getString("id") } }
