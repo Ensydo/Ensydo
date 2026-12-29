@@ -1418,6 +1418,28 @@ nonisolated final class TourTests: XCTestCase {
     look(1.5)
   }
 
+  /// Quick add closed by a tap beside it, with the keyboard up, again and again.
+  @MainActor func testCloseQuickAdd() {
+    for launch in 1...12 {
+      let app = self.launch("-demo", "YES")
+      let field = app.field("new task")
+      for turn in 1...10 {
+        see(app.buttons["add"].firstMatch, "Today")
+        app.buttons["add"].firstMatch.tap()
+        see(field, "quick add")
+        if turn % 3 == 1 {
+          field.enter(turn == 1 ? "Water the fern today 00:00" : "Bins out tomorrow 18:00 every week")
+          app.buttons["add again"].tap()
+        }
+        usleep(UInt32(turn % 5) * 200_000)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssert(field.waitForNonExistence(timeout: 15), "open in turn \(launch)/\(turn)")
+        print(" | closed \(launch)/\(turn)")
+      }
+      app.terminate()
+    }
+  }
+
   // @feature:reminders.page
   // @feature:reminders.missed
   // @feature:reminders.swipe

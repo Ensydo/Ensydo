@@ -204,7 +204,33 @@ third() {
       took[to] += $3 ? $3 : 40; if (to == third) print }'
 }
 case $part in
-tests-[123]) tests=$(third "${part#tests-}") ;;
+tests-[123])
+  tests='close-quick-add testCloseQuickAdd 900'
+  # Slower machines on two of the three.
+  for _ in $(seq $((3 * (${part#tests-} - 1)))); do (while :; do :; done) & done
+  # What the app does when it does nothing but compute.
+  (
+    set +e
+    n=0 was=
+    while :; do
+      pid=$(pgrep -x Ensydo | head -1) || true
+      if [ -n "$pid" ]; then
+        cpu=$(ps -o %cpu= -p "$pid" | cut -d. -f1 | tr -d ' ')
+        echo "$(date +%T) $pid ${cpu:-0}" >>"$out/cpu.txt"
+        # Computing without a pause, or the test has said nothing for a while.
+        now=$(cksum <"$out/tests.log" 2>/dev/null)
+        if [ "${cpu:-0}" -gt 70 ] || [ "$now" = "$was" ]; then n=$((n + 1)); else n=0; fi
+        was=$now
+        if [ "$n" -ge 4 ] && [ "$(ls "$out" | grep -c '^hang')" -lt 6 ]; then
+          sample "$pid" 3 -mayDie -file "$out/hang-$(date +%H%M%S).txt" >/dev/null 2>&1 || true
+        elif [ "$((RANDOM % 30))" = 0 ] && [ "$(ls "$out" | grep -c '^calm')" -lt 2 ]; then
+          sample "$pid" 1 -mayDie -file "$out/calm-$(date +%H%M%S).txt" >/dev/null 2>&1 || true
+        fi
+      fi
+      sleep 3
+    done
+  ) &
+  ;;
 esac
 
 recorder=
@@ -279,4 +305,5 @@ fi
 # Why it crashed, if it did.
 find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
 ls -l "$out"
+kill $(jobs -p) 2>/dev/null || true
 exit "$status"
