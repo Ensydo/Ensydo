@@ -6,8 +6,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   addAttachment,
+  createCalendar,
   createComment,
+  createFilter,
   createHabit,
+  createHabitCategory,
   createItem,
   createList,
   createSection,
@@ -25,8 +28,10 @@ import {
   restoreFiles,
   setCheckin,
   SyncEngine,
+  updateHabit,
   updateItem,
   updateList,
+  updateSettings,
 } from '@ensydo/kernel';
 import type { FileTransport, LocalRecord, Transport } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
@@ -343,24 +348,133 @@ describe('a backup restored after its tasks were deleted for good', () => {
     }
   });
 
-  it('a habit comes back beside other habits, whether elsewhere or of the same name here', async () => {
-    const { server, devices, list } = await setup(1);
-    const [a] = devices as [SyncEngine];
-    const habit = (name: string, listId: string | null) =>
-      createHabit(a, { name, startDate: '2026-10-01', order: 'a0' }, listId);
-    const gone = await habit('Run', null);
-    // Morning and evening, say.
-    await habit('Run', null);
-    await habit('Swim', list);
+  it('stays gone what another device deleted for good, while the restored task comes back', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    const one = await createItem(a, list, { title: 'one', order: 'a0' });
+    const two = await createItem(a, list, { title: 'two', order: 'a1' });
     await settle(server, devices);
     const backup = await backupOf(a);
-    await a.purge([gone]);
+    await purgeItems(a, [one]);
+    await a.sync();
+    await a.restoreBackup(backup, manifest);
+    await purgeItems(b, [two]);
+    await b.sync();
     await settle(server, devices);
-    expect(await count(a)).toMatchObject({ habit: 2 });
+    for (const e of devices)
+      expect((await ofTypes(e, 'item')).map((t) => fields(t).title)).toEqual(['one']);
+  });
+
+  it('a comment deleted for good comes back on its task that was never gone', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a] = devices as [SyncEngine];
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    const said = await createComment(a, task, { body: 'hello', author: userId });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await a.purge([said]);
+    await a.sync();
     await a.restoreBackup(backup, manifest);
     await settle(server, devices);
-    const names = (await ofTypes(a, 'habit')).map((r) => fields(r).name).sort();
-    expect(names).toEqual(['Run', 'Run', 'Swim']);
+    for (const e of devices)
+      expect((await ofTypes(e, 'comment')).map((c) => [fields(c).item, fields(c).body])).toEqual([
+        [task, 'hello'],
+      ]);
+  });
+
+  it('a habit comes back also when one like it is in the trash of another list', async () => {
+    const { server, devices } = await setup(2);
+    const [a] = devices as [SyncEngine];
+    const other = await createList(a, { name: 'Other', order: 'a1' });
+    const run = { name: 'run', startDate: '2026-10-01', order: 'a0' };
+    await createHabit(a, run, null);
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await purgeAll(a);
+    const old = await moveHabit(a, await createHabit(a, run, null), other);
+    await updateHabit(a, old, { deletedAt: '2026-12-01T00:00:00.000Z' });
+    await a.sync();
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    for (const e of devices)
+      expect((await ofTypes(e, 'habit')).filter((h) => !fields(h).deletedAt)).toHaveLength(1);
+  });
+
+  it('what the calendar and the habits page hide stays hidden', async () => {
+    const { server, devices } = await setup(2);
+    const [a] = devices as [SyncEngine];
+    const habit = await createHabit(a, { name: 'run', startDate: '2026-10-01', order: 'a0' }, null);
+    const filter = await createFilter(a, { name: 'F', order: 'a0', rules: { priorities: [3] } });
+    const calendar = await createCalendar(a, {
+      name: 'Holidays',
+      color: 'red',
+      source: { kind: 'ics', url: 'https://example.test/cal.ics' },
+      order: 'a0',
+    });
+    const category = await createHabitCategory(a, { name: 'Sport', order: 'a0' });
+    await updateSettings(a, {
+      calendarHidden: [`habit:${habit}`, `filter:${filter}`, `calendar:${calendar}`],
+      habitsHidden: [`cat:${category}`],
+    });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await a.purge([habit, filter, calendar, category]);
+    await a.sync();
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    for (const e of devices) {
+      const id = async (type: string) => (await ofTypes(e, type)).map((r) => r.id).join();
+      expect(await id('filter')).not.toBe(filter);
+      const [settings] = await ofTypes(e, 'settings');
+      expect(fields(settings)).toMatchObject({
+        calendarHidden: [
+          `habit:${await id('habit')}`,
+          `filter:${await id('filter')}`,
+          `calendar:${await id('calendar')}`,
+        ],
+        habitsHidden: [`cat:${await id('habitCategory')}`],
+      });
+    }
+  });
+
+  it('stays when the server is set back to before it was deleted and restored', async () => {
+    const { server, devices, list, newDevice } = await setup(1);
+    const [a] = devices as [SyncEngine];
+    server.epoch = '11111111-1111-4111-8111-111111111111';
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    await settle(server, devices);
+    const dump = { records: new Map(server.records), seq: server.seq };
+    const backup = await backupOf(a);
+    // (Restored before the deletion went out: it's the same task still.)
+    await purgeItems(a, [task]);
+    await a.restoreBackup(backup, manifest);
+    await settle(server, devices);
+    Object.assign(server, dump, { epoch: '22222222-2222-4222-8222-222222222222' });
+    await settle(server, devices);
+    for (const e of [a, await newDevice()]) {
+      await e.sync();
+      expect(await titled(e, 'one')).toHaveLength(1);
+    }
+  });
+
+  it('is one task again, with what others changed, when its move had not gone out yet', async () => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    const other = await createList(a, { name: 'Other', order: 'a1' });
+    const task = await createItem(a, list, { title: 'one', order: 'a0' });
+    await settle(server, devices);
+    const backup = await backupOf(a);
+    await purgeItems(a, [await moveItem(a, task, other)]);
+    await a.restoreBackup(backup, manifest);
+    await updateItem(b, task, { body: 'from b' });
+    await b.sync();
+    await settle(server, devices);
+    for (const e of devices) {
+      expect((await titled(e, 'one')).map((t) => [t.spaceId, fields(t).body])).toEqual([
+        [list, 'from b'],
+      ]);
+      expect(await e.rescued()).toEqual([]);
+    }
   });
 
   it('comes back when its deletion had not gone out yet', async () => {
