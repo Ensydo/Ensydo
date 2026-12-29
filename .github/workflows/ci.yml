@@ -40,6 +40,10 @@
 #   the sync simulation and the Flatpak checks are in nightly.yml.
 # - Every full run on main (the nightly, Run workflow) also writes what each e2e and motion test
 #   took (`timings`): the next runs split their shards by it (packages/release src/shards.ts).
+# - Time limits (`timeout-minutes`): at least 1.5 times a job's slowest green run (all of 28 and 29 Dec,
+#   cold caches among them) and usually 2 to 4 times, so a stuck job ends soon and a slow runner
+#   doesn't turn one red (xDzlhfj8). A limit inside a step (LIMIT, `timeout 30m`) ends well before
+#   its job's, so that what hung leaves its log and its uploads.
 # - The test container's image (dev/e2e.Dockerfile) is built once per run (`test-image`) and
 #   passed to every job that starts the stack.
 #
@@ -543,7 +547,7 @@ jobs:
     needs: [reuse, kernel]
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     container:
       image: ghcr.io/ensydo/mirror/docker.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
     steps:
@@ -660,7 +664,7 @@ jobs:
     needs: [reuse, kernel]
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     services:
       postgres:
         image: ghcr.io/ensydo/mirror/docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
@@ -784,7 +788,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.rust == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -921,7 +925,7 @@ jobs:
     needs: [reuse, kernel]
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     container:
       image: ghcr.io/ensydo/mirror/docker.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
       # The tests' temporary files in memory: right after the install, its files are still being
@@ -1116,7 +1120,7 @@ jobs:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1144,7 +1148,7 @@ jobs:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       # The whole history: the newest commit that changed the app's sources (dev/build-sources.sh)
       # is the web app's VERSION.
@@ -1188,7 +1192,7 @@ jobs:
     needs: [reuse, image-server, image-web]
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
       # The whole history: the image knows its commit count (BUILD, /api/version).
       - name: Checkout code
@@ -1258,7 +1262,7 @@ jobs:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       # The whole history: the site's changelog reads it.
       - name: Checkout code
@@ -1349,7 +1353,7 @@ jobs:
     needs: image
     if: inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1373,7 +1377,7 @@ jobs:
     needs: [plan, image, test-image]
     if: needs.plan.outputs.e2e != 'none' && inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -1398,7 +1402,7 @@ jobs:
       - name: Run the specs
         id: specs
         env:
-          LIMIT: 45
+          LIMIT: 30
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ needs.plan.outputs.e2e_shard_count }}
           SPECS: ${{ needs.plan.outputs.e2e_specs }}
@@ -1459,7 +1463,7 @@ jobs:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1493,7 +1497,7 @@ jobs:
     needs: [reuse, kernel]
     if: ${{ !cancelled() && needs.reuse.outputs.pr_run == '' && !github.event.pull_request.draft && inputs.only != 'android' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     container:
       image: ghcr.io/ensydo/mirror/mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --ipc=host
@@ -1621,7 +1625,7 @@ jobs:
     needs: [plan, image, test-image]
     if: needs.plan.outputs.motion == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -1704,7 +1708,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.kernel_tests == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1775,7 +1779,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.kernel_tests == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2009,7 +2013,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.nightly == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2032,7 +2036,7 @@ jobs:
     needs: [plan, image, test-image]
     if: needs.plan.outputs.nightly == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     env:
       ENSYDO_IMAGE: ensydo:ci
       COMPOSE: docker compose -p ensydo-perf -f dev/compose.e2e.yaml
@@ -2044,7 +2048,7 @@ jobs:
         uses: ./.github/actions/stack
 
       - name: Budgets
-        run: timeout 70m docker exec e2e pnpm exec playwright test -c playwright.perf.config.ts --trace off
+        run: timeout 20m docker exec e2e pnpm exec playwright test -c playwright.perf.config.ts --trace off
 
   # A release arriving while people use the one before, for each of the last two: their public images
   # and this commit's take each other's place under open pages (dev/releases-e2e.sh, LvfQ3dSJ).
@@ -2052,7 +2056,7 @@ jobs:
     needs: [plan, image, test-image]
     if: needs.plan.outputs.nightly == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 40
     env:
       ENSYDO_IMAGE: ensydo:ci
       COMPOSE: docker compose -p ensydo-releases -f dev/compose.e2e.yaml
@@ -2066,14 +2070,14 @@ jobs:
       - name: From the last two releases to this commit, and back
         env:
           GH_TOKEN: ${{ github.token }}
-        run: timeout 55m dev/releases-e2e.sh e2e
+        run: timeout 30m dev/releases-e2e.sh e2e
 
   # The e2e coverage map's image: the app with source maps (SOURCEMAP=1), for the coverage run only.
   coverage-image:
     needs: plan
     if: needs.plan.outputs.nightly == 'true' && inputs.only != 'android'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2113,7 +2117,7 @@ jobs:
   coverage:
     needs: [plan, coverage-image, test-image]
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
@@ -2134,7 +2138,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          timeout 65m docker exec -e E2E_COVERAGE=/tmp/e2e-coverage -e E2E_SERVICE_WORKERS=block e2e \
+          timeout 40m docker exec -e E2E_COVERAGE=/tmp/e2e-coverage -e E2E_SERVICE_WORKERS=block e2e \
             pnpm exec playwright test --shard="$SHARD/4" --retries=0 || echo "::warning::red tests in shard $SHARD (the map counts what ran)"
           docker cp e2e:/tmp/e2e-coverage raw
           # Every shard's files side by side: their names carry the worker and pid, not the shard.
@@ -2153,7 +2157,7 @@ jobs:
   coverage-map:
     needs: [coverage, test-image]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

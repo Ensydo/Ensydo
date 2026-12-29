@@ -160,9 +160,16 @@ function problems(text: string, file = ''): string[] {
   // theirs, which this checks in that file.
   const jobs = jobsOf(code);
   if (!jobs.length) out.push('no jobs');
-  for (const job of jobs)
+  for (const job of jobs) {
     if (!/^ {4}timeout-minutes:/m.test(job) && !/^ {4}uses: \.\/\.github\/workflows\//m.test(job))
       out.push(`job ${job.trim().split(':')[0]}: no timeout-minutes`);
+    // A test run with a limit of its own (LIMIT, `timeout 30m`) ends before its job does: a job at its
+    // limit is cancelled, without the log and the uploads that say what hung.
+    const limit = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(job)?.[1]);
+    for (const [, min] of job.matchAll(/(?:^ +LIMIT: |\btimeout )(\d+)(?:m\b|$)/gm))
+      if (Number(min) > limit - 5)
+        out.push(`job ${job.trim().split(':')[0]}: a limit of ${min} min in one of ${limit}`);
+  }
   return out;
 }
 
@@ -1165,6 +1172,16 @@ jobs:
       .replace('    timeout-minutes: 5\n', '')
       .replace('  a:\n', '  a: # first\n');
     expect(problems(commented)).toEqual(['job a: no timeout-minutes']);
+  });
+  it("a step's own limit that its job's would cut off", () => {
+    const run = (line: string) => bad('          echo "$REF"\n', `          ${line}\n`);
+    expect(run('timeout 5m dev/x.sh')).toEqual(['job a: a limit of 5 min in one of 5']);
+    expect(bad('          REF: ', '          LIMIT: 5\n          REF: ')).toEqual([
+      'job a: a limit of 5 min in one of 5',
+    ]);
+    expect(
+      problems(good.replace('minutes: 5', 'minutes: 10').replace('echo', 'timeout 5m echo')),
+    ).toEqual([]);
   });
   it("a job that calls this repo's workflow: no timeout of its own, someone else's isn't pinned", () => {
     const calls = (wf: string) => `${good}  b:\n    needs: a\n    uses: ${wf}\n`;
