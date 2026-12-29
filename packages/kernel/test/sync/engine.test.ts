@@ -8379,6 +8379,83 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       ]);
     });
 
+    it('Restore brings the files back too, and a comment as it was: edited, written by an agent', async () => {
+      const { server, engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const inbox = await createList(a, { name: 'Inbox', order: 'a', inbox: true });
+      const x = await createItem(a, from, { title: 'Plan trip', order: 'a0' });
+      const file = (name: string) => ({
+        t: a.now(),
+        fields: { name, type: 'text/plain', size: 1, key: 'k', addedAt: 'x' },
+      });
+      const c = await createComment(a, x, {
+        body: 'booked',
+        author: userId,
+        via: 'mcp',
+        attachments: { f2: file('seat.png') },
+      });
+      const mine = await createComment(a, x, { body: 'thanks', author: userId });
+      await a.sync();
+      await b.sync();
+      await updateItem(b, x, { attachments: { f1: file('ticket.pdf') } });
+      await editComment(b, c, 'booked, seat 12', '2026-11-03T10:00:00.000Z');
+      await editComment(b, mine, 'thanks!', '2026-11-03T11:00:00.000Z');
+      await purgeItems(a, [x]);
+      await a.sync();
+      await b.sync();
+      const [d] = drafts(await b.rescued(), await b.storage.all());
+      expect(d!.changes).toEqual([
+        { what: 'files', count: 1 },
+        { what: 'comments', count: 2 },
+      ]);
+      const copied: string[] = [];
+      (b as unknown as { transport: Transport }).transport = {
+        ...server.transport(),
+        files: {
+          copy: async (f: { id: string }) => void copied.push(f.id),
+        } as unknown as NonNullable<Transport['files']>,
+      };
+      const task = await restoreDraft(b, x, inbox);
+      expect(copied.sort()).toEqual(['f1', 'f2']);
+      const names = (f: { attachments?: object }) =>
+        Object.values((f.attachments ?? {}) as Record<string, { fields: { name: string } }>).map(
+          (e) => e.fields.name,
+        );
+      const [t] = await itemsIn(b, from);
+      expect(names(t!)).toEqual(['ticket.pdf']);
+      const comments = (await b.storage.all()).flatMap((r) =>
+        r.payload?.type === 'comment' && r.payload.fields.item === task ? [r.payload.fields] : [],
+      );
+      const agents = comments.find((f) => f.body === 'booked, seat 12')!;
+      expect(names(agents)).toEqual(['seat.png']);
+      expect(agents.via).toBe('mcp');
+      expect(agents.editedAt).toBe('2026-11-03T10:00:00.000Z');
+      const own = comments.find((f) => f.body === 'thanks!')!;
+      expect(names(own)).toEqual([]);
+      expect(own.via ?? null).toBeNull();
+      expect(own.editedAt).toBe('2026-11-03T11:00:00.000Z');
+    });
+
+    it('Let go of a task lets go of its subtasks and comments with it: none come back as drafts', async () => {
+      const { engines, from } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'Trip', order: 'a0' });
+      const sub = await createItem(a, from, { title: 'Socks', order: 'a0', parent: x });
+      const c = await createComment(a, x, { body: 'first', author: userId });
+      await a.sync();
+      await b.sync();
+      await updateItem(b, x, { body: 'the big bag' });
+      await updateItem(b, sub, { body: 'wool' });
+      await editComment(b, c, 'first, edited');
+      await purgeItems(a, [sub, x]);
+      await a.sync();
+      await b.sync();
+      expect(drafts(await b.rescued(), await b.storage.all()).map((d) => d.id)).toEqual([x]);
+      await letGoDraft(b, x);
+      expect(drafts(await b.rescued(), await b.storage.all())).toEqual([]);
+      expect(await b.rescued()).toEqual([]);
+    });
+
     it('drafts kept in the same sync come newest change first', async () => {
       const { engines, from } = await devices();
       const [a, b] = engines as [SyncEngine, SyncEngine];
