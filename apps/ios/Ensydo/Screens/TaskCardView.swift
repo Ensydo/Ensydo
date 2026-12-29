@@ -56,6 +56,8 @@ struct TaskCardView: View {
   /// What happened to it.
   @State private var looking = false
   @State private var assigning = false
+  /// The event for another calendar, as its sheet shows.
+  @State private var event: TaskEvent?
   /// Whom it can be given to.
   @State private var others: Assignees
   /// Won't do was picked for one that repeats: just this one or all?
@@ -193,6 +195,9 @@ struct TaskCardView: View {
     }
     .sheet(item: $dating) { which in
       if let card = model.shown.model { WhenSheet(Dates(card), first: which) { session.when(id, $0) }.says() }
+    }
+    .sheet(item: $event) { event in
+      AddToCalendar(event: event) { self.event = nil }.ignoresSafeArea()
     }
     .sheet(isPresented: $looking) { TaskActivitySheet(id, hub: session.hub) }
     .sheet(isPresented: $tagging) { TagSheet(tasks: [id], hub: session.hub).says() }
@@ -712,6 +717,12 @@ struct TaskCardView: View {
       Button("Turn into a note", systemImage: "note") { session.convert([card.id], toNote: true) }
       if card.parentTitle != nil {
         Button("Make it a normal task", systemImage: "decrease.indent") { session.unnest([card.id]) }
+      }
+    }
+    if !card.row.isNote, card.when.chip?.start != nil {
+      Button("Add to calendar", systemImage: "calendar.badge.plus") {
+        save(focus)
+        Task { event = await session.event(of: card.id) }
       }
     }
     Button("Activity", systemImage: "clock.arrow.circlepath") { looking = true }
