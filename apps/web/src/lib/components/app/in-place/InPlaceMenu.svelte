@@ -76,8 +76,11 @@
       ? { top: `${r.bottom + GAP}px`, 'max-height': `${below}px` }
       : // (`bottom` is from the window's bottom, not the visible part's: a keyboard may cover some)
         { bottom: `${window.innerHeight - r.top + GAP}px`, 'max-height': `${above}px` };
-    if (r.left + r.width / 2 < vw / 2) next.left = `${Math.max(MARGIN, r.left)}px`;
-    else next.right = `${Math.max(MARGIN, vw - r.right)}px`;
+    // Moved in from its button's side where it's too wide for the room there (View, on a phone)
+    const most = Math.max(MARGIN, vw - MARGIN - (panel?.offsetWidth ?? 0));
+    const side = (at: number) => `${Math.min(Math.max(MARGIN, at), most)}px`;
+    if (r.left + r.width / 2 < vw / 2) next.left = side(r.left);
+    else next.right = side(vw - r.right);
     next['transform-origin'] = `${next.left ? 'left' : 'right'} ${down ? 'top' : 'bottom'}`;
     place = next;
   }
