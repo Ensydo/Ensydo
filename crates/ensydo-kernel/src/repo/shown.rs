@@ -64,6 +64,7 @@ pub fn new_record(id: &str, space_id: &str, key_id: &str, payload: &Obj) -> Resu
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     })
 }
 

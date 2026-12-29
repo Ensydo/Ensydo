@@ -44,6 +44,7 @@ fn record(id: &str, space: &str, payload: &Value) -> LocalRecord {
         rev: 1,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 
@@ -226,6 +227,7 @@ fn cold_start_at_scale() {
                     base_rev: 0,
                     base_seq: 0,
                     base_pending_seq: None,
+                    base_sent: Vec::new(),
                     record,
                 })
                 .collect();

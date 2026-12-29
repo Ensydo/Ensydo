@@ -33,6 +33,7 @@ fn record(id: &str, space: &str, payload: &Value, rev: u64) -> LocalRecord {
         rev,
         synced: None,
         pending: None,
+        sent: Vec::new(),
     }
 }
 

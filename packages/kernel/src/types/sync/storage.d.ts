@@ -48,6 +48,12 @@ export interface LocalRecord {
    * written by a newer client. Retried on every sync.
    */
   pending: ServerRecord | null;
+  /**
+   * Texts and sets of the versions sent since `synced` that no answer came for, oldest first:
+   * the server may have one of them. `push`: the push it went out in, by an ID
+   * made for it. Left out where there are none
+   */
+  sent?: { push: string; version: Payload }[];
 }
 export type Modify = (current: LocalRecord | undefined) => LocalRecord | undefined;
 /** A record to store, still in the kernel: sealed there, once, not taken to JS and back first */
