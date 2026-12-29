@@ -1316,7 +1316,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ActivityCardHost(vm.activity.others.collectAsState().value, vm.activity.own.collectAsState().value, vm.activity::othersGone, vm.activity::ownGone) { task, list ->
             if (task != null) vm.nav.go(Route.Card(task)) else if (list != null) openList(list)
         }
-        if (ready) UndoHost(
+        if (ready) ListColumn(columns) { UndoHost(
             undoToast, onUndo = vm::undo, onGone = vm::undoGone, covered = { sheetsUp.intValue > 0 },
             // A move is shown where it went, unless that list is the page on screen; its section always is.
             // (Not over a new task's card, whose text it would add or lose.)
@@ -1341,7 +1341,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             ui = ui,
             // Back's word that another one closes the app.
             above = { LeaveNote(leave, ui) },
-        )
+        ) }
         // The guide's bubble (guide/GuideHost.kt): at what its step asks for.
         // @feature:onboarding.guide
         val pickingRows = !picked?.picked.isNullOrEmpty()
