@@ -1330,6 +1330,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         // Ensydo, under the ID from todo's label.)
         else if !here.contains(moved_record_id(&r.id, &to.id)?.as_str())
             && !here.contains(old_moved_id(&r.id, &to.id)?.as_str())
+            // Not one that an earlier of these moves took along by now (`Copies::finish`).
+            && engine.storage.get(&r.id).await?.is_some()
         {
             move_tree(
                 engine,
