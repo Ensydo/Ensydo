@@ -351,6 +351,14 @@ enum Words {
       String(localized: "“\(listName(done))” archived")
     case "trashed" where done.routine != nil:
       String(localized: "“\(listName(done))” deleted")
+    case "routineMoved":
+      if let list = done.list {
+        String(
+          localized:
+            "“\(listName(done))” moved to \(list.isEmpty ? String(localized: "Untitled") : list)")
+      } else {
+        String(localized: "“\(listName(done))” is only yours again")
+      }
     case "crashed": String(localized: "Something went wrong. Nothing was lost.")
     case "doneByYou": String(localized: "Done by you")
     case "slipLogged": String(localized: "Slip logged")
