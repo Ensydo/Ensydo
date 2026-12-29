@@ -187,7 +187,7 @@ nonisolated final class MailedCodeTests: XCTestCase {
     app.tabBars.buttons["Browse"].tap()
     let newList = app.buttons["new list"]
     _ = newList.waitForExistence(timeout: 15)
-    for _ in 0..<4 where !(newList.exists && newList.isHittable) { app.swipeUp() }
+    for _ in 0..<4 where !app.clear(newList) { app.swipeUp() }
     see(newList, "New list")
     newList.tap()
     fill(app.textFields["list name"], list, "its name")
