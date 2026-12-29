@@ -1071,6 +1071,99 @@ mod tests {
         days_from_civil(y, m, d) * DAY
     }
 
+    /// The first `n` times of a rule that starts on New Year 2025 at 9:00, as `year-month-day hour:minute`
+    fn first_times(text: &str, n: usize) -> Vec<String> {
+        let rule = Recur::parse(text).unwrap();
+        let start = Start {
+            year: 2025,
+            hour: 9,
+            ..NEW_YEAR
+        };
+        let work = Work::new(u64::MAX);
+        let times = rule.iter(start, None, &work).take(n);
+        times
+            .map(|t| {
+                let (y, m, d) = civil_from_days(t.div_euclid(DAY));
+                let minutes = t.rem_euclid(DAY) / 60;
+                let (h, min) = (minutes / 60, minutes % 60);
+                format!("{y}-{m:02}-{d:02} {h:02}:{min:02}")
+            })
+            .collect()
+    }
+
+    // ical.js gets these two wrong, so the fixtures don't cover them. The dates are those of
+    // python-dateutil's rrule
+    #[test]
+    fn a_rule_by_week_number_finds_the_weeks_of_the_calendar() {
+        for (rule, want) in [
+            // The example of RFC 5545: Monday of week 20
+            (
+                "BYWEEKNO=20;BYDAY=MO",
+                ["2025-05-12", "2026-05-11", "2027-05-17", "2028-05-15"],
+            ),
+            // Week 1 can start in the old year, and the last one end in the new
+            (
+                "BYWEEKNO=1;BYDAY=MO",
+                ["2025-12-29", "2027-01-04", "2028-01-03", "2029-01-01"],
+            ),
+            (
+                "BYWEEKNO=-1;BYDAY=MO",
+                ["2025-12-22", "2026-12-28", "2027-12-27", "2028-12-25"],
+            ),
+            // Only some years have a week 53
+            (
+                "BYWEEKNO=53;BYDAY=MO",
+                ["2026-12-28", "2032-12-27", "2037-12-28", "2043-12-28"],
+            ),
+            // and its Friday is in the next one
+            (
+                "BYWEEKNO=53;BYDAY=FR",
+                ["2027-01-01", "2032-12-31", "2038-01-01", "2044-01-01"],
+            ),
+            // A week that starts on Sunday
+            (
+                "BYWEEKNO=20;BYDAY=SU;WKST=SU",
+                ["2025-05-11", "2026-05-17", "2027-05-16", "2028-05-14"],
+            ),
+        ] {
+            let want = want.map(|day| format!("{day} 09:00"));
+            assert_eq!(
+                first_times(&format!("FREQ=YEARLY;{rule}"), 4),
+                want,
+                "{rule}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_hourly_rule_keeps_to_the_hours_and_minutes_it_names() {
+        for (rule, want) in [
+            (
+                "FREQ=HOURLY;BYHOUR=9,17",
+                ["01-01 09:00", "01-01 17:00", "01-02 09:00", "01-02 17:00"],
+            ),
+            (
+                "FREQ=HOURLY;INTERVAL=3;BYHOUR=9,18",
+                ["01-01 09:00", "01-01 18:00", "01-02 09:00", "01-02 18:00"],
+            ),
+            (
+                "FREQ=HOURLY;BYDAY=WE;BYHOUR=9",
+                ["01-01 09:00", "01-08 09:00", "01-15 09:00", "01-22 09:00"],
+            ),
+            (
+                "FREQ=MINUTELY;BYHOUR=9;BYMINUTE=0,30",
+                ["01-01 09:00", "01-01 09:30", "01-02 09:00", "01-02 09:30"],
+            ),
+            (
+                "FREQ=MINUTELY;INTERVAL=20;BYHOUR=9,11",
+                ["01-01 09:00", "01-01 09:20", "01-01 09:40", "01-01 11:00"],
+            ),
+        ] {
+            let want = want.map(|time| format!("2025-{time}"));
+            assert_eq!(first_times(rule, 4), want, "{rule}");
+        }
+    }
+
     #[test]
     fn writes_a_rule_as_ical_js_to_string_does() {
         let ical = |s: &str| Recur::parse(s).unwrap().to_ical();
