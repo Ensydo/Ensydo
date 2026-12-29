@@ -87,13 +87,17 @@
     ondone: () => void;
     onpin: () => void;
     onpriority: (priority: number) => void;
+    /** Each gives back what undoes it */
     ondue: (changes: {
       start?: Due | null;
       reminders?: number[];
       repeat?: RepeatRule | null;
       someday?: boolean;
-    }) => void;
-    ondeadline: (changes: { date?: Due | null; reminders?: number[] }) => void;
+    }) => Promise<() => Promise<void>>;
+    ondeadline: (changes: {
+      date?: Due | null;
+      reminders?: number[];
+    }) => Promise<() => Promise<void>>;
     /** Every date taken away (When's Clear), as one step to undo */
     oncleardates: () => void;
     onmove: (listId: string, section: string | null) => void;
@@ -199,11 +203,13 @@
     text={phone.current ? undefined : m.batch_date()}
     textClass={early.text}
     triggerClass={phone.current ? icon : cn(labelled, early.button)}
-    onchange={({ deadline, deadlineReminders, ...start }) => {
-      if (Object.keys(start).length) ondue(start);
-      if (deadline !== undefined || deadlineReminders !== undefined)
-        ondeadline({ date: deadline, reminders: deadlineReminders });
-    }}
+    onchange={({ deadline, deadlineReminders, ...start }) =>
+      Promise.all([
+        ...(Object.keys(start).length ? [ondue(start)] : []),
+        ...(deadline !== undefined || deadlineReminders !== undefined
+          ? [ondeadline({ date: deadline, reminders: deadlineReminders })]
+          : []),
+      ])}
   />
   {#if phone.current}
     <Button

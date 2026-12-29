@@ -6,14 +6,14 @@ import { feedback, type Action, type Destination } from './feedback.svelte';
  * or two for phones, where there's little room beside the button, and `line` a muted line under it
  * for what the word leaves out ("Done" / "Next: Tomorrow"). `detail`: a second, smaller
  * line (it stays longer, and on phones it doesn't fold away). `action`: a button for something
- * else to do about it.
+ * else to do about it. Gives back its ID (`feedback.dismiss`).
  */
 export function undoable(
   message: string,
   undo: () => unknown,
   opts: { to?: Destination; short?: string; line?: string; detail?: string; action?: Action } = {},
 ) {
-  feedback.undoable(message, undo, opts);
+  return feedback.undoable(message, undo, opts);
 }
 
 /**

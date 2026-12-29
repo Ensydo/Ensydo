@@ -149,6 +149,27 @@ test('a routine’s description: typed in its details and the editor, on rows wh
   await expect(row(page, 'Swim').getByTestId('routine-description')).toHaveCount(0);
 });
 
+// @feature:habits.description
+test('a description of two lines (from the CLI, say) is one line in the editor, words apart', async ({
+  page,
+}) => {
+  await setUp(page, `e2e-routine-lines-${Date.now()}`, async (s) => {
+    await createHabit(s.engine, {
+      name: 'Read',
+      description: 'Before bed\nTen pages',
+      order: 'a0',
+      startDate: localDay(-7),
+    });
+    s.open('/routines');
+  });
+  await row(page, 'Read').click();
+  await page.getByTestId('habit-detail').getByRole('button', { name: 'Routine menu' }).click();
+  await page.getByRole('menuitem', { name: 'Edit routine', exact: true }).click();
+  await expect(page.getByTestId('habit-editor').getByTestId('habit-description-field')).toHaveValue(
+    'Before bed Ten pages',
+  );
+});
+
 // @feature:habits.page
 test('the table’s days: 30 move sideways with a trackpad, Auto fits them again', async ({
   page,

@@ -4,6 +4,8 @@ import {
   createList,
   generateKey,
   MemoryStorage,
+  moveItem,
+  purgeItems,
   SyncEngine,
   updateItem,
   updateItems,
@@ -11,7 +13,7 @@ import {
   type Transport,
 } from '@ensydo/kernel';
 import { describe, expect, it, vi } from 'vitest';
-import { coloursBack, putBack, tagsBack } from './put-back.js';
+import { coloursBack, putBack, tagsBack, undoEach, undoItems } from './put-back.js';
 
 const offline: Transport = {
   pull: async () => {
@@ -74,12 +76,91 @@ describe('putBack', () => {
     expect(await back()).toEqual([]);
   });
 
+  // @feature:tasks.move
+  it('finds a task moved to another list since', async () => {
+    const { engine, add } = await setUp();
+    const id = await add('a', { priority: 1 });
+    await updateItem(engine, id, { priority: 3 });
+    const back = await putBack(engine, [{ id, changes: { priority: 1 } }]);
+    const other = await createList(engine, { name: 'Other', order: 'a2' });
+    const to = await moveItem(engine, id, other);
+    expect(await back()).toEqual([{ id, changes: { priority: 1 } }]);
+    await updateItem(engine, to, { priority: 2 });
+    expect(await back()).toEqual([]);
+  });
+
+  // @feature:tasks.due-date
+  it('leaves the reminders of a date that was changed since', async () => {
+    const { engine, add } = await setUp();
+    const day = (date: string, time: string | null) => ({ date, time });
+    const id = await add('a', { start: day('2030-01-07', null), reminders: [540] });
+    await updateItem(engine, id, { start: day('2030-01-08', '10:00'), reminders: [0] });
+    const back = await putBack(engine, [
+      { id, changes: { start: day('2030-01-07', null), reminders: [540] } },
+    ]);
+    await updateItem(engine, id, { start: day('2030-01-09', '15:00') });
+    expect(await back()).toEqual([]);
+  });
+
+  // @feature:tasks.due-date
+  it('leaves Someday and This Evening alone when the date was changed since', async () => {
+    const { engine, add } = await setUp();
+    const day = (date: string) => ({ date, time: null });
+    const id = await add('a', { someday: true });
+    await updateItem(engine, id, { start: day('2030-01-08'), someday: false });
+    const back = await putBack(engine, [
+      { id, changes: { start: null, someday: true, evening: true } },
+    ]);
+    await updateItem(engine, id, { start: day('2030-01-09') });
+    expect(await back()).toEqual([]);
+  });
+
+  it('goes on without a task that was deleted for good since', async () => {
+    const { engine, add } = await setUp();
+    const [a, b] = [await add('a', { priority: 3 }), await add('b', { priority: 3 })];
+    const back = await putBack(engine, [
+      { id: a, changes: { priority: 1 } },
+      { id: b, changes: { priority: 1 } },
+    ]);
+    await purgeItems(engine, [a]);
+    expect(await back()).toEqual([{ id: b, changes: { priority: 1 } }]);
+  });
+
+  it('leaves out a field the screen’s task doesn’t have', async () => {
+    const { engine, add } = await setUp();
+    const id = await add('a', { priority: 3 });
+    const back = await putBack(engine, [{ id, changes: { priority: 1, snoozedUntil: undefined } }]);
+    expect(await back()).toStrictEqual([{ id, changes: { priority: 1 } }]);
+  });
+
+  it('shows an Undo that failed as an edit that did', async () => {
+    const failed = new Error('storage closed');
+    const edit = vi.fn(async (write: () => Promise<unknown>) => {
+      await expect(write()).rejects.toBe(failed);
+    });
+    const updateItems = vi.fn();
+    await undoItems({ edit, updateItems } as never, () => Promise.reject(failed));
+    expect(edit).toHaveBeenCalled();
+    expect(updateItems).not.toHaveBeenCalled();
+  });
+
   it('puts back everything when the tasks can’t be read right after the action', async () => {
     const { engine, add } = await setUp();
     const was = [{ id: await add('a'), changes: { priority: 1 } }];
     vi.spyOn(engine.storage, 'getMany').mockRejectedValueOnce(new Error('storage closed'));
     expect(await (await putBack(engine, was))()).toEqual(was);
   });
+});
+
+it('undoes the newest change first, and goes on past one that failed', async () => {
+  const ran: string[] = [];
+  const undo = (name: string) => async () => void ran.push(name);
+  await undoEach([
+    Promise.resolve([undo('first'), undo('second')]),
+    Promise.reject(new Error('not stored')),
+    Promise.resolve([undo('last')]),
+  ]);
+  expect(ran).toEqual(['last', 'second', 'first']);
 });
 
 it('takes back only the tags the action changed', () => {
