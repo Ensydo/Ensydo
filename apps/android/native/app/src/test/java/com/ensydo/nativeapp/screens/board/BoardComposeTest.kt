@@ -236,6 +236,9 @@ class BoardComposeTest : NotesComposeTest() {
         assertInTheMiddle(keys[2])
         swipe(0.1f, 0.9f)
         assertInTheMiddle(keys[1])
+        // A short flick turns it too.
+        swipe(0.6f, 0.5f)
+        assertInTheMiddle(keys[2])
     }
 
     // Browse slid left offers the board's columns, as a list's sections (B7IuJ8sg).
