@@ -15,15 +15,18 @@
 mod common;
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use common::{Account, Clock, Fault, OsRandom, Phone, Server, open_store, random32, task};
 use ensydo_core::features::account::Outcome as AccountOutcome;
 use ensydo_core::features::account::Sensitive;
+use ensydo_core::features::groups::{Event as GroupsEvent, Outcome as GroupsOutcome};
 use ensydo_core::features::sharing::{Event as SharingEvent, KeyState, Member, Outcome, Role};
 use ensydo_core::features::view_links::{
     CallKind, Event as LinkEvent, Link, LinkLayout, Outcome as LinkOutcome, ViewLinksOp,
 };
+use ensydo_core::screens::invitations::{GroupInvitationRow, InvitationsScreen, RequestRow};
 use ensydo_core::screens::members::Fetch;
 use ensydo_core::screens::share_link::ShareLinkScreen;
 use ensydo_kernel::encoding::to_base64;
@@ -2038,7 +2041,6 @@ fn join_group(server: &Server, phone: &Phone) {
 /// housekeeping invites her too (the web's `keepGroupsInStep`), and she reads it as well.
 #[test]
 fn a_list_shared_with_a_group_reaches_its_people_and_who_joins_later() {
-    use ensydo_core::features::groups::Event as GroupsEvent;
     let Some(server) = Server::start_discoverable() else {
         return;
     };
@@ -3039,9 +3041,21 @@ fn cut_after(
     step: usize,
     event: SharingEvent,
 ) -> bool {
+    let event = ensydo_core::Event::Sharing(event);
+    cut_event_after(server, phone, name, step, event)
+}
+
+/// [`cut_after`] for any event.
+fn cut_event_after(
+    server: &Server,
+    phone: &mut Phone,
+    name: &str,
+    step: usize,
+    event: ensydo_core::Event,
+) -> bool {
     let (_, master) = server.log_in(&Account::of(&email(name), &PW, &phone.user_id));
     phone.kill_after_writes = Some(step);
-    phone.run(server, ensydo_core::Event::Sharing(event));
+    phone.run(server, event);
     let cut = phone.killed;
     phone.reopen(master);
     assert_eq!(phone.open(server), None);
@@ -3924,4 +3938,681 @@ fn a_task_that_comes_with_the_key_is_told() {
         }
         other => panic!("{other:?}"),
     }
+}
+
+/// Alice's new group, with `lists` shared with it: its id.
+fn make_group(server: &Server, alice: &mut Phone, name: &str, lists: &[&String]) -> String {
+    let now = alice.now();
+    let name = name.to_owned();
+    let out = alice.groups(server, GroupsEvent::Create { now, name });
+    let GroupsOutcome::Created { id } = out else {
+        panic!("no group: {out:?}");
+    };
+    for list in lists {
+        let now = alice.now();
+        let (group, list) = (id.clone(), (*list).clone());
+        let out = alice.groups(server, GroupsEvent::Share { now, group, list });
+        assert_eq!(out, GroupsOutcome::Done);
+    }
+    id
+}
+
+fn invite_to_group(server: &Server, from: &mut Phone, group: &str, to: &str) {
+    let now = from.now();
+    let event = GroupsEvent::Invite {
+        now,
+        group: group.to_owned(),
+        email: email(to),
+        trusted_fingerprint: None,
+    };
+    let out = from.groups(server, event);
+    assert!(matches!(out, GroupsOutcome::Invited { .. }), "{out:?}");
+}
+
+/// The invitations as `phone`'s app shows them now.
+fn invitations_screen(phone: &Phone) -> InvitationsScreen {
+    use ensydo_core::screens::{Screen, ScreenKey};
+    match phone.core.screen(&ScreenKey::Invitations) {
+        Some(Screen::Invitations(s)) => (**s).clone(),
+        other => panic!("not the invitations: {other:?}"),
+    }
+}
+
+/// The one invitation to a group `phone`'s app shows.
+fn group_row(phone: &Phone) -> GroupInvitationRow {
+    let mut rows = invitations_screen(phone).groups;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    rows.remove(0)
+}
+
+/// The one request to join a group `phone`'s app shows.
+fn group_request(phone: &Phone) -> RequestRow {
+    let mut rows = invitations_screen(phone).group_requests;
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    rows.remove(0)
+}
+
+/// Accept on that row: what the app sends.
+fn yes(phone: &Phone, row: &GroupInvitationRow) -> GroupsEvent {
+    GroupsEvent::AcceptInvitation {
+        now: phone.now(),
+        invite: row.invite_id.clone(),
+        group: row.group_id.clone(),
+        expected_fingerprint: row.fingerprint.clone(),
+        key_changed: row.key_changed,
+    }
+}
+
+fn no(phone: &Phone, row: &GroupInvitationRow) -> GroupsEvent {
+    GroupsEvent::DeclineInvitation {
+        now: phone.now(),
+        invite: row.invite_id.clone(),
+    }
+}
+
+fn in_group(server: &Server, group: &str, phone: &Phone) -> bool {
+    server.count(&format!(
+        "select count(*) from group_members where group_id = '{group}' and user_id = '{}'",
+        phone.user_id
+    )) == 1
+}
+
+/// The records of type `kind` on `phone`.
+fn records_of(phone: &Phone, kind: &str) -> Vec<Obj> {
+    let records = phone.store.all().unwrap().into_iter();
+    records
+        .filter_map(|r| r.payload)
+        .filter(|p| p.get("type") == Some(&json!(kind)))
+        .collect()
+}
+
+/// Every key `phone` has, by its record: the space it's for, and the key.
+fn keys_of(phone: &Phone) -> BTreeMap<String, (Value, Value)> {
+    let records = phone.store.all().unwrap().into_iter();
+    records
+        .filter_map(|r| Some((r.id, r.payload?)))
+        .filter(|(_, p)| p.get("type") == Some(&json!("key")))
+        .map(|(id, p)| (id, (p["spaceId"].clone(), p["key"].clone())))
+        .collect()
+}
+
+/// Whether `phone` has taken a key of the list.
+fn has_key(phone: &Phone, list: &str) -> bool {
+    let keys = records_of(phone, "key");
+    keys.iter().any(|k| k.get("spaceId") == Some(&json!(list)))
+}
+
+/// Alice's list shared with her group Family, Bob invited to it, his app on screen:
+/// (Alice, Bob, list, group).
+fn invited_to_group(server: &Server) -> (Phone, Phone, String, String) {
+    let (mut alice, mut bob, list) = start(server);
+    let group = make_group(server, &mut alice, "Family", &[&list]);
+    invite_to_group(server, &mut alice, &group, "bob");
+    follow(server, &mut bob, "bob");
+    (alice, bob, list, group)
+}
+
+/// rNpPj5zm: one yes joins the group and the list that comes with it, which is there at once.
+// @feature:share.groups
+#[test]
+fn an_accepted_group_invitation_brings_its_lists() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (alice, mut bob, list, group) = invited_to_group(&server);
+    let row = group_row(&bob);
+    assert_eq!(row.group.as_deref(), Some("Family"));
+    assert_eq!(
+        (row.lists, row.key_changed, row.can_accept),
+        (1, false, true)
+    );
+    assert_eq!(row.group_id, group);
+    let out = bob.groups(&server, yes(&bob, &row));
+    assert_eq!(out, GroupsOutcome::Done);
+    assert!(in_group(&server, &group, &bob));
+    assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")), "no sync needed");
+    assert!(invitations_screen(&bob).groups.is_empty());
+    // Nobody compared a code: Alice's key is kept, not vouched for.
+    let contacts = records_of(&bob, "contact");
+    assert_eq!(contacts.len(), 1, "{contacts:?}");
+    assert_ne!(
+        contacts[0]["fields"].get("verified"),
+        Some(&json!(true)),
+        "nobody compared it"
+    );
+    // The same yes again (a second tap): it's gone, and he is in as before.
+    let out = bob.groups(&server, yes(&bob, &row));
+    assert_eq!(out, GroupsOutcome::Gone);
+    assert!(in_group(&server, &group, &bob));
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+    assert!(bob.warnings.is_empty(), "{:?}", bob.warnings);
+}
+
+/// Declined, and declined again (his other phone still showed it): it's gone, no error.
+#[test]
+fn a_group_invitation_is_declined_twice() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (_alice, mut bob, list, group) = invited_to_group(&server);
+    let row = group_row(&bob);
+    for _ in 0..2 {
+        let out = bob.groups(&server, no(&bob, &row));
+        assert_eq!(out, GroupsOutcome::Done);
+        assert!(invitations_screen(&bob).groups.is_empty());
+    }
+    assert!(!in_group(&server, &group, &bob));
+    assert!(!has_key(&bob, &list));
+}
+
+/// What a refused Accept leaves: not in the group, no key of the list, nobody trusted.
+fn nothing_taken(server: &Server, bob: &Phone, list: &str, group: &str) {
+    assert!(!in_group(server, group, bob), "joined");
+    assert!(!has_key(bob, list), "a key was kept");
+    let contacts = records_of(bob, "contact");
+    assert!(contacts.is_empty(), "{contacts:?}");
+}
+
+/// The server swaps Alice's keys between the row and the yes: refused, and the invitation shows
+/// again with the keys it has now.
+#[test]
+fn a_group_invitation_whose_key_was_swapped_since_shown_is_refused() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (alice, mut bob, list, group) = invited_to_group(&server);
+    let row = group_row(&bob);
+    let mut carol = sign_up(&server, &alice.clock.clone(), "carol");
+    open(&server, &mut carol);
+    copy_identity(&server, &carol, &alice);
+    let out = bob.groups(&server, yes(&bob, &row));
+    assert_eq!(out, GroupsOutcome::Failed(failure("key_changed")));
+    nothing_taken(&server, &bob, &list, &group);
+    // Neither does a yes to a warning he was never shown.
+    let mut warned = row.clone();
+    warned.key_changed = true;
+    let out = bob.groups(&server, yes(&bob, &warned));
+    assert_eq!(out, GroupsOutcome::Failed(failure("key_changed")));
+    nothing_taken(&server, &bob, &list, &group);
+    // Sealed by other keys than those now: only No is left.
+    let now = group_row(&bob);
+    assert_ne!(now.fingerprint, row.fingerprint);
+    assert!(!now.can_accept);
+    let out = bob.groups(&server, yes(&bob, &now));
+    assert_eq!(out, GroupsOutcome::Failed(failure("unreadable")));
+    nothing_taken(&server, &bob, &list, &group);
+}
+
+fn failure(code: &str) -> ensydo_core::features::account::api::Failure {
+    ensydo_core::features::account::api::Failure::code(code)
+}
+
+/// Bob knows Alice by another key: the invitation warns, and only a yes to the warning with the
+/// code shown is taken.
+#[test]
+fn a_group_invitation_with_a_changed_key_needs_the_code_shown() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = start(&server);
+    let key = |column: &str| {
+        server.text(&format!(
+            "select {column} from user_keys where user_id = '{}'",
+            alice.user_id
+        ))
+    };
+    let (public, kem) = (key("public_key"), key("kem_public_key"));
+    // Bob remembers other keys of hers: he invited her to a group of his while she had Carol's.
+    let mut carol = sign_up(&server, &alice.clock.clone(), "carol");
+    open(&server, &mut carol);
+    copy_identity(&server, &carol, &alice);
+    let club = make_group(&server, &mut bob, "Club", &[]);
+    invite_to_group(&server, &mut bob, &club, "alice");
+    server.exec(&format!(
+        "update user_keys set public_key = '{public}', kem_public_key = '{kem}' where user_id = '{}'",
+        alice.user_id
+    ));
+    let known = records_of(&bob, "contact");
+
+    let group = make_group(&server, &mut alice, "Family", &[&list]);
+    invite_to_group(&server, &mut alice, &group, "bob");
+    follow(&server, &mut bob, "bob");
+    let row = group_row(&bob);
+    assert!(row.key_changed && row.can_accept, "{row:?}");
+    let refused = |out, bob: &Phone| {
+        assert_eq!(out, GroupsOutcome::Failed(failure("key_changed")));
+        assert!(!in_group(&server, &group, bob));
+        assert!(!has_key(bob, &list));
+        assert_eq!(records_of(bob, "contact"), known, "the key he knows stays");
+    };
+    // He wasn't warned (shown before the key changed), then: another code than the one there is.
+    let mut quiet = row.clone();
+    quiet.key_changed = false;
+    let out = bob.groups(&server, yes(&bob, &quiet));
+    refused(out, &bob);
+    let mut other = row.clone();
+    other.fingerprint = other.fingerprint.chars().rev().collect();
+    let out = bob.groups(&server, yes(&bob, &other));
+    refused(out, &bob);
+    // The warning as shown.
+    let out = bob.groups(&server, yes(&bob, &row));
+    assert_eq!(out, GroupsOutcome::Done);
+    assert!(in_group(&server, &group, &bob));
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
+    let now = records_of(&bob, "contact");
+    assert_eq!(now.len(), 1);
+    assert_ne!(now, known, "her new key is the one he knows");
+    assert_ne!(now[0]["fields"].get("verified"), Some(&json!(true)));
+}
+
+/// The invitation is for another group than the one shown: nothing is joined.
+#[test]
+fn a_group_invitation_for_another_group_than_shown_is_refused() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list, group) = invited_to_group(&server);
+    let row = group_row(&bob);
+    let other = make_group(&server, &mut alice, "Others", &[]);
+    server.exec(&format!(
+        "update group_invites set group_id = '{other}' where id = '{}'",
+        row.invite_id
+    ));
+    let out = bob.groups(&server, yes(&bob, &row));
+    assert_eq!(out, GroupsOutcome::Gone);
+    nothing_taken(&server, &bob, &list, &group);
+    assert!(!in_group(&server, &other, &bob));
+    // Shown again, for the other group: the name was sealed for Family, so it doesn't open.
+    let now = group_row(&bob);
+    assert_eq!((now.group_id.as_str(), now.can_accept), (&*other, false));
+    let out = bob.groups(&server, yes(&bob, &now));
+    assert_eq!(out, GroupsOutcome::Failed(failure("unreadable")));
+    nothing_taken(&server, &bob, &list, &other);
+}
+
+/// Withdrawn before the yes, or while it's on its way: it's gone, and he is in nothing.
+#[test]
+fn a_withdrawn_group_invitation_is_gone() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list, group) = invited_to_group(&server);
+    for on_its_way in [false, true] {
+        if on_its_way {
+            invite_to_group(&server, &mut alice, &group, "bob");
+            assert_eq!(bob.sync(&server), None);
+        }
+        let row = group_row(&bob);
+        let gone = format!("delete from group_invites where id = '{}'", row.invite_id);
+        if on_its_way {
+            bob.before = Some(("/accept".into(), Box::new(move |s| s.exec(&gone))));
+        } else {
+            server.exec(&gone);
+        }
+        let out = bob.groups(&server, yes(&bob, &row));
+        assert_eq!(out, GroupsOutcome::Gone, "on its way: {on_its_way}");
+        assert!(bob.before.is_none());
+        assert!(!in_group(&server, &group, &bob));
+        assert_eq!(role_on_server(&server, &bob.user_id, &list), "");
+        assert!(invitations_screen(&bob).groups.is_empty());
+        assert_eq!(bob.sync(&server), None);
+        assert_eq!(bob.title(&task(1)), None);
+    }
+}
+
+/// Both of Bob's phones say yes, the second while the first's is on its way: one joins, the
+/// other hears it's gone, and both read the list.
+#[test]
+fn a_group_invitation_is_accepted_on_two_devices_at_once() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (_alice, mut bob, list, group) = invited_to_group(&server);
+    let mut tablet = Phone::new(&bob.clock, "tablet");
+    let out = tablet.sign_in(&server, &email("bob"), &PW);
+    assert!(matches!(out, AccountOutcome::SignedIn { .. }));
+    open(&server, &mut tablet);
+    follow(&server, &mut tablet, "bob");
+    let (row, same) = (group_row(&bob), group_row(&tablet));
+    assert_eq!(row, same);
+    // The tablet's whole Accept runs just before the phone's reaches the server.
+    let first = std::rc::Rc::new(RefCell::new(tablet));
+    let other = first.clone();
+    bob.before = Some((
+        "/accept".into(),
+        Box::new(move |s| {
+            let mut tablet = other.borrow_mut();
+            let event = yes(&tablet, &same);
+            assert_eq!(tablet.groups(s, event), GroupsOutcome::Done);
+        }),
+    ));
+    let out = bob.groups(&server, yes(&bob, &row));
+    assert_eq!(out, GroupsOutcome::Gone);
+    assert!(in_group(&server, &group, &bob));
+    let mut tablet = first.borrow_mut();
+    settle(&server, &mut [&mut bob, &mut tablet]);
+    for phone in [&bob, &*tablet] {
+        assert_eq!(phone.title(&task(1)), Some(json!("Milk")));
+        assert!(invitations_screen(phone).groups.is_empty());
+        assert_eq!(records_of(phone, "contact").len(), 1);
+        // Both devices may have made his other keys at once (then one takes the server's and says
+        // so); the shared list's key never differs.
+        let keys = keys_of(phone);
+        assert!(keys.values().any(|(space, _)| *space == json!(list)));
+        for warning in &phone.warnings {
+            let of = keys.iter().find(|(id, _)| warning.contains(*id));
+            assert!(
+                of.is_some_and(|(_, (space, _))| *space != json!(list)),
+                "{warning}"
+            );
+        }
+    }
+    assert_eq!(keys_of(&bob), keys_of(&tablet));
+    assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+}
+
+/// Carol shares a list of hers with a group and invites Bob; the server puts that list into
+/// Alice's invitation to him, as Carol's. Returns the list.
+fn carols_list_in_it(server: &Server, alice: &Phone, bob: &mut Phone) -> String {
+    let mut carol = sign_up(server, &alice.clock.clone(), "carol");
+    let hers = make_list(server, &mut carol, "carol", &task(7), "Trap");
+    open(server, &mut carol);
+    assert_eq!(carol.sync(server), None);
+    let group = make_group(server, &mut carol, "Trap", &[&hers]);
+    invite_to_group(server, &mut carol, &group, "bob");
+    let from = carol.user_id.clone();
+    bob.lies = Some((
+        "/groups".into(),
+        Box::new(move |answer| {
+            let Some(invites) = answer.get_mut("invites").and_then(Value::as_array_mut) else {
+                return;
+            };
+            let (trap, others): (Vec<_>, Vec<_>) = std::mem::take(invites)
+                .into_iter()
+                .partition(|i| i["from"]["id"] == json!(from));
+            *invites = others;
+            for invite in invites {
+                let shares = invite["shares"].as_array_mut().unwrap();
+                shares.extend(
+                    trap.iter()
+                        .flat_map(|t| t["shares"].as_array().unwrap().clone()),
+                );
+            }
+        }),
+    ));
+    hers
+}
+
+/// An invitation that carries a list from someone else than who invites: that list isn't taken.
+/// (Bob said yes to Alice, and only she is shown.)
+#[test]
+fn a_group_invitation_brings_only_the_inviters_lists() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (alice, mut bob, list, group) = invited_to_group(&server);
+    let hers = carols_list_in_it(&server, &alice, &mut bob);
+    assert_eq!(bob.sync(&server), None);
+    let row = group_row(&bob);
+    assert_eq!(row.lists, 2, "the server says so");
+    let out = bob.groups(&server, yes(&bob, &row));
+    assert_eq!(out, GroupsOutcome::Done);
+    assert!(in_group(&server, &group, &bob));
+    assert!(has_key(&bob, &list));
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
+    assert!(!has_key(&bob, &hers), "Carol's key was taken");
+    let contacts = records_of(&bob, "contact");
+    assert_eq!(contacts.len(), 1, "only Alice: {contacts:?}");
+}
+
+/// The server can't say what waits (`GET /groups` fails): not known, so what's shown stays, and
+/// the next ask finds out.
+#[test]
+fn group_invitations_stay_when_the_server_cannot_say() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (_alice, mut bob, _list, _group) = invited_to_group(&server);
+    let row = group_row(&bob);
+    // His other phone declines it; this one's ask fails.
+    let (status, _) = server.json(
+        "DELETE",
+        &format!("/api/groups/invites/{}", row.invite_id),
+        bob.token.as_deref(),
+        Value::Null,
+    );
+    assert_eq!(status, 204);
+    // (The invitations screen's ask and the housekeeping's.)
+    for _ in 0..4 {
+        bob.faults.push(("/groups".into(), Fault::Unavailable));
+    }
+    assert_eq!(bob.sync(&server), None);
+    assert!(bob.faults.len() < 4, "never asked");
+    bob.faults.clear();
+    assert_eq!(group_row(&bob), row);
+    assert_eq!(bob.sync(&server), None);
+    assert!(invitations_screen(&bob).groups.is_empty());
+}
+
+/// The app is closed anywhere in an Accept: afterwards the invitation is still there to accept,
+/// or he is in and reads the list.
+#[test]
+fn an_accepted_group_invitation_cut_off_anywhere_can_be_done_again() {
+    for first in (0..).step_by(4) {
+        let cut: Option<Vec<bool>> = std::thread::scope(|threads| {
+            let rounds: Vec<_> = (first..first + 4)
+                .map(|step| threads.spawn(move || group_accept_cut_after(step)))
+                .collect();
+            let ends = rounds.into_iter().map(|round| round.join().unwrap());
+            ends.collect()
+        });
+        let Some(cut) = cut else {
+            return;
+        };
+        if let Some(whole) = cut.iter().position(|cut| !cut) {
+            assert!(first + whole > 2, "never cut off halfway");
+            break;
+        }
+    }
+}
+
+/// One round of it: whether the Accept was cut off. None: no test database.
+fn group_accept_cut_after(step: usize) -> Option<bool> {
+    let server = Server::start_discoverable()?;
+    let (_alice, mut bob, list, group) = invited_to_group(&server);
+    let row = group_row(&bob);
+    let event = ensydo_core::Event::Groups(yes(&bob, &row));
+    let cut = cut_event_after(&server, &mut bob, "bob", step, event);
+    follow(&server, &mut bob, "bob");
+    if !in_group(&server, &group, &bob) {
+        assert!(cut, "it ended without joining");
+        let row = group_row(&bob);
+        assert!(!row.key_changed && row.can_accept, "after {step}: {row:?}");
+        let out = bob.groups(&server, yes(&bob, &row));
+        assert_eq!(out, GroupsOutcome::Done, "closed after {step}");
+    }
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(bob.sync(&server), None);
+    assert!(in_group(&server, &group, &bob));
+    assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+    let title = bob.title(&task(1));
+    assert_eq!(title, Some(json!("Milk")), "closed after {step}");
+    assert!(invitations_screen(&bob).groups.is_empty());
+    assert!(bob.warnings.is_empty(), "{step}: {:?}", bob.warnings);
+    Some(cut)
+}
+
+/// On a server without user discovery Alice asks Bob's address to join her group; he says yes to
+/// the request shown. Not invited yet: (Alice, Bob, list, group).
+fn asked_to_join(server: &Server) -> (Phone, Phone, String, String) {
+    let (mut alice, mut bob, list) = start(server);
+    let group = make_group(server, &mut alice, "Family", &[&list]);
+    let now = alice.now();
+    let event = GroupsEvent::InviteByEmail {
+        now,
+        group: group.clone(),
+        email: email("bob"),
+        locale: Some("en".into()),
+    };
+    let out = alice.groups(server, event);
+    assert!(
+        matches!(out, GroupsOutcome::InvitedByEmail { .. }),
+        "{out:?}"
+    );
+    follow(server, &mut bob, "bob");
+    let asked = group_request(&bob);
+    assert_eq!((asked.space_id.as_str(), asked.accepted), (&*group, false));
+    assert!(!asked.fingerprint.is_empty() && !asked.key_changed);
+    let event = GroupsEvent::AcceptRequest {
+        now: bob.now(),
+        request: asked.request_id.clone(),
+        group: asked.space_id.clone(),
+        from: asked.from_id.clone(),
+        email: asked.email.clone(),
+        expected_fingerprint: asked.fingerprint.clone(),
+        key_changed: asked.key_changed,
+    };
+    assert_eq!(bob.groups(server, event), GroupsOutcome::Done);
+    assert!(group_request(&bob).accepted, "joining");
+    assert!(!in_group(server, &group, &bob));
+    (alice, bob, list, group)
+}
+
+/// Alice's housekeeping sends the invitation Bob said yes to.
+fn sends_it(server: &Server, alice: &mut Phone) {
+    let now = alice.now();
+    let out = alice.sharing(server, &SharingEvent::Refresh { now });
+    assert!(
+        matches!(out, Outcome::Refreshed { invited: 1, .. }),
+        "{out:?}"
+    );
+}
+
+/// A request to join a group, accepted: once Alice's invitation comes Bob joins without being
+/// asked again, his first group. The server failing at that shows it as any invitation, and the
+/// next sync joins.
+// @feature:share.groups
+#[test]
+fn a_group_said_yes_to_is_joined_once_its_invitation_comes() {
+    for fails in [false, true] {
+        let Some(server) = Server::start_with_mail() else {
+            return;
+        };
+        let (mut alice, mut bob, list, group) = asked_to_join(&server);
+        sends_it(&server, &mut alice);
+        if fails {
+            // Both tries of one sync: the invitations screen's and the housekeeping's.
+            for _ in 0..2 {
+                bob.faults.push(("/accept".into(), Fault::Unavailable));
+            }
+            assert_eq!(bob.sync(&server), None);
+            assert!(!in_group(&server, &group, &bob));
+            let row = group_row(&bob);
+            assert!(row.can_accept && !row.key_changed, "{row:?}");
+            bob.faults.clear();
+        }
+        assert_eq!(bob.sync(&server), None);
+        assert!(in_group(&server, &group, &bob), "fails: {fails}");
+        assert_eq!(bob.sync(&server), None);
+        assert_eq!(bob.title(&task(1)), Some(json!("Milk")), "fails: {fails}");
+        assert_eq!(role_on_server(&server, &bob.user_id, &list), "editor");
+        let shown = invitations_screen(&bob);
+        assert!(shown.groups.is_empty() && shown.group_requests.is_empty());
+        assert!(bob.warnings.is_empty(), "{:?}", bob.warnings);
+    }
+}
+
+/// The same without the invitations on screen: the housekeeping joins, though he is in no
+/// group yet.
+#[test]
+fn the_housekeeping_joins_a_first_group_said_yes_to() {
+    let Some(server) = Server::start_with_mail() else {
+        return;
+    };
+    let (mut alice, mut bob, _list, group) = asked_to_join(&server);
+    sends_it(&server, &mut alice);
+    // The app starts again, with no screen.
+    let account = Account::of(&email("bob"), &PW, &bob.user_id);
+    let (_, master) = server.log_in(&account);
+    bob.reopen(master);
+    assert_eq!(bob.open(&server), None);
+    let now = bob.now();
+    let out = bob.sharing(&server, &SharingEvent::Refresh { now });
+    assert!(matches!(out, Outcome::Refreshed { .. }), "{out:?}");
+    assert!(in_group(&server, &group, &bob));
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
+}
+
+/// Nothing is joined without asking when the invitation carries someone else's list, or comes
+/// from other keys than the ones he said yes to: it shows as an invitation.
+#[test]
+fn a_group_said_yes_to_is_not_joined_when_the_invitation_is_another() {
+    for swapped in [false, true] {
+        let Some(server) = Server::start_with_mail() else {
+            return;
+        };
+        let (mut alice, mut bob, list, group) = asked_to_join(&server);
+        sends_it(&server, &mut alice);
+        let mut carol = sign_up(&server, &alice.clock.clone(), "carol");
+        open(&server, &mut carol);
+        if swapped {
+            copy_identity(&server, &carol, &alice);
+        } else {
+            let key = |column: &str| {
+                let id = &carol.user_id;
+                server.text(&format!(
+                    "select {column} from user_keys where user_id = '{id}'"
+                ))
+            };
+            let from = json!({
+                "id": carol.user_id, "email": email("carol"),
+                "publicKey": key("public_key"), "kemPublicKey": key("kem_public_key"),
+            });
+            bob.lies = Some((
+                "/groups".into(),
+                Box::new(move |answer| {
+                    for invite in answer["invites"].as_array_mut().unwrap() {
+                        for share in invite["shares"].as_array_mut().unwrap() {
+                            share["from"] = from.clone();
+                        }
+                    }
+                }),
+            ));
+        }
+        assert_eq!(bob.sync(&server), None);
+        assert!(!in_group(&server, &group, &bob), "swapped: {swapped}");
+        assert!(!has_key(&bob, &list));
+        let row = group_row(&bob);
+        assert_eq!((row.key_changed, row.can_accept), (swapped, !swapped));
+    }
+}
+
+/// Declining a request to join a group: it's gone, and gone again.
+#[test]
+fn a_request_to_join_a_group_is_declined() {
+    let Some(server) = Server::start_with_mail() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = start(&server);
+    let group = make_group(&server, &mut alice, "Family", &[&list]);
+    let now = alice.now();
+    let event = GroupsEvent::InviteByEmail {
+        now,
+        group: group.clone(),
+        email: email("bob"),
+        locale: None,
+    };
+    alice.groups(&server, event);
+    follow(&server, &mut bob, "bob");
+    let request = group_request(&bob).request_id;
+    for _ in 0..2 {
+        let now = bob.now();
+        let request = request.clone();
+        let out = bob.groups(&server, GroupsEvent::DeclineRequest { now, request });
+        assert_eq!(out, GroupsOutcome::Done);
+        assert!(invitations_screen(&bob).group_requests.is_empty());
+    }
+    assert!(records_of(&bob, "contact").is_empty());
 }
