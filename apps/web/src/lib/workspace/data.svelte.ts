@@ -12,6 +12,7 @@ import {
   pauseForPage,
   readHot,
   RecordTooLargeError,
+  setChecklistMode,
   storedSpaces,
   updateItem,
   updateItems,
@@ -30,6 +31,7 @@ import {
   type Task,
   type View,
   type ChecklistChange,
+  type ChecklistMode,
 } from '@ensydo/kernel';
 import { app } from '#lib/app.svelte.js';
 import { applyAppearance } from '#lib/appearance.js';
@@ -1320,6 +1322,23 @@ export class LocalData {
       elsewhere() ? undefined : changeChecklist(this.engine(), id, change),
     );
     if (app.db) elsewhere = keptEdits.noteLine(app.db.name, id, change, lines, write, line);
+    return write;
+  };
+  /**
+   * A task's notes made a checklist, or its checklist notes (core's setChecklistMode); `text`: what
+   * the notes become as the details have them, shown until it's stored
+   */
+  setChecklistMode = (id: string, mode: ChecklistMode, text: string) => {
+    const now = this.view.tasks.get(id)?.body ?? '';
+    const body = mode.was === undefined ? text : mergeTyped(now, mode.was, text);
+    const stored = this.#recordsOf.get(id)?.payload;
+    const since = stored?.type === 'item' ? stampsOf(stored, ['checklistMode']) : undefined;
+    let elsewhere = () => false;
+    const write = this.edit(
+      async () => (elsewhere() ? undefined : setChecklistMode(this.engine(), id, mode)),
+      { shows: [{ id, fields: { body, checklistMode: mode.on } }] },
+    );
+    if (app.db) elsewhere = keptEdits.noteAct(app.db.name, { id, op: 'mode', mode, since }, write);
     return write;
   };
   /** Several tasks' fields in one write (core's updateItems) */

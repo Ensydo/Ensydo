@@ -626,6 +626,26 @@ pub fn change_checklist(
     }))
 }
 
+/// `setChecklistMode(engine, id, mode, now = currentTime())`: task `id`'s notes become a checklist
+/// or its checklist becomes notes (`repo/checklist.rs` `set_mode`, the kernel half of the core's
+/// `checklist` `Mode` Event, DR-2); whether there was anything to do.
+#[wasm_bindgen(js_name = "repo_checklist__setChecklistMode")]
+pub fn set_checklist_mode(
+    engine: &SyncEngineJs,
+    id: String,
+    mode: JsValue,
+    now: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let mode: repo::checklist::Mode = crate::convert::from_js(mode)?;
+    let now = time_ms(now);
+    Ok(run(engine, |e| async move {
+        let wrote = repo::checklist::set_mode(&e, &id, &mode, now)
+            .await
+            .map_err(on(&e))?;
+        Ok(wrote.is_some().into())
+    }))
+}
+
 /// `deleteItem(engine, id)`
 #[wasm_bindgen(js_name = "repo_items__deleteItem")]
 pub fn delete_item(engine: &SyncEngineJs, id: String) -> js_sys::Promise {
