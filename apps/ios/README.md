@@ -113,14 +113,20 @@ swiftc -frontend -parse -swift-version 6 <file>            # on Linux: only the 
 Two workflows run on GitHub's Macs, started by hand on your branch (Actions › Run workflow). They
 aren't part of the merge gate, so look at them yourself.
 
-- **iOS app** (`ios.yml`): builds the app, runs the UI tests, and keeps the pictures, videos and logs
-  as the artifacts `ios-pictures` and `ios-tests-1` to `ios-tests-3`, one job each,
-  and the app for another simulator as `ios-app`. It also runs by itself
-  when `apps/ios` changes on `main` or `next`.
+- **iOS app** (`ios.yml`): builds the app once, then takes the pictures and runs each third of the UI
+  tests on a Mac of its own. The artifacts `ios-pictures` and `ios-tests-1` to `ios-tests-3` hold the
+  pictures, videos and logs, `ios-build` the build's log and `ios-app` the app for another simulator. It also runs by itself when `apps/ios`
+  changes on `main` or `next`.
 - **iOS app inspection** (`ios-inspect.yml`): the same app logged in to a seeded account beside a real
-  server, and a picture of each screen in `inspect/screens.txt`.
+  server, and a picture of each screen in `inspect/screens.txt`, as the artifact `ios-inspect`.
 
-A run takes around half an hour and Macs are few: parse the files and run the tests above first, and
+Both for the same commit: start only **iOS app**, with `what` set to `both`
+(`gh workflow run ios.yml --ref <branch> -f what=both`), so that the app is built once.
+
+A UI test that takes over a minute gets its seconds in the list in `scripts/shots.sh`: the thirds are
+made about as long as each other by them.
+
+A run takes around 40 minutes and Macs are few: parse the files and run the tests above first, and
 put several changes into one run.
 
 **Beside Android:** `apps/android/native/inspect/run --script pairs --theme light --ref <branch>
