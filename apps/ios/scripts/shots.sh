@@ -149,6 +149,7 @@ fi
 tests="tour testTour
 restart testLocalProfileSurvivesARestart 150
 reminder testReminder 120
+paste-picture testPasteAPicture
 routines testRoutines
 add-to-calendar testAddToCalendar
 calendar-pinch testCalendarPinch
