@@ -2,79 +2,219 @@ import { expect, type Page } from '@playwright/test';
 import { setUp, test } from './helpers';
 
 /**
- * Folded to the icon strip, the sidebar's head shows the current tool where the Tasks · Habits ·
- * Calendar switcher was: its icon alone, under the account's picture (FOuGMSLj: the strip had an empty gap there). Unfolded, the switcher is back and the strip's
- * icon is gone.
+ * Folded to the icon strip, the sidebar's head shows search and, where the Tasks · Habits · Calendar
+ * switcher was, the current tool, as icons under the account's picture (FOuGMSLj, pozF2KcF). Search
+ * is one click; the tool's icon brings the sidebar out, where the switcher is as ever.
  */
 
-/** What the strip's tool shows: its opacity, where it sits, which icon, and the picture's middle */
-const strip = (a: Page) =>
-  a.evaluate(() => {
-    const el = document.querySelector<HTMLElement>('[data-testid=tools-strip]')!;
-    const r = el.getBoundingClientRect();
-    const pic = document.querySelector('[data-testid=sidebar-account] > span')!;
-    const p = pic.getBoundingClientRect();
-    const zone = document.querySelector('[data-testid=sidebar-peek-zone]')?.getBoundingClientRect();
-    return {
-      opacity: Number(getComputedStyle(el).opacity),
-      left: r.left,
-      right: r.right,
-      middle: r.left + r.width / 2,
-      picMiddle: p.left + p.width / 2,
-      stripRight: zone?.right ?? null,
-      icon: el.querySelector('svg')?.getAttribute('class') ?? '',
-      switcher: Number(
-        getComputedStyle(document.querySelector('[data-testid=sidebar-head] [data-testid=tools]')!)
-          .opacity,
-      ),
-    };
-  });
+const folded = (a: Page) => a.locator('[data-state=collapsed] [data-probe=sidebar]');
+const out = (a: Page) => a.locator('[data-probe=sidebar][data-peek]');
+const strip = (a: Page) => a.getByTestId('tools-strip');
+
+/** Where the middle of something in the sidebar is */
+const middle = (a: Page, selector: string) =>
+  a
+    .locator(`[data-probe=sidebar] ${selector}`)
+    .first()
+    .evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+const PICTURE = '[data-testid=sidebar-account] > span';
+const SEARCH = '[data-testid=sidebar-search] svg';
+const TOOL = '[data-testid=tools-strip] svg';
+const INBOX = '[data-testid=view] svg';
+
+/** The pointer away from the sidebar, and only the strip there */
+async function toStrip(a: Page) {
+  await a.mouse.move(800, 400);
+  await expect(out(a)).toHaveCount(0);
+  await expect(strip(a)).toBeVisible();
+  await expect(a.getByTestId('tools')).toBeHidden();
+}
+async function fold(a: Page) {
+  await a.getByTestId('sidebar-close').click();
+  await expect(folded(a)).toHaveCount(1);
+  await toStrip(a);
+}
 
 // @feature:views.tools
-test('folded to the strip, the sidebar shows the current tool under the picture', async ({
+test('folded to the strip: search and the current tool on one line, nothing moves as it comes out', async ({
   page: a,
 }) => {
   await setUp(a, `e2e-strip-tool-${Date.now()}`);
   await expect(a.getByTestId('tools')).toBeVisible();
-  // Out: the switcher, not the strip's icon
-  await expect.poll(async () => (await strip(a)).opacity).toBe(0);
+  await expect(strip(a)).toBeHidden();
+  const open = {
+    search: await middle(a, SEARCH),
+    tools: await middle(a, '[data-testid=tool-tasks] svg'),
+    inbox: await middle(a, INBOX),
+  };
 
-  await a.getByTestId('sidebar-close').click();
-  await expect(a.locator('[data-state=collapsed] [data-probe=sidebar]')).toHaveCount(1);
-  await a.mouse.move(800, 400);
-  await expect.poll(async () => (await strip(a)).opacity).toBe(1);
-  const s = await strip(a);
-  expect(s.icon, JSON.stringify(s)).toContain('lucide-list-todo');
-  // Inside the strip (not cut at its edge) and under the picture
-  expect(s.stripRight).not.toBeNull();
-  expect(s.left).toBeGreaterThanOrEqual(0);
-  expect(s.right, JSON.stringify(s)).toBeLessThanOrEqual(s.stripRight!);
-  expect(Math.abs(s.middle - s.picMiddle), JSON.stringify(s)).toBeLessThanOrEqual(2);
+  await fold(a);
+  await expect(strip(a).locator('.lucide-list-todo')).toBeVisible();
+  const line = (await middle(a, PICTURE)).x;
+  for (const what of [SEARCH, TOOL, INBOX])
+    expect(Math.abs((await middle(a, what)).x - line), what).toBeLessThanOrEqual(1);
+  // The rows where the open sidebar has them
+  expect(await middle(a, SEARCH)).toEqual(open.search);
+  expect((await middle(a, TOOL)).y).toBeCloseTo(open.tools.y, 0);
+  expect(await middle(a, INBOX)).toEqual(open.inbox);
 
-  // Another tool, picked from the sidebar peeking out over the strip: the strip shows it
-  await a.mouse.move(20, 400);
-  await expect(a.locator('[data-probe=sidebar][data-peek]')).toHaveCount(1);
-  await expect.poll(async () => (await strip(a)).opacity).toBe(0);
-  await a.getByTestId('tool-habits').click();
-  await a.mouse.move(800, 400);
-  await expect(a.locator('[data-probe=sidebar][data-peek]')).toHaveCount(0);
-  await expect.poll(async () => (await strip(a)).opacity).toBe(1);
-  expect((await strip(a)).icon).toContain('lucide-repeat');
-  // (In its place: the switcher faded)
-  await expect.poll(async () => (await strip(a)).switcher).toBe(0);
+  // Out under the pointer: the switcher, nothing moved
+  await a.mouse.move(20, 600);
+  await expect(out(a)).toHaveCount(1);
+  await expect(a.getByTestId('tools')).toBeVisible();
+  await expect(strip(a)).toBeHidden();
+  expect(await middle(a, SEARCH)).toEqual(open.search);
+  expect(await middle(a, INBOX)).toEqual(open.inbox);
 
   // A tool the switcher doesn't hold: Updates, the bell's
-  await a.mouse.move(20, 400);
-  await expect(a.locator('[data-probe=sidebar][data-peek]')).toHaveCount(1);
   await a.getByTestId('sidebar-updates').click();
-  await a.mouse.move(800, 400);
-  await expect(a.locator('[data-probe=sidebar][data-peek]')).toHaveCount(0);
-  await expect.poll(async () => (await strip(a)).icon).toContain('lucide-bell');
-  await expect.poll(async () => (await strip(a)).opacity).toBe(1);
+  await toStrip(a);
+  await expect(strip(a).locator('.lucide-bell')).toBeVisible();
 
-  // Unfolded: the switcher again
+  // Search, from the strip
+  const search = await middle(a, SEARCH);
+  await a.mouse.click(search.x, search.y);
+  await expect(a.getByTestId('search-dialog')).toBeVisible();
+  // (The sidebar the pointer brought out goes back meanwhile)
+  await expect(out(a)).toHaveCount(0);
+});
+
+// @feature:views.tools
+test('a click on the current tool as the sidebar comes out does not change the tool', async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-strip-click-${Date.now()}`);
+  for (const [tool, url] of [
+    ['habits', /\/routines/],
+    ['calendar', /\/calendar/],
+  ] as const) {
+    await a.getByTestId(`tool-${tool}`).click();
+    await expect(a).toHaveURL(url);
+    // (The calendar keeps its own folded or open)
+    if (await a.locator('[data-state=expanded] [data-probe=sidebar]').count()) await fold(a);
+    else await toStrip(a);
+
+    // Straight to it and pressed, before the sidebar is out: Lists has come under the pointer
+    const at = await middle(a, TOOL);
+    await a.mouse.click(at.x, at.y);
+    await expect(out(a)).toHaveCount(1);
+    await expect(a.getByTestId('tool-tasks')).toBeVisible();
+    await expect(strip(a)).toBeHidden();
+    await expect(a).toHaveURL(url);
+
+    // The sidebar out, the same place is Lists
+    await a.mouse.click(at.x, at.y);
+    await expect(a.getByTestId('tool-tasks')).toHaveAttribute('aria-current', 'page');
+    await expect(a).not.toHaveURL(url);
+  }
+});
+
+// @feature:views.tools
+test('the strip by keyboard: search, and the other tools through the current one', async ({
+  page: a,
+}) => {
+  await setUp(a, `e2e-strip-keys-${Date.now()}`);
+  await fold(a);
+  await a.getByTestId('sidebar-account').focus();
+  await a.keyboard.press('Tab');
+  await a.keyboard.press('Tab');
+  await expect(a.getByTestId('sidebar-search')).toBeFocused();
+  await expect(a.getByTestId('tip')).toContainText('Search');
+  await a.keyboard.press('Tab');
+  await expect(strip(a)).toBeFocused();
+  await expect(a.getByTestId('tip')).toContainText('Lists');
+  await expect(out(a)).toHaveCount(0);
+
+  // Out, with the focus on the switcher; Escape puts both back
+  await a.keyboard.press('Enter');
+  await expect(out(a)).toHaveCount(1);
+  await expect(a.getByTestId('tool-tasks')).toBeFocused();
+  await a.keyboard.press('Escape');
+  await expect(out(a)).toHaveCount(0);
+  await expect(strip(a)).toBeFocused();
+
+  await a.keyboard.press('Enter');
+  await expect(a.getByTestId('tool-tasks')).toBeFocused();
+  await a.keyboard.press('Tab');
+  await expect(a.getByTestId('tool-habits')).toBeFocused();
+  await a.keyboard.press('Enter');
+  await expect(a).toHaveURL(/\/routines/);
+  await a.keyboard.press('Escape');
+  await expect(strip(a).locator('.lucide-repeat')).toBeVisible();
+
+  await a.getByTestId('sidebar-search').focus();
+  await a.keyboard.press('Enter');
+  await expect(a.getByTestId('search-dialog')).toBeVisible();
+});
+
+// @feature:views.tools
+test('the strip by touch: the current tool brings the sidebar out, another is the next tap', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-strip-touch-${Date.now()}`);
+  await a.getByTestId('tool-habits').tap();
+  await expect(a).toHaveURL(/\/routines/);
   await a.keyboard.press('Control+\\');
-  await expect(a.locator('[data-state=expanded] [data-probe=sidebar]')).toHaveCount(1);
-  await expect.poll(async () => (await strip(a)).opacity).toBe(0);
-  await expect(a.getByTestId('tool-habits')).toBeVisible();
+  await expect(strip(a)).toBeVisible();
+  await strip(a).tap();
+  await expect(out(a)).toHaveCount(1);
+  await expect(strip(a)).toBeHidden();
+  await expect(a).toHaveURL(/\/routines/);
+  await a.getByTestId('tool-calendar').tap();
+  await expect(a).toHaveURL(/\/calendar/);
+  await ctx.close();
+});
+
+// @feature:views.tools
+test('a board slid under the sidebar: the same strip, out by a click and by keyboard', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-strip-board-${Date.now()}`, async (s) => {
+    s.open(
+      await s.list('Wide', {
+        layout: 'board',
+        sections: ['One', 'Two', 'Three', 'Four', 'Five', 'Six'],
+        tasks: [{ title: 'A card', section: 'One' }],
+      }),
+    );
+  });
+  const board = a.getByTestId('board');
+  await expect(board).toBeVisible();
+  await a.mouse.move(800, 400);
+  await expect(strip(a)).toBeHidden();
+  const search = await middle(a, SEARCH);
+  await board.evaluate((el) => el.scrollBy({ left: 400 }));
+  await expect(strip(a)).toBeVisible();
+  await expect(a.getByTestId('tools')).toHaveCSS('opacity', '0');
+  expect(await middle(a, SEARCH)).toEqual(search);
+
+  const at = await middle(a, TOOL);
+  await a.mouse.click(at.x, at.y);
+  await expect(a.getByTestId('tools')).toBeVisible();
+  await expect(strip(a)).toBeHidden();
+  await expect(board).toBeVisible();
+
+  // By keyboard: out with the focus, and it stays on the switcher, its open tool too
+  await a.mouse.move(800, 400);
+  await a.mouse.click(1270, 790);
+  await expect(strip(a)).toBeVisible();
+  await expect(a.getByTestId('tools')).toHaveCSS('opacity', '0');
+  await a.getByTestId('sidebar-search').focus();
+  await a.keyboard.press('Tab');
+  await expect(a.getByTestId('tool-tasks')).toBeFocused();
+  await expect(strip(a)).toBeHidden();
+  await expect(a.getByTestId('tool-tasks')).toBeFocused();
+  await a.keyboard.press('Tab');
+  await a.keyboard.press('Tab');
+  await expect(a.getByTestId('tool-calendar')).toBeFocused();
+  await a.keyboard.press('Enter');
+  await expect(a).toHaveURL(/\/calendar/);
+  await ctx.close();
 });

@@ -7,7 +7,8 @@ import type { Attachment } from 'svelte/attachments';
  * for such a `:has()` whenever the focus moved anywhere (opening a task focuses its title), ~1,800
  * elements several times per click (as SidebarColumn's ⋯ found before, docs/decisions.md).
  *
- * - `data-held`: something in it has the keyboard's focus (not the open list's own row), a row's
+ * - `data-held`: something in it has the keyboard's focus (not the open list's own row; the
+ *   open tool too: folded there, the switcher is hidden and the focus was lost, pozF2KcF), a row's
  *   menu is open, or the account menu is: a board slid under it stays out over the page.
  * - `data-menu-held`: a row's menu or a popup of one of its buttons is open: its colours stay as
  *   under the pointer.
@@ -21,7 +22,7 @@ export const sidebarHeld: Attachment<HTMLElement> = (el) => {
       !!a &&
       el.contains(a) &&
       keyboardFocus(a) &&
-      !a.matches('[data-active="true"], [aria-current]');
+      (!a.matches('[data-active="true"], [aria-current]') || !!a.closest('[data-testid=tools]'));
     const menu = !!el.querySelector('[data-menu-open]');
     const account = !!el.querySelector('[data-testid="sidebar-account"][data-state="open"]');
     const popup = !!el.querySelector(
