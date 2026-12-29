@@ -33,7 +33,10 @@ nonisolated extension TourTests {
   /// A page's name goes along with the finger into the bar, past its buttons, and out again.
   @MainActor func testTitleMoves() throws {
     let app = XCUIApplication()
-    app.launchArguments = ["-demo", "YES", "-long", "YES", "-list", "Moving to the new flat"]
+    // The density is said, as another test may have left its own.
+    app.launchArguments = [
+      "-demo", "YES", "-long", "YES", "-list", "Moving to the new flat", "-density", "normal",
+    ]
     app.launch()
     let title = app.staticTexts["page title"].firstMatch
     XCTAssert(title.waitForExistence(timeout: 20), "no name")
@@ -97,7 +100,7 @@ nonisolated extension TourTests {
   /// Upcoming's views and its week stay below the bar while its list goes on.
   @MainActor func testUpcomingStays() {
     let app = XCUIApplication()
-    app.launchArguments = ["-demo", "YES", "-tab", "upcoming"]
+    app.launchArguments = ["-demo", "YES", "-tab", "upcoming", "-density", "normal"]
     app.launch()
     let views = app.segment("3 days")
     XCTAssert(views.waitForExistence(timeout: 20), "the views")
