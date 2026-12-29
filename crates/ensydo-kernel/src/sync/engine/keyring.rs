@@ -25,6 +25,7 @@ use crate::rekey::{
     CanonicalId, ListKey, ListKeyMap, RekeyContext, canonical_id, is_old_derived_id, may_need_rekey,
 };
 use crate::sodium::Key;
+use crate::sorted::CollectSorted as _;
 use crate::sync::gate::Gate;
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
@@ -289,7 +290,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .await?
             .into_iter()
             .map(|s| (s.id, s.role == SpaceRole::Viewer))
-            .collect();
+            .collect_map();
         Ok(MayWrite {
             personal_space: self.personal_space().to_owned(),
             listed,
