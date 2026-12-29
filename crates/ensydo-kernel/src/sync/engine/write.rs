@@ -157,7 +157,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         };
         // Never issue timestamps below ones already stored locally.
         match saved.as_deref().filter(|s| !s.is_empty()) {
-            Some(saved) => receive(&mut hlc, saved)?,
+            Some(saved) => {
+                receive(&mut hlc, saved)?;
+                // The app may have been killed after an edit was stored and before the clock was:
+                // with the edit's timestamp again, a later one would pass for it (8nq2R9Xq).
+                hlc.resume(u64::try_from(shell.wall()).unwrap_or(0));
+            }
             None => {
                 for r in storage.all().await? {
                     if let Some(p) = &r.payload {
@@ -171,6 +176,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             ..State::default()
         };
         // (Stored already: written again only once it moved on.)
+        let had_clock = saved.as_deref().is_some_and(|s| !s.is_empty());
         if let Some(saved) = saved.filter(|s| !s.is_empty()) {
             state.saved_clock = Some(saved);
         }
@@ -188,7 +194,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         };
         // TS starts `personalRekeyed = rekeyPersonal()` here for an unlocked engine; here
         // keyring's `personal_rekeyed()` starts it lazily with the first call that waits for it.
-        engine.save_clock().await?;
+        let clock = engine.save_clock().await;
+        if !had_clock {
+            clock?;
+        } // Else the app opens on a full device too; the next edit saves the clock.
         // Kept records not brought over yet (repo/moved.ts): looked at again with the first sync.
         // (After the clock is saved, as in TS, so a bad value fails create with it stored.)
         let kept: Vec<Rescued> = match rescued.as_deref() {
@@ -388,6 +397,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 pending: cur.and_then(|c| c.pending),
             }))
         };
+        // A clock that couldn't be saved (the device was full, at the start or after an edit) goes
+        // first, if it only counts on: `Hlc::resume` goes past what was issued since the last save
+        // from that same time, not past what the failed one had gone on to.
+        if self.clock_ahead() && self.state.borrow().saved_clock.is_none() {
+            let _ = self.save_clock().await;
+        }
         // TS throws from inside the callback, which aborts the transaction: the error is kept
         // and returned rather than the abort's.
         let done = self
@@ -406,7 +421,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         done?;
         // The change is stored: what fails from here on (the device is full) doesn't fail it, or
         // the person is told it wasn't saved and adds the same task again. The clock is saved
-        // with the next edit (`edit_clock` goes past what's stored anyway).
+        // with the next edit, and a start behind it goes past what wasn't (`Hlc::resume`).
         let _ = self.save_clock().await;
         if keys_touched {
             self.keys_changed();
@@ -720,7 +735,7 @@ mod tests {
     use std::task::{Context, Poll, Waker};
 
     use ensydo_types::protocol::{
-        ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse,
+        ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse, ServerRecord,
     };
     use serde_json::json;
 
@@ -984,13 +999,18 @@ mod tests {
     }
 
     fn engine() -> SyncEngine<Memory, Offline, Quiet> {
+        started(Memory::default())
+    }
+
+    /// The app started over what's on the device.
+    fn started(storage: Memory) -> SyncEngine<Memory, Offline, Quiet> {
         let opts = Options {
             user_id: "u".into(),
             master_key: None,
             history_hold_ms: None,
             via: None,
         };
-        run(SyncEngine::create(Memory::default(), Offline, Quiet, opts)).unwrap()
+        run(SyncEngine::create(storage, Offline, Quiet, opts)).unwrap()
     }
 
     fn put(engine: &SyncEngine<Memory, Offline, Quiet>, id: &str, value: &Value) -> Result<()> {
@@ -1025,6 +1045,105 @@ mod tests {
         engine.storage.room.set(None);
         put(&engine, "b", &task("b", None)).unwrap();
         assert_eq!(clock(), engine.hlc_latest());
+    }
+
+    /// Another device's clock runs ahead, so this one's stamps only count on from there. Killed
+    /// at any point of an edit, the app started again never hands out a stamp it stored before:
+    /// a later edit with the same one is taken for the earlier one, and lost when the task moves
+    /// (8nq2R9Xq).
+    #[test]
+    fn a_stamp_that_was_stored_is_not_issued_again_after_a_kill() {
+        let mut stored = 0;
+        // (Out of room after `writes` of them leaves on the device what a kill there leaves.)
+        for writes in 0..4 {
+            let engine = engine();
+            let ahead = Hlc::new("zzzzzz")
+                .unwrap()
+                .now(u64::try_from(Quiet.wall()).unwrap() + 60_000);
+            engine.hlc_receive(&ahead).unwrap();
+            run(engine.save_clock()).unwrap();
+            let t = engine.now();
+            engine.storage.room.set(Some(writes));
+            let edit = json!({"type": "item", "t": t, "fields": {"title": "a"}});
+            let _ = put(&engine, "a", &edit);
+            // (It opens on the full device too, and edits once there's room.)
+            let again = started(engine.storage);
+            again.storage.room.set(None);
+            if again.storage.records.borrow().contains_key("a") {
+                stored += 1;
+                let next = again.now();
+                assert!(next > t, "after {writes} writes: {next} again, stored {t}");
+            }
+        }
+        assert!(stored > 0);
+    }
+
+    /// And when the clock couldn't be saved at that start, the device being full: with room again,
+    /// it's on the device before the next edit is.
+    #[test]
+    fn a_clock_that_could_not_be_saved_at_the_start_goes_before_the_next_edit() {
+        let mut stored = 0;
+        for writes in 0..4 {
+            let engine = engine();
+            let ahead = Hlc::new("zzzzzz")
+                .unwrap()
+                .now(u64::try_from(Quiet.wall()).unwrap() + 60_000);
+            engine.hlc_receive(&ahead).unwrap();
+            run(engine.save_clock()).unwrap();
+            engine.storage.room.set(Some(0));
+            let engine = started(engine.storage);
+            let t = engine.now();
+            engine.storage.room.set(Some(writes));
+            let edit = json!({"type": "item", "t": t, "fields": {"title": "a"}});
+            let _ = put(&engine, "a", &edit);
+            engine.storage.room.set(None);
+            let again = started(engine.storage);
+            if again.storage.records.borrow().contains_key("a") {
+                stored += 1;
+                let next = again.now();
+                assert!(next > t, "after {writes} writes: {next} again, stored {t}");
+            }
+        }
+        assert!(stored > 0);
+    }
+
+    /// The same for what a pull brings, killed before the clock is saved after it: what's edited
+    /// next is stamped after it, or a move takes that for already synced.
+    #[test]
+    fn an_edit_after_a_pull_was_killed_is_stamped_after_what_it_brought() {
+        let mut stored = 0;
+        for writes in 0..4 {
+            let engine = engine();
+            engine.now();
+            run(engine.save_clock()).unwrap();
+            let theirs = Hlc::new("zzzzzz")
+                .unwrap()
+                .now(u64::try_from(Quiet.wall()).unwrap() + 60_000);
+            let record = ServerRecord {
+                space_id: "u".into(),
+                id: "a".into(),
+                key_id: "master".into(),
+                seq: 1,
+                ciphertext: Vec::new(),
+                trashed: None,
+            };
+            let payload = json!({"type": "item", "t": theirs, "fields": {"title": "a"}});
+            let mut ready = IndexMap::new();
+            ready.insert("a".to_owned(), (record, payload.as_object().cloned()));
+            engine.storage.room.set(Some(writes));
+            let _ = run(engine.merge_stored(&ready));
+            let again = started(engine.storage);
+            again.storage.room.set(None);
+            if again.storage.records.borrow().contains_key("a") {
+                stored += 1;
+                let next = again.now();
+                assert!(
+                    next > theirs,
+                    "after {writes} writes: {next}, stored {theirs}"
+                );
+            }
+        }
+        assert!(stored > 0);
     }
 
     /// A task taken out of the trash whose comments couldn't be marked with it: they still lose

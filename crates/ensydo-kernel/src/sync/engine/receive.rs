@@ -163,6 +163,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // (Before the merge reads what's stored: what's written meanwhile is merged with.)
         let held = Cell::new(0_i64);
         self.hold_for_merge(&held).await?;
+        // Stamps from a clock that runs ahead: this one is past them on disk before they are, or
+        // the app killed in between would stamp what's edited next below them (8nq2R9Xq). (One
+        // that can't be read is the merge's to report.)
+        for payload in ready.values().filter_map(|(_, payload)| payload.as_ref()) {
+            if let Ok(newest) = max_t(payload) {
+                let _ = self.hlc_receive(&newest);
+            }
+        }
+        if self.clock_ahead() {
+            self.save_clock().await?;
+        }
         loop {
             let mut merge =
                 |cur: Option<LocalRecord>, id: &str| -> Result<Option<LocalRecord>, Abort> {
