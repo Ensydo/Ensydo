@@ -6633,6 +6633,16 @@
         }
       }
     },
+    "Email me when a reminder is due": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "E-Mail bei fälligen Erinnerungen"
+          }
+        }
+      }
+    },
     "Email them an invite": {
       "localizations": {
         "de": {
@@ -16417,6 +16427,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Titel für Links"
+          }
+        }
+      }
+    },
+    "To %@, once you confirm it with the link we emailed you. The email only says that a reminder is due: the server can’t read your tasks. At most 50 a day.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An %@, sobald du sie über den Link in unserer E-Mail bestätigt hast. Die E-Mail sagt nur, dass eine Erinnerung fällig ist: Der Server kann deine Aufgaben nicht lesen. Höchstens 50 am Tag."
+          }
+        }
+      }
+    },
+    "To %@. The email only says that a reminder is due: the server can’t read your tasks. At most 50 a day.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An %@. Die E-Mail sagt nur, dass eine Erinnerung fällig ist: Der Server kann deine Aufgaben nicht lesen. Höchstens 50 am Tag."
           }
         }
       }

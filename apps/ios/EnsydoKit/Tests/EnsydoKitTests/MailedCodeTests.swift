@@ -24,14 +24,19 @@ struct MailedCodeTests {
     Issue.record("never: \(what)")
   }
 
+  /// The oldest first.
+  private static func mailed(in folder: URL) -> [URL] {
+    ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+      .filter { $0.pathExtension == "txt" }
+      .sorted { $0.lastPathComponent < $1.lastPathComponent }
+  }
+
   /// The mail to `address` after the first `known`, once it came.
   private func mail(to address: String, after known: Int = 0) async throws -> String {
     let folder = try #require(mails).appending(path: address)
     var all: [URL] = []
     try await wait("a mail to \(address)") {
-      all = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
-        .filter { $0.pathExtension == "txt" }
-        .sorted { $0.lastPathComponent < $1.lastPathComponent }
+      all = Self.mailed(in: folder)
       return all.count > known
     }
     return try String(contentsOf: try #require(all.dropFirst(known).first), encoding: .utf8)
@@ -74,6 +79,31 @@ struct MailedCodeTests {
     #expect(await s.emailConfirmed() == true)
     let other = await Device().session()
     #expect(await other.signIn(server: server, email: email, password: password) == .signedIn)
+  }
+
+  // @feature:reminders.email
+  @Test func remindersCanBeEmailed() async throws {
+    let device = Device()
+    let s = try await signedUp(device)
+    #expect(await s.reminderEmails() == .init(address: email, confirmed: true, on: false))
+    #expect(await s.setReminderEmails(true))
+    #expect(await s.reminderEmails()?.on == true)
+    // The server mails at the next full minute, and was told the time only.
+    let due = Date(timeIntervalSinceNow: 75)
+    let at = Calendar.current.dateComponents([.hour, .minute], from: due)
+    let day = Calendar.current.isDateInToday(due) ? "today" : "tomorrow"
+    let words = String(format: "Secret errand %@ %02d:%02d", day, at.hour ?? 0, at.minute ?? 0)
+    let task = try #require(await s.add(words, from: .other))
+    s.when(task, .reminder(minutes: 0, on: true, ofDeadline: false))
+    let folder = try #require(mails).appending(path: email)
+    for _ in 0..<150 where Self.mailed(in: folder).count < 2 {
+      _ = await s.sync()
+      try await Task.sleep(for: .seconds(1))
+    }
+    let mail = try await mail(to: email, after: 1)
+    #expect(mail.lowercased().contains("reminder"))
+    #expect(!mail.contains("errand"))
+    #expect(s.problem == nil)
   }
 
   // @feature:account.change-email
