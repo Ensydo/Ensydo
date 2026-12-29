@@ -20,6 +20,7 @@
     deleteComment,
     editComment,
     markRead,
+    mergeTyped,
     newIdNow,
     newRecord,
   } from '@ensydo/kernel';
@@ -711,17 +712,21 @@
   }
 
   async function saveEdit(id: string) {
-    const body = editDraft.trim();
+    const typed = editDraft.trim();
     const was = edit;
     const old = task.comments.find((c) => c.id === id);
-    if (!body || !old || body === old.body) return cancelEdit();
+    // (Not typed in: another device's edit since stays.)
+    if (!typed || !old || typed === old.body || typed === was?.was.trim()) return cancelEdit();
+    const from = was?.was;
+    // As it's stored: with what another device's edit brought since this one started
+    const body = from === undefined ? typed : mergeTyped(old.body, from, typed);
     if (!data) return;
     editingId = null;
     const editedAt = new Date().toISOString();
     let elsewhere = () => false;
     const write = data.edit(
       async () => {
-        if (!elsewhere()) await editComment(data.engine(), id, body, editedAt);
+        if (!elsewhere()) await editComment(data.engine(), id, typed, editedAt, from);
         return true;
       },
       { shows: [{ id, fields: { body, editedAt } }] },

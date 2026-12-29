@@ -128,6 +128,16 @@ describe('Undo after a repeating task moved on', () => {
     await expectPutBack(fields);
   });
 
+  it('done: what was changed again since stays (zrVb0iBW)', async () => {
+    const { engine, fields, task, actions } = await setUp();
+    const back = await actions.toggle(task, true, { undo: false });
+    // Another device's, come by sync.
+    await updateItem(engine, task.id, { deadline: { date: '2030-02-01', time: null } });
+    await back!();
+    expect((await fields()).start?.date).toBe('2030-01-07');
+    expect((await fields()).deadline?.date).toBe('2030-02-01');
+  });
+
   it("won't do (this occurrence): Undo puts it all back too", async () => {
     const { engine, fields, task, actions } = await setUp();
     let back: (() => unknown) | undefined;

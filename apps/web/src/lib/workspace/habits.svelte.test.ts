@@ -779,6 +779,50 @@ describe('HabitUi: the Routines filters', () => {
   });
 });
 
+describe("a routine's edit", () => {
+  const opened: HabitChanges = {
+    name: 'Read',
+    description: 'Before bed',
+    icon: null,
+    color: null,
+    kind: 'build',
+    often: { type: 'times', per: 'day', count: 1 },
+    amount: null,
+    who: null,
+    reminders: [],
+    category: null,
+  };
+  function ready() {
+    const t = setUp();
+    Object.assign(t.ws.data, {
+      engine: () => 'engine',
+      edit: async (write: () => Promise<unknown>) => write(),
+    });
+    updateHabit.mockClear();
+    return t.ui;
+  }
+
+  // @feature:habits.create
+  it('writes only what was changed since its editor opened', async () => {
+    const ui = ready();
+    ui.save('h1', { ...opened }, opened);
+    ui.save('h1', { ...opened, description: 'Before bed, 20 pages' }, opened);
+    await vi.waitFor(() => expect(updateHabit).toHaveBeenCalled());
+    expect(updateHabit.mock.calls).toEqual([
+      ['engine', 'h1', { description: 'Before bed, 20 pages' }, 'Before bed'],
+    ]);
+  });
+
+  // @feature:habits.description
+  it('its description typed in the details goes with the text it was typed over', async () => {
+    ready().describe('h1', 'Before bed, 20 pages', 'Before bed');
+    await vi.waitFor(() => expect(updateHabit).toHaveBeenCalled());
+    expect(updateHabit.mock.calls).toEqual([
+      ['engine', 'h1', { description: 'Before bed, 20 pages' }, 'Before bed'],
+    ]);
+  });
+});
+
 describe("HabitUi.createAt: + let go among the Routines page's routines (YwdvASCZ)", () => {
   /** Morning's a, b, c; one without a category; one in a list; edits run at once */
   function ready() {

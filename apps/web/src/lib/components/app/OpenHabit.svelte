@@ -52,7 +52,7 @@
     onadd={() => (habits.ask = { kind: 'add', id: habit.id, date: ws.nav.today })}
     onedit={() => habits.edit(habit)}
     onlook={(c) => habits.restyle(habit.id, c)}
-    ondescribe={(description) => habits.describe(habit.id, description)}
+    ondescribe={(description, was) => habits.describe(habit.id, description, was)}
     onarchive={(a) => habits.archive(habit, a)}
     ondelete={() => habits.remove(habit)}
     onclose={panel ? () => (habits.openId = null) : undefined}

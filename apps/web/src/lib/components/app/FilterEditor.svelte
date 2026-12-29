@@ -50,8 +50,8 @@
     lists: List[];
     /** The tags in use */
     tags: string[];
-    /** The filter's ID, or null for a new one */
-    onsave: (id: string | null, changes: FilterChanges) => void;
+    /** The filter's ID, or null for a new one; `was`: what it was when the editor opened */
+    onsave: (id: string | null, changes: FilterChanges, was?: FilterChanges) => void;
     onclose: () => void;
   } = $props();
 
@@ -132,28 +132,34 @@
 
   const title = $derived(creating ? m.new_filter() : m.filter_edit());
 
+  /** What's saved of the form's fields, or of the filter's */
+  function values(name: string, icon: string | null, r: FilterRules): FilterChanges {
+    // Rules a newer client wrote that this one doesn't know are kept (as opened, in both: they
+    // aren't a change).
+    const rules: FilterRules = { ...filter?.rules };
+    for (const k of KNOWN) delete rules[k];
+    if (r.tags?.length) {
+      rules.tags = r.tags;
+      if (r.tagsAll && r.tags.length > 1) rules.tagsAll = true;
+    }
+    if (r.lists?.length) rules.lists = r.lists;
+    if (r.priorities?.length) rules.priorities = r.priorities;
+    if (r.assignees?.length) rules.assignees = r.assignees;
+    if (r.start?.length) rules.start = r.start;
+    if (r.deadline?.length) rules.deadline = r.deadline;
+    if (r.status && r.status !== 'open') rules.status = r.status;
+    // Plain arrays: IndexedDB can't store the state proxies.
+    return { name: name.trim(), icon, rules: $state.snapshot(rules) as FilterRules };
+  }
+
   function save(e?: SubmitEvent) {
     e?.preventDefault();
     if (!name.trim()) return;
-    // Rules a newer client wrote that this one doesn't know are kept.
-    const rules: FilterRules = { ...filter?.rules };
-    for (const k of KNOWN) delete rules[k];
-    if (ruleTags.length) {
-      rules.tags = ruleTags;
-      if (tagsAll && ruleTags.length > 1) rules.tagsAll = true;
-    }
-    if (ruleLists.length) rules.lists = ruleLists;
-    if (priorities.length) rules.priorities = priorities;
-    if (assignees.length) rules.assignees = assignees;
-    if (start.length) rules.start = start;
-    if (deadline.length) rules.deadline = deadline;
-    if (status !== 'open') rules.status = status;
-    onsave(creating ? null : (filter?.id ?? null), {
-      name: name.trim(),
-      icon,
-      // Plain arrays: IndexedDB can't store the state proxies.
-      rules: $state.snapshot(rules) as FilterRules,
-    });
+    const known = { tags: ruleTags, tagsAll, lists: ruleLists, priorities, assignees };
+    const changes = values(name, icon, { ...known, start, deadline, status });
+    if (!creating && filter)
+      onsave(filter.id, changes, values(filter.name, filter.icon, filter.rules));
+    else onsave(null, changes);
     onclose();
   }
 </script>

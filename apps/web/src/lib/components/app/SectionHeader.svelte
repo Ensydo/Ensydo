@@ -152,6 +152,8 @@
 
   const label = $derived(section ? section.name || m.untitled() : (groupLabel ?? m.no_section()));
   let draft = $state('');
+  /** The name as renaming started */
+  let opened = '';
   let input = $state<HTMLInputElement | null>(null);
 
   // Only when renaming starts: a new section's object is replaced once it's saved, and that must
@@ -162,7 +164,7 @@
     if (!editing) return;
     const name = untrack(() => section?.name);
     if (name === undefined) return;
-    draft = name;
+    draft = opened = name;
     queueMicrotask(() => {
       if (!input) return;
       input.select();
@@ -181,7 +183,9 @@
     if (!renaming) return;
     renaming = false;
     const name = draft.trim();
-    if (save && name && section && name !== section.name) onrename?.(name);
+    // (Not typed in: another device's name since stays.)
+    if (save && name && name !== opened.trim() && section && name !== section.name)
+      onrename?.(name);
   }
 
   /** Phones: its ⋯ is a bottom sheet (ws38nyWK); outside the app (a lab) a dropdown */

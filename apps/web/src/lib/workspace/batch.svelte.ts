@@ -16,6 +16,7 @@ import { tagKey, withTag, type Task } from '#lib/tasks.js';
 import { markLeaving, markMoving, markRegrouping, QUICK_MARK_MS } from '#lib/motion.svelte.js';
 import { undoable } from '#lib/undo.js';
 import { restore, type Place } from './actions.svelte.js';
+import { putBack } from './put-back.js';
 import type { Workspace } from './workspace.svelte.js';
 
 /** What the batch bar does to the tasks selected. */
@@ -45,7 +46,11 @@ export class BatchActions {
     const { data, sel } = this.#ws;
     const tasks = sel.pickedTasks;
     await data.updateItems(tasks.map((t) => ({ id: t.id, changes: changes(t) })));
-    undoable(message, () => data.updateItems(tasks.map((t) => ({ id: t.id, changes: back(t) }))));
+    const undo = await putBack(
+      this.#engine(),
+      tasks.map((t) => ({ id: t.id, changes: back(t) })),
+    );
+    undoable(message, async () => data.updateItems(await undo()));
   }
 
   /** Those of `tasks` no other one of them is above (the rest go along with those) */

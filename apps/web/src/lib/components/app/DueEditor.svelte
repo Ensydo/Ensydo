@@ -52,6 +52,7 @@
     weekdayLong,
     weekdayShort,
   } from '#lib/dates.js';
+  import { editsBack, noteEdit, same, type MenuEdits } from '#lib/form-changes.js';
   import { readWhen } from '#lib/when-text.js';
   import { IsMobile } from '#lib/hooks/is-mobile.svelte.js';
   import { cn, menuRow } from '#lib/utils.js';
@@ -199,7 +200,9 @@
       c = { start: draft, someday: false, ...c };
     // (Kept once stored: `given` wins over it. Only taking the start away drops it.)
     if (c.start === null || c.someday) draft = null;
+    const before = edits && dates();
     emit(c);
+    if (edits && before) noteEdit(edits, c, before, dates());
   }
 
   // Each time it opens: the main page, or the deadline's when opened for it.
@@ -472,9 +475,10 @@
       return () => ro.disconnect();
     };
 
-  /** Desktops: the dates as a chip's dropdown opened, which its Cancel puts back (2026-12-03) */
-  let saved: Changes | null = null;
-  const snapshot = (): Changes => ({
+  /** Desktops: what was changed since a chip's dropdown opened, which its Cancel puts back
+   * (2026-12-03) */
+  let edits: MenuEdits<Changes> | null = null;
+  const dates = (): Changes => ({
     start: given,
     reminders: [...reminders],
     repeat,
@@ -486,8 +490,17 @@
   });
   /** Cancel in a chip's dropdown: what it changed undone, and it closes */
   function cancelPage() {
-    if (saved) emit(saved);
-    saved = null;
+    if (edits) {
+      const now = dates();
+      const back = editsBack(edits, now);
+      // (Someday and This Evening go with the start: it was set elsewhere since.)
+      if ('start' in edits.set && !same(edits.set.start, now.start)) {
+        delete back.someday;
+        delete back.evening;
+      }
+      if (Object.keys(back).length) emit(back);
+    }
+    edits = null;
     panel = 'main';
   }
 
@@ -524,8 +537,8 @@
         return;
       }
       // A dropdown of its own under the chip (a second click on the chip closes it); it moves the
-      // focus. What the dates were as it opens, for its Cancel.
-      if (from === 'main' && next !== 'main') saved = snapshot();
+      // focus. From here on its changes are noted, for its Cancel.
+      if (from === 'main' && next !== 'main') edits = { set: {}, back: {} };
       anchor =
         next === 'main'
           ? anchor
