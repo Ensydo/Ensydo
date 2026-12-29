@@ -1,5 +1,5 @@
 import { expect, type CDPSession, type Locator } from '@playwright/test';
-import { setUp, test, touchAgain } from './helpers';
+import { setUp, tasks, test, touchAgain } from './helpers';
 
 /**
  * The floating search on phones : Go to tapped shows the
@@ -121,6 +121,173 @@ test('phone float search: lifts in place, finds places and tags, pulls away', as
   await expect(search).toBeHidden();
   await expect(input).toBeHidden();
   await expect(bar).toBeVisible();
+
+  await ctx.close();
+});
+
+// The keyboard closed: with something typed the search stays with its results, with nothing typed
+// it goes with it. (The page gets shorter for a phone's keyboard, as here.)
+// @feature:search.search
+// @feature:search.recent
+test('phone float search: closing the keyboard keeps what was typed (tC557qOX)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+  const a = await ctx.newPage();
+  await setUp(
+    a,
+    `e2e-float-search-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    async (s) => {
+      s.open(await s.list('Groceries', { tasks: ['Oat milk'] }));
+    },
+  );
+  await touchAgain(a);
+  const keyboard = (up: boolean) => a.setViewportSize({ width: 390, height: up ? 500 : 844 });
+  await keyboard(false);
+  const go = a.getByTestId('fab-go');
+  const bar = a.getByTestId('nav-bar');
+  const search = a.getByTestId('fs-float');
+  const input = a.getByTestId('fs-input');
+  const result = search.locator('[data-fs-kind="task"]', { hasText: 'Oat milk' });
+  const bottom = async () => {
+    const b = (await search.boundingBox())!;
+    return b.y + b.height;
+  };
+  /** Back takes the search's own history entry: there by then */
+  const entry = () => expect(a.locator('html[data-pushing], html[data-backing]')).toHaveCount(0);
+  const back = async () => {
+    await entry();
+    await a.evaluate(() => history.back());
+  };
+  const open = async () => {
+    await expect(bar).toBeVisible();
+    await go.tap();
+    await go.tap();
+    await expect(input).toBeFocused();
+    await settledTop(search);
+    await keyboard(true);
+    // On the keyboard.
+    await expect.poll(bottom).toBeLessThanOrEqual(500);
+  };
+  const above = (await bar.boundingBox())!.y;
+
+  await test.step('nothing typed: it goes with the keyboard', async () => {
+    await open();
+    await expect(search).toBeVisible();
+    await keyboard(false);
+    await expect(search).toBeHidden();
+  });
+
+  await test.step('typed: the results stay, down where the bar is', async () => {
+    await open();
+    await input.fill('oat');
+    await expect(result).toBeVisible();
+    await keyboard(false);
+    await expect.poll(bottom).toBeGreaterThan(700);
+    // (A closing one is still there for a moment, and has let go of the bar.)
+    await a.waitForTimeout(700);
+    await expect(search).toBeVisible();
+    await expect(bar).toBeHidden();
+    await expect(input).toHaveValue('oat');
+    await expect(result).toBeVisible();
+    expect(await bottom()).toBeLessThanOrEqual(Math.ceil(above) + 1);
+  });
+
+  await test.step('the keyboard again, and the next Back only closes that', async () => {
+    await input.tap();
+    await keyboard(true);
+    await expect.poll(bottom).toBeLessThanOrEqual(500);
+    // Android sends the page the keyboard's Back too, before the keyboard goes...
+    await back();
+    await keyboard(false);
+    await a.waitForTimeout(700);
+    await expect(result).toBeVisible();
+    // ...or right after.
+    await input.tap();
+    await keyboard(true);
+    await expect.poll(bottom).toBeLessThanOrEqual(500);
+    await entry();
+    await a.evaluate(() => addEventListener('resize', () => history.back(), { once: true }));
+    await keyboard(false);
+    await a.waitForTimeout(700);
+    await expect(result).toBeVisible();
+  });
+
+  await test.step('Back once more closes it, on the same page', async () => {
+    const url = a.url();
+    await back();
+    await expect(search).toBeHidden();
+    await expect(bar).toBeVisible();
+    expect(a.url()).toBe(url);
+  });
+
+  await test.step('a window made shorter, no keyboard: the second Back closes it', async () => {
+    await open();
+    await input.fill('oat');
+    await back();
+    await a.waitForTimeout(700);
+    await expect(search).toBeVisible();
+    await back();
+    await expect(search).toBeHidden();
+    await keyboard(false);
+  });
+
+  await test.step('the phone turned: its history entry goes with it', async () => {
+    const at = () => a.evaluate(() => history.state['sveltekit:metadata'].historyIndex as number);
+    await entry();
+    const before = await at();
+    expect(before).toBeGreaterThan(0);
+    await open();
+    await input.fill('oat');
+    await keyboard(false);
+    await expect.poll(bottom).toBeGreaterThan(700);
+    await entry();
+    expect(await at()).toBe(before + 1);
+    await a.setViewportSize({ width: 844, height: 390 });
+    await expect(search).toHaveCount(0);
+    await expect.poll(at).toBe(before);
+    await keyboard(false);
+  });
+
+  await test.step('a notification closes it, typed or not, the keyboard up', async () => {
+    const detail = a.getByTestId('task-detail');
+    const id = await tasks(a).first().getAttribute('data-task-id');
+    await open();
+    await input.fill('oat');
+    await expect(result).toBeVisible();
+    await entry();
+    // What the service worker posts when one is tapped.
+    await a.evaluate(
+      (taskId) =>
+        navigator.serviceWorker.dispatchEvent(
+          new MessageEvent('message', { data: { type: 'focus', taskId } }),
+        ),
+      id,
+    );
+    await expect(detail).toBeVisible();
+    await expect(search).toBeHidden();
+    await keyboard(false);
+    await expect(a).toHaveURL(/\/t\//);
+    await back();
+    await expect(detail).toBeHidden();
+  });
+
+  await test.step('a tap beside it closes it, typed or not, and a result opens', async () => {
+    await open();
+    await input.fill('oat');
+    await expect(result).toBeVisible();
+    await a.waitForTimeout(500);
+    await a.getByTestId('fs-scrim').tap({ position: { x: 195, y: 20 } });
+    await keyboard(false);
+    await expect(search).toBeHidden();
+
+    await open();
+    await input.fill('oat');
+    await keyboard(false);
+    await expect.poll(bottom).toBeGreaterThan(700);
+    await result.tap();
+    await expect(search).toBeHidden();
+  });
 
   await ctx.close();
 });
