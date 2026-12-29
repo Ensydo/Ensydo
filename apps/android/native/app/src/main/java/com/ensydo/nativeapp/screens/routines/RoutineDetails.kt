@@ -93,7 +93,7 @@ fun RoutineDetails(
     onJoin: (Boolean) -> Unit = {},
     describing: Boolean = false,
     onDescribing: (Boolean) -> Unit = {},
-    onDescribe: ((String) -> Unit)? = null,
+    onDescribe: ((typed: String, was: String) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val model = (state as? ScreenState.Ready)?.model
@@ -184,20 +184,21 @@ private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors, o
 /**
  * Its description (`RoutineDescription.svelte`), a line under the head: a tap types it in place
  * ([onDescribe]: none for one only watched), as the ⋯'s Add description does ([describing]); Done
- * or leaving the field keeps it, Back drops what was typed.
+ * or leaving the field keeps it, handed on with the text it was typed over, Back drops what was typed.
  */
 // @feature:habits.description
 @Composable
-private fun Description(text: String, max: Int, describing: Boolean, onDescribing: (Boolean) -> Unit, onDescribe: ((String) -> Unit)?, c: EnsydoColors) {
+private fun Description(text: String, max: Int, describing: Boolean, onDescribing: (Boolean) -> Unit, onDescribe: ((typed: String, was: String) -> Unit)?, c: EnsydoColors) {
     if (describing && onDescribe != null) {
         // As it was when typing started: a synced change doesn't replace what's being typed.
-        var draft by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+        val was = remember { text }
+        var draft by remember { mutableStateOf(TextFieldValue(was, TextRange(was.length))) }
         val ended = remember { booleanArrayOf(false) }
         fun end(typed: String?) {
             if (ended[0]) return
             ended[0] = true
             onDescribing(false)
-            if (typed != null && typed.trim() != text) onDescribe(typed)
+            if (typed != null && typed.trim() != was) onDescribe(typed, was)
         }
         // Gone with its sheet (another routine's reminder tapped): kept, as on leaving the field.
         val leave by rememberUpdatedState { end(draft.text) }

@@ -53,7 +53,7 @@ class RoutineDescriptionTest : NotesComposeTest() {
         val typed = mutableListOf<String>()
         rule.setContent {
             EnsydoTheme {
-                RoutineDetails(ScreenState.Ready(model), describing = describing, onDescribing = { describing = it }, onDescribe = { typed += it })
+                RoutineDetails(ScreenState.Ready(model), describing = describing, onDescribing = { describing = it }, onDescribe = { md, _ -> typed += md })
             }
         }
         rule.onNodeWithTag("routine-description-input").performTextInput("Before breakfast")
@@ -62,6 +62,33 @@ class RoutineDescriptionTest : NotesComposeTest() {
         assertEquals(false, describing)
         // None and not typing: nothing shown.
         rule.onAllNodesWithTag("routine-description").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+    }
+
+    /** Changed on another device while its field is open: left as it was it's not sent, typed it goes with the text it was typed over (zrVb0iBW). */
+    // @feature:habits.description
+    @Test
+    fun aDescriptionChangedElsewhereMeanwhileStays() {
+        var model by mutableStateOf(peopleSample("together").copy(description = "Before breakfast"))
+        var describing by mutableStateOf(true)
+        val typed = mutableListOf<Pair<String, String>>()
+        rule.setContent {
+            EnsydoTheme {
+                RoutineDetails(ScreenState.Ready(model), describing = describing, onDescribing = { describing = it }, onDescribe = { md, was -> typed += md to was })
+            }
+        }
+        model = model.copy(description = "After lunch")
+        rule.waitForIdle()
+        rule.onNodeWithTag("routine-description-input").performImeAction()
+        rule.waitForIdle()
+        assertEquals(emptyList<Pair<String, String>>(), typed)
+
+        describing = true
+        rule.waitForIdle()
+        model = model.copy(description = "After lunch, at home")
+        rule.waitForIdle()
+        rule.onNodeWithTag("routine-description-input").performTextInput("!")
+        rule.onNodeWithTag("routine-description-input").performImeAction()
+        assertEquals(listOf("After lunch!" to "After lunch"), typed)
     }
 
     /** Another routine's reminder tapped while a description is typed: it stays the one's it was typed for. */
@@ -76,7 +103,7 @@ class RoutineDescriptionTest : NotesComposeTest() {
             EnsydoTheme {
                 val m = shown
                 var describing by remember(m.routine.id) { mutableStateOf(m.routine.id == first.routine.id) }
-                RoutineDetails(ScreenState.Ready(m), describing = describing, onDescribing = { describing = it }, onDescribe = { typed += m.routine.id to it })
+                RoutineDetails(ScreenState.Ready(m), describing = describing, onDescribing = { describing = it }, onDescribe = { md, _ -> typed += m.routine.id to md })
             }
         }
         rule.onNodeWithTag("routine-description-input").performTextInput("Before breakfast")
@@ -93,7 +120,7 @@ class RoutineDescriptionTest : NotesComposeTest() {
         val typed = mutableListOf<String>()
         rule.setContent {
             EnsydoTheme {
-                RoutineDetails(ScreenState.Ready(model), describing = true, onDescribing = {}, onDescribe = { typed += it })
+                RoutineDetails(ScreenState.Ready(model), describing = true, onDescribing = {}, onDescribe = { md, _ -> typed += md })
             }
         }
         rule.onNodeWithTag("routine-description-input").performTextInput("Before breakfast")
@@ -112,11 +139,11 @@ class RoutineDescriptionTest : NotesComposeTest() {
                 sent += event()
             }
         }
-        screens.describeRoutine("h", "Before breakfast")
+        screens.describeRoutine("h", "Before breakfast", "Before")
         val got = sent.single()
         assertEquals(true, got.getLong("now") > 0)
         got.remove("now")
-        assertEquals("""{"feature":"routine","event":"describe","id":"h","description":"Before breakfast"}""", got.toString())
+        assertEquals("""{"feature":"routine","event":"describe","id":"h","description":"Before breakfast","was":"Before"}""", got.toString())
     }
 
     // @feature:habits.page

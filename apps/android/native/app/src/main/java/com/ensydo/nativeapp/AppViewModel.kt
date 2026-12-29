@@ -20,6 +20,7 @@ import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.ui.AreaMove
 import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.Beside
+import com.ensydo.nativeapp.ui.CommentEdit
 import com.ensydo.nativeapp.ui.GUIDE_CALL
 import com.ensydo.nativeapp.ui.GUIDE_DONE_AWAY
 import com.ensydo.nativeapp.ui.UnshareFailed
@@ -6259,21 +6260,21 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * The edits of comments begun and not saved since the app started, by comment: a card closed
      * and opened again goes on with them.
      */
-    private val _commentEdits = MutableStateFlow<Map<String, String>>(emptyMap())
-    val commentEdits: StateFlow<Map<String, String>> = _commentEdits.asStateFlow()
+    private val _commentEdits = MutableStateFlow<Map<String, CommentEdit>>(emptyMap())
+    val commentEdits: StateFlow<Map<String, CommentEdit>> = _commentEdits.asStateFlow()
 
     /** Keeps the edit of comment [id] as typed so far; null: it was saved or cancelled, or is as it was. */
     // @feature:comments.reply-edit-delete
-    fun keepCommentEdit(id: String, body: String?) {
-        _commentEdits.update { if (body == null) it - id else it + (id to body) }
+    fun keepCommentEdit(id: String, edit: CommentEdit?) {
+        _commentEdits.update { if (edit == null) it - id else it + (id to edit) }
     }
 
-    /** Saves the user's own comment [id] as [body] (`comments.edit`). */
+    /** Saves the user's own comment [id] as [body] (`comments.edit`); [was]: what it said as the edit began, so what came into it since stays. */
     // @feature:comments.reply-edit-delete
-    fun editComment(id: String, body: String) {
+    fun editComment(id: String, body: String, was: String) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("comments", "edit").put("now", at).put("id", id).put("body", body) }
+        driver?.send { event("comments", "edit").put("now", at).put("id", id).put("body", body).put("was", was) }
     }
 
     /** Deletes the user's own comment [id] (`comments.delete`), with the web's toast; its Undo restores it. */
@@ -6341,11 +6342,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         writeText(listId, listId, "description", description, was)
     }
 
-    /** A saved filter's description, from the field under its title: the core's `lists` Describe filter (`updateFilter`). */
-    fun describeFilter(id: String, description: String) {
+    /** A saved filter's description, from the field under its title: the core's `lists` Describe filter (`updateFilter`). [was] as in [setListDescription]. */
+    fun describeFilter(id: String, description: String, was: String?) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("lists", "describeFilter").put("now", at).put("id", id).put("description", description) }
+        driver?.send { event("lists", "describeFilter").put("now", at).put("id", id).put("description", description).apply { if (was != null) put("was", was) } }
     }
 
     /** A saved filter's Delete (its ⋮): the Inbox shows, as on the web; the toast's Undo brings it back. */
@@ -6393,13 +6394,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     @Volatile
     private var notebookNext = false
 
-    /** Edit list's Save: its name, and its colour, icon and [marked] when they were changed (null in color and icon: none, the default icon); the core keeps what it isn't given. */
-    fun editList(id: String, name: String, color: Picked?, icon: Picked?, marked: Boolean? = null) {
-        if (unlockedAs == null) return
-        val clean = name.trim()
+    /** Edit list's Save: its [name], colour, icon and [marked] that were changed (null: not; null in color and icon: none, the default icon); the core keeps what it isn't given. */
+    fun editList(id: String, name: String?, color: Picked?, icon: Picked?, marked: Boolean? = null) {
+        if (unlockedAs == null || (name == null && color == null && icon == null && marked == null)) return
         val at = now()
         driver?.send {
-            event("lists", "edit").put("now", at).put("id", id).put("name", clean).apply {
+            event("lists", "edit").put("now", at).put("id", id).apply {
+                if (name != null) put("name", name.trim())
                 if (color != null) put("color", color.value ?: JSONObject.NULL)
                 if (icon != null) put("icon", icon.value ?: JSONObject.NULL)
                 // The switch "Show the list colour on its tasks": the core makes the tint of it.

@@ -100,6 +100,9 @@ class CategoryMenus(private val send: (CategoryAct) -> Unit) {
     /** The name being typed: here, so the field keeps it as the list scrolls. */
     var draft by mutableStateOf(TextFieldValue())
 
+    /** The name as its field opened. */
+    private var from = ""
+
     /** The default name of the category being added, until the core says which one it made. */
     private var adding: String? = null
 
@@ -127,15 +130,16 @@ class CategoryMenus(private val send: (CategoryAct) -> Unit) {
     }
 
     private fun rename(id: String, name: String) {
+        from = name
         draft = TextFieldValue(name, TextRange(0, name.length))
         renaming = id
     }
 
-    /** Category [id]'s field is done: [name] to the core (it trims it, and keeps an emptied or unchanged one); null: dropped. */
+    /** Category [id]'s field is done: [name] to the core when it was changed (it trims it, and keeps an emptied one); null: dropped. */
     fun renamed(id: String, name: String?) {
         if (renaming != id) return
         renaming = null
-        if (name != null) send(CategoryAct.Rename(id, name))
+        if (name != null && name.trim() != from.trim()) send(CategoryAct.Rename(id, name))
     }
 }
 

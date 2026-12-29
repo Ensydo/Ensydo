@@ -92,6 +92,19 @@ class TemplatesComposeTest : NotesComposeTest() {
         assertEquals(listOf("use x1 lucide:plane blue", "delete x2", "rename x1 Holiday"), calls.calls.toList())
     }
 
+    /** A name left as the sheet opened isn't sent: one from another device meanwhile stays (zrVb0iBW). */
+    // @feature:settings.templates
+    @Test
+    fun a_name_left_as_it_was_is_not_sent() {
+        val calls = open(two)
+        await { count("template") == 2 }
+        tap("template-rename")
+        await { count("template-name-field") > 0 }
+        tap("template-name-save")
+        await { count("template-name-field") == 0 }
+        assertEquals(emptyList<String>(), calls.calls.toList())
+    }
+
     // @feature:settings.templates
     @Test
     fun none_yet_says_how_to_make_one() {

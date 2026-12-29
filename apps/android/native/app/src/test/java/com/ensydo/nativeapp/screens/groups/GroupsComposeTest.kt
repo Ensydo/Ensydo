@@ -51,11 +51,19 @@ class GroupsComposeTest : NotesComposeTest() {
         val sharing = MutableSharedFlow<String>(replay = 64)
         override val groupsDone: Flow<String> get() = done
         override val checkins: Flow<String> get() = sharing
-        private val model = javaClass.getResource("/groups-settings.json")!!.readText()
+        @Volatile private var model = javaClass.getResource("/groups-settings.json")!!.readText()
+        private val watching = CopyOnWriteArrayList<() -> Unit>()
+
+        /** Another device named the first group [name]. */
+        fun namedElsewhere(name: String) {
+            model = JSONObject(model).apply { getJSONArray("groups").getJSONObject(0).put("name", name) }.toString()
+            watching.forEach { it() }
+        }
 
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+            watching += onChange
             onChange()
-            return AutoCloseable {}
+            return AutoCloseable { watching -= onChange }
         }
 
         override fun read(key: String): String? = model
@@ -265,6 +273,21 @@ class GroupsComposeTest : NotesComposeTest() {
         tap("group-confirm")
         await { backs.isNotEmpty() }
         assertEquals(1, screens.events("end").size)
+    }
+
+    /** A name left as it was follows another device's, so Rename can't put the old one back (zrVb0iBW). */
+    @Test
+    fun the_name_field_follows_a_name_from_elsewhere_until_its_typed_in() {
+        val screens = page(family.id)
+        scrollTo("group-name")
+        val field = rule.onAllNodes(hasTestTag("group-name") and inSight, useUnmergedTree = true)[0]
+        fun text() = field.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
+        screens.namedElsewhere("Home crew")
+        await { text() == "Home crew" }
+        field.performTextReplacement("Ours")
+        screens.namedElsewhere("Household")
+        rule.waitForIdle()
+        assertEquals("Ours", text())
     }
 
     @Test
