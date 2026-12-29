@@ -3651,3 +3651,277 @@ fn removed_with_a_key_waiting(server: &Server, role: &str) {
     assert_eq!(bob.title(&task(2)), Some(json!("Oat milk")), "{role}");
     assert_eq!(key_version(&bob, &list), 3);
 }
+
+/// A phone whose app is closed: a new core over its store, with no screen shown, as the native
+/// app's background sync opens one.
+fn closed(server: &Server, phone: &mut Phone, name: &str) {
+    let (_, master) = server.log_in(&Account::of(&email(name), &PW, &phone.user_id));
+    phone.reopen(master);
+    assert_eq!(phone.open(server), None);
+}
+
+/// The background sync's step after its sync ([`SharingEvent::TakeKeys`]).
+fn take_keys(server: &Server, phone: &mut Phone) -> Outcome {
+    let now = phone.now();
+    phone.sharing(server, &SharingEvent::TakeKeys { now })
+}
+
+/// The key versions of `list` that wait on the server for `phone`'s user.
+fn keys_waiting(server: &Server, phone: &Phone, list: &str) -> i64 {
+    server.count(&format!(
+        "select count(*) from space_shares where space_id = '{list}' and kind = 'key' \
+         and to_user = '{}'",
+        phone.user_id
+    ))
+}
+
+/// The key version `user` says they hold in `list`, as `phone` has it.
+fn said(phone: &Phone, list: &str, user: &str) -> Option<u64> {
+    let all = phone.store.all().unwrap().into_iter();
+    all.filter(|r| r.space_id == list)
+        .filter_map(|r| r.payload)
+        .filter(|p| p["type"] == "member" && p["fields"]["user"] == json!(user))
+        .filter_map(|p| p["fields"]["keyVersion"].as_u64())
+        .max()
+}
+
+/// Bob's app is closed; Alice takes Carol out, so the list has a new key, and adds "Bread" under
+/// it. Bob's next sync alone doesn't show it: his key waits on the server.
+fn new_key_while_closed(server: &Server) -> (Phone, Phone, String) {
+    let (mut alice, mut bob, list) = shared(server);
+    let carol = joined(server, &mut alice, &list, "carol");
+    assert_eq!(bob.sync(server), None);
+    closed(server, &mut bob, "bob");
+    let event = SharingEvent::Remove {
+        now: alice.now(),
+        list: list.clone(),
+        user: carol.user_id.clone(),
+    };
+    assert_eq!(alice.sharing(server, &event), removed());
+    write_title(server, &mut alice, &list, "Bread");
+    assert_eq!(alice.sync(server), None);
+    assert_eq!(bob.sync(server), None);
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
+    assert_eq!(bob.title(&task(2)), None);
+    assert!(keys_waiting(server, &bob, &list) > 0);
+    (alice, bob, list)
+}
+
+/// FzAguOUx: with the app closed, the background sync takes a list's new key too: what's written
+/// under it shows, and the list says that he holds it. An invitation waits for the open app.
+#[test]
+fn a_closed_app_takes_a_lists_new_key() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = new_key_while_closed(&server);
+    let mut dan = sign_up(&server, &alice.clock.clone(), "dan");
+    let other = make_list(&server, &mut dan, "dan", &task(7), "Tent");
+    open(&server, &mut dan);
+    assert_eq!(dan.sync(&server), None);
+    let out = invite(&server, &mut dan, &other, "bob", None);
+    assert!(matches!(out, Outcome::Invited { .. }), "{out:?}");
+
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(
+        take_keys(&server, &mut bob),
+        Outcome::KeysTaken { lists: 1 }
+    );
+    assert_eq!(key_version(&bob, &list), 2);
+    assert_eq!(bob.title(&task(2)), Some(json!("Bread")));
+    assert_eq!(keys_waiting(&server, &bob, &list), 0);
+    // The owner hears it without Bob opening the app.
+    assert_eq!(alice.sync(&server), None);
+    assert_eq!(said(&alice, &list, &bob.user_id), Some(2));
+    // Dan's invitation: neither joined nor answered.
+    assert_eq!(role_on_server(&server, &bob.user_id, &other), "");
+    assert_eq!(invitation(&server, &mut bob).space_id, other);
+    // Nothing more to take.
+    assert_eq!(
+        take_keys(&server, &mut bob),
+        Outcome::KeysTaken { lists: 0 }
+    );
+    assert!(bob.warnings.is_empty(), "{:?}", bob.warnings);
+}
+
+/// With nothing waiting, as on nearly every run, the shares aren't asked for.
+#[test]
+fn a_closed_app_asks_for_keys_only_when_something_waits() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (_alice, mut bob, _list) = shared(&server);
+    closed(&server, &mut bob, "bob");
+    assert_eq!(bob.sync(&server), None);
+    let now = bob.now();
+    let mut asked = Vec::new();
+    drive(
+        &server,
+        &mut bob,
+        ensydo_core::Event::Sharing(SharingEvent::TakeKeys { now }),
+        |_, method, path| asked.push(format!("{method} {path}")),
+    );
+    assert_eq!(asked, Vec::<String>::new());
+}
+
+/// Closed at any point on the way (the app opens, Android stops the job): the next run does the
+/// rest, and nothing that showed before is gone meanwhile.
+#[test]
+fn a_closed_app_cut_off_anywhere_takes_the_key_the_next_time() {
+    let mut whole = false;
+    for step in 0..60 {
+        let Some(server) = Server::start_discoverable() else {
+            return;
+        };
+        let (mut alice, mut bob, list) = new_key_while_closed(&server);
+        let now = bob.now();
+        let event = SharingEvent::TakeKeys { now };
+        let cut = cut_after(&server, &mut bob, "bob", step, event);
+        assert_eq!(bob.title(&task(1)), Some(json!("Milk")), "{step}");
+        assert_eq!(bob.sync(&server), None);
+        let out = take_keys(&server, &mut bob);
+        assert!(matches!(out, Outcome::KeysTaken { .. }), "{step}: {out:?}");
+        assert_eq!(bob.title(&task(2)), Some(json!("Bread")), "{step}");
+        assert_eq!(keys_waiting(&server, &bob, &list), 0, "{step}");
+        assert_eq!(alice.sync(&server), None);
+        assert_eq!(said(&alice, &list, &bob.user_id), Some(2), "{step}");
+        if !cut {
+            assert!(step > 3, "never cut off halfway");
+            whole = true;
+            break;
+        }
+    }
+    assert!(whole, "cut off every time");
+}
+
+/// The server not answering, or its answer lost: an error, and the next run takes the key.
+#[test]
+fn a_closed_app_takes_the_key_after_a_failed_request() {
+    for path in ["/shares", "/sync/push", "/accept"] {
+        for fault in [Fault::Unavailable, Fault::LoseAnswer, Fault::Unsent] {
+            let Some(server) = Server::start_discoverable() else {
+                return;
+            };
+            let (_alice, mut bob, list) = new_key_while_closed(&server);
+            bob.faults.push((path.into(), fault));
+            let out = take_keys(&server, &mut bob);
+            assert!(bob.faults.is_empty(), "{path} was never asked");
+            assert!(matches!(out, Outcome::Failed(_)), "{path}: {out:?}");
+            assert_eq!(bob.sync(&server), None);
+            let out = take_keys(&server, &mut bob);
+            assert!(matches!(out, Outcome::KeysTaken { .. }), "{path}: {out:?}");
+            assert_eq!(bob.title(&task(2)), Some(json!("Bread")), "{path}");
+            assert_eq!(keys_waiting(&server, &bob, &list), 0, "{path}");
+        }
+    }
+}
+
+/// By the open app's rules: a key that isn't from the list's owner stays on the server and isn't
+/// stored, one that doesn't open is declined.
+#[test]
+fn a_closed_app_takes_a_key_only_from_the_lists_owner() {
+    for stays in [true, false] {
+        let Some(server) = Server::start_discoverable() else {
+            return;
+        };
+        let (mut alice, mut bob, list) = new_key_while_closed(&server);
+        let dan = joined(&server, &mut alice, &list, "dan");
+        let change = if stays {
+            format!("from_user = '{}'", dan.user_id)
+        } else {
+            "sealed = overlay(sealed placing 'AAAAAAAA' from 40)".to_owned()
+        };
+        let before = keys_waiting(&server, &bob, &list);
+        server.exec(&format!(
+            "update space_shares set {change} where space_id = '{list}' and kind = 'key' \
+             and to_user = '{}'",
+            bob.user_id
+        ));
+        assert_eq!(bob.sync(&server), None);
+        assert_eq!(
+            take_keys(&server, &mut bob),
+            Outcome::KeysTaken { lists: 0 }
+        );
+        assert_eq!(key_version(&bob, &list), 1, "{change}");
+        assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
+        let left = if stays { before } else { 0 };
+        assert_eq!(keys_waiting(&server, &bob, &list), left, "{change}");
+    }
+}
+
+/// A viewer takes it too; they can't write in the list, so nothing is written there for them, also
+/// when only the sync that comes with the key tells them that they're a viewer now.
+#[test]
+fn a_viewers_closed_app_takes_a_lists_new_key() {
+    for told_before in [true, false] {
+        let Some(server) = Server::start_discoverable() else {
+            return;
+        };
+        let (mut alice, mut bob, list) = new_key_while_closed(&server);
+        let event = SharingEvent::SetRole {
+            now: alice.now(),
+            list: list.clone(),
+            user: bob.user_id.clone(),
+            role: Role::Viewer,
+        };
+        assert_eq!(alice.sharing(&server, &event), Outcome::RoleSet);
+        if told_before {
+            assert_eq!(bob.sync(&server), None);
+        }
+        let before = said(&bob, &list, &bob.user_id);
+        assert_ne!(before, Some(2));
+        assert_eq!(
+            take_keys(&server, &mut bob),
+            Outcome::KeysTaken { lists: 1 }
+        );
+        assert_eq!(bob.title(&task(2)), Some(json!("Bread")));
+        assert_eq!(said(&bob, &list, &bob.user_id), before, "{told_before}");
+        assert_eq!(keys_waiting(&server, &bob, &list), 0);
+        assert_eq!(bob.sync(&server), None);
+        assert!(bob.warnings.is_empty(), "{:?}", bob.warnings);
+    }
+}
+
+/// What came in with the key is told like what the sync itself brings: a task Alice assigned to
+/// Bob under a key his closed app didn't have.
+#[test]
+fn a_task_that_comes_with_the_key_is_told() {
+    use ensydo_core::screens::{Event as ScreensEvent, Screen, ScreenKey};
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = new_key_while_closed(&server);
+    let task_for_bob = json!({
+        "title": "Post", "order": "a2", "assignee": bob.user_id, "assignedBy": alice.user_id,
+    });
+    put(&server, &mut alice, &list, &task(3), task_for_bob);
+    // (`follow` without the invitations: a background core shows none.)
+    let now = bob.now();
+    let start = ScreensEvent::Start {
+        now,
+        zone: "Europe/Berlin".into(),
+        me: Some(bob.user_id.clone()),
+        inbox_name: "Inbox".into(),
+        language: ensydo_core::screens::Language {
+            language: "en".into(),
+            day_first: true,
+        },
+        week_starts_on: None,
+        server: None,
+        email: Some(email("bob")),
+    };
+    bob.run(&server, ensydo_core::Event::Screens(start));
+    assert_eq!(bob.sync(&server), None);
+    let out = take_keys(&server, &mut bob);
+    assert_eq!(out, Outcome::KeysTaken { lists: 1 });
+    let show = ScreensEvent::Show {
+        key: ScreenKey::Notices,
+    };
+    bob.run(&server, ensydo_core::Event::Screens(show));
+    match bob.core.screen(&ScreenKey::Notices) {
+        Some(Screen::Notices(n)) => {
+            assert!(n.events.iter().any(|e| e.task_id == task(3)), "{n:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+}

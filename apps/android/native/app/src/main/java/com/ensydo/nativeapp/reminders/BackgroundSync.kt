@@ -47,9 +47,10 @@ import org.json.JSONObject
 /**
  * Sync in the background (reminders.push-choice, step 1; a1jkqT0O), as the Capacitor app's
  * BackgroundWork: every 15 minutes, with a network, what other devices changed comes down while
- * the app is closed, the server is told the reminders' schedule (for the reminder emails and the
- * user's other devices; the core's `reminder` `upload`, which waits for the records the pull
- * brought), the alarms are set again from the core's alarms screen and others' news in shared
+ * the app is closed, with the new keys of shared lists that wait for this user (the core's
+ * `takeKeys`: without them what's written since stays hidden), the server is told the reminders'
+ * schedule (for the reminder emails and the user's other devices; the core's `reminder` `upload`,
+ * which waits for the records the pull brought), the alarms are set again from the core's alarms screen and others' news in shared
  * lists is posted (the core's notices screen, [ActivityNotices]). Everything it changes is
  * the core's work; this only schedules it and keeps what the core worked out.
  *
@@ -65,13 +66,19 @@ import org.json.JSONObject
 object BackgroundSync {
     private const val TAG = "EnsydoSync"
 
-    /** The longest a run takes, opening to closing: well inside WorkManager's 10 minutes. */
-    private const val BUDGET_MS = 90_000L
+    /**
+     * The longest a run takes, opening to closing: well inside WorkManager's 10 minutes. More than
+     * the steps below together, so that what the sync brought always reaches the alarms.
+     */
+    private const val BUDGET_MS = 110_000L
 
     /** How long the sync may take of it. */
     private const val SYNC_MS = 60_000L
 
-    /** How long the upload may take after it. */
+    /** How long taking the shared lists' new keys may take after it. */
+    private const val KEYS_MS = 20_000L
+
+    /** How long the upload may take after them. */
     private const val UPLOAD_MS = 15_000L
 
     enum class Outcome {
@@ -101,6 +108,12 @@ object BackgroundSync {
 
         /** Whether it did with its own code: the session is over ([endedSession]). */
         val over: Boolean get() = false
+
+        /**
+         * Takes the new keys of shared lists that wait on the server and brings in what's written
+         * under them. Left for the next run (or the open app) when it fails.
+         */
+        fun keys() = Unit
 
         /** Tells the server the reminders' schedule, after the sync's records are in. */
         fun upload()
@@ -219,6 +232,9 @@ object BackgroundSync {
                 if (s.ended) runCatching { DeviceKeys(c).ended(s, false) }
                 // The app opening meanwhile uploads after its own sync, and its alarms watch arms.
                 if (stop()) return Outcome.Skipped
+                // Before the alarms, the widget and the news: they show what came with a key too.
+                steps.keys()
+                if (stop()) return Outcome.Skipped
                 steps.upload()
                 // Kept under the gate: the app's core, opened after this one, keeps newer ones.
                 val saved = steps.alarms()?.let { AlarmBook.save(c, it) } == true
@@ -264,6 +280,10 @@ object BackgroundSync {
     /** The same for an unlock's failure, which has the server's code (http.rs `unauthenticated`) or, without one, the status. */
     internal fun refusedUnlock(code: String?) = code == "unauthenticated" || code == "http_401"
 
+    /** The result in a note that says taking keys ended (the core's sharing `done` effect), else null. */
+    internal fun keysResult(note: Any): JSONObject? =
+        (note as? JSONObject)?.takeIf { it.optJSONObject("call")?.optString("call") == TAKE_KEYS }?.optJSONObject("result")
+
     internal class CoreSteps(private val d: Driver, private val notes: ReminderActions.Notes, private val deadline: Long) : Steps {
         override var ended = false
             private set
@@ -281,6 +301,13 @@ object BackgroundSync {
             over = endedSession((end as? SyncNote.Failed)?.error)
             if (end != SyncNote.Synced) Log.w(TAG, "the background sync didn't end well: ${(end as? SyncNote.Failed)?.error ?: "timeout"}")
             return end == SyncNote.Synced
+        }
+
+        override fun keys() {
+            d.send { com.ensydo.nativeapp.AppViewModel.event("sharing", "takeKeys").put("now", System.currentTimeMillis()) }
+            val end = notes.await(KEYS_MS) { keysResult(it) }
+            // (The code only: never what a list holds.)
+            if (end?.optString("outcome") != KEYS_TAKEN) Log.w(TAG, "the lists' new keys weren't taken: ${end?.optString("code") ?: "timeout"}")
         }
 
         override fun upload() {
@@ -324,6 +351,10 @@ object BackgroundSync {
 
     /** How long the notices may take to be worked out. */
     private const val NOTICES_MS = 5_000L
+
+    /** The core's `call` taking keys ends with (`Call::TakeKeys`), and its `outcome` when it went well (`Outcome::KeysTaken`). */
+    private const val TAKE_KEYS = "takeKeys"
+    private const val KEYS_TAKEN = "keysTaken"
 
     /** The core's `call` an upload ends with (`Call::RemindersUploaded`). */
     private const val UPLOADED = "remindersUploaded"
