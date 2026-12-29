@@ -1247,6 +1247,23 @@ fn whether_the_account_has_an_earlier_add_is_checked_without_the_bundle() {
     assert!(account.server.len() >= 2);
 }
 
+/// Once the account has had all of an Add, what is deleted for good on another device later isn't
+/// missing: no question about it, so no second copy.
+// @feature:sync.local-tasks-choice
+#[test]
+fn what_another_device_deletes_after_the_account_had_it_all_is_not_missing() {
+    let (_, bundle, _) = packed();
+    let mut account = Device::open(ACCOUNT, 0x22, 2);
+    account.sync();
+    let add = json!({"event": "addLocal", "bundle": bundle.expose(), "join": true});
+    assert!(added(account.account(add)).0);
+    // As a pull does that says it's gone.
+    assert!(account.records.remove("t1").is_some());
+    let (synced, skipped, _) =
+        added(account.account(json!({"event": "checkLocal", "from": LOCAL})));
+    assert_eq!((synced, skipped), (true, 0));
+}
+
 /// An Add that couldn't push, then the store cleared (a forced log-out) and the same account
 /// logged into again: the check never says synced over a store that hasn't the Add, so the
 /// bundle (the only copy of what wasn't pushed) isn't dropped (round 3, H1).
