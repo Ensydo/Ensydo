@@ -54,6 +54,7 @@ import {
   type GroupDrop,
 } from './group-drop.js';
 import { quickDate } from './quick-edit.js';
+import { putBack, undoItems } from './put-back.js';
 import type { Workspace } from './workspace.svelte.js';
 
 /** How long a finger holds a task still before letting go selects it (aflUdm3v: 1.5 s) */
@@ -949,7 +950,8 @@ export class Drag {
     const drop: GroupDrop = groupChanges(task, from, key, config.group, today, label ?? '');
     const changes = { ...drop.changes };
     const labels = [...drop.labels];
-    if (this.many || drop.toList) return { key, from, label: label ?? '', drop, changes, labels };
+    if (this.#withOthers(id) || drop.toList)
+      return { key, from, label: label ?? '', drop, changes, labels };
     const list = ids[key]!;
     const at = list.indexOf(id);
     const prev = tasks.get(list[at - 1] ?? '');
@@ -981,7 +983,8 @@ export class Drag {
     const plan = task && this.#groupPlan(task, ids, startIds);
     if (!task || !plan) return done();
     const { key, from, label, drop, changes, labels } = plan;
-    if (this.many) return this.#groupDroppedMany(drop, from, key, label);
+    // (Not `many`: the drag is over by now.)
+    if (this.#withOthers(id)) return this.#groupDroppedMany(drop, from, key, label);
     if (drop.toList) {
       done();
       return ws.act.move(task, drop.toList, null);
@@ -1021,20 +1024,20 @@ export class Drag {
     if (!writes.length) return;
     const { data } = this.#ws;
     await data.updateItems(writes.map(({ t, d }) => ({ id: t.id, changes: d.changes })));
-    const labels = writes[0]!.d.labels;
-    undoable(
-      labels.join(' · '),
-      () =>
-        data.updateItems(
-          writes.map(({ t, d }) => ({
-            id: t.id,
-            changes: Object.fromEntries(
-              Object.keys(d.changes).map((k) => [k, t[k as keyof Task]]),
-            ) as Partial<ItemValues>,
-          })),
-        ),
-      { short: labels[0], line: labels.slice(1).join(' · ') || undefined },
+    const back = await putBack(
+      data.engine(),
+      writes.map(({ t, d }) => ({
+        id: t.id,
+        changes: Object.fromEntries(
+          Object.keys(d.changes).map((k) => [k, t[k as keyof Task]]),
+        ) as Partial<ItemValues>,
+      })),
     );
+    const labels = writes[0]!.d.labels;
+    undoable(labels.join(' · '), () => undoItems(data, back), {
+      short: labels[0],
+      line: labels.slice(1).join(' · ') || undefined,
+    });
   }
 
   /** Over Quick edit (true): it lights, opens after a hold, and its target is under the pointer. */
@@ -1090,7 +1093,10 @@ export class Drag {
     const many = this.#withOthers(task.id);
     const date = quickDate(target, today);
     if (date !== undefined) {
-      if (many) return ws.batch.actions.ondue({ start: date ? { date, time: null } : null });
+      if (many) {
+        await ws.batch.actions.ondue({ start: date ? { date, time: null } : null });
+        return;
+      }
       const changes = dayChanges(task, date);
       if (!Object.keys(changes).length) return;
       const was = Object.fromEntries(
