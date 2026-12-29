@@ -6,6 +6,7 @@ for it: the page, the open task, the typed text, the changes the server hasn't g
 
 Every case runs, also after one that failed; the exit code says whether all passed."""
 
+import subprocess
 import sys
 import tempfile
 import time
@@ -41,7 +42,7 @@ class Cases(User):
         self.phone.die()
         time.sleep(1)
         # A person opens it from the launcher; Android may have done so itself.
-        self.phone.leave()
+        self.phone.to_launcher()
         self.phone.open()
 
     def again(self, end, title):
@@ -302,7 +303,7 @@ def main():
             try:
                 getattr(cases, name)(getattr(cases, end))
                 print(f"ok      {case} ({time.monotonic() - start:.0f} s)", flush=True)
-            except (Broken, Missed, RuntimeError, OSError, AttributeError) as e:
+            except (Broken, Missed, RuntimeError, OSError, AttributeError, subprocess.TimeoutExpired) as e:
                 why = str(e) if isinstance(e, Broken) else traceback.format_exc()
                 print(f"BROKEN  {case}: {why}", flush=True)
                 broken.append(case)
