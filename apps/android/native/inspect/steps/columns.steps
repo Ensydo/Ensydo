@@ -8,6 +8,11 @@ wait 800
 screen 840x1100
 wait 2500
 shot w840-none
+tap more
+wait 800
+shot w840-more
+back
+wait 600
 record start panel-in
 tap "row:Call the dentist"
 wait 900
@@ -51,8 +56,8 @@ wait 600
 tap nav-browse
 wait 1000
 shot browse
-tap "~Website relaunch"
-wait 4000
+tap "Upcoming"
+wait 2500
 shot page-changed
 screen 620x900
 wait 2500
@@ -86,6 +91,16 @@ shot w1280-inbox
 tap "~Website relaunch"
 wait 3000
 shot w1280-none
+tap "~Page 2"
+wait 1200
+shot w1280-open
+tap more
+wait 800
+shot w1280-more
+back
+wait 800
+back
+wait 800
 tap new-task
 wait 1200
 type "Typed on the way"
