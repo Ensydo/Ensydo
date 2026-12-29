@@ -161,6 +161,9 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
     let measured = 0;
     /** Steps the stage couldn't do then (no row to tap, nothing for Back to close) */
     const skipped: string[] = [];
+    /** What each step did, told when one couldn't be done: that says it was an earlier one's tap */
+    const story: string[] = [];
+    await hearTaps(page);
     for (const [i, action] of scenario.sequence.entries()) {
       if (NOT_HERE[id]?.includes(i)) continue;
       const gesture = await stage.gesture(action);
@@ -175,6 +178,9 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
       const before = await boxOf(page, root);
       const rec = await record(page, cdp, gesture);
       const after = await boxOf(page, root);
+      story.push(
+        `${name}: ${before ? 'open' : 'nothing open'} → ${after ? 'open' : 'nothing open'}; ${await tapsHeard(page)}`,
+      );
       for (const m of rec.missed) skipped.push(`${name} (its ${m})`);
       // A sheet coming or going isn't a change in it: the shade darkens as it rises.
       const box = root === SHEET ? before && after : (after ?? before);
@@ -240,7 +246,7 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
     // (path-phone-one's open-close went Back before its card had an entry, so it only opened and
     // the open after it had no row to tap, fl41i2A0).
     expect(found, `${id}: card frames (motion-results/card-frames/${id})`).toEqual([]);
-    expect(skipped, `${id}: steps that couldn't be done`).toEqual([]);
+    expect(skipped, `${id}: steps that couldn't be done\n${story.join('\n')}`).toEqual([]);
   });
 }
 
@@ -332,6 +338,37 @@ async function boxOf(page: Page, root: string): Promise<Box | null> {
         }
       : null;
   }, root);
+}
+
+/** Notes what reaches the page of a tap (tapsHeard) */
+async function hearTaps(page: Page) {
+  await page.evaluate(() => {
+    const w = window as { tapsHeard?: string[] };
+    w.tapsHeard = [];
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'popstate'])
+      addEventListener(
+        type,
+        (e) => {
+          const at =
+            e instanceof MouseEvent ? ` ${Math.round(e.clientX)},${Math.round(e.clientY)}` : '';
+          const on = e.target instanceof Element ? e.target.closest('[data-testid]') : null;
+          const card = document.querySelector('[data-float-card]');
+          w.tapsHeard!.push(
+            `${Math.round(performance.now())} ${type}${at}${on ? ` on ${on.getAttribute('data-testid')}` : ''} (${card ? `card${card.matches('[data-closing], [data-leaving]') ? ' closing' : ''}` : 'no card'})`,
+          );
+        },
+        { capture: true, passive: true },
+      );
+  });
+}
+
+/** What came since the last call, by hearTaps */
+async function tapsHeard(page: Page) {
+  const heard = await page.evaluate(() => {
+    const w = window as { tapsHeard?: string[] };
+    return w.tapsHeard?.splice(0) ?? [];
+  });
+  return heard.length ? heard.join(', ') : 'no tap heard';
 }
 
 interface Frame {
