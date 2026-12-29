@@ -19,6 +19,7 @@ import { World, type Person } from '@ensydo/test-support/test-world';
 import fc from 'fast-check';
 import { expect, vi } from 'vitest';
 import { backupKey, makeBackup, readHead, restoreFrom } from '../backup';
+import type { EnsydoDb } from '../storage';
 
 vi.stubGlobal('navigator', { storage: { estimate: async () => ({ quota: 1e9, usage: 0 }) } });
 
@@ -472,10 +473,23 @@ export function restoredTo(
   };
 }
 
+/** Someone on a device that keeps files, as the app does (`cache`) */
+export type Keeper = Person & { files?: EnsydoDb };
+
+/** What a device keeps of files: the part of the app's database that a restore writes to */
+export function fileCache() {
+  const kept = new Map<string, { id: string; data: Uint8Array }>();
+  const files = {
+    get: async (id: string) => kept.get(id),
+    put: async (f: { id: string; data: Uint8Array }) => void kept.set(f.id, f),
+  };
+  return { files } as unknown as EnsydoDb;
+}
+
 export async function restore(
   b: Backup,
   a: Alone,
-  into: Person,
+  into: Keeper,
   o: { join?: boolean; synced?: () => Promise<void> } = {},
 ) {
   const { engine } = into;
@@ -503,10 +517,16 @@ export async function restore(
   };
   let ids: Pick<Restored, 'spaces' | 'items'> = { spaces: {}, items: {} };
   engine.restoreBackup = async (...args) => (ids = await real(...args)) as never;
-  const out = await restoreFrom(b.file, engine, null, o.synced ?? (() => engine.sync()), {
-    ...(into.masterKey === a.me.masterKey ? {} : { masterKey: b.masterKey }),
-    ...(o.join ? { join: true } : {}),
-  });
+  const out = await restoreFrom(
+    b.file,
+    engine,
+    into.files ?? null,
+    o.synced ?? (() => engine.sync()),
+    {
+      ...(into.masterKey === a.me.masterKey ? {} : { masterKey: b.masterKey }),
+      ...(o.join ? { join: true } : {}),
+    },
+  );
   engine.restoreBackup = real;
   engine.files.put = put;
   expect(out.failedFiles).toBe(viewed);
