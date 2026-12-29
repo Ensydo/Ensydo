@@ -17,6 +17,7 @@ generic until devices can be named.
   those devices, not this one, is the user's own from elsewhere (core's `ownEditsFrom`, from the
   engine's `Received` before/after); other members' and agents' edits aren't (agents have their
   own users). The server learns nothing new beyond one opaque record per device.
+  The CLI writes no such record, so its edits show no card: one per command would only be noise.
 - **Live only:** a value stamped more than 2 minutes before it arrives isn't told, so a device
   that catches up after a while stays silent.
 - **Meaningful edits only:** title, description, dates, reminders, repeat, priority, tags,
