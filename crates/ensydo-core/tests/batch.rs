@@ -913,11 +913,13 @@ fn a_task_restored_from_a_deleted_list_goes_to_the_inbox_and_says_so() {
     assert_eq!(in_list(&w, "l1").len(), 1);
     assert_eq!(titled(&w, "l1", "b")["deletedAt"], json!(GONE));
 
-    // Undo: into the trash again, but the Inbox's.
+    // Undo: into the trash again, but the Inbox's, and no subtask is left loose there.
     let there = there.clone();
     done_well(&undo(&mut w, &u));
     assert!(field(&w, &there, "deletedAt").is_string());
-    assert_eq!(titled(&w, "in", "a1")["deletedAt"], Value::Null);
+    assert!(titled(&w, "in", "a1")["deletedAt"].is_string());
+    assert_eq!(titled(&w, "in", "a1")["parent"], json!(there));
+    assert_eq!(titled(&w, "in", "a2")["deletedAt"], json!(GONE));
     assert_eq!(in_list(&w, "l1").len(), 1);
 }
 
