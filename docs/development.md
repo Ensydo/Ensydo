@@ -178,7 +178,12 @@ RANDOM_SEED=4711 RANDOM_MINUTES=10 pnpm test:e2e random-user -g phone --retries=
 - **`missed`** in its log is a step the screen had nothing for, not an error. Many of them (over a fifth) fail the run: then a button was renamed or moved and the test needs the change too.
 - A new thing people can do gets a step: a method, and its weight in `STEPS`. The step tells the model what must have changed (`#change`).
 
-`interrupted.spec.ts` is its strict half: the tab reloaded, closed or killed right after each kind of change, no connection, two tabs.
+`random-together.ts` is several of them at once: two devices of one account and another member of the shared list, all in the same three tasks, with a connection or without. Nobody can say beforehand what those tasks look like then, so after every ten steps each, all devices sync and it checks what must hold in any order: they hold the same, every word anyone wrote is still somewhere a person finds it (a task, the trash, a draft, the history), and nothing is there twice. Every word is written once, so a red run names who wrote it, when and where. What each does is the seed's, which device is first isn't: try a red seed a few times.
+
+- A pull request does one round. Every night `nightly.yml`'s `web-user` does 25 minutes. By hand: `RANDOM_SEED=4711 RANDOM_ROUNDS=5 pnpm test:e2e random-together --retries=0`.
+- Left alone on purpose: two devices moving one task in the same round ([two copies are right then](decisions/two-copies-of-a-task-moved-to-one-list-at-once-become-one.md)), and a push cut off before its answer (Zyx6h8Tk).
+
+`interrupted.spec.ts` is the strict half: the tab reloaded, closed or killed right after each kind of change, no connection, two tabs.
 
 ### Against the Docker image
 

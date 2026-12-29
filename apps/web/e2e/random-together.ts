@@ -248,12 +248,19 @@ export class RandomHand {
     const task = await this.#task();
     const field = this.#detail.getByRole('textbox', { name: /^(Description|Note)$/ });
     await field.focus({ timeout: PRESS });
+    // The editor puts its own cursor back just after it's focused: a person's keys come later.
+    const key = async (k: string) => {
+      await this.page.waitForTimeout(60);
+      await field.press(k, { timeout: PRESS });
+    };
     const empty = !(await field.innerText({ timeout: PRESS })).trim();
     const top = !empty && this.#chance(0.3);
-    await field.press(top ? 'Control+Home' : 'Control+End', { timeout: PRESS });
-    if (!empty && !top) await field.press('Enter', { timeout: PRESS });
+    await key(top ? 'Control+Home' : 'Control+End');
+    if (!empty) await key('Enter');
+    // (The empty line made first, then written in: nobody else's line is ever changed.)
+    if (top) await key('Control+Home');
+    await this.page.waitForTimeout(60);
     await this.#type(field, this.#ledger.word(), top ? 'line on top' : 'line', task);
-    if (top) await field.press('Enter', { timeout: PRESS });
     // The cursor stays in it more often than not: what comes in then waits until it's left.
     await this.#pause();
     if (this.#chance(0.25)) await this.home();
@@ -654,11 +661,14 @@ export function wrong(all: HeldBy[], ledger: Ledger, spaces: Set<string>): strin
   for (const [key, of] of byKey) {
     const written = ledger.words.get(key);
     const copies = ledger.copies.get(written?.task ?? key) ?? 0;
-    const open = of.filter((i) => !i.f.occurrence);
+    // Ticked, the repeating task goes on and leaves a done copy without its repeat.
+    const done = (i: (typeof of)[number]) => key === DAILY && !i.f.repeat && !!i.f.completedAt;
+    const open = of.filter((i) => !done(i));
     if (open.length > 1 + copies)
       out.push(`TWICE: ${open.length} tasks ${key}, ${copies} copies made:\n    ${listed(open)}`);
-    const days = of.flatMap((i) => (i.f.occurrence ? [canonical(i.f.occurrence)] : []));
-    if (key === DAILY && new Set(days).size < days.length)
+    const days = of.filter(done).map((i) => canonical(i.f.start));
+    // (Moved by one while another ticked it where it was: two tasks were done, as `movers` says.)
+    if (!ledger.movers.has(key) && new Set(days).size < days.length)
       out.push(`TWICE: ${key} done twice for a day:\n    ${listed(of)}`);
   }
   const comments = count(
