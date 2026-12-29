@@ -26,6 +26,8 @@ mkdir -p "$XDG_CONFIG_HOME"
 email=alex@example.test
 password="Inspect$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
 ENSYDO_PASSWORD=$password "${cli[@]}" signup "$url" "$email" </dev/null
+# On the account's list of devices, which the CLI leaves to the apps: the phone says what it changed.
+"${cli[@]/ensydo.mjs/listed.mjs}" "$XDG_CONFIG_HOME/ensydo"
 seed >"$out/seed.log" 2>&1 || { tail -20 "$out/seed.log" >&2; exit 1; }
 # For its page's picture: by then the logins are too old to add one without the password.
 "${cli[@]}" agent add Claude >/dev/null
