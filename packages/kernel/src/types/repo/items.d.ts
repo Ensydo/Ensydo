@@ -139,6 +139,17 @@ export declare function descendantIds(engine: SyncEngine, id: string): Promise<s
  */
 export declare function trashTree(engine: SyncEngine, id: string): Promise<string[]>;
 /**
+ * Takes a task out of the trash. One whose list is itself in the trash goes to the user's Inbox,
+ * all its subtasks along (a move: new IDs, `moved` as `moveTree`'s); the list stays deleted.
+ * `inbox`: that Inbox, or null when the task is back in its list. Null: it isn't in the trash.
+ * Throws, with nothing changed, when it can't go there (a view-only list, its files offline).
+ */
+export declare function restoreItem(
+  engine: SyncEngine,
+  id: string,
+  moved?: (from: string, to: string) => Promise<void> | void,
+): Promise<{ id: string; inbox: string | null } | null>;
+/**
  * Moves a task with its subtasks to another list (under `parent` there, or at the top). Moving
  * makes copies with new IDs (`moveItem`), so the subtasks are pointed at their parent's copy.
  * `moved` is called with each task's ID before and after. Returns the task's new ID.

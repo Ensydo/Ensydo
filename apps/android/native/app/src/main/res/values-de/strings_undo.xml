@@ -20,6 +20,10 @@
         <item quantity="one">%1$d Aufgabe nach %2$s verschoben</item>
         <item quantity="other">%1$d Aufgaben nach %2$s verschoben</item>
     </plurals>
+    <plurals name="toast_restored_to_inbox">
+        <item quantity="one">In deinem Eingang wiederhergestellt, denn ihre Liste ist gelöscht</item>
+        <item quantity="other">%d Aufgaben in deinem Eingang wiederhergestellt, denn ihre Liste ist gelöscht</item>
+    </plurals>
     <plurals name="toast_batch_to_notes">
         <item quantity="one">In eine Notiz umgewandelt</item>
         <item quantity="other">%d Einträge in Notizen umgewandelt</item>

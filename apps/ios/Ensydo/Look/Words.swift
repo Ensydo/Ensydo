@@ -363,6 +363,11 @@ enum Words {
     case "moved" where done.inbox || done.list != nil:
       String(
         localized: "\(done.count) tasks moved to \(done.list ?? String(localized: "Inbox"))")
+    // @feature:history.trash
+    case "restoredToInbox" where done.count == 1:
+      String(localized: "Restored to your Inbox, because its list is deleted")
+    case "restoredToInbox":
+      String(localized: "\(done.count) tasks restored to your Inbox, because their list is deleted")
     case "kinded" where done.into == "note":
       String(localized: "\(done.count) tasks turned into notes")
     case "kinded": String(localized: "\(done.count) notes turned into tasks")

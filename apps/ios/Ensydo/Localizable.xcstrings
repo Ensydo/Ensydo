@@ -2017,6 +2017,16 @@
         }
       }
     },
+    "%lld tasks restored to your Inbox, because their list is deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Aufgaben in deinem Eingang wiederhergestellt, denn ihre Liste ist gelöscht"
+          }
+        }
+      }
+    },
     "%lld tasks turned into notes": {
       "localizations": {
         "de": {
@@ -12747,6 +12757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgabe %@ wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restored to your Inbox, because its list is deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In deinem Eingang wiederhergestellt, denn ihre Liste ist gelöscht"
           }
         }
       }
