@@ -132,6 +132,8 @@ fun PullSearch(listState: LazyListState, ui: Chrome, content: @Composable () -> 
     val fromTop = remember { booleanArrayOf(false) }
     // How far this drag has scrolled things back up, on balance (px).
     val up = remember { floatArrayOf(0f) }
+    // What came in with the scroll now going through (px): a board's header takes some of it on the way down.
+    val came = remember { floatArrayOf(0f) }
     val done = remember { booleanArrayOf(false) }
     // A finger is on the page (holding or swiping a row scrolls nothing).
     val touched = remember { booleanArrayOf(false) }
@@ -172,15 +174,18 @@ fun PullSearch(listState: LazyListState, ui: Chrome, content: @Composable () -> 
         object : NestedScrollConnection {
             // Back up while pulled: the travel goes first, then the list scrolls.
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || available.y >= 0f || pull.travel <= 0f) return Offset.Zero
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                came[0] = available.y
+                if (available.y >= 0f || pull.travel <= 0f) return Offset.Zero
                 val (took, _) = pull.pull(available.y)
+                came[0] -= took
                 scope.launch { shown.snapTo(pull.travel) }
                 return Offset(0f, took)
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
-                up[0] += consumed.y
+                up[0] += came[0] - available.y
                 // (A pixel's rounding aside.)
                 if (available.y <= 0f || !fromTop[0] || done[0] || up[0] > 1f) return Offset.Zero
                 // A peek still showing: the finger takes over.
