@@ -23,8 +23,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
@@ -33,6 +38,7 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.board.BoardColumns
 import com.ensydo.nativeapp.screens.board.BoardJumpMenu
+import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.screens.board.jumpSpot
 import com.ensydo.nativeapp.screens.board.sampleBoard
 import com.ensydo.nativeapp.ui.Bar
@@ -109,6 +115,21 @@ class JumpAbovePlusTest : NotesComposeTest() {
             }
         }
         rule.waitForIdle()
+    }
+
+    @Composable
+    private fun BoxScope.Board(board: BoardModel) {
+        val row = rememberLazyListState()
+        BoardColumns(board, showDone = false, ui = ui, onOpenTask = {}, onCheck = { _, _ -> }, state = row)
+        BoardJumpMenu(board, row, Modifier.align(Alignment.BottomEnd).then(jumpSpot()), ui)
+    }
+
+    /** The sample board, its first column longer than the screen. */
+    private fun longBoard(): BoardModel {
+        val first = sampleBoard.columns.first()
+        val card = first.cards.first()
+        val cards = List(30) { i -> card.copy(row = card.row.copy(task = card.row.task.copy(id = "long$i", title = "Call number $i"))) }
+        return sampleBoard.copy(columns = listOf(first.copy(cards = cards, count = 30)) + sampleBoard.columns.drop(1))
     }
 
     @Composable
@@ -229,12 +250,20 @@ class JumpAbovePlusTest : NotesComposeTest() {
     // @feature:views.jump-menu
     @Test
     fun a_boards_is_there_too() {
-        page {
-            val row = rememberLazyListState()
-            BoardColumns(sampleBoard, showDone = false, ui = ui, onOpenTask = {}, onCheck = { _, _ -> }, state = row)
-            BoardJumpMenu(sampleBoard, row, Modifier.align(Alignment.BottomEnd).then(jumpSpot()), ui)
-        }
+        page { Board(sampleBoard) }
         assertAbove("board")
+    }
+
+    // A long column's last card can be scrolled clear of it, as a list's last row.
+    // @feature:board.cards
+    @Test
+    fun a_columns_last_card_ends_above_it() {
+        page { Board(longBoard()) }
+        rule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasTestTag("card-long0")) and hasAnyAncestor(hasTestTag("column-none")))
+            .performScrollToIndex(29)
+        rule.waitForIdle()
+        val card = at("card-long29")
+        assertTrue("$card over ${at("jump-menu-button")}", card.bottom <= at("jump-menu-button").top)
     }
 
     @Test
@@ -259,6 +288,13 @@ class JumpAbovePlusTest : NotesComposeTest() {
         rule.onNodeWithTag("jump-menu-button").performClick()
         rule.waitForIdle()
         captureScreenRoboImage("screenshots/jump-above-plus-menu-dark.png")
+    }
+
+    // The columns' grey ends with their last card, though they could scroll on.
+    @Test
+    fun board() {
+        page { Board(sampleBoard) }
+        captureScreenRoboImage("screenshots/jump-above-plus-board.png")
     }
 
     private companion object {
