@@ -28,6 +28,11 @@ name: Nightly
 # backup-roundtrip.property.test.ts, zrVb0iBW), also into the native apps' core, which CI's run
 # leaves out, and backups in the middle of several devices' changes (backup-devices). A red run
 # names the account's seed: replay it with `ACCOUNT=<seed>`, see the test's header.
+# real-clients: two people with a phone (the native apps' core), a CLI and a browser tab each on one
+# server, all at once and at random (apps/web/e2e-real-clients, xPVCgqqw), the server restarted and their
+# connections cut meanwhile. A red run names its seed: `SEED=<seed> WORK=60 pnpm test:real-clients`
+# makes the same choices, not at the same moments (docs/development.md); what the devices did is in
+# the uploaded log.txt.
 # native-user: the native Android app on the emulator (apps/android/native/monkey, its README): two
 # random users with a fresh seed each, and the app ended at any moment. A red run names its seed:
 # replay it with native-inspect.yml, what `monkey`, monkey `user <seed>`.
@@ -349,6 +354,89 @@ jobs:
         with:
           name: web-user
           path: apps/web/test-results
+          retention-days: 14
+
+  # On the runner itself: the phones', the server's and the CLI's programs are built here.
+  real-clients:
+    needs: kernel
+    runs-on: ubuntu-latest
+    timeout-minutes: 125
+    services:
+      postgres:
+        image: ghcr.io/ensydo/mirror/docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+        env:
+          POSTGRES_USER: ensydo
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: ensydo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ensydo -h 127.0.0.1" --health-interval 2s --health-timeout 3s
+          --health-retries 30
+    env:
+      TEST_ADMIN_DATABASE_URL: postgres://ensydo:test@127.0.0.1:5432/ensydo
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        timeout-minutes: 10
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+
+      - name: Set up Node
+        timeout-minutes: 5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Download the kernel
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kernel
+          path: crates/target/shim-pkg
+
+      - name: Build the server and the phone
+        timeout-minutes: 35
+        working-directory: crates
+        run: |
+          cargo build --locked -p ensydo-server
+          cargo build --locked -p ensydo-core-uniffi --example core_device
+
+      - name: Install
+        timeout-minutes: 15
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @ensydo/web exec playwright install --with-deps chromium
+
+      - name: Build the web app and the CLI
+        timeout-minutes: 20
+        run: |
+          dev/build-cached.sh
+          pnpm --filter @ensydo/cli build
+
+      - name: Everybody at once
+        timeout-minutes: 65
+        env:
+          SEEDS: '12'
+          WORK: '60'
+        run: pnpm test:real-clients
+
+      # The accounts are throwaway ones: nothing private in what they did.
+      - name: Upload what they did
+        timeout-minutes: 5
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-clients
+          path: |
+            apps/web/test-results/real-clients/*/run/log.txt
+            apps/web/test-results/real-clients/*/run/server.log
+            apps/web/test-results/real-clients/*/run/*.png
           retention-days: 14
 
   # The native app, the server and the CLI the random users need.
