@@ -4571,6 +4571,20 @@ fn a_tap_on_a_task_another_device_has_just_moved_reaches_it() {
     assert_eq!(c.space_id, "l2");
     assert_eq!(c.payload.as_ref().unwrap()["fields"]["item"], json!("b"));
 
+    // A subtask still being typed as the card closes (8nq2R9Xq): in its list and section.
+    let w = tap(
+        json!({}),
+        one("add", "subtask", json!({ "parent": "a", "text": "Pack" })),
+    );
+    let pack = |r: &&LocalRecord| {
+        let fields = r.payload.as_ref().and_then(|p| p.get("fields"));
+        fields.and_then(|f| f.get("title")) == Some(&json!("Pack"))
+    };
+    let sub = w.records.values().find(pack).expect("the subtask");
+    assert_eq!(sub.space_id, "l2");
+    let f = w.fields(&sub.id);
+    assert_eq!((&f["parent"], &f["section"]), (&json!("b"), &json!("s2")));
+
     let done = one("reminder", "done", json!({ "id": "a", "occ": "" }));
     let b = tap(json!({}), done).fields("b");
     assert!(b["completedAt"].is_string(), "{b}");
