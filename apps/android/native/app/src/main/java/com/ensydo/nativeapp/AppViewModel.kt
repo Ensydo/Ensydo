@@ -6182,7 +6182,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val at = now()
         driver?.send {
             when (tap) {
-                is ChecklistTap.Mode -> event("checklist", "mode").put("now", at).put("id", id).put("on", tap.on).apply { tap.body?.let { put("body", it) } }
+                is ChecklistTap.Mode -> event("checklist", "mode").put("now", at).put("id", id).put("on", tap.on).apply { tap.body?.let { put("body", it) }; tap.was?.let { put("was", it) } }
                 is ChecklistTap.Add -> event("checklist", "add").put("now", at).put("id", id).put("text", tap.text)
                 is ChecklistTap.Tick -> event("checklist", "tick").put("now", at).put("id", id).put("line", tap.line).put("done", tap.done)
                 is ChecklistTap.Edit -> event("checklist", "edit").put("now", at).put("id", id).put("line", tap.line).put("text", tap.text)

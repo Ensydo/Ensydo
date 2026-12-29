@@ -835,7 +835,8 @@ add's parser for nothing).
   lines into lines after the others (`splitChecklist`) or puts the lines back at the end of the
   notes and deletes them (`joinChecklist`); `"add"` (`text`) adds a line after the others;
   `"tick"` (`line`, `done`) ticks one. `mode` carries the notes as the editor has them (`body`), so
-  what was typed and not written yet is split too. `checklistAllowed` is false on a note. Lines are written entry by entry (`update_checklist`),
+  what was typed and not written yet is split too, and what they were written over (`was`), so a
+  line another device wrote since stays. `checklistAllowed` is false on a note. Lines are written entry by entry (`update_checklist`),
   the notes and the mode as fields. Its `Done` is `call: batch` with the task's id.
 - The task card's comments (`TaskComments.svelte`, `repo/comments.ts`, `repo/marks.ts`): each
   comment carries its author's `name` and `avatar`, `own` (the user's: its menu edits and
