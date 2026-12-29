@@ -1478,6 +1478,31 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:habits.move
+  @MainActor func testMoveRoutine() {
+    let app = launch("-demo", "YES", "-tab", "routines")
+    let stretch = app.descendants(matching: .any)["open Stretch"].firstMatch
+    see(stretch, "the Routines page")
+    stretch.tap()
+    see(app.buttons["routine menu"], "its details")
+    app.buttons["routine menu"].tap()
+    see(app.buttons["move routine"], "its menu")
+    app.buttons["move routine"].tap()
+    let move = app.buttons["move routine here"]
+    see(move, "where it can go")
+    XCTAssertFalse(move.isEnabled, "nothing is picked yet")
+    look(1)
+    let list = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'move to '")).firstMatch
+    see(list, "a list")
+    list.tap()
+    XCTAssert(move.wait(for: \.isEnabled, toEqual: true, timeout: 10), "a list is picked")
+    look(1)
+    move.tap()
+    let said = NSPredicate(format: "label CONTAINS 'moved to'")
+    see(app.staticTexts.matching(said).firstMatch, "what was done")
+    look(1)
+  }
+
   // @feature:habits.create
   // @feature:habits.kinds
   // @feature:habits.goals

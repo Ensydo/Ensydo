@@ -157,7 +157,9 @@ struct RoutineEditorSheet: View {
               page.categories.first(where: \.on).map { Words.name($0.name) } ?? String(localized: "None"))
           }
         }
-        if page.showMode { ModeChoice(editor: editor, mode: draft.mode ?? .together) }
+        if page.showMode { 
+          ModeChoice(mode: draft.mode ?? .together) { editor.change(.mode($0)) }
+        }
       }
       .padding(16)
     }
@@ -569,9 +571,9 @@ private struct WhoPart: View {
 }
 
 /// Whose check-ins count in a list with others.
-private struct ModeChoice: View {
-  let editor: RoutineEditor
+struct ModeChoice: View {
   let mode: RoutineEditor.Page.Mode
+  let pick: (RoutineEditor.Page.Mode) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -591,7 +593,7 @@ private struct ModeChoice: View {
   private func choice(
     _ one: RoutineEditor.Page.Mode, _ name: LocalizedStringKey, _ says: LocalizedStringKey
   ) -> some View {
-    Button { editor.change(.mode(one)) } label: {
+    Button { pick(one) } label: {
       HStack(spacing: 10) {
         VStack(alignment: .leading, spacing: 2) {
           Text(name).type(Typography.row).foregroundStyle(Tone.foreground)
@@ -630,7 +632,7 @@ private struct Field<Content: View>: View {
 }
 
 /// One of several, with a check when it's the one.
-private struct Pick: View {
+struct Pick: View {
   let name: String
   let on: Bool
   let tap: () -> Void

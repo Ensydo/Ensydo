@@ -7,6 +7,7 @@ struct RoutineSheet: View {
   private let id: String
   @State private var model: ScreenModel<RoutineDetails>
   @State private var editing = false
+  @State private var moving = false
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
 
@@ -29,6 +30,9 @@ struct RoutineSheet: View {
     .onChange(of: gone) { if gone { dismiss() } }
     .sheet(isPresented: $editing) {
       RoutineEditorSheet(session: session, id: id).says().tint(Tone.primaryText)
+    }
+    .sheet(isPresented: $moving) {
+      RoutineMoveSheet(id: id, hub: session.hub).says().tint(Tone.primaryText)
     }
   }
 
@@ -93,6 +97,10 @@ struct RoutineSheet: View {
           Button { editing = true } label: {
             Label { Text("Edit routine") } icon: { Icon.edit.image() }
           }
+          Button { moving = true } label: {
+            Label { Text("Move to a list…") } icon: { Icon.move.image() }
+          }
+          .accessibilityIdentifier("move routine")
           Button { session.archiveRoutine(id, !all.archived) } label: {
             Label {
               Text(all.archived ? "Take out of the archive" : "Archive")
