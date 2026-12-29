@@ -22,6 +22,10 @@ on:
 
 jobs:
   inspection:
+    # (actions: read for ios.yml's `reuse`: a called job gets no more than its caller has.)
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/ios.yml
     with:
       what: inspection
