@@ -206,6 +206,39 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.runOnIdle { assertEquals(DevState(), store.state.value) }
     }
 
+    /** The gap round the active item (GaPaRNXq): right after the bar's height, and only as wide as that bar has room for. */
+    @Test
+    fun theGapInTheBarIsSetByTheSliderAndGoesBack() {
+        val all = DevSwitches.all
+        assertEquals(all.indexOf(DevSwitches.BarHeight) + 1, all.indexOf(DevSwitches.BarGap))
+        val store = DevStore { prefs }
+        store.update { it.with(DevSwitches.BarLabels, true) }
+        rule.setContent {
+            EnsydoTheme {
+                val dev = store.state.collectAsState().value ?: DevState()
+                LazyColumn { developer(dev, store::update, listOf(DevSwitches.BarGap)) }
+            }
+        }
+        val icons = DevSwitches.BarLabels.name
+        rule.onNodeWithTag("dev-bar-gap-value").assertTextEquals("5 dp (usual)")
+        rule.onNodeWithTag("dev-bar-gap-reset").assertIsNotEnabled()
+        rule.onNodeWithTag("dev-bar-gap").performSemanticsAction(SemanticsActions.SetProgress) { it(8.2f) }
+        rule.onNodeWithTag("dev-bar-gap-value").assertTextEquals("8 dp")
+        rule.runOnIdle { assertEquals(DevState(on = setOf(icons, "bar-gap=8")), store.state.value) }
+        rule.onNodeWithTag("dev-bar-gap").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        rule.onNodeWithTag("dev-bar-gap-value").assertTextEquals("0 dp")
+        rule.onNodeWithTag("dev-bar-gap-reset").performClick()
+        rule.onNodeWithTag("dev-bar-gap-value").assertTextEquals("5 dp (usual)")
+        rule.runOnIdle { assertEquals(DevState(on = setOf(icons)), store.state.value) }
+        // The lowest bar: a smaller usual gap, and what's set gives way to it without being forgotten.
+        rule.runOnIdle { store.update { it.withValue(DevSwitches.BarHeight, 48) } }
+        rule.onNodeWithTag("dev-bar-gap-value").assertTextEquals("3 dp (usual)")
+        rule.runOnIdle { store.update { it.withValue(DevSwitches.BarGap, 16) } }
+        rule.onNodeWithTag("dev-bar-gap-value").assertTextEquals("9 dp")
+        rule.runOnIdle { store.update { it.withValue(DevSwitches.BarHeight, 84) } }
+        rule.onNodeWithTag("dev-bar-gap-value").assertTextEquals("16 dp")
+    }
+
     /** The list header's background: its sliders come with the looks that have one (o3HRW6TE). */
     @Test
     fun theHeadersBackgroundIsSetWhereItHasOne() {

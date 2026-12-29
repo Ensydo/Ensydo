@@ -1,0 +1,15 @@
+# One gap of `bar-gap` ({}: where on its slider, in percent), from the Inbox: set, the bar with its first place
+# current, then Routines, the last one a page shows as current (Browse is while its sheet is over the bar).
+tap 89%,59%
+wait 1500
+tap dev-bar-gap@{}%,50%
+wait 900
+shot at{}-developer
+tap 89%,59%
+wait 1800
+shot at{}-first
+tap nav-slot-3
+wait 1800
+shot at{}-last
+tap nav-slot-0
+wait 1800

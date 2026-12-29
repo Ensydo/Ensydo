@@ -84,6 +84,16 @@ object DevSwitches {
         unit = " dp",
     )
 
+    /** Between the current place's background and the pill's edge, in dp, the same on all sides ([BarShape.gap]); off: the usual one. */
+    val BarGap = DevSwitch(
+        "bar-gap",
+        "Bottom bar: gap around the active item",
+        "From its background to the bar's edge, the same above, below and at both ends. With labels, large text or a low bar leaves less room for it.",
+        "GaPaRNXq",
+        range = 0..Bar.WIDEST_GAP.value.toInt(),
+        unit = " dp",
+    )
+
     /** How high Browse opens, in percent of the screen ([browseHalf]). */
     val BrowseHeight = DevSwitch(
         "browse-height",
@@ -396,7 +406,7 @@ object DevSwitches {
         Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
     )
 
-    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, BrowseHeight, Sheets, PredictiveBack, BackgroundSync, Meaning, Ask) + listOf(
+    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, BarGap, BrowseHeight, Sheets, PredictiveBack, BackgroundSync, Meaning, Ask) + listOf(
         BackPages, BackPageSide, BackPageFar, BackPageFade, BackPageReach,
     ) + backPagesSlide + listOf(
         BackSheets, BackSheetFar, BackSheetFade, BackSheetReach,
