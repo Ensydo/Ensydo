@@ -631,6 +631,11 @@ export class RandomHand {
       const at = new Date().toISOString().slice(14, 23);
       const now = new Map(
         records.flatMap(({ id, seq, dirty, payload }) => {
+          // Each entry of the activity history too: a title that lost is only there.
+          if (payload?.type === 'log') {
+            const { entries } = payload as unknown as { entries: unknown[] };
+            return [[id, JSON.stringify({ seq, dirty, entries })] as const];
+          }
           if (payload?.type !== 'item' && !was.has(id)) return [];
           const { fields, ts } = (payload ?? {}) as { fields?: Fields; ts?: Fields };
           const { title, body, checklistMode, checklist, deletedAt, formerIds } = fields ?? {};
