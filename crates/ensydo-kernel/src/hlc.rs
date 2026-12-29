@@ -223,6 +223,22 @@ impl Hlc {
         (self.wall != 0).then(|| self.format(self.wall, self.counter))
     }
 
+    /// Whether the clock is past `physical`: its next timestamps only count on.
+    #[must_use]
+    pub fn ahead(&self, physical: u64) -> bool {
+        self.wall > physical
+    }
+
+    /// For a clock read back at a start: while it's past `physical` its timestamps only count on,
+    /// so ones issued since it was saved would come again. It goes on in the next millisecond
+    /// (never a 10th wall digit: at the format's end it stays).
+    pub fn resume(&mut self, physical: u64) {
+        if self.ahead(physical) && self.wall < MAX_WALL {
+            self.wall += 1;
+            self.counter = 0;
+        }
+    }
+
     /// `Hlc.receive`: advances the clock past a timestamp from another device, given the
     /// physical time.
     ///
@@ -273,6 +289,28 @@ mod tests {
         assert_eq!(compare_hlc(&a, &b), -1);
         assert_eq!(compare_hlc(&b, &c), -1);
         assert_eq!(parse_hlc(&c).unwrap().counter, 2);
+    }
+
+    #[test]
+    fn goes_past_what_was_issued_after_it_was_saved() {
+        let mut hlc = Hlc::new("aa").unwrap();
+        hlc.now(5000);
+        let saved = hlc.latest().unwrap();
+        let unsaved = hlc.now(1000);
+        let read = |physical| {
+            let mut hlc = Hlc::new("aa").unwrap();
+            hlc.receive(&saved, physical).unwrap();
+            hlc.resume(physical);
+            hlc
+        };
+        assert!(read(1000).now(1000) > unsaved);
+        // Its own time is past it: nothing to skip.
+        assert_eq!(read(5000).latest(), Some(saved.clone()));
+        // At the format's end it stays.
+        let mut end = Hlc::new("aa").unwrap();
+        end.now(MAX_WALL);
+        end.resume(1000);
+        assert_eq!(parse_hlc(&end.latest().unwrap()).unwrap().wall, MAX_WALL);
     }
 
     #[test]

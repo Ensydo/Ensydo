@@ -771,6 +771,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         std::mem::take(&mut self.st().pulled)
     }
 
+    /// Whether the clock is past this device's own time, so that its timestamps only count on.
+    pub(crate) fn clock_ahead(&self) -> bool {
+        self.hlc.borrow().ahead(self.physical())
+    }
+
     /// `saveClock`: remembers the clock after local edits and merges.
     pub(crate) async fn save_clock(&self) -> Result<()> {
         let Some(latest) = self.hlc_latest() else {

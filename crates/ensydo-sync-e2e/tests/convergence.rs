@@ -388,6 +388,13 @@ fn a_seed_that_lost_a_finished_tasks_title_once_loses_nothing() {
     run_wide(189, 100);
 }
 
+/// Another that once lost the tick of a task: added as the app was killed, before its clock was
+/// saved, and moved on another device. The tick had the very time the task was added at.
+#[test]
+fn a_seed_that_lost_a_tick_once_loses_nothing() {
+    run_wide(840_208, 100);
+}
+
 /// The same with devices that are full now and then ([`lists::Run::full`]).
 #[test]
 fn full_devices_lose_nothing_saved() {
