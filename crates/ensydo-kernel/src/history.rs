@@ -521,6 +521,157 @@ mod tests {
         assert!(append_entries(&[done], &[reopen]).is_empty());
     }
 
+    /// What happened, as the timeline tells it: `(what, field, old, new)`.
+    fn told(entries: &[Value]) -> Vec<Value> {
+        let of = |e: &Value, k: &str| e.get(k).cloned().unwrap_or(Value::Null);
+        entries
+            .iter()
+            .map(|e| json!([of(e, "k"), of(e, "f"), of(e, "old"), of(e, "new")]))
+            .collect()
+    }
+
+    fn step(k: &str, ms: i64) -> Value {
+        json!({ "at": AT + ms, "item": "a", "k": k })
+    }
+
+    const MIN: i64 = 60_000;
+
+    #[test]
+    fn a_list_tells_when_it_was_trashed_archived_and_renamed() {
+        let list = |fields: Value| {
+            let p = json!({ "type": "list", "fields": fields });
+            p.as_object().cloned().unwrap_or_default()
+        };
+        let there = list(json!({ "name": "Work" }));
+        let trashed = list(json!({ "name": "Work", "deletedAt": "2026-11-30" }));
+        let archived = list(json!({ "name": "Work", "archivedAt": "2026-11-30" }));
+        for (before, after, k) in [
+            (&there, &trashed, "deleted"),
+            (&trashed, &there, "restored"),
+            (&there, &archived, "archived"),
+            (&archived, &there, "unarchived"),
+        ] {
+            assert_eq!(
+                list_entries("l", Some(before), after, AT),
+                vec![json!({ "at": AT, "item": "l", "on": "list", "k": k, "title": "Work" })]
+            );
+        }
+        let renamed = list(json!({ "name": "Job" }));
+        assert_eq!(
+            told(&list_entries("l", Some(&there), &renamed, AT)),
+            vec![json!(["set", "name", "Work", "Job"])]
+        );
+        // A name too long to keep: only that it changed.
+        let long = list(json!({ "name": "x".repeat(MAX_VALUE_CHARS) }));
+        assert_eq!(
+            told(&list_entries("l", Some(&there), &long, AT)),
+            vec![json!(["set", "name", null, null])]
+        );
+    }
+
+    #[test]
+    fn a_field_an_older_app_left_out_is_no_change() {
+        let item = |fields: Value| {
+            let p = json!({ "type": "item", "fields": fields });
+            p.as_object().cloned().unwrap_or_default()
+        };
+        let bare = item(json!({}));
+        let spelled = item(json!({
+            "title": "", "body": "", "priority": 0, "tags": [], "kind": "task",
+            "someday": false, "cancelled": false, "checklist": {}, "attachments": {},
+        }));
+        assert_eq!(item_entries("a", Some(&bare), &spelled, AT), [0_u8; 0]);
+        // The first tag, and one taken off again.
+        let tagged = item(json!({ "tags": ["home"] }));
+        assert_eq!(
+            told(&item_entries("a", Some(&bare), &tagged, AT)),
+            vec![json!(["set", "tags", [], ["home"]])]
+        );
+        assert_eq!(
+            told(&item_entries("a", Some(&tagged), &bare, AT)),
+            vec![json!(["set", "tags", ["home"], []])]
+        );
+    }
+
+    #[test]
+    fn a_repeating_tasks_closed_day_is_told_as_done_or_wont_do() {
+        // The day closed is a task of its own, made closed.
+        for (cancelled, k) in [(false, "completed"), (true, "cancelled")] {
+            let p = json!({ "type": "item", "fields": {
+                "title": "Water", "completedAt": "2026-11-30", "cancelled": cancelled,
+            } });
+            let made = item_entries("a", None, &p.as_object().cloned().unwrap_or_default(), AT);
+            assert_eq!(told(&made), vec![json!([k, null, null, null])]);
+        }
+    }
+
+    #[test]
+    fn what_was_taken_back_soon_never_happened() {
+        assert!(append_entries(&[title("A", "B", 0)], &[title("B", "A", MIN)]).is_empty());
+        for (k, undone) in [
+            ("completed", "reopened"),
+            ("cancelled", "reopened"),
+            ("deleted", "restored"),
+            ("archived", "unarchived"),
+        ] {
+            assert!(append_entries(&[step(k, 0)], &[step(undone, MIN)]).is_empty());
+            // Ten minutes later is no slip any more: both are told.
+            let late = append_entries(&[step(k, 0)], &[step(undone, 10 * MIN)]);
+            assert_eq!(late.len(), 2, "{k}");
+        }
+        // Another change just before stays.
+        let out = append_entries(
+            &[title("A", "B", 0)],
+            &[step("deleted", 1), step("restored", MIN)],
+        );
+        assert_eq!(told(&out), vec![json!(["set", "title", "A", "B"])]);
+    }
+
+    #[test]
+    fn typing_on_and_on_is_one_change_at_its_last_moment() {
+        // Each within ten minutes of the last, over more than ten.
+        let out = append_entries(
+            &[],
+            &[
+                title("A", "B", 0),
+                title("B", "C", 8 * MIN),
+                title("C", "D", 16 * MIN),
+            ],
+        );
+        assert_eq!(told(&out), vec![json!(["set", "title", "A", "D"])]);
+        assert_eq!(
+            out.first().map(at_of),
+            title("", "", 16 * MIN).get("at").and_then(Value::as_f64)
+        );
+        // A text too long to keep on the way: it says that it changed, not from what to what
+        // it never was.
+        let unkept = json!({ "at": AT + MIN, "item": "a", "k": "set", "f": "title" });
+        let out = append_entries(&[title("A", "B", 0)], std::slice::from_ref(&unkept));
+        assert_eq!(told(&out), vec![json!(["set", "title", null, null])]);
+        let out = append_entries(&[unkept], &[title("B", "C", 2 * MIN)]);
+        assert_eq!(told(&out), vec![json!(["set", "title", null, null])]);
+        // Done, then won't do: closed once, when it was last.
+        let out = append_entries(&[step("completed", 0)], &[step("cancelled", MIN)]);
+        assert_eq!(out, vec![step("cancelled", MIN)]);
+    }
+
+    #[test]
+    fn a_full_chunk_goes_out_and_takes_no_more() {
+        let chunk = |n: usize, new: &str| {
+            let entries: Vec<Value> = (0..n).map(|_| title("", new, 0)).collect();
+            let p = json!({ "entries": entries });
+            p.as_object().cloned().unwrap_or_default()
+        };
+        let (full, room) = (
+            chunk(HISTORY_MAX_ENTRIES, ""),
+            chunk(HISTORY_MAX_ENTRIES - 1, ""),
+        );
+        assert!(chunk_ripe(&full, AT, HISTORY_HOLD_MS) && !chunk_open(&full));
+        assert!(!chunk_ripe(&room, AT, HISTORY_HOLD_MS) && chunk_open(&room));
+        // Few entries, but long ones.
+        assert!(!chunk_open(&chunk(1, &"x".repeat(MAX_CHUNK_CHARS))));
+    }
+
     #[test]
     fn ripeness_and_openness() {
         let p = json!({ "entries": [{ "at": AT, "item": "a", "k": "created" }] });
