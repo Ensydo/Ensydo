@@ -234,6 +234,7 @@ struct TaskCardView: View {
     }
     title.follow(card.row.title, typing: focus == .title)
     notes.follow(card.body, typing: focus == .notes)
+    session.files.read(card, by: FileEyes(), sparing: Connection.sparing)
     guard first else { return }
     if let page = Launch.when.flatMap(WhenPage.init) { dating = page }
     if Launch.tags { tagging = true }

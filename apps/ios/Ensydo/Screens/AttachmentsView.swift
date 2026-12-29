@@ -335,27 +335,9 @@ private struct FileTile: View {
     }
   }
 
-  /// What's made in the app, by a file's content and not its name: it may be anybody's, and the
-  /// readers of rare formats are where the holes are.
-  private nonisolated static let everyday: Set<String> = [
-    "public.jpeg", "public.png", "public.heic", "com.compuserve.gif", "org.webmproject.webp",
-  ]
-
-  /// A picture made small here, without reading it whole; none of one that claims a huge size.
+  /// A picture made small here.
   private nonisolated static func small(_ url: URL, side: CGFloat) -> UIImage? {
-    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-      let type = CGImageSourceGetType(source) as String?, everyday.contains(type),
-      let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-      let width = facts[kCGImagePropertyPixelWidth] as? Double,
-      let height = facts[kCGImagePropertyPixelHeight] as? Double, width * height <= 100_000_000,
-      let made = CGImageSourceCreateThumbnailAtIndex(
-        source, 0,
-        [
-          kCGImageSourceCreateThumbnailFromImageAlways: true,
-          kCGImageSourceCreateThumbnailWithTransform: true,
-          kCGImageSourceThumbnailMaxPixelSize: side,
-        ] as CFDictionary)
-    else { return nil }
-    return UIImage(cgImage: made)
+    CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { Everyday.picture($0, side: side) }
+      .map { UIImage(cgImage: $0) }
   }
 }

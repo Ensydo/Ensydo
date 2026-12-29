@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-`apps/ios`: a native app in SwiftUI over the Rust core (`crates/ensydo-core-uniffi`), as the native Android app is one in Compose. It's a first version that runs in the simulator: local mode or an account with sync, Today, Upcoming, the lists, one list, the task card with its When sheet, search, ticking off with Undo, quick add. It looks like the Android app, except where iOS has its own way (sheets, menus, back swipe). It's not in a release and not signed. How to build it: [apps/ios/README.md](../../apps/ios/README.md).
+`apps/ios`: a native app in SwiftUI over the Rust core (`crates/ensydo-core-uniffi`), as the native Android app is one in Compose. It runs in the simulator only so far; what it can do is the `ios` column of [features/manifest.ts](../../features/manifest.ts). It looks like the Android app, except where iOS has its own way (sheets, menus, back swipe). It's not in a release and not signed. How to build it: [apps/ios/README.md](../../apps/ios/README.md).
 
 ## The parts
 
@@ -47,6 +47,10 @@ Calendars by link are fetched by the phone itself, never through the server (`Ca
 - One whose time went by before iOS had it (synced too late, passed over on a flight) is shown at once, and only once: the reminders iOS was given are kept as ids and times (`NoticeCenter.told`).
 - Done, Snooze and swiping it away (`Session.act`) are the core's `reminder` events. They work without opening the app: iOS starts it in the background, and it says it's finished only when the change is written, the next reminder is with iOS and the sync is through (15 s at most).
 - iOS is asked for the permission when the first reminder is set, not at the start. Hidden previews on the lock screen show "Reminder" and no title.
+
+## Words in files
+
+`FileTexts.swift` reads the attachments of an open card that the core says are unread, for [search](attachments.md): downloaded and decrypted one at a time, loaded into memory, the plaintext file deleted at once, and the text given to the core. Text files and drawings are read in the kit; PDFs with PDFKit and the words in pictures and scanned pages with Vision, all on the device (`FileEyes.swift`). Pictures are decoded in the app only in everyday formats, told by their content (`Everyday`), as for the tiles. A file that ends the app is started twice at most, counted by its id in the user defaults.
 
 ## What's still missing
 
