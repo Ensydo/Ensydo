@@ -1,3 +1,4 @@
+import { moveItem } from '@ensydo/kernel';
 import { expect, type Page } from '@playwright/test';
 import { setUp, test, touchAgain } from './helpers';
 
@@ -83,12 +84,18 @@ for (const phone of [false, true])
       );
       const a = await ctx.newPage();
       await setUp(a, `e2e-tabs-pill-${phone ? 'p' : 'd'}-${Date.now()}`, async (s) => {
-        s.open(await s.list('Long', { tasks: many }));
+        const list = await s.list('Long', { tasks: [...many, 'Moved'] });
+        await moveItem(s.engine, list.tasks.Moved!, s.inbox.id);
+        s.open(list);
       });
       if (phone) await touchAgain(a);
       await a.goto('/activity');
       const html = a.locator('html');
       await expect(a.getByTestId('updates-tab-activity')).toHaveAttribute('data-state', 'active');
+      // The history is in (only it knows a task was moved): it's read after the first screen, and puts
+      // the cards made from the tasks alone in its order. The browser keeps the card at the top of
+      // the screen where it is, so scrolled before, the view could end up back at its top.
+      await expect(a.locator('[data-testid=history-event][data-kind=moved]')).toBeVisible();
       // (Enough to scroll well past the threshold)
       await expect
         .poll(() => scroller(a).evaluate((s) => s.scrollHeight - s.clientHeight))
