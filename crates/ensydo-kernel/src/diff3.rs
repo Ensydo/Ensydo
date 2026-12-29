@@ -383,6 +383,45 @@ fn matches(buffer1: &[&str], buffer2: &[&str]) -> Vec<Pair> {
     }
 }
 
+/// [`matches`], unless it gave up a written line for an empty one: then those of the written lines
+/// first, and of the empty ones between them. Where a line and the empty one beside it changed
+/// places, the empty one was moved; else the line would be taken out and written anew, and what
+/// the other side made of it would be there besides it.
+fn written_matches<'s>(buffer1: &[&'s str], buffer2: &[&'s str]) -> Vec<Pair> {
+    let written = |buffer: &[&'s str]| -> (Vec<usize>, Vec<&'s str>) {
+        let lines = buffer.iter().copied().enumerate();
+        lines.filter(|(_, l)| !blank(l)).unzip()
+    };
+    let ((at1, lines1), (at2, lines2)) = (written(buffer1), written(buffer2));
+    let all = matches(buffer1, buffer2);
+    let own = matches(&lines1, &lines2);
+    let kept = all.iter().filter(|(i, _)| {
+        let line = usize::try_from(*i).ok().and_then(|i| buffer1.get(i));
+        line.is_some_and(|l| !blank(l))
+    });
+    // (`own` has the start's pair too.)
+    if kept.count() + 1 >= own.len() {
+        return all;
+    }
+    let (mut end1, mut end2) = (buffer1.len(), buffer2.len());
+    let mut out = Vec::new();
+    for (i, j) in own {
+        // The start's `(-1, -1)` stays that.
+        let at = |i: isize, at: &[usize]| usize::try_from(i).ok().and_then(|i| at.get(i)).copied();
+        let (x, y) = (at(i, &at1), at(j, &at2));
+        let (from1, from2) = (x.map_or(0, |x| x + 1), y.map_or(0, |y| y + 1));
+        let between = matches(
+            buffer1.get(from1..end1).unwrap_or_default(),
+            buffer2.get(from2..end2).unwrap_or_default(),
+        );
+        let between = between.into_iter().filter(|&(i, _)| i >= 0);
+        out.extend(between.map(|(i, j)| (to_isize(from1) + i, to_isize(from2) + j)));
+        out.push((x.map_or(-1, to_isize), y.map_or(-1, to_isize)));
+        (end1, end2) = (x.unwrap_or(0), y.unwrap_or(0));
+    }
+    out
+}
+
 /// The common start and end of two texts, and between them [`few_edits`]' pairs, or none when
 /// there are too many edits. In [`matches`]' order.
 fn by_few_edits<'s>(buffer1: &[&'s str], buffer2: &[&'s str]) -> Vec<Pair> {
@@ -516,10 +555,15 @@ struct DiffHunk {
 /// node-diff3 `diffIndices(buffer1, buffer2)` (without the content slices, which
 /// `diff3MergeRegions` doesn't read).
 fn diff_indices(buffer1: &[&str], buffer2: &[&str]) -> Vec<DiffHunk> {
+    hunks_between(buffer1, buffer2, matches(buffer1, buffer2))
+}
+
+/// What's between the pairs of equal lines `same`, in [`matches`]' order.
+fn hunks_between(buffer1: &[&str], buffer2: &[&str], same: Vec<Pair>) -> Vec<DiffHunk> {
     let mut result = Vec::new();
     let mut tail1 = to_isize(buffer1.len());
     let mut tail2 = to_isize(buffer2.len());
-    for (b1, b2) in matches(buffer1, buffer2) {
+    for (b1, b2) in same {
         let mismatch1 = tail1 - b1 - 1;
         let mismatch2 = tail2 - b2 - 1;
         tail1 = b1;
@@ -716,7 +760,8 @@ pub fn diff3_merge<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> Vec<Block
 /// other's; else both are there.
 #[must_use]
 pub fn apply_change<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> (Vec<&'s str>, usize) {
-    let (of_a, of_b) = (diff_indices(o, a), diff_indices(o, b));
+    let change = |to: &[&'s str]| hunks_between(o, to, written_matches(o, to));
+    let (of_a, of_b) = (change(a), change(b));
     let mut hunks: Vec<(Side, DiffHunk)> = Vec::new();
     for (side, buffer, own, other) in [(Side::A, a, &of_a, &of_b), (Side::B, b, &of_b, &of_a)] {
         hunks
@@ -925,6 +970,82 @@ mod tests {
         assert_eq!(apply("a-T-m", "a-m", "X"), ("X-T".to_owned(), 1));
         assert_eq!(apply("a-T-m", "a-m", "m"), one("T-m"));
         assert_eq!(apply("a", "a-m", "a-T-m"), one("a-T"));
+    }
+
+    #[test]
+    fn a_line_that_changed_places_with_the_empty_one_beside_it_is_the_same_line() {
+        // (- is an empty line.)
+        let lines = |s: &'static str| -> Vec<&str> {
+            chars(s)
+                .into_iter()
+                .map(|l| if l == "-" { "" } else { l })
+                .collect()
+        };
+        for (moved, o, changed, both) in [
+            // Typed on there, or taken out: not there as it was besides.
+            ("-l", "l-", "X-", "-X"),
+            ("l-", "-l", "-X", "X-"),
+            ("-l", "l-", "-", "-"),
+            ("a-l-b", "al--b", "aX--b", "a-X-b"),
+        ] {
+            for (a, b) in [(moved, changed), (changed, moved)] {
+                let (got, clashes) = apply_change(&lines(a), &lines(o), &lines(b));
+                assert_eq!((got, clashes), (lines(both), 0), "{o}: {a}, {b}");
+            }
+        }
+    }
+
+    /// `o` with lines and empty lines taken out and put in; `own` names the new lines.
+    fn edited(o: &[String], own: &str, below: &mut impl FnMut(usize) -> usize) -> Vec<String> {
+        let mut out = o.to_vec();
+        for n in 0..=below(6) {
+            let at = below(out.len() + 1);
+            match below(4) {
+                0 => out.insert(at, String::new()),
+                1 => out.insert(at, format!("{own}{n}")),
+                _ if at < out.len() => drop(out.remove(at)),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_line_written_is_there_once_and_none_that_was_taken_out() {
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut below = |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            usize::try_from(state % u64::try_from(n).unwrap()).unwrap()
+        };
+        for _ in 0..20_000 {
+            let len = below(10);
+            let o: Vec<String> = (0..len)
+                .map(|i| {
+                    if below(2) == 0 {
+                        String::new()
+                    } else {
+                        format!("o{i}")
+                    }
+                })
+                .collect();
+            let (a, b) = (edited(&o, "a", &mut below), edited(&o, "b", &mut below));
+            let [a, o, b] =
+                [&a, &o, &b].map(|s| s.iter().map(String::as_str).collect::<Vec<&str>>());
+            let mut want: Vec<&str> = [&a, &b]
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|l| !blank(l) && o.contains(l) == (a.contains(l) && b.contains(l)))
+                .collect();
+            want.sort_unstable();
+            want.dedup();
+            let (mut got, _) = apply_change(&a, &o, &b);
+            got.retain(|l| !blank(l));
+            got.sort_unstable();
+            assert_eq!(got, want, "{o:?}: {a:?}, {b:?}");
+        }
     }
 
     #[test]
