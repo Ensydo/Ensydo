@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::{Obj, Record, by_order, copy};
 use crate::js::truthy;
 use crate::merge::time_of;
+use crate::sorted::CollectSorted as _;
 use crate::sync::storage::LocalRecord;
 
 /// Whose a list is.
@@ -82,7 +83,7 @@ impl ListOwners {
             whose: (spaces.iter())
                 .filter(|s| s.kind != SpaceKind::Personal)
                 .map(|s| (s.id.clone(), whose(s)))
-                .collect(),
+                .collect_map(),
             settled: noted.is_some(),
             named: noted
                 .filter(|id| !matches!(*id, NONE | UNSURE))
